@@ -117,7 +117,8 @@ class DataController {
         var type = request.getContentType();
         var format = Formats.input(type == null ? null : MediaType.parseMediaType(type));
         var graph = GraphMemFactory.createDefaultGraphSameTerm();
-        RDFParser.source(request.getInputStream()).forceLang(format)
+        // Without a base, a relative IRI would contain the path of a directory of the server.
+        RDFParser.source(request.getInputStream()).forceLang(format).base(request.getRequestURL().toString())
                 .errorHandler(ErrorHandlerFactory.errorHandlerStd).parse(graph);
         return graph;
     }

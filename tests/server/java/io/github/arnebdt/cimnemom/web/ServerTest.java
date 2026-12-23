@@ -24,6 +24,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -113,7 +114,7 @@ class ServerTest {
         assertThat(response.body()).contains("\"code\":\"" + code + "\"");
     }
 
-    // [utest->dsn~datasets~1]
+    // [utest->dsn~datasets~2]
     @Test
     void managesDatasets() throws Exception {
         assertThat(send("GET", "/datasets", null).body()).contains(dataset);
@@ -348,7 +349,7 @@ class ServerTest {
         return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
     }
 
-    // [utest->dsn~cimxml-interface~1]
+    // [utest->dsn~cimxml-interface~2]
     @Test
     void importsAndExportsModels() throws Exception {
         var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -371,7 +372,7 @@ class ServerTest {
         assertProblem(send("GET", "/" + dataset + "/cimxml?graph=" + encode("http://example.org/none"), null), 404, "not_found");
     }
 
-    // [utest->dsn~cimxml-interface~1]
+    // [utest->dsn~cimxml-interface~2]
     @Test
     void importsAnArchiveInOneCommit() throws Exception {
         var m3 = "33333333-3333-4333-8333-333333333333";
@@ -384,7 +385,7 @@ class ServerTest {
         assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(3);
     }
 
-    // [utest->dsn~cimxml-interface~1]
+    // [utest->dsn~cimxml-interface~2]
     @Test
     void rejectsIncorrectArchives() throws Exception {
         assertProblem(load("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
@@ -410,7 +411,7 @@ class ServerTest {
         assertProblem(send("POST", "/" + dataset + "/shacl", "[] <http://www.w3.org/ns/shacl#property> 5 .", "Content-Type", TURTLE), 400, "invalid");
     }
 
-    // [utest->dsn~browser-protection~1]
+    // [utest->dsn~browser-protection~2]
     @Test
     void theBookCanOnlySendQueries() throws Exception {
         put(":a :p 1");
@@ -436,7 +437,7 @@ class ServerTest {
         return request(method, path, new byte[0], "Origin", origin);
     }
 
-    // [utest->dsn~browser-protection~1]
+    // [utest->dsn~browser-protection~2]
     @Test
     void acceptsOnlyConnectionsFromThisComputer() throws Exception {
         for (var card : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -448,7 +449,7 @@ class ServerTest {
         }
     }
 
-    // [utest->dsn~browser-protection~1]
+    // [utest->dsn~browser-protection~2]
     @Test
     void rejectsOtherHostNames() throws Exception {
         try (var socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
@@ -456,5 +457,84 @@ class ServerTest {
             out.write("GET /datasets HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
             assertThat(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).startsWith("HTTP/1.1 403").doesNotContain(dataset);
         }
+    }
+
+    // [utest->dsn~cimxml-interface~2]
+    @Test
+    void handlesSpecialArchives() throws Exception {
+        assertProblem(load(zip(full(M1, "a", false), full(M2, "b", false)), "application/zip"), 400, "invalid");
+        var archive = zip(full(M1, "a", false));
+        assertProblem(load(Arrays.copyOf(archive, 300), "application/zip"), 400, "invalid");
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out, StandardCharsets.ISO_8859_1)) {
+            zip.putNextEntry(new ZipEntry("N\u00e4tz.zip"));
+            zip.write(archive);
+        }
+        assertThat(load(out.toByteArray(), "application/zip").statusCode()).isEqualTo(201);
+        // The same model in a second graph.
+        client.send(request("POST", "/" + dataset + "/cimxml?graph=urn%3Auuid%3A2", archive, "Content-Type", "application/zip"), HttpResponse.BodyHandlers.ofString());
+        assertThat(entries("")).containsExactly(M1 + ".xml", M1 + "-2.xml");
+    }
+
+    private List<String> entries(String parameters) throws Exception {
+        var response = client.send(request("GET", "/" + dataset + "/cimxml" + parameters, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        var names = new ArrayList<String>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(response.body()))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        return names;
+    }
+
+    // [utest->dsn~cimxml-interface~2]
+    @Test
+    void aDifferenceArchiveContainsNewPartsAndReportsDeletedParts() throws Exception {
+        var start = put(":a :p 1");
+        var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        assertThat(entries("?from=" + id(start))).containsExactly(M1 + ".xml");
+        update("CLEAR ALL");
+        assertProblem(send("GET", "/" + dataset + "/cimxml?from=" + id(first), null), 400, "invalid");
+    }
+
+    // [utest->dsn~shacl-time-limit~1]
+    @Test
+    void stopsASlowValidation() throws Exception {
+        var numbers = new StringBuilder(":a a :T ; :p 0");
+        for (int i = 1; i < 400; i++) {
+            numbers.append(", ").append(i);
+        }
+        put(numbers.toString());
+        var shapes = """
+                PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX : <http://example.org/>
+                :S a sh:NodeShape ; sh:targetClass :T ; sh:sparql [ sh:select
+                "SELECT $this { $this ?p1 ?a . ?s2 ?p2 ?b . ?s3 ?p3 ?c . ?s4 ?p4 ?d FILTER (?a + ?b + ?c + ?d = -1) }" ] .""";
+        assertProblem(send("POST", "/" + dataset + "/shacl", shapes, "Content-Type", TURTLE), 503, "timeout");
+    }
+
+    // [utest->dsn~error-responses~1]
+    @Test
+    void acceptsALargeUpdateAsAForm() throws Exception {
+        var update = "update=" + encode("INSERT DATA { <http://example.org/a> <http://example.org/p> '" + "x".repeat(3_000_000) + "' }");
+        assertThat(send("POST", "/" + dataset + "/update", update, "Content-Type", "application/x-www-form-urlencoded").statusCode()).isEqualTo(201);
+        assertProblem(send("POST", "/" + dataset + "/version/commits", "TX .\nTA .\n", "Content-Type", "text/rdf-patch"), 400, "invalid");
+    }
+
+    // [utest->dsn~graph-store-interface~1]
+    @Test
+    void aRelativeIriDoesNotContainAPathOfTheServer() throws Exception {
+        put("<rel> :p 1");
+        update("INSERT DATA { <rel2> :p 1 }");
+        assertThat(send("GET", "/" + dataset + "/data", null).body()).contains("rel").doesNotContain("file:");
+    }
+
+    // [utest->dsn~browser-protection~2]
+    @Test
+    void otherWebPagesCannotStartRequests() throws Exception {
+        assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "cross-site").statusCode()).isEqualTo(403);
+        assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "none").statusCode()).isEqualTo(200);
+        assertThat(client.send(origin("PUT", "/datasets/sparql", BOOK), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+        assertProblem(send("PUT", "/datasets/nul.txt", null), 400, "invalid");
     }
 }

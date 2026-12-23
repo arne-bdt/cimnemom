@@ -77,6 +77,6 @@ Each error is a problem document (RFC 9457) with a member `code`. A merge confli
 Covers:
 - `req~errors~1`
 - `req~query-time~1`
-- `req~merge-conflict~1`
+- `req~merge-conflict~2`
 
 Needs: impl, utest

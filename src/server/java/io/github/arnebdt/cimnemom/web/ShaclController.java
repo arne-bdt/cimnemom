@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.web;
 
 import io.github.arnebdt.cimnemom.Datasets;
+import io.github.arnebdt.cimnemom.ServerSettings;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -29,9 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 class ShaclController {
 
     private final Datasets datasets;
+    private final ServerSettings settings;
 
-    ShaclController(Datasets datasets) {
+    ShaclController(Datasets datasets, ServerSettings settings) {
         this.datasets = datasets;
+        this.settings = settings;
     }
 
     /**
@@ -55,7 +58,7 @@ class ShaclController {
             rules = named(state, shapes);
         }
         var data = graph == null ? state.asQueryDataset().getDefaultGraph() : named(state, graph);
-        var report = validate(rules, data);
+        var report = validate(rules, new TimeLimitedGraph(data, settings.queryTimeout()));
         var out = Responses.start(response, Formats.mediaType(format), commit);
         RDFWriter.source(report.getGraph()).lang(format).output(out);
     }

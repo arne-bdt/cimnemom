@@ -11,22 +11,72 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.vocabulary.RDF;
 
 /** The three-way merge of two changes that have the same base. */
-// [impl->dsn~three-way-merge~1]
+// [impl->dsn~three-way-merge~2]
 final class Merge {
 
     private Merge() {
     }
 
-    /** Return the changes of "theirs" that "ours" does not contain. Conflicts go into the list. */
-    static Changes merge(Changes ours, Changes theirs, List<Conflict> conflicts) {
+    /**
+     * Find the changes that bring "theirs" into "ours". Conflicts go into the list.
+     *
+     * <p>If only one side changed a graph, the result contains the graph of this side, also with its model header.
+     */
+    static Changes merge(DatasetState base, DatasetState ours, DatasetState theirs, List<Conflict> conflicts) {
+        var ourChanges = base.changesTo(ours).graphs();
         var result = new Changes();
-        theirs.graphs().forEach((graph, their) -> {
-            var our = ours.graphs().getOrDefault(graph, new GraphChange());
-            findConflicts(graph, our, their, conflicts);
-            their.additions().stream().filter(t -> !our.additions().contains(t)).forEach(result.in(graph)::add);
-            their.deletions().stream().filter(t -> !our.deletions().contains(t)).forEach(result.in(graph)::delete);
+        base.changesTo(theirs).graphs().forEach((graph, their) -> {
+            var our = ourChanges.get(graph);
+            if (our == null) {
+                result.graphs().put(graph, their);
+            } else if (!our.equals(their)) {
+                if (ours.contains(graph) && theirs.contains(graph)) {
+                    mergeGraph(graph, base, ours, theirs, our, their, result.in(graph), conflicts);
+                } else {
+                    // One side deleted the graph, and the other side changed it.
+                    conflicts.add(new Conflict(graph.toString(), null, null));
+                }
+            }
         });
         return result;
+    }
+
+    private static void mergeGraph(Node graph, DatasetState base, DatasetState ours, DatasetState theirs,
+                                   GraphChange our, GraphChange their, GraphChange result, List<Conflict> conflicts) {
+        var ourModel = ModelHeaders.model(ours.graph(graph)).orElse(null);
+        var theirModel = ModelHeaders.model(theirs.graph(graph)).orElse(null);
+        if (ourModel != null && theirModel != null) {
+            // Each side gave a new IRI to the model. Compare the headers as if they had the same IRI.
+            var baseModel = ModelHeaders.model(base.graph(graph)).orElse(null);
+            our = ModelHeaders.rename(our, baseModel, ourModel, ourModel);
+            their = ModelHeaders.rename(their, baseModel, theirModel, ourModel);
+        }
+        findConflicts(graph, our, their, conflicts);
+        var ourChange = our;
+        their.additions().stream().filter(t -> !ourChange.additions().contains(t)).forEach(result::add);
+        their.deletions().stream().filter(t -> !ourChange.deletions().contains(t)).forEach(result::delete);
+    }
+
+    /**
+     * Compare the results of merges with different bases. Two versions can have more than one newest common commit
+     * after merges in the two directions. A property is a conflict if its value depends on the selected base.
+     */
+    static void compare(Changes one, Changes other, List<Conflict> conflicts) {
+        var graphs = new HashSet<>(one.graphs().keySet());
+        graphs.addAll(other.graphs().keySet());
+        for (var graph : graphs) {
+            var difference = new HashSet<Triple>();
+            addDifference(one.in(graph).additions(), other.in(graph).additions(), difference);
+            addDifference(one.in(graph).deletions(), other.in(graph).deletions(), difference);
+            difference.stream().map(t -> new Property(t.getSubject(), t.getPredicate())).distinct()
+                    .map(p -> new Conflict(graph.toString(), p.subject().toString(), p.predicate().toString()))
+                    .forEach(conflicts::add);
+        }
+    }
+
+    private static void addDifference(Set<Triple> one, Set<Triple> other, Set<Triple> difference) {
+        one.stream().filter(t -> !other.contains(t)).forEach(difference::add);
+        other.stream().filter(t -> !one.contains(t)).forEach(difference::add);
     }
 
     private record Property(Node subject, Node predicate) {

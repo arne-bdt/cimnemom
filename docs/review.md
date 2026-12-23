@@ -17,7 +17,7 @@ Add new rows at the end. Remove a row after the review.
 | R8 | 2026-12-23 | The server keeps its states in memory and one RDF Patch file for each commit. | It is simple and quick for models with some millions of triples. | [ADR 6](adr/0006-store-versions-as-immutable-states-and-patches.md) |
 | R9 | 2026-12-23 | The interface follows your version control drafts, with six differences. | The ADR contains the list and the reasons. | [ADR 7](adr/0007-use-the-sparql-protocols-with-version-control.md) |
 | R10 | 2026-12-23 | A model part is one graph with the content and the header. The server calculates its name from the authority and the profiles. | Each version of a part gets the same graph name, and one query can use the two. | `dsn~model-part-names~1` |
-| R11 | 2026-12-23 | If a client changes only the content of a model, the server writes a new header. | One model identifier must identify one content. | `dsn~model-header-update~1` |
+| R11 | 2026-12-23 | If a client changes only the content of a model, the server writes a new header. | One model identifier must identify one content. | `dsn~model-header-update~2` |
 | R12 | 2026-12-23 | A query without graphs uses all graphs. An update without graphs changes only the default graph. | Queries become short, and an update cannot change a graph by accident. | `dsn~union-default-graph~1` |
 | R13 | 2026-12-23 | The server has no login. It listens only on the local computer and rejects unknown web pages. | Roles are in milestone M2. | `docs/design/local-operation.md` |
 | R14 | 2026-12-23 | The glossary has 14 new terms, for example commit, model part and state. | The new items need them. | [Glossary](glossary.md) |
@@ -26,6 +26,9 @@ Add new rows at the end. Remove a row after the review.
 | R17 | 2026-12-23 | The SHACL table in the book has a new column with the severity. The item `req~book-run-shacl~2` is approved. | A reader must see the difference between a violation and a warning. | `docs/requirements/book-examples.md` |
 | R18 | 2026-12-23 | The book uses newer versions of `vite` and `domutils` than VitePress and Comunica request. | The older versions have known security errors. | `package.json` |
 | R19 | 2026-12-23 | A workflow can publish the book, but only a person can start it. | The user decides when the book becomes public. | `.github/workflows/pages.yml` |
+| R20 | 2026-12-23 | A separate agent examined the server code. The author agent corrected all 13 numbered errors and most of the small ones. The changed items are approved with a new revision number. | Some errors lost data in a merge or an export without a message. | `docs/design/versions.md`, `docs/design/model-exchange.md` |
+| R21 | 2026-12-23 | A merge can report a conflict after merges in two directions, also if only one side changed the value last. | The server cannot know which value is correct, and it must not lose a change. | `dsn~three-way-merge~2` |
+| R22 | 2026-12-23 | A SHACL validation has the same time limit as a query. | One rule can otherwise use the computer without an end. | `req~validation-time-limit~1` |
 
 ## Questions
 

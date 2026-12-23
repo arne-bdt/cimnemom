@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.util.Optional;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
@@ -113,7 +114,7 @@ public class CimXmlTest {
         assertThatThrownBy(action).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(code));
     }
 
-    // [utest->dsn~cimxml-reader~1]
+    // [utest->dsn~cimxml-reader~2]
     // [utest->dsn~full-model-import~1]
     @Test
     void importsAFullModelWithDatatypes() {
@@ -135,7 +136,7 @@ public class CimXmlTest {
         assertThat(load(text)).isEmpty();
     }
 
-    // [utest->dsn~cimxml-reader~1]
+    // [utest->dsn~cimxml-reader~2]
     @Test
     void rejectsOtherDocuments() {
         for (var text : new String[] {"", "text", "<a/>", document(""), full(M1, "a", true).replace("</rdf:RDF>", "")}) {
@@ -143,7 +144,7 @@ public class CimXmlTest {
         }
     }
 
-    // [utest->dsn~cimxml-reader~1]
+    // [utest->dsn~cimxml-reader~2]
     @Test
     void doesNotReadOtherFiles() {
         var attack = full(M1, "&secret;", true).replace("<rdf:RDF",
@@ -178,7 +179,7 @@ public class CimXmlTest {
         assertCode(() -> load(full(M1, "a", true).replaceAll("<md:Model.modelingAuthoritySet>.*", "")), Code.INVALID);
     }
 
-    // [utest->dsn~difference-model-import~1]
+    // [utest->dsn~difference-model-import~2]
     @Test
     void appliesADifferenceModel() {
         load(full(M1, "a", false));
@@ -191,7 +192,7 @@ public class CimXmlTest {
         assertThat(part().find(Node.ANY, ModelHeaders.CREATED, Node.ANY).toList()).hasSize(1);
     }
 
-    // [utest->dsn~difference-model-import~1]
+    // [utest->dsn~difference-model-import~2]
     @Test
     void rejectsADifferenceModelThatDoesNotFit() {
         assertCode(() -> load(difference(M2, M1, "a", "b")), Code.MODEL_CONFLICT);
@@ -206,7 +207,7 @@ public class CimXmlTest {
         return out.toString(StandardCharsets.UTF_8);
     }
 
-    // [utest->dsn~cimxml-writer~1]
+    // [utest->dsn~cimxml-writer~2]
     @Test
     void anExportedModelGivesTheSameContentAgain() throws IOException {
         load(full(M1, "&lt;ä &amp; \"b\"&gt;", false));
@@ -240,5 +241,34 @@ public class CimXmlTest {
         expected.add(NodeFactory.createURI("urn:uuid:" + M2), ModelHeaders.SUPERSEDES, NodeFactory.createURI("urn:uuid:" + M1));
         assertThat(part().isIsomorphicWith(expected)).as(text).isTrue();
         assertCode(() -> cimXml.writeDifference(second, second, java.io.OutputStream.nullOutputStream()), Code.INVALID);
+    }
+
+    // [utest->dsn~cimxml-reader~2]
+    @Test
+    void identifiersThatAreNoUuidsSurviveAnExport() {
+        load(full(M1, "a", false).replace(B1, "breaker1"));
+        assertThat(part().contains(NodeFactory.createURI("urn:uuid:breaker1"), Node.ANY, Node.ANY)).isTrue();
+        assertThat(load(write(out -> cimXml.writeFull(part(), out)))).isEmpty();
+        assertCode(() -> load(full(M2, "a", false).replace("_" + B1, "breaker1")), Code.INVALID);
+    }
+
+    // [utest->dsn~cimxml-writer~2]
+    @Test
+    void anExportNeverLosesAStatement() {
+        load(full(M1, "a", false));
+        for (var extra : new String[] {":x cim:IdentifiedObject.name 'untyped' .", ":x a cim:Breaker ; cim:IdentifiedObject.name 'a'@en .",
+                "[] a cim:Breaker .", ":x a cim:Breaker ; cim:a [] .", ":x a <urn:foo:p> .", ":x a cim:Breaker ; cim:IdentifiedObject.name '\\u0001' ."}) {
+            var changed = GraphMemFactory.createDefaultGraphSameTerm();
+            part().find().forEach(changed::add);
+            graph(extra).find().forEach(changed::add);
+            assertCode(() -> cimXml.writeFull(changed, java.io.OutputStream.nullOutputStream()), Code.INVALID);
+        }
+    }
+
+    // [utest->dsn~difference-model-import~2]
+    @Test
+    void aDifferenceModelNeedsItsOwnIri() {
+        load(full(M1, "a", false));
+        assertCode(() -> load(difference(M1, M1, "a", "b")), Code.MODEL_CONFLICT);
     }
 }

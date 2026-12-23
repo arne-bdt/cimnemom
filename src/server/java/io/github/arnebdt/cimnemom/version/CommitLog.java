@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.version;
 
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+import org.apache.jena.shared.JenaException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -26,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>An event is valid when its line in the log is complete. The patch file is on the disk before the line.
  * Thus an interruption can leave an unused patch file or an incomplete last line, but never a damaged commit.
  */
-// [impl->dsn~commit-log~1]
+// [impl->dsn~commit-log~2]
 final class CommitLog implements AutoCloseable {
 
     /**
@@ -111,6 +113,30 @@ final class CommitLog implements AutoCloseable {
             zip.finish();
             zip.flush();
             channel.force(true);
+        }
+        // Some values are possible in memory but not in RDF Patch, for example an incorrect language tag.
+        // Such a commit would be different after a restart, or the server could not read it.
+        if (!canReadAgain(commit, changes)) {
+            Files.delete(patchFile(commit));
+            throw new VersionException(Code.INVALID, "The change contains an IRI, a literal or a language tag that is not correct RDF.");
+        }
+        forceDirectory();
+    }
+
+    private boolean canReadAgain(UUID commit, Changes changes) {
+        try {
+            return readPatch(commit).graphs().equals(changes.graphs());
+        } catch (JenaException | IllegalArgumentException | VersionException e) {
+            return false;
+        }
+    }
+
+    /** Make the name of a new file permanent. Windows does not support this and does not need it. */
+    private void forceDirectory() {
+        try (var directory = FileChannel.open(patches, StandardOpenOption.READ)) {
+            directory.force(true);
+        } catch (IOException e) {
+            // The operating system does not support this for a directory.
         }
     }
 

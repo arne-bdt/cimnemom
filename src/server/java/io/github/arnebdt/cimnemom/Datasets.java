@@ -12,18 +12,26 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.ConcurrentSkipListSet;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** All datasets of the server. Each dataset has its own directory. */
-// [impl->dsn~datasets~1]
+// [impl->dsn~datasets~2]
 @Component
 public class Datasets {
 
-    /** Paths of the server that are not datasets. */
-    private static final Set<String> RESERVED = Set.of("datasets", "error");
+    private static final Logger LOG = LoggerFactory.getLogger(Datasets.class);
+    /** Paths of the server that are not datasets, and names that Windows uses for devices. */
+    private static final Pattern RESERVED = Pattern.compile("datasets|error|(con|prn|aux|nul|com\\d|lpt\\d)([.].*)?",
+            Pattern.CASE_INSENSITIVE);
 
     private final Path directory;
     private final ConcurrentSkipListMap<String, VersionStore> stores = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
+
+    private final Set<String> damaged = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
 
     public Datasets(ServerSettings settings) throws IOException {
         directory = Files.createDirectories(settings.dataDirectory());
@@ -32,7 +40,14 @@ public class Datasets {
             found = files.filter(Files::isDirectory).filter(d -> VersionStore.isName(d.getFileName().toString())).toList();
         }
         for (var file : found) {
-            stores.put(file.getFileName().toString(), new VersionStore(file, Clock.systemUTC()));
+            var name = file.getFileName().toString();
+            try {
+                stores.put(name, new VersionStore(file, Clock.systemUTC()));
+            } catch (IOException | RuntimeException e) {
+                // One damaged dataset must not stop the other datasets.
+                LOG.error("The server cannot read the dataset {}", name, e);
+                damaged.add(name);
+            }
         }
     }
 
@@ -42,6 +57,9 @@ public class Datasets {
 
     public VersionStore get(String name) {
         var store = stores.get(name);
+        if (store == null && damaged.contains(name)) {
+            throw new IllegalStateException("The server could not read the dataset " + name + " at its start.");
+        }
         if (store == null) {
             throw new VersionException(Code.NOT_FOUND, "There is no dataset " + name);
         }
@@ -49,10 +67,10 @@ public class Datasets {
     }
 
     public synchronized void create(String name) {
-        if (!VersionStore.isName(name) || RESERVED.contains(name.toLowerCase())) {
+        if (!VersionStore.isName(name) || RESERVED.matcher(name).matches()) {
             throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
         }
-        if (stores.containsKey(name)) {
+        if (stores.containsKey(name) || damaged.contains(name)) {
             throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
         }
         try {

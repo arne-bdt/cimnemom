@@ -61,7 +61,7 @@ class SparqlController {
             throws IOException, HttpMediaTypeNotAcceptableException {
         var store = datasets.get(dataset);
         var commit = store.resolve(Version.of(dataset, request).selector());
-        var query = new SparqlQuery(text, graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"));
+        var query = new SparqlQuery(text, request.getRequestURL().toString(), graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"));
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), query.formats());
         var out = Responses.start(response, Formats.mediaType(format), commit);
         query.execute(store.state(commit.id()), format, settings.queryTimeout(), out);
@@ -80,7 +80,7 @@ class SparqlController {
     private ResponseEntity<Commit> update(String dataset, String text, HttpServletRequest request) {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
-        var update = new SparqlUpdate(text, graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"));
+        var update = new SparqlUpdate(text, request.getRequestURL().toString(), graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"));
         var commit = store.commit(version.branch(), version.expected(), version.info("SPARQL update"),
                 state -> update.changes(state, settings.queryTimeout()));
         return version.response(store, commit);

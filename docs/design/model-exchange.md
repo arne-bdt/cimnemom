@@ -4,11 +4,11 @@ The requirements are in [model-exchange.md](../requirements/model-exchange.md). 
 The code is in the package `exchange`.
 
 ### CIMXML Reader
-`dsn~cimxml-reader~1`
+`dsn~cimxml-reader~2`
 
 Status: approved
 
-At the start, the server registers each `.rdf` file of the profiles directory. If there is no header profile, the server uses its own small header profile. A property that the profiles do not contain stays as text, and the log contains a warning. The server converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype.
+At the start, the server registers each `.rdf` file of the profiles directory. If there is no header profile, the server uses its own small header profile. A property that the profiles do not contain stays as text, and the log contains a warning. The server converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype. An identifier can be a different text than a UUID, but it must start with an underscore. The server stores `_x` as `urn:uuid:x`.
 
 Covers:
 - `req~datatypes~1`
@@ -41,11 +41,11 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~1`
+`dsn~difference-model-import~2`
 
 Status: approved
 
-The server finds the graph whose model is in `md:Model.Supersedes`. All reverse differences and preconditions must be in this graph, and no forward difference can be in it. The new version gets the IRI of the difference model. If the difference model has no authority, no profile or no scenario time, the value of the old header stays.
+The server finds the graph whose model is in `md:Model.Supersedes`. All reverse differences and preconditions must be in this graph, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile or no scenario time, the value of the old header stays.
 
 Covers:
 - `req~import-difference~1`
@@ -54,11 +54,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Writer
-`dsn~cimxml-writer~1`
+`dsn~cimxml-writer~2`
 
 Status: approved
 
-The server writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. References to other models use `urn:uuid:`.
+The server writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the server returns an error and no file. Examples are an object without a class, a language tag and a blank node.
 
 Covers:
 - `req~export-full~1`
@@ -79,11 +79,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~1`
+`dsn~cimxml-interface~2`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the server applies the full models first. It then tries the difference models until all are applied or none fits. `GET /{dataset}/cimxml` returns one part, or an archive with all parts. The parameter `from` selects the older commit for difference models. The size limit applies to the data after decompression.
+`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the server applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. `GET /{dataset}/cimxml` returns one part, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the server returns an error, because a difference model cannot express this. The size limit applies to the data after decompression.
 
 Covers:
 - `req~import-archive~1`

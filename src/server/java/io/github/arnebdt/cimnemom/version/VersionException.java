@@ -10,7 +10,7 @@ public class VersionException extends RuntimeException {
         NOT_FOUND, INVALID, EXISTS, PRECONDITION_FAILED, MERGE_CONFLICT, MODEL_CONFLICT, TOO_LARGE
     }
 
-    /** One property that two branches changed in different ways. */
+    /** One property that two sides changed in different ways. Without a subject, one side deleted the full graph. */
     public record Conflict(String graph, String subject, String predicate) {
     }
 

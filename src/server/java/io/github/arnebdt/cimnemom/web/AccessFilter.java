@@ -17,9 +17,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>There is no login. Without this filter, each web page that the user opens could change the data.
  */
-// [impl->dsn~browser-protection~1]
+// [impl->dsn~browser-protection~2]
 @Component
 class AccessFilter extends OncePerRequestFilter {
+
+    private static final Set<String> QUERY_METHODS = Set.of("GET", "HEAD", "POST", "OPTIONS");
 
     private final Set<String> hosts;
     private final Set<String> queryOrigins;
@@ -38,12 +40,18 @@ class AccessFilter extends OncePerRequestFilter {
             return;
         }
         var origin = request.getHeader(HttpHeaders.ORIGIN);
+        // A browser sends no origin for some requests of other web pages, for example for an image.
+        if (origin == null && "cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         if (origin == null || isSameOrigin(origin, request)) {
             chain.doFilter(request, response);
             return;
         }
         response.addHeader(HttpHeaders.VARY, HttpHeaders.ORIGIN);
-        if (!queryOrigins.contains(origin) || !request.getRequestURI().matches("/[^/]+/sparql")) {
+        if (!queryOrigins.contains(origin) || !request.getRequestURI().matches("/[^/]+/sparql")
+                || !QUERY_METHODS.contains(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }

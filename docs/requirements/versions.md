@@ -172,11 +172,11 @@ Covers:
 Needs: dsn
 
 ### Report Merge Conflicts
-`req~merge-conflict~1`
+`req~merge-conflict~2`
 
 Status: approved
 
-If the two sides changed one property of an object differently, the server must reject the merge and list the property.
+If the two sides changed the same data differently, the server must reject the merge and list the conflicts.
 
 Rationale: Only a person can select the correct value.
 

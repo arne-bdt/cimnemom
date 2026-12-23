@@ -15,3 +15,15 @@ Covers:
 - `req~no-shapes~1`
 
 Needs: impl, utest
+
+### Time Limit for SHACL
+`dsn~shacl-time-limit~1`
+
+Status: approved
+
+Jena has no time limit for a validation. Thus the server gives Jena a graph that examines the time when Jena reads a triple. After the time limit for queries, this graph stops the validation with an error.
+
+Covers:
+- `req~validation-time-limit~1`
+
+Needs: impl, utest

@@ -41,3 +41,17 @@ Covers:
 - `feat~validation~1`
 
 Needs: dsn
+
+### Stop a Slow Validation
+`req~validation-time-limit~1`
+
+Status: approved
+
+If a validation is slower than the configured limit, the server must stop it and report an error.
+
+Rationale: One slow rule must not block the computer.
+
+Covers:
+- `feat~validation~1`
+
+Needs: dsn

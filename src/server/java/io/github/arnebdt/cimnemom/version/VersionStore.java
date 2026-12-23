@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +19,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -41,6 +41,9 @@ public final class VersionStore implements AutoCloseable {
     private final Map<UUID, Commit> commits = new ConcurrentHashMap<>();
     private volatile SortedMap<String, UUID> branches = new TreeMap<>();
     private volatile SortedMap<String, UUID> tags = new TreeMap<>();
+    /** For each branch, the commit that it pointed to after each event. */
+    private final Map<String, ConcurrentSkipListMap<Instant, UUID>> moves = new ConcurrentHashMap<>();
+    private Instant lastTime = Instant.EPOCH;
     private final Map<UUID, DatasetState> headStates = new ConcurrentHashMap<>();
     private final Map<UUID, DatasetState> oldStates = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
@@ -90,7 +93,7 @@ public final class VersionStore implements AutoCloseable {
     }
 
     /** Find the commit that the selector points to. */
-    // [impl->dsn~version-selection~1]
+    // [impl->dsn~version-selection~2]
     public Commit resolve(Selector selector) {
         if (selector.commit() != null) {
             return commit(selector.commit());
@@ -102,7 +105,14 @@ public final class VersionStore implements AutoCloseable {
         if (selector.asOf() == null) {
             return head;
         }
-        return firstParents(head, commit -> !commit.time().isAfter(selector.asOf()), 1).stream().findFirst()
+        var history = moves.get(selector.branch());
+        var move = history.floorEntry(selector.asOf());
+        if (move != null) {
+            return commit(move.getValue());
+        }
+        // The branch did not exist at this time. Use the commits from before its start.
+        var start = commit(history.firstEntry().getValue());
+        return firstParents(start, commit -> !commit.time().isAfter(selector.asOf()), 1).stream().findFirst()
                 .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "The branch has no commit at " + selector.asOf()));
     }
 
@@ -193,7 +203,7 @@ public final class VersionStore implements AutoCloseable {
      * @param edit makes the changes from the newest state
      * @return the new commit, or empty if the changes have no effect
      */
-    // [impl->dsn~atomic-commits~1]
+    // [impl->dsn~atomic-commits~2]
     public synchronized Optional<Commit> commit(String branch, UUID expected, Commit.Info info,
                                                 Function<DatasetState, Changes> edit) {
         var head = target(branches, "branch", branch);
@@ -214,21 +224,21 @@ public final class VersionStore implements AutoCloseable {
         if (effective.isEmpty() && parents.size() == 1) {
             return Optional.empty();
         }
-        ModelHeaders.update(before, effective, now(parents));
+        ModelHeaders.update(before, effective, now());
         effective = before.effective(effective);
         var commit = newCommit(parents, info, effective);
         store(Event.Type.BRANCH, branch, commit, effective, before.apply(effective));
         return Optional.of(commit);
     }
 
-    /** A commit is never older than its parents, also when the clock of the computer goes back. */
-    private Instant now(Collection<UUID> parents) {
+    /** Times never go back, also when the clock of the computer goes back. */
+    private Instant now() {
         var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-        return parents.stream().map(id -> commit(id).time()).reduce(now, (a, b) -> a.isAfter(b) ? a : b);
+        return now.isBefore(lastTime) ? lastTime : now;
     }
 
     private Commit newCommit(List<UUID> parents, Commit.Info info, Changes changes) {
-        var time = now(parents);
+        var time = now();
         var graphs = changes.graphs().keySet().stream().map(Node::toString).toList();
         return new Commit(Uuid7.create(time), parents, time, info.author(), info.message(), graphs,
                 changes.additions(), changes.deletions());
@@ -245,6 +255,12 @@ public final class VersionStore implements AutoCloseable {
     private void publish(Event event) {
         if (event.commit() != null) {
             commits.put(event.commit().id(), event.commit());
+        }
+        lastTime = event.time().isAfter(lastTime) ? event.time() : lastTime;
+        if (event.type() == Event.Type.BRANCH && event.target() == null) {
+            moves.remove(event.name());
+        } else if (event.type() == Event.Type.BRANCH) {
+            moves.computeIfAbsent(event.name(), name -> new ConcurrentSkipListMap<>()).put(event.time(), event.target());
         }
         var names = new TreeMap<>(event.type() == Event.Type.BRANCH ? branches : tags);
         if (event.target() == null) {
@@ -269,7 +285,7 @@ public final class VersionStore implements AutoCloseable {
     }
 
     private void setName(Event.Type type, String name, UUID target, String author) {
-        var event = new Event(type, name, target, null, clock.instant().truncatedTo(ChronoUnit.MILLIS),
+        var event = new Event(type, name, target, null, now(),
                 new Commit.Info(author, null).author());
         log.append(event, null);
         publish(event);
@@ -323,39 +339,44 @@ public final class VersionStore implements AutoCloseable {
         var ours = target(branches, "branch", into);
         checkExpected(into, expected, ours);
         var theirs = resolve(from).id();
-        var base = mergeBase(ours, theirs);
-        if (base.equals(theirs)) {
+        var bases = mergeBases(ours, theirs);
+        if (bases.contains(theirs)) {
             return new Merged(MergeResult.NOTHING_TO_DO, commit(ours));
         }
-        if (base.equals(ours)) {
+        if (bases.contains(ours)) {
             setName(Event.Type.BRANCH, into, theirs, info.author());
             return new Merged(MergeResult.MOVED_BRANCH, commit(theirs));
         }
-        var baseState = state(base);
-        var ourChanges = contentChanges(baseState, state(ours));
-        var theirChanges = contentChanges(baseState, state(theirs));
         var conflicts = new ArrayList<Conflict>();
-        var changes = Merge.merge(ourChanges, theirChanges, conflicts);
-        if (!conflicts.isEmpty()) {
-            throw new VersionException(Code.MERGE_CONFLICT, "The two versions changed the same properties in different ways.", conflicts);
+        Changes changes = null;
+        for (var base : bases) {
+            var result = state(ours).effective(Merge.merge(state(base), state(ours), state(theirs), conflicts));
+            if (changes == null) {
+                changes = result;
+            } else {
+                Merge.compare(changes, result, conflicts);
+            }
         }
+        rejectConflicts("The two versions changed the same data in different ways.", conflicts);
         return new Merged(MergeResult.NEW_COMMIT, commit(into, List.of(ours, theirs), info, changes).orElseThrow());
     }
 
-    private static Changes contentChanges(DatasetState from, DatasetState to) {
-        var changes = from.changesTo(to);
-        ModelHeaders.remove(from, to, changes);
-        return changes;
+    private static void rejectConflicts(String message, List<Conflict> conflicts) {
+        if (!conflicts.isEmpty()) {
+            throw new VersionException(Code.MERGE_CONFLICT, message, conflicts.stream().distinct().toList());
+        }
     }
 
-    /** Find the newest commit that is an ancestor of the two commits. */
-    private UUID mergeBase(UUID a, UUID b) {
-        var ancestors = ancestors(a);
-        return ancestors(b).stream().filter(ancestors::contains)
-                .map(this::commit)
-                .max((x, y) -> x.time().equals(y.time()) ? x.id().compareTo(y.id()) : x.time().compareTo(y.time()))
-                .orElseThrow(() -> new VersionException(Code.INVALID, "The two versions have no common commit."))
-                .id();
+    /** Find the common ancestors that are not ancestors of a different common ancestor. */
+    private List<UUID> mergeBases(UUID a, UUID b) {
+        var common = ancestors(a);
+        common.retainAll(ancestors(b));
+        var bases = new HashSet<>(common);
+        common.forEach(id -> commit(id).parents().forEach(bases::remove));
+        if (bases.isEmpty()) {
+            throw new VersionException(Code.INVALID, "The two versions have no common commit.");
+        }
+        return bases.stream().sorted().toList();
     }
 
     private HashSet<UUID> ancestors(UUID start) {
@@ -378,15 +399,10 @@ public final class VersionStore implements AutoCloseable {
         if (commit.parents().isEmpty() || !ancestors(head).contains(id)) {
             throw new VersionException(Code.INVALID, "The branch " + branch + " does not contain changes of the commit " + id);
         }
-        var after = state(id);
-        var before = state(commit.parents().getFirst());
-        var undo = contentChanges(after, before);
-        var since = contentChanges(after, state(head));
         var conflicts = new ArrayList<Conflict>();
-        var changes = Merge.merge(since, undo, conflicts);
-        if (!conflicts.isEmpty()) {
-            throw new VersionException(Code.MERGE_CONFLICT, "Later commits changed the same properties.", conflicts);
-        }
+        var before = state(commit.parents().getFirst());
+        var changes = Merge.merge(state(id), state(head), before, conflicts);
+        rejectConflicts("Later commits changed the same data.", conflicts);
         return commit(branch, List.of(head), info, changes);
     }
 

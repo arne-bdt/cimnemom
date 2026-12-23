@@ -1,9 +1,12 @@
 package io.github.arnebdt.cimnemom.version;
 
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -22,6 +25,8 @@ public final class ModelHeaders {
     public static final Node PROFILE = CimHeaderVocabulary.PREDICATE_PROFILE;
     public static final Node SUPERSEDES = CimHeaderVocabulary.PREDICATE_SUPERSEDES;
     public static final Node DEPENDENT_ON = CimHeaderVocabulary.PREDICATE_DEPENDENT_ON;
+
+    private static final Set<Node> DIFFERENT_IN_EACH_VERSION = Set.of(RDF.type.asNode(), CREATED, VERSION, SUPERSEDES);
 
     private ModelHeaders() {
     }
@@ -45,46 +50,63 @@ public final class ModelHeaders {
      *
      * <p>A model IRI identifies one version of a model. If a client changes only the content, the old IRI is wrong.
      */
-    // [impl->dsn~model-header-update~1]
+    // [impl->dsn~model-header-update~2]
     static void update(DatasetState state, Changes changes, Instant time) {
-        changes.graphs().forEach((name, change) -> {
-            var graph = state.graph(name);
-            var model = model(graph).orElse(null);
-            boolean clientChangedHeader = model == null
-                    || change.deletions().stream().anyMatch(t -> t.getSubject().equals(model))
-                    || change.additions().stream().anyMatch(ModelHeaders::isFullModel);
-            if (clientChangedHeader || change.isEmpty()) {
-                return;
+        changes.graphs().forEach((name, change) -> updateGraph(state.graph(name), change, time));
+    }
+
+    private static void updateGraph(Graph graph, GraphChange change, Instant time) {
+        var model = model(graph).orElse(null);
+        boolean modelStays = model != null
+                && change.deletions().stream().noneMatch(t -> isFullModel(t) && t.getSubject().equals(model));
+        long newModels = change.additions().stream().filter(ModelHeaders::isFullModel).count();
+        if (newModels + (modelStays ? 1 : 0) > 1) {
+            throw new VersionException(Code.INVALID, "A graph can contain only one md:FullModel.");
+        }
+        if (!modelStays || change.isEmpty()) {
+            return;
+        }
+        // The client possibly changed properties of the header. Move them to the new header.
+        var newProperties = change.additions().stream().filter(t -> t.getSubject().equals(model)).toList();
+        boolean newVersion = newProperties.stream().anyMatch(t -> t.getPredicate().equals(VERSION));
+        var header = graph.find(model, Node.ANY, Node.ANY).toList();
+        var properties = new ArrayList<>(newProperties);
+        header.stream().filter(t -> !change.deletions().contains(t)).forEach(properties::add);
+        newProperties.forEach(change.additions()::remove);
+        header.forEach(change::delete);
+        var next = NodeFactory.createURI("urn:uuid:" + Uuid7.create(time));
+        for (var triple : properties) {
+            var predicate = triple.getPredicate();
+            if (!predicate.equals(SUPERSEDES) && !predicate.equals(CREATED)) {
+                boolean count = predicate.equals(VERSION) && !newVersion;
+                change.add(Triple.create(next, predicate, count ? nextVersion(triple.getObject()) : triple.getObject()));
             }
-            var next = NodeFactory.createURI("urn:uuid:" + Uuid7.create(time));
-            graph.find(model, Node.ANY, Node.ANY).toList().forEach(triple -> {
-                change.delete(triple);
-                var predicate = triple.getPredicate();
-                if (!predicate.equals(SUPERSEDES) && !predicate.equals(CREATED)) {
-                    var object = predicate.equals(VERSION) ? nextVersion(triple.getObject()) : triple.getObject();
-                    change.add(Triple.create(next, predicate, object));
-                }
-            });
-            change.add(Triple.create(next, SUPERSEDES, model));
-            change.add(Triple.create(next, CREATED, dateTime(time)));
-        });
+        }
+        change.add(Triple.create(next, SUPERSEDES, model));
+        change.add(Triple.create(next, CREATED, dateTime(time)));
     }
 
-    /** Remove the header from the changes. A merge makes its own header. */
-    static void remove(DatasetState before, DatasetState after, Changes changes) {
-        changes.graphs().forEach((name, change) -> {
-            model(before.graph(name)).ifPresent(model -> removeSubject(change, model));
-            model(after.graph(name)).ifPresent(model -> {
-                if (model(before.graph(name)).isPresent()) {
-                    removeSubject(change, model);
-                }
-            });
-        });
+    /**
+     * Give the same IRI to the models before and after a change. Properties that are different in each version
+     * go away. Thus only the properties stay that a client changed.
+     */
+    static GraphChange rename(GraphChange change, Node before, Node after, Node name) {
+        var result = new GraphChange();
+        change.deletions().forEach(t -> rename(t, before, after, name).ifPresent(result.deletions()::add));
+        change.additions().forEach(t -> rename(t, before, after, name).ifPresent(triple -> {
+            if (!result.deletions().remove(triple)) {
+                result.additions().add(triple);
+            }
+        }));
+        return result;
     }
 
-    private static void removeSubject(GraphChange change, Node subject) {
-        change.additions().removeIf(t -> t.getSubject().equals(subject));
-        change.deletions().removeIf(t -> t.getSubject().equals(subject));
+    private static Optional<Triple> rename(Triple triple, Node before, Node after, Node name) {
+        if (!triple.getSubject().equals(before) && !triple.getSubject().equals(after)) {
+            return Optional.of(triple);
+        }
+        return DIFFERENT_IN_EACH_VERSION.contains(triple.getPredicate()) ? Optional.empty()
+                : Optional.of(Triple.create(name, triple.getPredicate(), triple.getObject()));
     }
 
     private static boolean isFullModel(Triple triple) {
@@ -97,6 +119,9 @@ public final class ModelHeaders {
     }
 
     private static Node nextVersion(Node version) {
+        if (!version.isLiteral()) {
+            return version;
+        }
         try {
             // Some rules require leading zeros, for example 001.
             var old = version.getLiteralLexicalForm();

@@ -14,12 +14,16 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionStore;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
@@ -36,7 +40,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~1]
+// [impl->dsn~cimxml-interface~2]
 @RestController
 class CimXmlController {
 
@@ -72,23 +76,43 @@ class CimXmlController {
 
     private List<CimDatasetGraph> readArchive(InputStream in) throws IOException {
         var models = new ArrayList<CimDatasetGraph>();
-        // All documents together must be smaller than the limit.
-        try (var zip = new ZipInputStream(in)) {
-            var content = new LimitedInputStream(zip, maxImportBytes);
-            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                if (!entry.isDirectory() && entry.getName().toLowerCase().endsWith(".xml")) {
-                    models.add(cimXml.read(content));
-                }
-            }
-        } catch (ZipException e) {
-            throw new VersionException(Code.INVALID, "This is not a ZIP archive: " + e.getMessage());
+        try {
+            // All documents together must be smaller than the limit.
+            readArchive(new LimitedInputStream(in, maxImportBytes), 0, models);
+        } catch (ZipException | EOFException e) {
+            throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
         }
         if (models.isEmpty()) {
             throw new VersionException(Code.INVALID, "The archive contains no XML document.");
         }
+        var parts = new HashSet<Node>();
+        for (var model : models) {
+            if (model.isFullModel() && !parts.add(CimXml.partName(model.getModelHeader()))) {
+                throw new VersionException(Code.INVALID, "The archive contains two full models of the same model part. "
+                        + "Import them one after the other: " + model.getModelHeader().getModel());
+            }
+        }
         // A difference model can change a full model of the same archive.
         models.sort(Comparator.comparing(CimDatasetGraph::isDifferenceModel));
         return models;
+    }
+
+    /** Read an archive. It can contain one archive for each document. */
+    private void readArchive(InputStream in, int depth, List<CimDatasetGraph> models) throws IOException {
+        // The names of the entries can use an old character set. They are not important here.
+        var zip = new ZipInputStream(in, StandardCharsets.ISO_8859_1);
+        var content = new LimitedInputStream(zip, maxImportBytes);
+        for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+            var name = entry.getName().toLowerCase(Locale.ROOT);
+            if (name.endsWith(".xml")) {
+                models.add(cimXml.read(content));
+            } else if (name.endsWith(".zip")) {
+                if (depth > 0) {
+                    throw new VersionException(Code.INVALID, "The archive has too many levels.");
+                }
+                readArchive(content, depth + 1, models);
+            }
+        }
     }
 
     private Changes importAll(DatasetState start, List<CimDatasetGraph> models, Node part) {
@@ -145,20 +169,37 @@ class CimXmlController {
             }
             var out = Responses.start(response, MediaType.APPLICATION_XML, commit);
             attachment(response, fileName(state.graph(part)));
-            write(old, state, part, out);
+            if (old == null) {
+                cimXml.writeFull(state.graph(part), out);
+            } else {
+                cimXml.writeDifference(old.graph(part), state.graph(part), out);
+            }
             return;
         }
+        if (old != null) {
+            old.graphNames().stream().filter(name -> hasModel(old, name) && !hasModel(state, name)).findFirst().ifPresent(name -> {
+                throw new VersionException(Code.INVALID, "A difference model cannot tell that a model part was deleted: " + name
+                        + " Export the other model parts one after the other with the parameter graph.");
+            });
+        }
         var parts = state.graphNames().stream().filter(name -> hasModel(state, name))
-                .filter(name -> old == null || hasModel(old, name) && !model(old, name).equals(model(state, name)))
+                .filter(name -> old == null || !hasModel(old, name) || !model(old, name).equals(model(state, name)))
                 .sorted(Comparator.comparing(Node::toString)).toList();
         if (parts.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "There is no model part for the export.");
         }
+        // Find a problem before the client gets the first model.
+        parts.stream().filter(name -> old == null || !hasModel(old, name)).map(state::graph).forEach(CimXml::checkFull);
         var out = Responses.start(response, MediaType.parseMediaType(ZIP), commit);
         attachment(response, dataset + ".zip");
+        var names = new HashSet<String>();
         try (var zip = new ZipOutputStream(out)) {
             for (var part : parts) {
-                zip.putNextEntry(new ZipEntry(fileName(state.graph(part))));
+                var name = fileName(state.graph(part));
+                for (int i = 2; !names.add(name); i++) {
+                    name = fileName(state.graph(part)).replaceFirst("[.]xml$", "-" + i + ".xml");
+                }
+                zip.putNextEntry(new ZipEntry(name));
                 write(old, state, part, new ContentOutputStream(zip));
                 zip.closeEntry();
             }
@@ -166,7 +207,8 @@ class CimXmlController {
     }
 
     private void write(DatasetState old, DatasetState state, Node part, OutputStream out) {
-        if (old == null) {
+        // A difference archive contains a full model for each new model part.
+        if (old == null || !hasModel(old, part)) {
             cimXml.writeFull(state.graph(part), out);
         } else {
             cimXml.writeDifference(old.graph(part), state.graph(part), out);

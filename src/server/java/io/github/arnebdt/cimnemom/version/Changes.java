@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.version;
 
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Map;
@@ -62,20 +63,27 @@ public final class Changes {
         patch.apply(new RDFChangesBase() {
             @Override
             public void add(Node g, Node s, Node p, Node o) {
-                changes.in(g).add(Triple.create(s, p, o));
+                changes.in(g).add(triple(s, p, o));
             }
 
             @Override
             public void delete(Node g, Node s, Node p, Node o) {
-                changes.in(g).delete(Triple.create(s, p, o));
+                changes.in(g).delete(triple(s, p, o));
             }
 
             @Override
             public void txnAbort() {
-                throw new IllegalArgumentException("The patch contains an aborted transaction (TA).");
+                throw new VersionException(Code.INVALID, "The patch contains an aborted transaction (TA).");
             }
         });
         return changes;
+    }
+
+    private static Triple triple(Node s, Node p, Node o) {
+        if (!(s.isURI() || s.isBlank()) || !p.isURI()) {
+            throw new VersionException(Code.INVALID, "This is not an RDF statement: " + s + " " + p + " " + o);
+        }
+        return Triple.create(s, p, o);
     }
 
     /** Write RDF Patch. */

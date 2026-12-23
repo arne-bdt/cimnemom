@@ -18,6 +18,7 @@ import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
@@ -103,7 +104,7 @@ class VersionStoreTest {
                 e -> assertThat(e.code()).isEqualTo(code));
     }
 
-    // [utest->dsn~atomic-commits~1]
+    // [utest->dsn~atomic-commits~2]
     @Test
     void eachChangeMakesACommit() {
         var commit = put(MAIN, ":a :p 1, 2").orElseThrow();
@@ -119,7 +120,7 @@ class VersionStoreTest {
         assertThat(next.deletions()).isEqualTo(1);
     }
 
-    // [utest->dsn~atomic-commits~1]
+    // [utest->dsn~atomic-commits~2]
     @Test
     void aChangeWithoutEffectMakesNoCommit() {
         put(MAIN, ":a :p 1");
@@ -127,7 +128,7 @@ class VersionStoreTest {
         assertThat(store.history(Selector.DEFAULT, c -> true, 10)).hasSize(2);
     }
 
-    // [utest->dsn~atomic-commits~1]
+    // [utest->dsn~atomic-commits~2]
     @Test
     void anExceptionInAChangeHasNoEffect() {
         var before = put(MAIN, ":a :p 1").orElseThrow();
@@ -138,7 +139,7 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 1");
     }
 
-    // [utest->dsn~atomic-commits~1]
+    // [utest->dsn~atomic-commits~2]
     @Test
     void aClientCanProtectItsChangeFromLaterCommits() {
         var first = put(MAIN, ":a :p 1").orElseThrow();
@@ -148,7 +149,7 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 2");
     }
 
-    // [utest->dsn~version-selection~1]
+    // [utest->dsn~version-selection~2]
     @Test
     void selectsAVersionByBranchCommitTagAndTime() {
         var one = put(MAIN, ":a :p 1").orElseThrow();
@@ -206,7 +207,7 @@ class VersionStoreTest {
         }
     }
 
-    // [utest->dsn~commit-log~1]
+    // [utest->dsn~commit-log~2]
     // [utest->dsn~old-states~1]
     @Test
     void allVersionsExistAfterARestart() throws IOException {
@@ -227,7 +228,7 @@ class VersionStoreTest {
         }
     }
 
-    // [utest->dsn~commit-log~1]
+    // [utest->dsn~commit-log~2]
     @Test
     void anIncompleteLastEventHasNoEffect() throws IOException {
         put(MAIN, ":a :p 1");
@@ -243,7 +244,7 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 2");
     }
 
-    // [utest->dsn~commit-log~1]
+    // [utest->dsn~commit-log~2]
     @Test
     void twoStoresCannotUseTheSameDirectory() {
         assertThatThrownBy(() -> new VersionStore(directory, clock)).isInstanceOfAny(IOException.class, java.nio.channels.OverlappingFileLockException.class);
@@ -259,7 +260,7 @@ class VersionStoreTest {
         assertCode(() -> store.deleteBranch(MAIN, null), Code.INVALID);
     }
 
-    // [utest->dsn~three-way-merge~1]
+    // [utest->dsn~three-way-merge~2]
     @Test
     void mergesIndependentChanges() {
         put(MAIN, ":a :p 1 . :b :p 1 . :c a :T ; :p 1");
@@ -275,7 +276,7 @@ class VersionStoreTest {
         assertContent(branch("work"), ":a :p 2 . :b :p 2");
     }
 
-    // [utest->dsn~three-way-merge~1]
+    // [utest->dsn~three-way-merge~2]
     @Test
     void theSameChangeOnTwoBranchesIsNotAConflict() {
         put(MAIN, ":a :p 1");
@@ -300,13 +301,13 @@ class VersionStoreTest {
         assertThat(store.branches()).containsEntry(MAIN, head.id());
     }
 
-    // [utest->dsn~three-way-merge~1]
+    // [utest->dsn~three-way-merge~2]
     @Test
     void differentValuesOfOnePropertyAreAConflict() {
         assertMergeConflict(":a :p 1 ; :q 1", ":a :p 2 ; :q 1", ":a :p 3 ; :q 1", "a", "p");
     }
 
-    // [utest->dsn~three-way-merge~1]
+    // [utest->dsn~three-way-merge~2]
     @Test
     void aNewValueOfADeletedObjectIsAConflict() {
         assertMergeConflict(":a a :T . :b :p 1", ":b :p 1", ":a a :T ; :q 1 . :b :p 1", "a", "q");
@@ -323,7 +324,7 @@ class VersionStoreTest {
         assertCode(() -> store.revert(MAIN, wrong.id(), null, INFO), Code.MERGE_CONFLICT);
     }
 
-    // [utest->dsn~model-header-update~1]
+    // [utest->dsn~model-header-update~2]
     @Test
     void aChangedModelGetsANewIri() {
         var md = "PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> ";
@@ -362,5 +363,159 @@ class VersionStoreTest {
         var first = put(MAIN, ":a :p 1").orElseThrow();
         clock.now = START.minus(Duration.ofDays(1));
         assertThat(put(MAIN, ":a :p 2").orElseThrow().time()).isEqualTo(first.time());
+    }
+
+    // [utest->dsn~commit-log~2]
+    @Test
+    void rejectsAChangeThatWouldBeDifferentAfterARestart() throws IOException {
+        for (var object : new Node[] {NodeFactory.createLiteralLang("a", "e n"), NodeFactory.createURI("_:zz")}) {
+            var change = new Changes();
+            change.in(G).add(Triple.create(G, G, object));
+            assertCode(() -> store.commit(MAIN, null, INFO, state -> change), Code.INVALID);
+        }
+        reopen();
+        assertThat(store.history(Selector.DEFAULT, c -> true, 10)).hasSize(1);
+    }
+
+    private static final String MD = "PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> PREFIX : <http://example.org/> ";
+    private static final Node H = NodeFactory.createURI("http://example.org/h");
+
+    private Commit putModel(String branch, Node graph, String model, String content) {
+        var data = RDFParser.fromString(MD + model + " a md:FullModel ; md:Model.version '1' ; " + content, Lang.TURTLE).toGraph();
+        return store.commit(branch, null, INFO, state -> Changes.replace(state, graph, data)).orElseThrow();
+    }
+
+    private Graph graphOf(String branch, Node graph) {
+        return store.state(branch(branch)).graph(graph);
+    }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void aMergeTakesAGraphThatOnlyOneSideChanged() {
+        putModel(MAIN, G, ":m1", "md:Model.scenarioTime 't1' . :a :p 1 .");
+        putModel(MAIN, H, ":h1", "md:Model.scenarioTime 't1' . :a :p 1 .");
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        putModel("work", G, ":m2", "md:Model.scenarioTime 't2' . :a :p 2 .");
+        store.commit("work", null, INFO, state -> Changes.replace(state, H, GraphMemFactory.empty()));
+        store.commit(MAIN, null, INFO, state -> Changes.replace(state, NodeFactory.createURI("http://example.org/k"), graph(":k :p 1")));
+        store.merge(MAIN, branch("work"), null, INFO);
+        assertThat(graphOf(MAIN, G).isIsomorphicWith(graphOf("work", G))).isTrue();
+        assertThat(store.state(Selector.DEFAULT).contains(H)).isFalse();
+    }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void aDeletedGraphAndAChangeOfThisGraphAreAConflict() {
+        putModel(MAIN, G, ":m1", "md:Model.description 'd' . :a :p 1 .");
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        store.commit("work", null, INFO, state -> Changes.replace(state, G, GraphMemFactory.empty()));
+        putModel(MAIN, G, ":m2", "md:Model.description 'd' . :a :p 2 .");
+        assertCode(() -> store.merge(MAIN, branch("work"), null, INFO), Code.MERGE_CONFLICT);
+        assertCode(() -> store.merge("work", branch(MAIN), null, INFO), Code.MERGE_CONFLICT);
+    }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void twoSidesThatAddTheSamePartGiveOneModel() {
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        putModel("work", G, ":m2", "md:Model.description 'd' . :b :p 1 .");
+        putModel(MAIN, G, ":m1", "md:Model.description 'd' . :a :p 1 .");
+        store.merge(MAIN, branch("work"), null, INFO);
+        var result = graphOf(MAIN, G);
+        assertThat(result.find(Node.ANY, ModelHeaders.VERSION, Node.ANY).toList()).hasSize(1);
+        assertThat(result.contains(ModelHeaders.model(result).orElseThrow(), ModelHeaders.SUPERSEDES, NodeFactory.createURI("http://example.org/m1"))).isTrue();
+        assertThat(graph(":a :p 1 . :b :p 1").stream().allMatch(result::contains)).isTrue();
+    }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void differentChangesOfAHeaderPropertyAreAConflict() {
+        putModel(MAIN, G, ":m1", "md:Model.description 'd' .");
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        putModel("work", G, ":m2", "md:Model.description 'e' .");
+        putModel(MAIN, G, ":m3", "md:Model.description 'f' .");
+        assertCode(() -> store.merge(MAIN, branch("work"), null, INFO), Code.MERGE_CONFLICT);
+    }
+
+    @Test
+    void aRevertOfAnImportRestoresTheOldModel() {
+        var first = putModel(MAIN, G, ":m1", "md:Model.description 'd' . :a :p 1 .");
+        var before = graphOf(MAIN, G);
+        var second = putModel(MAIN, G, ":m2", "md:Model.description 'd' . :a :p 2 .");
+        store.revert(MAIN, second.id(), null, INFO);
+        assertThat(graphOf(MAIN, G).isIsomorphicWith(before)).isTrue();
+        store.revert(MAIN, first.id(), null, INFO);
+        assertThat(store.state(Selector.DEFAULT).contains(G)).isFalse();
+    }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void mergesInTwoDirectionsDoNotLoseAChange() {
+        put(MAIN, ":a :p 1 . :b :p 1");
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        var main = put(MAIN, ":a :p 2 . :b :p 1").orElseThrow();
+        var work = put("work", ":a :p 1 . :b :p 2").orElseThrow();
+        store.merge(MAIN, at(work.id()), null, INFO);
+        store.merge("work", at(main.id()), null, INFO);
+        put(MAIN, ":a :p 1 . :b :p 2");
+        put("work", ":a :p 2 . :b :p 2 . :c :p 1");
+        assertThatThrownBy(() -> store.merge(MAIN, branch("work"), null, INFO)).isInstanceOfSatisfying(VersionException.class,
+                e -> assertThat(e.conflicts()).containsExactly(
+                        new VersionException.Conflict("http://example.org/graph", "http://example.org/a", "http://example.org/p")));
+        // The conflict goes away when the two sides have the same value.
+        put("work", ":a :p 1 . :b :p 2 . :c :p 1");
+        store.merge(MAIN, branch("work"), null, INFO);
+        assertContent(Selector.DEFAULT, ":a :p 1 . :b :p 2 . :c :p 1");
+    }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void findsAnAncestorWhenAllCommitsHaveTheSameTime() {
+        clock.now = START.minus(Duration.ofDays(1));
+        for (int i = 0; i < 20; i++) {
+            var old = put(MAIN, ":a :p " + i).orElseThrow();
+            put(MAIN, ":a :p " + i + " . :b :p " + i);
+            clock.now = START.minus(Duration.ofDays(1));
+            assertThat(store.merge(MAIN, at(old.id()), null, INFO).result()).isEqualTo(MergeResult.NOTHING_TO_DO);
+        }
+    }
+
+    // [utest->dsn~version-selection~2]
+    @Test
+    void aTimeAlwaysSelectsTheSameCommit() throws IOException {
+        var one = put(MAIN, ":a :p 1").orElseThrow();
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        var two = put("work", ":a :p 2").orElseThrow();
+        store.createTag("later", Selector.DEFAULT, "Ada");
+        var time = clock.instant().toString();
+        assertThat(store.resolve(Selector.parse(MAIN, null, null, time))).isEqualTo(one);
+        store.merge(MAIN, branch("work"), null, INFO);
+        assertThat(store.resolve(Selector.parse(MAIN, null, null, time))).isEqualTo(one);
+        reopen();
+        assertThat(store.resolve(Selector.parse(MAIN, null, null, time))).isEqualTo(one);
+        assertThat(store.resolve(Selector.parse("work", null, null, time))).isEqualTo(two);
+        // Before the start of a branch, the commits of its origin apply.
+        assertThat(store.resolve(Selector.parse("work", null, null, one.time().toString()))).isEqualTo(one);
+    }
+
+    // [utest->dsn~model-header-update~2]
+    @Test
+    void aNewHeaderPropertyMovesToTheNewModel() {
+        putModel(MAIN, G, ":m1", "md:Model.description 'old' . :a :p 1 .");
+        var change = Changes.read(new java.io.ByteArrayInputStream("""
+                A <http://example.org/m1> <http://iec.ch/TC57/61970-552/ModelDescription/1#Model.modelingAuthoritySet> "x" <http://example.org/graph> .
+                """.getBytes(StandardCharsets.UTF_8)));
+        store.commit(MAIN, null, INFO, state -> change);
+        var result = graphOf(MAIN, G);
+        var model = ModelHeaders.model(result).orElseThrow();
+        assertThat(model.getURI()).startsWith("urn:uuid:");
+        assertThat(result.contains(model, ModelHeaders.AUTHORITY, Node.ANY)).isTrue();
+        assertThat(result.contains(NodeFactory.createURI("http://example.org/m1"), Node.ANY, Node.ANY)).isFalse();
+        var second = RDFParser.fromString(MD + ":m9 a md:FullModel .", Lang.TURTLE).toGraph();
+        assertCode(() -> store.commit(MAIN, null, INFO, state -> {
+            var changes = new Changes();
+            second.find().forEach(changes.in(G)::add);
+            return changes;
+        }), Code.INVALID);
     }
 }
