@@ -47,7 +47,7 @@ The first command downloads approximately 220 MB into `tools/.cache/`.
 
 1. Write your system in `docs/architecture/workspace.dsl`, `docs/requirements/features.md` and `docs/glossary.md`.
 2. Write arc42 sections 1 and 2.
-3. Accept or change the ADRs. Then close open question Q1.
+3. Accept or change the ADRs that have the status `Proposed`.
 
 If you use other folders for code, change `CODE_DIRS` in `tools/docs.py` and the paths in `.claude/rules/code.md`.
 

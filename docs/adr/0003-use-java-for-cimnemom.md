@@ -4,11 +4,11 @@ Date: 2026-12-23
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
-Open question Q1 asks which programming language and which build tool we use.
+The project needs a programming language and a build tool.
 RDF, SPARQL and SHACL have the highest priority for cimnemom.
 OpenCGMES and Apache Jena are Java libraries. They already contain functions for CIM, RDF, SPARQL and SHACL.
 No approved requirements have an effect on this decision at this time.
