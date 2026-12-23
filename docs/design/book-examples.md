@@ -4,17 +4,17 @@ The requirements are in [book-examples.md](../requirements/book-examples.md).
 The libraries are in [ADR 4](../adr/0004-run-book-examples-in-the-browser-and-compare-with-jena.md).
 
 ### Example Component
-`dsn~book-component~1`
+`dsn~book-component~2`
 
 Status: approved
 
 One custom HTML element shows an example. It contains an editor, the buttons "Run" and "Reset", the data source and a result area.
 The element reads the initial text and the name of the sample data from an example file. It keeps the initial text for the reset.
-The result area shows a table for SPARQL. For SHACL, it shows one row for each violation with the focus node, the constraint and the message.
+The result area shows a table for SPARQL. For SHACL, it shows one row for each result with the severity, the focus node, the constraint and the message.
 
 Covers:
 - `req~book-run-sparql~1`
-- `req~book-run-shacl~1`
+- `req~book-run-shacl~2`
 - `req~book-change-example~1`
 - `req~book-reset-example~1`
 

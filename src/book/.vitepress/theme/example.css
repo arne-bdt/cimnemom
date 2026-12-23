@@ -24,3 +24,4 @@ cim-example .warning { margin: 16px 0; padding: 12px 16px; border-radius: 8px; b
 cim-example .warning p { margin: 8px 0; }
 cim-example .warning button { margin-right: 8px; }
 cim-example .conforms { color: var(--vp-c-success-1); }
+cim-example td { max-width: 24em; overflow-wrap: break-word; }

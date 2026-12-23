@@ -35,7 +35,7 @@ async function load(path) {
 }
 
 /** `<cim-example src="breakers.rq">`: an example that the reader can change and run. */
-// [impl->dsn~book-component~1]
+// [impl->dsn~book-component~2]
 export class CimExample extends HTMLElement {
   async connectedCallback() {
     this.stopListening = endpointSetting.onChange(() => this.showSource())
@@ -146,12 +146,12 @@ export class CimExample extends HTMLElement {
 
   showResult({ columns, rows, more }) {
     if (this.shacl && rows.length === 0) {
-      return this.output.replaceChildren(element('p', { className: 'conforms' }, 'No violations. The data conforms to the shapes.'))
+      return this.output.replaceChildren(element('p', { className: 'conforms' }, 'No results. The data conforms to the shapes.'))
     }
     const table = element('table', {},
       element('thead', {}, element('tr', {}, ...columns.map((name) => element('th', { scope: 'col' }, name)))),
       element('tbody', {}, ...rows.map((row) => element('tr', {}, ...row.map(cell)))))
-    const [one, many] = this.shacl ? ['violation', 'violations'] : ['row', 'rows']
+    const [one, many] = this.shacl ? ['result', 'results'] : ['row', 'rows']
     const count = more
       ? `Only the first ${rows.length} ${many} are shown. There are more.`
       : `${rows.length} ${rows.length === 1 ? one : many}`

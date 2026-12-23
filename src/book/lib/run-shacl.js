@@ -41,7 +41,7 @@ function path(report, result) {
   return quad.object.termType === 'BlankNode' ? { type: 'Literal', value: '(path)' } : toPlain(quad.object)
 }
 
-/** Validate the default graph of the data. Each row is one violation. */
+/** Validate the default graph of the data. Each row is one result, for example a violation or a warning. */
 export async function runShacl(shapesText, data) {
   const shapes = parseShapes(shapesText)
   const quads = new Parser({ factory }).parse(data).filter((q) => q.graph.termType === 'DefaultGraph')
@@ -55,8 +55,9 @@ export async function readReport(report) {
   const value = (subject, name) => [...report.match(subject, factory.namedNode(SH + name))][0]?.object
   const results = [...report.match(null, factory.namedNode(`${SH}result`))].map((quad) => quad.object)
   return {
-    columns: ['focus node', 'constraint', 'path', 'value', 'message'],
+    columns: ['severity', 'focus node', 'constraint', 'path', 'value', 'message'],
     ...await readRows(results, (result) => [
+      toPlain(value(result, 'resultSeverity')),
       toPlain(value(result, 'focusNode')),
       toPlain(value(result, 'sourceConstraintComponent')),
       path(report, result),

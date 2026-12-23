@@ -17,11 +17,11 @@ Covers:
 Needs: dsn
 
 ### Run a SHACL Example
-`req~book-run-shacl~1`
+`req~book-run-shacl~2`
 
 Status: approved
 
-When the reader starts a SHACL example, the book must show each violation with its focus node, its constraint and its message.
+When the reader starts a SHACL example, the book must show each result with its severity, its focus node, its constraint and its message.
 
 Rationale: The reader must see which data is incorrect and why.
 

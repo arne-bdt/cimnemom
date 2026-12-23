@@ -26,7 +26,7 @@ The model is complete and connected. Is it also reasonable?
 
 <cim-example src="plausible-values.ttl"></cim-example>
 
-These rules contain SPARQL inside SHACL, because they compare two values. The first one is a rule from the CGMES vocabulary: end 1 of a transformer has the highest voltage. The second one is our own rule of thumb for overhead lines, so it is only a warning. SHACL knows three levels: `sh:Violation`, `sh:Warning` and `sh:Info`. The table on this page does not show the level, but a full SHACL report does. Use the levels. If everything is an error, people stop reading.
+These rules contain SPARQL inside SHACL, because they compare two values. The first one is a rule from the CGMES vocabulary: end 1 of a transformer has the highest voltage. The second one is our own rule of thumb for overhead lines, so it is only a warning. SHACL knows three levels: `sh:Violation`, `sh:Warning` and `sh:Info`. The first column of the table shows the level. Use the levels. If everything is an error, people stop reading.
 
 ::: tip Try it
 The limit of 0.05 ohm per km is a guess. Change it to 0.5. Now an innocent line gets a warning too. A rule of thumb needs a good thumb.

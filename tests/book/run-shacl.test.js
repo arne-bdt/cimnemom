@@ -10,17 +10,18 @@ const values = ({ rows }) => rows.map((row) => row.map((term) => term?.value ?? 
 it('finds the breaker without a switch state', async () => {
   const { text } = parseExample(read('examples/breaker-shapes.ttl'))
   expect(values(await runShacl(text, read('data/small-grid.ttl')))).toEqual([[
-    'http://example.org/grid#breaker-3', 'http://www.w3.org/ns/shacl#MinCountConstraintComponent',
+    'http://www.w3.org/ns/shacl#Violation', 'http://example.org/grid#breaker-3', 'http://www.w3.org/ns/shacl#MinCountConstraintComponent',
     'http://iec.ch/TC57/CIM100#Switch.open', null, 'A breaker must be open or closed. The data must say which.']])
 })
 
 it('runs a SPARQL constraint with sh:prefixes', async () => {
   const shapes = `${PREFIXES}
     e:o sh:declare [ sh:prefix "e" ; sh:namespace "urn:ex:"^^<http://www.w3.org/2001/XMLSchema#anyURI> ] .
-    e:S a sh:NodeShape ; sh:targetClass e:T ;
+    e:S a sh:NodeShape ; sh:targetClass e:T ; sh:severity sh:Warning ;
       sh:sparql [ sh:prefixes e:o ; sh:message "bad" ; sh:select "SELECT $this ?value WHERE { $this e:p ?value FILTER (?value > 1) }" ] .`
   const result = await runShacl(shapes, 'PREFIX e: <urn:ex:> e:a a e:T ; e:p 1 . e:b a e:T ; e:p 2 .')
-  expect(values(result)).toEqual([['urn:ex:b', 'http://www.w3.org/ns/shacl#SPARQLConstraintComponent', null, '2', 'bad']])
+  expect(values(result)).toEqual([
+    ['http://www.w3.org/ns/shacl#Warning', 'urn:ex:b', 'http://www.w3.org/ns/shacl#SPARQLConstraintComponent', null, '2', 'bad']])
 })
 
 it('returns no rows for correct data', async () => {

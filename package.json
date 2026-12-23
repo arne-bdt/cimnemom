@@ -26,5 +26,11 @@
     "happy-dom": "^21.0.4",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "vitepress": {
+      "vite": "^6.4.6"
+    },
+    "domutils": "^4.1.2"
   }
 }

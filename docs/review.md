@@ -23,12 +23,15 @@ Add new rows at the end. Remove a row after the review.
 | R14 | 2026-12-23 | The glossary has 14 new terms, for example commit, model part and state. | The new items need them. | [Glossary](glossary.md) |
 | R15 | 2026-12-23 | The roadmap divides the NMM requirements into eight milestones and a list of topics for other tools. | The full list has 345 entries. | [Roadmap](roadmap.md) |
 | R16 | 2026-12-23 | The book has 12 new pages. All grids in it are invented. | The rules do not permit project data in the book. | `src/book/` |
+| R17 | 2026-12-23 | The SHACL table in the book has a new column with the severity. The item `req~book-run-shacl~2` is approved. | A reader must see the difference between a violation and a warning. | `docs/requirements/book-examples.md` |
+| R18 | 2026-12-23 | The book uses newer versions of `vite` and `domutils` than VitePress and Comunica request. | The older versions have known security errors. | `package.json` |
+| R19 | 2026-12-23 | A workflow can publish the book, but only a person can start it. | The user decides when the book becomes public. | `.github/workflows/pages.yml` |
 
 ## Questions
 
 | Number | Date | Question | What the agent did until there is an answer |
 |---|---|---|---|
-| Q1 | 2026-12-23 | Do you want to publish the book with GitHub Pages? You must select "GitHub Actions" as the source in the repository settings. | The book is not public. |
+| Q1 | 2026-12-23 | Do you want to publish the book with GitHub Pages? You must select "GitHub Actions" as the source in the repository settings and start the workflow "pages". | The book is not public. |
 | Q2 | 2026-12-23 | Can the GitHub token get write permission for pull requests and Actions? | The agent merges branches after CI passes. |
 | Q3 | 2026-12-23 | Power flow and graphical editing are mandatory in the NMM list. Can cimnemom leave them to other tools? | The roadmap contains them as tasks for other tools. |
 | Q4 | 2026-12-23 | Is an author name from the client sufficient until there is a login? | The server records the name and does not examine it. |

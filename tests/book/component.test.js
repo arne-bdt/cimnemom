@@ -36,7 +36,7 @@ beforeEach(() => {
 })
 afterEach(() => { endpointSetting.clear(); document.body.replaceChildren() })
 
-// [utest->dsn~book-component~1]
+// [utest->dsn~book-component~2]
 describe('example component', () => {
   it('runs the changed text, shows a table and resets the text', async () => {
     runInWorker.mockResolvedValue({ columns: ['a', 'b'], rows: [[text('<b>x</b>'), null]], more: true })
@@ -51,15 +51,15 @@ describe('example component', () => {
     expect(example.output.textContent).toBe('')
   })
 
-  it('shows violations, or that there are none', async () => {
+  it('shows SHACL results, or that there are none', async () => {
     runInWorker.mockResolvedValueOnce({ columns: ['focus node'], rows: [[text('n')]], more: false })
     const example = await show('s.ttl')
     await run(example)
     expect(runInWorker).toHaveBeenCalledWith(expect.objectContaining({ kind: 'shacl', data: 'the data' }))
-    expect(example.output.textContent).toContain('1 violation')
+    expect(example.output.textContent).toContain('1 result')
     runInWorker.mockResolvedValueOnce({ columns: ['focus node'], rows: [], more: false })
     await run(example)
-    expect(example.output.textContent).toContain('No violations')
+    expect(example.output.textContent).toContain('No results')
   })
 })
 

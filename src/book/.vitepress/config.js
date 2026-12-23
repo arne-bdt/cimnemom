@@ -36,6 +36,7 @@ export default {
       ] },
       { text: 'Reference', items: [
         { text: 'SPARQL cookbook', link: '/cookbook' },
+        { text: 'Bring your own grid', link: '/own-data' },
       ] },
     ],
     socialLinks: [{ icon: 'github', link: 'https://github.com/arne-bdt/cimnemom' }],

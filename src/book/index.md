@@ -22,4 +22,4 @@ Start here: [Find the breakers](./find-the-breakers).
 ## About the examples
 
 All grids in this book are invented. Norvia and Estmark do not exist, and their models contain only the properties that the examples need. The class and property names are from CGMES 3.0.
-To ask questions about your own model, press **Use my endpoint** below an example. The query then goes to your SPARQL server and to no other place.
+To ask questions about your own model, press **Use my endpoint** below an example. The query then goes to your SPARQL server and to no other place. [Bring your own grid](./own-data) shows you how to set one up.
