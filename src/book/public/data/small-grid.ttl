@@ -1,0 +1,30 @@
+# A small synthetic grid. It does not describe a real network.
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix ex: <http://example.org/grid#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:north a cim:Substation ; cim:IdentifiedObject.name "North" .
+ex:south a cim:Substation ; cim:IdentifiedObject.name "South" .
+
+ex:north-380 a cim:VoltageLevel ;
+  cim:IdentifiedObject.name "North 380 kV" ;
+  cim:VoltageLevel.Substation ex:north .
+ex:north-110 a cim:VoltageLevel ;
+  cim:IdentifiedObject.name "North 110 kV" ;
+  cim:VoltageLevel.Substation ex:north .
+ex:south-110 a cim:VoltageLevel ;
+  cim:IdentifiedObject.name "South 110 kV" ;
+  cim:VoltageLevel.Substation ex:south .
+
+ex:breaker-1 a cim:Breaker ;
+  cim:IdentifiedObject.name "Breaker 1" ;
+  cim:Equipment.EquipmentContainer ex:north-380 ;
+  cim:Switch.open false .
+ex:breaker-2 a cim:Breaker ;
+  cim:IdentifiedObject.name "Breaker 2" ;
+  cim:Equipment.EquipmentContainer ex:north-110 ;
+  cim:Switch.open true .
+# Breaker 3 has no switch state on purpose.
+ex:breaker-3 a cim:Breaker ;
+  cim:IdentifiedObject.name "Breaker 3" ;
+  cim:Equipment.EquipmentContainer ex:south-110 .

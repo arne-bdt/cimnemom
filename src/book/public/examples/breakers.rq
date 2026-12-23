@@ -1,0 +1,12 @@
+# data: small-grid.ttl
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?substation ?breaker ?open
+WHERE {
+  ?b a cim:Breaker ;
+     cim:IdentifiedObject.name ?breaker ;
+     cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s .
+  ?s cim:IdentifiedObject.name ?substation .
+  OPTIONAL { ?b cim:Switch.open ?open }
+}
+ORDER BY ?breaker

@@ -1,0 +1,25 @@
+{
+  "name": "cimnemom-book",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run --dir tests/book --exclude \"**/browser/**\"",
+    "book:dev": "vitepress dev src/book",
+    "book:build": "vitepress build src/book",
+    "book:preview": "vitepress preview src/book --port 4173",
+    "test:browser": "playwright test --config tests/book/playwright.config.js"
+  },
+  "dependencies": {
+    "@comunica/query-sparql-rdfjs-lite": "^5.6.1",
+    "@traqula/parser-sparql-1-2": "^1.8.0",
+    "n3": "^2.13.12"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "vitepress": "^1.6.4",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,14 @@
+cim-example { display: block; margin: 24px 0; border: 1px solid var(--vp-c-divider); border-radius: 8px; overflow: hidden; }
+cim-example textarea { display: block; box-sizing: border-box; width: 100%; padding: 16px; resize: vertical; white-space: pre; overflow-x: auto;
+  font: 14px/1.6 var(--vp-font-family-mono); color: var(--vp-c-text-1); background: var(--vp-code-block-bg); }
+cim-example .bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--vp-c-divider); }
+cim-example button { padding: 4px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; background: var(--vp-button-alt-bg); color: var(--vp-button-alt-text); }
+cim-example button.run { background: var(--vp-button-brand-bg); color: var(--vp-button-brand-text); }
+cim-example button:disabled { opacity: 0.5; }
+cim-example button:focus-visible, cim-example textarea:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: -2px; }
+cim-example .source { margin-left: auto; font-size: 13px; color: var(--vp-c-text-2); }
+cim-example .output { max-height: 480px; padding: 0 16px; overflow: auto; }
+cim-example .output:empty { display: none; }
+cim-example .count, cim-example .empty { font-size: 13px; color: var(--vp-c-text-2); }
+cim-example .error { margin: 16px 0; color: var(--vp-c-danger-1); }
+cim-example .error pre { margin: 8px 0 0; font-size: 13px; white-space: pre-wrap; }
