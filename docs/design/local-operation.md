@@ -1,0 +1,29 @@
+# Design: Local Operation
+
+The requirements are in [local-operation.md](../requirements/local-operation.md).
+
+### Protection from Web Pages
+`dsn~browser-protection~1`
+
+Status: approved
+
+The server listens on `127.0.0.1`. A filter examines each request before all other code. It rejects a host name that is not in the configuration, because an attacker can point a different name to this computer. If the request has an `Origin` header, the filter accepts only the server itself and the configured origins. The configured origins can use only `/{dataset}/sparql`.
+
+Covers:
+- `req~local-only~1`
+- `req~web-pages~1`
+- `req~book-queries~1`
+
+Needs: impl, utest
+
+### No Remote Access
+`dsn~no-remote-access~1`
+
+Status: approved
+
+The server disables `SERVICE` in Jena for all queries and shapes, and rejects `LOAD`.
+
+Covers:
+- `req~no-remote~1`
+
+Needs: impl, utest

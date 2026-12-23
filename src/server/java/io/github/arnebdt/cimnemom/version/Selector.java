@@ -1,0 +1,45 @@
+package io.github.arnebdt.cimnemom.version;
+
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.UUID;
+
+/** Selects one commit. Without values, it selects the newest commit of the branch "main". */
+public record Selector(String branch, UUID commit, String tag, Instant asOf) {
+
+    public static final String MAIN = "main";
+    public static final Selector DEFAULT = new Selector(MAIN, null, null, null);
+
+    /** Read the parameters of a request. Only the combination of a branch and a time is permitted. */
+    public static Selector parse(String branch, String commit, String tag, String asOf) {
+        int names = (branch == null ? 0 : 1) + (commit == null ? 0 : 1) + (tag == null ? 0 : 1);
+        if (names > 1 || asOf != null && (commit != null || tag != null)) {
+            throw new VersionException(Code.INVALID, "Use only one of branch, commit and tag. Use asOf only with a branch.");
+        }
+        if (commit != null) {
+            return new Selector(null, parseId(commit), null, null);
+        }
+        if (tag != null) {
+            return new Selector(null, null, tag, null);
+        }
+        return new Selector(branch == null ? MAIN : branch, null, null, asOf == null ? null : parseTime(asOf));
+    }
+
+    public static UUID parseId(String text) {
+        try {
+            return UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            throw new VersionException(Code.INVALID, "This is not a commit ID: " + text);
+        }
+    }
+
+    private static Instant parseTime(String text) {
+        try {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException e) {
+            throw new VersionException(Code.INVALID, "This is not a time with an offset, for example 2026-12-24T08:30:00Z: " + text);
+        }
+    }
+}

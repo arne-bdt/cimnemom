@@ -1,7 +1,8 @@
 # 2. Constraints
 
-Write only the limits that the team cannot change. Give the source of each limit.
-
 | Constraint | Source |
 |---|---|
-| Not written | Not written |
+| cimnemom uses Java, OpenCGMES and Apache Jena. | [ADR 3](../adr/0003-use-java-for-cimnemom.md) |
+| The book operates fully in the browser. | Project owner |
+| The files in `resources/` are private. | Project owner |
+| The model files use CIMXML (IEC 61970-552). | CGMES, IEC 61970-600-1 |

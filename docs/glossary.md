@@ -6,8 +6,21 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 
 | Term | Meaning | Do not use |
 |---|---|---|
+| branch | A name for a commit that moves to each new commit | - |
 | client | A program that connects to the server | consumer |
+| commit | One version of a dataset, with its author, time and message | changeset |
+| conflict | A property that two sides of a merge changed in different ways | - |
+| dataset | A set of graphs with one common history | - |
+| difference model | A CIMXML file that contains only the changes between two models | - |
+| full model | A CIMXML file that contains all data of a model | - |
+| header | The data about a model, for example its identifier, profiles and time | - |
+| model part | The data of one authority for one set of profiles, in all its versions | - |
+| operator | The person who installs and configures the server | - |
+| profile | A selection of CIM classes and properties for one purpose | - |
 | server | The program that supplies the service | backend |
+| shapes | The SHACL rules for a validation | - |
+| state | All data of a dataset at one commit | - |
+| tag | A name for a commit that never moves | - |
 
 ## General words
 

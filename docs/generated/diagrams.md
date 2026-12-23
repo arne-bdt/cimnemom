@@ -12,12 +12,94 @@ graph LR
   subgraph diagram ["System Context View: cimnemom"]
     style diagram fill:#ffffff,stroke:#ffffff
 
-    1["<div style='font-weight: bold'>User</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Works with CIM-based network<br />models.</div>"]
-    style 1 fill:#08427b,stroke:#052e56,color:#ffffff
-    2["<div style='font-weight: bold'>cimnemom</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Manages CIM-based network<br />models.</div>"]
-    style 2 fill:#1168bd,stroke:#0b4884,color:#ffffff
+    2["<div style='font-weight: bold'>Reader</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Learns CIM and CGMES.</div>"]
+    style 2 fill:#08427b,stroke:#052e56,color:#ffffff
+    3["<div style='font-weight: bold'>SPARQL and CGMES tools</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Send queries, models and<br />shapes.</div>"]
+    style 3 fill:#686868,stroke:#484848,color:#ffffff
+    4["<div style='font-weight: bold'>cimnemom</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Manages CIM-based network<br />models and explains them.</div>"]
+    style 4 fill:#1168bd,stroke:#0b4884,color:#ffffff
 
-    1-. "<div>Uses</div><div style='font-size: 70%'></div>" .->2
+    2-. "<div>Reads</div><div style='font-size: 70%'></div>" .->4
+    3-. "<div>Read and change models</div><div style='font-size: 70%'>[SPARQL protocols, CIMXML]</div>" .->4
+
+  end
+```
+
+## L2-Containers
+
+```mermaid
+graph LR
+  linkStyle default fill:#ffffff
+
+  subgraph diagram ["Container View: cimnemom"]
+    style diagram fill:#ffffff,stroke:#ffffff
+
+    2["<div style='font-weight: bold'>Reader</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Learns CIM and CGMES.</div>"]
+    style 2 fill:#08427b,stroke:#052e56,color:#ffffff
+    3["<div style='font-weight: bold'>SPARQL and CGMES tools</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Send queries, models and<br />shapes.</div>"]
+    style 3 fill:#686868,stroke:#484848,color:#ffffff
+
+    subgraph 4 ["cimnemom"]
+      style 4 fill:#ffffff,stroke:#0b4884,color:#0b4884
+
+      11[("<div style='font-weight: bold'>Data directory</div><div style='font-size: 70%; margin-top: 0px'>[Container: Files]</div><div style='font-size: 80%; margin-top:10px'>Contains the log and the<br />patches of each dataset.</div>")]
+      style 11 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      5["<div style='font-weight: bold'>Book</div><div style='font-size: 70%; margin-top: 0px'>[Container: VitePress, Comunica, shacl-engine]</div><div style='font-size: 80%; margin-top:10px'>Explains CIM and CGMES with<br />examples that operate in the<br />browser.</div>"]
+      style 5 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      6["<div style='font-weight: bold'>Server</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, Apache Jena]</div><div style='font-size: 80%; margin-top:10px'>Keeps, changes, validates and<br />exchanges versions of network<br />models.</div>"]
+      style 6 fill:#1168bd,stroke:#0b4884,color:#ffffff
+    end
+
+    2-. "<div>Reads</div><div style='font-size: 70%'></div>" .->5
+    5-. "<div>Sends queries of the reader,<br />if the reader enters the<br />address</div><div style='font-size: 70%'>[SPARQL protocol]</div>" .->6
+    3-. "<div>Read and change models</div><div style='font-size: 70%'>[SPARQL protocols, CIMXML]</div>" .->6
+    6-. "<div>Reads and writes</div><div style='font-size: 70%'></div>" .->11
+
+  end
+```
+
+## L3-Server
+
+```mermaid
+graph LR
+  linkStyle default fill:#ffffff
+
+  subgraph diagram ["Component View: cimnemom - Server"]
+    style diagram fill:#ffffff,stroke:#ffffff
+
+    3["<div style='font-weight: bold'>SPARQL and CGMES tools</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Send queries, models and<br />shapes.</div>"]
+    style 3 fill:#686868,stroke:#484848,color:#ffffff
+
+    subgraph 4 ["cimnemom"]
+      style 4 fill:#ffffff,stroke:#0b4884,color:#0b4884
+
+      subgraph 6 ["Server"]
+        style 6 fill:#ffffff,stroke:#0b4884,color:#0b4884
+
+        10["<div style='font-weight: bold'>version</div><div style='font-size: 70%; margin-top: 0px'>[Component: Apache Jena, RDF Patch]</div><div style='font-size: 80%; margin-top:10px'>Commits, branches, tags,<br />merges and states.</div>"]
+        style 10 fill:#1168bd,stroke:#0b4884,color:#ffffff
+        7["<div style='font-weight: bold'>web</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring MVC]</div><div style='font-size: 80%; margin-top:10px'>HTTP interfaces, errors and<br />protection from web pages.</div>"]
+        style 7 fill:#1168bd,stroke:#0b4884,color:#ffffff
+        8["<div style='font-weight: bold'>query</div><div style='font-size: 70%; margin-top: 0px'>[Component: Apache Jena ARQ]</div><div style='font-size: 80%; margin-top:10px'>Executes SPARQL queries and<br />updates.</div>"]
+        style 8 fill:#1168bd,stroke:#0b4884,color:#ffffff
+        9["<div style='font-weight: bold'>exchange</div><div style='font-size: 70%; margin-top: 0px'>[Component: OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes CIMXML.</div>"]
+        style 9 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      end
+
+      11[("<div style='font-weight: bold'>Data directory</div><div style='font-size: 70%; margin-top: 0px'>[Container: Files]</div><div style='font-size: 80%; margin-top:10px'>Contains the log and the<br />patches of each dataset.</div>")]
+      style 11 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      5["<div style='font-weight: bold'>Book</div><div style='font-size: 70%; margin-top: 0px'>[Container: VitePress, Comunica, shacl-engine]</div><div style='font-size: 80%; margin-top:10px'>Explains CIM and CGMES with<br />examples that operate in the<br />browser.</div>"]
+      style 5 fill:#1168bd,stroke:#0b4884,color:#ffffff
+    end
+
+    5-. "<div>Sends queries of the reader,<br />if the reader enters the<br />address</div><div style='font-size: 70%'>[SPARQL protocol]</div>" .->7
+    3-. "<div>Read and change models</div><div style='font-size: 70%'>[SPARQL protocols, CIMXML]</div>" .->7
+    7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->8
+    7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->9
+    7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->10
+    8-. "<div>Reads states, calculates<br />changes</div><div style='font-size: 70%'></div>" .->10
+    9-. "<div>Reads states, calculates<br />changes</div><div style='font-size: 70%'></div>" .->10
+    10-. "<div>Reads and writes</div><div style='font-size: 70%'></div>" .->11
 
   end
 ```

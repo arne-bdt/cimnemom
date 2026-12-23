@@ -1,0 +1,137 @@
+# Requirements: Model Exchange
+
+The format is CIMXML (IEC 61970-552) with the header `md:FullModel` or `dm:DifferenceModel`.
+
+### Import a Full Model
+`req~import-full~1`
+
+Status: approved
+
+When a client imports a full model, the server must replace the content of its model part.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Import a Difference Model
+`req~import-difference~1`
+
+Status: approved
+
+When a client imports a difference model, the server must apply its changes to the model part that it supersedes.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Reject an Incorrect Difference
+`req~difference-fits~1`
+
+Status: approved
+
+If a difference model does not fit the newest version of the model part, the server must reject it.
+
+Rationale: A difference is correct only for its exact base.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Reject an Identifier with Different Content
+`req~same-iri~1`
+
+Status: approved
+
+If a full model has the identifier of the stored model but different content, the server must reject it.
+
+Rationale: A model identifier identifies exactly one content.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Use the Datatypes of the Profiles
+`req~datatypes~1`
+
+Status: approved
+
+The server must use the datatypes from the CIM profiles that the operator supplies.
+
+Rationale: CIMXML contains no datatypes, and SPARQL cannot compare text with numbers.
+
+Covers:
+- `feat~model-exchange~1`
+- `feat~sparql-access~1`
+
+Needs: dsn
+
+### Import an Archive
+`req~import-archive~1`
+
+Status: approved
+
+When a client imports a ZIP archive, the server must import all its CIMXML files in one commit.
+
+Rationale: The files of one delivery belong together.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Limit the Import Size
+`req~import-limit~1`
+
+Status: approved
+
+If the content of an import is larger than the configured limit, the server must reject it.
+
+Rationale: A small archive can contain a very large file.
+
+Covers:
+- `feat~model-exchange~1`
+- `feat~local-operation~1`
+
+Needs: dsn
+
+### Export a Full Model
+`req~export-full~1`
+
+Status: approved
+
+The server must export each version of a model part as a full model.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Export a Difference Model
+`req~export-difference~1`
+
+Status: approved
+
+The server must export the difference between two versions of a model part as a difference model.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### No Data Loss
+`req~round-trip~1`
+
+Status: approved
+
+When a client imports an exported model, the server must find no change.
+
+Rationale: The identifiers and the values must stay the same.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn

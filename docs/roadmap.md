@@ -1,0 +1,185 @@
+# Roadmap
+
+This page shows the planned milestones of cimnemom, a server for CIM-based Network Model Management (NMM).
+
+The IDs refer to the requirements list `NMMSolutionsRequirements.xlsx`. ENTSO-E supplies this list with the CIM-based Network Model Management Implementation Guide, version 1.0. Each ID occurs one time on this page.
+
+Each requirement in the list has a priority:
+
+- **S**: mandatory
+- **B5**: high
+- **B3**: medium
+- **B1**: low
+
+This page is a plan. It is not a specification. The approved items in [the requirements](requirements/features.md) tell you what cimnemom must do. A milestone can change until its items have the status `approved`.
+
+The order of the milestones follows one idea. First, cimnemom stores and supplies correct data through standard interfaces. Then it adds control, planning functions and a web interface.
+
+## Milestones
+
+| Milestone | Result |
+|---|---|
+| M1 | A store for network models with versions, change sets, SPARQL and SHACL |
+| M2 | Roles, approval and secure operation |
+| M3 | Power system projects and future models |
+| M4 | Frames, boundaries and model changes |
+| M5 | Workspaces and branches |
+| M6 | Topology and operating cases |
+| M7 | Web interface |
+| M8 | Integration, extension and large models |
+
+## M1: Versioned model store
+
+Goal: A client can import, change, query, check and export network models, and each version stays available.
+
+M1 has no roles and no approval. Use M1 only for tests until M2 is complete.
+
+M1 is in progress. These functions are not complete:
+
+- Change sets have an author, a time and a message, but no status.
+- The server does not store the difference between official parts and test parts.
+- Only the log of the server contains the failed imports and the exports.
+- A user cannot disable one rule in a set of SHACL shapes. An import does not start a validation.
+- A model has a commit time and a scenario time, but no effective time for later corrections.
+- The import supports the header `md:FullModel` and not the newer header `dcat:Dataset`.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Model parts | It stores each model part as a separate unit. It keeps official parts apart from test parts. | S: MV-1, NP-2, NP-4 |
+| Boundary | It handles a boundary as a model part, with the same history and functions. | S: NP-19, NP-20 |
+| Versions | It adds a new version for each change. It never changes an old version. A client can read the state before or after each change set. | S: NP-10, NP-12, NP-14, NP-44 |
+| History | It lists the changes of each version. It can find the version for a given date. It can go back to the previous version with a new version. | B5: NP-43, NP-45. B3: NP-11, NP-15, NP-16 |
+| Network data | It keeps all CGMES data. This includes transformers, tap changer tables, ratings, short-circuit data and dynamic data. It accepts node-breaker and bus-branch data in one model. | S: MV-10, MV-11, MV-12, MV-13, MV-18, MV-20, MV-27. B5: MV-19 |
+| Identifiers | It keeps the identifier of each object from import to export. A change of a property does not change the identifier. | S: MV-45, MV-55, IF-3 |
+| Import | It reads full models and difference models in CIMXML. It reads one archive with all files, or one archive for each file. It records each import as a change set. | S: IF-1, IF-2, IF-5, IF-66. B5: MV-63. B3: IF-29 |
+| Other profiles | It stores data from unknown profiles and writes a log entry. It can add classes and properties without a change of the store. | S: IF-36, IF-48. B5: IF-46, IF-68. B3: IF-69 |
+| Export | It writes each version as a full model. It writes the difference between two versions as a difference model. It uses the same archive types as the import. | S: IF-15, IF-16, IF-22, IF-23, IF-24, IF-25, IF-67 |
+| Change sets | It stores change sets with their status, author, dates and comment. It can calculate a change set from two full models. | S: NP-50, NP-52, NP-53, NP-82, WS-32. B5: NP-54. B3: NP-55 |
+| Assembled models | It combines versions of model parts into one model for queries. It keeps the source of each object, and can separate the parts again. | S: WS-21. B5: NP-3. B3: NP-41, WS-17 |
+| SPARQL and API | It answers SPARQL queries on each version and on each assembled model. All functions of M1 are available through documented HTTP interfaces. | S: IF-44, IF-49, IF-60, NF-53, NF-76. B5: IF-26, IF-27, IF-64 |
+| SHACL rules | It checks data at import or on request. It uses the published CGMES rules and rules from the user. A user can disable a rule. | S: MV-28, MV-29, MV-31, MV-32, MV-38, MV-40, SEC-32. B5: MV-33 |
+| SHACL reports | It gives a report with the rule, the object and the severity. The client selects if an import stops when the data has errors. | B5: IF-35. B3: MV-30, MV-37, MV-39, MV-41, MV-42, MV-43, IF-59, NP-22 |
+| Audit trail | It records who changed a model part, when, and with which change set. It records each import and export with its result. | S: NP-8, IF-6. B5: MV-9, MV-49, NP-9 |
+| Language | It accepts the characters of all European languages. All documents and messages are in English. | S: NF-58, NF-59, NF-60 |
+
+## M2: Roles, approval and secure operation
+
+Goal: An organization can operate cimnemom safely, and only authorized persons can change official data.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Roles | It gives each role only the necessary permissions. It applies the same permissions to the user interface, SPARQL and all other interfaces. | S: MV-7, IF-50, SEC-1, SEC-3, SEC-4, SEC-26. B5: MV-8, NP-5 |
+| Login | It identifies each user and each program. The preferred solution is the identity service of the organization. That service controls passwords and login attempts. | S: SEC-5, SEC-18, SEC-19, SEC-20, SEC-21. B5: NF-45. B3: NF-46 |
+| Sessions | It ends a session after logout or after a period without activity. It shows a configurable notice at login. | S: SEC-6, SEC-7, SEC-8, SEC-28 |
+| Approval | It changes an official model part only with an approved change set or project. It supports configurable steps for the work. | S: NP-6, NP-7. B5: MV-6. B3: IF-56 |
+| Security log | It records security events and sends them to an external log system. | S: SEC-9, SEC-10, SEC-11. B3: NF-22, NF-24 |
+| Protection | It uses encrypted connections and only the necessary ports. It checks input for dangerous content. Error messages do not show internal data. | S: SEC-2, SEC-14, SEC-27, SEC-29, SEC-30, SEC-33. B3: NF-68 |
+| Backup and recovery | It supports backup, restore and a second instance. An error in one request does not stop other requests. | S: MV-2, SEC-16, SEC-17. B5: NF-84. B3: NF-49 |
+| Installation and documents | The project supplies a parts list, the default configuration and the manuals. One installation is possible for each environment. | S: SEC-12, SEC-13, SEC-15, NF-25, NF-47. B5: NF-43 |
+
+## M3: Power system projects and future models
+
+Goal: A planner can describe future changes as projects and get the network model for a future date.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Projects | It stores a power system project (PSP) as change sets with dates and properties. Users can create, change and delete projects. After a project is part of a model part, nobody can change the project. | S: NP-62, NP-79, WS-30 |
+| Relations | It stores groups of projects and the time relations between them. | S: NP-64, NP-65 |
+| Future models | It builds a model from selected parts and projects. It can also select the projects by date or by property. | S: NP-46, NP-47, NP-48, WS-18, WS-20. B5: WS-19 |
+| Types and versions | It supports types, versions, views and the division of a project. | B5: NP-51, NP-63, NP-69, NP-76. B3: IF-28 |
+| Conflicts | It finds conflicts between projects when a date or a relation changes. It can check the resulting model. | B5: NP-67. B3: NP-68 |
+| Additional project data | It supports alternatives, attached files, search and an archive. It follows the CIM standard for projects when that standard is available. | B5: NF-35. B3: NP-59, NP-60, NP-61, NP-80. B1: NP-81 |
+
+## M4: Frames, boundaries and model changes
+
+Goal: Model authorities can divide a network model into frames and change their parts independently.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Frames | It stores frames, boundaries and their relations. A frame can contain other frames. | S: NP-1, NP-34, NP-36 |
+| Boundary points | It accepts a boundary point at each connectivity node, also in a substation. | S: NP-24 |
+| Model specifications | It describes which frames, boundaries and parts make a target model. It can exchange these descriptions. | S: NP-26, NP-37, NP-38. B5: NP-39. B3: NP-27, NP-29 |
+| Edge models | It can replace a model part with a simplified edge model, and the opposite. | S: NP-23, NP-40 |
+| Move objects | It moves objects from one model part to another. It records the move as related change sets. | S: NP-21 |
+| Create and change objects | It gives each new object a permanent identifier. It creates the necessary terminals and nodes. It keeps the limits at the two ends of a line equal. | S: MV-3, MV-56, NF-91. B5: MV-4, MV-5 |
+| Safe changes | It gives a warning before a change breaks a reference. It can check names against a pattern. | B5: MV-54, MV-57. B3: MV-62 |
+| Object registry | It gives other systems an interface to find objects and their other names. | S: MV-53 |
+
+## M5: Workspaces and branches
+
+Goal: Many users can prepare changes at the same time without an effect on shared data.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Workspaces | It gives each user one or more separate work areas. Data becomes shared only after a commit. | S: WS-1, WS-4, WS-7, WS-12. B5: WS-5 |
+| Content | A workspace can contain many models, old versions, projects and change sets. A user can assemble models in it. | S: WS-16, WS-29, WS-62 |
+| Changes | It records the changes in a workspace as a change set or a project. | S: WS-53 |
+| Comparison and conflicts | It compares two workspaces. It updates a workspace with new shared data and shows conflicts. | S: WS-6, WS-10 |
+| Views | It applies rules that make a view of a model, for example without the distribution network. | S: WS-60 |
+| Branches | It can make a branch from a version, move it to a newer version and combine it again. | B5: NP-18, WS-74. B3: NP-17 |
+| Workspace history | It records how a workspace got its current content. The audit trail refers to the model versions. | S: WS-14. B5: WS-33, WS-34. B3: WS-15. B1: WS-55, WS-56 |
+| Shared work and summaries | Users can share a workspace and get a summary of its content. | B3: WS-11, WS-13 |
+
+## M6: Topology and operating cases
+
+Goal: A user can prepare the input for power system studies from a stored model.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Topology | It calculates the electrical nodes from the switch positions. It supplies the result to clients that show it. | S: MV-34, WS-50 |
+| Bus-branch export | It combines the ratings of components in series, for example with the lowest rating. | S: MV-23 |
+| Operating data | It makes operating data from time series, for example schedules, outages and switch positions. | S: WS-23, WS-24 |
+| Cases | It stores cases, finds them again and combines them with network models for export. | S: WS-25, WS-26, WS-27 |
+
+## M7: Web interface
+
+Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
+
+The web interface shows trees, tables and text. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Search and navigation | It finds objects by text, property or query. It shows all objects, also incorrect objects. | S: WS-37, WS-66. B5: WS-72. B1: WS-63 |
+| Reports | It shows check results with links to the objects. It shows changes in tables and projects on a time line. | S: WS-65. B5: WS-59. B3: WS-52 |
+| Values | It shows values in physical units and in per unit. It uses one configurable base power. | S: MV-16, MV-70 |
+| Tables | It supports copy, paste and changes of many objects. It exchanges tables with CSV files. | B5: MV-58, MV-61, MV-65, MV-71, WS-54. B3: MV-60, MV-66, WS-58. B1: WS-68 |
+| General behavior | It shows local time, long names and the progress of long tasks. It keeps user settings after an upgrade. | S: MV-73, NF-51, NF-81, NF-83. B1: WS-57 |
+| Quality of use | It responds quickly, gives clear messages and includes help. It works with different screen sizes and after a network interruption. | B5: NF-3, NF-50, NF-52, NF-54, NF-55, NF-57, NF-82, NF-88. B3: NF-56, NF-89 |
+| Extensions | An administrator can control interface functions and add new views. | B5: IF-53, WS-73 |
+
+## M8: Integration, extension and large models
+
+Goal: cimnemom operates as the central model source for many systems and for European network models.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Integration | It exchanges data as specified in the IEC TC57 standards, with web services and messages. | S: NF-77. B5: NF-72, NF-74, NF-78. B3: NF-75. B1: NF-23 |
+| Extension | A user can add services and scripts without a change of the cimnemom code. | S: IF-45. B5: IF-51, IF-52, IF-54, IF-61, IF-63. B3: IF-55, WS-9 |
+| Record of exchanges | It records which system received which model version. | B5: WS-67 |
+| Size | It stores and handles network models of the size of the ENTSO-E area. It keeps the versions of ten years. | S: NF-2. B5: NF-1, NF-63 |
+| Speed | It keeps its speed with 30 users. The project measures import, comparison, checks and export with real models. | S: NF-62. B5: NF-4, NF-5, NF-85, NF-86, NF-87 |
+| Operation | It supplies measurements for operators. Maintenance has a small effect on users. | B3: NF-39, NF-40, NF-41, NF-42, NF-44 |
+| Upgrades | A new release keeps the data, the settings and the interfaces. It can convert data to a new CIM version. | S: NF-61, NF-71, NF-79, NF-80, NF-90. B5: IF-47 |
+| Conformity | It passes the ENTSO-E conformity tests that apply to its functions. | S: MV-25 |
+
+## Probably out of scope or a task for a different tool
+
+These requirements are not in a milestone. Some of them are mandatory in the list. Thus cimnemom alone does not fulfill the full list. The project owner must make the decision for each group.
+
+| Area | Reason and possible solution | NMM requirements (IDs) |
+|---|---|---|
+| Power flow | A calculation engine is a different product. cimnemom can export a case to an external engine and import the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
+| Diagrams and graphical editing | A diagram editor is a different product. cimnemom stores the diagram data and the geographical data. An external tool can use SPARQL or CIMXML to read this data. | S: MV-64, MV-67, MV-74, WS-38, WS-39, WS-46, WS-70, WS-71. B5: MV-59, MV-72, MV-75, WS-40, WS-42, WS-47, WS-48. B3: MV-68, MV-69, WS-41, WS-43, WS-44, WS-69. B1: WS-45 |
+| Local work without a server | cimnemom is a server. A user can start a local instance, but there is no plan for automatic synchronization. | B3: WS-2, WS-3 |
+| Services of a supplier: security | These requirements apply to a company and its processes. An open project can only publish its development rules, test results and security reports. | S: SEC-22, SEC-23, SEC-24, SEC-25, SEC-31 |
+| Services of a supplier: support | A company that operates or sells cimnemom can supply incident management, service reports and training. | S: NF-6, NF-18, NF-26, NF-65. B5: NF-7, NF-8, NF-10, NF-16, NF-27, NF-48. B3: NF-11, NF-12, NF-13, NF-15, NF-17, NF-19, NF-33, NF-36. B1: NF-14, NF-20, NF-21, NF-32 |
+| Services of a supplier: tests and plans | The project can publish its plan, its test method and a recommended computer configuration. Acceptance tests are a task for the supplier. | B3: NF-28, NF-29, NF-30, NF-31, NF-34 |
+
+## Assumptions of the requirements list
+
+The list contains two assumptions. They have no priority.
+
+| Assumption | Effect on cimnemom | NMM requirements (IDs) |
+|---|---|---|
+| Users have access to all functions through a workspace interface. | cimnemom supplies its functions through SPARQL and HTTP first. Workspaces and the web interface follow later. | ASM-1 |
+| The core product covers all requirements with priority S. | The milestones include most of these requirements. The section about the scope lists the exceptions. | ASM-2 |

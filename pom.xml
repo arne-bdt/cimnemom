@@ -16,6 +16,7 @@
   <properties>
     <java.version>25</java.version>
     <jena.version>6.4.0</jena.version>
+    <opencgmes.version>1.4.0</opencgmes.version>
   </properties>
 
   <dependencies>
@@ -28,6 +29,20 @@
       <groupId>org.apache.jena</groupId>
       <artifactId>jena-shacl</artifactId>
       <version>${jena.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.jena</groupId>
+      <artifactId>jena-rdfpatch</artifactId>
+      <version>${jena.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>de.soptim.opencgmes</groupId>
+      <artifactId>cimxml</artifactId>
+      <version>${opencgmes.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -47,5 +62,11 @@
     <testResources>
       <testResource><directory>tests/server/resources</directory></testResource>
     </testResources>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
   </build>
 </project>

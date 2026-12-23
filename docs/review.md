@@ -13,8 +13,29 @@ Add new rows at the end. Remove a row after the review.
 | R4 | 2026-12-23 | The endpoint client treats a redirect as an error. | A redirect can send the data of the reader to a different address. | `src/book/lib/endpoint-client.js` |
 | R5 | 2026-12-23 | The comparison with Jena ignores a SHACL message if the example does not contain `sh:message`. | Each library has its own default messages. | `tests/book/jena/` |
 | R6 | 2026-12-23 | CI runs on each push to each branch. The agent merges a branch into `main` without a pull request after CI passes. | The GitHub token cannot make pull requests. | `.github/workflows/` |
+| R7 | 2026-12-23 | An agent wrote and approved the items for the server in `versions.md`, `model-exchange.md`, `sparql-access.md`, `validation.md` and `local-operation.md`. | The user permitted this until 2026-12-24, 08:30. | `docs/requirements/` |
+| R8 | 2026-12-23 | The server keeps its states in memory and one RDF Patch file for each commit. | It is simple and quick for models with some millions of triples. | [ADR 6](adr/0006-store-versions-as-immutable-states-and-patches.md) |
+| R9 | 2026-12-23 | The interface follows your version control drafts, with six differences. | The ADR contains the list and the reasons. | [ADR 7](adr/0007-use-the-sparql-protocols-with-version-control.md) |
+| R10 | 2026-12-23 | A model part is one graph with the content and the header. The server calculates its name from the authority and the profiles. | Each version of a part gets the same graph name, and one query can use the two. | `dsn~model-part-names~1` |
+| R11 | 2026-12-23 | If a client changes only the content of a model, the server writes a new header. | One model identifier must identify one content. | `dsn~model-header-update~1` |
+| R12 | 2026-12-23 | A query without graphs uses all graphs. An update without graphs changes only the default graph. | Queries become short, and an update cannot change a graph by accident. | `dsn~union-default-graph~1` |
+| R13 | 2026-12-23 | The server has no login. It listens only on the local computer and rejects unknown web pages. | Roles are in milestone M2. | `docs/design/local-operation.md` |
+| R14 | 2026-12-23 | The glossary has 14 new terms, for example commit, model part and state. | The new items need them. | [Glossary](glossary.md) |
+| R15 | 2026-12-23 | The roadmap divides the NMM requirements into eight milestones and a list of topics for other tools. | The full list has 345 entries. | [Roadmap](roadmap.md) |
+| R16 | 2026-12-23 | The book has 12 new pages. All grids in it are invented. | The rules do not permit project data in the book. | `src/book/` |
 
 ## Questions
 
 | Number | Date | Question | What the agent did until there is an answer |
 |---|---|---|---|
+| Q1 | 2026-12-23 | Do you want to publish the book with GitHub Pages? You must select "GitHub Actions" as the source in the repository settings. | The book is not public. |
+| Q2 | 2026-12-23 | Can the GitHub token get write permission for pull requests and Actions? | The agent merges branches after CI passes. |
+| Q3 | 2026-12-23 | Power flow and graphical editing are mandatory in the NMM list. Can cimnemom leave them to other tools? | The roadmap contains them as tasks for other tools. |
+| Q4 | 2026-12-23 | Is an author name from the client sufficient until there is a login? | The server records the name and does not examine it. |
+| Q5 | 2026-12-23 | Must the server also support CGMES 2.4.15 and the network code profiles? | The reader accepts CGMES 2.4.15, but the agent tested only CGMES 3.0. |
+| Q6 | 2026-12-23 | Which statuses must a change set have? The NMM list gives examples, and the guide uses different ones. | Commits have no status. |
+| Q7 | 2026-12-23 | Must the server store an effective time in addition to the commit time? | It stores only the commit time and the header. |
+| Q8 | 2026-12-23 | Can the server contain the public RDFS profiles of ENTSO-E? | The operator must supply them. |
+| Q9 | 2026-12-23 | Can the agent report two errors to OpenCGMES? `differenceModelToFullModel` rejects a correct predecessor. The writer writes references to models as `#_ID`. | The server contains its own code for the two functions. |
+| Q10 | 2026-12-23 | The ENTSO-E documents disagree about the sign of `ControlArea.netInterchange`. Which sign must the book explain? | The book does not contain this property. |
+| Q11 | 2026-12-23 | Can the agent report two errors to Comunica and one to shacl-engine? Comunica repeats rows with `FROM` and `CONSTRUCT`. shacl-engine ignores subclasses that are only in the data. | The examples avoid these cases. |

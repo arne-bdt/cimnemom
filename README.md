@@ -1,36 +1,71 @@
-# Starter for projects with coding agents
+# cimnemom and the Semantic Guide for CIM/CGMES
 
-This repository contains the document structure, the rules and the checks. It does not select a language or a build tool.
+This repository contains two projects about CIM (Common Information Model) and CGMES, the format for network models of European grid operators.
 
-The project also uses a knowledge base of ENTSO-E CIM/CGMES under `resources\index.md`. The folder `resources` is private. It is not part of this repository.
+1. **Semantic Guide for CIM/CGMES**: an interactive book that operates fully in the browser. The reader can run and change each SPARQL and SHACL example.
+2. **cimnemom** (CIM-based NEtwork MOdel Management): a server that keeps network models with all their versions. Its interfaces are SPARQL, SHACL and CIMXML.
 
-There are two main goals of this repository:
+The server has no login at this time. Use it only on your own computer, and only for tests. The [roadmap](docs/roadmap.md) shows the plan.
 
-1. Create and maintain an interactive online book "Semantic Guide for CIM/CGMES"
+## Read the book on your computer
 
-The goal is a book that is fun to read, is interactive and runs fully in the browser. It is a reference for engineers, developers and system architects who work with CIM/CGMES. If feasible, use GitHub Pages to host the book.
-The initial draft could be derived from sysmematically exploring `resources/index.md`. Then extend and update it as the implementation of the ENTSO-E CIM/CGMES based Network Model Management (NMM) progresses.
-The plan is to include re-usable and executable SPARQL statements.
-
-2. Create a CIM-based Network Model Management (NMM)
-
-The main requirements are described in `resources\ENTSO-E_docs\CIM-based_NNM\CIM-based_Network_Model_Management_Implementation_Guide_v1.0.pdf` and `resources\ENTSO-E_docs\CIM-based_NNM\NMMSolutionsRequirements.xlsx`.
-To improve interoperability and exchangability, the preference is for components that rely on standards like RDF, SPARQL, SHACL and others.
-The intention is to make SPARQL a first-class citizen of the NMM.
-Maybe SPARQL 1.2 Graph Store Protocol and SPARQL 1.2 Protocol – Version Control Extension are a good starting point for the NMM.
-Since SPARQL is spoken sparkle and SHACL like shackle, the NMM could be called cimnemom (CIM-based NEtwork MOdel Management) like cinnamon.
-For the programming languages and the build tools, see [ADR 3](docs/adr/0003-use-java-for-cimnemom.md).
-
-## Start
-
-1. Explore the resources in `resources/index.md` and the foldes under 'resources'. Update the index to your needs, it might contain errors or an inefficient structure. Some repositores are referenced in the index but not yet cloned.
-
-2. Start building the "Semantic Guide for CIM/CGMES"
-
-3. For the docmentation pipeline, you need to install Python 3.10 or later and Java 21 or later.
+You need Node.js 22 or later.
 
 ```text
-You need Python 3.10 or later, and Java 21 or later. Java is only for the documentation tools.
+npm ci
+npm run book:dev
+```
+
+## Start the server
+
+You need Java 25 and Maven.
+
+```text
+mvn package
+java -jar dist/server/cimnemom-0.1.0-SNAPSHOT.jar --cimnemom.data-directory=data --cimnemom.profiles-directory=profiles
+```
+
+Put the RDFS files (`.rdf`) of the CGMES profiles into the directory `profiles`. ENTSO-E publishes them with the application profiles. Without them, all values in the models are text.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `cimnemom.data-directory` | The directory for all datasets | `data` |
+| `cimnemom.profiles-directory` | The directory with the CIM profiles | none |
+| `cimnemom.query-timeout` | The time limit for a query or an update | `60s` |
+| `cimnemom.max-import-size` | The size limit for one import | `4GB` |
+| `cimnemom.query-origins` | The web sites that can send queries from a browser | the book |
+| `server.port` | The port | `8080` |
+
+## Use the server
+
+These examples use the dataset `grid`. In PowerShell, write `curl.exe`.
+
+```text
+curl -X PUT http://localhost:8080/datasets/grid
+curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip http://localhost:8080/grid/cimxml
+curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { ?s a ?class } GROUP BY ?class" http://localhost:8080/grid/sparql
+curl http://localhost:8080/grid/version/history
+```
+
+| Path | Function |
+|---|---|
+| `/datasets` | List the datasets. Make a dataset with `PUT /datasets/{name}`. |
+| `/{dataset}/sparql` | SPARQL queries |
+| `/{dataset}/update` | SPARQL updates |
+| `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
+| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives |
+| `/{dataset}/shacl` | Validate with SHACL |
+| `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
+
+To read an old version, add `?commit=`, `?tag=`, `?branch=` or `?asOf=` to a request. The [design](docs/design/versions.md) contains the details.
+
+To use the examples of the book with your models, press **Use my endpoint** in the book and enter `http://localhost:8080/grid/sparql`.
+
+## Documentation
+
+The [architecture](docs/arc42/01-introduction-and-goals.md) starts with the goals. The [review list](docs/review.md) contains the decisions of agents and the open questions.
+
+The documentation tools need Python 3.10 or later, and Java 21 or later. The first command downloads approximately 220 MB into `tools/.cache/`.
 
 ```text
 python tools/docs.py setup
@@ -39,17 +74,7 @@ python tools/docs.py check
 
 If your system has only the command `python3`, change `python` in `.claude/settings.json` and `AGENTS.md`.
 
-The first command downloads approximately 220 MB into `tools/.cache/`.
-
-4. Start building cimnemom
-
-## Complete the project description
-
-1. Write your system in `docs/architecture/workspace.dsl`, `docs/requirements/features.md` and `docs/glossary.md`.
-2. Write arc42 sections 1 and 2.
-3. Accept or change the ADRs that have the status `Proposed`.
-
-If you use other folders for code, change `CODE_DIRS` in `tools/docs.py` and the paths in `.claude/rules/code.md`.
+The project also uses a private knowledge base in the folder `resources`. It is not a part of this repository.
 
 ## Daily work
 
@@ -61,15 +86,15 @@ If you use other folders for code, change `CODE_DIRS` in `tools/docs.py` and the
 | Compare documents and code | `/review-docs` |
 | Rewrite difficult text | `/asd-ste100` |
 
-To see the C4 model, the arc42 files and the ADRs in a browser, run this command. Then open `http://localhost:8080`.
+To see the C4 model, the arc42 files and the ADRs in a browser, run this command. Then open `http://localhost:8080`. The server cimnemom uses the same port. Stop it first.
 
 ```text
 java -jar tools/.cache/structurizr.war local docs/architecture
 ```
 
-## What the checks do not prove
+## Limits of the documentation tools
 
-- The language check does not include the official ASD-STE100 dictionary. It cannot prove full compliance.
+- The language function does not include the official ASD-STE100 dictionary. It cannot prove full compliance.
 - A trace proves that a tag exists. It does not prove that the code is correct. A person must review the tags.
 
 ## Third-party software

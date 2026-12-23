@@ -26,3 +26,57 @@ Status: approved
 A reader of the book can run the SHACL examples with data from their own SPARQL endpoint.
 
 Needs: req
+
+### Versions of Network Models
+`feat~versions~1`
+
+Status: approved
+
+A client can store network models on a server and read each earlier version of them.
+
+Needs: req
+
+### Parallel Work
+`feat~parallel-work~1`
+
+Status: approved
+
+A client can prepare changes in a branch and merge them later.
+
+Needs: req
+
+### Exchange of Models
+`feat~model-exchange~1`
+
+Status: approved
+
+A client can import and export network models as CIMXML files.
+
+Needs: req
+
+### SPARQL Access
+`feat~sparql-access~1`
+
+Status: approved
+
+A client can read and change network models with the SPARQL standards.
+
+Needs: req
+
+### Validation of Models
+`feat~validation~1`
+
+Status: approved
+
+A client can validate each version of a network model with SHACL.
+
+Needs: req
+
+### Safe Operation on One Computer
+`feat~local-operation~1`
+
+Status: approved
+
+A user can operate the server on their own computer without a risk from web pages or from other computers.
+
+Needs: req

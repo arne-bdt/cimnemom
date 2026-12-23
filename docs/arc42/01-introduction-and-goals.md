@@ -2,18 +2,26 @@
 
 ## Purpose
 
-Write one paragraph: the problem, the users and the value.
+Grid operators in Europe exchange network models in the format CGMES. Many of them keep these models as files, and it is difficult to find out which file is correct, new and complete.
+cimnemom is a server that keeps the models with all their versions. Clients read, change and validate them with the standards SPARQL and SHACL.
+The project also contains the book "Semantic Guide for CIM/CGMES". It explains the data model with examples that operate in the browser.
 
 ## Requirements
 
-The features are in [features.md](../requirements/features.md).
+The features are in [features.md](../requirements/features.md). The [roadmap](../roadmap.md) contains the plan for the next features.
 
 ## Quality goals
 
-Give three to five goals. Put the most important goal first. Section 10 contains the measurable requirements.
+1. Correct data: no import, export or merge changes or loses data without a message.
+2. Repeatable results: a client can read each version again.
+3. Interoperability: standard tools can use the server without a change.
+4. Easy operation: one program and one directory are sufficient.
 
 ## Stakeholders
 
 | Role | Interest |
 |---|---|
-| Not written | Not written |
+| Engineer at a grid operator | Correct models, and a clear history of each change |
+| Software developer | Standard interfaces and examples to copy |
+| System architect | A clear view of the data model and of the exchange |
+| Reader of the book | An easy and correct explanation of CIM and CGMES |

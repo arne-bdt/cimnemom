@@ -4,4 +4,7 @@ The quality requirements are items in `docs/requirements/`. This table is only a
 
 | Quality | Item |
 |---|---|
-| Not written | Not written |
+| Correct data | `req~atomic~1`, `req~round-trip~1`, `req~same-iri~1` |
+| Repeatable results | `req~read-version~1`, `req~keep-versions~1` |
+| Speed | `req~query-time~1`, `req~book-time-limit~2`, `req~book-shacl-time-limit~1` |
+| Security | `req~web-pages~1`, `req~no-remote~1`, `req~book-private-data~1` |
