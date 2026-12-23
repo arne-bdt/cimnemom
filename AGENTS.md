@@ -1,0 +1,38 @@
+# Project instructions
+
+## Commands
+
+- `python tools/docs.py check`: run all documentation checks. Run this command before each commit.
+- `python tools/docs.py show ID`: print one item and each place that refers to it.
+- `python tools/docs.py c4`: update the diagrams after you change the C4 model.
+- `python -m unittest discover tests`: run the tests. Replace this command when the project has a build tool.
+
+## Where to find information
+
+Read only the file that you need for the task.
+
+| Question | File |
+|---|---|
+| What must the system do? | `docs/requirements/` |
+| How does one capability work? | `docs/design/`, with the same file name as the requirements |
+| What are the parts of the system? | `docs/architecture/workspace.dsl` |
+| Why did we make a decision? | `docs/arc42/09-decisions.md`, then one ADR |
+| What does a term mean? | `docs/glossary.md` |
+| What is not decided? | `docs/arc42/11-risks.md` |
+| All other architecture topics | `docs/arc42/` |
+
+Background information is listed in `resources/index.md`. It is not part of the project.
+The index is there to efficiently find information. It is not a specification. You may update the index and the structure inside `resources` to your needs. You may even download additional documents or checkout related repositories. Checkout repositories only into `resources\external_repositories`.
+
+Do not read `docs/generated/`. It contains only output from the C4 model.
+
+## Rules
+
+1. Each fact has one location. Link to the fact. Do not copy it.
+2. Do not implement an item that does not have `Status: approved`.
+3. Only a person can change a status to `approved` or accept an ADR.
+4. Do not invent a requirement. Add an open question to `docs/arc42/11-risks.md` and ask.
+5. If you change the meaning of an item, increase its revision number and set `Status: proposed`.
+6. Change the requirement, design, code and tests in the same pull request.
+7. Write all documents in Simplified Technical English. Use the `asd-ste100` skill for difficult text.
+8. Use the terms from `docs/glossary.md`. Ask before you add a term.

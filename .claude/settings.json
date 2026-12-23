@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": ["Bash(python tools/docs.py *)"],
+    "deny": ["Read(./docs/generated/**)", "Edit(./docs/generated/**)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/tools/docs.py", "hook"],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
