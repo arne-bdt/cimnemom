@@ -19,7 +19,7 @@ To improve interoperability and exchangability, the preference is for components
 The intention is to make SPARQL a first-class citizen of the NMM.
 Maybe SPARQL 1.2 Graph Store Protocol and SPARQL 1.2 Protocol – Version Control Extension are a good starting point for the NMM.
 Since SPARQL is spoken sparkle and SHACL like shackle, the NMM could be called cimnemom (CIM-based NEtwork MOdel Management) like cinnamon.
-For the programming languages and the build tools, see [ADR 3](docs/adr/0003-use-java-for-existing-libraries-and-rust-for-other-parts.md).
+For the programming languages and the build tools, see [ADR 3](docs/adr/0003-use-java-for-cimnemom.md).
 
 ## Start
 
