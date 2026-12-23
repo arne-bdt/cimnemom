@@ -5,7 +5,7 @@ The technology is in [ADR 4](../adr/0004-run-book-examples-in-the-browser-and-co
 ### Run a SPARQL Example
 `req~book-run-sparql~1`
 
-Status: proposed
+Status: approved
 
 When the reader starts a SPARQL example, the book must show the query result on the same page.
 
@@ -19,7 +19,7 @@ Needs: dsn
 ### Run a SHACL Example
 `req~book-run-shacl~1`
 
-Status: proposed
+Status: approved
 
 When the reader starts a SHACL example, the book must show each violation with its focus node, its constraint and its message.
 
@@ -33,7 +33,7 @@ Needs: dsn
 ### Change an Example
 `req~book-change-example~1`
 
-Status: proposed
+Status: approved
 
 When the reader changes the text of an example and starts it, the book must use the changed text.
 
@@ -47,7 +47,7 @@ Needs: dsn
 ### Reset an Example
 `req~book-reset-example~1`
 
-Status: proposed
+Status: approved
 
 When the reader resets an example, the book must show the initial text of the example.
 
@@ -61,7 +61,7 @@ Needs: dsn
 ### Show an Example Error
 `req~book-example-error~1`
 
-Status: proposed
+Status: approved
 
 If an example cannot run, the book must show the cause of the error next to the example.
 
@@ -75,7 +75,7 @@ Needs: dsn
 ### Run without a Server
 `req~book-no-server~1`
 
-Status: proposed
+Status: approved
 
 While no SPARQL endpoint is active, the book must run all examples without a request to a query server.
 
@@ -89,7 +89,7 @@ Needs: dsn
 ### Same Results as Apache Jena
 `req~book-same-results~1`
 
-Status: proposed
+Status: approved
 
 For each example, the book must give the same result as Apache Jena with the same data.
 
@@ -105,7 +105,7 @@ Needs: dsn, itest
 ### Select an Endpoint
 `req~book-select-endpoint~1`
 
-Status: proposed
+Status: approved
 
 When the reader enters the address of a SPARQL endpoint, the book must send the subsequent SPARQL examples to that endpoint.
 
@@ -119,7 +119,7 @@ Needs: dsn
 ### Go Back to the Sample Data
 `req~book-leave-endpoint~1`
 
-Status: proposed
+Status: approved
 
 When the reader removes the endpoint, the book must run the subsequent examples with the sample data.
 
@@ -133,7 +133,7 @@ Needs: dsn
 ### Send Only Read Queries
 `req~book-read-only~1`
 
-Status: proposed
+Status: approved
 
 While an endpoint is active, the book must reject each SPARQL Update before it sends a request.
 
@@ -147,7 +147,7 @@ Needs: dsn
 ### Show the Data Source
 `req~book-show-source~1`
 
-Status: proposed
+Status: approved
 
 The book must show the active data source next to each example result.
 
@@ -161,7 +161,7 @@ Needs: dsn
 ### Show a Connection Error
 `req~book-endpoint-error~1`
 
-Status: proposed
+Status: approved
 
 If the book cannot connect to the endpoint, it must show the address and the possible causes.
 
@@ -177,7 +177,7 @@ Needs: dsn
 ### Keep Reader Data Private
 `req~book-private-data~1`
 
-Status: proposed
+Status: approved
 
 The book must send the queries and the results of the reader only to the endpoint that the reader entered.
 
