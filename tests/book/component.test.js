@@ -1,0 +1,137 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { endpointSetting } from '../../src/book/lib/endpoint-setting.js'
+import { errorView, ERRORS } from '../../src/book/lib/error-view.js'
+import { ExampleError } from '../../src/book/lib/example.js'
+
+const runInWorker = vi.hoisted(() => vi.fn())
+vi.mock('../../src/book/lib/runner.js', () => ({ runInWorker }))
+await import('../../src/book/lib/component.js')
+
+const ENDPOINT = 'http://localhost:3030/ds'
+const urls = []
+const text = (value) => ({ type: 'Literal', value })
+const button = (example, name) => [...example.querySelectorAll('button')].find((b) => b.textContent === name)
+const rows = (example) => [...example.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent))
+
+async function show(src) {
+  const example = document.createElement('cim-example')
+  example.setAttribute('src', src)
+  document.body.append(example)
+  await vi.waitFor(() => expect(button(example, 'Run').disabled).toBe(false))
+  return example
+}
+async function run(example) {
+  button(example, 'Run').click()
+  await vi.waitFor(() => expect(button(example, 'Run').disabled).toBe(false))
+}
+
+beforeEach(() => {
+  runInWorker.mockReset()
+  urls.length = 0
+  vi.stubGlobal('fetch', async (url) => {
+    urls.push(url)
+    return { ok: true, text: async () => (url.includes('/examples/') ? '# data: grid.ttl\nfirst text' : 'the data') }
+  })
+})
+afterEach(() => { endpointSetting.clear(); document.body.replaceChildren() })
+
+// [utest->dsn~book-component~1]
+describe('example component', () => {
+  it('runs the changed text, shows a table and resets the text', async () => {
+    runInWorker.mockResolvedValue({ columns: ['a', 'b'], rows: [[text('<b>x</b>'), null]], more: true })
+    const example = await show('q.rq')
+    example.editor.value = 'changed'
+    await run(example)
+    expect(runInWorker).toHaveBeenCalledWith(expect.objectContaining({ kind: 'sparql', text: 'changed', data: 'the data' }))
+    expect(rows(example)).toEqual([['<b>x</b>', '–']])
+    expect(example.output.textContent).toContain('Only the first 1 rows are shown. There are more.')
+    button(example, 'Reset').click()
+    expect(example.editor.value).toBe('first text')
+    expect(example.output.textContent).toBe('')
+  })
+
+  it('shows violations, or that there are none', async () => {
+    runInWorker.mockResolvedValueOnce({ columns: ['focus node'], rows: [[text('n')]], more: false })
+    const example = await show('s.ttl')
+    await run(example)
+    expect(runInWorker).toHaveBeenCalledWith(expect.objectContaining({ kind: 'shacl', data: 'the data' }))
+    expect(example.output.textContent).toContain('1 violation')
+    runInWorker.mockResolvedValueOnce({ columns: ['focus node'], rows: [], more: false })
+    await run(example)
+    expect(example.output.textContent).toContain('No violations')
+  })
+})
+
+// [utest->dsn~book-local-data~1]
+it('loads the example and its data from the address of the book', async () => {
+  await show('q.rq')
+  expect(urls).toEqual(['/examples/q.rq', '/data/grid.ttl'])
+})
+
+// [utest->dsn~book-errors~1]
+describe('error messages', () => {
+  it.each(Object.keys(ERRORS))('explains the error %s', (type) => {
+    const view = errorView(new ExampleError(type, 'the cause'))
+    expect(view.textContent).toContain(ERRORS[type].title)
+    expect(view.textContent).toContain('the cause')
+  })
+  it('gives the address and the possible causes of a connection error', () => {
+    const { textContent } = errorView(new ExampleError('connection', `${ENDPOINT}: failed`))
+    for (const part of [ENDPOINT, 'does not run', 'CORS', 'Safari']) expect(textContent).toContain(part)
+  })
+})
+
+// [utest->dsn~book-endpoint-setting~1]
+describe('endpoint setting', () => {
+  it('applies to all examples and goes back to the sample data', async () => {
+    const [first, second] = [await show('a.rq'), await show('b.rq')]
+    expect(first.source.textContent).toBe('Sample data')
+    button(first, 'Use my endpoint').click()
+    first.address.value = ENDPOINT
+    first.form.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect([first.source.textContent, second.source.textContent]).toEqual([ENDPOINT, ENDPOINT])
+    runInWorker.mockResolvedValue({ columns: [], rows: [], more: false })
+    await run(second)
+    expect(runInWorker).toHaveBeenLastCalledWith(expect.objectContaining({ endpoint: ENDPOINT }))
+    button(second, 'Use sample data').click()
+    expect(first.source.textContent).toBe('Sample data')
+    await run(first)
+    expect(runInWorker).toHaveBeenLastCalledWith(expect.objectContaining({ endpoint: null }))
+  })
+  it.each(['http://me:secret@localhost/ds', 'http://me@localhost/ds', 'localhost/ds', 'file:///ds', ''])(
+    'rejects the address "%s"', (address) => {
+      expect(() => endpointSetting.set(address)).toThrow()
+      expect(endpointSetting.get()).toBeNull()
+    })
+  it('does not show a result that comes from the previous source', async () => {
+    let finish
+    runInWorker.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    const example = await show('a.rq')
+    button(example, 'Run').click()
+    endpointSetting.set(ENDPOINT)
+    finish({ columns: ['a'], rows: [[text('old')]], more: false })
+    await vi.waitFor(() => expect(button(example, 'Run').disabled).toBe(false))
+    expect(example.output.textContent).toBe('')
+  })
+})
+
+// [utest->dsn~book-endpoint-shacl~1]
+describe('SHACL with endpoint data', () => {
+  it('warns with the number of triples before it gets the data', async () => {
+    endpointSetting.set(ENDPOINT)
+    const example = await show('s.ttl')
+    runInWorker.mockResolvedValueOnce(120000)
+    await run(example)
+    expect(runInWorker.mock.calls.map(([job]) => job.kind)).toEqual(['count'])
+    expect(example.output.textContent).toContain('120,000 triples')
+    expect(example.output.textContent).toContain('small data sets')
+    button(example, 'Cancel').click()
+    expect(runInWorker).toHaveBeenCalledTimes(1)
+    runInWorker.mockResolvedValueOnce(3).mockResolvedValueOnce({ columns: ['focus node'], rows: [[text('n')]], more: false })
+    await run(example)
+    button(example, 'Get the data and validate').click()
+    await vi.waitFor(() => expect(rows(example)).toEqual([['n']]))
+    expect(runInWorker.mock.calls.at(-1)[0]).toMatchObject({ kind: 'shacl', endpoint: ENDPOINT })
+  })
+})

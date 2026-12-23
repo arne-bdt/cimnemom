@@ -12,3 +12,6 @@ export function parseExample(file) {
   if (!match) throw new Error('The first line of an example must be "# data: FILE".')
   return { data: match[1], text: file.slice(match[0].length).trim() }
 }
+
+/** The file name tells the language of an example. */
+export const isShacl = (fileName) => fileName.endsWith('.ttl')

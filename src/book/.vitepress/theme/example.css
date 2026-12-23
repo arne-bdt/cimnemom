@@ -12,3 +12,15 @@ cim-example .output:empty { display: none; }
 cim-example .count, cim-example .empty { font-size: 13px; color: var(--vp-c-text-2); }
 cim-example .error { margin: 16px 0; color: var(--vp-c-danger-1); }
 cim-example .error pre { margin: 8px 0 0; font-size: 13px; white-space: pre-wrap; }
+cim-example [hidden] { display: none; }
+cim-example .bar { flex-wrap: wrap; }
+cim-example .source { overflow-wrap: anywhere; }
+cim-example .source.endpoint { font-weight: 600; color: var(--vp-c-warning-1); }
+cim-example form { padding: 0 16px 16px; font-size: 14px; }
+cim-example form p { margin: 8px 0; line-height: 1.5; }
+cim-example input { width: min(100%, 420px); margin-right: 8px; padding: 4px 8px; border: 1px solid var(--vp-c-border); border-radius: 6px; }
+cim-example form .error:empty { display: none; }
+cim-example .warning { margin: 16px 0; padding: 12px 16px; border-radius: 8px; background: var(--vp-c-warning-soft); }
+cim-example .warning p { margin: 8px 0; }
+cim-example .warning button { margin-right: 8px; }
+cim-example .conforms { color: var(--vp-c-success-1); }

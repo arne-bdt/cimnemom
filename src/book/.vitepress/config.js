@@ -12,7 +12,10 @@ export default {
   themeConfig: {
     siteTitle: 'CIM/CGMES Guide',
     search: { provider: 'local' },
-    sidebar: [{ text: 'First steps', items: [{ text: 'Find the breakers', link: '/find-the-breakers' }] }],
+    sidebar: [{ text: 'First steps', items: [
+      { text: 'Find the breakers', link: '/find-the-breakers' },
+      { text: 'Check the breakers', link: '/validate-the-breakers' },
+    ] }],
     socialLinks: [{ icon: 'github', link: 'https://github.com/arne-bdt/cimnemom' }],
   },
   vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === 'cim-example' } } },

@@ -4,7 +4,7 @@ Date: 2026-12-22
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -18,7 +18,7 @@ Without a record, an agent can change a decision by accident.
 
 ## Decision
 
-We will record each important decision in one short ADR. A person accepts each ADR.
+We will record each important decision in one short ADR. A person or an agent accepts it. A person examines the decisions of agents in `docs/review.md`.
 
 ## Consequences
 

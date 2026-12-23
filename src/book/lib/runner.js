@@ -1,11 +1,12 @@
 import { ExampleError } from './example.js'
 
-export const SPARQL_LIMIT_MS = 5000
+export const LIMITS_MS = { sparql: 5000, count: 5000, shacl: 30_000 }
 
 const startWorker = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
 
-/** Run one example in a new worker. Stop the worker when it ends or when the time ends. */
-export function runInWorker(job, { limit = SPARQL_LIMIT_MS, createWorker = startWorker } = {}) {
+/** Run one job in a new worker. Stop the worker when it ends or when the time ends. */
+// [impl->dsn~book-worker~1]
+export function runInWorker(job, { limit = LIMITS_MS[job.kind], createWorker = startWorker } = {}) {
   return new Promise((resolve, reject) => {
     const worker = createWorker()
     const stop = () => {

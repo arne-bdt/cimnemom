@@ -1,22 +1,16 @@
-import { parseExample } from './example.js'
+import { endpointSetting } from './endpoint-setting.js'
+import { errorView } from './error-view.js'
+import { isShacl, parseExample } from './example.js'
+import { element } from './element.js'
 import { runInWorker } from './runner.js'
 
-const TITLES = {
-  syntax: 'The query has a syntax error',
-  rejected: 'The book cannot run this query',
-  'time-limit': 'The query needs too much time',
-  internal: 'The example cannot run',
-}
 const NAMESPACES = {
   'http://iec.ch/TC57/CIM100#': 'cim:',
+  'http://iec.ch/TC57/61970-552/ModelDescription/1#': 'md:',
   'http://example.org/grid#': 'ex:',
   'http://www.w3.org/1999/02/22-rdf-syntax-ns#': 'rdf:',
-}
-
-function element(name, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(name), properties)
-  node.append(...children)
-  return node
+  'http://www.w3.org/2000/01/rdf-schema#': 'rdfs:',
+  'http://www.w3.org/ns/shacl#': 'sh:',
 }
 
 function shorten(iri) {
@@ -30,36 +24,84 @@ function cell(term) {
   return element('td', { title: term.datatype ?? term.value }, text)
 }
 
-async function load(url) {
+/** The book is static. All files come from its own address. */
+// [impl->dsn~book-local-data~1]
+async function load(path) {
+  const url = import.meta.env.BASE_URL + path
   const response = await fetch(url)
   if (!response.ok) throw new Error(`${url}: ${response.status}`)
   return response.text()
 }
 
 /** `<cim-example src="breakers.rq">`: an example that the reader can change and run. */
+// [impl->dsn~book-component~1]
 export class CimExample extends HTMLElement {
   async connectedCallback() {
-    if (this.editor) return
-    const src = this.getAttribute('src')
-    const base = import.meta.env.BASE_URL
-    this.editor = element('textarea', { spellcheck: false, ariaLabel: `Example ${src}` })
-    this.runButton = element('button', { type: 'button', className: 'run', disabled: true, onclick: () => this.run() }, 'Run')
-    this.resetButton = element('button', { type: 'button', disabled: true, onclick: () => this.reset() }, 'Reset')
-    this.output = element('div', { className: 'output' })
-    this.output.setAttribute('aria-live', 'polite')
-    this.append(this.editor,
-      element('div', { className: 'bar' }, this.runButton, this.resetButton,
-        element('span', { className: 'source' }, 'Sample data')),
-      this.output)
+    this.stopListening = endpointSetting.onChange(() => this.showSource())
+    if (this.editor) return this.showSource()
+    this.build()
+    this.showSource()
     try {
-      const example = parseExample(await load(`${base}examples/${src}`))
-      this.data = await load(`${base}data/${example.data}`)
+      const example = parseExample(await load(`examples/${this.getAttribute('src')}`))
+      this.data = await load(`data/${example.data}`)
       this.initialText = example.text
       this.reset()
-      this.runButton.disabled = this.resetButton.disabled = false
+      this.busy = false
     } catch (error) {
-      this.showError(error)
+      this.output.replaceChildren(errorView(error))
     }
+  }
+
+  disconnectedCallback() {
+    this.stopListening()
+  }
+
+  build() {
+    const src = this.getAttribute('src')
+    const button = (text, onclick, className = '') => element('button', { type: 'button', className, onclick }, text)
+    this.shacl = isShacl(src)
+    this.editor = element('textarea', { spellcheck: false, ariaLabel: `Example ${src}` })
+    this.runButton = button('Run', () => this.run(), 'run')
+    this.resetButton = button('Reset', () => this.reset())
+    this.source = element('span', { className: 'source' })
+    this.changeSource = button('Use my endpoint', () => { this.form.hidden = !this.form.hidden })
+    this.sampleSource = button('Use sample data', () => endpointSetting.clear())
+    this.address = element('input', { type: 'url', placeholder: 'http://localhost:3030/ds/sparql', ariaLabel: 'Address of the SPARQL endpoint' })
+    this.addressError = element('p', { className: 'error' })
+    this.form = element('form', { hidden: true, noValidate: true, onsubmit: (event) => this.useAddress(event) },
+      element('p', {}, 'All examples then send their queries to this address, and only to this address. '
+        + 'The server must permit requests from this page (CORS). Do not enter passwords or tokens.'),
+      this.address, element('button', { type: 'submit' }, 'Use'), this.addressError)
+    this.output = element('div', { className: 'output' })
+    this.output.setAttribute('aria-live', 'polite')
+    this.append(this.editor, element('div', { className: 'bar' }, this.runButton, this.resetButton,
+      this.source, this.changeSource, this.sampleSource), this.form, this.output)
+    this.busy = true
+  }
+
+  set busy(value) {
+    this.runButton.disabled = this.resetButton.disabled = value
+  }
+
+  useAddress(event) {
+    event.preventDefault()
+    try {
+      endpointSetting.set(this.address.value)
+      this.addressError.textContent = ''
+      this.form.hidden = true
+    } catch (error) {
+      this.addressError.textContent = error.message
+    }
+  }
+
+  showSource() {
+    const endpoint = endpointSetting.get()
+    this.source.textContent = endpoint ?? 'Sample data'
+    this.source.classList.toggle('endpoint', Boolean(endpoint))
+    this.changeSource.hidden = Boolean(endpoint)
+    this.sampleSource.hidden = !endpoint
+    // An old result can come from a different source.
+    this.output.replaceChildren()
   }
 
   reset() {
@@ -69,30 +111,50 @@ export class CimExample extends HTMLElement {
   }
 
   async run() {
-    this.runButton.disabled = this.resetButton.disabled = true
+    const endpoint = endpointSetting.get()
+    const text = this.editor.value
+    if (!this.shacl) return this.start({ kind: 'sparql', text, data: this.data, endpoint })
+    if (!endpoint) return this.start({ kind: 'shacl', text, data: this.data })
+    return this.start({ kind: 'count', endpoint }, (count) => this.showWarning(count, { kind: 'shacl', text, endpoint }))
+  }
+
+  async start(job, show = (result) => this.showResult(result)) {
+    this.busy = true
     this.output.replaceChildren(element('p', {}, 'Running …'))
+    const isCurrent = () => (job.endpoint ?? null) === endpointSetting.get()
     try {
-      this.showResult(await runInWorker({ text: this.editor.value, data: this.data }))
+      const result = await runInWorker(job)
+      if (isCurrent()) show(result)
     } catch (error) {
-      this.showError(error)
+      if (isCurrent()) this.output.replaceChildren(errorView(error))
     } finally {
-      this.runButton.disabled = this.resetButton.disabled = false
+      this.busy = false
     }
   }
 
+  /** SHACL needs all data in the browser. The reader decides if this is a good idea. */
+  // [impl->dsn~book-endpoint-shacl~1]
+  showWarning(count, job) {
+    this.output.replaceChildren(element('div', { className: 'warning', role: 'alert' },
+      element('strong', {}, `The endpoint has ${count.toLocaleString('en')} triples`),
+      element('p', {}, 'The browser must get all of them to validate them. Use only small data sets here. '
+        + 'A large data set can stop this page. The book stops the validation after 30 seconds.'),
+      element('button', { type: 'button', onclick: () => this.start(job) }, 'Get the data and validate'),
+      element('button', { type: 'button', onclick: () => this.output.replaceChildren() }, 'Cancel')))
+  }
+
   showResult({ columns, rows, more }) {
+    if (this.shacl && rows.length === 0) {
+      return this.output.replaceChildren(element('p', { className: 'conforms' }, 'No violations. The data conforms to the shapes.'))
+    }
     const table = element('table', {},
       element('thead', {}, element('tr', {}, ...columns.map((name) => element('th', { scope: 'col' }, name)))),
       element('tbody', {}, ...rows.map((row) => element('tr', {}, ...row.map(cell)))))
+    const [one, many] = this.shacl ? ['violation', 'violations'] : ['row', 'rows']
     const count = more
-      ? `Only the first ${rows.length} rows are shown. There are more.`
-      : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`
+      ? `Only the first ${rows.length} ${many} are shown. There are more.`
+      : `${rows.length} ${rows.length === 1 ? one : many}`
     this.output.replaceChildren(table, element('p', { className: 'count' }, count))
-  }
-
-  showError(error) {
-    this.output.replaceChildren(element('div', { className: 'error', role: 'alert' },
-      element('strong', {}, TITLES[error.type] ?? TITLES.internal), element('pre', {}, error.message)))
   }
 }
 

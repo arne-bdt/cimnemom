@@ -14,8 +14,15 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
       - run: npm ci
       - run: npm test
+      - run: mvn -B -q test
+      - run: npm run test:jena
       - run: npm run book:build
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser

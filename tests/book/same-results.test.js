@@ -1,0 +1,23 @@
+import { expect, it } from 'vitest'
+import { sameRows } from './jena/same-results.js'
+
+const XSD = 'http://www.w3.org/2001/XMLSchema#'
+const number = (value, type = 'decimal') => ({ type: 'Literal', value, datatype: XSD + type })
+const node = (value) => ({ type: 'BlankNode', value })
+const iri = (value) => ({ type: 'NamedNode', value })
+
+it.each([
+  ['a different sequence without ORDER BY', [[iri('a')], [iri('b')]], [[iri('b')], [iri('a')]], false, true],
+  ['a different sequence with ORDER BY', [[iri('a')], [iri('b')]], [[iri('b')], [iri('a')]], true, false],
+  ['a missing row', [[iri('a')]], [], false, false],
+  ['a row that occurs two times', [[iri('a')], [iri('a')], [iri('b')]], [[iri('a')], [iri('b')], [iri('b')]], false, false],
+  ['an empty cell', [[null]], [[iri('a')]], false, false],
+  ['two text forms of a float', [[number('2.5006E3', 'float')]], [[number('2500.6', 'float')]], false, true],
+  ['a different number of digits', [[number('3.3333333333333335')]], [[number('3.333333333333333333333333')]], false, true],
+  ['different numbers', [[number('3.3333')]], [[number('3.3334')]], false, false],
+  ['different types of numbers', [[number('1', 'integer')]], [[number('1')]], false, false],
+  ['different names of blank nodes', [[node('x'), node('y')], [node('y'), node('x')]], [[node('1'), node('2')], [node('2'), node('1')]], false, true],
+  ['different structures of blank nodes', [[node('x'), node('x')]], [[node('1'), node('2')]], false, false],
+])('compares %s', (_, a, b, ordered, expected) => {
+  expect(sameRows(a, b, ordered)).toBe(expected)
+})

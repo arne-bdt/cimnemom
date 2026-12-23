@@ -9,6 +9,7 @@
 - `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
 - `npm test`: run the unit tests of the book.
 - `npm run book:dev`: show the book in a browser while you write.
+- `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25 and Maven.
 - `npm run book:build`, then `npm run test:browser`: run the browser tests of the book.
 
 ## Where to find information
@@ -23,6 +24,7 @@ Read only the file that you need for the task.
 | Why did we make a decision? | `docs/arc42/09-decisions.md`, then one ADR |
 | What does a term mean? | `docs/glossary.md` |
 | What is not decided? | `docs/arc42/11-risks.md` |
+| What did an agent decide? | `docs/review.md` |
 | All other architecture topics | `docs/arc42/` |
 
 Background information is listed in `resources/index.md`. It is not part of the project.
@@ -34,7 +36,7 @@ Do not read `docs/generated/`. It contains only output from the C4 model.
 
 1. Each fact has one location. Link to the fact. Do not copy it.
 2. Do not implement an item that does not have `Status: approved`.
-3. Only a person can change a status to `approved` or accept an ADR.
+3. An agent can accept an ADR. An agent can approve an item only when the user permits it. Record each decision in `docs/review.md`.
 4. Do not invent a requirement. Add an open question to `docs/arc42/11-risks.md` and ask.
 5. If you change the meaning of an item, increase its revision number and set `Status: proposed`.
 6. Change the requirement, design, code and tests in the same pull request.
