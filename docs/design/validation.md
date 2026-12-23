@@ -27,3 +27,27 @@ Covers:
 - `req~validation-time-limit~1`
 
 Needs: impl, utest
+
+### Validation of an Import
+`dsn~import-validation~1`
+
+Status: approved
+
+The parameter `shapes` of an import selects a graph of the branch. The server calculates the new state and validates all its graphs together. If there is a result with the severity `sh:Violation`, it makes no commit. It returns the status 422, the number of violations and the first 100 violations. Warnings have no effect. During the validation, other clients can read but not change the dataset.
+
+Covers:
+- `req~validate-import~1`
+
+Needs: impl, utest
+
+### Disabled Shapes
+`dsn~disabled-shapes~1`
+
+Status: approved
+
+The parameter `disable` contains the IRI of a shape, and a client can repeat it. The server sets `sh:deactivated` in a copy of the shapes. If the IRI is not in the shapes, the server returns an error. A shape without an IRI cannot be disabled.
+
+Covers:
+- `req~disable-shape~1`
+
+Needs: impl, utest

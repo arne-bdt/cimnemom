@@ -135,3 +135,17 @@ Covers:
 - `feat~model-exchange~1`
 
 Needs: dsn
+
+### Record Each Import and Export
+`req~exchange-log~1`
+
+Status: approved
+
+The server must record the time, the author, the models and the result of each import and export.
+
+Rationale: The history of a dataset does not contain exports and failed imports.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn

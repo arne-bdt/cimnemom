@@ -92,3 +92,15 @@ Covers:
 - `req~export-difference~1`
 
 Needs: impl, utest
+
+### Exchange Log
+`dsn~exchange-log~1`
+
+Status: approved
+
+The file `exchange.jsonl` in the directory of the dataset contains one line for each import and export. A line that is not complete has no effect on the other lines. `GET /{dataset}/cimxml/log` returns the newest entries. If the server cannot write this file, it writes an error to its own log, but the import or export stays successful.
+
+Covers:
+- `req~exchange-log~1`
+
+Needs: impl, utest

@@ -49,6 +49,14 @@ class Errors extends ResponseEntityExceptionHandler {
                 response, e);
     }
 
+    @ExceptionHandler
+    ResponseEntity<Object> violations(Validation.ViolationException e, HttpServletResponse response) {
+        var problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, "violations", e.getMessage());
+        problem.setProperty("count", e.count());
+        problem.setProperty("violations", e.violations());
+        return send(problem, response, e);
+    }
+
     @ExceptionHandler({QueryException.class, RiotException.class, PatchException.class, UpdateException.class})
     ResponseEntity<Object> syntax(RuntimeException e, HttpServletResponse response) {
         return send(problem(HttpStatus.BAD_REQUEST, "invalid", e.getMessage()), response, e);

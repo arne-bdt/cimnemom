@@ -53,7 +53,8 @@ curl http://localhost:8080/grid/version/history
 | `/{dataset}/sparql` | SPARQL queries |
 | `/{dataset}/update` | SPARQL updates |
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
-| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives |
+| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
+| `/{dataset}/cimxml/log` | List the imports and exports |
 | `/{dataset}/shacl` | Validate with SHACL |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
 

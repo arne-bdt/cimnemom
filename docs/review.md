@@ -29,6 +29,8 @@ Add new rows at the end. Remove a row after the review.
 | R20 | 2026-12-23 | A separate agent examined the server code. The author agent corrected all 13 numbered errors and most of the small ones. The changed items are approved with a new revision number. | Some errors lost data in a merge or an export without a message. | `docs/design/versions.md`, `docs/design/model-exchange.md` |
 | R21 | 2026-12-23 | A merge can report a conflict after merges in two directions, also if only one side changed the value last. | The server cannot know which value is correct, and it must not lose a change. | `dsn~three-way-merge~2` |
 | R22 | 2026-12-23 | A SHACL validation has the same time limit as a query. | One rule can otherwise use the computer without an end. | `req~validation-time-limit~1` |
+| R23 | 2026-12-23 | An import can validate the new data. Only violations stop the import. The client must request the validation. | The NMM list lets the client select this. | `req~validate-import~1`, `req~disable-shape~1` |
+| R24 | 2026-12-23 | A separate file records each import and export. An import stays successful if the server cannot write this file. | The commit is permanent before the server writes the entry. | `req~exchange-log~1` |
 
 ## Questions
 

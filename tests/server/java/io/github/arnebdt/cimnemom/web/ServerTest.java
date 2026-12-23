@@ -39,6 +39,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Tests all interfaces of the server with HTTP requests. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -536,5 +537,66 @@ class ServerTest {
         assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "none").statusCode()).isEqualTo(200);
         assertThat(client.send(origin("PUT", "/datasets/sparql", BOOK), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
         assertProblem(send("PUT", "/datasets/nul.txt", null), 400, "invalid");
+    }
+
+    private static final String NAME_RULE = """
+            PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX : <http://example.org/> PREFIX cim: <http://iec.ch/TC57/CIM100#>
+            :S a sh:NodeShape ; sh:targetSubjectsOf cim:IdentifiedObject.name ; sh:property :name .
+            :name sh:path cim:IdentifiedObject.name ; sh:pattern "^a" ; sh:severity %s .""";
+
+    private void shapes(String severity) throws Exception {
+        assertThat(send("PUT", "/" + dataset + "/data?graph=urn%3Ashapes", NAME_RULE.formatted(severity), "Content-Type", TURTLE).statusCode())
+                .isBetween(200, 204);
+    }
+
+    // [utest->dsn~import-validation~1]
+    // [utest->dsn~disabled-shapes~1]
+    @Test
+    void anImportCanRequireCorrectData() throws Exception {
+        shapes("sh:Violation");
+        var path = "/" + dataset + "/cimxml?shapes=urn%3Ashapes";
+        assertThat(send("POST", path, full(M1, "a", false), "Content-Type", "application/xml").statusCode()).isEqualTo(201);
+        var before = send("GET", "/" + dataset + "/version/branches/main", null).body();
+        var rejected = send("POST", path, full(M2, "b", false), "Content-Type", "application/xml");
+        assertProblem(rejected, 422, "violations");
+        assertThat(rejected.body()).contains("http://example.org/name").contains("\"count\"");
+        assertThat(send("GET", "/" + dataset + "/version/branches/main", null).body()).isEqualTo(before);
+        assertProblem(send("POST", path + "&disable=http%3A%2F%2Fexample.org%2Fnone", full(M2, "b", false), "Content-Type", "application/xml"), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/cimxml?shapes=urn%3Anone", full(M2, "b", false), "Content-Type", "application/xml"), 404, "not_found");
+        assertProblem(send("POST", "/" + dataset + "/cimxml?disable=urn%3Ax", full(M2, "b", false), "Content-Type", "application/xml"), 400, "invalid");
+        assertThat(send("POST", path + "&disable=http%3A%2F%2Fexample.org%2Fname", full(M2, "b", false), "Content-Type", "application/xml").statusCode())
+                .isEqualTo(201);
+        // The rule stays active for all other requests.
+        var check = "/" + dataset + "/shacl?shapes=urn%3Ashapes";
+        assertThat(send("POST", check, null, "Accept", "application/n-triples").body()).contains("\"false\"");
+        assertThat(send("POST", check + "&disable=http%3A%2F%2Fexample.org%2Fname", null, "Accept", "application/n-triples").body()).contains("\"true\"");
+    }
+
+    // [utest->dsn~import-validation~1]
+    @Test
+    void aWarningDoesNotStopAnImport() throws Exception {
+        shapes("sh:Warning");
+        assertThat(send("POST", "/" + dataset + "/cimxml?shapes=urn%3Ashapes", full(M1, "b", false), "Content-Type", "application/xml").statusCode())
+                .isEqualTo(201);
+    }
+
+    // [utest->dsn~exchange-log~1]
+    @Test
+    void recordsImportsAndExports() throws Exception {
+        var path = "/" + dataset + "/cimxml";
+        assertThat(send("GET", path + "/log", null).body()).isEqualTo("[]");
+        var commit = id(send("POST", path, full(M1, "a", false), "Content-Type", "application/xml", "SPARQL-VC-Author", "Ada"));
+        send("POST", path, full(M1, "a", false), "Content-Type", "application/xml");
+        send("POST", path, full(M1, "b", false), "Content-Type", "application/xml");
+        send("POST", path, "<damaged", "Content-Type", "application/xml");
+        send("GET", path, null);
+        var log = JsonMapper.shared().readTree(send("GET", path + "/log", null).body());
+        assertThat(log.values().stream().map(e -> e.get("type").asString() + " " + e.get("result").asString())).containsExactly(
+                "EXPORT DONE", "IMPORT FAILED", "IMPORT FAILED", "IMPORT NO_CHANGE", "IMPORT DONE");
+        assertThat(log.get(4).toString()).contains("Ada", commit, M1);
+        assertThat(log.get(2).get("detail").asString()).contains("different content");
+        assertThat(log.get(0).toString()).contains(commit, M1);
+        assertThat(send("GET", path + "/log?limit=1", null).body()).contains("EXPORT").doesNotContain("IMPORT");
+        assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
     }
 }

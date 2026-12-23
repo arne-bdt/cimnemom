@@ -4,6 +4,9 @@ import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import io.github.arnebdt.cimnemom.Datasets;
 import io.github.arnebdt.cimnemom.ServerSettings;
 import io.github.arnebdt.cimnemom.exchange.CimXml;
+import io.github.arnebdt.cimnemom.exchange.ExchangeLog;
+import io.github.arnebdt.cimnemom.exchange.ExchangeLog.Result;
+import io.github.arnebdt.cimnemom.exchange.ExchangeLog.Type;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
@@ -19,17 +22,23 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -44,34 +53,100 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class CimXmlController {
 
+    private static final Logger LOG = LoggerFactory.getLogger(CimXmlController.class);
     private static final String ZIP = "application/zip";
+    private static final int MAX_ENTRIES = 1000;
 
     private final Datasets datasets;
     private final CimXml cimXml;
     private final long maxImportBytes;
+    private final Duration queryTimeout;
 
     CimXmlController(Datasets datasets, ServerSettings settings) throws IOException {
         this.datasets = datasets;
         this.cimXml = new CimXml(settings.profilesDirectory());
         this.maxImportBytes = settings.maxImportSize().toBytes();
+        this.queryTimeout = settings.queryTimeout();
     }
 
-    /** Import one document or all documents of an archive in one commit. */
+    /**
+     * Import one document or all documents of an archive in one commit.
+     *
+     * @param graph   the name of the model part, or null
+     * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
+     * @param disable the IRIs of the shapes that the validator must ignore
+     */
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", ZIP})
-    ResponseEntity<Commit> load(@PathVariable String dataset, HttpServletRequest request) throws IOException {
+    ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String graph,
+                                @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
+                                HttpServletRequest request) throws IOException {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
-        var graph = request.getParameter("graph");
-        var part = graph == null ? null : VersionStore.graphName(graph);
-        var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
-        var models = MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))
-                ? readArchive(in) : List.of(cimXml.read(in));
-        if (part != null && models.size() > 1) {
-            throw new VersionException(Code.INVALID, "The parameter graph is not possible for an archive with more than one document.");
+        return record(dataset, Type.IMPORT, version, record -> {
+            var part = graph == null ? null : VersionStore.graphName(graph);
+            if (shapes == null && disable != null) {
+                throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
+            }
+            var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
+            var models = MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))
+                    ? readArchive(in) : List.of(cimXml.read(in));
+            models.forEach(model -> record.models.add(model.getModelHeader().getModel().toString()));
+            if (part != null && models.size() > 1) {
+                throw new VersionException(Code.INVALID, "The parameter graph is not possible for an archive with more than one document.");
+            }
+            var commit = store.commit(version.branch(), version.expected(), version.info(message(models)), state -> {
+                var changes = importAll(state, models, part);
+                if (shapes != null) {
+                    Validation.requireNoViolation(state.with(changes), Validation.named(state, shapes),
+                            disable == null ? List.of() : disable, queryTimeout);
+                }
+                return changes;
+            });
+            record.commit = commit.map(Commit::id).orElse(null);
+            record.result = commit.isPresent() ? Result.DONE : Result.NO_CHANGE;
+            return version.response(store, commit);
+        });
+    }
+
+    /** The data that an import or export supplies for the exchange log. */
+    private static final class Exchange {
+        private final List<String> models = new ArrayList<>();
+        private UUID commit;
+        private Result result = Result.DONE;
+        private String detail;
+    }
+
+    private interface Action<T> {
+        T execute(Exchange exchange) throws IOException;
+    }
+
+    /** Execute an import or export, and write its result to the exchange log. */
+    private <T> T record(String dataset, Type type, Version version, Action<T> action) throws IOException {
+        var exchange = new Exchange();
+        try {
+            return action.execute(exchange);
+        } catch (IOException | RuntimeException e) {
+            exchange.result = Result.FAILED;
+            exchange.detail = String.valueOf(e.getMessage());
+            throw e;
+        } finally {
+            try {
+                datasets.exchangeLog(dataset).add(new ExchangeLog.Entry(Instant.now().truncatedTo(ChronoUnit.MILLIS), type,
+                        exchange.result, version.info().author(), exchange.commit, exchange.models, exchange.detail));
+            } catch (RuntimeException e) {
+                // The import is complete at this time. An error message would tell the client the opposite.
+                LOG.error("The server cannot write the exchange log of {}", dataset, e);
+            }
         }
-        var commit = store.commit(version.branch(), version.expected(), version.info(message(models)),
-                state -> importAll(state, models, part));
-        return version.response(store, commit);
+    }
+
+    /** The imports and exports from new to old. */
+    @GetMapping("/{dataset}/cimxml/log")
+    List<ExchangeLog.Entry> log(@PathVariable String dataset, @RequestParam(defaultValue = "100") int limit) {
+        if (limit < 1 || limit > MAX_ENTRIES) {
+            throw new VersionException(Code.INVALID, "The limit must be from 1 to " + MAX_ENTRIES + ".");
+        }
+        return datasets.exchangeLog(dataset).entries(limit);
     }
 
     private List<CimDatasetGraph> readArchive(InputStream in) throws IOException {
@@ -159,7 +234,17 @@ class CimXmlController {
                 @RequestParam(required = false) String from, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         var store = datasets.get(dataset);
-        var commit = store.resolve(Version.of(dataset, request).selector());
+        var version = Version.of(dataset, request);
+        record(dataset, Type.EXPORT, version, record -> {
+            export(store, version, graph, from, dataset, response, record);
+            return null;
+        });
+    }
+
+    private void export(VersionStore store, Version version, String graph, String from, String dataset,
+                        HttpServletResponse response, Exchange record) throws IOException {
+        var commit = store.resolve(version.selector());
+        record.commit = commit.id();
         var state = store.state(commit.id());
         var old = from == null ? null : store.state(new Selector(null, Selector.parseId(from), null, null));
         if (graph != null) {
@@ -167,6 +252,7 @@ class CimXmlController {
             if (!state.contains(part)) {
                 throw new VersionException(Code.NOT_FOUND, "There is no graph " + part);
             }
+            ModelHeaders.model(state.graph(part)).ifPresent(model -> record.models.add(model.toString()));
             var out = Responses.start(response, MediaType.APPLICATION_XML, commit);
             attachment(response, fileName(state.graph(part)));
             if (old == null) {
@@ -188,6 +274,7 @@ class CimXmlController {
         if (parts.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "There is no model part for the export.");
         }
+        parts.forEach(part -> record.models.add(model(state, part).toString()));
         // Find a problem before the client gets the first model.
         parts.stream().filter(name -> old == null || !hasModel(old, name)).map(state::graph).forEach(CimXml::checkFull);
         var out = Responses.start(response, MediaType.parseMediaType(ZIP), commit);

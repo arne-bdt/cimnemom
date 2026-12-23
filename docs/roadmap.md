@@ -38,8 +38,6 @@ M1 is in progress. These functions are not complete:
 
 - Change sets have an author, a time and a message, but no status.
 - The server does not store the difference between official parts and test parts.
-- Only the log of the server contains the failed imports and the exports.
-- A user cannot disable one rule in a set of SHACL shapes. An import does not start a validation.
 - A model has a commit time and a scenario time, but no effective time for later corrections.
 - The import supports the header `md:FullModel` and not the newer header `dcat:Dataset`.
 

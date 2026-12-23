@@ -55,3 +55,32 @@ Covers:
 - `feat~validation~1`
 
 Needs: dsn
+
+### Validate an Import
+`req~validate-import~1`
+
+Status: approved
+
+If a client selects shapes for an import and the new data has a violation, the server must reject the import and list the violations.
+
+Rationale: Incorrect data must not enter the store without a decision.
+
+Covers:
+- `feat~validation~1`
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Disable a Rule
+`req~disable-shape~1`
+
+Status: approved
+
+The server must ignore the shapes that the client disables for one validation.
+
+Rationale: Some published rules are not applicable to all models.
+
+Covers:
+- `feat~validation~1`
+
+Needs: dsn

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom;
 
+import io.github.arnebdt.cimnemom.exchange.ExchangeLog;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionStore;
@@ -10,7 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.regex.Pattern;
@@ -31,6 +34,7 @@ public class Datasets {
     private final Path directory;
     private final ConcurrentSkipListMap<String, VersionStore> stores = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
 
+    private final Map<String, ExchangeLog> exchangeLogs = new ConcurrentHashMap<>();
     private final Set<String> damaged = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
 
     public Datasets(ServerSettings settings) throws IOException {
@@ -64,6 +68,13 @@ public class Datasets {
             throw new VersionException(Code.NOT_FOUND, "There is no dataset " + name);
         }
         return store;
+    }
+
+    /** The list of imports and exports of a dataset. */
+    public ExchangeLog exchangeLog(String name) {
+        get(name);
+        // The name in the request can have different upper-case letters than the directory.
+        return exchangeLogs.computeIfAbsent(stores.ceilingKey(name), key -> new ExchangeLog(directory.resolve(key)));
     }
 
     public synchronized void create(String name) {

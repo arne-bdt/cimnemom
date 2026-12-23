@@ -1,0 +1,113 @@
+package io.github.arnebdt.cimnemom.web;
+
+import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionStore;
+import java.time.Duration;
+import java.util.List;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
+import org.apache.jena.shacl.ShaclException;
+import org.apache.jena.shacl.ShaclValidator;
+import org.apache.jena.shacl.ValidationReport;
+import org.apache.jena.shacl.validation.ReportEntry;
+import org.apache.jena.shacl.validation.Severity;
+import org.apache.jena.shacl.vocabulary.SHACL;
+
+/** Validates graphs with SHACL. */
+final class Validation {
+
+    private static final Node TRUE = NodeFactory.createLiteralByValue(true);
+    private static final int MAX_RESULTS = 100;
+
+    /** One violation, in the error message of an import. */
+    record Violation(String object, String path, String shape, String message) {
+        static Violation of(ReportEntry entry) {
+            return new Violation(text(entry.focusNode()), entry.resultPath() == null ? null : entry.resultPath().toString(),
+                    text(entry.source()), entry.message());
+        }
+
+        private static String text(Node node) {
+            return node == null ? null : node.toString();
+        }
+    }
+
+    /** The import would make data that violates the shapes. */
+    static final class ViolationException extends RuntimeException {
+        private final transient List<Violation> violations;
+        private final int count;
+
+        ViolationException(List<ReportEntry> entries) {
+            super("The import has no effect, because the data violates the shapes. The number of violations is " + entries.size() + ".");
+            count = entries.size();
+            violations = entries.stream().limit(MAX_RESULTS).map(Violation::of).toList();
+        }
+
+        List<Violation> violations() {
+            return violations;
+        }
+
+        int count() {
+            return count;
+        }
+    }
+
+    private Validation() {
+    }
+
+    /**
+     * Validate a graph.
+     *
+     * @param disabled the IRIs of the shapes that the validator must ignore
+     */
+    static ValidationReport validate(Graph rules, List<String> disabled, Graph data, Duration limit) {
+        try {
+            var shapes = ShaclValidator.get().parse(disabled.isEmpty() ? rules : disable(rules, disabled));
+            // Without shapes, each dataset conforms. This is not the answer that the client expects.
+            if (shapes.isEmpty()) {
+                throw new VersionException(Code.INVALID, "There are no shapes. Send them in the request, or use the parameter shapes.");
+            }
+            return ShaclValidator.get().validate(shapes, new TimeLimitedGraph(data, limit));
+        } catch (ShaclException e) {
+            throw new VersionException(Code.INVALID, "The shapes are not correct: " + e.getMessage());
+        }
+    }
+
+    // [impl->dsn~disabled-shapes~1]
+    private static Graph disable(Graph rules, List<String> disabled) {
+        var result = GraphMemFactory.createDefaultGraphSameTerm();
+        rules.find().forEach(result::add);
+        for (var iri : disabled) {
+            var shape = NodeFactory.createURI(iri);
+            // An incorrect name must not have the result that the rule stays active without a message.
+            if (!rules.contains(shape, Node.ANY, Node.ANY)) {
+                throw new VersionException(Code.INVALID, "There is no shape " + iri);
+            }
+            result.remove(shape, SHACL.deactivated, Node.ANY);
+            result.add(Triple.create(shape, SHACL.deactivated, TRUE));
+        }
+        return result;
+    }
+
+    /** Stop the change if the new state has violations. Warnings and information have no effect. */
+    // [impl->dsn~import-validation~1]
+    static void requireNoViolation(DatasetState state, Graph rules, List<String> disabled, Duration limit) {
+        var violations = validate(rules, disabled, state.asQueryDataset().getDefaultGraph(), limit).getEntries().stream()
+                .filter(entry -> entry.severity().equals(Severity.Violation)).toList();
+        if (!violations.isEmpty()) {
+            throw new ViolationException(List.copyOf(violations));
+        }
+    }
+
+    static Graph named(DatasetState state, String name) {
+        var graph = VersionStore.graphName(name);
+        if (!state.contains(graph)) {
+            throw new VersionException(Code.NOT_FOUND, "There is no graph " + graph);
+        }
+        return state.graph(graph);
+    }
+}
