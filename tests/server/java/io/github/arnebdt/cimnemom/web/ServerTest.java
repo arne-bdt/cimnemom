@@ -599,4 +599,25 @@ class ServerTest {
         assertThat(send("GET", path + "/log?limit=1", null).body()).contains("EXPORT").doesNotContain("IMPORT");
         assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
     }
+
+    // [utest->dsn~cimxml-interface~2]
+    @Test
+    void theLimitAppliesToAllLevelsOfAnArchive() throws Exception {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            for (int i = 0; i < 6; i++) {
+                zip.putNextEntry(new ZipEntry(i + ".zip"));
+                zip.write(zip(full(M1, "a" + " ".repeat(300_000), false)));
+            }
+        }
+        assertProblem(load(out.toByteArray(), "application/zip"), 413, "too_large");
+    }
+
+    // [utest->dsn~cimxml-interface~2]
+    @Test
+    void theClientCanNameThePartOfAModelWithoutAnAuthority() throws Exception {
+        var model = full(M1, "a", false).replaceAll("<md:Model.modelingAuthoritySet>.*\n", "");
+        assertThat(client.send(request("POST", "/" + dataset + "/cimxml?graph=urn%3Auuid%3A2", zip(model), "Content-Type", "application/zip"),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(201);
+    }
 }

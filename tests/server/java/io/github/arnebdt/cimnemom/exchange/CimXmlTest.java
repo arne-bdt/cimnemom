@@ -271,4 +271,39 @@ public class CimXmlTest {
         load(full(M1, "a", false));
         assertCode(() -> load(difference(M1, M1, "a", "b")), Code.MODEL_CONFLICT);
     }
+
+    // [utest->dsn~cimxml-writer~2]
+    @Test
+    void aCompoundSurvivesAnExport() {
+        var document = full(M1, "a", false).replace("</cim:Breaker>", """
+                <cim:IdentifiedObject.address><cim:StreetAddress><cim:StreetAddress.town>x&#13;&#10;y</cim:StreetAddress.town></cim:StreetAddress></cim:IdentifiedObject.address>
+                </cim:Breaker>""");
+        load(document);
+        assertThat(part().stream().filter(t -> t.getSubject().isBlank())).hasSize(2);
+        assertThat(load(write(out -> cimXml.writeFull(part(), out)))).isEmpty();
+        assertCode(() -> load(document.replace("&#10;y", "&#10;z")), Code.MODEL_CONFLICT);
+    }
+
+    // [utest->dsn~difference-model-import~2]
+    // [utest->dsn~full-model-import~1]
+    @Test
+    void aModelCanHaveAnIdentifierThatIsNoUuid() {
+        load(full("m1", "a", false).replace("urn:uuid:m1", "#_m1"));
+        assertThat(ModelHeaders.model(part())).contains(NodeFactory.createURI("urn:uuid:m1"));
+        assertCode(() -> load(full("m1", "b", false).replace("urn:uuid:m1", "#_m1")), Code.MODEL_CONFLICT);
+        load(difference("m2", "m1", "a", "b").replace("urn:uuid:m", "#_m"));
+        assertThat(ModelHeaders.model(part())).contains(NodeFactory.createURI("urn:uuid:m2"));
+        assertThat(part().contains(NodeFactory.createURI("urn:uuid:m2"), ModelHeaders.SUPERSEDES, NodeFactory.createURI("urn:uuid:m1"))).isTrue();
+        assertThat(load(write(out -> cimXml.writeFull(part(), out)))).isEmpty();
+    }
+
+    // [utest->dsn~cimxml-reader~2]
+    @Test
+    void reportsAnIncompleteDocument() {
+        var document = full(M1, "a", false);
+        for (int length = 1; length < document.length() - 5; length += 37) {
+            var part = document.substring(0, length);
+            assertCode(() -> load(part), Code.INVALID);
+        }
+    }
 }

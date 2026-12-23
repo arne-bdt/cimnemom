@@ -518,4 +518,44 @@ class VersionStoreTest {
             return changes;
         }), Code.INVALID);
     }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void aSecondBaseGivesNoConflictInTheHeader() {
+        putModel(MAIN, G, ":m1", "md:Model.description 'd' . :a :p 1 .");
+        store.createBranch("feature", Selector.DEFAULT, "Ada");
+        store.commit(MAIN, null, INFO, state -> Changes.replace(state, H, graph(":h :p 1")));
+        store.createBranch("release", Selector.DEFAULT, "Ada");
+        store.commit("feature", null, INFO, state -> addition(":a :q 1"));
+        store.merge(MAIN, branch("feature"), null, INFO);
+        store.merge("release", branch("feature"), null, INFO);
+        store.commit("release", null, INFO, state -> addition(":c :p 1"));
+        store.merge(MAIN, branch("release"), null, INFO);
+        var result = graphOf(MAIN, G);
+        assertThat(graph(":a :p 1 ; :q 1 . :c :p 1").stream().allMatch(result::contains)).isTrue();
+        assertThat(result.find(Node.ANY, ModelHeaders.VERSION, Node.ANY).toList()).hasSize(1);
+        assertThat(ModelHeaders.model(result)).isPresent();
+    }
+
+    private static Changes addition(String turtle) {
+        var changes = new Changes();
+        graph(turtle).find().forEach(changes.in(G)::add);
+        return changes;
+    }
+
+    // [utest->dsn~three-way-merge~2]
+    @Test
+    void aGraphWithoutAModelCanBecomeEmpty() {
+        var first = put(MAIN, ":a :p 1").orElseThrow();
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        put("work", "");
+        put(MAIN, ":a :p 1 . :b :p 1");
+        store.merge(MAIN, branch("work"), null, INFO);
+        assertContent(Selector.DEFAULT, ":b :p 1");
+        put("work", ":a :p 1");
+        store.createBranch("other", at(first.id()), "Ada");
+        put("other", ":a :p 1 . :b :p 1");
+        store.revert("other", first.id(), null, INFO);
+        assertContent(branch("other"), ":b :p 1");
+    }
 }

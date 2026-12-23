@@ -31,6 +31,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
@@ -153,7 +154,7 @@ class CimXmlController {
         var models = new ArrayList<CimDatasetGraph>();
         try {
             // All documents together must be smaller than the limit.
-            readArchive(new LimitedInputStream(in, maxImportBytes), 0, models);
+            readArchive(in, 0, new AtomicLong(maxImportBytes), models);
         } catch (ZipException | EOFException e) {
             throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
         }
@@ -161,8 +162,10 @@ class CimXmlController {
             throw new VersionException(Code.INVALID, "The archive contains no XML document.");
         }
         var parts = new HashSet<Node>();
-        for (var model : models) {
-            if (model.isFullModel() && !parts.add(CimXml.partName(model.getModelHeader()))) {
+        var fullModels = models.stream().filter(CimDatasetGraph::isFullModel).toList();
+        // One model does not need a name for its part, because the client can use the parameter graph.
+        for (var model : fullModels.size() > 1 ? fullModels : List.<CimDatasetGraph>of()) {
+            if (!parts.add(CimXml.partName(model.getModelHeader()))) {
                 throw new VersionException(Code.INVALID, "The archive contains two full models of the same model part. "
                         + "Import them one after the other: " + model.getModelHeader().getModel());
             }
@@ -173,10 +176,10 @@ class CimXmlController {
     }
 
     /** Read an archive. It can contain one archive for each document. */
-    private void readArchive(InputStream in, int depth, List<CimDatasetGraph> models) throws IOException {
+    private void readArchive(InputStream in, int depth, AtomicLong remaining, List<CimDatasetGraph> models) throws IOException {
         // The names of the entries can use an old character set. They are not important here.
         var zip = new ZipInputStream(in, StandardCharsets.ISO_8859_1);
-        var content = new LimitedInputStream(zip, maxImportBytes);
+        var content = new LimitedInputStream(zip, remaining);
         for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
             var name = entry.getName().toLowerCase(Locale.ROOT);
             if (name.endsWith(".xml")) {
@@ -185,7 +188,7 @@ class CimXmlController {
                 if (depth > 0) {
                     throw new VersionException(Code.INVALID, "The archive has too many levels.");
                 }
-                readArchive(content, depth + 1, models);
+                readArchive(content, depth + 1, remaining, models);
             }
         }
     }

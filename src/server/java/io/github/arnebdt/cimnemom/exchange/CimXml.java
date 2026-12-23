@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -29,6 +30,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
+import javax.xml.stream.XMLStreamException;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -102,6 +104,12 @@ public final class CimXml {
             model = parser.parseCimModel(in);
         } catch (RiotException | IllegalArgumentException | IllegalStateException e) {
             throw new VersionException(Code.INVALID, "This is not a CIMXML document: " + e.getMessage());
+        } catch (Exception e) {
+            // The XML reader throws these exceptions for an incomplete document, but the parser does not declare them.
+            if (e instanceof XMLStreamException || e.getCause() instanceof XMLStreamException) {
+                throw new VersionException(Code.INVALID, "This is not correct XML: " + e.getMessage());
+            }
+            throw e;
         }
         if (model == null || !model.isFullModel() && !model.isDifferenceModel()) {
             throw new VersionException(Code.INVALID,
@@ -126,12 +134,28 @@ public final class CimXml {
         var content = GraphMemFactory.createDefaultGraphSameTerm();
         model.fullModelToSingleGraph().find().mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement).forEach(content::add);
         var changes = Changes.replace(state, graph, content);
-        boolean sameModel = ModelHeaders.model(state.graph(graph)).filter(header.getModel()::equals).isPresent();
+        boolean sameModel = ModelHeaders.model(state.graph(graph)).filter(model(header)::equals).isPresent();
         if (sameModel && !changes.isEmpty()) {
-            throw new VersionException(Code.MODEL_CONFLICT, "The model " + header.getModel()
+            // Blank nodes are different after each import. This is not a difference of the content.
+            if (hasBlankNode(content) && content.isIsomorphicWith(state.graph(graph))) {
+                return new Changes();
+            }
+            throw new VersionException(Code.MODEL_CONFLICT, "The model " + model(header)
                     + " exists with different content. A new version of a model must have a new IRI.");
         }
         return changes;
+    }
+
+    private static boolean hasBlankNode(Graph graph) {
+        return graph.stream().anyMatch(t -> t.getSubject().isBlank());
+    }
+
+    private static Node model(CimModelHeader header) {
+        return correctIri(header.getModel());
+    }
+
+    private static Set<Node> supersedes(CimModelHeader header) {
+        return header.getSupersedes().stream().map(CimXml::correctIri).collect(Collectors.toSet());
     }
 
     /**
@@ -162,11 +186,11 @@ public final class CimXml {
         var header = model.getModelHeader();
         var graph = part == null ? findSuperseded(state, header) : part;
         var current = state.graph(graph);
-        var base = ModelHeaders.model(current).filter(header.getSupersedes()::contains)
+        var base = ModelHeaders.model(current).filter(supersedes(header)::contains)
                 .orElseThrow(() -> new VersionException(Code.MODEL_CONFLICT,
                         "The newest version of the model part " + graph + " is not a model that the difference model supersedes: "
-                                + header.getSupersedes()));
-        if (base.equals(header.getModel())) {
+                                + supersedes(header)));
+        if (base.equals(model(header))) {
             throw new VersionException(Code.MODEL_CONFLICT, "The difference model has the same IRI as the model that it changes: " + base);
         }
         requireAll(current, model.getReverseDifferences(), "reverse differences");
@@ -185,11 +209,12 @@ public final class CimXml {
     }
 
     private static Node findSuperseded(DatasetState state, CimModelHeader header) {
+        var supersedes = supersedes(header);
         return state.graphNames().stream()
-                .filter(name -> ModelHeaders.model(state.graph(name)).filter(header.getSupersedes()::contains).isPresent())
+                .filter(name -> ModelHeaders.model(state.graph(name)).filter(supersedes::contains).isPresent())
                 .findFirst()
                 .orElseThrow(() -> new VersionException(Code.MODEL_CONFLICT,
-                        "No model part has a newest version that the difference model supersedes: " + header.getSupersedes()));
+                        "No model part has a newest version that the difference model supersedes: " + supersedes));
     }
 
     private static void requireAll(Graph current, Graph required, String kind) {
@@ -205,14 +230,14 @@ public final class CimXml {
 
     /** The new version has the IRI of the difference model. A property that the difference model does not have stays. */
     private static void replaceHeader(Graph current, Node base, CimModelHeader header, GraphChange change) {
-        var model = header.getModel();
+        var model = model(header);
         current.find(base, Node.ANY, Node.ANY).forEach(change::delete);
         change.add(Triple.create(model, RDF.type.asNode(), CimHeaderVocabulary.TYPE_FULL_MODEL));
-        header.find(model, Node.ANY, Node.ANY)
+        header.find(header.getModel(), Node.ANY, Node.ANY)
                 .filterDrop(t -> t.getPredicate().equals(RDF.type.asNode()) || DIFFERENCE_PARTS.contains(t.getPredicate()))
-                .mapWith(CimXml::headerStatement).forEach(change::add);
+                .mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement).forEach(change::add);
         for (var property : List.of(ModelHeaders.AUTHORITY, ModelHeaders.PROFILE, ModelHeaders.SCENARIO_TIME)) {
-            if (!header.contains(model, property, Node.ANY)) {
+            if (!header.contains(header.getModel(), property, Node.ANY)) {
                 current.find(base, property, Node.ANY).forEach(t -> change.add(Triple.create(model, property, t.getObject())));
             }
         }
@@ -246,17 +271,35 @@ public final class CimXml {
     public static void checkFull(Graph part) {
         requireModel(part);
         part.find().forEach(triple -> {
+            if (triple.getSubject().isBlank()) {
+                requireNested(part, triple);
+            }
             checkStatement(triple);
             if (!part.contains(triple.getSubject(), RDF.type.asNode(), Node.ANY)) {
                 throw notPossible(triple, "the object has no class");
             }
+            if (triple.getObject().isBlank() && !part.contains(triple.getObject(), RDF.type.asNode(), Node.ANY)) {
+                throw notPossible(triple, "the blank node has no class");
+            }
         });
+    }
+
+    /** The writer puts a blank node into the object that refers to it. Thus exactly one object must do this. */
+    private static void requireNested(Graph part, Triple triple) {
+        var visited = new HashSet<Node>();
+        for (var node = triple.getSubject(); node.isBlank();) {
+            var references = part.find(Node.ANY, Node.ANY, node).toList();
+            if (references.size() != 1 || !visited.add(node)) {
+                throw notPossible(triple, "exactly one object must contain a blank node");
+            }
+            node = references.getFirst().getSubject();
+        }
     }
 
     private static void checkStatement(Triple triple) {
         var object = triple.getObject();
-        if (!triple.getSubject().isURI() || !(object.isURI() || object.isLiteral())) {
-            throw notPossible(triple, "a blank node or a statement has no identifier");
+        if (triple.getSubject().isTripleTerm() || object.isTripleTerm()) {
+            throw notPossible(triple, "CIMXML has no statements about statements");
         }
         if (object.isLiteral() && !object.getLiteralLanguage().isEmpty()) {
             throw notPossible(triple, "CIMXML has no language tags");
@@ -270,7 +313,7 @@ public final class CimXml {
     }
 
     private static boolean isNotXml(int c) {
-        return c < 0x20 && c != '\t' && c != '\n' || c == 0xFFFE || c == 0xFFFF;
+        return c < 0x20 && c != '\t' && c != '\n' && c != '\r' || c == 0xFFFE || c == 0xFFFF;
     }
 
     private static boolean isXmlName(Node node) {
@@ -321,6 +364,9 @@ public final class CimXml {
     private static Graph difference(Graph graph, Node model, Graph other) {
         var difference = GraphMemFactory.createDefaultGraphSameTerm();
         graph.find().filterDrop(t -> t.getSubject().equals(model) || other.contains(t)).forEach(t -> {
+            if (t.getSubject().isBlank() || t.getObject().isBlank()) {
+                throw notPossible(t, "a blank node has no identifier that a difference model can use");
+            }
             checkStatement(t);
             difference.add(t);
         });

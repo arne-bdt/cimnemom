@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.vocabulary.RDF;
@@ -30,7 +31,7 @@ final class Merge {
             if (our == null) {
                 result.graphs().put(graph, their);
             } else if (!our.equals(their)) {
-                if (ours.contains(graph) && theirs.contains(graph)) {
+                if (ours.contains(graph) && theirs.contains(graph) || !isModelPart(graph, base, ours, theirs)) {
                     mergeGraph(graph, base, ours, theirs, our, their, result.in(graph), conflicts);
                 } else {
                     // One side deleted the graph, and the other side changed it.
@@ -39,6 +40,10 @@ final class Merge {
             }
         });
         return result;
+    }
+
+    private static boolean isModelPart(Node graph, DatasetState... states) {
+        return Stream.of(states).anyMatch(state -> ModelHeaders.model(state.graph(graph)).isPresent());
     }
 
     private static void mergeGraph(Node graph, DatasetState base, DatasetState ours, DatasetState theirs,
@@ -58,20 +63,32 @@ final class Merge {
     }
 
     /**
-     * Compare the results of merges with different bases. Two versions can have more than one newest common commit
+     * Combine the results of merges with different bases. Two versions can have more than one newest common commit
      * after merges in the two directions. A property is a conflict if its value depends on the selected base.
      */
-    static void compare(Changes one, Changes other, List<Conflict> conflicts) {
+    static Changes combine(DatasetState ours, Changes one, Changes other, List<Conflict> conflicts) {
+        var result = new Changes();
         var graphs = new HashSet<>(one.graphs().keySet());
         graphs.addAll(other.graphs().keySet());
         for (var graph : graphs) {
+            var ourModel = ModelHeaders.model(ours.graph(graph)).orElse(null);
+            // The header can have a different IRI for each base. Compare the headers as if they had the same IRI.
+            var first = ModelHeaders.rename(one.in(graph), ourModel, newModel(one.in(graph)), ourModel);
+            var second = ModelHeaders.rename(other.in(graph), ourModel, newModel(other.in(graph)), ourModel);
             var difference = new HashSet<Triple>();
-            addDifference(one.in(graph).additions(), other.in(graph).additions(), difference);
-            addDifference(one.in(graph).deletions(), other.in(graph).deletions(), difference);
+            addDifference(first.additions(), second.additions(), difference);
+            addDifference(first.deletions(), second.deletions(), difference);
             difference.stream().map(t -> new Property(t.getSubject(), t.getPredicate())).distinct()
                     .map(p -> new Conflict(graph.toString(), p.subject().toString(), p.predicate().toString()))
                     .forEach(conflicts::add);
+            // If the two sides changed the graph for one of the bases, the commit must make a new header.
+            result.graphs().put(graph, newModel(one.in(graph)) == null ? one.in(graph) : other.in(graph));
         }
+        return result;
+    }
+
+    private static Node newModel(GraphChange change) {
+        return change.additions().stream().filter(ModelHeaders::isFullModel).map(Triple::getSubject).findFirst().orElse(null);
     }
 
     private static void addDifference(Set<Triple> one, Set<Triple> other, Set<Triple> difference) {

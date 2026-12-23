@@ -106,6 +106,9 @@ public final class VersionStore implements AutoCloseable {
             return head;
         }
         var history = moves.get(selector.branch());
+        if (history == null) {
+            throw new VersionException(Code.NOT_FOUND, "There is no branch " + selector.branch());
+        }
         var move = history.floorEntry(selector.asOf());
         if (move != null) {
             return commit(move.getValue());
@@ -351,11 +354,7 @@ public final class VersionStore implements AutoCloseable {
         Changes changes = null;
         for (var base : bases) {
             var result = state(ours).effective(Merge.merge(state(base), state(ours), state(theirs), conflicts));
-            if (changes == null) {
-                changes = result;
-            } else {
-                Merge.compare(changes, result, conflicts);
-            }
+            changes = changes == null ? result : Merge.combine(state(ours), changes, result, conflicts);
         }
         rejectConflicts("The two versions changed the same data in different ways.", conflicts);
         return new Merged(MergeResult.NEW_COMMIT, commit(into, List.of(ours, theirs), info, changes).orElseThrow());

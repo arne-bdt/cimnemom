@@ -58,7 +58,7 @@ Needs: impl, utest
 
 Status: approved
 
-The server writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the server returns an error and no file. Examples are an object without a class, a language tag and a blank node.
+The server writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the server returns an error and no file. Examples are an object without a class and a language tag. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
 
 Covers:
 - `req~export-full~1`
@@ -83,7 +83,7 @@ Needs: impl, utest
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the server applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. `GET /{dataset}/cimxml` returns one part, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the server returns an error, because a difference model cannot express this. The size limit applies to the data after decompression.
+`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the server applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. `GET /{dataset}/cimxml` returns one part, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the server returns an error, because a difference model cannot express this. The size limit applies to the data after decompression, and to all files of an archive together.
 
 Covers:
 - `req~import-archive~1`

@@ -92,11 +92,11 @@ The store finds the newest common commit and calculates the changes of the two s
 If only one side changed a graph, the result contains the graph of this side with its model header. If the two sides changed a graph, the store compares the changes. The key of a conflict is the graph, the subject and the predicate. There is a conflict in these cases:
 
 - The two sides changed the same key in different ways.
-- One side deleted an object or a graph, and the other side changed it.
+- One side deleted an object or a model part, and the other side changed it.
 
 The store compares the headers as if the two models had the same IRI. It ignores the version, the creation time and `md:Model.Supersedes`, because they are different in each version. The merged model gets a new header.
 
-After merges in two directions, there can be more than one newest common commit. The store then calculates the merge for each of them. A difference between the results is a conflict.
+After merges in two directions, there can be more than one newest common commit. The store then calculates the merge for each of them. A difference between the results is a conflict. A different header is not a conflict: the merged model then gets a new header.
 
 A revert uses the same algorithm. The base is the reverted commit, and the other side is its first parent.
 
@@ -112,7 +112,7 @@ Needs: impl, utest
 
 Status: approved
 
-If a commit changes a graph and keeps its `md:FullModel`, the store replaces the header. Properties that the client added to the old header move to the new header. A graph can contain only one `md:FullModel`. The new header has a new `urn:uuid` IRI, the time of the commit and a version that is higher by one. `md:Model.Supersedes` contains the replaced model. All other properties stay.
+If a commit changes a graph and keeps its `md:FullModel`, the store replaces the header. Properties that the client added to the old header move to the new header. A graph can contain only one `md:FullModel`. The store always sets the creation time and `md:Model.Supersedes`, and ignores the values of the client. The new header has a new `urn:uuid` IRI, the time of the commit and a version that is higher by one. `md:Model.Supersedes` contains the replaced model. All other properties stay.
 
 Covers:
 - `req~model-iri~1`

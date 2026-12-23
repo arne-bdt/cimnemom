@@ -5,20 +5,25 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Stops the import of data that is too large. An XML reader cannot close the stream, because an archive has more entries. */
 final class LimitedInputStream extends FilterInputStream {
 
-    private long remaining;
+    private final AtomicLong remaining;
 
     LimitedInputStream(InputStream in, long limit) {
+        this(in, new AtomicLong(limit));
+    }
+
+    /** Use one limit for more than one stream. */
+    LimitedInputStream(InputStream in, AtomicLong remaining) {
         super(in);
-        this.remaining = limit;
+        this.remaining = remaining;
     }
 
     private void count(long bytes) {
-        remaining -= Math.max(bytes, 0);
-        if (remaining < 0) {
+        if (remaining.addAndGet(-Math.max(bytes, 0)) < 0) {
             throw new VersionException(Code.TOO_LARGE, "The import is larger than the limit of the server.");
         }
     }

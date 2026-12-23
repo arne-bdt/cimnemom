@@ -31,6 +31,8 @@ Add new rows at the end. Remove a row after the review.
 | R22 | 2026-12-23 | A SHACL validation has the same time limit as a query. | One rule can otherwise use the computer without an end. | `req~validation-time-limit~1` |
 | R23 | 2026-12-23 | An import can validate the new data. Only violations stop the import. The client must request the validation. | The NMM list lets the client select this. | `req~validate-import~1`, `req~disable-shape~1` |
 | R24 | 2026-12-23 | A separate file records each import and export. An import stays successful if the server cannot write this file. | The commit is permanent before the server writes the entry. | `req~exchange-log~1` |
+| R25 | 2026-12-23 | The separate agent examined the corrections also. The author agent corrected the new problems, for example incorrect conflicts in model headers. A random test with 2,991 merges found no incorrect result. | A merge must not lose a change. | `docs/design/versions.md`, `docs/design/model-exchange.md` |
+| R26 | 2026-12-23 | The book has a new chapter about parallel plans and merges. Its grid is invented. | It explains why cimnemom keeps versions. | `src/book/parallel-plans.md` |
 
 ## Questions
 

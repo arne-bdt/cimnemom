@@ -102,14 +102,14 @@ public final class ModelHeaders {
     }
 
     private static Optional<Triple> rename(Triple triple, Node before, Node after, Node name) {
-        if (!triple.getSubject().equals(before) && !triple.getSubject().equals(after)) {
+        if (name == null || !triple.getSubject().equals(before) && !triple.getSubject().equals(after)) {
             return Optional.of(triple);
         }
         return DIFFERENT_IN_EACH_VERSION.contains(triple.getPredicate()) ? Optional.empty()
                 : Optional.of(Triple.create(name, triple.getPredicate(), triple.getObject()));
     }
 
-    private static boolean isFullModel(Triple triple) {
+    static boolean isFullModel(Triple triple) {
         return triple.getPredicate().equals(RDF.type.asNode())
                 && triple.getObject().equals(CimHeaderVocabulary.TYPE_FULL_MODEL);
     }
