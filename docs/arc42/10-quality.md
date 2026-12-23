@@ -4,4 +4,4 @@ The quality requirements are items in `docs/requirements/`. This table is only a
 
 | Quality | Item |
 |---|---|
-| Performance | `req~session-read-time~1` |
+| Not written | Not written |

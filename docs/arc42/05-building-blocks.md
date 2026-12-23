@@ -1,5 +1,5 @@
 # 5. Building Blocks
 
-See the diagrams [L2-Containers](../generated/diagrams.md#l2-containers) and [L3-Server](../generated/diagrams.md#l3-server).
+Not written. The C4 model does not contain containers or components at this time.
 
-The files in `docs/design/` contain the design of each capability. The sample is [session.md](../design/session.md).
+The files in `docs/design/` contain the design of each capability.

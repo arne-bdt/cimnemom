@@ -9,73 +9,15 @@ To update it, run `python tools/docs.py c4`.
 graph LR
   linkStyle default fill:#ffffff
 
-  subgraph diagram ["System Context View: Sample System"]
+  subgraph diagram ["System Context View: cimnemom"]
     style diagram fill:#ffffff,stroke:#ffffff
 
-    1["<div style='font-weight: bold'>User</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Works with the system through<br />a client.</div>"]
+    1["<div style='font-weight: bold'>User</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Works with CIM-based network<br />models.</div>"]
     style 1 fill:#08427b,stroke:#052e56,color:#ffffff
-    2["<div style='font-weight: bold'>Sample System</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Lets a user continue to work<br />after a short network<br />failure.</div>"]
+    2["<div style='font-weight: bold'>cimnemom</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Manages CIM-based network<br />models.</div>"]
     style 2 fill:#1168bd,stroke:#0b4884,color:#ffffff
 
     1-. "<div>Uses</div><div style='font-size: 70%'></div>" .->2
-
-  end
-```
-
-## L2-Containers
-
-```mermaid
-graph LR
-  linkStyle default fill:#ffffff
-
-  subgraph diagram ["Container View: Sample System"]
-    style diagram fill:#ffffff,stroke:#ffffff
-
-    1["<div style='font-weight: bold'>User</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Works with the system through<br />a client.</div>"]
-    style 1 fill:#08427b,stroke:#052e56,color:#ffffff
-
-    subgraph 2 ["Sample System"]
-      style 2 fill:#ffffff,stroke:#0b4884,color:#0b4884
-
-      3["<div style='font-weight: bold'>Client</div><div style='font-size: 70%; margin-top: 0px'>[Container: Not decided]</div><div style='font-size: 80%; margin-top:10px'>Shows data to the user.</div>"]
-      style 3 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      4["<div style='font-weight: bold'>Server</div><div style='font-size: 70%; margin-top: 0px'>[Container: Not decided]</div><div style='font-size: 80%; margin-top:10px'>Supplies the service and<br />keeps sessions.</div>"]
-      style 4 fill:#1168bd,stroke:#0b4884,color:#ffffff
-    end
-
-    3-. "<div>Sends requests to</div><div style='font-size: 70%'>[Not decided]</div>" .->4
-    1-. "<div>Uses</div><div style='font-size: 70%'></div>" .->3
-
-  end
-```
-
-## L3-Server
-
-```mermaid
-graph LR
-  linkStyle default fill:#ffffff
-
-  subgraph diagram ["Component View: Sample System - Server"]
-    style diagram fill:#ffffff,stroke:#ffffff
-
-    subgraph 2 ["Sample System"]
-      style 2 fill:#ffffff,stroke:#0b4884,color:#0b4884
-
-      subgraph 4 ["Server"]
-        style 4 fill:#ffffff,stroke:#0b4884,color:#0b4884
-
-        5["<div style='font-weight: bold'>Connection Handler</div><div style='font-size: 70%; margin-top: 0px'>[Component]</div><div style='font-size: 80%; margin-top:10px'>Accepts client connections.</div>"]
-        style 5 fill:#2f6f9f,stroke:#204d6f,color:#ffffff
-        6["<div style='font-weight: bold'>Session Store</div><div style='font-size: 70%; margin-top: 0px'>[Component]</div><div style='font-size: 80%; margin-top:10px'>Keeps session data in memory.</div>"]
-        style 6 fill:#2f6f9f,stroke:#204d6f,color:#ffffff
-      end
-
-      3["<div style='font-weight: bold'>Client</div><div style='font-size: 70%; margin-top: 0px'>[Container: Not decided]</div><div style='font-size: 80%; margin-top:10px'>Shows data to the user.</div>"]
-      style 3 fill:#1168bd,stroke:#0b4884,color:#ffffff
-    end
-
-    5-. "<div>Reads and writes sessions in</div><div style='font-size: 70%'></div>" .->6
-    3-. "<div>Sends requests to</div><div style='font-size: 70%'>[Not decided]</div>" .->5
 
   end
 ```

@@ -8,7 +8,6 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 |---|---|---|
 | client | A program that connects to the server | consumer |
 | server | The program that supplies the service | backend |
-| session | The data about one client that the server keeps between connections | conversation |
 
 ## General words
 

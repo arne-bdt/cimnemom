@@ -8,15 +8,15 @@ There are two main goals of this repository:
 
 1. Create and maintain an interactive online book "Semantic Guide for CIM/CGMES"
 
-This bool should be fun to read, interactive, and run in all in the browser. It should be a reference for enginees, developers and system architects who work with CIM/CGMES. If feasible, GitHub pages should be used to host the book.
-The initial draft could be derived from sysmematically exploring `resources/index.md`. Then it should be extended and updated as the implementation of the ENTSO-E CIM/CGMES based Network Model Management (NMM) progresses.
-It should contain re-usable and executable SPARQL statements.
+The goal is a book that is fun to read, is interactive and runs fully in the browser. It is a reference for engineers, developers and system architects who work with CIM/CGMES. If feasible, use GitHub Pages to host the book.
+The initial draft could be derived from sysmematically exploring `resources/index.md`. Then extend and update it as the implementation of the ENTSO-E CIM/CGMES based Network Model Management (NMM) progresses.
+The plan is to include re-usable and executable SPARQL statements.
 
 2. Create a CIM-based Network Model Management (NMM)
 
 The main requirements are described in `resources\ENTSO-E_docs\CIM-based_NNM\CIM-based_Network_Model_Management_Implementation_Guide_v1.0.pdf` and `resources\ENTSO-E_docs\CIM-based_NNM\NMMSolutionsRequirements.xlsx`.
-To improve interoperability and exchangability, components should rely on standards like RDF, SPARQL, SHACL and others.
-SPARQL should be a first citizen for the NMM.
+To improve interoperability and exchangability, the preference is for components that rely on standards like RDF, SPARQL, SHACL and others.
+The intention is to make SPARQL a first-class citizen of the NMM.
 Maybe SPARQL 1.2 Graph Store Protocol and SPARQL 1.2 Protocol – Version Control Extension are a good starting point for the NMM.
 Since SPARQL is spoken sparkle and SHACL like shackle, the NMM could be called cimnemom (CIM-based NEtwork MOdel Management) like cinnamon.
 I would prefer Rust as programming language, but for most of the componets, the existing libraries like OpenCGMES might dictate Java. In that case, please use Spring Boot, Maven and Java 25.
@@ -43,13 +43,11 @@ The first command downloads approximately 220 MB into `tools/.cache/`.
 
 4. Start building cimnemom
 
-## Replace the sample
+## Complete the project description
 
-1. Delete the files in `src/` and `tests/`.
-2. Delete `docs/requirements/session.md` and `docs/design/session.md`. Delete the links to them from arc42 sections 5 and 10.
-3. Write your system in `docs/architecture/workspace.dsl`, `docs/requirements/features.md` and `docs/glossary.md`.
-4. Write arc42 sections 1 and 2.
-5. Accept or change the two ADRs. Then answer open question Q1.
+1. Write your system in `docs/architecture/workspace.dsl`, `docs/requirements/features.md` and `docs/glossary.md`.
+2. Write arc42 sections 1 and 2.
+3. Accept or change the two ADRs. Then answer open question Q1.
 
 If you use other folders for code, change `CODE_DIRS` in `tools/docs.py` and the paths in `.claude/rules/code.md`.
 
