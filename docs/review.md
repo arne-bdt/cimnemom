@@ -12,6 +12,7 @@ Add new rows at the end. Remove a row after the review.
 | R3 | 2026-12-23 | One Maven project contains all Java code. Its output is in `dist/`, and not in `target/`. | The documentation tools read all files in `src/` and `tests/`. | `pom.xml` |
 | R4 | 2026-12-23 | The endpoint client treats a redirect as an error. | A redirect can send the data of the reader to a different address. | `src/book/lib/endpoint-client.js` |
 | R5 | 2026-12-23 | The comparison with Jena ignores a SHACL message if the example does not contain `sh:message`. | Each library has its own default messages. | `tests/book/jena/` |
+| R6 | 2026-12-23 | CI runs on each push to each branch. The agent merges a branch into `main` without a pull request after CI passes. | The GitHub token cannot make pull requests. | `.github/workflows/` |
 
 ## Questions
 
