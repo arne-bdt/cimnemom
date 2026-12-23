@@ -188,14 +188,30 @@ Covers:
 
 Needs: dsn
 
-### Stop a Slow Example
-`req~book-time-limit~1`
+### Stop a Slow SPARQL Example
+`req~book-time-limit~2`
 
 Status: proposed
 
-When an example runs for 5 seconds, the book must stop it and tell the reader the cause.
+When a SPARQL example runs for 5 seconds, the book must stop it and tell the reader the cause.
 
 Rationale: A slow example must not block the page.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn, itest
+
+### Stop a Slow SHACL Example
+`req~book-shacl-time-limit~1`
+
+Status: proposed
+
+When a SHACL example runs for 30 seconds, the book must stop it and tell the reader the cause.
+
+This time includes the time to get data from an endpoint.
+
+Rationale: The browser must get all the data before it can validate the data.
 
 Covers:
 - `feat~book-examples~1`
