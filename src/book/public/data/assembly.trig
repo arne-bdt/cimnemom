@@ -1,0 +1,52 @@
+# Two neighbours and their boundary, before somebody merges them. All data is synthetic.
+# Each neighbour shows the other side as an EquivalentInjection.
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix eu: <http://iec.ch/TC57/CIM100-European#> .
+@prefix ex: <http://example.org/grid#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ex:graph-boundary {
+  ex:x-1 a cim:ConnectivityNode ; cim:IdentifiedObject.name "X1" .
+  ex:x-2 a cim:ConnectivityNode ; cim:IdentifiedObject.name "X2" .
+  ex:x-3 a cim:ConnectivityNode ; cim:IdentifiedObject.name "X3" .
+  ex:boundary-point-1 a eu:BoundaryPoint ; cim:IdentifiedObject.name "X1" ; eu:BoundaryPoint.ConnectivityNode ex:x-1 .
+  ex:boundary-point-2 a eu:BoundaryPoint ; cim:IdentifiedObject.name "X2" ; eu:BoundaryPoint.ConnectivityNode ex:x-2 .
+  ex:boundary-point-3 a eu:BoundaryPoint ; cim:IdentifiedObject.name "X3" ; eu:BoundaryPoint.ConnectivityNode ex:x-3 .
+}
+
+ex:graph-norvia-eq {
+  ex:nv-tie-1 a cim:ACLineSegment ; cim:IdentifiedObject.name "North - X1" .
+  ex:nv-tie-2 a cim:ACLineSegment ; cim:IdentifiedObject.name "South - X2" .
+  ex:nv-tie-3 a cim:ACLineSegment ; cim:IdentifiedObject.name "South - X3" .
+  ex:nv-injection-1 a cim:EquivalentInjection ; cim:IdentifiedObject.name "Estmark at X1" .
+  ex:nv-injection-2 a cim:EquivalentInjection ; cim:IdentifiedObject.name "Estmark at X2" .
+  ex:nv-injection-3 a cim:EquivalentInjection ; cim:IdentifiedObject.name "Estmark at X3" .
+  ex:nv-tie-1-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:nv-tie-1 ; cim:Terminal.ConnectivityNode ex:x-1 .
+  ex:nv-tie-2-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:nv-tie-2 ; cim:Terminal.ConnectivityNode ex:x-2 .
+  ex:nv-tie-3-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:nv-tie-3 ; cim:Terminal.ConnectivityNode ex:x-3 .
+  ex:nv-injection-1-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:nv-injection-1 ; cim:Terminal.ConnectivityNode ex:x-1 .
+  ex:nv-injection-2-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:nv-injection-2 ; cim:Terminal.ConnectivityNode ex:x-2 .
+  ex:nv-injection-3-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:nv-injection-3 ; cim:Terminal.ConnectivityNode ex:x-3 .
+}
+
+ex:graph-norvia-ssh {
+  ex:nv-injection-1 a cim:EquivalentInjection ; cim:EquivalentInjection.p "-96.5"^^xsd:float .
+  ex:nv-injection-2 a cim:EquivalentInjection ; cim:EquivalentInjection.p "40"^^xsd:float .
+  ex:nv-injection-3 a cim:EquivalentInjection ; cim:EquivalentInjection.p "12"^^xsd:float .
+}
+
+ex:graph-estmark-eq {
+  ex:em-tie-1 a cim:ACLineSegment ; cim:IdentifiedObject.name "West Harbour - X1" .
+  ex:em-tie-2 a cim:ACLineSegment ; cim:IdentifiedObject.name "Mill Hill - X2" .
+  ex:em-injection-1 a cim:EquivalentInjection ; cim:IdentifiedObject.name "Norvia at X1" .
+  ex:em-injection-2 a cim:EquivalentInjection ; cim:IdentifiedObject.name "Norvia at X2" .
+  ex:em-tie-1-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:em-tie-1 ; cim:Terminal.ConnectivityNode ex:x-1 .
+  ex:em-tie-2-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:em-tie-2 ; cim:Terminal.ConnectivityNode ex:x-2 .
+  ex:em-injection-1-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:em-injection-1 ; cim:Terminal.ConnectivityNode ex:x-1 .
+  ex:em-injection-2-t a cim:Terminal ; cim:Terminal.ConductingEquipment ex:em-injection-2 ; cim:Terminal.ConnectivityNode ex:x-2 .
+}
+
+ex:graph-estmark-ssh {
+  ex:em-injection-1 a cim:EquivalentInjection ; cim:EquivalentInjection.p "96.5"^^xsd:float .
+  ex:em-injection-2 a cim:EquivalentInjection ; cim:EquivalentInjection.p "-32.5"^^xsd:float .
+}

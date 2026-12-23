@@ -1,0 +1,21 @@
+# data: grid.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?limit ?ampere ?overload
+WHERE {
+  GRAPH ex:graph-eq {
+    ?l cim:OperationalLimit.OperationalLimitSet/cim:OperationalLimitSet.Terminal ?terminal ;
+      cim:IdentifiedObject.name ?limit .
+  }
+  GRAPH ex:graph-ssh { ?l cim:CurrentLimit.value ?ampere }
+  GRAPH ex:graph-tp { ?terminal cim:Terminal.TopologicalNode ?bus }
+  GRAPH ex:graph-sv {
+    ?flow cim:SvPowerFlow.Terminal ?terminal ; cim:SvPowerFlow.p ?p ; cim:SvPowerFlow.q ?q .
+    ?voltage cim:SvVoltage.TopologicalNode ?bus ; cim:SvVoltage.v ?v .
+  }
+  # MW and kV give kA. Multiply by 1000 to get A.
+  BIND (1000 * 1000 * (?p * ?p + ?q * ?q) / (3 * ?v * ?v) AS ?currentSquared)
+  BIND (?currentSquared > ?ampere * ?ampere AS ?overload)
+}
+ORDER BY ?limit

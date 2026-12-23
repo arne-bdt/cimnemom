@@ -1,0 +1,8 @@
+# data: grid.trig
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?graph ?object ?property
+WHERE {
+  GRAPH ?graph { ?object ?property ex:line-1-segment-t1 }
+}
+ORDER BY ?graph ?object

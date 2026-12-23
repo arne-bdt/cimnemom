@@ -1,0 +1,9 @@
+# data: delivery.ttl
+SELECT ?subject ?property ?missing
+WHERE {
+  ?subject ?property ?missing .
+  FILTER (isIRI(?missing))
+  FILTER (!STRSTARTS(STR(?missing), "http://iec.ch/TC57/"))
+  FILTER NOT EXISTS { ?missing ?p ?o }
+}
+ORDER BY ?subject

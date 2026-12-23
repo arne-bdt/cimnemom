@@ -1,0 +1,13 @@
+# data: difference.trig
+PREFIX ex: <http://example.org/grid#>
+
+SELECT DISTINCT ?subject ?predicate ?object
+WHERE {
+  {
+    GRAPH ex:graph-old { ?subject ?predicate ?object }
+    FILTER NOT EXISTS { GRAPH ex:graph-reverse { ?subject ?predicate ?object } }
+  }
+  UNION
+  { GRAPH ex:graph-forward { ?subject ?predicate ?object } }
+}
+ORDER BY ?subject ?predicate

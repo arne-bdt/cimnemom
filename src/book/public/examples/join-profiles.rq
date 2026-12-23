@@ -1,0 +1,16 @@
+# data: grid.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?load ?megawatt ?kilovolt
+WHERE {
+  GRAPH ex:graph-eq {
+    ?consumer a cim:EnergyConsumer ; cim:IdentifiedObject.name ?load .
+    ?terminal cim:Terminal.ConductingEquipment ?consumer .
+  }
+  GRAPH ex:graph-ssh { ?consumer cim:EnergyConsumer.p ?megawatt }
+  GRAPH ex:graph-tp  { ?terminal cim:Terminal.TopologicalNode ?bus }
+  GRAPH ex:graph-sv  {
+    ?voltage cim:SvVoltage.TopologicalNode ?bus ; cim:SvVoltage.v ?kilovolt .
+  }
+}

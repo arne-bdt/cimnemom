@@ -1,0 +1,16 @@
+# data: assembly.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX eu: <http://iec.ch/TC57/CIM100-European#>
+
+SELECT ?point (COUNT(?line) AS ?sides)
+WHERE {
+  GRAPH ?boundary {
+    ?bp eu:BoundaryPoint.ConnectivityNode ?node ; cim:IdentifiedObject.name ?point .
+  }
+  GRAPH ?equipment {
+    ?terminal cim:Terminal.ConnectivityNode ?node ; cim:Terminal.ConductingEquipment ?line .
+    ?line a cim:ACLineSegment .
+  }
+}
+GROUP BY ?point
+ORDER BY ?point

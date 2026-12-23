@@ -1,0 +1,23 @@
+# An old state, and a difference model that somebody wrote for it. All data is synthetic.
+# The two parts of the difference model are in two graphs of their own.
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix ex: <http://example.org/grid#> .
+
+ex:graph-old {
+  ex:breaker-1 a cim:Breaker ; cim:Switch.open false .
+  ex:breaker-2 a cim:Breaker ; cim:Switch.open true .
+  ex:breaker-4 a cim:Breaker ; cim:Switch.open true .
+}
+
+# dm:reverseDifferences: remove these statements.
+ex:graph-reverse {
+  ex:breaker-2 cim:Switch.open true .
+  ex:breaker-4 cim:Switch.open false .
+}
+
+# dm:forwardDifferences: add these statements.
+ex:graph-forward {
+  ex:breaker-2 cim:Switch.open false .
+  ex:breaker-4 cim:Switch.open true .
+  ex:breaker-5 a cim:Breaker ; cim:Switch.open false .
+}

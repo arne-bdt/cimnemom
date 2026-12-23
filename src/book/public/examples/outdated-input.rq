@@ -1,0 +1,11 @@
+# data: headers.ttl
+PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
+
+SELECT ?model ?oldInput ?newInput
+WHERE {
+  ?m md:Model.description ?model ; md:Model.DependentOn ?old .
+  ?new md:Model.Supersedes ?old .
+  ?old md:Model.description ?oldInput .
+  ?new md:Model.description ?newInput .
+}
+ORDER BY ?model

@@ -1,0 +1,12 @@
+# data: headers.ttl
+PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
+
+SELECT ?needs ?version ?created
+WHERE {
+  ?result md:Model.description "Power flow" ;
+    md:Model.DependentOn+ ?input .
+  ?input md:Model.description ?needs ;
+    md:Model.version ?version ;
+    md:Model.created ?created .
+}
+ORDER BY ?created

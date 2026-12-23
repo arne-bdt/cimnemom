@@ -1,0 +1,20 @@
+# data: assembly.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?point ?norvia ?estmark (xsd:decimal(?norvia + ?estmark) AS ?sum)
+WHERE {
+  GRAPH ex:graph-boundary { ?node a cim:ConnectivityNode ; cim:IdentifiedObject.name ?point }
+  GRAPH ex:graph-norvia-eq {
+    ?t1 cim:Terminal.ConnectivityNode ?node ; cim:Terminal.ConductingEquipment ?i1 .
+  }
+  GRAPH ex:graph-norvia-ssh { ?i1 cim:EquivalentInjection.p ?norvia }
+  OPTIONAL {
+    GRAPH ex:graph-estmark-eq {
+      ?t2 cim:Terminal.ConnectivityNode ?node ; cim:Terminal.ConductingEquipment ?i2 .
+    }
+    GRAPH ex:graph-estmark-ssh { ?i2 cim:EquivalentInjection.p ?estmark }
+  }
+}
+ORDER BY ?point

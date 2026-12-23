@@ -1,0 +1,21 @@
+# data: delivery.ttl
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix ex: <http://example.org/grid#> .
+
+ex:TwoTerminals a sh:NodeShape ;
+  sh:targetClass cim:Breaker ;
+  sh:property [
+    sh:path [ sh:inversePath cim:Terminal.ConductingEquipment ] ;
+    sh:minCount 2 ;
+    sh:maxCount 2 ;
+    sh:message "A breaker has two sides, thus it needs two terminals." ;
+  ] .
+
+ex:TerminalNode a sh:NodeShape ;
+  sh:targetClass cim:Terminal ;
+  sh:property [
+    sh:path cim:Terminal.ConnectivityNode ;
+    sh:class cim:ConnectivityNode ;
+    sh:message "The terminal goes to a node that is not in the data." ;
+  ] .

@@ -1,0 +1,14 @@
+# data: grid.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?bus (xsd:integer(ROUND(1000 * SUM(?p))) AS ?kilowatt)
+FROM ex:graph-tp
+FROM ex:graph-sv
+WHERE {
+  ?flow cim:SvPowerFlow.Terminal/cim:Terminal.TopologicalNode/cim:IdentifiedObject.name ?bus ;
+    cim:SvPowerFlow.p ?p .
+}
+GROUP BY ?bus
+ORDER BY ?bus

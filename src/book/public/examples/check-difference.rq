@@ -1,0 +1,18 @@
+# data: difference.trig
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?problem ?subject ?predicate ?object
+WHERE {
+  {
+    GRAPH ex:graph-reverse { ?subject ?predicate ?object }
+    FILTER NOT EXISTS { GRAPH ex:graph-old { ?subject ?predicate ?object } }
+    BIND ("removes a statement that is not there" AS ?problem)
+  }
+  UNION
+  {
+    GRAPH ex:graph-forward { ?subject ?predicate ?object }
+    FILTER EXISTS { GRAPH ex:graph-old { ?subject ?predicate ?object } }
+    BIND ("adds a statement that is already there" AS ?problem)
+  }
+}
+ORDER BY ?problem ?subject

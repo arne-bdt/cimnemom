@@ -1,0 +1,11 @@
+# data: switches.ttl
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?name ?class
+WHERE {
+  ?switch a ?class ;
+    cim:IdentifiedObject.name ?name .
+  ?class rdfs:subClassOf* cim:Switch .
+}
+ORDER BY ?name

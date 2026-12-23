@@ -1,0 +1,46 @@
+# The headers of one delivery. Someone corrected the state at 11:05 and forgot the rest.
+# The models are synthetic and do not describe a real network.
+@prefix md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<urn:uuid:081e694a-88a4-42de-83fd-2ea6dd14690d> a md:FullModel ;
+  md:Model.description "Boundary" ; md:Model.version 3 ;
+  md:Model.profile "http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0"^^xsd:anyURI ;
+  md:Model.created "2030-01-02T08:00:00Z"^^xsd:dateTime ; md:Model.scenarioTime "2030-01-01T00:00:00Z"^^xsd:dateTime ;
+  md:Model.modelingAuthoritySet "http://example.org/boundary"^^xsd:anyURI .
+
+<urn:uuid:c0617451-57be-4410-8a54-2d27a215c0fe> a md:FullModel ;
+  md:Model.description "Equipment" ; md:Model.version 12 ;
+  md:Model.profile "http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0"^^xsd:anyURI ;
+  md:Model.created "2030-01-10T14:00:00Z"^^xsd:dateTime ; md:Model.scenarioTime "2030-01-11T00:00:00Z"^^xsd:dateTime ;
+  md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+  md:Model.DependentOn <urn:uuid:081e694a-88a4-42de-83fd-2ea6dd14690d> .
+
+<urn:uuid:059a126a-83f5-4f6e-b591-130ffc4503c1> a md:FullModel ;
+  md:Model.description "State, first try" ; md:Model.version 1 ;
+  md:Model.profile "http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0"^^xsd:anyURI ;
+  md:Model.created "2030-01-15T09:40:00Z"^^xsd:dateTime ; md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+  md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+  md:Model.DependentOn <urn:uuid:c0617451-57be-4410-8a54-2d27a215c0fe> .
+
+<urn:uuid:bee2ee8d-a512-47e4-bc8d-fe9d18cd8204> a md:FullModel ;
+  md:Model.description "State, corrected" ; md:Model.version 2 ;
+  md:Model.profile "http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0"^^xsd:anyURI ;
+  md:Model.created "2030-01-15T11:05:00Z"^^xsd:dateTime ; md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+  md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+  md:Model.DependentOn <urn:uuid:c0617451-57be-4410-8a54-2d27a215c0fe> ;
+  md:Model.Supersedes <urn:uuid:059a126a-83f5-4f6e-b591-130ffc4503c1> .
+
+<urn:uuid:a03ab08e-137c-42cd-be05-3827df29b22d> a md:FullModel ;
+  md:Model.description "Topology" ; md:Model.version 1 ;
+  md:Model.profile "http://iec.ch/TC57/ns/CIM/Topology-EU/3.0"^^xsd:anyURI ;
+  md:Model.created "2030-01-15T09:45:00Z"^^xsd:dateTime ; md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+  md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+  md:Model.DependentOn <urn:uuid:c0617451-57be-4410-8a54-2d27a215c0fe> , <urn:uuid:059a126a-83f5-4f6e-b591-130ffc4503c1> .
+
+<urn:uuid:757f9d4b-07f3-4b69-80b3-edbd77efa526> a md:FullModel ;
+  md:Model.description "Power flow" ; md:Model.version 1 ;
+  md:Model.profile "http://iec.ch/TC57/ns/CIM/StateVariables-EU/3.0"^^xsd:anyURI ;
+  md:Model.created "2030-01-15T09:50:00Z"^^xsd:dateTime ; md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+  md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+  md:Model.DependentOn <urn:uuid:a03ab08e-137c-42cd-be05-3827df29b22d> , <urn:uuid:059a126a-83f5-4f6e-b591-130ffc4503c1> .

@@ -1,0 +1,13 @@
+# data: switches.ttl
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix ex: <http://example.org/grid#> .
+
+ex:SwitchShape a sh:NodeShape ;
+  sh:targetClass cim:Breaker , cim:Disconnector ,
+    cim:GroundDisconnector , cim:DisconnectingCircuitBreaker ;
+  sh:property [
+    sh:path cim:Switch.normalOpen ;
+    sh:minCount 1 ;
+    sh:message "Each switch needs a normal position." ;
+  ] .

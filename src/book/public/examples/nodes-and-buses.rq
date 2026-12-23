@@ -1,0 +1,21 @@
+# data: grid.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?bus ?node ?kilovolt
+WHERE {
+  GRAPH ex:graph-tp {
+    ?n cim:ConnectivityNode.TopologicalNode ?b .
+    ?b cim:IdentifiedObject.name ?bus .
+  }
+  GRAPH ?grid {
+    ?n cim:ConnectivityNode.ConnectivityNodeContainer ?container ;
+      cim:IdentifiedObject.name ?node .
+  }
+  OPTIONAL {
+    GRAPH ex:graph-sv {
+      ?v cim:SvVoltage.TopologicalNode ?b ; cim:SvVoltage.v ?kilovolt .
+    }
+  }
+}
+ORDER BY ?bus ?node

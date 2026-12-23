@@ -1,0 +1,9 @@
+# data: small-grid.ttl
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?subject ?predicate ?object
+WHERE {
+  ?subject ?predicate ?object .
+  FILTER (?subject = ex:north || ?object = ex:north)
+}
+ORDER BY ?subject ?predicate

@@ -1,0 +1,15 @@
+# data: grid.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+
+SELECT DISTINCT ?node
+FROM ex:graph-eq
+FROM ex:graph-eqbd
+WHERE {
+  ex:x-1 ( ^cim:Terminal.ConnectivityNode
+         / cim:Terminal.ConductingEquipment
+         / ^cim:Terminal.ConductingEquipment
+         / cim:Terminal.ConnectivityNode )* ?n .
+  ?n cim:IdentifiedObject.name ?node .
+}
+ORDER BY ?node

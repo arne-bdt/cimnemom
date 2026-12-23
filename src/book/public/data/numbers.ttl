@@ -1,0 +1,8 @@
+# Base voltages as a general RDF tool reads them from CIMXML: each value is text.
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix ex: <http://example.org/grid#> .
+
+ex:kv380 a cim:BaseVoltage ; cim:IdentifiedObject.name "Extra high voltage" ; cim:BaseVoltage.nominalVoltage "380" .
+ex:kv110 a cim:BaseVoltage ; cim:IdentifiedObject.name "High voltage" ; cim:BaseVoltage.nominalVoltage "110" .
+ex:kv20 a cim:BaseVoltage ; cim:IdentifiedObject.name "Medium voltage" ; cim:BaseVoltage.nominalVoltage "20" .
+ex:kv04 a cim:BaseVoltage ; cim:IdentifiedObject.name "Low voltage" ; cim:BaseVoltage.nominalVoltage "0.4" .

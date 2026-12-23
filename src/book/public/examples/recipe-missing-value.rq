@@ -1,0 +1,13 @@
+# data: grid.trig
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?class ?name
+WHERE {
+  GRAPH ex:graph-eq {
+    ?switch a ?class ;
+      cim:Switch.normalOpen ?normal ;
+      cim:IdentifiedObject.name ?name .
+  }
+  FILTER NOT EXISTS { GRAPH ex:graph-ssh { ?switch cim:Switch.open ?open } }
+}

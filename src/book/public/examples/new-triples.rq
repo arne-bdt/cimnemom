@@ -1,0 +1,8 @@
+# data: small-grid.ttl
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX ex: <http://example.org/grid#>
+
+CONSTRUCT { ?equipment ex:standsIn ?substation }
+WHERE {
+  ?equipment cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?substation .
+}
