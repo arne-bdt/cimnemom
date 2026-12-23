@@ -1,0 +1,22 @@
+# data: parallel-plans.trig
+PREFIX ex: <http://example.org/grid#>
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+
+SELECT DISTINCT ?subject ?predicate ?object
+WHERE {
+  {
+    # What nobody removed
+    GRAPH ex:graph-base { ?subject ?predicate ?object }
+    GRAPH ex:graph-ada { ?subject ?predicate ?object }
+    GRAPH ex:graph-ben { ?subject ?predicate ?object }
+  }
+  UNION
+  {
+    # What somebody added
+    VALUES ?plan { ex:graph-ada ex:graph-ben }
+    GRAPH ?plan { ?subject ?predicate ?object }
+    FILTER NOT EXISTS { GRAPH ex:graph-base { ?subject ?predicate ?object } }
+  }
+  FILTER (?predicate != rdf:type)
+}
+ORDER BY ?subject ?predicate ?object

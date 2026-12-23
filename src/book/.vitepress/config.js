@@ -32,6 +32,7 @@ export default {
       { text: 'Exchange models', items: [
         { text: 'Assemble several grids', link: '/assembly' },
         { text: 'Difference models', link: '/differences' },
+        { text: 'Two people, one grid', link: '/parallel-plans' },
         { text: 'What does "valid" mean?', link: '/validity' },
       ] },
       { text: 'Reference', items: [

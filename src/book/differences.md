@@ -59,4 +59,4 @@ Differences are attractive for large models with small changes. They also make t
 
 *Sources: IEC 61970-552; ENTSO-E CGM Building Process Implementation Guide, version 2.0, on applying difference files.*
 
-Next: [What does "valid" mean?](./validity)
+Next: [Two people, one grid](./parallel-plans)

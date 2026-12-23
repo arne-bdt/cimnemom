@@ -1,0 +1,11 @@
+# data: parallel-plans.trig
+PREFIX ex: <http://example.org/grid#>
+
+SELECT ?person ?subject ?predicate ?before ?after
+WHERE {
+  VALUES (?plan ?person) { (ex:graph-ada "Ada") (ex:graph-ben "Ben") }
+  GRAPH ex:graph-base { ?subject ?predicate ?before }
+  GRAPH ?plan { ?subject ?predicate ?after }
+  FILTER (?before != ?after)
+}
+ORDER BY ?person ?subject ?predicate
