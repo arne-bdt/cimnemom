@@ -1,0 +1,22 @@
+# The datatypes of the model header (IEC 61970-552), in the form that OpenCGMES needs.
+# The server replaces CIM_NAMESPACE. It uses this file only if the operator supplies no header profile.
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX cims: <http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#>
+PREFIX md:   <http://iec.ch/TC57/61970-552/ModelDescription/1#>
+PREFIX cim:  <CIM_NAMESPACE>
+
+<urn:cimnemom:header#Package_FileHeaderProfile> a cims:ClassCategory .
+
+md:Model a rdfs:Class ; rdfs:label "Model" .
+cim:DateTime a rdfs:Class ; rdfs:label "DateTime" ; cims:stereotype "Primitive" .
+cim:String a rdfs:Class ; rdfs:label "String" ; cims:stereotype "Primitive" .
+cim:URI a rdfs:Class ; rdfs:label "URI" ; cims:stereotype "Primitive" .
+cim:Integer a rdfs:Class ; rdfs:label "Integer" ; cims:stereotype "Primitive" .
+
+md:Model.created a rdf:Property ; rdfs:domain md:Model ; cims:dataType cim:DateTime .
+md:Model.scenarioTime a rdf:Property ; rdfs:domain md:Model ; cims:dataType cim:DateTime .
+md:Model.description a rdf:Property ; rdfs:domain md:Model ; cims:dataType cim:String .
+md:Model.version a rdf:Property ; rdfs:domain md:Model ; cims:dataType cim:Integer .
+md:Model.modelingAuthoritySet a rdf:Property ; rdfs:domain md:Model ; cims:dataType cim:URI .
+md:Model.profile a rdf:Property ; rdfs:domain md:Model ; cims:dataType cim:URI .

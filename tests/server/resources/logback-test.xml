@@ -1,0 +1,8 @@
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder><pattern>%d{HH:mm:ss} %-5level %logger{20} %msg%n</pattern></encoder>
+  </appender>
+  <!-- The tests read incorrect documents. The messages about them are not useful. -->
+  <logger name="org.apache.jena.riot" level="OFF"/>
+  <root level="WARN"><appender-ref ref="CONSOLE"/></root>
+</configuration>

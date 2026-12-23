@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A very small profile for the tests. It is not an official profile. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+    xmlns:cims="http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#" xmlns:cim="http://iec.ch/TC57/CIM100#"
+    xmlns:owl="http://www.w3.org/2002/07/owl#" xmlns:dcat="http://www.w3.org/ns/dcat#"
+    xml:base="http://iec.ch/TC57/CIM100">
+  <owl:Ontology rdf:about="http://example.org/TestEquipment#Ontology">
+    <dcat:keyword>EQ</dcat:keyword>
+    <owl:versionIRI rdf:resource="http://example.org/TestEquipment/1.0"/>
+    <owl:versionInfo xml:lang="en">1.0.0</owl:versionInfo>
+  </owl:Ontology>
+  <rdfs:Class rdf:about="#Breaker">
+    <rdfs:label xml:lang="en">Breaker</rdfs:label>
+    <cims:stereotype rdf:resource="http://iec.ch/TC57/NonStandard/UML#concrete"/>
+  </rdfs:Class>
+  <rdfs:Class rdf:about="#Boolean"><rdfs:label xml:lang="en">Boolean</rdfs:label><cims:stereotype>Primitive</cims:stereotype></rdfs:Class>
+  <rdfs:Class rdf:about="#String"><rdfs:label xml:lang="en">String</rdfs:label><cims:stereotype>Primitive</cims:stereotype></rdfs:Class>
+  <rdf:Property rdf:about="#Switch.normalOpen">
+    <rdfs:domain rdf:resource="#Breaker"/><cims:dataType rdf:resource="#Boolean"/>
+  </rdf:Property>
+  <rdf:Property rdf:about="#IdentifiedObject.name">
+    <rdfs:domain rdf:resource="#Breaker"/><cims:dataType rdf:resource="#String"/>
+  </rdf:Property>
+</rdf:RDF>
