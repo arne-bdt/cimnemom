@@ -191,7 +191,7 @@ Needs: dsn
 ### Stop a Slow SPARQL Example
 `req~book-time-limit~2`
 
-Status: proposed
+Status: approved
 
 When a SPARQL example runs for 5 seconds, the book must stop it and tell the reader the cause.
 
@@ -205,7 +205,7 @@ Needs: dsn, itest
 ### Stop a Slow SHACL Example
 `req~book-shacl-time-limit~1`
 
-Status: proposed
+Status: approved
 
 When a SHACL example runs for 30 seconds, the book must stop it and tell the reader the cause.
 
