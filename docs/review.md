@@ -49,3 +49,5 @@ Add new rows at the end. Remove a row after the review.
 | Q9 | 2026-12-23 | Can the agent report two errors to OpenCGMES? `differenceModelToFullModel` rejects a correct predecessor. The writer writes references to models as `#_ID`. | The server contains its own code for the two functions. |
 | Q10 | 2026-12-23 | The ENTSO-E documents disagree about the sign of `ControlArea.netInterchange`. Which sign must the book explain? | The book does not contain this property. |
 | Q11 | 2026-12-23 | Can the agent report two errors to Comunica and one to shacl-engine? Comunica repeats rows with `FROM` and `CONSTRUCT`. shacl-engine ignores subclasses that are only in the data. | The examples avoid these cases. |
+| Q12 | 2026-12-24 | Do you need the header `dcat:Dataset` soon, and can you supply sample files? OpenCGMES does not read this header, and the change has an effect on versions, merges and difference models. | The server rejects files with this header. |
+| Q13 | 2026-12-24 | Is a separate dataset sufficient to keep test data apart from official data, or must the server know the type of a dataset? | Each dataset is separate, and the server does not know its type. |
