@@ -4,7 +4,7 @@
 
 | Number | Question | Effect |
 |---|---|---|
-| None | - | - |
+| Q8 | Which tool makes the static pages of the book? | The book |
 
 ## Risks and technical debt
 
