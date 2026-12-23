@@ -47,6 +47,7 @@ export class CimExample extends HTMLElement {
       this.data = await load(`data/${example.data}`)
       this.initialText = example.text
       this.reset()
+      this.editor.disabled = false
       this.busy = false
     } catch (error) {
       this.output.replaceChildren(errorView(error))
@@ -61,7 +62,7 @@ export class CimExample extends HTMLElement {
     const src = this.getAttribute('src')
     const button = (text, onclick, className = '') => element('button', { type: 'button', className, onclick }, text)
     this.shacl = isShacl(src)
-    this.editor = element('textarea', { spellcheck: false, ariaLabel: `Example ${src}` })
+    this.editor = element('textarea', { spellcheck: false, ariaLabel: `Example ${src}`, disabled: true })
     this.runButton = button('Run', () => this.run(), 'run')
     this.resetButton = button('Reset', () => this.reset())
     this.source = element('span', { className: 'source' })

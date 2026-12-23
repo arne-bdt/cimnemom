@@ -26,6 +26,17 @@ test('shows the cause of an error next to the example', async ({ page }) => {
   await expect(page.locator('cim-example').getByRole('alert')).toContainText('syntax error')
 })
 
+test('does not overwrite text while an example loads', async ({ page }) => {
+  await page.route('**/examples/*', async (route) => {
+    await new Promise((done) => setTimeout(done, 1000))
+    await route.continue()
+  })
+  await page.reload({ waitUntil: 'commit' })
+  await page.locator('cim-example textarea').fill('SELECT ?s WHERE {')
+  await expect(page.getByRole('button', { name: 'Run' })).toBeEnabled()
+  await expect(page.locator('cim-example textarea')).toHaveValue('SELECT ?s WHERE {')
+})
+
 // [itest->req~book-time-limit~2]
 test('stops a slow query and stays usable', async ({ page }) => {
   const triples = Array.from('abcdefgh', (v) => `?${v} ?${v}1 ?${v}2 .`).join(' ')
