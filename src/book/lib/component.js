@@ -6,6 +6,7 @@ import { runInWorker } from './runner.js'
 
 const NAMESPACES = {
   'http://iec.ch/TC57/CIM100#': 'cim:',
+  'http://iec.ch/TC57/CIM100-European#': 'eu:',
   'http://iec.ch/TC57/61970-552/ModelDescription/1#': 'md:',
   'http://example.org/grid#': 'ex:',
   'http://www.w3.org/1999/02/22-rdf-syntax-ns#': 'rdf:',

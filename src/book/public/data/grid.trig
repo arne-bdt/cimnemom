@@ -1,0 +1,249 @@
+# The sample grid of the book: one model for each profile, each in its own graph.
+# The grid is synthetic and does not describe a real network.
+# It contains only the properties that the book uses. A real model needs more, for example an mRID for each object.
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix eu: <http://iec.ch/TC57/CIM100-European#> .
+@prefix md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> .
+@prefix ex: <http://example.org/grid#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Equipment Boundary: the points that the grids of Norvia and Estmark agree on.
+ex:graph-eqbd {
+  <urn:uuid:c9cfd599-bb46-4619-8e6b-710a1182c27f> a md:FullModel ;
+    md:Model.profile "http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0"^^xsd:anyURI ;
+    md:Model.modelingAuthoritySet "http://example.org/boundary"^^xsd:anyURI ;
+    md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+    md:Model.created "2030-01-14T16:05:00Z"^^xsd:dateTime ;
+    md:Model.version 1 ;
+    md:Model.description "Boundary between Norvia and Estmark" .
+
+  ex:kv380 a cim:BaseVoltage ; cim:IdentifiedObject.name "380 kV" ; cim:BaseVoltage.nominalVoltage "380"^^xsd:float .
+  ex:kv110 a cim:BaseVoltage ; cim:IdentifiedObject.name "110 kV" ; cim:BaseVoltage.nominalVoltage "110"^^xsd:float .
+  ex:tie-line a cim:Line ; cim:IdentifiedObject.name "Norvia-Estmark" .
+  ex:x-1 a cim:ConnectivityNode ; cim:IdentifiedObject.name "X1" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:tie-line .
+  ex:boundary-point-1 a eu:BoundaryPoint ; cim:IdentifiedObject.name "X1" ;
+    eu:BoundaryPoint.ConnectivityNode ex:x-1 ;
+    eu:BoundaryPoint.fromEndIsoCode "XN" ; eu:BoundaryPoint.fromEndNameTso "Norvia Grid" ; eu:BoundaryPoint.fromEndName "North" ;
+    eu:BoundaryPoint.toEndIsoCode "XE" ; eu:BoundaryPoint.toEndNameTso "Estmark Grid" ; eu:BoundaryPoint.toEndName "West Harbour" .
+}
+
+# Equipment: what Norvia built.
+ex:graph-eq {
+  <urn:uuid:aa17f04c-81f9-4715-8ca0-1e94aaecf795> a md:FullModel ;
+    md:Model.profile "http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0"^^xsd:anyURI ;
+    md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+    md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+    md:Model.created "2030-01-14T16:05:00Z"^^xsd:dateTime ;
+    md:Model.version 1 ;
+    md:Model.description "Equipment of Norvia" ;
+    md:Model.DependentOn <urn:uuid:c9cfd599-bb46-4619-8e6b-710a1182c27f> .
+
+  ex:norvia-region a cim:SubGeographicalRegion ; cim:IdentifiedObject.name "Norvia" .
+  ex:north a cim:Substation ; cim:IdentifiedObject.name "North" ; cim:Substation.Region ex:norvia-region .
+  ex:south a cim:Substation ; cim:IdentifiedObject.name "South" ; cim:Substation.Region ex:norvia-region .
+  ex:north-380 a cim:VoltageLevel ; cim:IdentifiedObject.name "North 380 kV" ;
+    cim:VoltageLevel.Substation ex:north ; cim:VoltageLevel.BaseVoltage ex:kv380 .
+  ex:north-110 a cim:VoltageLevel ; cim:IdentifiedObject.name "North 110 kV" ;
+    cim:VoltageLevel.Substation ex:north ; cim:VoltageLevel.BaseVoltage ex:kv110 .
+  ex:south-110 a cim:VoltageLevel ; cim:IdentifiedObject.name "South 110 kV" ;
+    cim:VoltageLevel.Substation ex:south ; cim:VoltageLevel.BaseVoltage ex:kv110 .
+  ex:line-1 a cim:Line ; cim:IdentifiedObject.name "Line 1" .
+  ex:line-2 a cim:Line ; cim:IdentifiedObject.name "Line 2" .
+
+  ex:n380-1 a cim:ConnectivityNode ; cim:IdentifiedObject.name "N380-1" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:north-380 .
+  ex:n380-2 a cim:ConnectivityNode ; cim:IdentifiedObject.name "N380-2" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:north-380 .
+  ex:n380-3 a cim:ConnectivityNode ; cim:IdentifiedObject.name "N380-3" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:north-380 .
+  ex:n110-1 a cim:ConnectivityNode ; cim:IdentifiedObject.name "N110-1" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:north-110 .
+  ex:n110-2 a cim:ConnectivityNode ; cim:IdentifiedObject.name "N110-2" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:north-110 .
+  ex:n110-3 a cim:ConnectivityNode ; cim:IdentifiedObject.name "N110-3" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:north-110 .
+  ex:s110-1 a cim:ConnectivityNode ; cim:IdentifiedObject.name "S110-1" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:south-110 .
+  ex:s110-2 a cim:ConnectivityNode ; cim:IdentifiedObject.name "S110-2" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:south-110 .
+  ex:s110-3 a cim:ConnectivityNode ; cim:IdentifiedObject.name "S110-3" ; cim:ConnectivityNode.ConnectivityNodeContainer ex:south-110 .
+
+  ex:disconnector-1 a cim:Disconnector ; cim:IdentifiedObject.name "Disconnector 1" ; cim:Equipment.EquipmentContainer ex:north-380 ;
+    cim:Switch.normalOpen false ; cim:Switch.retained false .
+  ex:breaker-1 a cim:Breaker ; cim:IdentifiedObject.name "Breaker 1" ; cim:Equipment.EquipmentContainer ex:north-380 ;
+    cim:Switch.normalOpen false ; cim:Switch.retained false .
+  ex:load-break-switch-1 a cim:LoadBreakSwitch ; cim:IdentifiedObject.name "Load break switch 1" ; cim:Equipment.EquipmentContainer ex:north-110 ;
+    cim:Switch.normalOpen false ; cim:Switch.retained false .
+  ex:breaker-2 a cim:Breaker ; cim:IdentifiedObject.name "Breaker 2" ; cim:Equipment.EquipmentContainer ex:north-110 ;
+    cim:Switch.normalOpen true ; cim:Switch.retained false .
+  ex:breaker-3 a cim:Breaker ; cim:IdentifiedObject.name "Breaker 3" ; cim:Equipment.EquipmentContainer ex:south-110 ;
+    cim:Switch.normalOpen false ; cim:Switch.retained false .
+  ex:disconnector-2 a cim:Disconnector ; cim:IdentifiedObject.name "Disconnector 2" ; cim:Equipment.EquipmentContainer ex:south-110 ;
+    cim:Switch.normalOpen false ; cim:Switch.retained false .
+  ex:busbar-380 a cim:BusbarSection ; cim:IdentifiedObject.name "North busbar 380 kV" ; cim:Equipment.EquipmentContainer ex:north-380 .
+  ex:busbar-110 a cim:BusbarSection ; cim:IdentifiedObject.name "North busbar 110 kV" ; cim:Equipment.EquipmentContainer ex:north-110 .
+  ex:busbar-south a cim:BusbarSection ; cim:IdentifiedObject.name "South busbar 110 kV" ; cim:Equipment.EquipmentContainer ex:south-110 .
+  ex:tie-segment a cim:ACLineSegment ; cim:IdentifiedObject.name "Tie line to Estmark" ; cim:Equipment.EquipmentContainer ex:tie-line ;
+    cim:ConductingEquipment.BaseVoltage ex:kv380 ; cim:Conductor.length "40"^^xsd:float ;
+    cim:ACLineSegment.r "1.2"^^xsd:float ; cim:ACLineSegment.x "12.8"^^xsd:float ; cim:ACLineSegment.bch "0.000160"^^xsd:float .
+  ex:line-1-segment a cim:ACLineSegment ; cim:IdentifiedObject.name "Line 1" ; cim:Equipment.EquipmentContainer ex:line-1 ;
+    cim:ConductingEquipment.BaseVoltage ex:kv110 ; cim:Conductor.length "20"^^xsd:float ;
+    cim:ACLineSegment.r "2.4"^^xsd:float ; cim:ACLineSegment.x "8.0"^^xsd:float ; cim:ACLineSegment.bch "0.000056"^^xsd:float .
+  ex:line-2-segment a cim:ACLineSegment ; cim:IdentifiedObject.name "Line 2" ; cim:Equipment.EquipmentContainer ex:line-2 ;
+    cim:ConductingEquipment.BaseVoltage ex:kv110 ; cim:Conductor.length "20"^^xsd:float ;
+    cim:ACLineSegment.r "2.4"^^xsd:float ; cim:ACLineSegment.x "8.0"^^xsd:float ; cim:ACLineSegment.bch "0.000056"^^xsd:float .
+  ex:transformer-1 a cim:PowerTransformer ; cim:IdentifiedObject.name "Transformer 1" ; cim:Equipment.EquipmentContainer ex:north .
+  ex:load-south a cim:EnergyConsumer ; cim:IdentifiedObject.name "South town" ; cim:Equipment.EquipmentContainer ex:south-110 .
+  ex:injection-estmark a cim:EquivalentInjection ; cim:IdentifiedObject.name "Injection from Estmark" ; cim:Equipment.EquipmentContainer ex:tie-line ;
+    cim:ConductingEquipment.BaseVoltage ex:kv380 ; cim:EquivalentInjection.regulationCapability false .
+  ex:transformer-1-end1 a cim:PowerTransformerEnd ; cim:IdentifiedObject.name "Transformer 1 end 1" ;
+    cim:PowerTransformerEnd.PowerTransformer ex:transformer-1 ; cim:TransformerEnd.Terminal ex:transformer-1-t1 ; cim:TransformerEnd.endNumber 1 ;
+    cim:TransformerEnd.BaseVoltage ex:kv380 ; cim:PowerTransformerEnd.ratedU "380"^^xsd:float ; cim:PowerTransformerEnd.ratedS "200"^^xsd:float ;
+    cim:PowerTransformerEnd.r "1.5"^^xsd:float ; cim:PowerTransformerEnd.x "79.0"^^xsd:float ; cim:PowerTransformerEnd.b "0"^^xsd:float .
+  ex:transformer-1-end2 a cim:PowerTransformerEnd ; cim:IdentifiedObject.name "Transformer 1 end 2" ;
+    cim:PowerTransformerEnd.PowerTransformer ex:transformer-1 ; cim:TransformerEnd.Terminal ex:transformer-1-t2 ; cim:TransformerEnd.endNumber 2 ;
+    cim:TransformerEnd.BaseVoltage ex:kv110 ; cim:PowerTransformerEnd.ratedU "118"^^xsd:float ; cim:PowerTransformerEnd.ratedS "200"^^xsd:float ;
+    cim:PowerTransformerEnd.r "0.0"^^xsd:float ; cim:PowerTransformerEnd.x "0.0"^^xsd:float ; cim:PowerTransformerEnd.b "0"^^xsd:float .
+
+  ex:disconnector-1-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:disconnector-1 ; cim:Terminal.ConnectivityNode ex:n380-1 .
+  ex:disconnector-1-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:disconnector-1 ; cim:Terminal.ConnectivityNode ex:n380-2 .
+  ex:breaker-1-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:breaker-1 ; cim:Terminal.ConnectivityNode ex:n380-2 .
+  ex:breaker-1-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:breaker-1 ; cim:Terminal.ConnectivityNode ex:n380-3 .
+  ex:load-break-switch-1-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:load-break-switch-1 ; cim:Terminal.ConnectivityNode ex:n110-1 .
+  ex:load-break-switch-1-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:load-break-switch-1 ; cim:Terminal.ConnectivityNode ex:n110-3 .
+  ex:breaker-2-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:breaker-2 ; cim:Terminal.ConnectivityNode ex:n110-1 .
+  ex:breaker-2-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:breaker-2 ; cim:Terminal.ConnectivityNode ex:n110-2 .
+  ex:breaker-3-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:breaker-3 ; cim:Terminal.ConnectivityNode ex:s110-1 .
+  ex:breaker-3-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:breaker-3 ; cim:Terminal.ConnectivityNode ex:s110-2 .
+  ex:disconnector-2-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:disconnector-2 ; cim:Terminal.ConnectivityNode ex:s110-3 .
+  ex:disconnector-2-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:disconnector-2 ; cim:Terminal.ConnectivityNode ex:s110-2 .
+  ex:busbar-380-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:busbar-380 ; cim:Terminal.ConnectivityNode ex:n380-1 .
+  ex:busbar-110-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:busbar-110 ; cim:Terminal.ConnectivityNode ex:n110-1 .
+  ex:busbar-south-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:busbar-south ; cim:Terminal.ConnectivityNode ex:s110-2 .
+  ex:tie-segment-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:tie-segment ; cim:Terminal.ConnectivityNode ex:x-1 .
+  ex:tie-segment-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:tie-segment ; cim:Terminal.ConnectivityNode ex:n380-1 .
+  ex:line-1-segment-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:line-1-segment ; cim:Terminal.ConnectivityNode ex:n110-3 .
+  ex:line-1-segment-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:line-1-segment ; cim:Terminal.ConnectivityNode ex:s110-1 .
+  ex:line-2-segment-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:line-2-segment ; cim:Terminal.ConnectivityNode ex:n110-2 .
+  ex:line-2-segment-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:line-2-segment ; cim:Terminal.ConnectivityNode ex:s110-3 .
+  ex:transformer-1-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:transformer-1 ; cim:Terminal.ConnectivityNode ex:n380-3 .
+  ex:transformer-1-t2 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 2 ; cim:Terminal.ConductingEquipment ex:transformer-1 ; cim:Terminal.ConnectivityNode ex:n110-1 .
+  ex:load-south-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:load-south ; cim:Terminal.ConnectivityNode ex:s110-2 .
+  ex:injection-estmark-t1 a cim:Terminal ; cim:ACDCTerminal.sequenceNumber 1 ; cim:Terminal.ConductingEquipment ex:injection-estmark ; cim:Terminal.ConnectivityNode ex:x-1 .
+
+  ex:limits-line-1 a cim:OperationalLimitSet ; cim:IdentifiedObject.name "Limits of Line 1" ; cim:OperationalLimitSet.Terminal ex:line-1-segment-t1 .
+  ex:permanent a cim:OperationalLimitType ; cim:IdentifiedObject.name "Permanent" ; eu:OperationalLimitType.kind eu:LimitKind.patl ;
+    cim:OperationalLimitType.direction cim:OperationalLimitDirectionKind.absoluteValue ; cim:OperationalLimitType.isInfiniteDuration true .
+  ex:fifteen-minutes a cim:OperationalLimitType ; cim:IdentifiedObject.name "15 minutes" ; eu:OperationalLimitType.kind eu:LimitKind.tatl ;
+    cim:OperationalLimitType.direction cim:OperationalLimitDirectionKind.absoluteValue ; cim:OperationalLimitType.isInfiniteDuration false ;
+    cim:OperationalLimitType.acceptableDuration "900"^^xsd:float .
+  ex:limit-line-1-permanent a cim:CurrentLimit ; cim:IdentifiedObject.name "Line 1 permanent" ; cim:CurrentLimit.normalValue "560"^^xsd:float ;
+    cim:OperationalLimit.OperationalLimitSet ex:limits-line-1 ; cim:OperationalLimit.OperationalLimitType ex:permanent .
+  ex:limit-line-1-15min a cim:CurrentLimit ; cim:IdentifiedObject.name "Line 1 15 minutes" ; cim:CurrentLimit.normalValue "640"^^xsd:float ;
+    cim:OperationalLimit.OperationalLimitSet ex:limits-line-1 ; cim:OperationalLimit.OperationalLimitType ex:fifteen-minutes .
+}
+
+# Steady State Hypothesis: what Norvia assumes for 10:30. Breaker 3 has no switch state on purpose.
+ex:graph-ssh {
+  <urn:uuid:2ad0b9a7-1e1c-4471-99f7-e6201a6f133c> a md:FullModel ;
+    md:Model.profile "http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0"^^xsd:anyURI ;
+    md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+    md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+    md:Model.created "2030-01-14T16:05:00Z"^^xsd:dateTime ;
+    md:Model.version 1 ;
+    md:Model.description "Assumed state of Norvia" ;
+    md:Model.DependentOn <urn:uuid:aa17f04c-81f9-4715-8ca0-1e94aaecf795> .
+
+  ex:disconnector-1 a cim:Disconnector ; cim:Equipment.inService true ; cim:Switch.open false .
+  ex:breaker-1 a cim:Breaker ; cim:Equipment.inService true ; cim:Switch.open false .
+  ex:load-break-switch-1 a cim:LoadBreakSwitch ; cim:Equipment.inService true ; cim:Switch.open false .
+  ex:breaker-2 a cim:Breaker ; cim:Equipment.inService true ; cim:Switch.open true .
+  ex:breaker-3 a cim:Breaker ; cim:Equipment.inService true .
+  ex:disconnector-2 a cim:Disconnector ; cim:Equipment.inService true ; cim:Switch.open true .
+  ex:load-south a cim:EnergyConsumer ; cim:Equipment.inService true ; cim:EnergyConsumer.p "95"^^xsd:float ; cim:EnergyConsumer.q "30"^^xsd:float .
+  ex:injection-estmark a cim:EquivalentInjection ; cim:Equipment.inService true ; cim:EquivalentInjection.p "-96.93"^^xsd:float ; cim:EquivalentInjection.q "-16.13"^^xsd:float .
+  # Hot weather: the limits are lower than the normal values.
+  ex:limit-line-1-permanent a cim:CurrentLimit ; cim:CurrentLimit.value "480"^^xsd:float .
+  ex:limit-line-1-15min a cim:CurrentLimit ; cim:CurrentLimit.value "550"^^xsd:float .
+}
+
+# Topology: the buses that a topology processor made from the switches.
+ex:graph-tp {
+  <urn:uuid:461ea118-a696-417b-8d92-3378f941e969> a md:FullModel ;
+    md:Model.profile "http://iec.ch/TC57/ns/CIM/Topology-EU/3.0"^^xsd:anyURI ;
+    md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+    md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+    md:Model.created "2030-01-14T16:05:00Z"^^xsd:dateTime ;
+    md:Model.version 1 ;
+    md:Model.description "Buses of Norvia" ;
+    md:Model.DependentOn <urn:uuid:aa17f04c-81f9-4715-8ca0-1e94aaecf795> ;
+    md:Model.DependentOn <urn:uuid:2ad0b9a7-1e1c-4471-99f7-e6201a6f133c> .
+
+  ex:bus-x1 a cim:TopologicalNode ; cim:IdentifiedObject.name "X1" ; cim:TopologicalNode.ConnectivityNodeContainer ex:tie-line ; cim:TopologicalNode.BaseVoltage ex:kv380 .
+  ex:bus-n380 a cim:TopologicalNode ; cim:IdentifiedObject.name "North 380" ; cim:TopologicalNode.ConnectivityNodeContainer ex:north-380 ; cim:TopologicalNode.BaseVoltage ex:kv380 .
+  ex:bus-n110 a cim:TopologicalNode ; cim:IdentifiedObject.name "North 110" ; cim:TopologicalNode.ConnectivityNodeContainer ex:north-110 ; cim:TopologicalNode.BaseVoltage ex:kv110 .
+  ex:bus-s110 a cim:TopologicalNode ; cim:IdentifiedObject.name "South 110" ; cim:TopologicalNode.ConnectivityNodeContainer ex:south-110 ; cim:TopologicalNode.BaseVoltage ex:kv110 .
+  ex:bus-line2-north a cim:TopologicalNode ; cim:IdentifiedObject.name "Line 2, north end" ; cim:TopologicalNode.ConnectivityNodeContainer ex:north-110 ; cim:TopologicalNode.BaseVoltage ex:kv110 .
+  ex:bus-line2-south a cim:TopologicalNode ; cim:IdentifiedObject.name "Line 2, south end" ; cim:TopologicalNode.ConnectivityNodeContainer ex:south-110 ; cim:TopologicalNode.BaseVoltage ex:kv110 .
+  ex:x-1 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-x1 .
+  ex:n380-1 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-n380 .
+  ex:n380-2 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-n380 .
+  ex:n380-3 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-n380 .
+  ex:n110-1 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-n110 .
+  ex:n110-3 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-n110 .
+  ex:s110-1 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-s110 .
+  ex:s110-2 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-s110 .
+  ex:n110-2 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-line2-north .
+  ex:s110-3 a cim:ConnectivityNode ; cim:ConnectivityNode.TopologicalNode ex:bus-line2-south .
+  ex:disconnector-1-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n380 .
+  ex:disconnector-1-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n380 .
+  ex:breaker-1-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n380 .
+  ex:breaker-1-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n380 .
+  ex:load-break-switch-1-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n110 .
+  ex:load-break-switch-1-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n110 .
+  ex:breaker-2-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n110 .
+  ex:breaker-2-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-line2-north .
+  ex:breaker-3-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-s110 .
+  ex:breaker-3-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-s110 .
+  ex:disconnector-2-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-line2-south .
+  ex:disconnector-2-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-s110 .
+  ex:busbar-380-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n380 .
+  ex:busbar-110-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n110 .
+  ex:busbar-south-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-s110 .
+  ex:tie-segment-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-x1 .
+  ex:tie-segment-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n380 .
+  ex:line-1-segment-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n110 .
+  ex:line-1-segment-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-s110 .
+  ex:line-2-segment-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-line2-north .
+  ex:line-2-segment-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-line2-south .
+  ex:transformer-1-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n380 .
+  ex:transformer-1-t2 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-n110 .
+  ex:load-south-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-s110 .
+  ex:injection-estmark-t1 a cim:Terminal ; cim:Terminal.TopologicalNode ex:bus-x1 .
+}
+
+# State Variables: the result of the power flow.
+ex:graph-sv {
+  <urn:uuid:f8b40753-b537-4f4b-870d-a4af8361be0b> a md:FullModel ;
+    md:Model.profile "http://iec.ch/TC57/ns/CIM/StateVariables-EU/3.0"^^xsd:anyURI ;
+    md:Model.modelingAuthoritySet "http://example.org/norvia"^^xsd:anyURI ;
+    md:Model.scenarioTime "2030-01-15T10:30:00Z"^^xsd:dateTime ;
+    md:Model.created "2030-01-14T16:05:00Z"^^xsd:dateTime ;
+    md:Model.version 1 ;
+    md:Model.description "Power flow result of Norvia" ;
+    md:Model.DependentOn <urn:uuid:2ad0b9a7-1e1c-4471-99f7-e6201a6f133c> ;
+    md:Model.DependentOn <urn:uuid:461ea118-a696-417b-8d92-3378f941e969> .
+
+  ex:voltage-bus-x1 a cim:SvVoltage ; cim:SvVoltage.TopologicalNode ex:bus-x1 ; cim:SvVoltage.v "398"^^xsd:float ; cim:SvVoltage.angle "0"^^xsd:float .
+  ex:voltage-bus-n380 a cim:SvVoltage ; cim:SvVoltage.TopologicalNode ex:bus-n380 ; cim:SvVoltage.v "396.79"^^xsd:float ; cim:SvVoltage.angle "-0.44"^^xsd:float .
+  ex:voltage-bus-n110 a cim:SvVoltage ; cim:SvVoltage.TopologicalNode ex:bus-n110 ; cim:SvVoltage.v "120.74"^^xsd:float ; cim:SvVoltage.angle "-3.26"^^xsd:float .
+  ex:voltage-bus-s110 a cim:SvVoltage ; cim:SvVoltage.TopologicalNode ex:bus-s110 ; cim:SvVoltage.v "116.61"^^xsd:float ; cim:SvVoltage.angle "-6.06"^^xsd:float .
+  ex:flow-tie-segment-t1 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:tie-segment-t1 ; cim:SvPowerFlow.p "96.93"^^xsd:float ; cim:SvPowerFlow.q "16.13"^^xsd:float .
+  ex:flow-tie-segment-t2 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:tie-segment-t2 ; cim:SvPowerFlow.p "-96.85"^^xsd:float ; cim:SvPowerFlow.q "-40.57"^^xsd:float .
+  ex:flow-transformer-1-t1 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:transformer-1-t1 ; cim:SvPowerFlow.p "96.85"^^xsd:float ; cim:SvPowerFlow.q "40.57"^^xsd:float .
+  ex:flow-transformer-1-t2 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:transformer-1-t2 ; cim:SvPowerFlow.p "-96.75"^^xsd:float ; cim:SvPowerFlow.q "-35.04"^^xsd:float .
+  ex:flow-line-1-segment-t1 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:line-1-segment-t1 ; cim:SvPowerFlow.p "96.75"^^xsd:float ; cim:SvPowerFlow.q "35.04"^^xsd:float .
+  ex:flow-line-1-segment-t2 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:line-1-segment-t2 ; cim:SvPowerFlow.p "-95"^^xsd:float ; cim:SvPowerFlow.q "-30"^^xsd:float .
+  ex:flow-load-south-t1 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:load-south-t1 ; cim:SvPowerFlow.p "95"^^xsd:float ; cim:SvPowerFlow.q "30"^^xsd:float .
+  ex:flow-injection-estmark-t1 a cim:SvPowerFlow ; cim:SvPowerFlow.Terminal ex:injection-estmark-t1 ; cim:SvPowerFlow.p "-96.93"^^xsd:float ; cim:SvPowerFlow.q "-16.13"^^xsd:float .
+  ex:state-disconnector-1 a cim:SvSwitch ; cim:SvSwitch.Switch ex:disconnector-1 ; cim:SvSwitch.open false .
+  ex:state-breaker-1 a cim:SvSwitch ; cim:SvSwitch.Switch ex:breaker-1 ; cim:SvSwitch.open false .
+  ex:state-load-break-switch-1 a cim:SvSwitch ; cim:SvSwitch.Switch ex:load-break-switch-1 ; cim:SvSwitch.open false .
+  ex:state-breaker-2 a cim:SvSwitch ; cim:SvSwitch.Switch ex:breaker-2 ; cim:SvSwitch.open true .
+  ex:state-breaker-3 a cim:SvSwitch ; cim:SvSwitch.Switch ex:breaker-3 ; cim:SvSwitch.open false .
+  ex:state-disconnector-2 a cim:SvSwitch ; cim:SvSwitch.Switch ex:disconnector-2 ; cim:SvSwitch.open true .
+  ex:island a cim:TopologicalIsland ; cim:IdentifiedObject.name "Norvia island" ; cim:TopologicalIsland.AngleRefTopologicalNode ex:bus-x1 ;
+    cim:TopologicalIsland.TopologicalNodes ex:bus-x1 , ex:bus-n380 , ex:bus-n110 , ex:bus-s110 .
+}
