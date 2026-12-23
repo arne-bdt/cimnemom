@@ -21,7 +21,7 @@ Needs: req
 ### Validation of Reader Data
 `feat~book-validate-reader-data~1`
 
-Status: proposed
+Status: approved
 
 A reader of the book can run the SHACL examples with data from their own SPARQL endpoint.
 

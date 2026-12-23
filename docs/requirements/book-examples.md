@@ -221,7 +221,7 @@ Needs: dsn, itest
 ### Limit the Result Rows
 `req~book-row-limit~1`
 
-Status: proposed
+Status: approved
 
 When a result has more than 100 rows, the book must show only the first 100 rows and tell the reader that there are more.
 
@@ -235,7 +235,7 @@ Needs: dsn
 ### Supported Browsers
 `req~book-browsers~1`
 
-Status: proposed
+Status: approved
 
 The book must run all examples with the sample data in the current versions of Chrome, Edge, Firefox and Safari.
 
@@ -249,7 +249,7 @@ Needs: dsn, itest
 ### Browsers for a Local Endpoint
 `req~book-endpoint-browsers~1`
 
-Status: proposed
+Status: approved
 
 The book must connect to an endpoint on the computer of the reader in the current versions of Chrome, Edge and Firefox.
 
@@ -263,7 +263,7 @@ Needs: dsn, itest
 ### No Passwords or Tokens
 `req~book-no-credentials~1`
 
-Status: proposed
+Status: approved
 
 The book must not ask for, send or keep a password or a token for an endpoint.
 
@@ -277,7 +277,7 @@ Needs: dsn
 ### Validate Data from the Endpoint
 `req~book-validate-endpoint~1`
 
-Status: proposed
+Status: approved
 
 When the reader starts a SHACL example while an endpoint is active, the book must validate the data from that endpoint.
 
@@ -291,7 +291,7 @@ Needs: dsn
 ### Warn about Large Data Sets
 `req~book-size-warning~1`
 
-Status: proposed
+Status: approved
 
 Before the book gets data from an endpoint for a SHACL example, it must warn the reader to use only small data sets.
 
