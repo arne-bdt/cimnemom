@@ -187,3 +187,101 @@ Covers:
 - `feat~book-reader-data~1`
 
 Needs: dsn
+
+### Stop a Slow Example
+`req~book-time-limit~1`
+
+Status: proposed
+
+When an example runs for 5 seconds, the book must stop it and tell the reader the cause.
+
+Rationale: A slow example must not block the page.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn, itest
+
+### Limit the Result Rows
+`req~book-row-limit~1`
+
+Status: proposed
+
+When a result has more than 100 rows, the book must show only the first 100 rows and tell the reader that there are more.
+
+Rationale: A long table makes the page slow and does not help the reader.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn
+
+### Supported Browsers
+`req~book-browsers~1`
+
+Status: proposed
+
+The book must run all examples with the sample data in the current versions of Chrome, Edge, Firefox and Safari.
+
+Rationale: Most readers use one of these browsers.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn, itest
+
+### Browsers for a Local Endpoint
+`req~book-endpoint-browsers~1`
+
+Status: proposed
+
+The book must connect to an endpoint on the computer of the reader in the current versions of Chrome, Edge and Firefox.
+
+Rationale: Safari possibly prevents a connection from an HTTPS page to a local HTTP address.
+
+Covers:
+- `feat~book-reader-data~1`
+
+Needs: dsn, itest
+
+### No Passwords or Tokens
+`req~book-no-credentials~1`
+
+Status: proposed
+
+The book must not ask for, send or keep a password or a token for an endpoint.
+
+Rationale: A page that does not process secret data cannot lose it.
+
+Covers:
+- `feat~book-reader-data~1`
+
+Needs: dsn
+
+### Validate Data from the Endpoint
+`req~book-validate-endpoint~1`
+
+Status: proposed
+
+When the reader starts a SHACL example while an endpoint is active, the book must validate the data from that endpoint.
+
+Rationale: The reader can find errors in their own network model.
+
+Covers:
+- `feat~book-validate-reader-data~1`
+
+Needs: dsn
+
+### Warn about Large Data Sets
+`req~book-size-warning~1`
+
+Status: proposed
+
+Before the book gets data from an endpoint for a SHACL example, it must warn the reader to use only small data sets.
+
+Rationale: The browser gets all the data, and a large data set can stop the page.
+
+Covers:
+- `feat~book-validate-reader-data~1`
+
+Needs: dsn
