@@ -2,7 +2,7 @@
 
 This repository contains the document structure, the rules and the checks. It does not select a language or a build tool.
 
-The project also contains a knowledge base of ENTSO-E CIM/CGMES under `resources\index.md`.
+The project also uses a knowledge base of ENTSO-E CIM/CGMES under `resources\index.md`. The folder `resources` is private. It is not part of this repository.
 
 There are two main goals of this repository:
 
@@ -19,7 +19,7 @@ To improve interoperability and exchangability, the preference is for components
 The intention is to make SPARQL a first-class citizen of the NMM.
 Maybe SPARQL 1.2 Graph Store Protocol and SPARQL 1.2 Protocol – Version Control Extension are a good starting point for the NMM.
 Since SPARQL is spoken sparkle and SHACL like shackle, the NMM could be called cimnemom (CIM-based NEtwork MOdel Management) like cinnamon.
-I would prefer Rust as programming language, but for most of the componets, the existing libraries like OpenCGMES might dictate Java. In that case, please use Spring Boot, Maven and Java 25.
+For the programming languages and the build tools, see [ADR 3](docs/adr/0003-use-java-for-existing-libraries-and-rust-for-other-parts.md).
 
 ## Start
 
@@ -47,7 +47,7 @@ The first command downloads approximately 220 MB into `tools/.cache/`.
 
 1. Write your system in `docs/architecture/workspace.dsl`, `docs/requirements/features.md` and `docs/glossary.md`.
 2. Write arc42 sections 1 and 2.
-3. Accept or change the two ADRs. Then answer open question Q1.
+3. Accept or change the ADRs. Then close open question Q1.
 
 If you use other folders for code, change `CODE_DIRS` in `tools/docs.py` and the paths in `.claude/rules/code.md`.
 

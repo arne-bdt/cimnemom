@@ -36,3 +36,4 @@ Do not read `docs/generated/`. It contains only output from the C4 model.
 6. Change the requirement, design, code and tests in the same pull request.
 7. Write all documents in Simplified Technical English. Use the `asd-ste100` skill for difficult text.
 8. Use the terms from `docs/glossary.md`. Ask before you add a term.
+9. The folder `resources/` is private. Do not commit or publish its files, and do not copy their text into files that Git tracks.
