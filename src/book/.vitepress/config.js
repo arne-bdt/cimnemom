@@ -12,10 +12,32 @@ export default {
   themeConfig: {
     siteTitle: 'CIM/CGMES Guide',
     search: { provider: 'local' },
-    sidebar: [{ text: 'First steps', items: [
-      { text: 'Find the breakers', link: '/find-the-breakers' },
-      { text: 'Check the breakers', link: '/validate-the-breakers' },
-    ] }],
+    sidebar: [
+      { text: 'First steps', items: [
+        { text: 'Find the breakers', link: '/find-the-breakers' },
+        { text: 'Check the breakers', link: '/validate-the-breakers' },
+      ] },
+      { text: 'The language of CIM', items: [
+        { text: 'Everything is a triple', link: '/what-is-rdf' },
+        { text: 'Identity', link: '/identity' },
+        { text: 'Classes and inheritance', link: '/classes' },
+      ] },
+      { text: 'Inside a grid model', items: [
+        { text: 'Profiles', link: '/profiles' },
+        { text: 'The model header', link: '/model-header' },
+        { text: 'Switch positions', link: '/switch-state' },
+        { text: 'Topology', link: '/topology' },
+        { text: 'Numbers, units and limits', link: '/numbers' },
+      ] },
+      { text: 'Exchange models', items: [
+        { text: 'Assemble several grids', link: '/assembly' },
+        { text: 'Difference models', link: '/differences' },
+        { text: 'What does "valid" mean?', link: '/validity' },
+      ] },
+      { text: 'Reference', items: [
+        { text: 'SPARQL cookbook', link: '/cookbook' },
+      ] },
+    ],
     socialLinks: [{ icon: 'github', link: 'https://github.com/arne-bdt/cimnemom' }],
   },
   vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === 'cim-example' } } },

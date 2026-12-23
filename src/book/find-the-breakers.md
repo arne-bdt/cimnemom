@@ -21,3 +21,5 @@ The `/` means "then follow". It is called a property path.
 Breaker 3 shows a dash because the data does not say whether it is open. Without `OPTIONAL`, the breaker would disappear from the result, and nobody would tell you.
 
 Try it: remove the word `OPTIONAL` together with its braces, keep the line inside, and run the query again. How many breakers are left?
+
+Next: [Check the breakers](./validate-the-breakers)

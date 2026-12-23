@@ -12,3 +12,7 @@ The result names the object that breaks the rule (the focus node), the kind of r
 
 - Change `cim:Switch.open` to `cim:Switch.opne` and run the shape again. Now every breaker fails. The shape cannot know that you made a typing error. It only sees that nobody has a value for this property.
 - Change `sh:targetClass cim:Breaker` to `sh:targetClass cim:Braker`. Now there are no violations at all. That is the dangerous version of the same typing error: a shape that checks nothing always succeeds.
+
+You will meet more rules in [What does "valid" mean?](./validity)
+
+Next: [Everything is a triple](./what-is-rdf)
