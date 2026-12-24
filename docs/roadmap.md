@@ -131,6 +131,8 @@ Goal: A user can prepare the input for power system studies from a stored model.
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
+The first pages exist. They show the working data, the contexts and the history. See the [requirements](requirements/web-interface.md).
+
 The web interface shows trees, tables and text. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
 
 | Area | What cimnemom does | NMM requirements (IDs) |

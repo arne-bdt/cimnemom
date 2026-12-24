@@ -17,3 +17,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0011](../adr/0011-run-in-containers.md) | Accepted | The services operate in containers that obey the CNCF recommendations. |
 | [0012](../adr/0012-keep-the-schemas-in-the-datasets.md) | Accepted | The user supplies the CIM schemas. Each dataset contains them with their versions. |
 | [0013](../adr/0013-separate-working-data-from-exchanged-models.md) | Accepted | The server keeps working data for each authority, profile and scenario time. Only the exchange makes identifiers and headers. |
+| [0014](../adr/0014-serve-the-web-interface-without-a-build.md) | Accepted | The NMM service supplies the web interface as static files, without a build. |

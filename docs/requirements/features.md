@@ -107,3 +107,12 @@ Status: approved
 A client can select the network models of one or more authorities at one scenario time, and see how the server selected them.
 
 Needs: req
+
+### Web Interface
+`feat~web-interface~1`
+
+Status: approved
+
+A user without SPARQL knowledge can see the models, their versions and their dependencies in a browser.
+
+Needs: req

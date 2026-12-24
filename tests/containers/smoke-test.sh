@@ -13,12 +13,18 @@ test "$(count)" = 2
 test "$(curl -fsS "$url/$name/schemas")" = "[]"
 curl -fsS -X POST -H "Content-Type: application/rdf+xml" --data-binary @tests/nmm/resources/schemas/small/test-equipment.rdf "$url/$name/schemas"
 curl -fsS "$url/$name/schemas" | grep -q "http://example.org/TestEquipment/1.0"
-# The store shows the parts of a boundary as one graph.
-curl -fsS -X POST -H "Content-Type: application/sparql-update" --data "INSERT DATA { GRAPH <cgmes:boundary:XX:1> { <urn:test:a> <urn:test:p> 1 } GRAPH <cgmes:boundary:XX:2> { <urn:test:a> <urn:test:p> 2 } }" "$url/$name/update"
-curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:boundary:XX> { ?s ?p ?o } }" "$url/$name/sparql" | grep -q 2
+# The two services keep different parts of an imported model.
+breaker() {
+  curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT ?name { GRAPH <cgmes:model:EQ> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?name } }" "$url/$name/sparql?mas=http://example.org/north" | tr -d '\r' | tail -1
+}
+curl -fsS -X POST -H "Content-Type: application/xml" --data-binary @tests/containers/model.xml "$url/$name/cimxml"
+test "$(breaker)" = "Breaker 1"
 docker compose restart store
 docker compose up --detach --wait
 test "$(count)" = 2
+test "$(breaker)" = "Breaker 1"
+curl -fsS "$url/$name/models" | grep -q "urn:uuid:11111111-1111-4111-8111-111111111111"
+curl -fsS "$url/" | grep -q "<title>cimnemom</title>"
 # The user is not root, and the image contains no password.
 test "$(docker compose exec -T store id -u)" = 10001
 test "$(docker compose exec -T nmm id -u)" = 10001

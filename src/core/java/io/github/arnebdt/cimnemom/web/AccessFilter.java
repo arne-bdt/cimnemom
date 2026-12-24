@@ -16,7 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>There is no login. Without this filter, each web page that the user opens could change the data.
  */
-// [impl->dsn~browser-protection~3]
+// [impl->dsn~browser-protection~4]
 public class AccessFilter extends OncePerRequestFilter {
 
     private static final Set<String> QUERY_METHODS = Set.of("GET", "HEAD", "POST", "OPTIONS");
@@ -42,7 +42,7 @@ public class AccessFilter extends OncePerRequestFilter {
         }
         var origin = request.getHeader(HttpHeaders.ORIGIN);
         // A browser sends no origin for some requests of other web pages, for example for an image.
-        if (origin == null && "cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {
+        if (origin == null && "cross-site".equals(request.getHeader("Sec-Fetch-Site")) && !isLinkToStartPage(request)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -64,6 +64,11 @@ public class AccessFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /** A user can follow a link to the start page. This page contains no data. */
+    private static boolean isLinkToStartPage(HttpServletRequest request) {
+        return HttpMethod.GET.matches(request.getMethod()) && request.getRequestURI().equals("/") && "document".equals(request.getHeader("Sec-Fetch-Dest"));
     }
 
     private static boolean isSameOrigin(String origin, HttpServletRequest request) {

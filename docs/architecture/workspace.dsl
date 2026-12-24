@@ -11,6 +11,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         system = softwareSystem "cimnemom" "Manages CIM-based network models and explains them." {
             book = container "Book" "Explains CIM and CGMES with examples that operate in the browser." "VitePress, Comunica, shacl-engine"
             nmm = container "NMM service" "Manages models, headers and files. It is the address for all clients." "Java, Spring Boot, OpenCGMES" {
+                pages = component "Web interface" "Shows models, contexts and histories in the browser." "HTML, JavaScript"
                 controllers = component "Controllers" "HTTP interfaces. They send reads to the store." "Spring MVC"
                 changes = component "ModelChanges" "Updates the information about the working data in each change and in each merge." "Java"
                 contexts = component "Contexts" "Selects the working data for each request." "Java"
@@ -30,6 +31,8 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         }
 
         engineer -> tools "Uses"
+        engineer -> pages "Examines models and versions"
+        pages -> controllers "Reads" "HTTP, JSON"
         reader -> book "Reads"
         book -> controllers "Sends queries of the reader, if the reader enters the address" "SPARQL protocol"
         tools -> controllers "Read and change models" "SPARQL protocols, CIMXML"

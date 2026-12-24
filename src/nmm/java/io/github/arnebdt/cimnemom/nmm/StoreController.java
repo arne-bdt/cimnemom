@@ -80,7 +80,7 @@ class StoreController {
     }
 
     /** Send the request to the store, and its answer to the client. */
-    @RequestMapping(path = {"/datasets", "/{dataset}/**"}, method = {RequestMethod.GET, RequestMethod.HEAD})
+    @RequestMapping(path = {"/datasets", "/{dataset}/{function}/**"}, method = {RequestMethod.GET, RequestMethod.HEAD})
     void read(HttpServletRequest request, HttpServletResponse response) throws IOException {
         forward(path(request), request, response);
     }

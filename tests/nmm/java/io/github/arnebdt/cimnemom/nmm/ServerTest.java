@@ -325,7 +325,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("POST", "/" + dataset + "/shacl" + G.substring(5), "[] <http://www.w3.org/ns/shacl#property> 5 .", "Content-Type", TURTLE), 400, "invalid");
     }
 
-    // [utest->dsn~browser-protection~3]
+    // [utest->dsn~browser-protection~4]
     @Test
     void theBookCanOnlySendQueries() throws Exception {
         put(":a :p 1");
@@ -351,7 +351,7 @@ class ServerTest extends ServerTestBase {
         return request(method, path, new byte[0], "Origin", origin);
     }
 
-    // [utest->dsn~browser-protection~3]
+    // [utest->dsn~browser-protection~4]
     @Test
     void acceptsOnlyConnectionsFromThisComputer() throws Exception {
         for (var card : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -363,7 +363,7 @@ class ServerTest extends ServerTestBase {
         }
     }
 
-    // [utest->dsn~browser-protection~3]
+    // [utest->dsn~browser-protection~4]
     @Test
     void rejectsOtherHostNames() throws Exception {
         try (var socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
@@ -477,7 +477,24 @@ class ServerTest extends ServerTestBase {
         assertThat(send("GET", "/" + dataset + "/data", null).body()).contains("rel").doesNotContain("file:");
     }
 
-    // [utest->dsn~browser-protection~3]
+    // [utest->dsn~ui-delivery~1]
+    @Test
+    void suppliesTheWebInterface() throws Exception {
+        var page = send("GET", "/", null);
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/html");
+        assertThat(page.body()).contains("Content-Security-Policy", "default-src 'none'");
+        for (var file : List.of("app.js", "model.js", "api.js", "style.css")) {
+            assertThat(send("GET", "/" + file, null).statusCode()).as(file).isEqualTo(200);
+        }
+        assertProblem(send("GET", "/none", null), 404, "invalid");
+        // A user can follow a link to the page. Other web pages cannot show it or read data.
+        assertThat(send("GET", "/", null, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document").statusCode()).isEqualTo(200);
+        assertThat(send("GET", "/", null, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "iframe").statusCode()).isEqualTo(403);
+        assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document").statusCode()).isEqualTo(403);
+    }
+
+    // [utest->dsn~browser-protection~4]
     @Test
     void otherWebPagesCannotStartRequests() throws Exception {
         assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "cross-site").statusCode()).isEqualTo(403);

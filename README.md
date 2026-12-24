@@ -85,6 +85,8 @@ A dataset can contain many grids and many hours. The query stays the same, and t
 | `start=SV` | The newest SV and exactly the inputs that it used. Without `start`, the newest EQ and SSH apply. |
 | `version=1` or `model=...` | The exchanged models with this version or this identifier |
 
+The start page `http://localhost:8080/` shows the models, their versions and their dependencies in a browser. It shows how the server selected a context, and the address for SPARQL with the same parameters.
+
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 
 A change makes a new commit. Only an export makes a new model identifier and a new version. If nothing changed, the export contains the same models again.

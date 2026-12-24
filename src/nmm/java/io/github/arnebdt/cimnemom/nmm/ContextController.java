@@ -46,10 +46,11 @@ class ContextController {
      *
      * @param kind      grid, boundary or common
      * @param result    true if a calculation makes this data
+     * @param period    true if the data is valid for a period, and not only for its scenario time
      * @param missing   the models that this data needs and that the server does not know
      * @param exchanged all exchanged models, from new to old
      */
-    record Entry(Context.Item data, String kind, boolean result, Instant end, List<String> missing, List<Exchanged> exchanged) {
+    record Entry(Context.Item data, String kind, boolean result, boolean period, Instant end, List<String> missing, List<Exchanged> exchanged) {
     }
 
     @GetMapping("/{dataset}/models")
@@ -68,7 +69,7 @@ class ContextController {
             var exchanged = entries.getOrDefault(graph.toString(), List.of());
             var model = exchanged.stream().filter(entry -> entry.revision().equals(data.revision())).findFirst().orElse(null);
             result.add(new Entry(Context.item(data, null, model, revisions), data.part().kind().name().toLowerCase(Locale.ROOT),
-                    contexts.isResult(data), data.end(), data.missing(), exchanged.stream()
+                    contexts.isResult(data), data.hasPeriod(), data.end(), data.missing(), exchanged.stream()
                             .map(entry -> new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision())).toList()));
         });
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(result);

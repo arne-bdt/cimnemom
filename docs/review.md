@@ -75,6 +75,9 @@ Add new rows at the end. Remove a row after the review.
 | R66 | 2026-12-24 | An export with GET can add rows to the register. The same request gives the same models again. | The identifier must exist when a partner gets the file. A repeated request is safe. | `dsn~cimxml-interface~8` |
 | R67 | 2026-12-24 | An export of one graph also contains the new models that it depends on. | The partner does not know their identifiers. | `dsn~model-export~1` |
 | R68 | 2026-12-24 | Datasets from earlier versions need a new import. There is no conversion. | Nobody uses the old version for real data. | [ADR 13](adr/0013-separate-working-data-from-exchanged-models.md) |
+| R69 | 2026-12-24 | The web interface has three pages that only read data. An agent wrote and approved its items. | You asked for a good overview of the models, versions and dependencies. | `docs/requirements/web-interface.md` |
+| R70 | 2026-12-24 | The web interface uses no framework and no build. | The pages are small, and the Java build stays independent of Node.js. | [ADR 14](adr/0014-serve-the-web-interface-without-a-build.md) |
+| R71 | 2026-12-24 | Other web pages can link to the start page of the server. All other requests from them stay forbidden. | The start page contains no data. | `dsn~browser-protection~4` |
 
 ## Questions
 

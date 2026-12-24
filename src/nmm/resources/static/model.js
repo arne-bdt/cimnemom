@@ -1,0 +1,133 @@
+/** Functions that change the answers of the service into the content of the pages. They do not use the document. */
+
+const VIEWS = ['overview', 'context', 'history']
+const SINGLE = ['dataset', 'view', 'at', 'scenarioTime', 'start', 'version', 'graph', 'day']
+/** With more columns, the table is not readable. The user then selects a day. */
+export const MAX_TIMES = 48
+
+// [impl->dsn~ui-address~1]
+/** Read the selection of the user from the address of the page. */
+export function readSelection(search) {
+  const parameters = new URLSearchParams(search)
+  const selection = Object.fromEntries(SINGLE.map((name) => [name, parameters.get(name) ?? '']))
+  selection.mas = parameters.getAll('mas')
+  if (!VIEWS.includes(selection.view)) selection.view = 'overview'
+  return selection
+}
+
+export function writeSelection(selection) {
+  const parameters = new URLSearchParams()
+  for (const name of SINGLE) if (selection[name]) parameters.set(name, selection[name])
+  for (const authority of selection.mas) parameters.append('mas', authority)
+  return `?${parameters}`
+}
+
+/** The parameters for a branch or a tag. The value has the form "branch=work" or "tag=v1". */
+export function versionParameters(at) {
+  const [type, ...name] = at.split('=')
+  return ['branch', 'tag', 'commit', 'asOf'].includes(type) ? [[type, name.join('=')]] : []
+}
+
+/** The parameters that select the context of a request. */
+export function contextParameters(selection) {
+  const parameters = new URLSearchParams(versionParameters(selection.at))
+  for (const authority of selection.mas) parameters.append('mas', authority)
+  for (const name of ['scenarioTime', 'start', 'version']) if (selection[name]) parameters.set(name, selection[name])
+  return parameters
+}
+
+export const showTime = (time) => time ? time.replace('T', ' ').replace(/(:\d\d)(:00)?(\.\d+)?Z$/, '$1') + ' UTC' : ''
+export const showAuthority = (authority) => (authority ?? '').replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')
+
+const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
+const KINDS = ['grid', 'boundary', 'common']
+
+// [impl->dsn~ui-overview~1]
+/** The names of all data that was made for older versions of other data, directly or through data between them. */
+export function findOutdated(items) {
+  const found = new Set(items.filter((item) => item.uses.some((use) => use.outdated)).map((item) => item.data))
+  for (let size = -1; size !== found.size;) {
+    size = found.size
+    for (const item of items) if (item.uses.some((use) => found.has(use.data))) found.add(item.data)
+  }
+  return found
+}
+
+/** What a user must know about working data. The text is the explanation. */
+export function marks(entry, outdatedData = new Set()) {
+  const found = []
+  if (entry.data.edited) found.push({ type: 'edited', text: 'changed after the last exchange' })
+  const outdated = entry.data.uses.filter((use) => use.outdated)
+  if (outdated.length) found.push({ type: 'outdated', text: `made for an older version of ${outdated.map((use) => use.data).join(', ')}` })
+  else if (outdatedData.has(entry.data.data)) found.push({ type: 'outdated', text: 'uses data that was made for an older version of other data' })
+  if (entry.missing.length) found.push({ type: 'missing', text: `needs unknown models: ${entry.missing.join(', ')}` })
+  return found
+}
+
+export function versionLabel(entry) {
+  if (entry.data.version) return entry.data.version
+  const last = entry.exchanged.find((model) => model.version)
+  return last ? `after ${last.version}` : entry.data.model ? 'no version' : 'new'
+}
+
+/**
+ * Put the working data into a table. A row is an authority and a profile, and a column is a scenario time.
+ * Data that is valid for a period goes into a list of its own.
+ */
+export function overview(entries, day = '') {
+  const exact = entries.filter((entry) => !entry.period)
+  const allTimes = [...new Set(exact.map((entry) => entry.data.scenarioTime ?? ''))].sort()
+  const days = allTimes.length > MAX_TIMES ? [...new Set(allTimes.filter(Boolean).map((time) => time.slice(0, 10)))] : []
+  const selectedDay = days.includes(day) ? day : days.at(-1) ?? ''
+  const times = days.length ? allTimes.filter((time) => !time || time.startsWith(selectedDay)) : allTimes
+  const rows = new Map()
+  for (const entry of exact) {
+    const time = entry.data.scenarioTime ?? ''
+    if (!times.includes(time)) continue
+    const key = JSON.stringify([KINDS.indexOf(entry.kind), entry.data.mas, entry.data.profile])
+    if (!rows.has(key)) rows.set(key, { kind: entry.kind, authority: entry.data.mas, profile: entry.data.profile, cells: new Map() })
+    rows.get(key).cells.set(time, entry)
+  }
+  const sortedRows = [...rows.values()].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)
+    || compare(a.authority ?? '', b.authority ?? '') || compare(a.profile, b.profile))
+  const periods = entries.filter((entry) => entry.period).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)
+    || compare(a.data.profile, b.data.profile) || compare(a.data.mas ?? '', b.data.mas ?? '') || compare(a.data.scenarioTime ?? '', b.data.scenarioTime ?? ''))
+  return { times, days, day: selectedDay, rows: sortedRows, periods }
+}
+
+// [impl->dsn~ui-context~1]
+/**
+ * Make trees from the links. The first level contains the data that no other data uses.
+ * The children of data that occurs more than one time are only at its first location.
+ */
+export function dependencyTrees(models) {
+  const byName = new Map(models.map((item) => [item.data, item]))
+  const used = new Set(models.flatMap((item) => item.uses.map((use) => use.data)))
+  const shown = new Set()
+  const node = (item) => {
+    if (shown.has(item.data)) return { item, repeated: item.uses.length > 0, children: [] }
+    shown.add(item.data)
+    const children = item.uses.filter((use) => byName.has(use.data)).map((use) => node(byName.get(use.data)))
+    return { item, repeated: false, children }
+  }
+  const trees = models.filter((item) => !used.has(item.data)).map(node)
+  // Incorrect files can contain a circle. No data in a circle is at the first level.
+  for (const item of models) if (!shown.has(item.data)) trees.push(node(item))
+  return trees
+}
+
+// [impl->dsn~ui-history~1]
+/** All events of one entry from new to old: commits, imports and exports. */
+export function timeline(entry, commits) {
+  const known = new Map(commits.map((commit) => [commit.id, commit.time]))
+  return [
+    ...commits.map((commit) => ({ type: 'commit', time: commit.time, commit })),
+    ...entry.exchanged.map((model) => ({ type: model.type.toLowerCase(), time: model.time, model, beside: !known.has(model.revision) })),
+  ].map((event) => {
+    // The commit of an import is ready some seconds after the start of the import. The two events belong together.
+    const time = event.type === 'import' && !event.beside ? known.get(event.model.revision) : event.time
+    return { event, time: Date.parse(time) }
+  }).sort((a, b) => b.time - a.time || (a.event.type === 'commit') - (b.event.type === 'commit')).map(({ event }) => event)
+}
+
+export const kindOf = (item) => KINDS.find((kind) => item.data.startsWith(`cgmes:${kind}:`)) ?? 'grid'

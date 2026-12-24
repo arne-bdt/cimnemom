@@ -6,7 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "vitest run --dir tests/book --exclude \"**/browser/**\"",
+    "test": "vitest run --dir tests --exclude \"**/browser/**\" --exclude \"**/jena/**\"",
     "book:dev": "vitepress dev src/book",
     "book:build": "vitepress build src/book",
     "book:preview": "node tests/book/preview.js",

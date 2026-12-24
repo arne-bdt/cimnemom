@@ -7,7 +7,7 @@
 - `python tools/docs.py c4`: update the diagrams after you change the C4 model.
 - `python -m unittest discover tests`: run the tests of the documentation tool.
 - `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
-- `npm test`: run the unit tests of the book.
+- `npm test`: run the unit tests of the book and of the web interface.
 - `npm run book:dev`: show the book in a browser while you write.
 - `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25, Maven and Docker.
 - `docker compose up --build --wait`: start the complete system. The [README](README.md) contains the preparation.

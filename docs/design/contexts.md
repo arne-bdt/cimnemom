@@ -169,7 +169,7 @@ Needs: impl, utest
 
 Status: approved
 
-`GET /{dataset}/context` returns the report as JSON. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links and all its exchanged models from new to old.
+`GET /{dataset}/context` returns the report as JSON. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links and all its exchanged models from new to old. The value `period` is true if the data is valid for a period.
 
 Covers:
 - `req~context-report~1`
