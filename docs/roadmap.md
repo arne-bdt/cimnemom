@@ -120,6 +120,8 @@ Goal: Many users can prepare changes at the same time without an effect on share
 
 Goal: A user can prepare the input for power system studies from a stored model.
 
+The [scenarios](requirements/scenarios.md) are the first part of M6. The module for time series is not available.
+
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
 | Topology | It calculates the electrical nodes from the switch positions. It supplies the result to clients that show it. | S: MV-34, WS-50 |

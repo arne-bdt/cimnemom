@@ -46,7 +46,7 @@ class ContextController {
      *
      * @param kind      grid, boundary or common
      * @param result    true if a calculation makes this data
-     * @param period    true if the data is valid for a period, and not only for its scenario time
+     * @param period    true if the data is valid for a period, and not only for one time slot
      * @param missing   the models that this data needs and that the server does not know
      * @param exchanged all exchanged models, from new to old
      */
@@ -58,6 +58,7 @@ class ContextController {
         var parameters = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
         var commit = store.resolve(dataset, parameters.selector());
         var all = workingData.of(dataset, commit);
+        var slots = workingData.slots(dataset, commit);
         var asOf = parameters.selector().asOf();
         var entries = register.graphs(dataset, all.keySet().stream().map(Node::toString).toList()).stream()
                 .filter(entry -> asOf == null || !entry.time().isAfter(asOf))
@@ -76,7 +77,7 @@ class ContextController {
             var exchanged = entries.getOrDefault(graph.toString(), List.of());
             var model = exchanged.stream().filter(entry -> entry.revision().equals(data.revision())).findFirst().orElse(null);
             result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all)), data.part().kind().name().toLowerCase(Locale.ROOT),
-                    contexts.isResult(data), data.hasPeriod(), data.end(), data.missing(), exchanged.stream()
+                    contexts.isResult(data), data.hasPeriod() || slots.isGlobal(data), data.end(), data.missing(), exchanged.stream()
                             .map(entry -> new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision())).toList()));
         });
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(result);

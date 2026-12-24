@@ -28,6 +28,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | profile | A selection of CIM classes and properties for one purpose | - |
 | register | The list that connects each exchanged model with its working data and its commit | - |
 | result | Working data that a calculation supplies, for example TP and SV | - |
+| scenario | A dataset with its own copy of the data for a period, for example for one study | - |
 | schema | One version of the vocabulary of a profile, as an RDFS file or in a dataset | - |
 | server | A program that supplies a service: the store or the NMM service | backend |
 | shapes | The SHACL rules for a validation | - |
@@ -35,6 +36,8 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | state | All data of a dataset at one commit | - |
 | store | The service that keeps all versions of RDF datasets | - |
 | tag | A name for a commit that never moves | - |
+| time resolution | The length of the time slots of a profile: global, daily, hourly or quarter-hourly | - |
+| time slot | A period in which the same data of a profile applies | - |
 | union graph | A graph that shows the statements of more than one other graph | - |
 | view | Names for graphs from one or more commits, for one request to the store | - |
 | vocabulary | The RDF description of the classes and properties of a profile | - |

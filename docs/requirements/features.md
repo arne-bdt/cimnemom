@@ -108,6 +108,15 @@ A client can select the network models of one or more authorities at one scenari
 
 Needs: req
 
+### Scenarios
+`feat~scenarios~1`
+
+Status: approved
+
+A client can make an independent dataset for a period from the master data, and change it without an effect on the master data.
+
+Needs: req
+
 ### Web Interface
 `feat~web-interface~1`
 

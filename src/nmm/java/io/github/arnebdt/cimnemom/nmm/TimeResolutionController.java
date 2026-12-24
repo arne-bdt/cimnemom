@@ -1,0 +1,67 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
+import java.util.TreeMap;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The time resolutions of a dataset. They have versions, the same as its models. */
+// [impl->dsn~time-resolution-interface~1]
+@RestController
+class TimeResolutionController {
+
+    /**
+     * @param timeZone the time zone in which a day starts, or null for UTC
+     * @param profiles the resolutions, by the short names of the profiles
+     */
+    record Settings(String timeZone, Map<String, String> profiles) {
+    }
+
+    private final StoreClient store;
+    private final ModelChanges changes;
+    private final SchemaCache schemas;
+
+    TimeResolutionController(StoreClient store, ModelChanges changes, SchemaCache schemas) {
+        this.store = store;
+        this.changes = changes;
+        this.schemas = schemas;
+    }
+
+    @GetMapping("/{dataset}/time-resolutions")
+    ResponseEntity<Settings> get(@PathVariable String dataset, HttpServletRequest request) {
+        var commit = store.resolve(dataset, Version.of(request).selector());
+        var slots = TimeSlots.of(store.graphOrEmpty(dataset, commit, TimeSlots.GRAPH));
+        var profiles = new TreeMap<String, String>();
+        slots.profiles().forEach((profile, resolution) -> profiles.put(profile, resolution.toString()));
+        return ResponseEntity.ok().eTag("\"" + commit + "\"").body(new Settings(slots.zone().getId(), profiles));
+    }
+
+    @PutMapping("/{dataset}/time-resolutions")
+    ResponseEntity<Commit> put(@PathVariable String dataset, @RequestBody Settings settings, HttpServletRequest request) {
+        if (settings.profiles() == null || settings.profiles().containsValue(null)) {
+            throw new VersionException(Code.INVALID, "The member profiles with the resolutions is missing.");
+        }
+        var slots = TimeSlots.of(settings.timeZone(), settings.profiles());
+        var version = Version.of(request);
+        var info = version.info().message().isEmpty() ? new Commit.Info(version.info().author(), "Set the time resolutions") : version.info();
+        return StoreController.response(dataset, ModelChanges.repeat(dataset, StoreController.headers(request), () -> {
+            var state = new RemoteState(store, dataset, version.expected() != null ? version.expected() : store.head(dataset, version.branch()));
+            var known = schemas.of(state).schemas();
+            slots.profiles().keySet().stream().filter(profile -> !known.contains(profile)).findFirst().ifPresent(profile -> {
+                throw known.missing("the profile " + profile);
+            });
+            var result = Changes.replace(state, TimeSlots.GRAPH, slots.graph());
+            return result.isEmpty() ? new ModelChanges.Result(state.commit(), null)
+                    : changes.commit(dataset, version.branch(), state.commit(), info, result, "");
+        }));
+    }
+}

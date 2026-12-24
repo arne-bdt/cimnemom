@@ -5,12 +5,12 @@ import io.github.arnebdt.cimnemom.nmm.Context.LeftOut;
 import io.github.arnebdt.cimnemom.nmm.Context.Missing;
 import io.github.arnebdt.cimnemom.nmm.Part.Kind;
 import io.github.arnebdt.cimnemom.nmm.WorkingData.Link;
+import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -20,8 +20,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
@@ -29,7 +29,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Selects the working data for a request. */
-// [impl->dsn~context-resolution~2]
+// [impl->dsn~context-resolution~3]
 @Component
 class Contexts {
 
@@ -57,7 +57,70 @@ class Contexts {
     }
 
     Context resolve(String dataset, ContextRequest request, UUID commit) {
-        return new Resolution(dataset, request, commit).resolve();
+        return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false).resolve();
+    }
+
+    /**
+     * The data for a period.
+     *
+     * @param data         the data, by the names of the graphs
+     * @param newest       all working data at the commit of the request
+     * @param dependencies the links between the data
+     */
+    record Selection(Map<Node, WorkingData> data, Map<Node, WorkingData> newest, Dependencies dependencies) {
+
+        /** Test if the commit of the request contains this content. */
+        boolean isNewest(WorkingData item) {
+            var current = newest.get(item.part().model());
+            return current != null && current.revision().equals(item.revision());
+        }
+    }
+
+    /**
+     * Find the data of all contexts between two times.
+     *
+     * @param end the first time after the period
+     */
+    // [impl->dsn~scenario-copy~1]
+    Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
+        var newest = cache.of(dataset, commit);
+        var slots = cache.slots(dataset, commit);
+        var times = new TreeSet<Instant>(List.of(start));
+        newest.values().stream().flatMap(slots::changes).filter(time -> time.isAfter(start) && time.isBefore(end)).forEach(times::add);
+        var selection = new Selection(new LinkedHashMap<>(), newest, dependencies(dataset, selector));
+        for (var time : times) {
+            var request = new ContextRequest(selector, authorities, time, null, null, List.of());
+            for (var data : new Resolution(dataset, request, commit, selection.dependencies(), true).select()) {
+                var other = selection.data().putIfAbsent(data.part().model(), data);
+                if (other != null && !other.revision().equals(data.revision())) {
+                    throw new VersionException(Code.MODEL_CONFLICT, "The scenario needs two versions of the same data: " + data.part().model()
+                            + " from the commits " + other.revision() + " and " + data.revision() + ".");
+                }
+            }
+        }
+        var found = selection.data().values().stream().filter(data -> data.part().kind() == Kind.GRID).toList();
+        for (var authority : authorities) {
+            if (found.stream().noneMatch(data -> authority.equals(data.authority()))) {
+                throw new VersionException(Code.NOT_FOUND, "The authority " + authority + " has no data from " + start + " to " + end + ".");
+            }
+        }
+        if (found.isEmpty()) {
+            throw new VersionException(Code.NOT_FOUND, "The dataset has no grid data from " + start + " to " + end + ".");
+        }
+        return selection;
+    }
+
+    private Dependencies dependencies(String dataset, Selector selector) {
+        // Without the parameter asOf, the register contains the complete knowledge.
+        return new Dependencies(ids -> {
+            var found = register.models(dataset, ids);
+            found.values().removeIf(entry -> !isKnown(entry, selector));
+            return found;
+        });
+    }
+
+    private static boolean isKnown(Register.Entry entry, Selector selector) {
+        return selector.asOf() == null || !entry.time().isAfter(selector.asOf());
     }
 
     /** The calculation of one context. */
@@ -68,7 +131,10 @@ class Contexts {
         private final UUID commit;
         /** All working data at the commit of the request. */
         private final Map<Node, WorkingData> newest;
+        private final TimeSlots slots;
         private final Dependencies dependencies;
+        /** If true, the context is a part of a longer period. An authority can then have no data. */
+        private final boolean isPart;
         /** Results that inputs use. They must agree with the context also. */
         private final Map<Node, WorkingData> usedResults = new LinkedHashMap<>();
         /** The selected data, by purpose, profile and authority. */
@@ -79,20 +145,23 @@ class Contexts {
         private final Set<Node> open = new HashSet<>();
         private Instant time;
 
-        private Resolution(String dataset, ContextRequest request, UUID commit) {
+        private Resolution(String dataset, ContextRequest request, UUID commit, Dependencies dependencies, boolean isPart) {
             this.dataset = dataset;
             this.request = request;
             this.commit = commit;
             this.newest = cache.of(dataset, commit);
-            // Without the parameter asOf, the register contains the complete knowledge.
-            this.dependencies = new Dependencies(ids -> {
-                var found = register.models(dataset, ids);
-                found.values().removeIf(entry -> !isKnown(entry));
-                return found;
-            });
+            this.slots = cache.slots(dataset, commit);
+            this.dependencies = dependencies;
+            this.isPart = isPart;
         }
 
         private Context resolve() {
+            select();
+            return new Context(commit, time, chosen(), List.copyOf(leftOut.values()), List.copyOf(missing));
+        }
+
+        /** Select the data, without the information about the exchanged models. */
+        private List<WorkingData> select() {
             if (!request.models().isEmpty()) {
                 exchangedModels();
             } else {
@@ -106,7 +175,7 @@ class Contexts {
                     newestInputs(candidates);
                 }
             }
-            return new Context(commit, time, chosen(), List.copyOf(leftOut.values()), List.copyOf(missing));
+            return chosen.values().stream().map(Chosen::data).toList();
         }
 
         // The candidates
@@ -117,8 +186,10 @@ class Contexts {
                 return request.scenarioTime();
             }
             var grids = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && isRequested(data)).toList();
-            var exact = times(grids.stream().filter(data -> !data.hasPeriod()));
-            var times = exact.isEmpty() ? times(grids.stream()) : exact;
+            // Data that applies to many times does not tell which time the client wants.
+            var changing = grids.stream().filter(data -> !slots.isGlobal(data)).toList();
+            var exact = times(changing.stream().filter(data -> !data.hasPeriod()));
+            var times = !exact.isEmpty() ? exact : times((changing.isEmpty() ? grids : changing).stream());
             if (times.size() > 1) {
                 throw new VersionException(Code.INVALID, "The dataset contains more than one scenario time. Use the parameter scenarioTime. " + text(times));
             }
@@ -140,16 +211,16 @@ class Contexts {
         }
 
         /**
-         * The data of the authorities at the scenario time. If more than one period contains the time, the period with the last
-         * start applies.
+         * The data of the authorities at the scenario time. If more than one period or time slot contains the time, the data with the
+         * last start applies.
          */
         private List<WorkingData> candidates() {
             var candidates = new LinkedHashMap<String, WorkingData>();
-            newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && isRequested(data) && data.covers(time))
-                    .sorted(Comparator.comparing(WorkingData::start, Comparator.nullsFirst(Comparator.naturalOrder())))
+            newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && isRequested(data) && slots.covers(data, time))
+                    .sorted(TimeSlots.best(time))
                     .forEach(data -> candidates.put(data.part().series(), data));
             for (var authority : request.authorities()) {
-                if (candidates.values().stream().noneMatch(data -> authority.equals(data.authority()))) {
+                if (!isPart && candidates.values().stream().noneMatch(data -> authority.equals(data.authority()))) {
                     var times = times(newest.values().stream().filter(data -> authority.equals(data.authority())));
                     throw new VersionException(Code.NOT_FOUND, "The authority " + authority + " has no data"
                             + (times.isEmpty() ? ". The authorities are " + newest.values().stream().map(WorkingData::authority)
@@ -175,13 +246,13 @@ class Contexts {
                 if (displaced.containsKey(data)) {
                     leaveOut(data, "A link selects " + displaced.get(data) + ".", false);
                 } else {
-                    choose(data, "the newest input");
+                    choose(data, newestInput(data));
                 }
             }
             candidates.stream().filter(Contexts.this::isResult).forEach(data -> usedResults.putIfAbsent(data.part().model(), data));
             if (!request.authorities().isEmpty()) {
                 addResults(results());
-                if (chosen.isEmpty()) {
+                if (chosen.isEmpty() && !isPart) {
                     // The authority has only results, for example a coordinator that merges the grids.
                     results().stream().filter(data -> leftOut.containsKey(data.part().model())).findFirst().ifPresent(this::requireResult);
                 }
@@ -190,6 +261,17 @@ class Contexts {
                 addOtherKinds();
                 addResults(results());
             }
+        }
+
+        private String newestInput(WorkingData data) {
+            var resolution = slots.of(data);
+            return "the newest input" + (resolution == null || data.end() != null || time == null || time.equals(data.start()) ? ""
+                    : " for the " + switch (resolution) {
+                        case GLOBAL -> "scenario time, with the resolution global";
+                        case DAILY -> "day";
+                        case HOURLY -> "hour";
+                        case QUARTER_HOURLY -> "quarter of an hour";
+                    });
         }
 
         private List<WorkingData> results() {
@@ -295,7 +377,7 @@ class Contexts {
         }
 
         private boolean isKnown(Register.Entry entry) {
-            return request.selector().asOf() == null || !entry.time().isAfter(request.selector().asOf());
+            return Contexts.isKnown(entry, request.selector());
         }
 
         private void exchanged(Collection<Register.Entry> entries) {
@@ -461,14 +543,14 @@ class Contexts {
             while (progress) {
                 progress = false;
                 var found = new LinkedHashMap<String, WorkingData>();
-                newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.hasPeriod() && data.covers(time) && !isResult(data))
+                newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.hasPeriod() && slots.covers(data, time) && !isResult(data))
                         .filter(data -> !chosen.containsKey(data.part().series()) && !leftOut.containsKey(data.part().model()))
                         .filter(data -> dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID))
                         .filter(data -> dependencies.links(data).stream().allMatch(link -> {
                             var target = chosen.get(link.part().series());
                             return target != null && target.data().part().equals(link.part());
                         }))
-                        .sorted(Comparator.comparing(WorkingData::start, Comparator.nullsFirst(Comparator.naturalOrder())))
+                        .sorted(TimeSlots.best(time))
                         .forEach(data -> found.put(data.part().series(), data));
                 for (var data : found.values()) {
                     choose(data, "data that refers to the selected data");
@@ -480,10 +562,8 @@ class Contexts {
         /** Without a selected authority, the context also contains all boundaries and all common data. */
         private void addOtherKinds() {
             var found = new LinkedHashMap<String, WorkingData>();
-            Predicate<WorkingData> isPossible = data -> data.start() == null || time == null || !data.start().isAfter(time);
             newest.values().stream().filter(data -> data.part().kind() != Kind.GRID && !chosen.containsKey(data.part().series()))
-                    .sorted(Comparator.<WorkingData, Boolean>comparing(isPossible::test)
-                            .thenComparing(WorkingData::start, Comparator.nullsFirst(Comparator.naturalOrder())))
+                    .sorted(TimeSlots.best(time))
                     .forEach(data -> found.put(data.part().series(), data));
             found.values().forEach(data -> {
                 if (!chosen.containsKey(data.part().series())) {

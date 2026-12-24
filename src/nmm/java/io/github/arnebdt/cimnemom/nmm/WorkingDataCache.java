@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +18,10 @@ class WorkingDataCache {
     private static final int MAX_REVISIONS = 10_000;
 
     private record Commit(String dataset, UUID id) {
+    }
+
+    /** The information of one commit. */
+    private record Content(Map<Node, WorkingData> data, TimeSlots slots) {
     }
 
     private record Revision(String dataset, UUID commit, Node graph) {
@@ -37,7 +42,7 @@ class WorkingDataCache {
     }
 
     private final StoreClient store;
-    private final Map<Commit, Map<Node, WorkingData>> commits = new Recent<>(MAX_COMMITS);
+    private final Map<Commit, Content> commits = new Recent<>(MAX_COMMITS);
     private final Map<Revision, WorkingData> revisions = new Recent<>(MAX_REVISIONS);
 
     WorkingDataCache(StoreClient store) {
@@ -46,6 +51,14 @@ class WorkingDataCache {
 
     /** All working data of a commit. The keys are the names of the graphs with the objects. */
     Map<Node, WorkingData> of(String dataset, UUID commit) {
+        return content(dataset, commit).data();
+    }
+
+    TimeSlots slots(String dataset, UUID commit) {
+        return content(dataset, commit).slots();
+    }
+
+    private Content content(String dataset, UUID commit) {
         var key = new Commit(dataset, commit);
         synchronized (commits) {
             var known = commits.get(key);
@@ -54,12 +67,15 @@ class WorkingDataCache {
             }
         }
         var found = new TreeMap<Node, WorkingData>(Comparator.comparing(Node::toString));
-        store.graphsWith(dataset, commit, Part.INFOS).forEach((name, graph) ->
+        var graphs = store.graphsWith(dataset, commit, Stream.concat(Part.INFOS.stream(), Stream.of(TimeSlots.GRAPH.getURI())).toList());
+        graphs.forEach((name, graph) ->
                 Part.of(name).flatMap(part -> WorkingData.of(part, graph)).ifPresent(data -> found.put(data.part().model(), data)));
+        var settings = graphs.get(TimeSlots.GRAPH);
+        var content = new Content(found, settings == null ? TimeSlots.NONE : TimeSlots.of(settings));
         synchronized (commits) {
-            commits.put(key, found);
+            commits.put(key, content);
         }
-        return found;
+        return content;
     }
 
     /** The information about one graph at an older commit, or null if the commit does not contain it. */

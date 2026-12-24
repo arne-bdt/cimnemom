@@ -186,7 +186,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(version(export("EQ"))).isEqualTo("2");
     }
 
-    // [utest->dsn~context-resolution~2]
+    // [utest->dsn~context-resolution~3]
     @Test
     void aResultThatAnInputUsesMustAlsoAgree() throws Exception {
         loadNorth();
@@ -197,7 +197,7 @@ class ExchangeTest extends GridTestBase {
         assertProblem(select("TP", ""), 409, "model_conflict");
     }
 
-    // [utest->dsn~context-resolution~2]
+    // [utest->dsn~context-resolution~3]
     @Test
     void theDependenciesOfReplacedInputsAreNotInTheContext() throws Exception {
         load(model(id('a'), "EquipmentBoundary", BORDER, T0, 1, "old border"), model(id('b'), "EquipmentBoundary", BORDER, T1, 1, "new border"),
@@ -210,7 +210,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&scenarioTime=" + T1).body()).contains("old eq").doesNotContain("new eq");
     }
 
-    // [utest->dsn~context-resolution~2]
+    // [utest->dsn~context-resolution~3]
     @Test
     void deletedDataIsMissing() throws Exception {
         loadNorth();

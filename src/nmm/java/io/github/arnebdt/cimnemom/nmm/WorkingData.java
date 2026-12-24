@@ -172,11 +172,6 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
                 : Optional.of(describe(info, NodeFactory.createURI(imported)));
     }
 
-    /** Test if the data is valid at a time. Data without a time is always valid. */
-    boolean covers(Instant time) {
-        return time == null || start == null || (hasPeriod() ? !start.isAfter(time) && (end == null || end.isAfter(time)) : start.equals(time));
-    }
-
     /** A dcat:Dataset is valid for a period. An md:FullModel is valid for one time. */
     boolean hasPeriod() {
         return form.end != null;

@@ -85,6 +85,13 @@ A dataset can contain many grids and many hours. The query stays the same, and t
 | `start=SV` | The newest SV and exactly the inputs that it used. Without `start`, the newest EQ and SSH apply. |
 | `version=1` or `model=...` | The exchanged models with this version or this identifier |
 
+With a [time resolution](docs/design/scenarios.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A scenario is a new dataset with a copy of the data for a period:
+
+```sh
+curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
+curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
+```
+
 The start page `http://localhost:8080/` shows the models, their versions and their dependencies in a browser. It shows how the server selected a context, and the address for SPARQL with the same parameters.
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
@@ -101,6 +108,8 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
 | `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
 | `/{dataset}/context` | The report about a context |
+| `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
+| `/{dataset}/scenarios` | Make a scenario. `GET /{dataset}/scenario` shows the origin of a scenario. |
 | `/{dataset}/models` | List all working data with its exchanged models |
 | `/{dataset}/cimxml/log` | List the imports and exports |
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |

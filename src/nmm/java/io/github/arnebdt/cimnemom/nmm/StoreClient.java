@@ -190,7 +190,15 @@ class StoreClient {
 
     /** Test if a commit is in the history of a different commit. */
     boolean contains(String dataset, UUID commit, UUID older) {
-        return get(path(dataset, "/version/contains?commit=" + commit + "&id=" + older), Contains.class).contains();
+        try {
+            return get(path(dataset, "/version/contains?commit=" + commit + "&id=" + older), Contains.class).contains();
+        } catch (StoreException e) {
+            if (e.status() == HttpStatus.NOT_FOUND.value()) {
+                // For example, a link in a scenario can refer to a commit of the source.
+                return false;
+            }
+            throw e;
+        }
     }
 
     /** The names and the sizes of all graphs of a commit. */

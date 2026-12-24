@@ -104,11 +104,11 @@ Covers:
 Needs: impl, utest
 
 ### Resolution of a Context
-`dsn~context-resolution~2`
+`dsn~context-resolution~3`
 
 Status: approved
 
-An `md:FullModel` is valid for exactly its scenario time. A `dcat:Dataset` is valid for its period. If more than one period contains the scenario time, the period with the last start applies.
+The [time slots](scenarios.md#time-slots) tell at which times data is valid.
 
 Without a start, the service takes the newest inputs. It follows their links and takes the newest content of the linked data. The authority and the time do not limit linked data. Then it adds each result whose direct and indirect links agree with the selected commits. This also applies to a result that an input uses.
 

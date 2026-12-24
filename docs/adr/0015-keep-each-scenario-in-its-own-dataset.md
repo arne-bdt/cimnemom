@@ -1,0 +1,31 @@
+# 15. Keep each scenario in its own dataset
+
+Date: 2026-12-24
+
+## Status
+
+Accepted
+
+## Context
+
+Master data stays the same for days or longer. A study needs this data together with values for each hour or quarter of an hour (`req~scenario~1`). These values often come from a time series database. The content of a scenario can be different from the master data: a value replaces the header of a time series (`req~scenario-isolation~1`).
+
+The ENTSO-E guide separates structural data from data that depends on the scenario. The requirements list asks for operating data from time series (WS-23). Neither document gives a time resolution for each profile. This is an addition of cimnemom.
+
+## Options
+
+1. A scenario is a dataset with its own copy. No change can go to the master data by accident. The disadvantage is that the store keeps the same data two times.
+2. A scenario is a branch in the dataset of the master data. The copy is not necessary, and a merge can transfer corrections. The disadvantage is that a merge also transfers all values of the scenario. All scenarios also stay in the history of the master data.
+
+For the time resolution, one value for each profile is sufficient. Exceptions for an authority would make the selection difficult to understand.
+
+## Decision
+
+We will use option 1. The project owner made this decision. Each profile has a maximum of one time resolution, without exceptions.
+
+## Consequences
+
+- A scenario is a usual dataset. All functions for versions, queries and exports operate without a change.
+- A correction in a scenario does not enter the master data. A client must make it there also.
+- A separate module reads the time series database and writes the values. The NMM service does not know this database.
+- The memory of the store increases with each scenario and each hour. We must find a solution before large scenarios are possible.
