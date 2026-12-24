@@ -23,7 +23,7 @@ function matchTerm(a, b, mapping) {
 const matchRow = (a, b, mapping) => a.reduce((map, term, i) => map && matchTerm(term, b[i], map), mapping)
 
 /** Find a mapping between the blank nodes that makes the rows equal. */
-// [impl->dsn~book-jena-comparison~1]
+// [impl->dsn~book-jena-comparison~2]
 export function sameRows(a, b, ordered, mapping = new Map()) {
   if (a.length !== b.length) return false
   if (a.length === 0) return true

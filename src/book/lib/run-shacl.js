@@ -1,6 +1,6 @@
 import dataModel from '@rdfjs/data-model'
 import dataset from '@rdfjs/dataset'
-import { Parser } from 'n3'
+import { Parser, Store } from 'n3'
 import { Validator } from 'shacl-engine'
 import { targetResolvers, validations } from 'shacl-engine/sparql.js'
 import { checkQuery } from './check-query.js'
@@ -41,12 +41,24 @@ function path(report, result) {
   return quad.object.termType === 'BlankNode' ? { type: 'Literal', value: '(path)' } : toPlain(quad.object)
 }
 
-/** Validate the default graph of the data. Each row is one result, for example a violation or a warning. */
-export async function runShacl(shapesText, data) {
+const SUBCLASS = dataModel.namedNode('http://www.w3.org/2000/01/rdf-schema#subClassOf')
+
+/** Put the graphs together. Without names, take the default graph. */
+function selectGraphs(store, graphs) {
+  const names = graphs.length > 0 ? graphs.map((name) => dataModel.namedNode(name)) : [dataModel.defaultGraph()]
+  return new Store(names.flatMap((name) => store.getQuads(null, null, null, name))
+    .map((q) => dataModel.quad(q.subject, q.predicate, q.object)))
+}
+
+/** Validate the selected graphs together. Each row is one result, for example a violation or a warning. */
+// [impl->dsn~book-shacl-graphs~1]
+export async function runShacl(shapesText, store, graphs) {
   const shapes = parseShapes(shapesText)
-  const quads = new Parser({ factory }).parse(data).filter((q) => q.graph.termType === 'DefaultGraph')
+  const data = selectGraphs(store, graphs)
+  // By the standard, the class tree comes from the data. This engine reads it only from the shapes.
+  for (const quad of data.getQuads(null, SUBCLASS, null, null)) shapes.add(quad)
   const { dataset: report } = await new Validator(shapes, { factory, validations, targetResolvers })
-    .validate({ dataset: factory.dataset(quads) })
+    .validate({ dataset: data })
   return readReport(report)
 }
 

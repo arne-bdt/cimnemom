@@ -1,17 +1,23 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
-SELECT ?line ?from ?to ?kilometre
-FROM ex:graph-eq
-FROM ex:graph-eqbd
+SELECT ?line ?to
 WHERE {
-  ?l a cim:ACLineSegment ;
-    cim:IdentifiedObject.name ?line ;
-    cim:Conductor.length ?kilometre .
-  ?t1 cim:Terminal.ConductingEquipment ?l ; cim:ACDCTerminal.sequenceNumber 1 ;
-    cim:Terminal.ConnectivityNode/cim:ConnectivityNode.ConnectivityNodeContainer/cim:IdentifiedObject.name ?from .
-  ?t2 cim:Terminal.ConductingEquipment ?l ; cim:ACDCTerminal.sequenceNumber 2 ;
-    cim:Terminal.ConnectivityNode/cim:ConnectivityNode.ConnectivityNodeContainer/cim:IdentifiedObject.name ?to .
+  GRAPH cgmes:model:EQ {
+    ?here cim:IdentifiedObject.name "NORRÅS FT42" .
+    ?level cim:VoltageLevel.Substation ?here .
+    ?node cim:ConnectivityNode.ConnectivityNodeContainer ?level .
+    ?t1 cim:Terminal.ConnectivityNode ?node ;
+      cim:Terminal.ConductingEquipment ?l .
+    ?l a cim:ACLineSegment ; cim:IdentifiedObject.name ?line .
+    ?t2 cim:Terminal.ConductingEquipment ?l .
+    FILTER (?t2 != ?t1)
+    OPTIONAL {
+      ?t2 cim:Terminal.ConnectivityNode
+          /cim:ConnectivityNode.ConnectivityNodeContainer
+          /cim:VoltageLevel.Substation/cim:IdentifiedObject.name ?to .
+    }
+  }
 }
 ORDER BY ?line

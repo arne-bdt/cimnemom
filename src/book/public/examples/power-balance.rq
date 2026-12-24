@@ -1,0 +1,20 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?class (COUNT(?equipment) AS ?objects)
+  (SUM(xsd:decimal(STR(?p))) AS ?megawatt)
+WHERE {
+  GRAPH cgmes:model:EQ {
+    VALUES ?class { cim:SynchronousMachine cim:ConformLoad cim:EquivalentInjection }
+    ?equipment a ?class .
+    ?terminal cim:Terminal.ConductingEquipment ?equipment .
+  }
+  GRAPH cgmes:model:SV {
+    ?flow cim:SvPowerFlow.Terminal ?terminal ;
+      cim:SvPowerFlow.p ?p
+  }
+}
+GROUP BY ?class
+ORDER BY ?class

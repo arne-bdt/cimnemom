@@ -1,10 +1,13 @@
-# data: numbers.ttl
+# data: no-types
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?name ?text (xsd:float(?text) AS ?number)
 WHERE {
-  ?v cim:BaseVoltage.nominalVoltage ?text ;
-    cim:IdentifiedObject.name ?name .
+  GRAPH cgmes:model:EQ:CommonData {
+    ?v cim:BaseVoltage.nominalVoltage ?text ;
+      cim:IdentifiedObject.name ?name .
+  }
 }
 ORDER BY ?text

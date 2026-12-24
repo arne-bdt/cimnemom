@@ -1,6 +1,6 @@
 # Two people, one grid
 
-Ada plans maintenance in Norvia. So does Ben. Both take the same model on Monday morning, and both send back a changed one on Friday. Which file do you take?
+Ada plans maintenance at Hammarvattnet. So does Ben. Both take the same model on Monday morning, and both send back a changed one on Friday. Which file do you take?
 
 If you take the newer one, the work of the other person disappears. Nobody gets a warning.
 
@@ -16,24 +16,26 @@ This is called a three-way merge. The recipe has two parts: keep what nobody rem
 
 <cim-example src="merge-plans.rq"></cim-example>
 
-Look for the new name of Breaker 3. Ada and Ben had the same idea, so it is there once. That is not a conflict.
+Look at the load, `ST3_T1_LAST`. Ada and Ben had the same idea, 0.9 MW, so it is there once. That is not a conflict.
 
-Now look at `ex:limit-1`. It has two values. Ada wrote 1000 and Ben wrote 900, and no computer can know who is right. **A good tool stops here and asks a person.** A bad tool takes one of the two and says nothing.
+Now look at the generator. It has two values. Ada wants 2.5 MW and Ben wants 3.5 MW, and no computer can know who is right. **A good tool stops here and asks a person.** A bad tool takes one of the two and says nothing.
 
 ::: tip Try it
-Change the first query so that it shows only the conflicts: the same subject and predicate, changed by both, with different results. You need the base and both plans in one pattern.
+Change the first query so that it shows only the conflicts: the same object and property, changed by both, with different results. You need the old state and both plans in one pattern.
 :::
 
 ::: details Show a solution
 ```sparql
-PREFIX ex: <http://example.org/grid#>
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
-SELECT ?subject ?predicate ?ada ?ben
+SELECT ?name ?property ?ada ?ben
 WHERE {
-  GRAPH ex:graph-base { ?subject ?predicate ?before }
-  GRAPH ex:graph-ada { ?subject ?predicate ?ada }
-  GRAPH ex:graph-ben { ?subject ?predicate ?ben }
+  GRAPH cgmes:model:SSH { ?object ?property ?before }
+  GRAPH cgmes:model:SSH:Ada { ?object ?property ?ada }
+  GRAPH cgmes:model:SSH:Ben { ?object ?property ?ben }
   FILTER (?ada != ?before && ?ben != ?before && ?ada != ?ben)
+  GRAPH cgmes:model:EQ { ?object cim:IdentifiedObject.name ?name }
 }
 ```
 
@@ -42,11 +44,15 @@ This works because each property here has one value. A property with several val
 
 ## No conflict, and still dark
 
-Look at the merged result once more. Ada opened the first supply of South. Ben opened the second one. They changed different objects, so there is no conflict at all.
+Look at the merged result once more, and at the station:
 
-And South has no electricity.
+<HammarvattnetDiagram />
 
-A merge compares statements. It does not know what a grid is. So the same rule applies as for [difference models](./differences): check the *result*. Run your [shapes](./validity), and then a power flow, on the merged model. Two correct plans can make an incorrect one.
+Ada opened the breaker of the first line, `FS50-ST3_L1-S`. Ben opened the breaker of the second one, `FS50-ST3_L2-S`. They changed different objects, so there is no conflict at all.
+
+And Hammarvattnet is cut off from the grid. Its small generator now stands alone with one load.
+
+A merge compares statements. It does not know what a grid is. So the same rule applies as for [difference models](./differences): check the *result*. Run your [rules](./validity), and then a power flow, on the merged model. Two correct plans can make an incorrect one.
 
 ## Do it every day
 
@@ -59,6 +65,6 @@ Network model management is mostly this, repeated for years with many people. So
 
 [cimnemom](./own-data#with-cimnemom), the server that belongs to this book, does these things for CIM models. The queries on this page show the idea behind it.
 
-*Sources: ENTSO-E CIM-based Network Model Management Implementation Guide, version 1.0, on versions and change sets. The example is invented.*
+*Source: ENTSO-E CIM-based Network Model Management Implementation Guide, version 1.0, on versions and change sets. Ada, Ben and their plans are invented. They are not a part of the ENTSO-E data.*
 
-Next: [What does "valid" mean?](./validity)
+Next: [Check the breakers](./validate-the-breakers)

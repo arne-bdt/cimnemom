@@ -1,0 +1,19 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?subject ?predicate ?object
+WHERE {
+  GRAPH cgmes:model:EQ {
+    {
+      ?subject cim:IdentifiedObject.name "HAMMARVATTNET ST3" ;
+        ?predicate ?object .
+    }
+    UNION
+    {
+      ?object cim:IdentifiedObject.name "HAMMARVATTNET ST3" .
+      ?subject ?predicate ?object .
+    }
+  }
+}
+ORDER BY ?subject ?predicate

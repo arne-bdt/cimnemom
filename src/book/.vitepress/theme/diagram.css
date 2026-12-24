@@ -1,0 +1,17 @@
+.grid-diagram { margin: 24px 0; overflow-x: auto; }
+.grid-diagram svg { display: block; width: 100%; min-width: 560px; }
+.grid-diagram figcaption { position: sticky; left: 0; margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--vp-c-text-2); }
+.grid-diagram text { fill: var(--vp-c-text-1); paint-order: stroke; stroke: var(--vp-c-bg); stroke-width: 4px; stroke-linejoin: round; font-size: 12px; text-anchor: middle; }
+.grid-diagram .left text { text-anchor: start; }
+.grid-diagram .station rect { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-divider); }
+.grid-diagram .station ~ .label text { stroke: var(--vp-c-bg-soft); }
+.grid-diagram .station text { font-size: 14px; font-weight: 600; }
+.grid-diagram .wire { fill: none; stroke: var(--vp-c-text-1); stroke-width: 1.5; }
+.grid-diagram .strong { stroke: var(--vp-c-text-3); stroke-width: 3; }
+.grid-diagram .tie { stroke-dasharray: 3 3; }
+.grid-diagram .neighbour { fill: var(--vp-c-bg); stroke: var(--vp-c-text-1); }
+.grid-diagram .coil { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-1); stroke-width: 1.5; fill-opacity: 0.8; }
+.grid-diagram .busbar { fill: none; stroke: var(--vp-c-text-1); stroke-width: 5; }
+.grid-diagram .closed { fill: var(--vp-c-brand-1); stroke: var(--vp-c-brand-1); stroke-width: 2; }
+.grid-diagram .open { fill: var(--vp-c-bg); stroke: var(--vp-c-brand-1); stroke-width: 2; }
+.grid-diagram .home { fill: var(--vp-c-bg); stroke: var(--vp-c-brand-1); stroke-width: 4; }

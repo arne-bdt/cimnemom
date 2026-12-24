@@ -1,0 +1,11 @@
+# data: schema
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?profile ?property ?description
+WHERE {
+  GRAPH ?profile {
+    ?property rdfs:label "open"@en ;
+      rdfs:comment ?description .
+  }
+}
+ORDER BY ?profile ?property

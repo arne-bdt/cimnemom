@@ -1,0 +1,11 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?normal ?assumed (COUNT(?switch) AS ?switches)
+WHERE {
+  GRAPH cgmes:model:EQ { ?switch cim:Switch.normalOpen ?normal }
+  GRAPH cgmes:model:SSH { ?switch cim:Switch.open ?assumed }
+}
+GROUP BY ?normal ?assumed
+ORDER BY ?normal ?assumed

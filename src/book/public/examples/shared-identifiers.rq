@@ -1,0 +1,10 @@
+# data: svedala belgovia
+PREFIX cgmes: <cgmes:>
+
+SELECT ?class (COUNT(DISTINCT ?object) AS ?objects)
+WHERE {
+  GRAPH cgmes:model:EQ { ?object a ?class }
+  GRAPH cgmes:model:EQ:Belgovia { ?object a ?class }
+}
+GROUP BY ?class
+ORDER BY ?class

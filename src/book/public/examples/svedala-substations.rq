@@ -1,0 +1,16 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?substation ?region (COUNT(?level) AS ?voltageLevels)
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?s a cim:Substation ;
+      cim:IdentifiedObject.name ?substation ;
+      cim:Substation.Region ?r .
+    ?r cim:IdentifiedObject.name ?region .
+    ?level cim:VoltageLevel.Substation ?s .
+  }
+}
+GROUP BY ?substation ?region
+ORDER BY DESC(?voltageLevels) ?substation

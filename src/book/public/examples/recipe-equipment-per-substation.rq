@@ -1,13 +1,16 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
-SELECT ?substation ?class ?name
-FROM ex:graph-eq
+SELECT ?substation (COUNT(?equipment) AS ?objects)
 WHERE {
-  ?e cim:Equipment.EquipmentContainer/cim:Bay.VoltageLevel?/cim:VoltageLevel.Substation? ?s ;
-    a ?class ;
-    cim:IdentifiedObject.name ?name .
-  ?s a cim:Substation ; cim:IdentifiedObject.name ?substation .
+  GRAPH cgmes:model:EQ {
+    ?s a cim:Substation ; cim:IdentifiedObject.name ?substation .
+    { ?equipment cim:Equipment.EquipmentContainer ?s }
+    UNION
+    { ?equipment cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s }
+  }
 }
-ORDER BY ?substation ?class ?name
+GROUP BY ?substation
+ORDER BY DESC(?objects) ?substation
+LIMIT 10

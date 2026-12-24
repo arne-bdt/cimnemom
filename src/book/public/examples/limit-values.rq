@@ -1,0 +1,14 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?limit ?normalValue ?value
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?l cim:CurrentLimit.normalValue ?normalValue ;
+      cim:IdentifiedObject.name ?limit .
+  }
+  GRAPH cgmes:model:SSH { ?l cim:CurrentLimit.value ?value }
+  FILTER (?normalValue != ?value)
+}
+ORDER BY ?limit ?value

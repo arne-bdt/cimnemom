@@ -1,16 +1,21 @@
-# data: assembly.trig
+# data: svedala belgovia
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX eu: <http://iec.ch/TC57/CIM100-European#>
+PREFIX nc: <https://cim4.eu/ns/nc#>
 
-SELECT ?point (COUNT(?line) AS ?sides)
+SELECT ?point ?grid ?line
 WHERE {
   GRAPH ?boundary {
-    ?bp eu:BoundaryPoint.ConnectivityNode ?node ; cim:IdentifiedObject.name ?point .
+    ?bp nc:CommonResponsibilityPoint.ConnectivityNode ?node ;
+      cim:IdentifiedObject.name ?point .
   }
-  GRAPH ?equipment {
-    ?terminal cim:Terminal.ConnectivityNode ?node ; cim:Terminal.ConductingEquipment ?line .
-    ?line a cim:ACLineSegment .
+  VALUES ?grid { cgmes:model:EQ cgmes:model:EQ:Belgovia }
+  OPTIONAL {
+    GRAPH ?grid {
+      ?terminal cim:Terminal.ConnectivityNode ?node ;
+        cim:Terminal.ConductingEquipment ?l .
+      ?l a cim:ACLineSegment ; cim:IdentifiedObject.name ?line .
+    }
   }
 }
-GROUP BY ?point
-ORDER BY ?point
+ORDER BY ?point ?grid

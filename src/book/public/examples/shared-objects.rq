@@ -1,0 +1,12 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?graph ?property ?value
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?breaker cim:IdentifiedObject.name "AT131_AC130-S"
+  }
+  GRAPH ?graph { ?breaker ?property ?value }
+}
+ORDER BY ?graph ?property

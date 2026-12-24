@@ -1,0 +1,14 @@
+# data: svedala
+PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
+
+SELECT ?graph ?description ?version ?describes ?written
+WHERE {
+  GRAPH ?graph {
+    ?model a md:FullModel ;
+      md:Model.description ?description ;
+      md:Model.version ?version ;
+      md:Model.scenarioTime ?describes ;
+      md:Model.created ?written .
+  }
+}
+ORDER BY ?written ?graph

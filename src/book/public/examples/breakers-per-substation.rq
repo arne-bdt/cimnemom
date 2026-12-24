@@ -1,0 +1,17 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?substation (COUNT(?b) AS ?breakers)
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?s a cim:Substation ; cim:IdentifiedObject.name ?substation .
+    OPTIONAL {
+      ?b a cim:Breaker ;
+        cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s .
+    }
+  }
+}
+GROUP BY ?substation
+ORDER BY ?breakers ?substation
+LIMIT 10

@@ -1,8 +1,11 @@
-# data: grid.trig
-PREFIX ex: <http://example.org/grid#>
+# data: svedala
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
 SELECT ?graph ?property ?value
 WHERE {
-  GRAPH ?graph { ex:breaker-2 ?property ?value }
+  GRAPH ?graph {
+    ?object cim:IdentifiedObject.name "HAMMARVATTNET ST3" ;
+      ?property ?value .
+  }
 }
 ORDER BY ?graph ?property

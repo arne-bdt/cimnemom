@@ -1,0 +1,12 @@
+# data: schema
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?class ?parent
+WHERE {
+  GRAPH cgmes:schema:EQ {
+    cim:Breaker rdfs:subClassOf* ?class .
+    ?class rdfs:subClassOf ?parent .
+  }
+}

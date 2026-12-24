@@ -1,0 +1,11 @@
+# data: svedala jotunheim
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?name ?property ?before ?after
+WHERE {
+  GRAPH cgmes:reverse:SSH { ?object ?property ?before }
+  GRAPH cgmes:model:EQ { ?object cim:IdentifiedObject.name ?name }
+  OPTIONAL { GRAPH cgmes:forward:SSH { ?object ?property ?after } }
+}
+ORDER BY ?name ?property

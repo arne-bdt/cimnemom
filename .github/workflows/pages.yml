@@ -1,14 +1,41 @@
-# Publish the book with GitHub Pages. A person starts this workflow.
-# First, select "GitHub Actions" as the source in the repository settings, below "Pages".
+# Publish the book with GitHub Pages after each push to main.
+# This needs one manual step: select "GitHub Actions" as the source in the repository settings, below "Pages".
+# Before this step, the workflow does nothing and ends without an error.
 name: pages
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: pages
 jobs:
+  enabled:
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      pages: ${{ steps.check.outputs.pages }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl -s -o site.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          case "$status" in
+            200) pages=$(jq -r '.build_type == "workflow"' site.json) ;;
+            404) pages=false ;;
+            *) echo "::error::GitHub answered with status $status"; exit 1 ;;
+          esac
+          echo "pages=$pages" >> "$GITHUB_OUTPUT"
+          if [ "$pages" != true ]; then
+            echo "::notice::The book is not published. Select GitHub Actions as the source of GitHub Pages in the repository settings."
+          fi
   build:
+    needs: enabled
+    if: needs.enabled.outputs.pages == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

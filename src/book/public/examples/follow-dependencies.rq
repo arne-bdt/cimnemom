@@ -1,12 +1,18 @@
-# data: headers.ttl
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
 
-SELECT ?needs ?version ?created
+SELECT ?needs
+FROM cgmes:header:SV
+FROM cgmes:header:TP
+FROM cgmes:header:SSH
+FROM cgmes:header:EQ
+FROM cgmes:header:EQ:CommonData
 WHERE {
-  ?result md:Model.description "Power flow" ;
-    md:Model.DependentOn+ ?input .
-  ?input md:Model.description ?needs ;
-    md:Model.version ?version ;
-    md:Model.created ?created .
+  ?result md:Model.profile ?profile .
+  FILTER (STRENDS(STR(?profile), "/StateVariables-EU/3.0"))
+  ?result md:Model.DependentOn+ ?input .
+  OPTIONAL { ?input md:Model.description ?text }
+  BIND (COALESCE(?text, STR(?input)) AS ?needs)
 }
-ORDER BY ?created
+ORDER BY ?needs

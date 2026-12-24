@@ -1,14 +1,20 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?bus (xsd:integer(ROUND(1000 * SUM(?p))) AS ?kilowatt)
-FROM ex:graph-tp
-FROM ex:graph-sv
+SELECT ?bus (SUM(xsd:decimal(STR(?p))) AS ?megawatt)
+FROM cgmes:model:TP
+FROM cgmes:model:SV
+FROM cgmes:model:EQ
 WHERE {
-  ?flow cim:SvPowerFlow.Terminal/cim:Terminal.TopologicalNode/cim:IdentifiedObject.name ?bus ;
-    cim:SvPowerFlow.p ?p .
+  VALUES ?class { cim:SynchronousMachine cim:ConformLoad cim:EquivalentInjection
+    cim:ACLineSegment cim:PowerTransformer }
+  ?equipment a ?class .
+  ?terminal cim:Terminal.ConductingEquipment ?equipment ;
+    cim:Terminal.TopologicalNode/cim:IdentifiedObject.name ?bus .
+  ?flow cim:SvPowerFlow.Terminal ?terminal ; cim:SvPowerFlow.p ?p .
 }
 GROUP BY ?bus
+HAVING (ABS(SUM(xsd:decimal(STR(?p)))) > 1)
 ORDER BY ?bus

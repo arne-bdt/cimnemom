@@ -1,9 +1,12 @@
-# data: switches.ttl
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
 SELECT ?name
 WHERE {
-  ?switch a cim:Switch ;
-    cim:IdentifiedObject.name ?name .
+  GRAPH cgmes:model:EQ {
+    ?switch a cim:Switch ;
+      cim:IdentifiedObject.name ?name .
+  }
 }
 ORDER BY ?name

@@ -1,0 +1,16 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?voltageLevel ?class ?equipment
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?substation cim:IdentifiedObject.name "HAMMARVATTNET ST3" .
+    ?level cim:VoltageLevel.Substation ?substation ;
+      cim:IdentifiedObject.name ?voltageLevel .
+    ?e cim:Equipment.EquipmentContainer ?level ;
+      a ?class ;
+      cim:IdentifiedObject.name ?equipment .
+  }
+}
+ORDER BY ?voltageLevel ?class ?equipment

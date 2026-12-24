@@ -1,8 +1,13 @@
-# data: small-grid.ttl
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
+PREFIX ex: <http://example.org/book#>
 
 CONSTRUCT { ?equipment ex:standsIn ?substation }
 WHERE {
-  ?equipment cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?substation .
+  GRAPH cgmes:model:EQ {
+    ?substation cim:IdentifiedObject.name "HAMMARVATTNET ST3" .
+    ?equipment a cim:Breaker ;
+      cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?substation .
+  }
 }

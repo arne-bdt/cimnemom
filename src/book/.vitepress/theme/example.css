@@ -25,3 +25,7 @@ cim-example .warning p { margin: 8px 0; }
 cim-example .warning button { margin-right: 8px; }
 cim-example .conforms { color: var(--vp-c-success-1); }
 cim-example td { max-width: 24em; overflow-wrap: break-word; }
+cim-example .source a { color: inherit; text-decoration: underline; }
+cim-example .graphs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 16px; border-top: 1px solid var(--vp-c-divider); font-size: 13px; }
+cim-example .graphs input { flex: 1 1 260px; width: auto; margin: 0; font-family: var(--vp-font-family-mono); }
+cim-example .graphs[hidden] { display: none; }

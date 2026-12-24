@@ -1,0 +1,24 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?switch ?inService
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?s cim:Switch.normalOpen ?normal ; cim:IdentifiedObject.name ?switch .
+    ?t1 cim:Terminal.ConductingEquipment ?s ;
+      cim:ACDCTerminal.sequenceNumber 1 .
+    ?t2 cim:Terminal.ConductingEquipment ?s ;
+      cim:ACDCTerminal.sequenceNumber 2 .
+  }
+  GRAPH cgmes:model:SSH {
+    ?s cim:Switch.open false ;
+      cim:Equipment.inService ?inService
+  }
+  GRAPH cgmes:model:TP {
+    ?t1 cim:Terminal.TopologicalNode ?bus1 .
+    ?t2 cim:Terminal.TopologicalNode ?bus2 .
+  }
+  FILTER (?bus1 != ?bus2)
+}
+ORDER BY ?switch

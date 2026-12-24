@@ -1,13 +1,17 @@
-# data: difference.trig
-PREFIX ex: <http://example.org/grid#>
+# data: svedala jotunheim
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
-SELECT DISTINCT ?subject ?predicate ?object
+SELECT ?name ?property ?value
 WHERE {
   {
-    GRAPH ex:graph-old { ?subject ?predicate ?object }
-    FILTER NOT EXISTS { GRAPH ex:graph-reverse { ?subject ?predicate ?object } }
+    GRAPH cgmes:model:SSH { ?object ?property ?value }
+    FILTER NOT EXISTS { GRAPH cgmes:reverse:SSH { ?object ?property ?value } }
   }
   UNION
-  { GRAPH ex:graph-forward { ?subject ?predicate ?object } }
+  { GRAPH cgmes:forward:SSH { ?object ?property ?value } }
+  GRAPH cgmes:model:EQ {
+    ?object a cim:EquivalentInjection ; cim:IdentifiedObject.name ?name .
+  }
 }
-ORDER BY ?subject ?predicate
+ORDER BY ?name ?property

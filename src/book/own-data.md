@@ -1,6 +1,6 @@
 # Bring your own grid
 
-Norvia is a nice country, but you have a real grid. This page connects the examples to your data.
+Svedala is a nice place, but you have a real grid. This page connects the examples to your data.
 
 Your model stays on your computer. The book sends your queries to the address that you enter, and to no other place.
 
@@ -15,14 +15,11 @@ A SPARQL server loads RDF data and answers queries over HTTP. Two that work well
 
 ## With cimnemom
 
-The [README](https://github.com/arne-bdt/cimnemom#start-the-server) shows how to start it. Give it the RDFS files of the CGMES profiles, or your numbers become [text](./numbers). Then make a dataset and load your files. A ZIP archive with all profiles is fine.
+The [README](https://github.com/arne-bdt/cimnemom#readme) shows how to start the server and how to load CIMXML files. Give it the RDFS files of the CGMES profiles too, or your numbers become [text](./numbers).
 
-```sh
-curl -X PUT http://localhost:8080/datasets/grid
-curl -X POST -H "Content-Type: application/zip" --data-binary @models.zip http://localhost:8080/grid/cimxml
-```
+cimnemom uses the same graph names as this book: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` and so on. So you can run the examples on your model without a change. A second grid in the same dataset gets a suffix, for example `cgmes:model:EQ:Belgovia`.
 
-In PowerShell, write `curl.exe`. The address for this book is `http://localhost:8080/grid/sparql`.
+A good first test is Svedala itself. Load the [original files](https://github.com/entsoe/ReliCapGrid), and compare your results with the results on these pages.
 
 ## With Fuseki
 
@@ -32,21 +29,31 @@ Start it with an empty dataset in memory:
 java -jar fuseki-server.jar --localhost --mem /grid
 ```
 
-The address is `http://localhost:3030/grid/sparql`. Fuseki reads RDF/XML, but it does not know the special rules of CIMXML. Read [the trap with the base address](./identity#the-trap) before you load your files, or your breakers appear twice.
+The address is `http://localhost:3030/grid/sparql`. Two things need your attention:
+
+- Fuseki reads RDF/XML, but it does not know the special rules of CIMXML. Read [the trap with the base address](./identity#the-trap) before you load your files, or your breakers appear twice.
+- You choose the graph names yourself. Load each file into a graph with a name from this book, for example `cgmes:model:EQ`. Then the examples find your data.
+
+The quick way is to load the files of this book. They are TriG files with all graph names inside. Download <a href="./data/svedala.trig.txt" download="svedala.trig">svedala.trig</a> and send it to the server:
+
+```sh
+curl -X POST -H "Content-Type: application/trig" --data-binary @svedala.trig http://localhost:3030/grid/data
+```
+
+In PowerShell, write `curl.exe`.
 
 ## Connect
 
-1. Open an example, for instance [Find the breakers](./find-the-breakers).
-2. Press **Use my endpoint** and enter the address. It stays active on all pages until you close the tab.
-3. Press **Run**.
+1. Press **Use my endpoint** below an example and enter the address. It stays active on all pages until you close the tab.
+2. Press **Run**.
 
-Try it here. This query looks into all graphs of a dataset, so it is a good first question:
+Try it here. This query shows all graphs of a dataset, so it is a good first question:
 
-<cim-example src="first-question.rq"></cim-example>
+<cim-example src="list-graphs.rq"></cim-example>
 
-The classes appear, but another example returns nothing? Then your data is probably in named graphs. cimnemom shows all graphs together to a query that names no graph. Fuseki does not. Put the question into `GRAPH ?g { … }`.
+If the names are different from the names in this book, change them in the examples. Rules have a separate field for the graphs, below the text. Before a rule runs on your data, the book tells you how large the graphs are, because the browser must load them.
 
-To go back to Norvia, press **Use sample data**.
+To go back to Svedala, press **Use sample data**.
 
 ## When it does not connect
 
@@ -54,11 +61,9 @@ To go back to Norvia, press **Use sample data**.
 - **Chrome and Edge** ask for a permission to reach your local network. Say yes for this page.
 - **The server must permit this page.** The rule is called CORS. Fuseki permits all pages by default. cimnemom permits this book, but only for queries. No web page can change your data there.
 
-## Before you copy an example
+## Older models
 
-The later chapters use graph names such as `ex:graph-eq`. Your server has other names. With cimnemom, you can often remove `GRAPH` and `FROM`. When you need to know which profile said something, ask for the names first: [One profile, one graph](./profiles#one-profile-one-graph).
-
-One more thing: older models use an older namespace. The examples use CGMES 3.0. For CGMES 2.4.15, change the prefix:
+The examples use CGMES 3.0. Models in CGMES 2.4.15 use an older namespace. Change the prefix:
 
 ```sparql
 PREFIX cim: <http://iec.ch/TC57/2013/CIM-schema-cim16#>

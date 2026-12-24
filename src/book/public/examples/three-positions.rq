@@ -1,16 +1,18 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
 SELECT ?switch ?normal ?assumed ?calculated
 WHERE {
-  GRAPH ex:graph-eq {
-    ?s cim:Switch.normalOpen ?normal ;
+  GRAPH cgmes:model:EQ {
+    ?level cim:IdentifiedObject.name "STORFORS_1_AT131" .
+    ?s cim:Equipment.EquipmentContainer ?level ;
+      cim:Switch.normalOpen ?normal ;
       cim:IdentifiedObject.name ?switch .
   }
-  OPTIONAL { GRAPH ex:graph-ssh { ?s cim:Switch.open ?assumed } }
+  OPTIONAL { GRAPH cgmes:model:SSH { ?s cim:Switch.open ?assumed } }
   OPTIONAL {
-    GRAPH ex:graph-sv {
+    GRAPH cgmes:model:SV {
       ?state cim:SvSwitch.Switch ?s ; cim:SvSwitch.open ?calculated .
     }
   }

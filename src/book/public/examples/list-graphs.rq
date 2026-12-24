@@ -1,12 +1,7 @@
-# data: grid.trig
-PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
-
-SELECT ?graph ?profile (COUNT(*) AS ?triples)
+# data: svedala schema
+SELECT ?graph (COUNT(?object) AS ?objects)
 WHERE {
-  GRAPH ?graph {
-    ?model a md:FullModel ; md:Model.profile ?profile .
-    ?subject ?predicate ?object .
-  }
+  GRAPH ?graph { ?object a ?class }
 }
-GROUP BY ?graph ?profile
+GROUP BY ?graph
 ORDER BY ?graph

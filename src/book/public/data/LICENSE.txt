@@ -1,0 +1,48 @@
+The files in this folder have two origins. Each file names its origin in its first lines.
+The software and the text of the book have a different licence. This file is only about the data.
+
+
+1. ReliCapGrid
+   svedala, belgovia, jotunheim, storfors, broken, plans, no-base, no-types
+
+ReliCapGrid (Reliability Capacity Grid), (c) ENTSO-E
+https://github.com/entsoe/ReliCapGrid
+Commit e86443aa7964c30e088b88bd5395dfeaf070f704
+
+The Intellectual Property Rights remain within ENTSO-E (formally European Network of System Operators
+for Electricity). Use the files without a warranty: ENTSO-E supplies its models "as is" and accepts no
+liability. The web site of ENTSO-E is the only official source for the original models. The complete
+notices, with the list of the companies that contributed, are in the licence file of ReliCapGrid:
+https://github.com/entsoe/ReliCapGrid/blob/e86443aa7964c30e088b88bd5395dfeaf070f704/LICENSE.md
+
+Portions of this work are based on Svenska kraftnät (https://www.svk.se/) Svedala model,
+published under CC BY-SA 4-0 open-source license.
+
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/
+The files in this folder have the same licence.
+
+Changes to the original data:
+- All files: the format is TriG and not CIMXML. The literals have datatypes from the CGMES vocabulary.
+  Each model is in two named graphs, one for the header and one for the content.
+- jotunheim: contains a calculated difference between the two versions of the state of Svedala.
+- storfors: contains only one substation.
+- broken, plans, no-base, no-types: contain only a small part of the grid, and the book put errors
+  or invented changes into it. These errors and changes are not from ENTSO-E.
+
+ENTSO-E did not check these files and does not endorse this book.
+
+
+2. CGMES vocabularies
+   schema
+
+Apache ENTSO-E Application Profiles Library
+Copyright 2025 The Apache Software Foundation.
+Portions of this software/artifacts were developed at ENTSO-E (https://www.entsoe.eu/).
+https://github.com/entsoe/CGMES-AP
+Commit e96dd4e323b1e2236e141dd03bf9adea81672e00
+
+Licence: Apache License, Version 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+Changes to the original data: the format is TriG and not RDF/XML, and each profile is in one named graph.

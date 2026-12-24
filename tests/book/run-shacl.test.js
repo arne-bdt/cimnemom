@@ -1,17 +1,37 @@
 import { readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseExample } from '../../src/book/lib/example.js'
-import { runShacl } from '../../src/book/lib/run-shacl.js'
+import { runShacl as validate } from '../../src/book/lib/run-shacl.js'
+import { parseData } from '../../src/book/lib/sample-data.js'
 
 const read = (path) => readFileSync(new URL(`../../src/book/public/${path}`, import.meta.url), 'utf8')
 const PREFIXES = '@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix e: <urn:ex:> .\n'
+const runShacl = (shapes, data, graphs = []) => validate(shapes, parseData([data]), graphs)
 const values = ({ rows }) => rows.map((row) => row.map((term) => term?.value ?? null))
 
-it('finds the breaker without a switch state', async () => {
-  const { text } = parseExample(read('examples/breaker-shapes.ttl'))
-  expect(values(await runShacl(text, read('data/small-grid.ttl')))).toEqual([[
-    'http://www.w3.org/ns/shacl#Violation', 'http://example.org/grid#breaker-3', 'http://www.w3.org/ns/shacl#MinCountConstraintComponent',
-    'http://iec.ch/TC57/CIM100#Switch.open', null, 'A breaker must be open or closed. The data must say which.']])
+it('finds the two breakers with an incorrect normal position', async () => {
+  const { text, graphs } = parseExample(read('examples/required-values.ttl'))
+  const rows = values(await runShacl(text, read('data/broken.trig.txt'), graphs))
+  expect(rows.map((row) => [row[2].split('#')[1], row[3].split('#')[1], row[4], row[5]]).toSorted()).toEqual([
+    ['DatatypeConstraintComponent', 'Switch.normalOpen', 'closed', 'The normal position must be true or false.'],
+    ['MinCountConstraintComponent', 'Switch.normalOpen', null, 'A breaker needs exactly one normal position.']])
+})
+
+// [utest->dsn~book-shacl-graphs~1]
+describe('selected graphs', () => {
+  const data = `<urn:g:a> { <urn:ex:1> a <urn:ex:Small> } <urn:g:b> { <urn:ex:1> <urn:ex:p> 1 }
+    <urn:g:tree> { <urn:ex:Small> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <urn:ex:Big> }`
+  const shape = (name) => `${PREFIXES} e:S a sh:NodeShape ; sh:targetClass e:${name} ; sh:property [ sh:path e:p ; sh:minCount 1 ] .`
+
+  it('validates the selected graphs together and nothing else', async () => {
+    expect((await runShacl(shape('Small'), data, ['urn:g:a'])).rows).toHaveLength(1)
+    expect((await runShacl(shape('Small'), data, ['urn:g:a', 'urn:g:b'])).rows).toHaveLength(0)
+    expect((await runShacl(shape('Small'), data, ['urn:g:b'])).rows).toHaveLength(0)
+  })
+  it('uses the class tree only if the selected graphs contain it', async () => {
+    expect((await runShacl(shape('Big'), data, ['urn:g:a'])).rows).toHaveLength(0)
+    expect((await runShacl(shape('Big'), data, ['urn:g:a', 'urn:g:tree'])).rows).toHaveLength(1)
+  })
 })
 
 it('runs a SPARQL constraint with sh:prefixes', async () => {

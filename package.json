@@ -9,7 +9,7 @@
     "test": "vitest run --dir tests/book --exclude \"**/browser/**\"",
     "book:dev": "vitepress dev src/book",
     "book:build": "vitepress build src/book",
-    "book:preview": "vitepress preview src/book --port 4173",
+    "book:preview": "node tests/book/preview.js",
     "test:browser": "playwright test --config tests/book/playwright.config.js",
     "test:jena": "vitest run --config tests/book/jena/vitest.config.js"
   },
@@ -18,6 +18,7 @@
     "@rdfjs/data-model": "^2.1.2",
     "@rdfjs/dataset": "^2.0.3",
     "@traqula/parser-sparql-1-2": "^1.8.0",
+    "@traqula/rules-sparql-1-2": "^1.8.0",
     "n3": "^2.13.12",
     "shacl-engine": "^1.1.6"
   },

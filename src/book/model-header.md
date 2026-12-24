@@ -16,27 +16,37 @@ Do not trust the file names. Each CIMXML file starts with a header, like the lab
 
 The identifier of the header is the identifier of the model. It is a UUID again. `DependentOn` and `Supersedes` point to it.
 
-Do not confuse the two times. A forecast for tomorrow 10:30 can be created today at 16:00.
+A header talks about a model, and not about a grid. So it has its own graph here, for example `cgmes:header:EQ`.
 
 ## Follow the chain
 
-A power flow result alone is a list of voltages at unknown places. It needs the topology, which needs the equipment, which needs the boundary. Start at the result and collect everything:
+A power flow result alone is a list of voltages at unknown places. It needs the topology, which needs the state, which needs the equipment. Start at the result and collect everything:
 
 <cim-example src="follow-dependencies.rq"></cim-example>
 
-The plus sign in `md:Model.DependentOn+` means "one or more steps". You get the complete shopping list, no matter how long the chain is.
+The plus sign in `md:Model.DependentOn+` means "one or more steps". You get the complete shopping list, no matter how long the chain is. The four `FROM` lines are necessary, because a path must be able to walk from one header to the next.
 
 ::: tip Try it
-Look at the description of the third row: "State, first try". Suspicious. Replace `"Power flow"` with `"State, corrected"` and run it again. What does the corrected state need? And does any other model in this delivery need the corrected state?
+Change `"/StateVariables-EU/3.0"` to `"/Topology-EU/3.0"`. The list gets one row shorter. Which model is not in it any more?
 :::
+
+## Two strangers in the list
+
+Two rows have no description, only an identifier. Is something missing? The equipment model needs them, so let us look for them in all graphs:
+
+<cim-example src="who-is-missing.rq"></cim-example>
+
+There they are: the two boundary models. We did not find their names because their headers speak a different language. They use `dcat:Dataset` and `dcterms:description`, words from the general vocabulary for data catalogues. ENTSO-E describes this newer kind of header in its own specification. For some time, you will meet both.
+
+When you write software that reads headers, plan for both.
 
 ## The result that is too old
 
-At 11:05, somebody corrected the switch positions and sent a new state. The new header says honestly which model it replaces. But nobody calculated the power flow again.
+Now the coordination centre Jotunheim has updated the state of Svedala. This is its new SSH model. The header says honestly which model it replaces:
 
 <cim-example src="outdated-input.rq"></cim-example>
 
-Both rows are a warning. Topology and power flow are perfectly valid files, and they describe a grid that nobody believes in any more. If you combine them with the corrected state, the numbers do not fit together, and no single file looks wrong.
+The row is a warning. The topology is a perfectly valid file, but it was made from a state that is no longer the current one. The voltages, in turn, were made from this topology. If you combine them with the new state, the numbers do not fit together, and no single file looks wrong.
 
 This is why "take the newest file of each profile" is not a safe rule. Start at the result, follow `DependentOn`, and then look for `Supersedes`.
 
@@ -44,8 +54,7 @@ This is why "take the newest file of each profile" is not a safe rule. Start at 
 
 - A changed model gets a new identifier, not only a new version number. Otherwise, the references cannot tell the old model from the new one.
 - One file can contain more than one profile. Then the header has several `md:Model.profile` values, for example Core Equipment and Short Circuit. A query for the profile then returns several rows for one model.
-- A property path stays inside one graph. If each header is in its own named graph, merge the graphs with `FROM` before you walk. [One grid, many profiles](./profiles) shows how.
 
-*Sources: IEC 61970-552; the header vocabulary in the ENTSO-E Application Profiles, version 3.0.2; ENTSO-E CGM Building Process Implementation Guide, version 2.0, on assembling a model from its dependencies.*
+*Sources: IEC 61970-552; ENTSO-E Metadata for Dataset and Distribution Specification, version 2.4.0; ENTSO-E CGM Building Process Implementation Guide, version 2.0.*
 
 Next: [Is the switch open?](./switch-state)

@@ -1,0 +1,9 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+
+SELECT ?class (COUNT(?object) AS ?objects)
+WHERE {
+  GRAPH cgmes:model:EQ { ?object a ?class }
+}
+GROUP BY ?class
+ORDER BY DESC(?objects) ?class
