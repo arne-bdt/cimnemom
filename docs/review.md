@@ -48,7 +48,7 @@ Add new rows at the end. Remove a row after the review.
 | R39 | 2026-12-24 | The time limits of an example start after the sample data is loaded. The load has its own limit of 60 seconds. | Svedala has 5.5 megabytes. A slow network must not stop an example. | `req~book-time-limit~3`, `req~book-shacl-time-limit~2` |
 | R40 | 2026-12-24 | The walk through the network uses only the substation Storfors. | The query for the full grid did not end in 60 seconds in the browser. | `src/book/` |
 | R41 | 2026-12-24 | The book adds the class tree of the selected graphs to the shapes, and it merges the graphs of `FROM` itself. | The two browser libraries do not obey the standards in these points. | `src/book/lib/` |
-| R42 | 2026-12-24 | The workflow "pages" runs after each push to `main`. It does nothing until Pages is active. | You permitted the publication. | `.github/workflows/pages.yml` |
+| R42 | 2026-12-24 | The workflow "pages" runs after each push to `main`. The book is at <https://arne-bdt.github.io/cimnemom/>. | You permitted the publication and activated Pages. | `.github/workflows/pages.yml` |
 | R43 | 2026-12-24 | Boundaries have the names `cgmes:boundary:EQ` and `cgmes:boundary-header:EQ`. This is your idea. The agent added the name for the header. | The ENTSO-E specification for boundaries says that the profile Equipment Boundary is deprecated since CGMES 3.0. New boundaries use Core Equipment. | `dsn~logical-graph-names~3`, [ADR 10](adr/0010-use-logical-names-for-graphs.md) |
 | R44 | 2026-12-24 | The client tells with `boundary=true` that a file with the profile Core Equipment is a boundary. An agent wrote and approved `req~boundary-graph-names`. The glossary has the new term boundary. | The old header has no field for this. A grid can also contain boundary points, thus the content is not a proof. | `docs/requirements/model-exchange.md` |
 | R45 | 2026-12-24 | The book has a new page about boundaries. | You requested this. | `src/book/boundaries.md` |
@@ -58,7 +58,6 @@ Add new rows at the end. Remove a row after the review.
 
 | Number | Date | Question | What the agent did until there is an answer |
 |---|---|---|---|
-| Q1 | 2026-12-23 | You permitted the publication of the book. Can you select "GitHub Actions" as the source in the repository settings, below "Pages"? The token of the agent has no permission for this. | The workflow "pages" builds the book. It does not publish it until Pages is active. |
 | Q2 | 2026-12-23 | Can the GitHub token get write permission for pull requests and Actions? | The agent merges branches after CI passes. |
 | Q3 | 2026-12-23 | Power flow and graphical editing are mandatory in the NMM list. Can cimnemom leave them to other tools? | The roadmap contains them as tasks for other tools. |
 | Q4 | 2026-12-23 | Is an author name from the client sufficient until there is a login? | The server records the name and does not examine it. |

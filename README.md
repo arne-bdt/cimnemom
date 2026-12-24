@@ -7,9 +7,9 @@ This repository contains two projects about CIM (Common Information Model) and C
 
 The services have no login at this time. Use them only on your own computer, and only for tests. The [roadmap](docs/roadmap.md) shows the plan.
 
-## Read the book on your computer
+## Read the book
 
-You need Node.js 22 or later.
+The book is at <https://arne-bdt.github.io/cimnemom/>. To read it on your computer, you need Node.js 22 or later.
 
 ```text
 npm ci
