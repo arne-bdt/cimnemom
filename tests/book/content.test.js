@@ -7,7 +7,7 @@ const book = (path) => new URL(`../../src/book/${path}`, import.meta.url)
 const read = (path) => readFileSync(book(path), 'utf8')
 const files = readdirSync(book('public/examples'))
 const examples = files.map((name) => ({ name, ...parseExample(read(`public/examples/${name}`)) }))
-const LOGICAL = /^cgmes:(schema|model|header|boundary|boundary-header|forward|reverse):[A-Z]+(:[\w-]+)*$/
+const LOGICAL = /^cgmes:(schema|model|header|boundary|boundary-header|common|common-header|forward|reverse):[A-Z]+(:[\w-]+)*$/
 
 // [utest->dsn~book-dataset-clauses~1]
 it.each(examples)('$name names its graphs with logical names', ({ name, graphs, text }) => {

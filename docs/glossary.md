@@ -10,6 +10,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | branch | A name for a commit that moves to each new commit | - |
 | client | A program that connects to the server | consumer |
 | commit | One version of a dataset, with its author, time and message | changeset |
+| common data | The objects that all grids use and that no single grid owns, for example base voltages | - |
 | conflict | A property or a graph that two sides of a merge changed in different ways | - |
 | dataset | A set of graphs with one common history | - |
 | difference model | A CIMXML file that contains only the changes between two models | - |

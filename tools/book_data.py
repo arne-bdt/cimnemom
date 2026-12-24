@@ -246,7 +246,7 @@ def write_problems(notice, equipment, state, voltages):
         ("cgmes:model:SSH", from_file(state, "Svedala_SSH.xml")),
     ])
     write("no-types", [*notice, "The book deleted all datatypes to show a problem: a general RDF tool read the file."], [
-        ("cgmes:model:EQ:CommonData", [(s, p, v if v[0] == "iri" else (*v[:2], None, None)) for s, p, v in voltages])])
+        ("cgmes:common:EQ", [(s, p, v if v[0] == "iri" else (*v[:2], None, None)) for s, p, v in voltages])])
 
 
 def main():
@@ -259,11 +259,11 @@ def main():
         header, content = read_model(file, vocabulary)
         return {f"cgmes:header:{suffix}": header, f"cgmes:model:{suffix}": content}
 
-    def boundary(border):
-        # The profile alone does not tell that a file is a boundary. Thus the boundaries have their own names.
-        [file] = grids.glob(f"boundaryData/Grid/cimxml/*{border}.xml")
+    def shared(kind, suffix, path):
+        # The profile alone does not tell that a file is a boundary or common data. Thus they have their own names.
+        [file] = grids.glob(path)
         header, content = read_model(file, vocabulary)
-        return {f"cgmes:boundary-header:EQ:{border}": header, f"cgmes:boundary:EQ:{border}": content}
+        return {f"cgmes:{kind}-header:{suffix}": header, f"cgmes:{kind}:{suffix}": content}
 
     notice = [
         "ReliCapGrid, (c) ENTSO-E, https://github.com/entsoe/ReliCapGrid, licence CC BY-SA 4.0. See LICENSE.txt.",
@@ -272,9 +272,9 @@ def main():
     profiles = ("EQ", "SSH", "TP", "SV")
     svedala = {
         **{name: graph for p in profiles for name, graph in model(p, f"Svedala/Grid/cimxml/*_{p}_1.xml").items()},
-        **model("EQ:CommonData", "commonData/Grid/cimxml/*.xml"),
-        **boundary("Svedala-Belgovia"),
-        **boundary("Svedala-Espheim"),
+        **shared("common", "EQ", "commonData/Grid/cimxml/*.xml"),
+        **shared("boundary", "EQ:Svedala-Belgovia", "boundaryData/Grid/cimxml/*Svedala-Belgovia.xml"),
+        **shared("boundary", "EQ:Svedala-Espheim", "boundaryData/Grid/cimxml/*Svedala-Espheim.xml"),
     }
     write("svedala", notice, svedala.items())
     write("belgovia", notice, [graph for p in profiles for graph in model(f"{p}:Belgovia", f"Belgovia/Grid/cimxml/*_{p}_1.xml").items()])
@@ -287,7 +287,7 @@ def main():
         ("cgmes:forward:SSH", sorted(new - old)),
     ])
     write_problems(notice, svedala["cgmes:model:EQ"], svedala["cgmes:model:SSH"], [
-        t for t in svedala["cgmes:model:EQ:CommonData"] if (t[0], RDF + "type", ("iri", CIM + "BaseVoltage")) in svedala["cgmes:model:EQ:CommonData"]])
+        t for t in svedala["cgmes:common:EQ"] if (t[0], RDF + "type", ("iri", CIM + "BaseVoltage")) in svedala["cgmes:common:EQ"]])
     write("schema", [
         "ENTSO-E Application Profiles Library, https://github.com/entsoe/CGMES-AP, licence Apache 2.0. See LICENSE.txt.",
         f"Source: commit {commit(source / 'CGMES-AP')}. tools/book_data.py changed the format from RDF/XML to TriG.",

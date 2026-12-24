@@ -7,7 +7,7 @@ FROM cgmes:header:SV
 FROM cgmes:header:TP
 FROM cgmes:header:SSH
 FROM cgmes:header:EQ
-FROM cgmes:header:EQ:CommonData
+FROM cgmes:common-header:EQ
 WHERE {
   ?result md:Model.profile ?profile .
   FILTER (STRENDS(STR(?profile), "/StateVariables-EU/3.0"))

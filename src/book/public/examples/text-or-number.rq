@@ -5,7 +5,7 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?name ?text (xsd:float(?text) AS ?number)
 WHERE {
-  GRAPH cgmes:model:EQ:CommonData {
+  GRAPH cgmes:common:EQ {
     ?v cim:BaseVoltage.nominalVoltage ?text ;
       cim:IdentifiedObject.name ?name .
   }

@@ -72,7 +72,7 @@ curl http://localhost:8080/grid/version/history
 
 Each model is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the vocabulary in `cgmes:schema:EQ`. The other profiles have the same form, for example `cgmes:model:SSH`. If a dataset contains more than one grid, import each of them with the parameter `grid`.
 
-A boundary is in `cgmes:boundary:EQ`, and its header is in `cgmes:boundary-header:EQ`. If the file has the profile Core Equipment, import it with the parameter `boundary=true`. The service cannot read files with the header `dcat:Dataset` at this time.
+A boundary is in `cgmes:boundary:EQ`, and its header is in `cgmes:boundary-header:EQ`. Common data, for example the base voltages of all grids, is in `cgmes:common:EQ` and `cgmes:common-header:EQ`. These files can have the profile Core Equipment, the same as a grid. Then import them with the parameter `kind=boundary` or `kind=common`. The service cannot read files with the header `dcat:Dataset` at this time.
 
 | Path | Function |
 |---|---|

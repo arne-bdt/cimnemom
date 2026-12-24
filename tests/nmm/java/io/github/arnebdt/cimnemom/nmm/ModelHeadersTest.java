@@ -64,7 +64,7 @@ class ModelHeadersTest {
     }
 
     private void merge(String into, Selector from) {
-        var trial = store.attemptMerge(into, from, null, List.of(Part.HEADER));
+        var trial = store.attemptMerge(into, from, null, Part.HEADERS);
         if (trial.result() == MergeResult.NEW_COMMIT) {
             complete(into, trial, trial.from().id());
         } else {
@@ -73,7 +73,7 @@ class ModelHeadersTest {
     }
 
     private void revert(String branch, UUID commit) {
-        complete(branch, store.attemptRevert(branch, commit, null, List.of(Part.HEADER)), null);
+        complete(branch, store.attemptRevert(branch, commit, null, Part.HEADERS), null);
     }
 
     private Commit putModel(String branch, String model, String header, String content) {

@@ -17,7 +17,7 @@
 @prefix uuid: <urn:uuid:> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-cgmes:model:EQ:CommonData {
+cgmes:common:EQ {
 uuid:1cefd53a-79bd-4ad4-aa9a-5a4ad0191ce2 a cim:BaseVoltage ;
   cim:BaseVoltage.nominalVoltage "21" ;
   cim:IdentifiedObject.name "AC-21" ;

@@ -22,7 +22,7 @@ WHERE {
       cim:Conductor.length ?km2 ;
       cim:ConductingEquipment.BaseVoltage ?voltage .
   }
-  GRAPH cgmes:model:EQ:CommonData {
+  GRAPH cgmes:common:EQ {
     ?voltage cim:BaseVoltage.nominalVoltage ?kV
   }
 }

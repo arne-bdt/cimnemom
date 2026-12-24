@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -18,20 +19,41 @@ import org.apache.jena.graph.NodeFactory;
  *   <li>cgmes:model:EQ contains the objects.
  *   <li>cgmes:header:EQ contains the header of the model.
  *   <li>cgmes:schema:EQ contains the classes and properties of the profile.
- *   <li>cgmes:boundary:EQ and cgmes:boundary-header:EQ contain a boundary. Its profile can be the same as for a grid.
+ *   <li>cgmes:boundary:EQ and cgmes:boundary-header:EQ contain a boundary.
+ *   <li>cgmes:common:EQ and cgmes:common-header:EQ contain the common data of all grids.
  * </ul>
  */
-// [impl->dsn~logical-graph-names~2]
-record Part(String key, boolean boundary) {
+// [impl->dsn~logical-graph-names~3]
+record Part(String key, Kind kind) {
 
-    static final String MODEL = "cgmes:model:";
-    static final String HEADER = "cgmes:header:";
-    static final String BOUNDARY = "cgmes:boundary:";
-    static final String BOUNDARY_HEADER = "cgmes:boundary-header:";
     static final String SCHEMA = "cgmes:schema:";
 
+    /** The purpose of a model. Models with different purposes can have the same profile. */
+    enum Kind {
+        GRID("cgmes:model:", "cgmes:header:"),
+        BOUNDARY("cgmes:boundary:", "cgmes:boundary-header:"),
+        COMMON("cgmes:common:", "cgmes:common-header:");
+
+        private final String model;
+        private final String header;
+
+        Kind(String model, String header) {
+            this.model = model;
+            this.header = header;
+        }
+
+        /** Read the parameter of a request. The result is null if the client does not give a value. */
+        static Kind parse(String text) {
+            if (text == null) {
+                return null;
+            }
+            return Stream.of(values()).filter(kind -> kind.name().toLowerCase(Locale.ROOT).equals(text)).findFirst()
+                    .orElseThrow(() -> new VersionException(Code.INVALID, "The kind must be grid, boundary or common, and not " + text));
+        }
+    }
+
     /** The starts of the names of all graphs with headers. */
-    static final List<String> HEADERS = List.of(HEADER, BOUNDARY_HEADER);
+    static final List<String> HEADERS = Stream.of(Kind.values()).map(kind -> kind.header).toList();
 
     /** The profiles that are only for boundaries, and the profiles with the same content for a grid. */
     private static final Map<String, String> BOUNDARIES = Map.of("EQBD", "EQ", "TPBD", "TP");
@@ -62,30 +84,31 @@ record Part(String key, boolean boundary) {
     /**
      * What the client tells about a file, because the file does not always contain it.
      *
-     * @param grid     the name of the grid or of the border if the dataset contains more than one, or null
-     * @param boundary true if the file is a boundary
+     * @param grid the name of the grid or of the border if the dataset contains more than one, or null
+     * @param kind the purpose of the file, or null if the profile gives it
      */
-    record Target(String grid, boolean boundary) {
-        static final Target DEFAULT = new Target(null, false);
+    record Target(String grid, Kind kind) {
+        static final Target DEFAULT = new Target(null, null);
     }
 
     /** The part of a grid. */
     Part(String key) {
-        this(key, false);
+        this(key, Kind.GRID);
     }
 
     Node model() {
-        return NodeFactory.createURI((boundary ? BOUNDARY : MODEL) + key);
+        return NodeFactory.createURI(kind.model + key);
     }
 
     Node header() {
-        return NodeFactory.createURI((boundary ? BOUNDARY_HEADER : HEADER) + key);
+        return NodeFactory.createURI(kind.header + key);
     }
 
     /** Find the part of a model graph or a header graph. */
     static Optional<Part> of(Node graph) {
-        return Stream.of(MODEL, HEADER, BOUNDARY, BOUNDARY_HEADER).filter(graph.toString()::startsWith)
-                .map(start -> new Part(graph.toString().substring(start.length()), start.startsWith("cgmes:boundary"))).findFirst();
+        var name = graph.toString();
+        return Stream.of(Kind.values()).flatMap(kind -> Stream.of(kind.model, kind.header).filter(name::startsWith)
+                .map(start -> new Part(name.substring(start.length()), kind))).findFirst();
     }
 
     /** Calculate the part from the profiles in a header. */
@@ -95,9 +118,9 @@ record Part(String key, boolean boundary) {
             throw new VersionException(Code.INVALID, "The name of a grid can contain only letters, digits, '.', '_' and '-': " + grid);
         }
         var profile = shortName(profiles);
-        boolean boundary = target.boundary() || BOUNDARIES.containsKey(profile);
+        var kind = target.kind() != null ? target.kind() : BOUNDARIES.containsKey(profile) ? Kind.BOUNDARY : Kind.GRID;
         profile = BOUNDARIES.getOrDefault(profile, profile);
-        return new Part(grid == null ? profile : profile + ":" + grid, boundary);
+        return new Part(grid == null ? profile : profile + ":" + grid, kind);
     }
 
     /** The short name for the profiles of a header or a vocabulary. */

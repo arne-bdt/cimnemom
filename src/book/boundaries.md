@@ -45,7 +45,7 @@ This book gives boundaries their own graph names. Then no query mixes them up wi
 
 | Graph | Content |
 |---|---|
-| `cgmes:model:EQ` | The equipment of Svedala |
+| `cgmes:model:EQ` | The equipment of the grid Svedala |
 | `cgmes:boundary:EQ:Svedala-Belgovia` | The boundary |
 | `cgmes:boundary-header:EQ:Svedala-Belgovia` | The header of the boundary |
 
@@ -55,7 +55,15 @@ Older boundaries mark their points with `eu:BoundaryPoint`. The newer ones use `
 
 ## A model with holes
 
-The column `needs` of the headers shows one more file: the **common data**. It contains things that belong to everybody, for example the standard voltages and the regions. They must not be in the boundary. Otherwise, each border has its own idea of 380 kV.
+The column `needs` of the headers shows one more file: the **common data**. It contains things that belong to everybody, for example the standard voltages and the regions. All parties agree on them, and nobody changes them alone.
+
+Common data has the same problem as a boundary. Its file uses the profile Core Equipment, so it looks like a grid. In this book, it is in the graphs `cgmes:common:EQ` and `cgmes:common-header:EQ`.
+
+::: warning Older boundaries contain the common data
+The separate file is a rule of the newer ENTSO-E specification, and it works with CGMES 3.0. In older data, the standard voltages and the regions are inside the boundary. If `cgmes:common:EQ` is empty, look for them in `cgmes:boundary:EQ`.
+:::
+
+In the newer files, common data must not be in the boundary. Otherwise, each border has its own idea of 380 kV.
 
 So the equipment of Svedala is not complete without the other files. How often does it refer to them?
 
@@ -97,7 +105,7 @@ Divide `?x1` by `?km1`, and `?x2` by `?km2`. For which line do both halves have 
 
 - **The identifier of the node is a promise.** If it changes, all grids at this border must change too. Agree on a new version of the boundary first.
 - **One file for each border** is practical. A change between Svedala and Espheim then does not touch Belgovia.
-- **A copy can be correct.** If the border is inside a substation, both grids can repeat the shared objects of the boundary. They must keep the same identifiers. The program that merges the grids must recognise them.
+- **A copy can be correct.** If the border is inside a substation, both grids can repeat the shared objects of the boundary. They must keep the same identifiers. The program that merges the grids must recognise them. The same is true for common data, and there the common file is always right.
 - **Boundaries have errors too.** After you know SHACL, we [check the border](./validity#the-border-needs-a-check-too) and find one.
 
 *Sources: ENTSO-E Boundary and Common Data Exchange Specification, version 1.0.0; ENTSO-E Metadata for Dataset and Distribution Specification, version 2.4.0; the CGMES 3.0 vocabularies.*

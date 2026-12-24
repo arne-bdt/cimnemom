@@ -4,7 +4,7 @@ PREFIX cgmes: <cgmes:>
 SELECT ?graph ?property (COUNT(?object) AS ?references)
 WHERE {
   VALUES ?graph {
-    cgmes:model:EQ:CommonData
+    cgmes:common:EQ
     cgmes:boundary:EQ:Svedala-Belgovia
     cgmes:boundary:EQ:Svedala-Espheim
   }

@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~4]
+// [impl->dsn~cimxml-interface~5]
 @RestController
 class CimXmlController {
 
@@ -71,13 +71,13 @@ class CimXmlController {
      * Import one document or all documents of an archive in one commit.
      *
      * @param grid    the name of the grid if the dataset contains more than one grid, or null
-     * @param boundary true if the files are boundaries. A boundary with its own profile does not need this.
+     * @param kind    grid, boundary or common, or null if the profile gives the purpose of the files
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore
      */
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", ZIP})
     ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String grid,
-                                @RequestParam(defaultValue = "false") boolean boundary,
+                                @RequestParam(required = false) String kind,
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
                                 HttpServletRequest request) throws IOException {
         var version = Version.of(request);
@@ -85,7 +85,7 @@ class CimXmlController {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
             }
-            var target = new Part.Target(grid, boundary);
+            var target = new Part.Target(grid, Part.Kind.parse(kind));
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
             var models = MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))
                     ? readArchive(in, target) : List.of(cimXml.read(in));
