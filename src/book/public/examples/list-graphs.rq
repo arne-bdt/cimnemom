@@ -1,7 +1,7 @@
 # data: svedala schema
-SELECT ?graph (COUNT(*) AS ?triples)
+SELECT ?graph (COUNT(?object) AS ?objects)
 WHERE {
-  GRAPH ?graph { ?subject ?predicate ?object }
+  GRAPH ?graph { ?object a ?class }
 }
 GROUP BY ?graph
 ORDER BY ?graph

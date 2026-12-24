@@ -32,6 +32,8 @@ The `/` means "then follow". It is called a property path.
 
 The last pattern looks into a second graph. The breaker is in EQ, and its position is in SSH. The variable `?b` connects them.
 
+`VALUES` gives the query a list to start with. It is also the reason why this query is fast: it looks at two substations and not at 56.
+
 The semicolon is an abbreviation too. It means "and the same subject also …".
 
 ## The substations that disappear

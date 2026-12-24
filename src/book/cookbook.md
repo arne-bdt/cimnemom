@@ -28,9 +28,9 @@ Equipment is in a voltage level, or directly in the substation, as transformers 
 
 <cim-example src="recipe-equipment-per-substation.rq"></cim-example>
 
-## Where does each line go?
+## Where do the lines of a substation go?
 
-`cim:ACDCTerminal.sequenceNumber` tells the two ends apart. The table has 90 lines, but Svedala has 97. The other seven end at a boundary point, and this is not in a substation.
+Walk from the substation to its nodes, along each line, and look at the other end. The tie line `TieLine_SD-EH2` has no substation there, because it ends at a boundary point.
 
 <cim-example src="recipe-line-ends.rq"></cim-example>
 

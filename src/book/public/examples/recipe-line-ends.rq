@@ -2,20 +2,22 @@
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
-SELECT ?line ?from ?to
+SELECT ?line ?to
 WHERE {
   GRAPH cgmes:model:EQ {
+    ?here cim:IdentifiedObject.name "NORRÅS FT42" .
+    ?level cim:VoltageLevel.Substation ?here .
+    ?node cim:ConnectivityNode.ConnectivityNodeContainer ?level .
+    ?t1 cim:Terminal.ConnectivityNode ?node ;
+      cim:Terminal.ConductingEquipment ?l .
     ?l a cim:ACLineSegment ; cim:IdentifiedObject.name ?line .
-    ?t1 cim:Terminal.ConductingEquipment ?l ;
-      cim:ACDCTerminal.sequenceNumber 1 ;
-      cim:Terminal.ConnectivityNode
-        /cim:ConnectivityNode.ConnectivityNodeContainer/cim:VoltageLevel.Substation ?s1 .
-    ?t2 cim:Terminal.ConductingEquipment ?l ;
-      cim:ACDCTerminal.sequenceNumber 2 ;
-      cim:Terminal.ConnectivityNode
-        /cim:ConnectivityNode.ConnectivityNodeContainer/cim:VoltageLevel.Substation ?s2 .
-    ?s1 cim:IdentifiedObject.name ?from .
-    ?s2 cim:IdentifiedObject.name ?to .
+    ?t2 cim:Terminal.ConductingEquipment ?l .
+    FILTER (?t2 != ?t1)
+    OPTIONAL {
+      ?t2 cim:Terminal.ConnectivityNode
+          /cim:ConnectivityNode.ConnectivityNodeContainer
+          /cim:VoltageLevel.Substation/cim:IdentifiedObject.name ?to .
+    }
   }
 }
 ORDER BY ?line

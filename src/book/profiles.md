@@ -1,6 +1,6 @@
 # One grid, many profiles
 
-You met the profiles in the [introduction](./exchange): EQ is what we built, SSH is what we assume, TP is what is electrically one point, and SV is what the calculation found. Each one has its own graph. These are all graphs of Svedala, with its dictionaries:
+You met the profiles in the [introduction](./exchange): EQ is what we built, SSH is what we assume, TP is what is electrically one point, and SV is what the calculation found. Each one has its own graph. These are all graphs of Svedala and its dictionaries, with the number of objects in each:
 
 <cim-example src="list-graphs.rq"></cim-example>
 
