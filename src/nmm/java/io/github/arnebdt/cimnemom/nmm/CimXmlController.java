@@ -4,7 +4,6 @@ import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import io.github.arnebdt.cimnemom.nmm.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.ExchangeLog.Type;
 import io.github.arnebdt.cimnemom.version.Commit;
-import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -21,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -31,7 +29,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
-import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.NodeFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -44,7 +43,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~7]
+// [impl->dsn~cimxml-interface~8]
 @RestController
 class CimXmlController {
 
@@ -57,26 +56,35 @@ class CimXmlController {
     private final ModelChanges changes;
     private final SchemaCache schemas;
     private final ExchangeLog exchangeLog;
+    private final Register register;
+    private final WorkingDataCache workingData;
+    private final Contexts contexts;
+    private final Exporter exporter;
     private final long maxImportBytes;
 
-    CimXmlController(StoreClient store, ModelChanges changes, SchemaCache schemas, ExchangeLog exchangeLog, NmmSettings settings) {
+    CimXmlController(StoreClient store, ModelChanges changes, SchemaCache schemas, ExchangeLog exchangeLog,
+                     Register register, WorkingDataCache workingData, Contexts contexts, Exporter exporter, NmmSettings settings) {
         this.store = store;
         this.changes = changes;
         this.schemas = schemas;
         this.exchangeLog = exchangeLog;
+        this.register = register;
+        this.workingData = workingData;
+        this.contexts = contexts;
+        this.exporter = exporter;
         this.maxImportBytes = settings.maxImportSize().toBytes();
     }
 
     /**
-     * Import one document or all documents of an archive in one commit.
+     * Import one document or all documents of an archive.
      *
-     * @param grid    the name of the grid if the dataset contains more than one grid, or null
+     * @param mas     the authority of the files whose headers contain none, or null
      * @param kind    grid, boundary or common, or null if the header gives the purpose of the files
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore
      */
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", ZIP})
-    ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String grid,
+    ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String mas,
                                 @RequestParam(required = false) String kind,
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
                                 HttpServletRequest request) throws IOException {
@@ -85,14 +93,14 @@ class CimXmlController {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
             }
-            var target = new Part.Target(grid, Part.Kind.parse(kind));
+            var target = new Part.Target(mas, Part.Kind.parse(kind));
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
             // The schemas of the dataset tell how to read the files.
             var known = new RemoteState(store, dataset, version.expected() != null ? version.expected() : store.head(dataset, version.branch()));
             var schemasKey = schemas.key(known);
             var cimXml = schemas.of(known);
             var models = MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))
-                    ? readArchive(in, target, cimXml) : List.of(cimXml.read(in));
+                    ? readArchive(in, cimXml) : List.of(cimXml.read(in));
             models.forEach(model -> record.models.add(model.getModelHeader().getModel().toString()));
             var result = ModelChanges.repeat(dataset, StoreController.headers(request), () -> load(dataset, version, schemasKey, cimXml, models, target, shapes, disable));
             record.commit = result.commit() == null ? null : result.commit().id();
@@ -109,26 +117,33 @@ class CimXmlController {
         if (!schemas.key(start).equals(schemasKey)) {
             throw new VersionException(Code.MODEL_CONFLICT, "A different client changed the schemas during the import. Send the files again.");
         }
-        var state = new ChangedState(start);
-        importAll(state, cimXml, models, target);
-        var result = state.changes();
-        if (result.isEmpty() && shapes == null) {
+        var importer = new Importer(start, workingData.of(dataset, head), cimXml, (commit, graph) -> store.graphOrEmpty(dataset, commit, graph), target,
+                Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        var plan = importer.plan(models, register.models(dataset, Importer.identifiers(models)));
+        if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
             var newest = store.head(dataset, version.branch());
-            if (version.expected() != null && !newest.equals(head)) {
+            if (!newest.equals(head)) {
                 throw new VersionException(Code.PRECONDITION_FAILED, "The newest commit of the branch is " + newest + ", and not " + head);
             }
-            return new ModelChanges.Result(head, null);
         }
-        var parameters = new StringBuilder();
+        var parameters = new StringBuilder("&id=" + plan.main().commit());
         if (shapes != null) {
-            parameters.append("&shapes=").append(StoreClient.encode(shapes))
-                    .append(StoreClient.graphParameters(StoreController.models(state.graphNames().stream())));
+            parameters.append("&shapes=").append(StoreClient.encode(shapes)).append(StoreClient.graphParameters(List.copyOf(plan.data())));
             for (var shape : disable == null ? List.<String>of() : disable) {
                 parameters.append("&disable=").append(StoreClient.encode(shape));
             }
         }
         var info = version.info().message().isEmpty() ? new Commit.Info(version.info().author(), message(models)) : version.info();
-        return changes.commit(dataset, version.branch(), head, info, result, parameters.toString());
+        // The commits beside the branch come first. If the main commit fails, nobody can see them.
+        Commit last = null;
+        for (var step : plan.beside()) {
+            var older = new Commit.Info(info.author(), "Older versions: " + info.message().substring(0, Math.min(info.message().length(), 1000)));
+            last = changes.commit(dataset, version.branch(), head, older, step.changes(), "&beside=true&id=" + step.commit()).commit();
+        }
+        var result = plan.main().changes().isEmpty() && shapes == null ? new ModelChanges.Result(head, null)
+                : changes.commit(dataset, version.branch(), head, info, plan.main().changes(), parameters.toString());
+        register.add(dataset, plan.entries());
+        return result.commit() == null && last != null ? new ModelChanges.Result(head, last) : result;
     }
 
     /** The data that an import or export supplies for the exchange log. */
@@ -174,7 +189,7 @@ class CimXmlController {
         return exchangeLog.entries(dataset, limit);
     }
 
-    private List<CimDatasetGraph> readArchive(InputStream in, Part.Target target, CimXml cimXml) throws IOException {
+    private List<CimDatasetGraph> readArchive(InputStream in, CimXml cimXml) throws IOException {
         var models = new ArrayList<CimDatasetGraph>();
         try {
             // All documents together must be smaller than the limit.
@@ -189,15 +204,6 @@ class CimXmlController {
         if (models.isEmpty()) {
             throw new VersionException(Code.INVALID, "The archive contains no XML document.");
         }
-        var parts = new HashSet<Part>();
-        for (var model : models) {
-            if (model.isFullModel() && !parts.add(cimXml.part(model.getModelHeader(), target))) {
-                throw new VersionException(Code.INVALID, "The archive contains two full models of the same model part. "
-                        + "Import them one after the other. For two grids, use the parameter grid: " + model.getModelHeader().getModel());
-            }
-        }
-        // A difference model can change a full model of the same archive.
-        models.sort(Comparator.comparing(CimDatasetGraph::isDifferenceModel));
         return models;
     }
 
@@ -224,118 +230,92 @@ class CimXmlController {
         }
     }
 
-    private static void importAll(ChangedState state, CimXml cimXml, List<CimDatasetGraph> models, Part.Target target) {
-        var waiting = new ArrayList<>(models);
-        while (!waiting.isEmpty()) {
-            VersionException problem = null;
-            var progress = false;
-            for (var model : List.copyOf(waiting)) {
-                try {
-                    state.apply(cimXml.changes(state, model, target));
-                    waiting.remove(model);
-                    progress = true;
-                } catch (VersionException e) {
-                    // The sequence of difference models in an archive is not known. Try again after the others.
-                    if (!model.isDifferenceModel()) {
-                        throw e;
-                    }
-                    problem = e;
-                }
-            }
-            if (!progress) {
-                throw problem;
-            }
-        }
-    }
-
     private static String message(List<CimDatasetGraph> models) {
         return "Import " + (models.size() == 1 ? models.getFirst().getModelHeader().getModel() : models.size() + " models");
     }
 
     /**
-     * Export model parts.
+     * Export the working data of a context. A new model gets an identifier. If the client sends the request again, it gets the same models.
      *
-     * @param graph the name of a model graph, or null for an archive with all model parts
-     * @param from  an older commit, to get difference models, or null to get full models
+     * @param graphs     the names of the graphs in the context, or null for all
+     * @param difference if true, a model whose previous version is known becomes a difference model
      */
     @GetMapping("/{dataset}/cimxml")
-    void export(@PathVariable String dataset, @RequestParam(required = false) String graph,
-                @RequestParam(required = false) String from, HttpServletRequest request, HttpServletResponse response)
+    void export(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
+                @RequestParam(defaultValue = "false") boolean difference, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         var version = Version.of(request);
+        var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
         record(dataset, Type.EXPORT, version, record -> {
-            export(version, graph, from, dataset, response, record);
+            export(dataset, context, graphs, difference, response, record);
             return null;
         });
     }
 
-    private void export(Version version, String graph, String from, String dataset,
+    /** One file of an export. The previous model is null for a full model. */
+    private record File(Exporter.Exported model, Register.Entry previous) {
+    }
+
+    private void export(String dataset, ContextRequest request, List<String> graphs, boolean difference,
                         HttpServletResponse response, Exchange record) throws IOException {
-        var state = new RemoteState(store, dataset, store.resolve(dataset, version.selector()));
-        record.commit = state.commit();
-        var old = from == null ? null : new RemoteState(store, dataset, Selector.parseId(from));
-        response.setHeader(HttpHeaders.ETAG, "\"" + state.commit() + "\"");
-        var cimXml = schemas.of(state);
-        if (graph != null) {
-            var part = Part.all(state).stream().filter(p -> p.model().toString().equals(graph)).findFirst()
-                    .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no model " + graph));
-            record.models.add(model(state, part).toString());
+        var context = contexts.resolve(dataset, request);
+        record.commit = context.commit();
+        if (context.chosen().isEmpty()) {
+            throw new VersionException(Code.NOT_FOUND, "The context contains no models.");
+        }
+        if (graphs != null) {
+            context.requireComplete(graphs);
+            for (var graph : graphs) {
+                if (context.models().stream().noneMatch(name -> name.getURI().equals(graph))) {
+                    throw new VersionException(Code.NOT_FOUND, "The context contains no graph " + graph + ". It contains " + context.models() + ".");
+                }
+            }
+        }
+        var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
+        // Find a problem before the register changes and before the client gets the first model.
+        var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
+                model -> CimXml.checkFull(model.entry().headerGraph(), content(dataset, context, model)));
+        var files = models.stream().map(model -> new File(model, difference ? exporter.previous(dataset, model.entry()) : null)).toList();
+        files.forEach(file -> record.models.add(file.model().entry().model()));
+        response.setHeader(HttpHeaders.ETAG, "\"" + context.commit() + "\"");
+        if (graphs != null && files.size() == 1) {
             // Write the document first. Then an error message is still possible.
             var document = new ByteArrayOutputStream();
-            write(cimXml, old, state, part, document);
+            write(dataset, context, cimXml, files.getFirst(), document);
             response.setContentType(MediaType.APPLICATION_XML_VALUE);
-            attachment(response, fileName(state, part));
+            attachment(response, fileName(files.getFirst()));
             document.writeTo(response.getOutputStream());
             return;
         }
-        if (old != null) {
-            Part.all(old).stream().filter(part -> !state.contains(part.header())).findFirst().ifPresent(part -> {
-                throw new VersionException(Code.INVALID, "A difference model cannot tell that a model part was deleted: " + part.model()
-                        + " Export the other model parts one after the other with the parameter graph.");
-            });
-        }
-        var parts = Part.all(state).stream()
-                .filter(part -> old == null || !old.contains(part.header()) || !model(old, part).equals(model(state, part))).toList();
-        if (parts.isEmpty()) {
-            throw new VersionException(Code.NOT_FOUND, "There is no model part for the export.");
-        }
-        parts.forEach(part -> record.models.add(model(state, part).toString()));
-        // Find a problem before the client gets the first model.
-        parts.stream().filter(part -> old == null || !old.contains(part.header()))
-                .forEach(part -> CimXml.checkFull(state.graph(part.header()), state.graph(part.model())));
         response.setBufferSize(BYTES_BEFORE_SENDING);
         response.setContentType(ZIP);
         attachment(response, dataset + ".zip");
-        var names = new HashSet<String>();
         try (var zip = new ZipOutputStream(new ContentOutputStream(response.getOutputStream()))) {
-            for (var part : parts) {
-                var name = fileName(state, part);
-                for (int i = 2; !names.add(name); i++) {
-                    name = fileName(state, part).replaceFirst("[.]xml$", "-" + i + ".xml");
-                }
-                zip.putNextEntry(new ZipEntry(name));
-                write(cimXml, old, state, part, new ContentOutputStream(zip));
+            for (var file : files) {
+                zip.putNextEntry(new ZipEntry(fileName(file)));
+                write(dataset, context, cimXml, file, new ContentOutputStream(zip));
                 zip.closeEntry();
             }
         }
     }
 
-    private static void write(CimXml cimXml, State old, State state, Part part, OutputStream out) {
-        // A difference archive contains a full model for each new model part.
-        if (old == null || !old.contains(part.header())) {
-            cimXml.writeFull(state.graph(part.header()), state.graph(part.model()), out);
+    private Graph content(String dataset, Context context, Exporter.Exported model) {
+        return store.graph(dataset, model.item().source(context.commit()), model.item().data().part().model());
+    }
+
+    private void write(String dataset, Context context, CimXml cimXml, File file, OutputStream out) {
+        var content = content(dataset, context, file.model());
+        var previous = file.previous();
+        if (previous == null) {
+            cimXml.writeFull(file.model().entry().headerGraph(), content, out);
         } else {
-            cimXml.writeDifference(old.graph(part.header()), old.graph(part.model()), state.graph(part.header()), state.graph(part.model()), out);
+            cimXml.writeDifference(previous.headerGraph(), store.graph(dataset, previous.revision(), NodeFactory.createURI(previous.graph())),
+                    file.model().entry().headerGraph(), content, out);
         }
     }
 
-    private static Node model(State state, Part part) {
-        return ModelHeaders.model(state.graph(part.header())).orElseThrow(
-                () -> new VersionException(Code.INVALID, "The graph " + part.header() + " has no md:FullModel and no dcat:Dataset."));
-    }
-
-    private static String fileName(State state, Part part) {
-        return model(state, part).toString().replaceFirst("^urn:uuid:", "").replaceAll("[^A-Za-z0-9._-]", "_") + ".xml";
+    private static String fileName(File file) {
+        return file.model().entry().model().replaceFirst("^urn:uuid:", "").replaceAll("[^A-Za-z0-9._-]", "_") + ".xml";
     }
 
     private static void attachment(HttpServletResponse response, String name) {

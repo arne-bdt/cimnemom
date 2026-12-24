@@ -6,9 +6,7 @@ import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import de.soptim.opencgmes.cimxml.sparql.core.LinkedCimDatasetGraph;
 import de.soptim.opencgmes.cimxml.writer.CimXmlWriter;
-import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.State;
-import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.IOException;
@@ -21,7 +19,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import javax.xml.stream.XMLStreamException;
@@ -93,143 +90,120 @@ final class CimXml {
     }
 
     /**
-     * Make the changes that put a model into the dataset.
+     * A full model that a client sent, or the result of a difference model.
+     *
+     * @param model   the identifier
+     * @param header  the header. Its subject is the identifier.
+     * @param content the objects
+     */
+    record Model(Part part, Node model, HeaderForm form, Graph header, Graph content) {
+
+        List<String> values(Node property) {
+            return WorkingData.values(header, model, property);
+        }
+
+        String version() {
+            return WorkingData.value(header, model, form.version);
+        }
+    }
+
+    /** The models that a full model or a difference model replaces. */
+    static List<String> supersedes(CimDatasetGraph document) {
+        return document.getModelHeader().getSupersedes().stream().map(CimXml::correctIri).map(Node::toString).sorted().toList();
+    }
+
+    static Node model(CimDatasetGraph document) {
+        return correctIri(document.getModelHeader().getModel());
+    }
+
+    /**
+     * Get the header and the objects of a full model.
      *
      * @param target the data about the model that the client gives
      */
-    Changes changes(State state, CimDatasetGraph model, Part.Target target) {
-        return model.isFullModel() ? importFull(state, model, target) : importDifference(state, model, target);
+    // [impl->dsn~full-model-import~5]
+    Model full(CimDatasetGraph document, Part.Target target) {
+        var iri = model(document);
+        var header = GraphMemFactory.createDefaultGraphSameTerm();
+        var content = GraphMemFactory.createDefaultGraphSameTerm();
+        document.getModelHeader().find().mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement)
+                .forEach(t -> (t.getSubject().equals(iri) || t.getSubject().isBlank() ? header : content).add(t));
+        stream(document.getBody(), document).forEach(t -> (t.getSubject().equals(iri) ? header : content).add(t));
+        return model(iri, header, content, target);
     }
 
-    /** Find the part of a full model. All its versions have the same part. */
-    Part part(CimModelHeader header, Part.Target target) {
-        var form = header.isDcatHeader() ? HeaderForm.DATASET : HeaderForm.FULL_MODEL;
-        var profiles = header.getProfiles().stream().map(CimXml::text).toList();
-        return header.isDcatHeader() ? Part.ofDataset(schemas, profiles, values(header, HeaderForm.KEYWORD), values(header, form.identity), target)
-                : Part.of(schemas, profiles, values(header, form.identity), target);
+    private Model model(Node iri, Graph header, Graph content, Part.Target target) {
+        var form = HeaderForm.of(header, iri).orElseThrow();
+        var authority = WorkingData.value(header, iri, form.identity);
+        var time = WorkingData.value(header, iri, form.start);
+        var start = time == null ? null : Part.parseTime(time);
+        authority = authority == null || authority.isEmpty() ? target.authority() : authority;
+        var part = form == HeaderForm.DATASET
+                ? Part.ofDataset(schemas, WorkingData.values(header, iri, CimHeaderVocabulary.PREDICATE_CONFORMS_TO), WorkingData.values(header, iri, HeaderForm.KEYWORD),
+                        authority, start, target.kind())
+                : Part.of(schemas, WorkingData.values(header, iri, ModelHeaders.PROFILE), authority, start, target.kind());
+        return new Model(part, iri, form, header, content);
     }
 
-    /** Find the part for a full model in a state. If a boundary has no name from the client, it keeps the name of its old version. */
-    private Part part(State state, CimModelHeader header, Part.Target target) {
-        var part = part(header, target);
-        if (target.grid() != null || part.kind() != Part.Kind.BOUNDARY) {
-            return part;
-        }
-        var identity = values(header, (header.isDcatHeader() ? HeaderForm.DATASET : HeaderForm.FULL_MODEL).identity);
-        return Part.all(state).stream().filter(old -> old.kind() == part.kind() && old.profile().equals(part.profile()))
-                .filter(old -> HeaderForm.of(state.graph(old.header())).filter(form -> values(state.graph(old.header()), form.identity).equals(identity)).isPresent())
-                .findFirst().orElse(part);
-    }
-
-    /** Make sure that new schemas contain the profile of each model that the old schemas contain. */
+    /** Make sure that new schemas contain the profile of all working data that the old schemas contain. */
     // [impl->dsn~schema-versions~1]
     static void requireProfiles(State state, Schemas before, Schemas after) {
-        for (var part : Part.all(state)) {
-            var header = state.graph(part.header());
-            Stream.of(ModelHeaders.PROFILE, CimHeaderVocabulary.PREDICATE_CONFORMS_TO).flatMap(property -> values(header, property).stream())
+        for (var part : ModelHeaders.parts(state)) {
+            var info = state.graph(part.info());
+            Stream.of(ModelHeaders.PROFILE, CimHeaderVocabulary.PREDICATE_CONFORMS_TO).flatMap(property -> WorkingData.values(info, part.model(), property).stream())
                     .filter(iri -> before.find(iri).isPresent() && after.find(iri).isEmpty()).findFirst().ifPresent(iri -> {
-                        throw new VersionException(Code.MODEL_CONFLICT, "The model in the graph " + part.model() + " uses the profile " + iri
+                        throw new VersionException(Code.MODEL_CONFLICT, "The working data " + part.model() + " uses the profile " + iri
                                 + ", and the new schemas do not contain it. The data needs a migration first.");
                     });
         }
     }
 
-    // [impl->dsn~full-model-import~4]
-    private Changes importFull(State state, CimDatasetGraph model, Part.Target target) {
-        var part = part(state, model.getModelHeader(), target);
-        var iri = model(model.getModelHeader());
-        var header = GraphMemFactory.createDefaultGraphSameTerm();
-        var content = GraphMemFactory.createDefaultGraphSameTerm();
-        model.getModelHeader().find().mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement)
-                .forEach(t -> (t.getSubject().equals(iri) || t.getSubject().isBlank() ? header : content).add(t));
-        stream(model.getBody(), model).forEach(t -> (t.getSubject().equals(iri) ? header : content).add(t));
-        var oldHeader = state.graph(part.header());
-        requireSameAuthority(part, oldHeader, header);
-        var changes = Changes.replace(state, part.model(), content);
-        changes.graphs().putAll(Changes.replace(state, part.header(), header).graphs());
-        boolean sameModel = ModelHeaders.model(oldHeader).filter(iri::equals).isPresent();
-        if (sameModel && !changes.isEmpty()) {
-            // Blank nodes are different after each import. This is not a difference of the content.
-            if ((hasBlankNode(header) || hasBlankNode(content)) && header.isIsomorphicWith(oldHeader)
-                    && content.isIsomorphicWith(state.graph(part.model()))) {
-                return new Changes();
-            }
-            throw new VersionException(Code.MODEL_CONFLICT, "The model " + iri
-                    + " exists with different content. A new version of a model must have a new IRI.");
-        }
-        return changes;
+    /** Test if two graphs are equal. Blank nodes are different after each import. This is not a difference of the content. */
+    static boolean isEqual(Graph one, Graph other) {
+        return one.size() == other.size() && (one.stream().allMatch(other::contains) || hasBlankNode(one) && one.isIsomorphicWith(other));
     }
 
-    /** The names of the graphs do not contain the authority. Thus the model of a different grid could replace this one. */
-    private static void requireSameAuthority(Part part, Graph oldHeader, Graph newHeader) {
-        var form = HeaderForm.of(newHeader).orElseThrow();
-        var before = values(oldHeader, form.identity);
-        var after = values(newHeader, form.identity);
-        if (!before.isEmpty() && !after.isEmpty() && !before.equals(after)) {
-            throw new VersionException(Code.MODEL_CONFLICT, "The graph " + part.model() + " contains the model of " + before
-                    + ", and the new model is from " + after + ". Use the parameter grid to give the new grid its own graphs.");
-        }
+    /** Test if two headers are equal. The schemas supply the datatypes. After a change of the schemas, a datatype can be different. */
+    static boolean isEqualHeader(Graph one, Graph other) {
+        return isEqual(withoutDatatypes(one), withoutDatatypes(other));
+    }
+
+    private static Graph withoutDatatypes(Graph graph) {
+        var result = GraphMemFactory.createDefaultGraphSameTerm();
+        graph.find().mapWith(t -> !t.getObject().isLiteral() || !t.getObject().getLiteralLanguage().isEmpty() ? t
+                : Triple.create(t.getSubject(), t.getPredicate(), NodeFactory.createLiteralString(t.getObject().getLiteralLexicalForm()))).forEach(result::add);
+        return result;
     }
 
     private static boolean hasBlankNode(Graph graph) {
         return graph.stream().anyMatch(t -> t.getSubject().isBlank());
     }
 
-    private static Node model(CimModelHeader header) {
-        return correctIri(header.getModel());
-    }
-
-    private static Set<Node> supersedes(CimModelHeader header) {
-        return header.getSupersedes().stream().map(CimXml::correctIri).collect(Collectors.toSet());
-    }
-
-    private static List<String> values(Graph header, Node property) {
-        return header.find(Node.ANY, property, Node.ANY).mapWith(t -> text(t.getObject())).toList().stream().sorted().toList();
-    }
-
-    private static String text(Node node) {
-        return node.isLiteral() ? node.getLiteralLexicalForm() : node.toString();
-    }
-
-    // [impl->dsn~difference-model-import~4]
-    private Changes importDifference(State state, CimDatasetGraph model, Part.Target target) {
-        var header = model.getModelHeader();
-        var part = findSuperseded(state, header, target);
-        var current = state.graph(part.model());
-        var oldHeader = state.graph(part.header());
-        var base = ModelHeaders.model(oldHeader).orElseThrow();
-        if (base.equals(model(header))) {
-            throw new VersionException(Code.MODEL_CONFLICT, "The difference model has the same IRI as the model that it changes: " + base);
+    /** Apply a difference model to the model that it supersedes. */
+    // [impl->dsn~difference-model-import~5]
+    Model difference(CimDatasetGraph document, Model base, Part.Target target) {
+        var iri = model(document);
+        if (base.model().equals(iri)) {
+            throw new VersionException(Code.MODEL_CONFLICT, "The difference model has the same IRI as the model that it changes: " + iri);
         }
-        requireAll(current, stream(model.getReverseDifferences(), model), "reverse differences");
-        requireAll(current, stream(model.getPreconditions(), model), "preconditions");
-        var changes = new Changes();
-        var change = changes.in(part.model());
-        stream(model.getReverseDifferences(), model).forEach(change::delete);
-        stream(model.getForwardDifferences(), model).forEach(triple -> {
-            if (current.contains(triple) && !change.deletions().contains(triple)) {
-                throw new VersionException(Code.MODEL_CONFLICT, "The model part contains a statement of the forward differences: " + triple);
+        requireAll(base.content(), stream(document.getReverseDifferences(), document), "reverse differences");
+        requireAll(base.content(), stream(document.getPreconditions(), document), "preconditions");
+        var content = copy(base.content());
+        stream(document.getReverseDifferences(), document).forEach(content::delete);
+        stream(document.getForwardDifferences(), document).forEach(triple -> {
+            if (content.contains(triple)) {
+                throw new VersionException(Code.MODEL_CONFLICT, "The model contains a statement of the forward differences: " + triple);
             }
-            change.add(triple);
+            content.add(triple);
         });
-        replaceHeader(oldHeader, base, header, changes.in(part.header()));
-        return changes;
-    }
-
-    private static Part findSuperseded(State state, CimModelHeader header, Part.Target target) {
-        var supersedes = supersedes(header);
-        return Part.all(state).stream()
-                .filter(part -> target.grid() == null || part.key().endsWith(":" + target.grid()))
-                .filter(part -> ModelHeaders.model(state.graph(part.header())).filter(supersedes::contains).isPresent())
-                .findFirst()
-                .orElseThrow(() -> new VersionException(Code.MODEL_CONFLICT,
-                        "No model part has a newest version that the difference model supersedes: " + supersedes));
+        var kind = target.kind() == null ? base.part().kind() : target.kind();
+        return model(iri, header(base, document.getModelHeader(), iri), content, new Part.Target(target.authority(), kind));
     }
 
     private static void requireAll(Graph current, Stream<Triple> required, String kind) {
         required.filter(triple -> !current.contains(triple)).findFirst().ifPresent(triple -> {
             throw new VersionException(Code.MODEL_CONFLICT,
-                    "The model part does not contain a statement of the " + kind + ": " + triple);
+                    "The model does not contain a statement of the " + kind + ": " + triple);
         });
     }
 
@@ -249,19 +223,19 @@ final class CimXml {
     }
 
     /** The new version has the IRI of the difference model. A property that the difference model does not have stays. */
-    private static void replaceHeader(Graph current, Node base, CimModelHeader header, GraphChange change) {
-        var model = model(header);
-        current.find().forEach(change::delete);
+    private static Graph header(Model base, CimModelHeader header, Node model) {
         var form = header.isDcatHeader() ? HeaderForm.DATASET : HeaderForm.FULL_MODEL;
-        change.add(Triple.create(model, RDF.type.asNode(), form.type));
+        var next = GraphMemFactory.createDefaultGraphSameTerm();
+        next.add(model, RDF.type.asNode(), form.type);
         header.find().filterKeep(t -> t.getSubject().equals(header.getModel()) || t.getSubject().isBlank())
                 .filterDrop(t -> t.matches(header.getModel(), RDF.type.asNode(), Node.ANY) || DIFFERENCE_PARTS.contains(t.getPredicate()))
-                .mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement).forEach(change::add);
+                .mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement).forEach(next::add);
         for (var property : form.inherited) {
             if (!header.contains(header.getModel(), property, Node.ANY)) {
-                current.find(base, property, Node.ANY).forEach(t -> change.add(Triple.create(model, property, t.getObject())));
+                base.header().find(base.model(), property, Node.ANY).forEach(t -> next.add(model, property, t.getObject()));
             }
         }
+        return next;
     }
 
     /**
@@ -275,7 +249,7 @@ final class CimXml {
                 : Triple.create(subject, triple.getPredicate(), object);
     }
 
-    private static Node correctIri(Node node) {
+    static Node correctIri(Node node) {
         if (!node.isURI() || !node.getURI().startsWith("urn:uuid:#")) {
             return node;
         }
@@ -377,20 +351,20 @@ final class CimXml {
     }
 
     /** The writer changes the prefixes of a graph. The graphs of a state must not change. */
-    private static Graph copy(Graph graph) {
+    static Graph copy(Graph graph) {
         var copy = GraphMemFactory.createDefaultGraphSameTerm();
         graph.find().forEach(copy::add);
         return copy;
     }
 
     /** Write the difference between two versions of a part as a difference model. */
-    // [impl->dsn~difference-model-export~2]
+    // [impl->dsn~difference-model-export~3]
     void writeDifference(Graph oldHeader, Graph from, Graph newHeader, Graph to, OutputStream out) {
         var oldModel = requireModel(oldHeader);
         var newModel = checkHeader(newHeader);
         var form = HeaderForm.of(newHeader).orElseThrow();
         if (oldModel.equals(newModel)) {
-            throw new VersionException(Code.INVALID, "The two versions of the model part are equal.");
+            throw new VersionException(Code.INVALID, "The two models are equal.");
         }
         var forward = difference(to, from, form);
         var reverse = difference(from, to, form);

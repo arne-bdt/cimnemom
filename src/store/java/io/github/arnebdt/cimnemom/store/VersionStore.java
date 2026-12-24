@@ -87,7 +87,7 @@ public final class VersionStore {
         snapshots.addAll(log.snapshots());
         write(() -> {
             if (commits.isEmpty()) {
-                var first = newCommit(List.of(), new Commit.Info("cimnemom", "Create the dataset"), new Changes());
+                var first = newCommit(null, List.of(), new Commit.Info("cimnemom", "Create the dataset"), new Changes());
                 store(Event.Type.BRANCH, Selector.MAIN, first, new Changes(), DatasetState.EMPTY);
             }
             return null;
@@ -322,22 +322,40 @@ public final class VersionStore {
      */
     // [impl->dsn~atomic-commits~2]
     public Optional<Commit> commit(String branch, UUID expected, Commit.Info info, Function<DatasetState, Changes> edit) {
-        return commit(branch, expected, null, info, edit);
+        return commit(branch, expected, NewCommit.DEFAULT, info, edit);
     }
 
     /**
-     * Make a commit on a branch that is also the result of a merge.
+     * What a client decides about its new commit.
      *
+     * @param id     the identifier, or null if the store selects it
      * @param merged the commit that the client merged into the branch, or null
+     * @param beside if true, the branch does not move to the new commit. A client can read it with its identifier.
      */
-    public Optional<Commit> commit(String branch, UUID expected, UUID merged, Commit.Info info,
+    // [impl->dsn~client-commits~1]
+    public record NewCommit(UUID id, UUID merged, boolean beside) {
+        static final NewCommit DEFAULT = new NewCommit(null, null, false);
+
+        public NewCommit {
+            if (id != null && id.version() != 7) {
+                throw new VersionException(Code.INVALID, "The identifier of a commit must be a UUID of version 7: " + id);
+            }
+        }
+    }
+
+    /** Make a commit on a branch, or beside it. */
+    public Optional<Commit> commit(String branch, UUID expected, NewCommit options, Commit.Info info,
                                    Function<DatasetState, Changes> edit) {
+        var merged = options.merged();
         return write(() -> {
             var head = head(branch, expected);
+            if (options.id() != null && commits.containsKey(options.id())) {
+                throw new VersionException(Code.EXISTS, "The commit " + options.id() + " exists.");
+            }
             if (merged != null && ancestors(head).contains(commit(merged).id())) {
                 throw new VersionException(Code.INVALID, "The branch " + branch + " contains the commit " + merged);
             }
-            return commit(branch, merged == null ? List.of(head) : List.of(head, merged), info, edit.apply(state(head)));
+            return commit(branch, merged == null ? List.of(head) : List.of(head, merged), options, info, edit.apply(state(head)));
         });
     }
 
@@ -369,16 +387,16 @@ public final class VersionStore {
         }
     }
 
-    private Optional<Commit> commit(String branch, List<UUID> parents, Commit.Info info, Changes changes) {
+    private Optional<Commit> commit(String branch, List<UUID> parents, NewCommit options, Commit.Info info, Changes changes) {
         var before = state(parents.getFirst());
         var effective = before.effective(changes);
         checkGraphNames(effective);
         if (effective.isEmpty() && parents.size() == 1) {
             return Optional.empty();
         }
-        var commit = newCommit(parents, info, effective);
+        var commit = newCommit(options.id(), parents, info, effective);
         var state = before.apply(effective);
-        store(Event.Type.BRANCH, branch, commit, effective, state);
+        store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective, state);
         if (needsSnapshot(commit, state) && writesSnapshot.compareAndSet(false, true)) {
             writeSnapshot(commit, state);
         }
@@ -419,10 +437,10 @@ public final class VersionStore {
         return now.isBefore(lastTime) ? lastTime : now;
     }
 
-    private Commit newCommit(List<UUID> parents, Commit.Info info, Changes changes) {
+    private Commit newCommit(UUID id, List<UUID> parents, Commit.Info info, Changes changes) {
         var time = now();
         var graphs = changes.graphs().keySet().stream().map(node -> Quad.isDefaultGraph(node) ? "default" : node.toString()).toList();
-        return new Commit(Uuid7.create(time), parents, time, info.author(), info.message(), graphs,
+        return new Commit(id == null ? Uuid7.create(time) : id, parents, time, info.author(), info.message(), graphs,
                 changes.additions(), changes.deletions());
     }
 
@@ -443,6 +461,10 @@ public final class VersionStore {
             commits.put(event.commit().id(), event.commit());
         }
         lastTime = event.time().isAfter(lastTime) ? event.time() : lastTime;
+        if (event.type() == Event.Type.COMMIT) {
+            forgetOldStates();
+            return;
+        }
         if (event.type() == Event.Type.BRANCH && event.target() == null) {
             moves.remove(event.name());
         } else if (event.type() == Event.Type.BRANCH) {
@@ -459,9 +481,13 @@ public final class VersionStore {
             return;
         }
         branches = names;
-        // The states of all branches stay in memory. The other states can go.
+        forgetOldStates();
+    }
+
+    /** The states of all branches stay in memory. The other states can go. */
+    private void forgetOldStates() {
         headStates.forEach((id, state) -> {
-            if (!names.containsValue(id)) {
+            if (!branches.containsValue(id)) {
                 synchronized (oldStates) {
                     oldStates.put(id, state);
                 }
@@ -537,7 +563,7 @@ public final class VersionStore {
                     yield new Merged(trial.result(), trial.from());
                 }
                 case NEW_COMMIT -> new Merged(trial.result(),
-                        commit(into, List.of(trial.head().id(), trial.from().id()), info, trial.changes()).orElseThrow());
+                        commit(into, List.of(trial.head().id(), trial.from().id()), NewCommit.DEFAULT, info, trial.changes()).orElseThrow());
             };
         });
     }
@@ -606,7 +632,7 @@ public final class VersionStore {
     public Optional<Commit> revert(String branch, UUID id, UUID expected, Commit.Info info) {
         return write(() -> {
             var trial = calculateRevert(branch, id, expected, List.of());
-            return commit(branch, List.of(trial.head().id()), info, trial.changes());
+            return commit(branch, List.of(trial.head().id()), NewCommit.DEFAULT, info, trial.changes());
         });
     }
 

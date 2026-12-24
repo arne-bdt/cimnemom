@@ -1,0 +1,148 @@
+# Requirements: Contexts
+
+The terms are in the [glossary](../glossary.md). The decision is in [ADR 13](../adr/0013-separate-working-data-from-exchanged-models.md).
+
+### Working Data
+`req~working-data~1`
+
+Status: approved
+
+The server must keep the data of each authority, profile and scenario time apart.
+
+Rationale: A server contains many grids and many hours.
+
+Covers:
+- `feat~contexts~1`
+- `feat~versions~1`
+
+Needs: dsn
+
+### Links between Working Data
+`req~links~1`
+
+Status: approved
+
+The server must record which version of which other data the working data uses.
+
+Rationale: An SSH has a meaning only together with its EQ.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
+### Select a Context
+`req~context~1`
+
+Status: approved
+
+The server must execute each query, update, validation and export for the authorities and the scenario time that the client selects.
+
+Rationale: The same query then operates with each grid and each hour.
+
+Covers:
+- `feat~contexts~1`
+- `feat~sparql-access~1`
+
+Needs: dsn
+
+### Resolve the Dependencies
+`req~context-dependencies~1`
+
+Status: approved
+
+The server must add all data to a context that the selected data uses directly or indirectly.
+
+Rationale: The SSH of an hour tells which EQ applies.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
+### Newest Inputs
+`req~newest-inputs~1`
+
+Status: approved
+
+If the client does not select a start, the server must use the newest inputs, and only results that agree with them.
+
+Rationale: A result that does not agree with its inputs gives incorrect conclusions.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
+### Start from a Profile
+`req~context-start~1`
+
+Status: approved
+
+If the client selects a profile as the start, the server must use its newest data and exactly the versions that this data uses.
+
+Rationale: The newest SV can belong to an older SSH.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
+### Contexts of Exchanged Models
+`req~context-exchanged~1`
+
+Status: approved
+
+The server must make a context from the version or the identifier of an exchanged model.
+
+Rationale: A partner refers to models with these values.
+
+Covers:
+- `feat~contexts~1`
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Earlier Knowledge
+`req~context-as-of~1`
+
+Status: approved
+
+The server must resolve a context for each earlier commit and time.
+
+Rationale: A person can then repeat a study.
+
+Covers:
+- `feat~contexts~1`
+- `feat~versions~1`
+
+Needs: dsn
+
+### Show the Result of the Resolution
+`req~context-report~1`
+
+Status: approved
+
+The server must tell for each context which data it selected, which data it left out, which dependencies are missing, and why.
+
+Rationale: The user can then examine the view.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
+### No Silent Gaps
+`req~context-gaps~1`
+
+Status: approved
+
+If a query names a graph with a result that was left out or a dependency that is missing, the server must return an error.
+
+Rationale: An empty answer looks like a correct answer.
+
+Covers:
+- `feat~contexts~1`
+- `feat~sparql-access~1`
+
+Needs: dsn

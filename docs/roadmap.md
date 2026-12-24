@@ -37,13 +37,12 @@ M1 has no roles and no approval. Use M1 only for tests until M2 is complete.
 M1 is in progress. These functions are not complete:
 
 - Change sets have an author, a time and a message, but no status.
-- The server does not store the difference between official parts and test parts.
-- A model has a commit time and a scenario time, but no effective time for later corrections.
+- The server does not store the difference between official data and test data.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
-| Model parts | It stores each model part as a separate unit. It keeps official parts apart from test parts. | S: MV-1, NP-2, NP-4 |
-| Boundary | It handles a boundary as a model part, with the same history and functions. | S: NP-19, NP-20 |
+| Working data | It stores the data of each authority, profile and scenario time as a separate unit. It keeps official data apart from test data. | S: MV-1, NP-2, NP-4 |
+| Boundary | It handles a boundary as working data, with the same history and functions. | S: NP-19, NP-20 |
 | Versions | It adds a new version for each change. It never changes an old version. A client can read the state before or after each change set. | S: NP-10, NP-12, NP-14, NP-44 |
 | History | It lists the changes of each version. It can find the version for a given date. It can go back to the previous version with a new version. | B5: NP-43, NP-45. B3: NP-11, NP-15, NP-16 |
 | Network data | It keeps all CGMES data. This includes transformers, tap changer tables, ratings, short-circuit data and dynamic data. It accepts node-breaker and bus-branch data in one model. | S: MV-10, MV-11, MV-12, MV-13, MV-18, MV-20, MV-27. B5: MV-19 |
@@ -52,11 +51,11 @@ M1 is in progress. These functions are not complete:
 | Other profiles | It accepts each CIM profile after the user supplies its schema. Unknown properties stay as text, with a log entry. It can add classes and properties without a change of the store. | S: IF-36, IF-48. B5: IF-46, IF-68. B3: IF-69 |
 | Export | It writes each version as a full model. It writes the difference between two versions as a difference model. It uses the same archive types as the import. | S: IF-15, IF-16, IF-22, IF-23, IF-24, IF-25, IF-67 |
 | Change sets | It stores change sets with their status, author, dates and comment. It can calculate a change set from two full models. | S: NP-50, NP-52, NP-53, NP-82, WS-32. B5: NP-54. B3: NP-55 |
-| Assembled models | It combines versions of model parts into one model for queries. It keeps the source of each object, and can separate the parts again. | S: WS-21. B5: NP-3. B3: NP-41, WS-17 |
+| Assembled models | It combines versions of working data into one context for queries. It keeps the source of each object. | S: WS-21. B5: NP-3. B3: NP-41, WS-17 |
 | SPARQL and API | It answers SPARQL queries on each version and on each assembled model. All functions of M1 are available through documented HTTP interfaces. | S: IF-44, IF-49, IF-60, NF-53, NF-76. B5: IF-26, IF-27, IF-64 |
 | SHACL rules | It checks data at import or on request. It uses the published CGMES rules and rules from the user. A user can disable a rule. | S: MV-28, MV-29, MV-31, MV-32, MV-38, MV-40, SEC-32. B5: MV-33 |
 | SHACL reports | It gives a report with the rule, the object and the severity. The client selects if an import stops when the data has errors. | B5: IF-35. B3: MV-30, MV-37, MV-39, MV-41, MV-42, MV-43, IF-59, NP-22 |
-| Audit trail | It records who changed a model part, when, and with which change set. It records each import and export with its result. | S: NP-8, IF-6. B5: MV-9, MV-49, NP-9 |
+| Audit trail | It records who changed working data, when, and with which change set. It records each import and export with its result. | S: NP-8, IF-6. B5: MV-9, MV-49, NP-9 |
 | Language | It accepts the characters of all European languages. All documents and messages are in English. | S: NF-58, NF-59, NF-60 |
 
 ## M2: Roles, approval and secure operation
@@ -68,7 +67,7 @@ Goal: An organization can operate cimnemom safely, and only authorized persons c
 | Roles | It gives each role only the necessary permissions. It applies the same permissions to the user interface, SPARQL and all other interfaces. | S: MV-7, IF-50, SEC-1, SEC-3, SEC-4, SEC-26. B5: MV-8, NP-5 |
 | Login | It identifies each user and each program. The preferred solution is the identity service of the organization. That service controls passwords and login attempts. | S: SEC-5, SEC-18, SEC-19, SEC-20, SEC-21. B5: NF-45. B3: NF-46 |
 | Sessions | It ends a session after logout or after a period without activity. It shows a configurable notice at login. | S: SEC-6, SEC-7, SEC-8, SEC-28 |
-| Approval | It changes an official model part only with an approved change set or project. It supports configurable steps for the work. | S: NP-6, NP-7. B5: MV-6. B3: IF-56 |
+| Approval | It changes official data only with an approved change set or project. It supports configurable steps for the work. | S: NP-6, NP-7. B5: MV-6. B3: IF-56 |
 | Security log | It records security events and sends them to an external log system. | S: SEC-9, SEC-10, SEC-11. B3: NF-22, NF-24 |
 | Protection | It uses encrypted connections and only the necessary ports. It checks input for dangerous content. Error messages do not show internal data. | S: SEC-2, SEC-14, SEC-27, SEC-29, SEC-30, SEC-33. B3: NF-68 |
 | Backup and recovery | It supports backup, restore and a second instance. An error in one request does not stop other requests. | S: MV-2, SEC-16, SEC-17. B5: NF-84. B3: NF-49 |
@@ -80,7 +79,7 @@ Goal: A planner can describe future changes as projects and get the network mode
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
-| Projects | It stores a power system project (PSP) as change sets with dates and properties. Users can create, change and delete projects. After a project is part of a model part, nobody can change the project. | S: NP-62, NP-79, WS-30 |
+| Projects | It stores a power system project (PSP) as change sets with dates and properties. Users can create, change and delete projects. After a project is part of the working data, nobody can change the project. | S: NP-62, NP-79, WS-30 |
 | Relations | It stores groups of projects and the time relations between them. | S: NP-64, NP-65 |
 | Future models | It builds a model from selected parts and projects. It can also select the projects by date or by property. | S: NP-46, NP-47, NP-48, WS-18, WS-20. B5: WS-19 |
 | Types and versions | It supports types, versions, views and the division of a project. | B5: NP-51, NP-63, NP-69, NP-76. B3: IF-28 |
@@ -96,8 +95,8 @@ Goal: Model authorities can divide a network model into frames and change their 
 | Frames | It stores frames, boundaries and their relations. A frame can contain other frames. | S: NP-1, NP-34, NP-36 |
 | Boundary points | It accepts a boundary point at each connectivity node, also in a substation. | S: NP-24 |
 | Model specifications | It describes which frames, boundaries and parts make a target model. It can exchange these descriptions. | S: NP-26, NP-37, NP-38. B5: NP-39. B3: NP-27, NP-29 |
-| Edge models | It can replace a model part with a simplified edge model, and the opposite. | S: NP-23, NP-40 |
-| Move objects | It moves objects from one model part to another. It records the move as related change sets. | S: NP-21 |
+| Edge models | It can replace working data with a simplified edge model, and the opposite. | S: NP-23, NP-40 |
+| Move objects | It moves objects from one authority to another. It records the move as related change sets. | S: NP-21 |
 | Create and change objects | It gives each new object a permanent identifier. It creates the necessary terminals and nodes. It keeps the limits at the two ends of a line equal. | S: MV-3, MV-56, NF-91. B5: MV-4, MV-5 |
 | Safe changes | It gives a warning before a change breaks a reference. It can check names against a pattern. | B5: MV-54, MV-57. B3: MV-62 |
 | Object registry | It gives other systems an interface to find objects and their other names. | S: MV-53 |

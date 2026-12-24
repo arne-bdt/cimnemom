@@ -45,6 +45,11 @@ public class NmmApplication {
         return storage.database().<ExchangeLog>map(ExchangeLog.Postgres::new).orElseGet(ExchangeLog.Memory::new);
     }
 
+    @Bean
+    Register register(Storage storage) {
+        return storage.database().<Register>map(Register.Postgres::new).orElseGet(Register.Memory::new);
+    }
+
     /** The schemas for new datasets. */
     @Bean
     Schemas newSchemas(NmmSettings settings) throws IOException {

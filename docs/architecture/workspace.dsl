@@ -12,7 +12,9 @@ workspace "cimnemom" "CIM-based Network Model Management." {
             book = container "Book" "Explains CIM and CGMES with examples that operate in the browser." "VitePress, Comunica, shacl-engine"
             nmm = container "NMM service" "Manages models, headers and files. It is the address for all clients." "Java, Spring Boot, OpenCGMES" {
                 controllers = component "Controllers" "HTTP interfaces. They send reads to the store." "Spring MVC"
-                changes = component "ModelChanges" "Adds the new headers to each change and to each merge." "Java"
+                changes = component "ModelChanges" "Updates the information about the working data in each change and in each merge." "Java"
+                contexts = component "Contexts" "Selects the working data for each request." "Java"
+                register = component "Register" "Connects the exchanged models with the commits." "JDBC"
                 cimxml = component "CimXml" "Reads and writes CIMXML with the schemas of the dataset." "OpenCGMES"
                 schemas = component "Schemas" "Reads the schemas of a dataset, and gives names and datatypes to its models." "OpenCGMES"
                 exchangelog = component "ExchangeLog" "Records each import and export." "JDBC"
@@ -24,7 +26,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 versions = component "VersionStore" "Commits, branches, tags, merges and states in memory." "Apache Jena, OpenCGMES"
                 log = component "log" "Reads and writes events, changes and snapshots." "JDBC, Jelly, Zstandard"
             }
-            data = container "Database" "Contains the events, changes and snapshots of each dataset, and the exchange log." "PostgreSQL" "Store"
+            data = container "Database" "Contains the events, changes and snapshots of each dataset, the register and the exchange log." "PostgreSQL" "Store"
         }
 
         engineer -> tools "Uses"
@@ -39,6 +41,11 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         controllers -> exchangelog "Uses"
         controllers -> storeclient "Uses"
         changes -> storeclient "Uses"
+        controllers -> contexts "Uses"
+        controllers -> register "Uses"
+        contexts -> storeclient "Uses"
+        contexts -> register "Uses"
+        register -> data "Reads and writes" "SQL"
         storeclient -> web "Reads graphs, sends commits" "HTTP, SPARQL protocols"
         exchangelog -> data "Reads and writes" "SQL"
         web -> query "Uses"

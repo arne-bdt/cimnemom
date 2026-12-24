@@ -45,7 +45,7 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
-| `STORE_UNION_GRAPHS` | store | The starts of the names of [union graphs](docs/design/sparql-access.md#union-graphs) | the boundaries |
+| `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
@@ -74,9 +74,22 @@ curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n
 curl http://localhost:8080/grid/version/history
 ```
 
-Each model is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`. If a dataset contains more than one grid, import each of them with the parameter `grid`.
+The equipment is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`.
 
-All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:boundary-header:EQ`. Common data, for example the base voltages of all grids, is in `cgmes:common:EQ` and `cgmes:common-header:EQ`. If a file has the header `dcat:Dataset`, its keyword tells this purpose. With the older header, the profile can be Core Equipment, the same as for a grid. Then import the file with the parameter `kind=boundary` or `kind=common`. To change or export one boundary, use the name of its own graph, for example `cgmes:boundary:EQ:North`. The path `/grid/version/commits/{id}/graphs` lists these names.
+A dataset can contain many grids and many hours. The query stays the same, and the parameters of the address select its [context](docs/design/contexts.md):
+
+| Parameter | Meaning |
+|---|---|
+| `mas=http://belgovia.bo/CGMES` | The authority. You can repeat it. Without it, the context contains all authorities. |
+| `scenarioTime=2022-06-16T23:30:00Z` | The scenario time. It is mandatory if the data has more than one. |
+| `start=SV` | The newest SV and exactly the inputs that it used. Without `start`, the newest EQ and SSH apply. |
+| `version=1` or `model=...` | The exchanged models with this version or this identifier |
+
+The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
+
+A change makes a new commit. Only an export makes a new model identifier and a new version. If nothing changed, the export contains the same models again.
+
+All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:boundary-header:EQ`. Common data, for example the base voltages of all grids, is in `cgmes:common:EQ` and `cgmes:common-header:EQ`. If a file has the header `dcat:Dataset`, its keyword tells this purpose. With the older header, the profile can be Core Equipment, the same as for a grid. Then import the file with the parameter `kind=boundary` or `kind=common`. If the older header contains no authority, give it with the parameter `mas`. To change one of two or more boundaries, use the name of its stored graph. The path `/grid/models` lists these names.
 
 | Path | Function |
 |---|---|
@@ -85,6 +98,8 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/update` | SPARQL updates |
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
 | `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
+| `/{dataset}/context` | The report about a context |
+| `/{dataset}/models` | List all working data with its exchanged models |
 | `/{dataset}/cimxml/log` | List the imports and exports |
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
 | `/{dataset}/shacl` | Validate with SHACL |

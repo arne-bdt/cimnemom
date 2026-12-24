@@ -1,11 +1,12 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.web.Formats;
+import io.github.arnebdt.cimnemom.web.ViewHeader;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
 import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
-import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
+import io.github.arnebdt.cimnemom.store.query.View;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,12 +34,10 @@ class SparqlController {
 
     private final Datasets datasets;
     private final StoreSettings settings;
-    private final UnionGraphs unions;
 
-    SparqlController(Datasets datasets, StoreSettings settings, UnionGraphs unions) {
+    SparqlController(Datasets datasets, StoreSettings settings) {
         this.datasets = datasets;
         this.settings = settings;
-        this.unions = unions;
     }
 
     @GetMapping("/{dataset}/sparql")
@@ -66,7 +65,7 @@ class SparqlController {
         var query = new SparqlQuery(text, request.getRequestURL().toString(), graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"));
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), query.formats());
         var out = Responses.start(response, Formats.mediaType(format), commit);
-        query.execute(unions.dataset(store.state(commit.id())), format, settings.queryTimeout(), out);
+        query.execute(View.of(request.getHeader(ViewHeader.NAME), store::state).dataset(store.state(commit.id())), format, settings.queryTimeout(), out);
     }
 
     @PostMapping(path = "/{dataset}/update", consumes = FORM)
@@ -85,7 +84,8 @@ class SparqlController {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
         var update = new SparqlUpdate(text, request.getRequestURL().toString(), graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"));
-        version.change(store, "SPARQL update", state -> update.changes(state, unions, settings.queryTimeout()), request, response);
+        var view = View.of(request.getHeader(ViewHeader.NAME), store::state);
+        version.change(store, "SPARQL update", state -> update.changes(state, view, settings.queryTimeout()), request, response);
     }
 
     private static List<String> graphs(HttpServletRequest request, String parameter) {

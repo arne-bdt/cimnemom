@@ -17,11 +17,11 @@ Covers:
 Needs: dsn
 
 ### Import a Full Model
-`req~import-full~1`
+`req~import-full~2`
 
 Status: approved
 
-When a client imports a full model, the server must replace the content of its model part.
+When a client imports a full model, the server must replace the content of its working data.
 
 Covers:
 - `feat~model-exchange~1`
@@ -29,11 +29,11 @@ Covers:
 Needs: dsn
 
 ### Import a Difference Model
-`req~import-difference~1`
+`req~import-difference~2`
 
 Status: approved
 
-When a client imports a difference model, the server must apply its changes to the model part that it supersedes.
+When a client imports a difference model, the server must apply its changes to the model that it supersedes.
 
 Covers:
 - `feat~model-exchange~1`
@@ -41,11 +41,11 @@ Covers:
 Needs: dsn
 
 ### Reject an Incorrect Difference
-`req~difference-fits~1`
+`req~difference-fits~2`
 
 Status: approved
 
-If a difference model does not fit the newest version of the model part, the server must reject it.
+The server must reject a difference model if it does not know the superseded model, or if the difference does not fit this model.
 
 Rationale: A difference is correct only for its exact base.
 
@@ -55,11 +55,11 @@ Covers:
 Needs: dsn
 
 ### Reject an Identifier with Different Content
-`req~same-iri~1`
+`req~same-iri~2`
 
 Status: approved
 
-If a full model has the identifier of the stored model but different content, the server must reject it.
+If a model has the identifier of a known model but different content, the server must reject it.
 
 Rationale: A model identifier identifies exactly one content.
 
@@ -84,11 +84,11 @@ Covers:
 Needs: dsn
 
 ### Import an Archive
-`req~import-archive~1`
+`req~import-archive~2`
 
 Status: approved
 
-When a client imports a ZIP archive, the server must import all its CIMXML files in one commit.
+When a client imports a ZIP archive, the server must import all its CIMXML files or none of them. The branch must get a maximum of one commit.
 
 Rationale: The files of one delivery belong together.
 
@@ -113,11 +113,11 @@ Covers:
 Needs: dsn
 
 ### Export a Full Model
-`req~export-full~1`
+`req~export-full~2`
 
 Status: approved
 
-The server must export each version of a model part as a full model.
+The server must export the working data of a context as full models.
 
 Covers:
 - `feat~model-exchange~1`
@@ -125,11 +125,11 @@ Covers:
 Needs: dsn
 
 ### Export a Difference Model
-`req~export-difference~1`
+`req~export-difference~2`
 
 Status: approved
 
-The server must export the difference between two versions of a model part as a difference model.
+The server must export the difference between an exchanged model and its previous exchanged model as a difference model.
 
 Covers:
 - `feat~model-exchange~1`
@@ -205,5 +205,61 @@ Rationale: A query can use the same names for each dataset and for each version.
 Covers:
 - `feat~model-exchange~1`
 - `feat~sparql-access~1`
+
+Needs: dsn
+
+### Identifiers Only for the Exchange
+`req~model-identity~1`
+
+Status: approved
+
+The server must make a new identifier, a new version and a header only when it exports a model.
+
+Rationale: A change in the server is not a new exchanged model.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Register of the Exchanged Models
+`req~model-register~1`
+
+Status: approved
+
+The server must keep the identifier, the header and the commit of each imported and exported model.
+
+Rationale: A client can then find the exact data that a partner has.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Same Model for the Same Data
+`req~same-export~1`
+
+Status: approved
+
+If the data and its dependencies did not change after the last exchange, the server must export the same identifier and header again.
+
+Rationale: A new identifier tells the partner that something changed.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Older Models
+`req~late-import~1`
+
+Status: approved
+
+When a client imports an older version of a model, the server must keep it and must not replace the newer data.
+
+Rationale: Files do not always arrive in the correct sequence.
+
+Covers:
+- `feat~model-exchange~1`
 
 Needs: dsn

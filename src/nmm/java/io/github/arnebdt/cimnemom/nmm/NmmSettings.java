@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.data.Database;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
@@ -15,6 +16,7 @@ import org.springframework.util.unit.DataSize;
  * @param storeTimeout      the time limit for the start of an answer of the store
  * @param database          the PostgreSQL database for the exchange log
  * @param schemasDirectory  the directory with the RDFS files for new datasets, or null if a new dataset has no schemas
+ * @param resultProfiles    the short names of the profiles whose data comes from a calculation
  * @param maxImportSize     the size limit for the content of one request after decompression
  */
 @ConfigurationProperties("nmm")
@@ -23,5 +25,6 @@ record NmmSettings(
         @DefaultValue("5m") Duration storeTimeout,
         Database.Settings database,
         Path schemasDirectory,
+        @DefaultValue List<String> resultProfiles,
         @DefaultValue("4GB") DataSize maxImportSize) {
 }

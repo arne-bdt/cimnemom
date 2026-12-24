@@ -38,8 +38,8 @@ public final class SparqlUpdate {
         }
     }
 
-    public Changes changes(DatasetState state, UnionGraphs unions, Duration timeout) {
-        var after = UnionDataset.of(unions, state, FastDeltaGraph::new);
+    public Changes changes(DatasetState state, View view, Duration timeout) {
+        var after = ViewDataset.of(view, state, FastDeltaGraph::new);
         UpdateExec.dataset(after).update(request).timeout(timeout.toMillis(), TimeUnit.MILLISECONDS).execute();
         var changes = new Changes();
         collect(state, Quad.defaultGraphIRI, after.getDefaultGraph(), changes);

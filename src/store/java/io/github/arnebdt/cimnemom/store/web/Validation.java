@@ -4,7 +4,7 @@ import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.store.VersionStore;
-import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
+import io.github.arnebdt.cimnemom.store.query.View;
 import io.github.arnebdt.cimnemom.version.Changes;
 import java.time.Duration;
 import java.util.List;
@@ -97,11 +97,11 @@ final class Validation {
     }
 
     /** Stop the change if the new state has violations. Warnings and information have no effect. */
-    // [impl->dsn~import-validation~2]
+    // [impl->dsn~import-validation~3]
     static void requireNoViolation(DatasetState state, Changes changes, String shapes, List<String> graphs, List<String> disabled,
-                                   UnionGraphs unions, Duration limit) {
+                                   Duration limit) {
         var next = state.with(changes);
-        var violations = validate(named(next, List.of(shapes), unions), disabled, named(next, graphs, unions), limit).getEntries().stream()
+        var violations = validate(named(next, List.of(shapes), View.NONE), disabled, named(next, graphs, View.NONE), limit).getEntries().stream()
                 .filter(entry -> entry.severity().equals(Severity.Violation)).toList();
         if (!violations.isEmpty()) {
             throw new ViolationException(List.copyOf(violations));
@@ -109,18 +109,18 @@ final class Validation {
     }
 
     /** The triples of the graphs together. The word "default" selects the default graph. */
-    static Graph named(DatasetState state, List<String> names, UnionGraphs unions) {
+    static Graph named(DatasetState state, List<String> names, View view) {
         if (names == null || names.isEmpty()) {
             // An empty default graph would conform to all shapes.
             throw new VersionException(Code.INVALID, "Select the graphs for the validation with the parameter graph.");
         }
-        return state.union(names.stream().distinct().flatMap(name -> {
+        return View.union(names.stream().distinct().flatMap(name -> {
             var graph = name.equals("default") ? Quad.defaultGraphIRI : VersionStore.graphName(name);
-            var parts = unions.parts(state, graph);
-            if (parts.isEmpty() || !state.contains(parts.getFirst())) {
+            var parts = view.graphs(state, graph);
+            if (parts.stream().allMatch(Graph::isEmpty)) {
                 throw new VersionException(Code.NOT_FOUND, "There is no graph " + graph);
             }
             return parts.stream();
-        }).distinct().toList());
+        }).toList());
     }
 }

@@ -3,11 +3,11 @@
 The requirements are in [validation.md](../requirements/validation.md). Apache Jena validates the data.
 
 ### SHACL Interface
-`dsn~shacl-interface~2`
+`dsn~shacl-interface~3`
 
 Status: approved
 
-`POST /{dataset}/shacl` contains the shapes in the body, or the parameter `shapes` selects a graph with shapes. The parameter `graph` selects a graph for the validation, and a client can repeat it. The server validates the selected graphs together. Without the parameter, the store returns an error, because an empty default graph conforms to all shapes. The NMM service then selects all models with their headers. If there are no shapes, the server returns an error.
+`POST /{dataset}/shacl` contains the shapes in the body, or the parameter `shapes` selects a graph with shapes. The parameter `graph` selects a graph for the validation, and a client can repeat it. The server validates the selected graphs together. Without the parameter, the store returns an error, because an empty default graph conforms to all shapes. The NMM service then selects all graphs of the [context](contexts.md). If there are no shapes, the server returns an error.
 
 Covers:
 - `req~validate~1`
@@ -29,11 +29,11 @@ Covers:
 Needs: impl, utest
 
 ### Validation of an Import
-`dsn~import-validation~2`
+`dsn~import-validation~3`
 
 Status: approved
 
-The parameter `shapes` of an import selects a graph of the branch. The NMM service sends the changes and this parameter to the store. The store calculates the new state and validates all models with their headers together. If there is a result with the severity `sh:Violation`, it makes no commit. It returns the status 422, the number of violations and the first 100 violations. Warnings have no effect. During the validation, other clients can read but not change the dataset. A client of the store can validate each RDF Patch in the same way.
+The parameter `shapes` of an import selects a graph of the branch. The NMM service sends the changes and this parameter to the store. The store calculates the new state and validates the imported data together with all data that it uses. If there is a result with the severity `sh:Violation`, it makes no commit. It returns the status 422, the number of violations and the first 100 violations. Warnings have no effect. During the validation, other clients can read but not change the dataset. A client of the store can validate each RDF Patch in the same way.
 
 Covers:
 - `req~validate-import~1`

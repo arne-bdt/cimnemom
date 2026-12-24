@@ -3,7 +3,6 @@ package io.github.arnebdt.cimnemom.store.web;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
-import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -63,12 +62,10 @@ class VersionController {
 
     private final Datasets datasets;
     private final StoreSettings settings;
-    private final UnionGraphs unions;
 
-    VersionController(Datasets datasets, StoreSettings settings, UnionGraphs unions) {
+    VersionController(Datasets datasets, StoreSettings settings) {
         this.datasets = datasets;
         this.settings = settings;
-        this.unions = unions;
     }
 
     @GetMapping("/refs")
@@ -187,12 +184,15 @@ class VersionController {
      * Make a commit from RDF Patch.
      *
      * @param merged  the commit that the client merged into the branch, or null
+     * @param id      the identifier of the new commit, or null if the store selects it
+     * @param beside  if true, the branch does not move to the new commit
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param graphs  the graphs that the server validates
      * @param disable the IRIs of the shapes that the server ignores
      */
     @PostMapping(path = "/commits", consumes = {VersionHeaders.PATCH, VersionHeaders.CHANGES})
     void applyPatch(@PathVariable String dataset, @RequestParam(required = false) UUID merged,
+                    @RequestParam(required = false) UUID id, @RequestParam(defaultValue = "false") boolean beside,
                     @RequestParam(required = false) String shapes, @RequestParam(name = "graph", required = false) List<String> graphs,
                     @RequestParam(required = false) List<String> disable, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
@@ -202,17 +202,18 @@ class VersionController {
             throw new VersionException(Code.INVALID, "The parameters graph and disable need the parameter shapes.");
         }
         boolean binary = request.getContentType().startsWith(VersionHeaders.CHANGES);
-        Changes changes = unions.checked(binary ? Blobs.readChanges(request.getInputStream()) : Changes.read(request.getInputStream()));
+        Changes changes = binary ? Blobs.readChanges(request.getInputStream()) : Changes.read(request.getInputStream());
         Function<DatasetState, Changes> edit = state -> {
             if (shapes != null) {
-                Validation.requireNoViolation(state, changes, shapes, graphs, disable, unions, settings.queryTimeout());
+                Validation.requireNoViolation(state, changes, shapes, graphs, disable, settings.queryTimeout());
             }
             return changes;
         };
-        if (merged == null || VersionHeaders.isTrial(request)) {
+        if (VersionHeaders.isTrial(request)) {
             version.change(store, merged == null ? "RDF Patch" : "Merge " + merged, edit, request, response);
         } else {
-            version.send(response, store, store.commit(version.branch(), version.expected(), merged, version.info("Merge " + merged), edit));
+            version.send(response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside),
+                    version.info(merged == null ? "RDF Patch" : "Merge " + merged), edit));
         }
     }
 

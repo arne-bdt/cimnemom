@@ -7,7 +7,6 @@ import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.full;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.arnebdt.cimnemom.store.StoreApplication;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -17,9 +16,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.Socket;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -36,96 +32,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.web.server.context.WebServerApplicationContext;
-import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Tests all interfaces of the server with HTTP requests. */
-@SpringBootTest(classes = NmmApplication.class, properties = "spring.config.name=nmm", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ServerTest {
+@SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
+        "nmm.schemas-directory=tests/nmm/resources/schemas/small"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ServerTest extends ServerTestBase {
 
     private static final String BOOK = "https://arne-bdt.github.io";
-    private static final String G = "/data?graph=http%3A%2F%2Fexample.org%2Fg";
-    private static final String TURTLE = "text/turtle";
-
-    /** The NMM service sends its requests to this store. */
-    private static ConfigurableApplicationContext store;
-    @LocalServerPort
-    int port;
-    private final HttpClient client = HttpClient.newHttpClient();
-    private String dataset;
-
-    @DynamicPropertySource
-    static void settings(DynamicPropertyRegistry registry) {
-        store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", "--store.query-timeout=1s");
-        registry.add("nmm.store-url", () -> "http://localhost:" + ((WebServerApplicationContext) store).getWebServer().getPort());
-        registry.add("nmm.database.url", () -> "memory:");
-        registry.add("nmm.schemas-directory", () -> "tests/nmm/resources/schemas/small");
-        registry.add("nmm.max-import-size", () -> "4MB");
-    }
-
-    @AfterAll
-    static void stopStore() {
-        store.close();
-    }
-
-    @BeforeEach
-    void createDataset() throws Exception {
-        dataset = "d" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset, null).statusCode()).isEqualTo(201);
-    }
-
-    private HttpResponse<String> send(String method, String path, String body, String... headers) throws Exception {
-        return client.send(request(method, path, body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8), headers),
-                HttpResponse.BodyHandlers.ofString());
-    }
-
-    private HttpRequest request(String method, String path, byte[] body, String... headers) {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
-        if (headers.length > 0) {
-            request.headers(headers);
-        }
-        return request.build();
-    }
-
-    private HttpResponse<String> put(String turtle, String... more) throws Exception {
-        var headers = new ArrayList<>(List.of("Content-Type", TURTLE));
-        headers.addAll(List.of(more));
-        return send("PUT", "/" + dataset + G, "PREFIX : <http://example.org/> " + turtle, headers.toArray(String[]::new));
-    }
-
-    private static String encode(String text) {
-        return URLEncoder.encode(text, StandardCharsets.UTF_8);
-    }
-
-    private String query(String query, String parameters) throws Exception {
-        var response = send("GET", "/" + dataset + "/sparql?query=" + encode("PREFIX : <http://example.org/> " + query) + parameters,
-                null, "Accept", "text/csv");
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        return response.body().replace("\r\n", "\n");
-    }
-
-    private static String id(HttpResponse<?> response) {
-        return response.headers().firstValue("ETag").orElseThrow().replace("\"", "");
-    }
-
-    private HttpResponse<String> update(String update) throws Exception {
-        return send("POST", "/" + dataset + "/update", "PREFIX : <http://example.org/> " + update, "Content-Type", "application/sparql-update");
-    }
-
-    private static void assertProblem(HttpResponse<String> response, int status, String code) {
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
-        assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
-        assertThat(response.body()).contains("\"code\":\"" + code + "\"");
-    }
 
     // [utest->dsn~datasets~3]
     @Test
@@ -347,22 +263,7 @@ class ServerTest {
         assertProblem(send("POST", "/" + dataset + "/version/commits", "X y", "Content-Type", "text/rdf-patch"), 400, "invalid");
     }
 
-    private static byte[] zip(String... documents) throws IOException {
-        var out = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(out)) {
-            for (int i = 0; i < documents.length; i++) {
-                zip.putNextEntry(new ZipEntry("folder/" + i + ".xml"));
-                zip.write(documents[i].getBytes(StandardCharsets.UTF_8));
-            }
-        }
-        return out.toByteArray();
-    }
-
-    private HttpResponse<String> load(byte[] body, String type) throws Exception {
-        return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
-    }
-
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
     void importsAndExportsModels() throws Exception {
         var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -373,9 +274,9 @@ class ServerTest {
         var model = send("GET", "/" + dataset + "/cimxml?graph=" + encode(part), null);
         assertThat(model.body()).contains("md:FullModel rdf:about=\"urn:uuid:" + M2, ">b<");
         assertThat(model.headers().firstValue("Content-Disposition").orElseThrow()).contains(M2 + ".xml");
-        var change = send("GET", "/" + dataset + "/cimxml?from=" + id(first) + "&graph=" + encode(part), null);
+        var change = send("GET", "/" + dataset + "/cimxml?difference=true&graph=" + encode(part), null);
         assertThat(change.body()).contains("dm:DifferenceModel", ">a<", ">b<");
-        var archive = client.send(request("GET", "/" + dataset + "/cimxml?from=" + id(first), new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        var archive = client.send(request("GET", "/" + dataset + "/cimxml?difference=true", new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.body()))) {
             assertThat(zip.getNextEntry().getName()).isEqualTo(M2 + ".xml");
             assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).contains("dm:DifferenceModel");
@@ -385,7 +286,7 @@ class ServerTest {
         assertProblem(send("GET", "/" + dataset + "/cimxml?graph=" + encode("http://example.org/none"), null), 404, "not_found");
     }
 
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
     void importsAnArchiveInOneCommit() throws Exception {
         var m3 = "33333333-3333-4333-8333-333333333333";
@@ -398,7 +299,7 @@ class ServerTest {
         assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(4);
     }
 
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
     void rejectsIncorrectArchives() throws Exception {
         assertProblem(load("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
@@ -407,7 +308,7 @@ class ServerTest {
         assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(3);
     }
 
-    // [utest->dsn~shacl-interface~2]
+    // [utest->dsn~shacl-interface~3]
     @Test
     void validatesWithShacl() throws Exception {
         put(":a a :T ; :p 1 . :b a :T");
@@ -476,10 +377,9 @@ class ServerTest {
         }
     }
 
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
     void handlesSpecialArchives() throws Exception {
-        assertProblem(load(zip(full(M1, "a", false), full(M2, "b", false)), "application/zip"), 400, "invalid");
         var archive = zip(full(M1, "a", false));
         assertProblem(load(Arrays.copyOf(archive, 300), "application/zip"), 400, "invalid");
         var out = new ByteArrayOutputStream();
@@ -488,30 +388,28 @@ class ServerTest {
             zip.write(archive);
         }
         assertThat(load(out.toByteArray(), "application/zip").statusCode()).isEqualTo(201);
-        // The same model for a second grid.
-        client.send(request("POST", "/" + dataset + "/cimxml?grid=South", archive, "Content-Type", "application/zip"), HttpResponse.BodyHandlers.ofString());
-        assertThat(entries("")).containsExactly(M1 + ".xml", M1 + "-2.xml");
+        assertThat(entries("")).containsExactly(M1 + ".xml");
     }
 
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
     void theClientTellsThePurposeOfAFile() throws Exception {
         var boundary = full(M1, "a", false).getBytes(StandardCharsets.UTF_8);
-        client.send(request("POST", "/" + dataset + "/cimxml?kind=boundary&grid=South", boundary, "Content-Type", "application/xml"), HttpResponse.BodyHandlers.ofString());
-        assertProblem(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ:South", null), 404, "not_found");
-        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ:South", null);
+        client.send(request("POST", "/" + dataset + "/cimxml?kind=boundary", boundary, "Content-Type", "application/xml"), HttpResponse.BodyHandlers.ofString());
+        assertProblem(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ", null), 404, "not_found");
+        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ", null);
         assertThat(export.statusCode()).isEqualTo(200);
         assertThat(export.body()).contains(M1);
         var unknown = client.send(request("POST", "/" + dataset + "/cimxml?kind=other", boundary, "Content-Type", "application/xml"), HttpResponse.BodyHandlers.ofString());
         assertProblem(unknown, 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
     void theKeywordTellsThePurposeOfADataset() throws Exception {
         assertThat(load(CimXmlTest.dataset(M1, "BD", "a").getBytes(StandardCharsets.UTF_8), "application/xml").statusCode()).isEqualTo(201);
-        update("PREFIX dcat: <http://www.w3.org/ns/dcat#> INSERT DATA { GRAPH <cgmes:boundary:EQ:border> { :x a :Y } }");
-        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ:border", null);
+        update("PREFIX dcat: <http://www.w3.org/ns/dcat#> INSERT DATA { GRAPH <cgmes:boundary:EQ> { :x a :Y } }");
+        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ", null);
         assertThat(export.statusCode()).as(export.body()).isEqualTo(200);
         assertThat(export.body()).contains("<dcat:Dataset", "<dcat:version>1.0.1</dcat:version>", "<dcat:previousVersion rdf:resource=\"urn:uuid:" + M1);
         // The official datatype of this time is xsd:dateTimeStamp.
@@ -531,14 +429,20 @@ class ServerTest {
         return names;
     }
 
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
-    void aDifferenceArchiveContainsNewPartsAndReportsDeletedParts() throws Exception {
-        var start = put(":a :p 1");
-        var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
-        assertThat(entries("?from=" + id(start))).containsExactly(M1 + ".xml");
-        update("DROP GRAPH <cgmes:model:EQ>");
-        assertProblem(send("GET", "/" + dataset + "/cimxml?from=" + id(first), null), 400, "invalid");
+    void aDifferenceArchiveContainsFullModelsForNewData() throws Exception {
+        load(zip(full(M1, "a", false), full(M2, "b", false).replace("example.org/north", "example.org/south")), "application/zip");
+        update("INSERT DATA { GRAPH <cgmes:model:EQ:example.org_south> { :x a <http://iec.ch/TC57/CIM100#Breaker> } }");
+        var response = client.send(request("GET", "/" + dataset + "/cimxml?difference=true", new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(response.body()))) {
+            assertThat(zip.getNextEntry().getName()).isEqualTo(M1 + ".xml");
+            assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).contains("md:FullModel");
+            zip.getNextEntry();
+            assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).contains("dm:DifferenceModel", "Supersedes rdf:resource=\"urn:uuid:" + M2);
+        }
+        // Without a change, a second export gives the same identifiers.
+        assertThat(entries("")).hasSize(2).contains(M1 + ".xml").isEqualTo(entries(""));
     }
 
     // [utest->dsn~shacl-time-limit~1]
@@ -591,7 +495,7 @@ class ServerTest {
                 .isBetween(200, 204);
     }
 
-    // [utest->dsn~import-validation~2]
+    // [utest->dsn~import-validation~3]
     // [utest->dsn~disabled-shapes~1]
     @Test
     void anImportCanRequireCorrectData() throws Exception {
@@ -614,7 +518,7 @@ class ServerTest {
         assertThat(send("POST", check + "&disable=http%3A%2F%2Fexample.org%2Fname", null, "Accept", "application/n-triples").body()).contains("\"true\"");
     }
 
-    // [utest->dsn~import-validation~2]
+    // [utest->dsn~import-validation~3]
     @Test
     void aWarningDoesNotStopAnImport() throws Exception {
         shapes("sh:Warning");
@@ -642,7 +546,7 @@ class ServerTest {
         assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~7]
+    // [utest->dsn~cimxml-interface~8]
     @Test
     void theLimitAppliesToAllLevelsOfAnArchive() throws Exception {
         var out = new ByteArrayOutputStream();
@@ -655,22 +559,27 @@ class ServerTest {
         assertProblem(load(out.toByteArray(), "application/zip"), 413, "too_large");
     }
 
-    // [utest->dsn~managed-change~1]
-    // [utest->dsn~header-merge~2]
+    // [utest->dsn~managed-change~2]
+    // [utest->dsn~info-merge~1]
+    // [utest->dsn~model-export~1]
     @Test
-    void aChangeOfAModelChangesItsHeader() throws Exception {
+    void onlyAnExportGivesAChangedModelANewIdentifier() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         json("/branches", "{\"name\":\"work\"}");
         var insert = "INSERT DATA { GRAPH <cgmes:model:EQ> { :x a <http://iec.ch/TC57/CIM100#Breaker> ; :p %d } }";
         var changed = update(insert.formatted(1));
         assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
         assertThat(changed.body()).contains("\"message\":\"SPARQL update\"");
+        // The changed data is not an exchanged model.
+        assertThat(modelIri()).isNull();
+        entries("");
+        assertThat(modelIri()).isNotEqualTo("urn:uuid:" + M1).startsWith("urn:uuid:");
         var supersedes = "SELECT ?old { GRAPH <cgmes:header:EQ> { ?m <http://iec.ch/TC57/61970-552/ModelDescription/1#Model.Supersedes> ?old } }";
         assertThat(query(supersedes, "")).isEqualTo("old\nurn:uuid:" + M1 + "\n");
         var work = send("POST", "/" + dataset + "/update?branch=work", "PREFIX : <http://example.org/> " + insert.formatted(1).replace(":x", ":y"),
                 "Content-Type", "application/sparql-update", "SPARQL-VC-Author", "Zo%C3%AB");
         assertThat(work.body()).contains("Zoë");
-        var trial = send("POST", "/" + dataset + "/version/merge?trial=true", "{\"into\":\"main\",\"from\":\"work\",\"ours\":[\"cgmes:header:\"]}",
+        var trial = send("POST", "/" + dataset + "/version/merge?trial=true", "{\"into\":\"main\",\"from\":\"work\",\"ours\":[\"cgmes:model-info:\"]}",
                 "Content-Type", "application/json");
         assertProblem(trial, 400, "invalid");
         var merged = json("/merge", "{\"into\":\"main\",\"from\":\"work\"}");
@@ -683,8 +592,9 @@ class ServerTest {
         assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\n");
     }
 
+    /** The identifier of the exchanged model, or null if the data changed after the last exchange. */
     private String modelIri() throws Exception {
-        return query("SELECT ?m { GRAPH <cgmes:header:EQ> { ?m a <http://iec.ch/TC57/61970-552/ModelDescription/1#FullModel> } }", "").lines().skip(1).findFirst().orElseThrow();
+        return query("SELECT ?m { GRAPH <cgmes:header:EQ> { ?m a <http://iec.ch/TC57/61970-552/ModelDescription/1#FullModel> } }", "").lines().skip(1).findFirst().orElse(null);
     }
 
     private String head() throws Exception {
@@ -692,7 +602,7 @@ class ServerTest {
     }
 
     // [utest->dsn~trial~1]
-    // [utest->dsn~managed-change~1]
+    // [utest->dsn~managed-change~2]
     @Test
     void aTrialMakesNoCommitAndAChangeMakesOne() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -708,20 +618,20 @@ class ServerTest {
         assertProblem(send("POST", "/" + dataset + "/version/revert?trial=true", "{\"commit\":\"" + UUID.randomUUID() + "\"}", "Content-Type", "application/json"), 400, "invalid");
         assertThat(head()).isEqualTo(before);
         assertThat(send("POST", "/" + dataset + "/update?trial=false", text, type).statusCode()).isEqualTo(201);
-        assertThat(modelIri()).isNotEqualTo("urn:uuid:" + M1);
+        assertThat(modelIri()).isNull();
     }
 
-    // [utest->dsn~managed-change~1]
+    // [utest->dsn~managed-change~2]
     @Test
     void aClientCanSendItsOwnMerge() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         json("/branches", "{\"name\":\"work\"}");
         var work = id(send("POST", "/" + dataset + "/update?branch=work", "INSERT DATA { GRAPH <urn:x:g> { <urn:x:a> <urn:x:p> 1 } }", "Content-Type", "application/sparql-update"));
-        var merged = send("POST", "/" + dataset + "/version/commits?merged=" + work, "TX .\nA <urn:x:a> <urn:x:p> \"1\" <cgmes:model:EQ> .\nTC .\n",
+        var merged = send("POST", "/" + dataset + "/version/commits?merged=" + work, "TX .\nA <urn:x:a> <urn:x:p> \"1\" <cgmes:model:EQ:example.org_north> .\nTC .\n",
                 "Content-Type", "text/rdf-patch");
         assertThat(merged.statusCode()).as(merged.body()).isEqualTo(201);
         assertThat(merged.body()).contains(work, "Merge " + work);
-        assertThat(modelIri()).isNotEqualTo("urn:uuid:" + M1);
+        assertThat(modelIri()).isNull();
     }
 
     // [utest->dsn~error-responses~1]
@@ -817,8 +727,8 @@ class ServerTest {
         assertThat(query("SELECT ?a { GRAPH <cgmes:model:RA> { ?r <https://cim4.eu/ns/nc#RemedialAction.available> ?a FILTER (?a = true) } }", "")).isEqualTo("a\ntrue\n");
     }
 
-    // [utest->dsn~logical-graph-names~5]
-    // [utest->dsn~union-graphs~1]
+    // [utest->dsn~logical-graph-names~6]
+    // [utest->dsn~context-queries~1]
     @Test
     void allBoundariesTogetherAreOneGraph() throws Exception {
         var south = CimXmlTest.dataset(M2, "BD", "b").replace("example.org/border", "example.org/south").replace("_b1111111", "_b3333333");
@@ -829,7 +739,7 @@ class ServerTest {
         assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER CONTAINS(STR(?g), 'boundary') } ORDER BY ?g", ""))
                 .isEqualTo("g\ncgmes:boundary-header:EQ\ncgmes:boundary:EQ\n");
         assertProblem(update("INSERT DATA { GRAPH <cgmes:boundary:EQ> { :x a :Y } }"), 400, "invalid");
-        // A deletion changes the correct part, and this part gets a new header.
+        // A deletion changes the correct boundary, and only this boundary gets a new identifier.
         assertThat(update("DELETE WHERE { GRAPH <cgmes:boundary:EQ> { ?b <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'b' } }").statusCode()).isEqualTo(201);
         assertThat(query(names, "")).isEqualTo("n\na\n");
         assertThat(entries("")).hasSize(2).contains(M1 + ".xml").doesNotContain(M2 + ".xml");
@@ -857,7 +767,7 @@ class ServerTest {
         assertThat(send("GET", "/actuator/env", null).statusCode()).isEqualTo(404);
     }
 
-    // [utest->dsn~managed-change~1]
+    // [utest->dsn~managed-change~2]
     @Test
     void changesAtTheSameTimeAreNotLost() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");

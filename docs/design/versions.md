@@ -158,6 +158,21 @@ Covers:
 
 Needs: impl, utest
 
+### Commits of a Client
+`dsn~client-commits~1`
+
+Status: approved
+
+The parameter `id` of a new commit contains its identifier, which must be a UUID of version 7. Thus a client can write this identifier into the data of the commit. An identifier that exists is an error.
+
+With the parameter `beside=true`, the branch does not move. The new commit has the newest commit of the branch as its parent. A client can read it only with its identifier. The store never deletes it.
+
+Covers:
+- `req~standalone-store~1`
+- `req~late-import~1`
+
+Needs: impl, utest
+
 ### Version Parameters
 `dsn~version-parameters~2`
 

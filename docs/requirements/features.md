@@ -98,3 +98,12 @@ Status: approved
 An operator or a client can supply the CIM schemas that the network models use.
 
 Needs: req
+
+### Contexts
+`feat~contexts~1`
+
+Status: approved
+
+A client can select the network models of one or more authorities at one scenario time, and see how the server selected them.
+
+Needs: req

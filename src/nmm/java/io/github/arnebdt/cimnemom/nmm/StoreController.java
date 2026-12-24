@@ -5,7 +5,6 @@ import io.github.arnebdt.cimnemom.nmm.ModelChanges.Merged;
 import io.github.arnebdt.cimnemom.nmm.ModelChanges.Result;
 import io.github.arnebdt.cimnemom.nmm.ModelChanges.RevertRequest;
 import io.github.arnebdt.cimnemom.version.Commit;
-import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Errors;
@@ -16,8 +15,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
-import java.util.stream.Stream;
-import org.apache.jena.graph.Node;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -28,7 +25,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,12 +43,14 @@ class StoreController {
 
     private final StoreClient store;
     private final ModelChanges changes;
+    private final Views views;
     private final JsonMapper json;
     private final long maxBytes;
 
-    StoreController(StoreClient store, ModelChanges changes, JsonMapper json, NmmSettings settings) {
+    StoreController(StoreClient store, ModelChanges changes, Views views, JsonMapper json, NmmSettings settings) {
         this.store = store;
         this.changes = changes;
+        this.views = views;
         this.json = json;
         this.maxBytes = settings.maxImportSize().toBytes();
     }
@@ -87,7 +85,28 @@ class StoreController {
         forward(path(request), request, response);
     }
 
-    @PostMapping({"/{dataset}/sparql", "/{dataset}/version/branches", "/{dataset}/version/tags"})
+    /** A query uses the names of a context, for example cgmes:model:EQ. */
+    // [impl->dsn~context-queries~1]
+    @RequestMapping(path = "/{dataset}/sparql", method = {RequestMethod.GET, RequestMethod.HEAD, RequestMethod.POST})
+    void query(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var body = body(request);
+        forwardInView(views.ofQuery(dataset, request, body), body, request, response);
+    }
+
+    /** Without the parameter "graph", the answer contains the stored graphs, and not the names of a context. */
+    @RequestMapping(path = "/{dataset}/data", method = {RequestMethod.GET, RequestMethod.HEAD})
+    void readGraph(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        forwardInView(views.ofGraphs(dataset, request, "graph"), new byte[0], request, response);
+    }
+
+    private void forwardInView(Views.View view, byte[] body, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (view.link() != null) {
+            response.setHeader(HttpHeaders.LINK, view.link());
+        }
+        forward(view.path(request), view.headers(headers(request)), body, request, response);
+    }
+
+    @PostMapping({"/{dataset}/version/branches", "/{dataset}/version/tags"})
     void post(HttpServletRequest request, HttpServletResponse response) throws IOException {
         forward(path(request), request, response);
     }
@@ -99,8 +118,13 @@ class StoreController {
 
     private void forward(String path, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var method = HttpMethod.valueOf(request.getMethod());
+        forward(path, headers(request), HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method) ? body(request) : null, request, response);
+    }
+
+    private void forward(String path, HttpHeaders headers, byte[] body, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var method = HttpMethod.valueOf(request.getMethod());
         boolean hasBody = HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method);
-        try (var answer = store.send(method, path, headers(request), hasBody ? body(request) : null)) {
+        try (var answer = store.send(method, path, headers, hasBody ? body : null)) {
             response.setStatus(answer.status());
             for (var name : ANSWER_HEADERS) {
                 var value = answer.header(name);
@@ -125,8 +149,12 @@ class StoreController {
             forward(path(request), request, response);
             return null;
         }
-        return response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(),
-                request.getQueryString(), merged(request), headers(request), body(request)));
+        var body = body(request);
+        var isGraph = request.getRequestURI().endsWith("/data");
+        var isPatch = request.getRequestURI().endsWith("/version/commits");
+        return response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(), request.getQueryString(),
+                merged(request), headers(request), body,
+                () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, body)));
     }
 
     @RequestMapping(path = "/{dataset}/data", method = {RequestMethod.PUT, RequestMethod.POST, RequestMethod.DELETE})
@@ -165,23 +193,10 @@ class StoreController {
                         .eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());
     }
 
-    /** Validate data. Without the parameter "graph", the store validates all models and their headers. */
-    // [impl->dsn~shacl-interface~2]
+    /** Validate data. Without the parameter "graph", the store validates all models and all headers of the context. */
+    // [impl->dsn~shacl-interface~3]
     @PostMapping("/{dataset}/shacl")
-    void validate(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
-                  HttpServletRequest request, HttpServletResponse response) throws IOException {
-        var path = path(request);
-        if (graphs == null) {
-            var selector = Selector.parse(request.getParameter("branch"), request.getParameter("commit"),
-                    request.getParameter("tag"), request.getParameter("asOf"));
-            var commit = store.resolve(dataset, selector);
-            var models = models(store.graphs(dataset, commit).keySet().stream());
-            path += (request.getQueryString() == null ? "?" : "&") + StoreClient.graphParameters(models).replaceFirst("^&", "");
-        }
-        forward(path, request, response);
-    }
-
-    static List<Node> models(Stream<Node> graphs) {
-        return graphs.filter(graph -> Part.of(graph).isPresent()).toList();
+    void validate(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        forwardInView(views.ofValidation(dataset, request), body(request), request, response);
     }
 }

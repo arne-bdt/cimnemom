@@ -21,15 +21,17 @@ enum HeaderForm {
     /** The header md:FullModel of IEC 61970-552. */
     FULL_MODEL(CimHeaderVocabulary.TYPE_FULL_MODEL, CimHeaderVocabulary.TYPE_DIFFERENCE_MODEL,
             md("Model.created"), XSDDatatype.XSDdateTime, md("Model.version"), CimHeaderVocabulary.PREDICATE_SUPERSEDES,
-            md("Model.modelingAuthoritySet"), Set.of(),
-            List.of(md("Model.modelingAuthoritySet"), CimHeaderVocabulary.PREDICATE_PROFILE, md("Model.scenarioTime"))),
+            md("Model.modelingAuthoritySet"), md("Model.scenarioTime"), null, CimHeaderVocabulary.PREDICATE_DEPENDENT_ON, Set.of(),
+            List.of(md("Model.modelingAuthoritySet"), CimHeaderVocabulary.PREDICATE_PROFILE, md("Model.scenarioTime"),
+                    CimHeaderVocabulary.PREDICATE_DEPENDENT_ON)),
 
     /** The header dcat:Dataset of the ENTSO-E specification for metadata. */
     DATASET(CimHeaderVocabulary.TYPE_DATASET, CimHeaderVocabulary.TYPE_DIFFERENCE_SET,
             NodeFactory.createURI("http://www.w3.org/ns/prov#generatedAtTime"), XSDDatatype.XSDdateTimeStamp, dcat("version"),
-            CimHeaderVocabulary.PREDICATE_PREVIOUS_VERSION, dcat("isVersionOf"), Set.of(dcat("nextVersion")),
+            CimHeaderVocabulary.PREDICATE_PREVIOUS_VERSION, dcat("isVersionOf"), dcat("startDate"), dcat("endDate"), dcterms("requires"), Set.of(dcat("nextVersion")),
             List.of(dcat("isVersionOf"), CimHeaderVocabulary.PREDICATE_CONFORMS_TO, dcat("keyword"), dcat("startDate"),
-                    dcterms("publisher"), dcterms("spatial")));
+                    dcat("endDate"),
+                    dcterms("publisher"), dcterms("spatial"), dcterms("requires")));
 
     /** The identifier of a dataset as text, in addition to its IRI. */
     static final Node IDENTIFIER = dcterms("identifier");
@@ -52,13 +54,19 @@ enum HeaderForm {
     final Node previous;
     /** The property that stays the same for all versions of one model. */
     final Node identity;
+    /** The scenario time, or the start of the period. */
+    final Node start;
+    /** The end of the period, or null if the form has only one time. */
+    final Node end;
+    /** The property that refers to the models that this model needs. */
+    final Node dependency;
     /** Properties that a new version must not copy. */
     private final Set<Node> notCopied;
     /** Properties that a difference model takes from the previous version if it does not contain them. */
     final List<Node> inherited;
 
     HeaderForm(Node type, Node differenceType, Node created, RDFDatatype createdDatatype, Node version, Node previous, Node identity,
-               Set<Node> notCopied, List<Node> inherited) {
+               Node start, Node end, Node dependency, Set<Node> notCopied, List<Node> inherited) {
         this.type = type;
         this.differenceType = differenceType;
         this.created = created;
@@ -66,6 +74,9 @@ enum HeaderForm {
         this.version = version;
         this.previous = previous;
         this.identity = identity;
+        this.start = start;
+        this.end = end;
+        this.dependency = dependency;
         this.notCopied = notCopied;
         this.inherited = inherited;
     }
@@ -87,6 +98,11 @@ enum HeaderForm {
         return Stream.of(values()).filter(form -> form.model(header).isPresent()).findFirst();
     }
 
+    /** Find the form of the description of a model. */
+    static Optional<HeaderForm> of(Graph header, Node model) {
+        return Stream.of(values()).filter(form -> header.contains(model, RDF.type.asNode(), form.type)).findFirst();
+    }
+
     /** Find the IRI of the full model. */
     Optional<Node> model(Graph header) {
         var models = header.find(Node.ANY, RDF.type.asNode(), type).filterKeep(t -> t.getSubject().isURI());
@@ -97,20 +113,10 @@ enum HeaderForm {
         }
     }
 
-    /** Test if a statement makes its subject a full model. */
-    static boolean isModel(Triple triple) {
-        return triple.getSubject().isURI() && triple.getPredicate().equals(RDF.type.asNode())
-                && Stream.of(values()).anyMatch(form -> form.type.equals(triple.getObject()));
-    }
-
-    /** Test if the service calculates the property for each new version. */
-    boolean isCalculated(Node property) {
-        return property.equals(previous) || property.equals(created) || notCopied.contains(property);
-    }
-
-    /** Test if the property is different in each version. Then a different value is not a change of a person. */
-    boolean isDifferentInEachVersion(Node property) {
-        return isCalculated(property) || property.equals(version) || property.equals(IDENTIFIER);
+    /** Test if the property belongs to one exchanged model. The working data does not contain it. */
+    boolean isOnlyForExchange(Node property) {
+        return property.equals(previous) || property.equals(created) || property.equals(version) || property.equals(dependency)
+                || property.equals(IDENTIFIER) || notCopied.contains(property);
     }
 
     Node createdAt(String time) {

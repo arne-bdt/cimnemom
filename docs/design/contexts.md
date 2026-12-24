@@ -1,0 +1,178 @@
+# Design: Contexts
+
+The requirements are in [contexts.md](../requirements/contexts.md). The decision is in [ADR 13](../adr/0013-separate-working-data-from-exchanged-models.md).
+The code is in the module `nmm`. The names of the graphs are in [model-exchange.md](model-exchange.md#names-of-graphs).
+
+### Working Data
+`dsn~working-data~1`
+
+Status: approved
+
+A graph such as `cgmes:model-info:EQ:belgovia.bo_CGMES:20220616T233000Z` contains the information about the working data. Its subject is the name of the graph with the objects. It has these properties, with the namespace `https://arne-bdt.github.io/cimnemom/vocabulary#`:
+
+| Property | Meaning |
+|---|---|
+| `revision` | The commit that contains this content for the first time |
+| `uses` | Other working data and its commit, in the form `<graph#commit>` |
+| `needsModel` | A model that this data needs and that the server does not know |
+| `importedModel`, `importedVersion` | The last imported model and its version |
+
+It also contains the properties of the header that stay the same for each exchange, for example the authority, the profile and the description. After an import, it contains the received header until the data changes.
+
+A commit never changes. Thus the NMM service keeps the information of the 16 last used commits in memory.
+
+Covers:
+- `req~working-data~1`
+- `req~links~1`
+
+Needs: impl, utest
+
+### Update of the Revision
+`dsn~revision-update~1`
+
+Status: approved
+
+If a change has an effect on working data or on its information, the NMM service sets the new commit as the revision. The links of this data then refer to the newest commits of the used data. The links of other data stay. Thus the server knows for which content that data was made.
+
+New data needs information with the class `md:FullModel` or `dcat:Dataset`. If a client deletes all objects, the information also disappears.
+
+Covers:
+- `req~links~1`
+- `req~model-identity~1`
+
+Needs: impl, utest
+
+### Merge of the Information
+`dsn~info-merge~1`
+
+Status: approved
+
+The store merges the objects, and the NMM service merges the information. It ignores the revision, the commits in the links and the imported model. There is a conflict in these cases:
+
+- The two sides changed the same property in different ways.
+- The two sides changed the data, and the forms of their headers are different.
+- One side deleted the data, and the other side changed it.
+
+If only the other side changed the data, it keeps its revision. Otherwise, the merge is the new revision.
+
+Covers:
+- `req~merge~1`
+- `req~merge-conflict~2`
+
+Needs: impl, utest
+
+### Parameters of a Context
+`dsn~context-parameters~1`
+
+Status: approved
+
+| Parameter | Meaning |
+|---|---|
+| `mas` | An authority. A client can repeat it. Without it, the context contains all authorities. |
+| `scenarioTime` | The scenario time. Without an offset, it is in UTC. |
+| `start` | The profile whose newest data is the start, for example `SV` |
+| `version` | The version of the exchanged models |
+| `model` | The identifier of an exchanged model. A client can repeat it. |
+
+The [version parameters](versions.md#version-parameters) select the commit, for example `asOf` for an earlier time. A request can contain only one of `start`, `version` and `model`. The parameter `model` selects the context alone, without `mas` and `scenarioTime`. If the data has more than one scenario time, the parameter `scenarioTime` is mandatory. The error contains the last ten times.
+
+Covers:
+- `req~context~1`
+- `req~context-as-of~1`
+
+Needs: impl, utest
+
+### Resolution of a Context
+`dsn~context-resolution~1`
+
+Status: approved
+
+An `md:FullModel` is valid for exactly its scenario time. A `dcat:Dataset` is valid for its period. If more than one period contains the scenario time, the period with the last start applies.
+
+Without a start, the service takes the newest inputs. It follows their links and takes the newest content of the linked data. The authority and the time do not limit linked data. Then it adds each result whose direct and indirect links agree with the selected commits.
+
+With `start`, the service takes the newest data of this profile. Each link then selects its exact commit. With `version` or `model`, the [register](model-exchange.md#register-of-the-exchanged-models) gives the commits, and each link also selects its exact commit.
+
+If an authority has only results and they do not agree with the newest data, the service returns an error. If the selected data needs two versions of the same other data, it also returns an error.
+
+If a model arrives after the data that needs it, the register connects them. A new commit is not necessary.
+
+The setting `nmm.result-profiles` contains the profiles of the results. The default is TP and SV. All other profiles are inputs.
+
+Covers:
+- `req~context~1`
+- `req~context-dependencies~1`
+- `req~newest-inputs~1`
+- `req~context-start~1`
+- `req~context-exchanged~1`
+- `req~context-as-of~1`
+
+Needs: impl, utest
+
+### Data That Refers to the Grid
+`dsn~context-neighbours~1`
+
+Status: approved
+
+Contingencies and remedial actions often have an authority of their own. The service adds data with a period if it is an input, and if all its links refer to selected data. Without the parameter `mas`, the context contains all data that is valid at the scenario time, all boundaries and all common data.
+
+Covers:
+- `req~context~1`
+
+Needs: impl, utest
+
+### Requests in a Context
+`dsn~context-queries~1`
+
+Status: approved
+
+A request uses a context if it contains a parameter of the context or a name such as `cgmes:model:EQ`. `GRAPH ?g` also uses a context if the service can resolve one. The service finds the names in the parsed query, thus a prefix is possible. It sends the names as a [view](sparql-access.md#views) to the store. The context applies to queries, updates, validations and the Graph Store Protocol. An export uses the same parameters.
+
+The response has a header `Link` with the relation `describedby`. It refers to the report for exactly this commit.
+
+A client can change data in a context if each name shows the newest content of one grid. For each new attempt, the service resolves the context again.
+
+Covers:
+- `req~context~1`
+- `req~one-boundary-graph~1`
+
+Needs: impl, utest
+
+### Report
+`dsn~context-report~1`
+
+Status: approved
+
+The report contains three lists: the selected data, the data that was left out, and the missing models. Each entry has the data, its commit, its exchanged model and the reason. An entry is marked as `edited` if the data changed after its last exchange. A link is marked as `outdated` if the context contains a different commit of the linked data.
+
+A query can read the same facts from the graph `cgmes:context`. The names of its properties are in the namespace of the [working data](#working-data).
+
+Covers:
+- `req~context-report~1`
+
+Needs: impl, utest
+
+### Errors Instead of Gaps
+`dsn~context-gaps~1`
+
+Status: approved
+
+The service returns the status 409 if a request names a graph whose result was left out. The message contains the reason and the parameter `start` that selects this result. It also returns an error if the named graph is empty and a dependency is missing. A query with `GRAPH ?g` names no graph. Thus it gets an answer without an error, and only the report shows the gap.
+
+Covers:
+- `req~context-gaps~1`
+
+Needs: impl, utest
+
+### Interface for Contexts
+`dsn~context-interface~1`
+
+Status: approved
+
+`GET /{dataset}/context` returns the report as JSON. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links and all its exchanged models from new to old.
+
+Covers:
+- `req~context-report~1`
+- `req~model-register~1`
+
+Needs: impl, utest

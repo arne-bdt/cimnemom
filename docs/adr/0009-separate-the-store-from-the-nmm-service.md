@@ -21,7 +21,7 @@ The project owner wants separate modules. See `req~standalone-store~1`.
 
 We will use option 1. The Maven modules are `core`, `store` and `nmm`. The NMM service uses only the public interface of the store.
 The NMM service is the only address for the clients of a network model. It sends all reads to the store.
-For a change, it asks the store for the result without a commit. Then it adds the new model headers and sends all changes in one commit. See `dsn~managed-change~1`.
+For a change, it asks the store for the result without a commit. Then it adds its own changes and sends all of them in one commit. See `dsn~managed-change~2`.
 
 ## Consequences
 

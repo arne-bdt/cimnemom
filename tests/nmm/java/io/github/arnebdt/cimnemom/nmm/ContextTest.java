@@ -1,0 +1,307 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Tests the selection of working data. The models have the same structure as the public test grids of ENTSO-E. */
+@SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ContextTest extends ServerTestBase {
+
+    private static final String NORTH = "http://example.org/north";
+    private static final String SOUTH = "http://example.org/south";
+    private static final String T1 = "2026-01-01T00:30:00Z";
+    private static final String T2 = "2026-01-01T01:30:00Z";
+    private static final String NAME = "SELECT ?n { GRAPH <cgmes:model:%s> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } } ORDER BY ?n";
+
+    private static final String EQ = id('e');
+    private static final String SSH1 = id('1');
+    private static final String SSH2 = id('2');
+    private static final String TP = id('3');
+    private static final String SV = id('4');
+
+    private static String id(char c) {
+        return "cccccccc-cccc-4ccc-8ccc-cccccccccccc".replace('c', c);
+    }
+
+    /** One full model whose only object has the name of the test. */
+    private static String model(String id, String profile, String authority, String time, int version, String name, String... needs) {
+        var header = new StringBuilder("<md:Model.scenarioTime>" + time + "</md:Model.scenarioTime><md:Model.version>" + version + "</md:Model.version>");
+        for (var other : needs) {
+            header.append("<md:Model.DependentOn rdf:resource=\"urn:uuid:").append(other).append("\"/>");
+        }
+        return CimXmlTest.full(id, name, false).replace("http://example.org/TestEquipment/1.0", "http://iec.ch/TC57/ns/CIM/" + profile + "-EU/3.0")
+                .replace(NORTH, authority).replace("</md:FullModel>", header + "</md:FullModel>");
+    }
+
+    private HttpResponse<String> load(String... documents) throws Exception {
+        var response = load(zip(documents), "application/zip");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return response;
+    }
+
+    private void loadNorth() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq", id('b')), model(id('b'), "EquipmentBoundary", "http://example.org/border", T1, 1, "border"),
+                model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ), model(TP, "Topology", NORTH, T1, 1, "tp", SSH1),
+                model(SV, "StateVariables", NORTH, T1, 1, "sv", TP, SSH1));
+    }
+
+    private HttpResponse<String> loadSecondSsh() throws Exception {
+        return load(model(SSH2, "SteadyStateHypothesis", NORTH, T1, 2, "ssh 2", EQ));
+    }
+
+    private JsonNode context(String parameters) throws Exception {
+        var response = send("GET", "/" + dataset + "/context?" + parameters, null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JsonMapper.shared().readTree(response.body());
+    }
+
+    /** The profile and the version of each entry, for example "SSH 2". */
+    private static List<String> versions(JsonNode items) {
+        var result = new ArrayList<String>();
+        items.forEach(item -> result.add(item.get("profile").asString() + " " + item.get("version").asString("-")));
+        return result.stream().sorted().toList();
+    }
+
+    private HttpResponse<String> select(String profile, String parameters) throws Exception {
+        return send("GET", "/" + dataset + "/sparql?query=" + encode(NAME.formatted(profile)) + parameters, null, "Accept", "text/csv");
+    }
+
+    private static String mas(String authority) {
+        return "&mas=" + encode(authority);
+    }
+
+    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-report~1]
+    @Test
+    void takesTheResultsOnlyIfTheyAgreeWithTheNewestInputs() throws Exception {
+        loadNorth();
+        assertThat(versions(context(mas(NORTH)).get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 1", "SV 1", "TP 1");
+        loadSecondSsh();
+        var context = context(mas(NORTH));
+        assertThat(versions(context.get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 2");
+        assertThat(versions(context.get("leftOut"))).containsExactly("SV 1", "TP 1");
+        assertThat(context.get("leftOut").get(0).get("reason").asString()).contains("version 1", "version 2");
+        assertThat(context.get("missing")).isEmpty();
+        // The report gives the reason for each selection.
+        assertThat(context.get("models").toString()).contains("the newest input", "used by cgmes:model:SSH:example.org_north:20260101T003000Z");
+    }
+
+    // [utest->dsn~context-resolution~1]
+    @Test
+    void aStartUsesExactlyTheVersionsOfItsInputs() throws Exception {
+        loadNorth();
+        loadSecondSsh();
+        var context = context("start=SV" + mas(NORTH));
+        assertThat(versions(context.get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 1", "SV 1", "TP 1");
+        assertThat(versions(context.get("leftOut"))).containsExactly("SSH 2");
+        assertThat(select("SSH", "&start=SV").body()).contains("ssh 1").doesNotContain("ssh 2");
+        assertThat(select("SSH", "").body()).contains("ssh 2").doesNotContain("ssh 1");
+        assertProblem(send("GET", "/" + dataset + "/context?start=DL", null), 404, "not_found");
+    }
+
+    // [utest->dsn~context-gaps~1]
+    // [utest->dsn~context-queries~1]
+    @Test
+    void aQueryForDataThatWasLeftOutIsAnError() throws Exception {
+        loadNorth();
+        loadSecondSsh();
+        var response = select("SV", "");
+        assertProblem(response, 409, "model_conflict");
+        assertThat(response.body()).contains("start=SV");
+        // The query can also use a prefix, or the parameter for the default graph.
+        var prefix = "PREFIX m: <cgmes:model:> SELECT * { GRAPH m:SV { ?s ?p ?o } }";
+        assertProblem(send("GET", "/" + dataset + "/sparql?query=" + encode(prefix), null), 409, "model_conflict");
+        assertProblem(send("GET", "/" + dataset + "/sparql?query=" + encode("ASK { ?s ?p ?o }") + "&default-graph-uri=cgmes:model:SV", null), 409, "model_conflict");
+        assertProblem(send("GET", "/" + dataset + "/data?graph=cgmes:model:SV", null), 409, "model_conflict");
+        assertThat(select("SV", "&start=SV").body()).contains("sv");
+    }
+
+    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-gaps~1]
+    @Test
+    void aMissingDependencyIsVisibleUntilItArrives() throws Exception {
+        load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ));
+        var missing = context("").get("missing");
+        assertThat(missing).hasSize(1);
+        assertThat(missing.toString()).contains("urn:uuid:" + EQ, "cgmes:model:SSH:example.org_north");
+        assertThat(select("SSH", "").body()).contains("ssh 1");
+        assertProblem(select("EQ", ""), 409, "model_conflict");
+        load(model(EQ, "CoreEquipment", NORTH, "2025-12-01T00:00:00Z", 1, "eq"));
+        assertThat(context("scenarioTime=" + T1 + mas(NORTH)).get("missing")).isEmpty();
+        assertThat(select("EQ", "&scenarioTime=" + T1).body()).contains("eq");
+    }
+
+    // [utest->dsn~context-parameters~1]
+    // [utest->dsn~context-resolution~1]
+    @Test
+    void theScenarioTimeSelectsTheHour() throws Exception {
+        loadNorth();
+        load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "second hour", EQ));
+        var response = select("SSH", "");
+        assertProblem(response, 400, "invalid");
+        assertThat(response.body()).contains(T1, T2);
+        assertThat(select("SSH", "&scenarioTime=" + T2).body()).contains("second hour").doesNotContain("ssh 1");
+        // The SSH of the second hour uses the EQ of the first hour.
+        assertThat(select("EQ", "&scenarioTime=" + T2).body()).contains("eq");
+        assertThat(select("SSH", "&scenarioTime=" + encode("2026-01-01T02:30:00+01:00")).body()).contains("second hour");
+        assertProblem(select("SSH", "&scenarioTime=2026-01-02T00:00:00Z" + mas(NORTH)), 404, "not_found");
+        assertProblem(select("SSH", mas("http://example.org/none") + "&scenarioTime=" + T1), 404, "not_found");
+        assertProblem(select("SSH", "&scenarioTime=today"), 400, "invalid");
+        assertProblem(select("SSH", "&start=SV&version=1"), 400, "invalid");
+        assertProblem(select("SSH", "&model=" + SV + mas(NORTH)), 400, "invalid");
+    }
+
+    // [utest->dsn~context-resolution~1]
+    @Test
+    void findsExchangedModels() throws Exception {
+        loadNorth();
+        loadSecondSsh();
+        assertThat(versions(context("version=2" + mas(NORTH)).get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 2");
+        assertThat(versions(context("version=1" + mas(NORTH)).get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 1", "SV 1", "TP 1");
+        assertThat(versions(context("model=" + SSH1).get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 1");
+        assertProblem(send("GET", "/" + dataset + "/context?version=7", null), 404, "not_found");
+        assertProblem(send("GET", "/" + dataset + "/context?model=" + id('9'), null), 404, "not_found");
+        // The two models need different versions of the same SSH.
+        assertProblem(send("GET", "/" + dataset + "/context?model=" + SV + "&model=" + SSH2, null), 409, "model_conflict");
+    }
+
+    // [utest->dsn~context-resolution~1]
+    @Test
+    void anEarlierTimeGivesTheEarlierContext() throws Exception {
+        loadNorth();
+        var before = send("GET", "/" + dataset + "/version/branches/main", null).body().replaceAll("(?s).*\"commit\":\"([^\"]*)\".*", "$1");
+        var time = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/version/commits/" + before, null).body()).get("time").asString();
+        loadSecondSsh();
+        for (var parameters : List.of("commit=" + before, "asOf=" + encode(time))) {
+            assertThat(versions(context(parameters + mas(NORTH)).get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 1", "SV 1", "TP 1");
+            assertThat(select("SSH", "&" + parameters).body()).contains("ssh 1");
+        }
+    }
+
+    // [utest->dsn~context-queries~1]
+    // [utest->dsn~context-report~1]
+    @Test
+    void anAnswerRefersToTheReport() throws Exception {
+        loadNorth();
+        var response = select("EQ", mas(NORTH));
+        var link = response.headers().firstValue("Link").orElseThrow();
+        assertThat(link).endsWith("rel=\"describedby\"");
+        var report = send("GET", link.replaceAll("^<(.*?)>.*", "$1"), null);
+        assertThat(versions(JsonMapper.shared().readTree(report.body()).get("models"))).hasSize(5);
+        // A query can read the report also.
+        assertThat(query("SELECT ?p { GRAPH <cgmes:context> { ?d <" + WorkingData.NS + "profile> ?p } } ORDER BY ?p", "")).isEqualTo("p\nEQ\nEQ\nSSH\nSV\nTP\n");
+        assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) } ORDER BY ?g", "").lines().skip(1)).containsExactly(
+                "cgmes:boundary-header:EQ", "cgmes:boundary:EQ", "cgmes:context", "cgmes:header:EQ", "cgmes:header:SSH", "cgmes:header:SV", "cgmes:header:TP",
+                "cgmes:model:EQ", "cgmes:model:SSH", "cgmes:model:SV", "cgmes:model:TP");
+        // Without a name of a context, the store answers the query alone.
+        var plain = send("GET", "/" + dataset + "/sparql?query=" + encode("ASK { GRAPH <urn:x:g> { ?s ?p ?o } }"), null);
+        assertThat(plain.headers().firstValue("Link")).isEmpty();
+    }
+
+    // [utest->dsn~context-queries~1]
+    // [utest->dsn~managed-change~2]
+    @Test
+    void anUpdateChangesTheDataOfTheContext() throws Exception {
+        loadNorth();
+        load(model(id('5'), "CoreEquipment", SOUTH, T1, 1, "south"), model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "second hour", EQ));
+        assertThat(select("EQ", "&scenarioTime=" + T1).body().lines().skip(1)).containsExactly("eq", "south");
+        var insert = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x:a> a <http://iec.ch/TC57/CIM100#Breaker> ; <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'new' } }";
+        var type = new String[] {"Content-Type", "application/sparql-update"};
+        // With two grids, the place of the new object is not clear.
+        assertProblem(send("POST", "/" + dataset + "/update?scenarioTime=" + T1, insert, type), 400, "invalid");
+        assertThat(send("POST", "/" + dataset + "/update?scenarioTime=" + T1 + mas(NORTH), insert, type).statusCode()).isEqualTo(201);
+        assertThat(select("EQ", "&scenarioTime=" + T1 + mas(SOUTH)).body()).doesNotContain("new");
+        // The correction applies to each hour with this EQ immediately.
+        assertThat(select("EQ", "&scenarioTime=" + T2 + mas(NORTH)).body()).contains("new");
+        var context = context("scenarioTime=" + T2 + mas(NORTH));
+        for (var item : context.get("models")) {
+            boolean isSsh = item.get("profile").asString().equals("SSH");
+            boolean isEq = item.get("data").asString().startsWith("cgmes:model:EQ");
+            assertThat(item.get("edited").asBoolean()).isEqualTo(isEq);
+            if (isSsh) {
+                assertThat(item.get("uses").get(0).get("outdated").asBoolean()).isTrue();
+            }
+        }
+        // The results of the first hour belong to the old EQ.
+        assertThat(versions(context("scenarioTime=" + T1 + mas(NORTH)).get("leftOut"))).containsExactly("SV 1", "TP 1");
+        // An earlier version never changes.
+        assertProblem(send("POST", "/" + dataset + "/update?start=SV&scenarioTime=" + T1 + mas(NORTH), insert.replace("'new'", "'x'"), type), 400, "invalid");
+    }
+
+    // [utest->dsn~model-export~1]
+    // [utest->dsn~cimxml-interface~8]
+    @Test
+    void anExportRegistersNewModelsOneTime() throws Exception {
+        loadNorth();
+        var type = new String[] {"Content-Type", "application/sparql-update"};
+        // Without a change, the partner gets the models that the partner has already.
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH", null).body()).contains("rdf:about=\"urn:uuid:" + SSH1);
+        var update = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x:a> a <http://iec.ch/TC57/CIM100#Breaker> } }";
+        assertThat(send("POST", "/" + dataset + "/update", update, type).statusCode()).isEqualTo(201);
+        var eq = send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ", null).body();
+        assertThat(eq).contains("<md:Model.version>2</md:Model.version>", "Supersedes rdf:resource=\"urn:uuid:" + EQ, "DependentOn rdf:resource=\"urn:uuid:" + id('b'))
+                .doesNotContain("rdf:about=\"urn:uuid:" + EQ);
+        var id = eq.replaceAll("(?s).*FullModel rdf:about=\"([^\"]*)\".*", "$1");
+        // The SSH now needs the new EQ. Thus it is also a new model.
+        var ssh = send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH", null).body();
+        assertThat(ssh).contains("<md:Model.version>2</md:Model.version>", "DependentOn rdf:resource=\"" + id + "\"");
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH", null).body()).isEqualTo(ssh);
+        assertThat(versions(context("").get("models"))).containsExactly("EQ 1", "EQ 2", "SSH 2");
+        // The old models stay available.
+        assertThat(send("GET", "/" + dataset + "/cimxml?model=" + SSH1 + "&graph=cgmes:model:SSH", null).body()).contains("rdf:about=\"urn:uuid:" + SSH1);
+        // The client imports its own export without a change.
+        var again = load(zip(eq, ssh), "application/zip");
+        assertThat(again.statusCode()).as(again.body() + eq).isEqualTo(204);
+        assertProblem(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SV", null), 409, "model_conflict");
+    }
+
+    // [utest->dsn~context-neighbours~1]
+    @Test
+    void addsDataThatRefersToTheGrid() throws Exception {
+        loadNorth();
+        var period = CimXmlTest.dataset(id('6'), "DL", "diagram").replace("</dcat:Dataset>", "<dcterms:requires rdf:resource=\"urn:uuid:" + EQ + "\"/></dcat:Dataset>");
+        load(period, period.replace(id('6'), id('7')).replace("example.org/border", "example.org/late").replace("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"));
+        var context = context("scenarioTime=" + T1 + mas(NORTH));
+        assertThat(context.get("models").toString()).contains("cgmes:model:DL:example.org_border", "data that refers to the selected data").doesNotContain("example.org_late");
+    }
+
+    // [utest->dsn~context-interface~1]
+    @Test
+    void listsAllDataWithItsExchangedModels() throws Exception {
+        loadNorth();
+        loadSecondSsh();
+        var models = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/models", null).body());
+        assertThat(models).hasSize(5);
+        for (var model : models) {
+            boolean isSsh = model.get("data").get("profile").asString().equals("SSH");
+            assertThat(model.get("exchanged")).hasSize(isSsh ? 2 : 1);
+            if (isSsh) {
+                assertThat(model.get("exchanged").get(0).get("model").asString()).isEqualTo("urn:uuid:" + SSH2);
+                assertThat(model.get("result").asBoolean()).isFalse();
+            }
+        }
+        assertThat(models.toString()).contains("\"kind\":\"boundary\"", "\"result\":true");
+    }
+
+    // [utest->dsn~shacl-interface~3]
+    @Test
+    void validatesTheDataOfAContext() throws Exception {
+        loadNorth();
+        loadSecondSsh();
+        var shapes = "PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX cim: <http://iec.ch/TC57/CIM100#> [] a sh:NodeShape ; "
+                + "sh:targetClass cim:Breaker ; sh:property [ sh:path cim:IdentifiedObject.name ; sh:pattern '^ssh 1' ] .";
+        var newest = send("POST", "/" + dataset + "/shacl?graph=cgmes:model:SSH", shapes, "Content-Type", TURTLE, "Accept", "application/n-triples");
+        assertThat(newest.body()).as(newest.body()).contains("ssh 2");
+        var old = send("POST", "/" + dataset + "/shacl?graph=cgmes:model:SSH&start=SV", shapes, "Content-Type", TURTLE, "Accept", "application/n-triples");
+        assertThat(old.body()).contains("\"true\"").doesNotContain("ssh 2");
+        assertThat(send("POST", "/" + dataset + "/shacl", shapes, "Content-Type", TURTLE).statusCode()).isEqualTo(200);
+    }
+}

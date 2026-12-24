@@ -20,10 +20,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
+import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.core.Quad;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -199,6 +203,39 @@ class StoreClient {
             var graph = GraphState.newGraph();
             RDFParser.source(answer.body()).forceLang(JellyLanguage.JELLY).parse(graph);
             return graph;
+        }
+    }
+
+    /** The graph, or an empty graph if the commit or the graph does not exist. */
+    Graph graphOrEmpty(String dataset, UUID commit, Node name) {
+        try {
+            return graph(dataset, commit, name);
+        } catch (StoreException e) {
+            if (e.status() == HttpStatus.NOT_FOUND.value()) {
+                return GraphMemFactory.empty();
+            }
+            throw e;
+        }
+    }
+
+    /** All graphs of a commit whose names have one of the starts. */
+    Map<Node, Graph> graphsWith(String dataset, UUID commit, List<String> starts) {
+        var names = graphs(dataset, commit).keySet().stream().map(Node::toString).filter(name -> starts.stream().anyMatch(name::startsWith)).toList();
+        if (names.isEmpty()) {
+            return Map.of();
+        }
+        // A filter for the names would read all data of the dataset.
+        var query = names.stream().map(name -> "<" + name + ">").collect(Collectors.joining(" ",
+                "CONSTRUCT { GRAPH ?g { ?s ?p ?o } } WHERE { VALUES ?g { ", " } GRAPH ?g { ?s ?p ?o } }"));
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.ACCEPT, Lang.NQUADS.getHeaderString());
+        headers.set(HttpHeaders.CONTENT_TYPE, "application/sparql-query");
+        try (var answer = send(HttpMethod.POST, path(dataset, "/sparql?commit=" + commit), headers, query.getBytes(StandardCharsets.UTF_8))) {
+            var graphs = new LinkedHashMap<Node, Graph>();
+            var data = DatasetGraphFactory.create();
+            RDFParser.source(answer.body()).forceLang(Lang.NQUADS).parse(data);
+            data.listGraphNodes().forEachRemaining(name -> graphs.put(name, data.getGraph(name)));
+            return graphs;
         }
     }
 

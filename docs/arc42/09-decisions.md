@@ -16,3 +16,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0010](../adr/0010-use-logical-names-for-graphs.md) | Accepted | Graphs have names such as `cgmes:model:EQ`. Each query names its graphs. |
 | [0011](../adr/0011-run-in-containers.md) | Accepted | The services operate in containers that obey the CNCF recommendations. |
 | [0012](../adr/0012-keep-the-schemas-in-the-datasets.md) | Accepted | The user supplies the CIM schemas. Each dataset contains them with their versions. |
+| [0013](../adr/0013-separate-working-data-from-exchanged-models.md) | Accepted | The server keeps working data for each authority, profile and scenario time. Only the exchange makes identifiers and headers. |

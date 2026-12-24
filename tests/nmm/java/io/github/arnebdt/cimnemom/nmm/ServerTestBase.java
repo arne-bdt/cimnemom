@@ -1,0 +1,112 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import io.github.arnebdt.cimnemom.store.StoreApplication;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/** Starts the two services, and sends HTTP requests to them. */
+abstract class ServerTestBase {
+
+    static final String G = "/data?graph=http%3A%2F%2Fexample.org%2Fg";
+    static final String TURTLE = "text/turtle";
+
+    /** The NMM service sends its requests to this store. */
+    private static ConfigurableApplicationContext store;
+    @LocalServerPort
+    int port;
+    final HttpClient client = HttpClient.newHttpClient();
+    String dataset;
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) {
+        // All test classes use the same store. It stops together with the process.
+        store = store != null ? store : StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", "--store.query-timeout=1s");
+        registry.add("nmm.store-url", () -> "http://localhost:" + ((WebServerApplicationContext) store).getWebServer().getPort());
+        registry.add("nmm.database.url", () -> "memory:");
+        registry.add("nmm.max-import-size", () -> "4MB");
+    }
+
+    @BeforeEach
+    void createDataset() throws Exception {
+        dataset = "d" + UUID.randomUUID();
+        assertThat(send("PUT", "/datasets/" + dataset, null).statusCode()).isEqualTo(201);
+    }
+
+    HttpResponse<String> send(String method, String path, String body, String... headers) throws Exception {
+        return client.send(request(method, path, body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8), headers),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    HttpRequest request(String method, String path, byte[] body, String... headers) {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return request.build();
+    }
+
+    HttpResponse<String> put(String turtle, String... more) throws Exception {
+        var headers = new ArrayList<>(List.of("Content-Type", TURTLE));
+        headers.addAll(List.of(more));
+        return send("PUT", "/" + dataset + G, "PREFIX : <http://example.org/> " + turtle, headers.toArray(String[]::new));
+    }
+
+    static String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+
+    String query(String query, String parameters) throws Exception {
+        var response = send("GET", "/" + dataset + "/sparql?query=" + encode("PREFIX : <http://example.org/> " + query) + parameters,
+                null, "Accept", "text/csv");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return response.body().replace("\r\n", "\n");
+    }
+
+    static String id(HttpResponse<?> response) {
+        return response.headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    }
+
+    HttpResponse<String> update(String update) throws Exception {
+        return send("POST", "/" + dataset + "/update", "PREFIX : <http://example.org/> " + update, "Content-Type", "application/sparql-update");
+    }
+
+    static void assertProblem(HttpResponse<String> response, int status, String code) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
+        assertThat(response.body()).contains("\"code\":\"" + code + "\"");
+    }
+
+    static byte[] zip(String... documents) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            for (int i = 0; i < documents.length; i++) {
+                zip.putNextEntry(new ZipEntry("folder/" + i + ".xml"));
+                zip.write(documents[i].getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return out.toByteArray();
+    }
+
+    HttpResponse<String> load(byte[] body, String type) throws Exception {
+        return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
+    }
+}

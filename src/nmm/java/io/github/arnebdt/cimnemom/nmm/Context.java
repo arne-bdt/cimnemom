@@ -1,0 +1,184 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.ViewHeader;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.apache.jena.datatypes.xsd.XSDDatatype;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFWriter;
+import org.apache.jena.sparql.core.DatasetGraph;
+import org.apache.jena.sparql.core.DatasetGraphFactory;
+import org.apache.jena.vocabulary.RDF;
+
+/**
+ * The working data for one request, and the reasons for its selection.
+ *
+ * @param commit  the commit of the request
+ * @param chosen  the selected working data. The data that others use comes first.
+ * @param leftOut working data for the same authorities and time that the context does not contain
+ * @param missing models that the selected data needs and that the server does not know
+ */
+// [impl->dsn~context-report~1]
+record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing) {
+
+    /**
+     * Selected working data.
+     *
+     * @param isNewest true if the commit of the request contains this content
+     * @param model    the last exchanged model with this content, or null if the data changed after the last exchange
+     */
+    record Chosen(WorkingData data, boolean isNewest, String reason, Register.Entry model) {
+
+        /** The commit from which a client can read the content. */
+        UUID source(UUID commit) {
+            return isNewest ? commit : data.revision();
+        }
+    }
+
+    /**
+     * @param isResult true if the data is a result that does not agree with the inputs
+     * @param model    the last exchanged model with this content, or null
+     */
+    record LeftOut(WorkingData data, String reason, boolean isResult, Register.Entry model) {
+    }
+
+    record Missing(WorkingData user, String model) {
+    }
+
+    /** The names for the store. */
+    String view() {
+        var graphs = new LinkedHashMap<String, List<ViewHeader.Part>>();
+        for (var item : chosen) {
+            var part = item.data().part();
+            graphs.computeIfAbsent(part.modelInContext().getURI(), name -> new ArrayList<>())
+                    .add(new ViewHeader.Part(part.model().getURI(), item.isNewest() ? null : item.data().revision()));
+        }
+        var more = DatasetGraphFactory.create();
+        for (var item : chosen) {
+            if (item.model() != null) {
+                item.model().headerGraph().find().forEach(t -> more.add(item.data().part().headerInContext(), t.getSubject(), t.getPredicate(), t.getObject()));
+            }
+        }
+        describe(more);
+        var data = new ByteArrayOutputStream();
+        RDFWriter.source(more).lang(Lang.NQUADS).output(data);
+        return ViewHeader.encode(new ViewHeader.Content(graphs, Part.STARTS, data.toString(StandardCharsets.UTF_8)));
+    }
+
+    /** The names of the graphs with objects. */
+    List<Node> models() {
+        return chosen.stream().map(item -> item.data().part().modelInContext()).distinct().toList();
+    }
+
+    /** The names of all graphs. A header exists only if the data did not change after its last exchange. */
+    List<Node> names() {
+        var names = new ArrayList<>(models());
+        chosen.stream().filter(item -> item.model() != null).map(item -> item.data().part().headerInContext()).distinct().forEach(names::add);
+        return names;
+    }
+
+    /** Write the report as RDF. */
+    private void describe(DatasetGraph target) {
+        for (var item : chosen) {
+            var data = item.data();
+            describe(target.getGraph(Part.CONTEXT), data, "Selected", item.reason());
+            data.links().forEach(link -> target.add(Part.CONTEXT, data.part().model(), WorkingData.USES, link.graph()));
+            if (item.model() != null) {
+                target.add(Part.CONTEXT, data.part().model(), WorkingData.property("model"), item.model().node());
+                if (item.model().version() != null) {
+                    target.add(Part.CONTEXT, data.part().model(), WorkingData.property("version"), NodeFactory.createLiteralString(item.model().version()));
+                }
+            }
+        }
+        leftOut.forEach(item -> describe(target.getGraph(Part.CONTEXT), item.data(), "LeftOut", item.reason()));
+        missing.forEach(item -> target.add(Part.CONTEXT, item.user().part().model(), WorkingData.MISSING, NodeFactory.createURI(item.model())));
+    }
+
+    private static void describe(Graph target, WorkingData data, String type, String reason) {
+        // The two commits of the same data need two descriptions.
+        var subject = type.equals("Selected") ? data.part().model() : new WorkingData.Link(data.part().model(), data.revision()).node();
+        target.add(subject, RDF.type.asNode(), WorkingData.property(type));
+        target.add(subject, WorkingData.property("graph"), data.part().modelInContext());
+        target.add(subject, WorkingData.property("profile"), NodeFactory.createLiteralString(data.part().profile()));
+        target.add(subject, WorkingData.property("reason"), NodeFactory.createLiteralString(reason));
+        target.add(subject, WorkingData.REVISION, WorkingData.commit(data.revision()));
+        if (data.authority() != null) {
+            target.add(subject, WorkingData.property("authority"), NodeFactory.createLiteralString(data.authority()));
+        }
+        if (data.start() != null) {
+            target.add(subject, WorkingData.property("scenarioTime"), NodeFactory.createLiteralDT(data.start().toString(), XSDDatatype.XSDdateTime));
+        }
+    }
+
+    /** Stop a request that names a graph whose data is not complete. Without the error, the client gets too few rows. */
+    // [impl->dsn~context-gaps~1]
+    void requireComplete(Collection<String> names) {
+        for (var name : names) {
+            leftOut.stream().filter(item -> item.isResult() && isName(item.data(), name)).findFirst().ifPresent(item -> {
+                throw new VersionException(Code.MODEL_CONFLICT, "The context does not contain all data for the graph " + name + ". The data "
+                        + item.data().part().model() + " was left out: " + item.reason() + " To use this data and its inputs, set start="
+                        + item.data().part().profile() + ".");
+            });
+            if (!missing.isEmpty() && chosen.stream().noneMatch(item -> isName(item.data(), name)) && !name.equals(Part.CONTEXT.getURI())) {
+                throw new VersionException(Code.MODEL_CONFLICT, "The context contains no data for the graph " + name + ", and the model "
+                        + missing.getFirst().model() + " is missing. " + missing.getFirst().user().part().model() + " needs it. Import this model first.");
+            }
+        }
+    }
+
+    private static boolean isName(WorkingData data, String name) {
+        return data.part().modelInContext().getURI().equals(name) || data.part().headerInContext().getURI().equals(name);
+    }
+
+    /** The report for a client. */
+    record Report(UUID commit, Instant scenarioTime, List<Item> models, List<Item> leftOut, List<MissingItem> missing) {
+    }
+
+    /**
+     * One entry of the report.
+     *
+     * @param graph    the name in the context
+     * @param data     the name of the stored graph
+     * @param revision the commit of the content
+     * @param model    the identifier of the last exchanged model with this content, or null
+     * @param edited   true if the data changed after its last exchange
+     */
+    record Item(String graph, String data, String profile, String mas, Instant scenarioTime, UUID revision, String model, String version,
+                boolean edited, String reason, List<Use> uses) {
+    }
+
+    /** @param outdated true if the used data changed after this data was made */
+    record Use(String data, UUID revision, boolean outdated) {
+    }
+
+    record MissingItem(String model, String neededBy) {
+    }
+
+    Report report() {
+        var revisions = new LinkedHashMap<Node, UUID>();
+        chosen.forEach(item -> revisions.put(item.data().part().model(), item.data().revision()));
+        return new Report(commit, scenarioTime,
+                chosen.stream().map(item -> item(item.data(), item.reason(), item.model(), revisions)).toList(),
+                leftOut.stream().map(item -> item(item.data(), item.reason(), item.model(), revisions)).toList(),
+                missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList());
+    }
+
+    static Item item(WorkingData data, String reason, Register.Entry model, Map<Node, UUID> revisions) {
+        return new Item(data.part().modelInContext().getURI(), data.part().model().getURI(), data.part().profile(), data.authority(), data.start(),
+                data.revision(), model == null ? null : model.model(), model == null ? null : model.version(), model == null, reason,
+                data.links().stream().map(link -> new Use(link.graph().getURI(), link.revision(),
+                        revisions.containsKey(link.graph()) && !revisions.get(link.graph()).equals(link.revision()))).toList());
+    }
+}

@@ -185,21 +185,6 @@ Covers:
 
 Needs: dsn
 
-### New Identifier for a Changed Model
-`req~model-iri~1`
-
-Status: approved
-
-When a client changes only the content of a model, the server must give the model a new identifier. The new header must refer to the replaced model.
-
-Rationale: A model identifier identifies exactly one content.
-
-Covers:
-- `feat~versions~1`
-- `feat~model-exchange~1`
-
-Needs: dsn
-
 ### Store without CIM
 `req~standalone-store~1`
 

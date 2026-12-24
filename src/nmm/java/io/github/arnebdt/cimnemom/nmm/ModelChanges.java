@@ -4,11 +4,13 @@ import io.github.arnebdt.cimnemom.nmm.StoreClient.Answer;
 import io.github.arnebdt.cimnemom.nmm.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -27,7 +29,7 @@ import org.springframework.stereotype.Component;
  * <p>The store calculates the changes, but makes no commit. This class adds the new headers. Then the store makes one
  * commit with all changes.
  */
-// [impl->dsn~managed-change~1]
+// [impl->dsn~managed-change~2]
 @Component
 class ModelChanges {
 
@@ -98,17 +100,20 @@ class ModelChanges {
     }
 
     /**
-     * Send a change to the store, with new headers for the changed models.
+     * Send a change to the store, with new revisions for the changed working data.
      *
      * @param query  the encoded parameters of the client
      * @param merged the commit that the client merged itself, or null
+     * @param view   finds the context for the newest commit
      */
-    Result change(String dataset, HttpMethod method, String path, String query, String merged, HttpHeaders headers, byte[] body) {
+    Result change(String dataset, HttpMethod method, String path, String query, String merged, HttpHeaders headers, byte[] body,
+                  Supplier<Views.View> view) {
         var parameters = VersionHeaders.without(query, VersionHeaders.TRIAL);
         var address = trial(parameters.isEmpty() ? path : path + "?" + parameters);
         return repeat(dataset, headers, () -> {
-            try (var trial = store.send(method, address, headers, body)) {
-                return complete(dataset, trial, headers, StoreClient.changes(trial),
+            // The names of the context are different after each commit.
+            try (var trial = store.send(method, address, view.get().headersForChange(headers), body)) {
+                return complete(dataset, trial, headers, StoreClient.changes(trial), Set.of(),
                         merged == null ? "" : "&merged=" + StoreClient.encode(merged));
             }
         });
@@ -118,15 +123,20 @@ class ModelChanges {
         return path + (path.contains("?") ? "&" : "?") + "trial=true";
     }
 
-    /** Add the new headers and make the commit. */
-    private Result complete(String dataset, Answer trial, HttpHeaders headers, Changes changes, String parameters) {
+    /**
+     * Add the new information and make the commit.
+     *
+     * @param unchanged working data that comes from a different commit without a change
+     */
+    private Result complete(String dataset, Answer trial, HttpHeaders headers, Changes changes, Set<Part> unchanged, String parameters) {
         if (changes.isEmpty() && parameters.isEmpty()) {
             return new Result(trial.commit(), null);
         }
-        ModelHeaders.update(new RemoteState(store, dataset, trial.commit()), changes, Instant.now());
+        var id = Uuid7.create(Instant.now());
+        ModelHeaders.update(new RemoteState(store, dataset, trial.commit()), changes, id, unchanged);
         var info = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)),
                 VersionHeaders.decode(trial.header(VersionHeaders.MESSAGE)));
-        return commit(dataset, trial.header(VersionHeaders.BRANCH), trial.commit(), info, changes, parameters);
+        return commit(dataset, trial.header(VersionHeaders.BRANCH), trial.commit(), info, changes, "&id=" + id + parameters);
     }
 
     Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, String parameters) {
@@ -145,7 +155,7 @@ class ModelChanges {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
         var path = StoreClient.path(dataset, "/version/merge");
-        var body = json.apply(new MergeRequest(request.into(), request.from(), Part.HEADERS));
+        var body = json.apply(new MergeRequest(request.into(), request.from(), Part.INFOS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
@@ -161,8 +171,9 @@ class ModelChanges {
                         return answer.json(Merged.class);
                     }
                 }
-                var changes = mergeHeaders(dataset, trial);
-                var merged = complete(dataset, trial, headers, changes, "&merged=" + trial.header(VersionHeaders.FROM));
+                var changes = StoreClient.changes(trial);
+                var unchanged = mergeInfos(dataset, trial, changes);
+                var merged = complete(dataset, trial, headers, changes, unchanged, "&merged=" + trial.header(VersionHeaders.FROM));
                 return new Merged(result, merged.commit());
             }
         });
@@ -172,20 +183,19 @@ class ModelChanges {
         if (request.ours() != null) {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
-        var body = json.apply(new RevertRequest(request.branch(), request.commit(), Part.HEADERS));
+        var body = json.apply(new RevertRequest(request.branch(), request.commit(), Part.INFOS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(StoreClient.path(dataset, "/version/revert")), headers, body)) {
-                return complete(dataset, trial, headers, mergeHeaders(dataset, trial), "");
+                var changes = StoreClient.changes(trial);
+                return complete(dataset, trial, headers, changes, mergeInfos(dataset, trial, changes), "");
             }
         });
     }
 
-    private Changes mergeHeaders(String dataset, Answer trial) {
-        var changes = StoreClient.changes(trial);
+    private Set<Part> mergeInfos(String dataset, Answer trial, Changes changes) {
         var bases = Stream.of(trial.header(VersionHeaders.BASES).split(","))
                 .map(id -> new RemoteState(store, dataset, UUID.fromString(id))).toList();
         var theirs = new RemoteState(store, dataset, UUID.fromString(trial.header(VersionHeaders.FROM)));
-        ModelHeaders.merge(bases, new RemoteState(store, dataset, trial.commit()), theirs, changes);
-        return changes;
+        return ModelHeaders.merge(bases, new RemoteState(store, dataset, trial.commit()), theirs, changes);
     }
 }

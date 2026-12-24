@@ -15,19 +15,26 @@ Covers:
 
 Needs: impl, utest
 
-### Union Graphs
-`dsn~union-graphs~1`
+### Views
+`dsn~views~1`
 
 Status: approved
 
-The setting `store.union-graphs` contains the starts of names. With the start `cgmes:boundary:`, the graph `cgmes:boundary:EQ` contains no data of its own. It shows the statements of all graphs such as `cgmes:boundary:EQ:North`, each statement one time. The default contains `cgmes:boundary:` and `cgmes:boundary-header:`.
+A client of the store can give names to graphs for one request. The HTTP header `SPARQL-VC-View` contains JSON, compressed with gzip and encoded with Base64:
 
-A union operates in queries, updates, validations and in the Graph Store Protocol. `GRAPH ?g` finds the union, but not its parts. Otherwise, a query would count each statement two times. A client that knows the name of a part can read and change it. The complete dataset from `/{dataset}/data` contains the parts and not the unions.
+- `graphs`: for each name, the stored graphs that it shows. Each of them can have a commit. Without it, the commit of the request applies.
+- `hidden`: the starts of names. `GRAPH ?g` does not find these stored graphs.
+- `data`: more graphs as N-Quads. They exist only in this request.
 
-A client can delete statements from a union. The store then deletes them from each part. A new statement in a union is an error, because the store cannot select the part.
+If a name shows more than one graph, it is their union with each statement one time. A view operates in queries, updates, validations and in the Graph Store Protocol. A client that knows the name of a hidden graph can use it.
+
+A client can change a name if it shows one graph of the newest commit. It can also delete statements from a union of such graphs. All other changes are errors, because the place of the change is not clear.
+
+The store does not know the meaning of the names. The [NMM service](contexts.md#requests-in-a-context) makes the views. The header can have 200,000 characters. This is sufficient for some thousand models.
 
 Covers:
 - `req~one-boundary-graph~1`
+- `req~context~1`
 
 Needs: impl, utest
 

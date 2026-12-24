@@ -1,7 +1,8 @@
 # Design: Model Exchange
 
 The requirements are in [model-exchange.md](../requirements/model-exchange.md). OpenCGMES reads and writes the files.
-The code is in the module `nmm`. The decision about the graph names is in [ADR 10](../adr/0010-use-logical-names-for-graphs.md).
+The code is in the module `nmm`. The decisions are in [ADR 10](../adr/0010-use-logical-names-for-graphs.md) and [ADR 13](../adr/0013-separate-working-data-from-exchanged-models.md).
+The selection of the data for a request is in [contexts.md](contexts.md).
 
 ### Two Forms of the Header
 `dsn~header-forms~1`
@@ -18,7 +19,9 @@ The service keeps the header in its original form and does not convert it. The t
 | Previous version | `md:Model.Supersedes` | `dcat:previousVersion` |
 | Creation time | `md:Model.created` | `prov:generatedAtTime` |
 | Version | `md:Model.version` | `dcat:version` |
-| Same model in all versions | `md:Model.modelingAuthoritySet` | `dcat:isVersionOf` |
+| Authority | `md:Model.modelingAuthoritySet` | `dcat:isVersionOf` |
+| Scenario time | `md:Model.scenarioTime` | `dcat:startDate` and `dcat:endDate` |
+| Dependency | `md:Model.DependentOn` | `dcterms:requires` |
 
 The times of a `dcat:Dataset` get the datatypes of the official SHACL rules: `xsd:dateTimeStamp`, and `xsd:dateTime` for `dcterms:issued`. Apache Jena does not compare a value of the first datatype with a value of the second. A query can convert it with `xsd:dateTime(str(?time))`.
 
@@ -41,63 +44,102 @@ Covers:
 Needs: impl, utest
 
 ### Names of Graphs
-`dsn~logical-graph-names~5`
+`dsn~logical-graph-names~6`
 
 Status: approved
 
-The short name of the [schema](schemas.md) gives the names of the graphs of a model part:
+The key of working data contains the short name of the [schema](schemas.md), the authority and the scenario time. The names of the stored graphs contain this key:
 
-| Graph | Content |
+| Stored graph | Content |
 |---|---|
-| `cgmes:model:EQ` | The objects of the model |
-| `cgmes:header:EQ` | The header of the model |
+| `cgmes:model:EQ:belgovia.bo_CGMES:20220616T233000Z` | The objects |
+| `cgmes:model-info:EQ:belgovia.bo_CGMES:20220616T233000Z` | The [information](contexts.md#working-data) about the data |
 | `cgmes:schema:EQ` | The schema of the profile |
-| `cgmes:boundary:EQ` | The objects of all boundaries |
-| `cgmes:boundary-header:EQ` | The headers of all boundaries |
-| `cgmes:common:EQ` | The common data of all grids |
-| `cgmes:common-header:EQ` | The header of the common data |
 
-The names are absolute IRIs with the scheme `cgmes`. If a file contains more than one profile, the first short name in the alphabet applies. For CGMES, this is EQ for a file with EQ, OP and SC. An `md:FullModel` needs a schema for each of its profiles. A `dcat:Dataset` needs a schema for one of them, because it can also refer to other specifications.
+A boundary has the starts `cgmes:boundary:` and `cgmes:boundary-info:`. Common data has the starts `cgmes:common:` and `cgmes:common-info:`. In a [context](contexts.md), the short names apply:
 
-The parameter `kind` tells the purpose of a model: `grid`, `boundary` or `common`. It applies to all files of the request. Without it, the header decides. A `dcat:Dataset` is a boundary if it has the keyword `BD`, and common data if it has the keyword `CD`. If it refers only to vocabularies, a boundary and common data use EQ, and other data uses the short name in its keyword. An `md:FullModel` is a boundary if the short name of its profile ends with BD. The names then contain the part before BD, for example EQ for EQBD. All other models are grids. The content does not decide, because a grid can repeat boundary points and common data. The schema of Equipment Boundary stays in `cgmes:schema:EQBD`.
+| Name in a context | Content |
+|---|---|
+| `cgmes:model:EQ` | The objects of all selected grids |
+| `cgmes:header:EQ` | The headers of their exchanged models |
+| `cgmes:boundary:EQ`, `cgmes:boundary-header:EQ` | The selected boundaries |
+| `cgmes:common:EQ`, `cgmes:common-header:EQ` | The common data of all grids |
+| `cgmes:context` | The [report](contexts.md#report) about the selection |
+
+Data that changed after its last exchange has no header in the context.
+
+The names are absolute IRIs with the scheme `cgmes`. The authority is its IRI without the scheme, and `_` replaces special characters. If two authorities get the same name, the import returns an error. The time is in UTC. Data without a scenario time has a name without a time.
+
+If a file contains more than one profile, the first short name in the alphabet applies. For CGMES, this is EQ for a file with EQ, OP and SC. An `md:FullModel` needs a schema for each of its profiles. A `dcat:Dataset` needs a schema for one of them, because it can also refer to other specifications.
+
+The parameter `kind` tells the purpose of a model: `grid`, `boundary` or `common`. It applies to all files of the request. Without it, the header decides. A `dcat:Dataset` is a boundary if it has the keyword `BD`, and common data if it has the keyword `CD`. If it refers only to vocabularies, a boundary and common data use EQ, and other data uses the short name in its keyword. An `md:FullModel` is a boundary if the short name of its profile ends with BD. The names then contain the part before BD, for example EQ for EQBD. All other models are grids. The content does not decide, because a grid can repeat boundary points and common data.
 
 The boundaries of CGMES 3.0 and 2.4.15 can contain common data. The service does not divide them, thus an export contains the same statements as the original file.
-
-The names of grids do not contain the version or the authority. Thus an import returns an error if the graph contains the model of a different authority, or a dataset with a different `dcat:isVersionOf`. The service cannot compare two headers with different forms. The client then uses the parameter `grid`. With `grid=North`, the names are `cgmes:model:EQ:North` and `cgmes:header:EQ:North`.
-
-A dataset usually contains more than one boundary. Thus each boundary has its own graphs, for example `cgmes:boundary:EQ:North`, and [`cgmes:boundary:EQ` is their union](sparql-access.md#union-graphs). The name comes from the parameter `grid`. Without it, a new version uses the graphs of the old version. The name of a new boundary is the last word of its authority or of `dcat:isVersionOf`.
 
 Covers:
 - `req~graph-names~1`
 - `req~boundary-graph-names~2`
 - `req~one-boundary-graph~1`
-- `req~import-full~1`
+- `req~working-data~1`
 
 Needs: impl, utest
 
 ### Import of a Full Model
-`dsn~full-model-import~4`
+`dsn~full-model-import~5`
 
 Status: approved
 
-The service compares the file with the stored graphs and commits only the difference. If the two models have the same IRI but different content, the service rejects the file.
+The model replaces the content of its working data. The commit contains only the difference. If the header contains no authority, the parameter `mas` supplies it. The service does not write this value into the received header.
 
 Covers:
-- `req~import-full~1`
-- `req~same-iri~1`
+- `req~import-full~2`
 
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~4`
+`dsn~difference-model-import~5`
 
 Status: approved
 
-The service finds the model part whose header contains a model that the difference model replaces. All reverse differences and preconditions must be in the graph with the objects, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile or no scenario time, the value of the old header stays. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
+The service finds the superseded model in the same request or in the register, and reads its content from its commit. All reverse differences and preconditions must be in this content, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile, no scenario time or no dependencies, the value of the old header stays. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
 
 Covers:
-- `req~import-difference~1`
-- `req~difference-fits~1`
+- `req~import-difference~2`
+- `req~difference-fits~2`
+
+Needs: impl, utest
+
+### Commits of an Import
+`dsn~model-import~1`
+
+Status: approved
+
+An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch. The references between the headers and the version numbers give the sequence. Without them, the last imported model is the newest.
+
+The service changes the dependencies in the header into links with commits. It writes the commits beside the branch first, then the commit on the branch, and then the register. If it stops before the last step, the received header in the commit contains the necessary data.
+
+If a person changed the working data after the import of its last model, a difference model for this model is an error. Otherwise, the changes of the person would disappear. A full model replaces the changes, and the history keeps them.
+
+Covers:
+- `req~late-import~1`
+- `req~import-archive~2`
+- `req~links~1`
+
+Needs: impl, utest
+
+### Register of the Exchanged Models
+`dsn~model-register~1`
+
+Status: approved
+
+The table `model` of the NMM service has one row for each exchanged model. A row contains the identifier, the name of the working data, the commit, the version, the time and the header. A row never changes. Two exports cannot have the same version of the same working data.
+
+If a client imports a known identifier, the service compares the header and the content with the register. It ignores the datatypes in the header, because a new schema can change them. If they are equal, the import has no effect on newer data. Otherwise, it is an error.
+
+Covers:
+- `req~model-register~1`
+- `req~same-iri~2`
+- `req~database~1`
 
 Needs: impl, utest
 
@@ -109,35 +151,62 @@ Status: approved
 The service writes the header first and sorts the content. The writer uses `rdf:ID` or `rdf:about` as the schema specifies. If the header contains no profile with a schema, it always uses `rdf:about`. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the service returns an error and no file. Examples are an object without a class, and a language tag in a document with an `md:FullModel`. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
 
 Covers:
-- `req~export-full~1`
+- `req~export-full~2`
 - `req~round-trip~1`
 
 Needs: impl, utest
 
-### Export of a Difference Model
-`dsn~difference-model-export~2`
+### Identifiers of an Export
+`dsn~model-export~1`
 
 Status: approved
 
-The server compares two states of a graph. The header is the header of the newer model, and its previous version is the older model.
+If the register contains a model with the same commit and the same dependencies, the export uses this model again. Otherwise, the service makes a new header:
+
+- The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
+- The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier model, it is 1 or 1.0.0.
+- The previous version is the model with the highest version.
+- The dependencies are the models of the used data in this context.
+- All other properties come from the information about the working data.
+
+If the client selects only one graph and its new model depends on other new models, the export also contains them. The receiver does not know them.
 
 Covers:
-- `req~export-difference~1`
+- `req~model-identity~1`
+- `req~same-export~1`
+- `req~export-full~2`
+
+Needs: impl, utest
+
+### Export of a Difference Model
+`dsn~difference-model-export~3`
+
+Status: approved
+
+The service compares the content of the exported model with the content of the model that it supersedes. If the register does not contain this model, the export contains a full model.
+
+Covers:
+- `req~export-difference~2`
 
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~7`
+`dsn~cimxml-interface~8`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. The parameters `grid` and `kind` have an effect on the [names of the graphs](#names-of-graphs). `GET /{dataset}/cimxml` returns the part whose model graph is in the parameter `graph`, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the service returns an error, because a difference model cannot express this. If a different client changes the schemas during an import, the service returns an error. The size limit applies to the data after decompression, and to all files of an archive together.
+`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service reads the full models first. It then tries the difference models until all are applied or none fits. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
+
+`GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models.
+
+An export can add rows to the register. A repeated request gives the same models. The size limit applies to the data after decompression, and to all files of an archive together.
 
 Covers:
-- `req~import-archive~1`
+- `req~import-archive~2`
 - `req~import-limit~1`
-- `req~export-full~1`
-- `req~export-difference~1`
+- `req~export-full~2`
+- `req~export-difference~2`
+- `req~context~1`
 
 Needs: impl, utest
 
@@ -159,7 +228,7 @@ Needs: impl, utest
 
 Status: approved
 
-The NMM service supplies all paths of the store. It sends reads to the store without a change. Thus a client needs only one address.
+The NMM service supplies all paths of the store. It adds only the [context](contexts.md#requests-in-a-context) to a read. Thus a client needs only one address.
 
 Covers:
 - `req~sparql-query~1`
@@ -179,15 +248,15 @@ Covers:
 
 Needs: impl
 
-### Changes with Correct Headers
-`dsn~managed-change~1`
+### Changes with Correct Information
+`dsn~managed-change~2`
 
 Status: approved
 
-For each change, the NMM service first requests a calculation without a commit from the store. It adds the new headers of the changed models. Then it sends all changes with the commit that it expects. If a different client was faster, it does the full change again. After two attempts, the clients of a dataset wait for each other. After 25 attempts, the service returns the status 503. If the client gave the expected commit, the service returns the error of the store.
+For each change, the NMM service first requests a calculation without a commit from the store. It selects the identifier of the new commit and updates the information about the changed working data. Then it sends all changes with the commit that it expects. If a different client was faster, it does the full change again. After two attempts, the clients of a dataset wait for each other. After 25 attempts, the service returns the status 503. If the client gave the expected commit, the service returns the error of the store.
 
 Covers:
-- `req~model-iri~1`
+- `req~links~1`
 - `req~atomic~1`
 - `req~sparql-update~1`
 
@@ -202,30 +271,5 @@ The two services exchange changes with the media type `application/vnd.cimnemom.
 
 Covers:
 - `req~atomic~1`
-
-Needs: impl, utest
-
-### Update of the Model Header
-`dsn~model-header-update~4`
-
-Status: approved
-
-If a change has an effect on a model graph or on its header graph and keeps the full model, the service replaces the header. Properties that the client added to the old header move to the new header. A header graph can contain only one full model. The service always sets the creation time and the previous version, and ignores the values of the client. The new header has a new `urn:uuid` IRI and a version that is higher by one. For a version such as 1.0.0, the last number increases. The previous version is the replaced model. A new `dcterms:identifier` agrees with the new IRI. All other properties stay. If a client deletes all objects of a model, the service also deletes the header.
-
-Covers:
-- `req~model-iri~1`
-
-Needs: impl, utest
-
-### Merge of Headers
-`dsn~header-merge~2`
-
-Status: approved
-
-The store merges the objects, and the NMM service merges the headers. It compares the headers as if the two models had the same IRI. It ignores the version, the creation time, the identifier and the previous version, because they are different in each version. If the headers have different forms, the changed header applies. If the two sides changed the model, there is a conflict. If the two sides changed the same property in different ways, there is a conflict. It merges other statements in the header graph as single triples. There is also a conflict if one side deleted a model and the other side changed it. The merged model gets a new header.
-
-Covers:
-- `req~merge~1`
-- `req~merge-conflict~2`
 
 Needs: impl, utest

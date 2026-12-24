@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.web.Formats;
+import io.github.arnebdt.cimnemom.web.ViewHeader;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -8,12 +9,12 @@ import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.store.VersionStore;
-import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
+import io.github.arnebdt.cimnemom.store.query.View;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -39,11 +40,9 @@ import org.springframework.web.bind.annotation.RestController;
 class DataController {
 
     private final Datasets datasets;
-    private final UnionGraphs unions;
 
-    DataController(Datasets datasets, UnionGraphs unions) {
+    DataController(Datasets datasets) {
         this.datasets = datasets;
-        this.unions = unions;
     }
 
     /** Get one graph. Without a graph name, get the complete dataset. */
@@ -61,13 +60,13 @@ class DataController {
             return;
         }
         var graph = graphName(request);
-        var parts = unions.parts(state, graph);
+        var parts = View.of(request.getHeader(ViewHeader.NAME), store::state).graphs(state, graph);
         if (parts.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "There is no graph " + graph);
         }
         var format = Formats.accept(accept, List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD, JellyLanguage.JELLY));
         var out = Responses.start(response, Formats.mediaType(format), commit);
-        RDFWriter.source(state.union(parts)).lang(format).output(out);
+        RDFWriter.source(View.union(parts)).lang(format).output(out);
     }
 
     @PutMapping("/{dataset}/data")
@@ -75,7 +74,7 @@ class DataController {
             throws IOException, HttpMediaTypeNotSupportedException {
         var graph = graphName(request);
         var content = read(request);
-        change(dataset, request, response, "Replace the graph " + graph, state -> unions.checked(Changes.replace(state, graph, content)));
+        change(dataset, request, response, "Replace the graph " + graph, (state, view) -> view.replace(state, graph, content));
     }
 
     @PostMapping("/{dataset}/data")
@@ -83,30 +82,29 @@ class DataController {
             throws IOException, HttpMediaTypeNotSupportedException {
         var graph = graphName(request);
         var content = read(request);
-        change(dataset, request, response, "Add data to the graph " + graph, state -> {
+        change(dataset, request, response, "Add data to the graph " + graph, (state, view) -> {
             var changes = new Changes();
-            content.find().forEach(changes.in(graph)::add);
-            return unions.checked(changes);
+            content.find().forEach(changes.in(view.target(graph))::add);
+            return changes;
         });
     }
 
     @DeleteMapping("/{dataset}/data")
     void delete(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var graph = graphName(request);
-        change(dataset, request, response, "Delete the graph " + graph, state -> {
-            var parts = unions.parts(state, graph).stream().filter(state::contains).toList();
-            if (parts.isEmpty()) {
+        change(dataset, request, response, "Delete the graph " + graph, (state, view) -> {
+            if (view.graphs(state, graph).stream().allMatch(Graph::isEmpty)) {
                 throw new VersionException(Code.NOT_FOUND, "There is no graph " + graph);
             }
-            var changes = new Changes();
-            parts.forEach(part -> changes.graphs().putAll(Changes.replace(state, part, GraphMemFactory.empty()).graphs()));
-            return changes;
+            return view.delete(state, graph);
         });
     }
 
     private void change(String dataset, HttpServletRequest request, HttpServletResponse response, String message,
-                        Function<DatasetState, Changes> edit) throws IOException {
-        Version.of(dataset, request).change(datasets.get(dataset), message, edit, request, response);
+                        BiFunction<DatasetState, View, Changes> edit) throws IOException {
+        var store = datasets.get(dataset);
+        var view = View.of(request.getHeader(ViewHeader.NAME), store::state);
+        Version.of(dataset, request).change(store, message, state -> edit.apply(state, view), request, response);
     }
 
     private static Node graphName(HttpServletRequest request) {

@@ -4,6 +4,7 @@ import static io.github.arnebdt.cimnemom.version.Selector.MAIN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -391,9 +392,25 @@ class VersionStoreTest {
         assertThat(merge.bases()).containsExactly(head.id());
         assertContent(Selector.DEFAULT, ":a :p 3");
         var work = store.branches().get("work");
-        var merged = store.commit(MAIN, merge.head().id(), work, INFO, state -> Changes.replace(state, G, graph(":a :p 4"))).orElseThrow();
+        var merged = store.commit(MAIN, merge.head().id(), new VersionStore.NewCommit(null, work, false), INFO, state -> Changes.replace(state, G, graph(":a :p 4"))).orElseThrow();
         assertThat(merged.parents()).containsExactly(merge.head().id(), work);
-        assertCode(() -> store.commit(MAIN, null, work, INFO, state -> new Changes()), Code.INVALID);
+        assertCode(() -> store.commit(MAIN, null, new VersionStore.NewCommit(null, work, false), INFO, state -> new Changes()), Code.INVALID);
+    }
+
+    // [utest->dsn~client-commits~1]
+    @Test
+    void aClientSelectsTheIdentifierAndTheBranchDoesNotMove() {
+        var head = put(MAIN, ":a :p 1").orElseThrow();
+        var id = Uuid7.create(Instant.now());
+        var beside = new VersionStore.NewCommit(id, null, true);
+        store.commit(MAIN, null, beside, INFO, state -> Changes.replace(state, G, graph(":a :p 0"))).orElseThrow();
+        assertThat(store.branches().get(MAIN)).isEqualTo(head.id());
+        assertContent(Selector.DEFAULT, ":a :p 1");
+        assertThat(new VersionStore(logs.open("GRID"), Clock.systemUTC()).state(id).graph(G).isIsomorphicWith(graph(":a :p 0"))).isTrue();
+        assertCode(() -> store.commit(MAIN, null, beside, INFO, state -> Changes.replace(state, G, graph(":a :p 2"))), Code.EXISTS);
+        assertCode(() -> new VersionStore.NewCommit(UUID.randomUUID(), null, false), Code.INVALID);
+        // The commit is not a part of the history of the branch.
+        assertThat(put(MAIN, ":a :p 3").orElseThrow().parents()).containsExactly(head.id());
     }
 
     // [utest->dsn~more-servers~1]
