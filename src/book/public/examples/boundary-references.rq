@@ -1,0 +1,15 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+
+SELECT ?graph ?property (COUNT(?object) AS ?references)
+WHERE {
+  VALUES ?graph {
+    cgmes:model:EQ:CommonData
+    cgmes:boundary:EQ:Svedala-Belgovia
+    cgmes:boundary:EQ:Svedala-Espheim
+  }
+  GRAPH ?graph { ?object a ?class }
+  GRAPH cgmes:model:EQ { ?subject ?property ?object }
+}
+GROUP BY ?graph ?property
+ORDER BY ?graph ?property

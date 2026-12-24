@@ -1,0 +1,16 @@
+# data: svedala
+PREFIX dcat: <http://www.w3.org/ns/dcat#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
+
+SELECT ?header ?keyword ?needs ?covers
+WHERE {
+  GRAPH ?header {
+    ?file a dcat:Dataset ;
+      dcat:keyword ?keyword ;
+      dcterms:spatial ?covers ;
+      dcterms:requires ?required .
+  }
+  GRAPH ?needs { ?required a md:FullModel }
+}
+ORDER BY ?header

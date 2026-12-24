@@ -259,6 +259,12 @@ def main():
         header, content = read_model(file, vocabulary)
         return {f"cgmes:header:{suffix}": header, f"cgmes:model:{suffix}": content}
 
+    def boundary(border):
+        # The profile alone does not tell that a file is a boundary. Thus the boundaries have their own names.
+        [file] = grids.glob(f"boundaryData/Grid/cimxml/*{border}.xml")
+        header, content = read_model(file, vocabulary)
+        return {f"cgmes:boundary-header:EQ:{border}": header, f"cgmes:boundary:EQ:{border}": content}
+
     notice = [
         "ReliCapGrid, (c) ENTSO-E, https://github.com/entsoe/ReliCapGrid, licence CC BY-SA 4.0. See LICENSE.txt.",
         f"Source: commit {commit(source / 'ReliCapGrid')}. tools/book_data.py changed the format from CIMXML to TriG.",
@@ -267,8 +273,8 @@ def main():
     svedala = {
         **{name: graph for p in profiles for name, graph in model(p, f"Svedala/Grid/cimxml/*_{p}_1.xml").items()},
         **model("EQ:CommonData", "commonData/Grid/cimxml/*.xml"),
-        **model("EQBD:Svedala-Belgovia", "boundaryData/Grid/cimxml/*Svedala-Belgovia.xml"),
-        **model("EQBD:Svedala-Espheim", "boundaryData/Grid/cimxml/*Svedala-Espheim.xml"),
+        **boundary("Svedala-Belgovia"),
+        **boundary("Svedala-Espheim"),
     }
     write("svedala", notice, svedala.items())
     write("belgovia", notice, [graph for p in profiles for graph in model(f"{p}:Belgovia", f"Belgovia/Grid/cimxml/*_{p}_1.xml").items()])

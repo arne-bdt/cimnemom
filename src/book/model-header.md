@@ -36,7 +36,7 @@ Two rows have no description, only an identifier. Is something missing? The equi
 
 <cim-example src="who-is-missing.rq"></cim-example>
 
-There they are: the two boundary models. We did not find their names because their headers speak a different language. They use `dcat:Dataset` and `dcterms:description`, words from the general vocabulary for data catalogues. ENTSO-E describes this newer kind of header in its own specification. For some time, you will meet both.
+There they are: the two boundary models. We did not find their names because their headers speak a different language. They use `dcat:Dataset` and `dcterms:description`, words from the general vocabulary for data catalogues. ENTSO-E describes this newer kind of header in its own specification. For some time, you will meet both. The page about [boundaries](./boundaries) shows what is in these two models.
 
 When you write software that reads headers, plan for both.
 

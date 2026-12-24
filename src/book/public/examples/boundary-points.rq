@@ -1,0 +1,22 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX nc: <https://cim4.eu/ns/nc#>
+
+SELECT ?border ?point ?one ?two
+WHERE {
+  VALUES ?boundary {
+    cgmes:boundary:EQ:Svedala-Belgovia
+    cgmes:boundary:EQ:Svedala-Espheim
+  }
+  GRAPH ?boundary {
+    ?bp a nc:BoundaryPoint ;
+      nc:CommonResponsibilityPoint.ConnectivityNode ?node ;
+      nc:BoundaryPoint.partyOneResourceName ?one ;
+      nc:BoundaryPoint.partyTwoResourceName ?two ;
+      nc:BoundaryPoint.BoundaryPointBorder ?b .
+    ?b cim:IdentifiedObject.name ?border .
+    ?node cim:IdentifiedObject.name ?point .
+  }
+}
+ORDER BY ?border ?point

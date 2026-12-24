@@ -1,0 +1,33 @@
+# data: svedala
+# graphs: cgmes:boundary:EQ:Svedala-Belgovia cgmes:boundary:EQ:Svedala-Espheim
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix ex: <http://example.org/book#> .
+@prefix nc: <https://cim4.eu/ns/nc#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+ex:Point a sh:NodeShape ;
+  sh:targetClass nc:BoundaryPoint ;
+  sh:property [
+    sh:path nc:CommonResponsibilityPoint.ConnectivityNode ;
+    sh:minCount 1 ; sh:maxCount 1 ;
+    sh:class cim:ConnectivityNode ;
+    sh:message "A boundary point needs one node, and the node must be in the boundary." ;
+  ] , [
+    sh:path nc:BoundaryPoint.BoundaryPointBorder ;
+    sh:minCount 1 ; sh:maxCount 1 ;
+    sh:class nc:BoundaryPointBorder ;
+    sh:message "A boundary point belongs to one border." ;
+  ] .
+
+ex:Border a sh:NodeShape ;
+  sh:targetClass nc:BoundaryPointBorder ;
+  sh:property [
+    sh:path nc:BoundaryPointBorder.partyOneRef ;
+    sh:disjoint nc:BoundaryPointBorder.partyTwoRef ;
+    sh:message "The two parties of a border must be different." ;
+  ] , [
+    sh:path nc:BoundaryPointBorder.partyOneDesignatorRef ;
+    sh:disjoint nc:BoundaryPointBorder.partyTwoDesignatorRef ;
+    sh:severity sh:Warning ;
+    sh:message "Both sides have the same country code." ;
+  ] .

@@ -93,7 +93,7 @@ final class CimXml {
         parser.getCimProfileRegistry().register(profile);
         if (!profile.isHeaderProfile()) {
             profile.getOwlVersionIris().stream().findFirst().ifPresent(iri -> {
-                var schema = schemas.computeIfAbsent(Part.shortName(text(iri)), name -> GraphMemFactory.createDefaultGraphSameTerm());
+                var schema = schemas.computeIfAbsent(Part.shortName(List.of(text(iri))), name -> GraphMemFactory.createDefaultGraphSameTerm());
                 graph.find().forEach(schema::add);
             });
         }
@@ -153,20 +153,20 @@ final class CimXml {
     /**
      * Make the changes that put a model into the dataset.
      *
-     * @param grid the name of the grid if the dataset contains more than one grid, or null
+     * @param target the data about the model that the client gives
      */
-    Changes changes(State state, CimDatasetGraph model, String grid) {
-        return model.isFullModel() ? importFull(state, model, grid) : importDifference(state, model, grid);
+    Changes changes(State state, CimDatasetGraph model, Part.Target target) {
+        return model.isFullModel() ? importFull(state, model, target) : importDifference(state, model, target);
     }
 
     /** Find the part of a full model. All its versions have the same part. */
-    static Part part(CimModelHeader header, String grid) {
-        return Part.of(header.getProfiles().stream().map(CimXml::text).toList(), grid);
+    static Part part(CimModelHeader header, Part.Target target) {
+        return Part.of(header.getProfiles().stream().map(CimXml::text).toList(), target);
     }
 
     // [impl->dsn~full-model-import~2]
-    private static Changes importFull(State state, CimDatasetGraph model, String grid) {
-        var part = part(model.getModelHeader(), grid);
+    private static Changes importFull(State state, CimDatasetGraph model, Part.Target target) {
+        var part = part(model.getModelHeader(), target);
         var iri = model(model.getModelHeader());
         var header = GraphMemFactory.createDefaultGraphSameTerm();
         var content = GraphMemFactory.createDefaultGraphSameTerm();
@@ -219,9 +219,9 @@ final class CimXml {
     }
 
     // [impl->dsn~difference-model-import~3]
-    private static Changes importDifference(State state, CimDatasetGraph model, String grid) {
+    private static Changes importDifference(State state, CimDatasetGraph model, Part.Target target) {
         var header = model.getModelHeader();
-        var part = findSuperseded(state, header, grid);
+        var part = findSuperseded(state, header, target);
         var current = state.graph(part.model());
         var oldHeader = state.graph(part.header());
         var base = ModelHeaders.model(oldHeader).orElseThrow();
@@ -243,10 +243,10 @@ final class CimXml {
         return changes;
     }
 
-    private static Part findSuperseded(State state, CimModelHeader header, String grid) {
+    private static Part findSuperseded(State state, CimModelHeader header, Part.Target target) {
         var supersedes = supersedes(header);
         return Part.all(state).stream()
-                .filter(part -> grid == null || part.key().endsWith(":" + grid))
+                .filter(part -> target.grid() == null || part.key().endsWith(":" + target.grid()))
                 .filter(part -> ModelHeaders.model(state.graph(part.header())).filter(supersedes::contains).isPresent())
                 .findFirst()
                 .orElseThrow(() -> new VersionException(Code.MODEL_CONFLICT,

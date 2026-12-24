@@ -6,7 +6,7 @@ PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 SELECT ?point ?svedala ?belgovia
   (xsd:decimal(STR(?svedala)) + xsd:decimal(STR(?belgovia)) AS ?sum)
 WHERE {
-  GRAPH cgmes:model:EQBD:Svedala-Belgovia {
+  GRAPH cgmes:boundary:EQ:Svedala-Belgovia {
     ?node a cim:ConnectivityNode ; cim:IdentifiedObject.name ?point .
   }
   GRAPH cgmes:model:EQ {

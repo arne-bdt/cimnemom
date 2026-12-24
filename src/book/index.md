@@ -17,7 +17,7 @@ Start here: [Why CIM exists](./why-cim).
 
 **I write software for CIM.** The traps are in [Identity](./identity), [Classes](./classes), [The model header](./model-header) and [Numbers](./numbers).
 
-**I design systems that exchange models.** Look at [Assemble several grids](./assembly), [Send only the changes](./differences) and [What does "valid" mean?](./validity)
+**I design systems that exchange models.** Look at [The border between two grids](./boundaries), [Assemble several grids](./assembly), [Send only the changes](./differences) and [What does "valid" mean?](./validity)
 
 **I need a query now.** Take one from the [SPARQL cookbook](./cookbook).
 

@@ -4,30 +4,9 @@ Power does not stop at the border. Models do. Svedala describes only Svedala, an
 
 ## The agreed edge
 
-Both sides first agree on the points where they meet. These points are in a separate small model, the boundary. It belongs to neither side. In this book, it is in the graph `cgmes:model:EQBD:Svedala-Belgovia`.
+The [boundary](./boundaries) contains the points where both sides meet. The trick is the shared identifier. Both models point to the same node. Merge the triples, and the two lines are connected. No glue is needed.
 
-```
-Svedala                 boundary                Belgovia
-line ── terminal ──►  common node  ◄── terminal ── line
-```
-
-The trick is the shared identifier. Both models point to the same node. Merge the triples, and the two lines are connected. No glue is needed. If one side invents its own node, the merged model looks complete and has a hole in the middle.
-
-## Does everybody show up?
-
-Two boundary models are loaded, and two grids. For each boundary point, who has a line there?
-
-<cim-example src="boundary-sides.rq"></cim-example>
-
-- The three `Bouchala` points are fine. A line arrives from each side.
-- The four `Parila` points have a line from Svedala only. This is the border with Espheim, and nobody gave us the model of Espheim. In a real process, you now ask for it.
-- `Madgar4-Leyva1` has no line at all. The boundary knows a point that neither model uses.
-
-Each file is correct on its own. Only a check across all models finds the gaps.
-
-::: tip Try it
-Remove the word `OPTIONAL` together with its braces and keep the lines inside. How many rows are left? And why is this version of the query dangerous?
-:::
+You already know the first question: does each side have a line at each point? For the border between Svedala and Belgovia, the answer is yes. So we can go on.
 
 ## Does everybody tell the same story?
 
@@ -43,7 +22,7 @@ In real life, the differences are much larger when the individual models arrive,
 
 ## Before you merge
 
-- Do all models use the same version of the boundary? Compare `md:Model.DependentOn` in the [headers](./model-header).
+- Do all models use the same version of the boundary and of the common data? Compare `md:Model.DependentOn` in the [headers](./model-header).
 - Do they describe the same moment? Compare `md:Model.scenarioTime`.
 - Do two models describe the same object? Outside the boundary, the answer must be no. Check it:
 
@@ -52,10 +31,6 @@ In real life, the differences are much larger when the individual models arrive,
 Zero rows. For once, this is what we want.
 
 - Keep each model in its own graph. When the sum is wrong, you want to know whom to call.
-
-::: details Boundary points have a new address
-Older boundary models mark the common points with `eu:BoundaryPoint`. The boundary models of this book follow the newer ENTSO-E specification and use `nc:BoundaryPoint` from a different namespace. If your query finds no boundary points, look at the prefix first.
-:::
 
 *Sources: ENTSO-E Boundary and Common Data Exchange Specification, version 1.0.0; ENTSO-E CGM Building Process Implementation Guide, version 2.0.*
 

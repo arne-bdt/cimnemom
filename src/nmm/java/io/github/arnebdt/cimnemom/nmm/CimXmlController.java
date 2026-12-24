@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~3]
+// [impl->dsn~cimxml-interface~4]
 @RestController
 class CimXmlController {
 
@@ -71,11 +71,13 @@ class CimXmlController {
      * Import one document or all documents of an archive in one commit.
      *
      * @param grid    the name of the grid if the dataset contains more than one grid, or null
+     * @param boundary true if the files are boundaries. A boundary with its own profile does not need this.
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore
      */
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", ZIP})
     ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String grid,
+                                @RequestParam(defaultValue = "false") boolean boundary,
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
                                 HttpServletRequest request) throws IOException {
         var version = Version.of(request);
@@ -83,23 +85,24 @@ class CimXmlController {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
             }
+            var target = new Part.Target(grid, boundary);
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
             var models = MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))
-                    ? readArchive(in, grid) : List.of(cimXml.read(in));
+                    ? readArchive(in, target) : List.of(cimXml.read(in));
             models.forEach(model -> record.models.add(model.getModelHeader().getModel().toString()));
-            var result = ModelChanges.repeat(dataset, StoreController.headers(request), () -> load(dataset, version, models, grid, shapes, disable));
+            var result = ModelChanges.repeat(dataset, StoreController.headers(request), () -> load(dataset, version, models, target, shapes, disable));
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
             return StoreController.response(dataset, result);
         });
     }
 
-    private ModelChanges.Result load(String dataset, Version version, List<CimDatasetGraph> models, String grid, String shapes,
+    private ModelChanges.Result load(String dataset, Version version, List<CimDatasetGraph> models, Part.Target target, String shapes,
                                      List<String> disable) {
         // If the expected commit is not the newest commit, the store rejects the change.
         var head = version.expected() != null ? version.expected() : store.head(dataset, version.branch());
         var state = new ChangedState(new RemoteState(store, dataset, head));
-        importAll(state, models, grid);
+        importAll(state, models, target);
         var result = state.changes();
         if (result.isEmpty() && shapes == null) {
             var newest = store.head(dataset, version.branch());
@@ -163,7 +166,7 @@ class CimXmlController {
         return exchangeLog.entries(dataset, limit);
     }
 
-    private List<CimDatasetGraph> readArchive(InputStream in, String grid) throws IOException {
+    private List<CimDatasetGraph> readArchive(InputStream in, Part.Target target) throws IOException {
         var models = new ArrayList<CimDatasetGraph>();
         try {
             // All documents together must be smaller than the limit.
@@ -176,7 +179,7 @@ class CimXmlController {
         }
         var parts = new HashSet<Part>();
         for (var model : models) {
-            if (model.isFullModel() && !parts.add(CimXml.part(model.getModelHeader(), grid))) {
+            if (model.isFullModel() && !parts.add(CimXml.part(model.getModelHeader(), target))) {
                 throw new VersionException(Code.INVALID, "The archive contains two full models of the same model part. "
                         + "Import them one after the other. For two grids, use the parameter grid: " + model.getModelHeader().getModel());
             }
@@ -204,14 +207,14 @@ class CimXmlController {
         }
     }
 
-    private void importAll(ChangedState state, List<CimDatasetGraph> models, String grid) {
+    private void importAll(ChangedState state, List<CimDatasetGraph> models, Part.Target target) {
         var waiting = new ArrayList<>(models);
         while (!waiting.isEmpty()) {
             VersionException problem = null;
             var progress = false;
             for (var model : List.copyOf(waiting)) {
                 try {
-                    state.apply(cimXml.changes(state, model, grid));
+                    state.apply(cimXml.changes(state, model, target));
                     waiting.remove(model);
                     progress = true;
                 } catch (VersionException e) {

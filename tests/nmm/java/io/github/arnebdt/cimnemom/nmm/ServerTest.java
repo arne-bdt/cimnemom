@@ -360,7 +360,7 @@ class ServerTest {
         return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
     }
 
-    // [utest->dsn~cimxml-interface~3]
+    // [utest->dsn~cimxml-interface~4]
     @Test
     void importsAndExportsModels() throws Exception {
         var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -383,7 +383,7 @@ class ServerTest {
         assertProblem(send("GET", "/" + dataset + "/cimxml?graph=" + encode("http://example.org/none"), null), 404, "not_found");
     }
 
-    // [utest->dsn~cimxml-interface~3]
+    // [utest->dsn~cimxml-interface~4]
     @Test
     void importsAnArchiveInOneCommit() throws Exception {
         var m3 = "33333333-3333-4333-8333-333333333333";
@@ -396,7 +396,7 @@ class ServerTest {
         assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(4);
     }
 
-    // [utest->dsn~cimxml-interface~3]
+    // [utest->dsn~cimxml-interface~4]
     @Test
     void rejectsIncorrectArchives() throws Exception {
         assertProblem(load("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
@@ -474,7 +474,7 @@ class ServerTest {
         }
     }
 
-    // [utest->dsn~cimxml-interface~3]
+    // [utest->dsn~cimxml-interface~4]
     @Test
     void handlesSpecialArchives() throws Exception {
         assertProblem(load(zip(full(M1, "a", false), full(M2, "b", false)), "application/zip"), 400, "invalid");
@@ -491,6 +491,17 @@ class ServerTest {
         assertThat(entries("")).containsExactly(M1 + ".xml", M1 + "-2.xml");
     }
 
+    // [utest->dsn~cimxml-interface~4]
+    @Test
+    void theClientTellsThatAFileIsABoundary() throws Exception {
+        var boundary = full(M1, "a", false).getBytes(StandardCharsets.UTF_8);
+        client.send(request("POST", "/" + dataset + "/cimxml?boundary=true&grid=South", boundary, "Content-Type", "application/xml"), HttpResponse.BodyHandlers.ofString());
+        assertProblem(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:TestEquipment:South", null), 404, "not_found");
+        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:TestEquipment:South", null);
+        assertThat(export.statusCode()).isEqualTo(200);
+        assertThat(export.body()).contains(M1);
+    }
+
     private List<String> entries(String parameters) throws Exception {
         var response = client.send(request("GET", "/" + dataset + "/cimxml" + parameters, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).isEqualTo(200);
@@ -503,7 +514,7 @@ class ServerTest {
         return names;
     }
 
-    // [utest->dsn~cimxml-interface~3]
+    // [utest->dsn~cimxml-interface~4]
     @Test
     void aDifferenceArchiveContainsNewPartsAndReportsDeletedParts() throws Exception {
         var start = put(":a :p 1");
@@ -614,7 +625,7 @@ class ServerTest {
         assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~3]
+    // [utest->dsn~cimxml-interface~4]
     @Test
     void theLimitAppliesToAllLevelsOfAnArchive() throws Exception {
         var out = new ByteArrayOutputStream();

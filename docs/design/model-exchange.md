@@ -16,7 +16,7 @@ Covers:
 Needs: impl, utest
 
 ### Names of Graphs
-`dsn~logical-graph-names~1`
+`dsn~logical-graph-names~2`
 
 Status: approved
 
@@ -27,13 +27,18 @@ The short name of the profile gives the names of the graphs of a model part:
 | `cgmes:model:EQ` | The objects of the model |
 | `cgmes:header:EQ` | The header of the model |
 | `cgmes:schema:EQ` | The vocabulary of the profile |
+| `cgmes:boundary:EQ` | The objects of a boundary |
+| `cgmes:boundary-header:EQ` | The header of a boundary |
 
-The names are absolute IRIs with the scheme `cgmes`. The other short names are EQBD, OP, SC, SSH, TP, TPBD, SV, DY, DL and GL. If a file contains more than one profile, the first of EQ, EQBD, OP, SC, SSH and the others in this sequence applies. For an unknown profile, the last word of its IRI is the short name.
+The names are absolute IRIs with the scheme `cgmes`. The other short names are OP, SC, SSH, TP, SV, DY, DL and GL. If a file contains more than one profile, the first of EQ, OP, SC, SSH and the others in this sequence applies. For an unknown profile, the last word of its IRI is the short name.
+
+A model is a boundary if its first profile is Equipment Boundary or Topology Boundary. The names then contain EQ or TP. For a boundary with a different profile, the client uses the parameter `boundary=true`, which applies to all files of the request. The content does not decide, because a grid can also contain boundary points. The vocabulary of Equipment Boundary stays in `cgmes:schema:EQBD`.
 
 The names do not contain the version or the authority. Thus an import returns an error if the graph contains the model of a different authority. The client then uses the parameter `grid`. With `grid=North`, the names are `cgmes:model:EQ:North` and `cgmes:header:EQ:North`.
 
 Covers:
 - `req~graph-names~1`
+- `req~boundary-graph-names~1`
 - `req~import-full~1`
 
 Needs: impl, utest
@@ -102,11 +107,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~3`
+`dsn~cimxml-interface~4`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. `GET /{dataset}/cimxml` returns the part whose model graph is in the parameter `graph`, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the service returns an error, because a difference model cannot express this. The size limit applies to the data after decompression, and to all files of an archive together.
+`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. The parameters `grid` and `boundary` have an effect on the [names of the graphs](#names-of-graphs). `GET /{dataset}/cimxml` returns the part whose model graph is in the parameter `graph`, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the service returns an error, because a difference model cannot express this. The size limit applies to the data after decompression, and to all files of an archive together.
 
 Covers:
 - `req~import-archive~1`

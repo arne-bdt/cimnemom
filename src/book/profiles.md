@@ -4,7 +4,7 @@ You met the profiles in the [introduction](./exchange): EQ is what we built, SSH
 
 <cim-example src="list-graphs.rq"></cim-example>
 
-The part after `model:` can have a suffix. `cgmes:model:EQ:CommonData` contains objects that all grids share, such as the standard voltages. `cgmes:model:EQBD:Svedala-Belgovia` is the border between two grids.
+The part after `model:` can have a suffix. `cgmes:model:EQ:CommonData` contains objects that all grids share, such as the standard voltages. The [border between two grids](./boundaries) has its own kind of name, for example `cgmes:boundary:EQ:Svedala-Belgovia`.
 
 ## Join across profiles
 

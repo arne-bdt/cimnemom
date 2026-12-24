@@ -95001,7 +95001,7 @@ uuid:75937a43-c47d-4431-9857-7a0333ed50be a cim:GeographicalRegion ;
   eu:IdentifiedObject.shortName "EH-SD" .
 }
 
-cgmes:header:EQBD:Svedala-Belgovia {
+cgmes:boundary-header:EQ:Svedala-Belgovia {
 uuid:9549e003-2e1c-45a2-b9e1-ab38e5959f83 a dcat:Dataset ;
   dcterms:accessRights <https://energy.referencedata.eu/Confidentiality/Public> ;
   dcterms:conformsTo <http://iec.ch/TC57/CIM100#>, <https://cim4.eu/ns/nc/2.4#> ;
@@ -95021,7 +95021,7 @@ uuid:9549e003-2e1c-45a2-b9e1-ab38e5959f83 a dcat:Dataset ;
   prov:wasGeneratedBy <https://energy.referencedata.eu/activity/BD> .
 }
 
-cgmes:model:EQBD:Svedala-Belgovia {
+cgmes:boundary:EQ:Svedala-Belgovia {
 uuid:082e267e-53e4-cb00-c6ed-be67d80701c1 a nc:BoundaryPoint ;
   nc:BoundaryPoint.BoundaryPointBorder uuid:d8c7b6f1-b6e3-bb83-defa-686810369dd0 ;
   nc:CommonResponsibilityPoint.ConnectivityNode uuid:f738d362-c11c-4ca2-82da-a4fa115b3392 ;
@@ -95099,7 +95099,7 @@ uuid:2e08aa26-2719-4b3e-a0eb-a9bd0ddbcae1 a cim:Line ;
   cim:Line.Region uuid:fbcc6679-6da5-4cfd-b50c-8ce23f450c78 .
 }
 
-cgmes:header:EQBD:Svedala-Espheim {
+cgmes:boundary-header:EQ:Svedala-Espheim {
 uuid:329b3bf7-7c62-4cc0-8e05-c91eb571d1b5 a dcat:Dataset ;
   dcterms:accessRights <https://energy.referencedata.eu/Confidentiality/Public> ;
   dcterms:conformsTo <https://cim4.eu/ns/nc/2.4#>, <http://iec.ch/TC57/CIM100#> ;
@@ -95119,7 +95119,7 @@ uuid:329b3bf7-7c62-4cc0-8e05-c91eb571d1b5 a dcat:Dataset ;
   prov:wasGeneratedBy <https://energy.referencedata.eu/activity/BD> .
 }
 
-cgmes:model:EQBD:Svedala-Espheim {
+cgmes:boundary:EQ:Svedala-Espheim {
 uuid:f3954bf0-0bf9-54ff-eb28-b1559373568d a nc:BoundaryPoint ;
   nc:BoundaryPoint.BoundaryPointBorder uuid:f87b8a28-2ad3-b214-ce6c-9961504be42f ;
   nc:CommonResponsibilityPoint.ConnectivityNode uuid:183d126d-2522-4ff2-a8cd-c5016cf09c1b ;

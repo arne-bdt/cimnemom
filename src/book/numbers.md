@@ -64,4 +64,4 @@ One line remains with a violation of its permanent limit: CL5. There, the limit 
 
 *Source: units, signs and limit values from the CGMES 3.0 vocabularies (IEC 61970-600-2).*
 
-Next: [Neighbours: assemble several grids](./assembly)
+Next: [The border between two grids](./boundaries)

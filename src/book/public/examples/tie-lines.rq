@@ -1,0 +1,29 @@
+# data: svedala belgovia
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?point ?kV ?km1 ?km2 ?x1 ?x2 (?x1 + ?x2 AS ?x)
+WHERE {
+  GRAPH cgmes:boundary:EQ:Svedala-Belgovia {
+    ?node a cim:ConnectivityNode ;
+      cim:IdentifiedObject.name ?point .
+  }
+  GRAPH cgmes:model:EQ {
+    ?t1 cim:Terminal.ConnectivityNode ?node ;
+      cim:Terminal.ConductingEquipment ?half1 .
+    ?half1 cim:ACLineSegment.x ?x1 ;
+      cim:Conductor.length ?km1 ;
+      cim:ConductingEquipment.BaseVoltage ?voltage .
+  }
+  GRAPH cgmes:model:EQ:Belgovia {
+    ?t2 cim:Terminal.ConnectivityNode ?node ;
+      cim:Terminal.ConductingEquipment ?half2 .
+    ?half2 cim:ACLineSegment.x ?x2 ;
+      cim:Conductor.length ?km2 ;
+      cim:ConductingEquipment.BaseVoltage ?voltage .
+  }
+  GRAPH cgmes:model:EQ:CommonData {
+    ?voltage cim:BaseVoltage.nominalVoltage ?kV
+  }
+}
+ORDER BY ?point

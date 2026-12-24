@@ -150,6 +150,21 @@ Covers:
 
 Needs: dsn
 
+### Different Names for Boundaries
+`req~boundary-graph-names~1`
+
+Status: approved
+
+The server must put a boundary and its header into graphs with different names than the graphs of a grid.
+
+Rationale: New versions of CGMES use the profile Core Equipment for boundaries also. The profile alone does not tell that a model is a boundary.
+
+Covers:
+- `feat~model-exchange~1`
+- `feat~sparql-access~1`
+
+Needs: dsn
+
 ### Logical Names for Graphs
 `req~graph-names~1`
 

@@ -10,9 +10,10 @@ A breaker was built in 1998 and will stay for decades. Its position changes on a
 | SSH | Steady State Hypothesis | What do we assume for this moment? Switch positions, loads, generation. |
 | TP | Topology | Which parts are electrically one point? |
 | SV | State Variables | What did the calculation find? Voltages and flows. |
-| EQBD | Equipment Boundary | Where do two grids meet? |
 
-There are more: Short Circuit (SC), Operation (OP), Dynamics (DY), Diagram Layout (DL) and Geographical Location (GL).
+Where two grids meet, a small extra model describes the common points. It is the [boundary](./boundaries). Older versions have a special profile for it, Equipment Boundary (EQBD).
+
+There are more profiles: Short Circuit (SC), Operation (OP), Dynamics (DY), Diagram Layout (DL) and Geographical Location (GL).
 
 The equipment stays the same for a long time. For the next hour, you send only a new SSH, TP and SV.
 
@@ -30,14 +31,14 @@ Each operator sends an **individual grid model** (IGM): its own grid, and only a
 
 1. Each operator prepares its forecast. There is one state for each hour, and all of them share one equipment file.
 2. The coordination centre collects the models and checks them.
-3. It connects them at the borders. The **boundary** model says where these points are.
+3. It connects them at the borders. The [boundary](./boundaries) says where these points are.
 4. It adjusts the exchanges between the grids, so that they fit together.
 5. It calculates the flows in the whole grid.
 6. It sends back the result: an updated state for each operator, and one common set of voltages and flows.
 
 Then the real work starts: what happens if this line fails?
 
-Svedala has everything for this story. It has the neighbour Belgovia, a boundary between them, and a coordination centre with the name Jotunheim. In the [last third](./assembly) of the book, we follow a model through these steps.
+Svedala has everything for this story. It has the neighbour Belgovia, a boundary between them, and a coordination centre with the name Jotunheim. In the [last third](./boundaries) of the book, we follow a model through these steps.
 
 ## What you need to remember
 

@@ -21,6 +21,7 @@ The project owner wants named graphs in each query, with names such as `cgmes:sc
 
 We will use option 1. The names are absolute IRIs with the scheme `cgmes`. If a dataset contains more than one grid, the client adds a name for the grid, for example `cgmes:model:EQ:Belgovia`.
 The header has its own graph. Thus a query for the objects does not find the header.
+A boundary has the names `cgmes:boundary:EQ` and `cgmes:boundary-header:EQ`. After CGMES 3.0, its profile is the same as the profile of a grid. Thus the short name of the profile is not sufficient.
 The default graph is empty, and it is not the union of the named graphs.
 The book uses the same names.
 

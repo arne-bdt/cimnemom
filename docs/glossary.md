@@ -6,6 +6,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 
 | Term | Meaning | Do not use |
 |---|---|---|
+| boundary | A small model with the common points of two or more grids | - |
 | branch | A name for a commit that moves to each new commit | - |
 | client | A program that connects to the server | consumer |
 | commit | One version of a dataset, with its author, time and message | changeset |

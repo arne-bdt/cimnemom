@@ -73,6 +73,7 @@ Add the flows at both ends of a line. What remains stays there as heat.
 | What is connected to this node? | [Terminals and nodes](./terminals) |
 | What can I reach from this node? | [Walk the network](./topology) |
 | Which limits are violated? | [Numbers that lie](./numbers) |
+| Who has a line at the border? | [The border between two grids](./boundaries#does-everybody-show-up) |
 | Do the neighbours agree? | [Assemble several grids](./assembly) |
 | What does a difference model change? | [Send only the changes](./differences) |
 

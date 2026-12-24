@@ -85,7 +85,7 @@ public class CimXmlTest {
 
     private Optional<Commit> load(String document) {
         var model = cimXml.read(new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)));
-        return store.commit(Selector.MAIN, null, INFO, state -> cimXml.changes(state, model, null));
+        return store.commit(Selector.MAIN, null, INFO, state -> cimXml.changes(state, model, Part.Target.DEFAULT));
     }
 
     private static final Part PART = new Part("TestEquipment");
@@ -158,7 +158,7 @@ public class CimXmlTest {
     }
 
     // [utest->dsn~full-model-import~2]
-    // [utest->dsn~logical-graph-names~1]
+    // [utest->dsn~logical-graph-names~2]
     @Test
     void aSecondFullModelIsTheNextVersionOfTheSamePart() {
         load(full(M1, "a", false));
@@ -171,27 +171,52 @@ public class CimXmlTest {
         assertCode(() -> load(full(M2, "c", false)), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~logical-graph-names~1]
+    // [utest->dsn~logical-graph-names~2]
     @Test
     void theProfileGivesTheNameOfThePart() {
         var base = "http://iec.ch/TC57/ns/CIM/";
-        assertThat(Part.of(List.of(base + "ShortCircuit-EU/3.0", base + "Operation-EU/3.0", base + "CoreEquipment-EU/3.0"), null).key()).isEqualTo("EQ");
-        assertThat(Part.of(List.of("http://entsoe.eu/CIM/SteadyStateHypothesis/1/1"), null).key()).isEqualTo("SSH");
-        assertThat(Part.of(List.of("http://entsoe.eu/CIM/EquipmentBoundary/3/1"), "North").model()).hasToString("cgmes:model:EQBD:North");
+        assertThat(Part.of(List.of(base + "ShortCircuit-EU/3.0", base + "Operation-EU/3.0", base + "CoreEquipment-EU/3.0"), Part.Target.DEFAULT).key()).isEqualTo("EQ");
+        assertThat(Part.of(List.of("http://entsoe.eu/CIM/SteadyStateHypothesis/1/1"), Part.Target.DEFAULT).key()).isEqualTo("SSH");
         assertThat(Part.of(NodeFactory.createURI("cgmes:header:EQ:North"))).contains(new Part("EQ:North"));
         assertThat(Part.of(NodeFactory.createURI("cgmes:schema:EQ"))).isEmpty();
-        assertCode(() -> Part.of(List.of(), null), Code.INVALID);
-        assertCode(() -> Part.of(List.of(base + "CoreEquipment-EU/3.0"), "a:b"), Code.INVALID);
+        assertCode(() -> Part.of(List.of(), Part.Target.DEFAULT), Code.INVALID);
+        assertCode(() -> Part.of(List.of(base + "CoreEquipment-EU/3.0"), new Part.Target("a:b", false)), Code.INVALID);
     }
 
-    // [utest->dsn~logical-graph-names~1]
+    // [utest->dsn~logical-graph-names~2]
+    @Test
+    void aBoundaryHasDifferentNamesThanAGrid() {
+        var old = Part.of(List.of("http://entsoe.eu/CIM/EquipmentBoundary/3/1", "http://entsoe.eu/CIM/EquipmentBoundaryOperation/3/1"),
+                new Part.Target("North", false));
+        assertThat(old.model()).hasToString("cgmes:boundary:EQ:North");
+        assertThat(old.header()).hasToString("cgmes:boundary-header:EQ:North");
+        assertThat(Part.of(List.of("http://entsoe.eu/CIM/TopologyBoundary/3/1"), Part.Target.DEFAULT).model()).hasToString("cgmes:boundary:TP");
+        // In the newest versions, a boundary has the same profile as a grid. Only the client knows the difference.
+        assertThat(Part.of(List.of("http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0"), new Part.Target("North", true))).isEqualTo(old);
+        assertThat(Part.of(old.model())).contains(old);
+        assertThat(Part.of(old.header())).contains(old);
+        assertThat(Part.shortName(List.of("http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0"))).isEqualTo("EQBD");
+    }
+
+    // [utest->dsn~logical-graph-names~2]
+    @Test
+    void aBoundaryDoesNotReplaceTheGrid() {
+        load(full(M1, "a", true));
+        var boundary = full(M2, "b", true).replace("http://example.org/north", "http://example.org/border");
+        var model = cimXml.read(new ByteArrayInputStream(boundary.getBytes(StandardCharsets.UTF_8)));
+        store.commit(Selector.MAIN, null, INFO, state -> cimXml.changes(state, model, new Part.Target(null, true)));
+        assertThat(Part.all(store.state(Selector.DEFAULT))).containsExactlyInAnyOrder(PART, new Part("TestEquipment", true));
+        assertThat(contains(store.state(Selector.DEFAULT).graph(PART.model()), ":" + B1 + " cim:IdentifiedObject.name 'a'")).isTrue();
+    }
+
+    // [utest->dsn~logical-graph-names~2]
     @Test
     void aSecondGridNeedsItsOwnName() {
         load(full(M1, "a", true));
         var south = full(M2, "b", true).replace("http://example.org/north", "http://example.org/south");
         assertCode(() -> load(south), Code.MODEL_CONFLICT);
         var model = cimXml.read(new ByteArrayInputStream(south.getBytes(StandardCharsets.UTF_8)));
-        store.commit(Selector.MAIN, null, INFO, state -> cimXml.changes(state, model, "South"));
+        store.commit(Selector.MAIN, null, INFO, state -> cimXml.changes(state, model, new Part.Target("South", false)));
         assertThat(Part.all(store.state(Selector.DEFAULT))).containsExactly(PART, new Part("TestEquipment:South"));
     }
 

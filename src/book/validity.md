@@ -22,6 +22,16 @@ Now we look at connections. Does a breaker have two sides? Does each terminal le
 
 The second result needs care. The node is not in *this* data. If it is in the boundary model, everything is fine, and we only validated too little. Whenever a reference crosses profiles, decide first which graphs belong into the check.
 
+## The border needs a check too
+
+A [boundary](./boundaries) is a model like each other model. This check uses the real, unchanged data. Does each point have a node and a border? Are the two sides of a border different?
+
+<cim-example src="boundary-rules.ttl"></cim-example>
+
+All points are complete. But one border has the country code `EH` on both sides, although its name says Espheim and Svedala. This is a small slip in the published test data. No calculation needs the code, so no calculation complains.
+
+The second line of the example selects only the boundaries. To check the equipment for missing nodes, as in step 2, select the equipment *and* the boundaries.
+
 ## Step 3: can this be true?
 
 The model is complete and connected. Is it also reasonable?

@@ -145,7 +145,7 @@ class ModelChanges {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
         var path = StoreClient.path(dataset, "/version/merge");
-        var body = json.apply(new MergeRequest(request.into(), request.from(), List.of(Part.HEADER)));
+        var body = json.apply(new MergeRequest(request.into(), request.from(), Part.HEADERS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
@@ -172,7 +172,7 @@ class ModelChanges {
         if (request.ours() != null) {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
-        var body = json.apply(new RevertRequest(request.branch(), request.commit(), List.of(Part.HEADER)));
+        var body = json.apply(new RevertRequest(request.branch(), request.commit(), Part.HEADERS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(StoreClient.path(dataset, "/version/revert")), headers, body)) {
                 return complete(dataset, trial, headers, mergeHeaders(dataset, trial), "");

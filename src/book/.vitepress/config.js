@@ -36,6 +36,7 @@ export default {
         { text: 'Numbers, units and limits', link: '/numbers' },
       ] },
       { text: 'Exchange models', items: [
+        { text: 'Boundaries', link: '/boundaries' },
         { text: 'Assemble several grids', link: '/assembly' },
         { text: 'Difference models', link: '/differences' },
         { text: 'Two people, one grid', link: '/parallel-plans' },
