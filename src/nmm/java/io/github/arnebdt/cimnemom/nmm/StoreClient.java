@@ -177,6 +177,11 @@ class StoreClient {
         return get(path(dataset, "/version/history?limit=1&" + parameters), Commit[].class)[0].id();
     }
 
+    /** The newest commit, up to a commit, that changed one of the graphs. */
+    UUID lastChange(String dataset, UUID commit, List<Node> graphs) {
+        return get(path(dataset, "/version/history?limit=1&commit=" + commit + graphParameters(graphs)), Commit[].class)[0].id();
+    }
+
     /** The names and the sizes of all graphs of a commit. */
     Map<Node, Long> graphs(String dataset, UUID commit) {
         var graphs = new LinkedHashMap<Node, Long>();

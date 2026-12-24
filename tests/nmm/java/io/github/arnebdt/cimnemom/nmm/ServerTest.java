@@ -23,6 +23,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -65,7 +67,7 @@ class ServerTest {
         store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", "--store.query-timeout=1s");
         registry.add("nmm.store-url", () -> "http://localhost:" + ((WebServerApplicationContext) store).getWebServer().getPort());
         registry.add("nmm.database.url", () -> "memory:");
-        registry.add("nmm.profiles-directory", () -> "tests/nmm/resources/profiles");
+        registry.add("nmm.schemas-directory", () -> "tests/nmm/resources/schemas/small");
         registry.add("nmm.max-import-size", () -> "4MB");
     }
 
@@ -294,7 +296,7 @@ class ServerTest {
         return send("POST", "/" + dataset + "/version" + path, body, "Content-Type", "application/json");
     }
 
-    // [utest->dsn~version-interface~2]
+    // [utest->dsn~version-interface~3]
     @Test
     void managesBranchesAndTags() throws Exception {
         var one = put(":a :p 1 . :b :p 1");
@@ -318,7 +320,7 @@ class ServerTest {
         assertProblem(send("GET", "/" + dataset + "/version/history?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~version-interface~2]
+    // [utest->dsn~version-interface~3]
     // [utest->dsn~error-responses~1]
     @Test
     void reportsTheConflictsOfAMerge() throws Exception {
@@ -331,7 +333,7 @@ class ServerTest {
         assertThat(response.body()).contains("\"subject\":\"http://example.org/a\"", "\"predicate\":\"http://example.org/p\"");
     }
 
-    // [utest->dsn~version-interface~2]
+    // [utest->dsn~version-interface~3]
     @Test
     void transfersACommitAsRdfPatch() throws Exception {
         var commit = put(":a :p 1");
@@ -360,14 +362,14 @@ class ServerTest {
         return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void importsAndExportsModels() throws Exception {
         var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         assertThat(first.statusCode()).as(first.body()).isEqualTo(201);
         assertThat(first.body()).contains("Import urn:uuid:" + M1);
         assertThat(load(difference(M2, M1, "a", "b").getBytes(StandardCharsets.UTF_8), "application/rdf+xml").statusCode()).isEqualTo(201);
-        var part = "cgmes:model:TestEquipment";
+        var part = "cgmes:model:EQ";
         var model = send("GET", "/" + dataset + "/cimxml?graph=" + encode(part), null);
         assertThat(model.body()).contains("md:FullModel rdf:about=\"urn:uuid:" + M2, ">b<");
         assertThat(model.headers().firstValue("Content-Disposition").orElseThrow()).contains(M2 + ".xml");
@@ -383,7 +385,7 @@ class ServerTest {
         assertProblem(send("GET", "/" + dataset + "/cimxml?graph=" + encode("http://example.org/none"), null), 404, "not_found");
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void importsAnArchiveInOneCommit() throws Exception {
         var m3 = "33333333-3333-4333-8333-333333333333";
@@ -392,11 +394,11 @@ class ServerTest {
         var response = load(zip(second, difference(M2, M1, "a", "b"), full(M1, "a", false)), "application/zip");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         assertThat(response.body()).contains("Import 3 models");
-        assertThat(query("SELECT ?n { GRAPH <cgmes:model:TestEquipment> { ?b <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }", "")).isEqualTo("n\nc\n");
+        assertThat(query("SELECT ?n { GRAPH <cgmes:model:EQ> { ?b <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }", "")).isEqualTo("n\nc\n");
         assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(4);
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void rejectsIncorrectArchives() throws Exception {
         assertProblem(load("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
@@ -474,7 +476,7 @@ class ServerTest {
         }
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void handlesSpecialArchives() throws Exception {
         assertProblem(load(zip(full(M1, "a", false), full(M2, "b", false)), "application/zip"), 400, "invalid");
@@ -491,25 +493,25 @@ class ServerTest {
         assertThat(entries("")).containsExactly(M1 + ".xml", M1 + "-2.xml");
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void theClientTellsThePurposeOfAFile() throws Exception {
         var boundary = full(M1, "a", false).getBytes(StandardCharsets.UTF_8);
         client.send(request("POST", "/" + dataset + "/cimxml?kind=boundary&grid=South", boundary, "Content-Type", "application/xml"), HttpResponse.BodyHandlers.ofString());
-        assertProblem(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:TestEquipment:South", null), 404, "not_found");
-        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:TestEquipment:South", null);
+        assertProblem(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ:South", null), 404, "not_found");
+        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ:South", null);
         assertThat(export.statusCode()).isEqualTo(200);
         assertThat(export.body()).contains(M1);
         var unknown = client.send(request("POST", "/" + dataset + "/cimxml?kind=other", boundary, "Content-Type", "application/xml"), HttpResponse.BodyHandlers.ofString());
         assertProblem(unknown, 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void theKeywordTellsThePurposeOfADataset() throws Exception {
         assertThat(load(CimXmlTest.dataset(M1, "BD", "a").getBytes(StandardCharsets.UTF_8), "application/xml").statusCode()).isEqualTo(201);
-        update("PREFIX dcat: <http://www.w3.org/ns/dcat#> INSERT DATA { GRAPH <cgmes:boundary:EQ> { :x a :Y } }");
-        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ", null);
+        update("PREFIX dcat: <http://www.w3.org/ns/dcat#> INSERT DATA { GRAPH <cgmes:boundary:EQ:border> { :x a :Y } }");
+        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ:border", null);
         assertThat(export.statusCode()).as(export.body()).isEqualTo(200);
         assertThat(export.body()).contains("<dcat:Dataset", "<dcat:version>1.0.1</dcat:version>", "<dcat:previousVersion rdf:resource=\"urn:uuid:" + M1);
         // The official datatype of this time is xsd:dateTimeStamp.
@@ -529,13 +531,13 @@ class ServerTest {
         return names;
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void aDifferenceArchiveContainsNewPartsAndReportsDeletedParts() throws Exception {
         var start = put(":a :p 1");
         var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         assertThat(entries("?from=" + id(start))).containsExactly(M1 + ".xml");
-        update("DROP GRAPH <cgmes:model:TestEquipment>");
+        update("DROP GRAPH <cgmes:model:EQ>");
         assertProblem(send("GET", "/" + dataset + "/cimxml?from=" + id(first), null), 400, "invalid");
     }
 
@@ -640,7 +642,7 @@ class ServerTest {
         assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~6]
+    // [utest->dsn~cimxml-interface~7]
     @Test
     void theLimitAppliesToAllLevelsOfAnArchive() throws Exception {
         var out = new ByteArrayOutputStream();
@@ -659,11 +661,11 @@ class ServerTest {
     void aChangeOfAModelChangesItsHeader() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         json("/branches", "{\"name\":\"work\"}");
-        var insert = "INSERT DATA { GRAPH <cgmes:model:TestEquipment> { :x a <http://iec.ch/TC57/CIM100#Breaker> ; :p %d } }";
+        var insert = "INSERT DATA { GRAPH <cgmes:model:EQ> { :x a <http://iec.ch/TC57/CIM100#Breaker> ; :p %d } }";
         var changed = update(insert.formatted(1));
         assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
         assertThat(changed.body()).contains("\"message\":\"SPARQL update\"");
-        var supersedes = "SELECT ?old { GRAPH <cgmes:header:TestEquipment> { ?m <http://iec.ch/TC57/61970-552/ModelDescription/1#Model.Supersedes> ?old } }";
+        var supersedes = "SELECT ?old { GRAPH <cgmes:header:EQ> { ?m <http://iec.ch/TC57/61970-552/ModelDescription/1#Model.Supersedes> ?old } }";
         assertThat(query(supersedes, "")).isEqualTo("old\nurn:uuid:" + M1 + "\n");
         var work = send("POST", "/" + dataset + "/update?branch=work", "PREFIX : <http://example.org/> " + insert.formatted(1).replace(":x", ":y"),
                 "Content-Type", "application/sparql-update", "SPARQL-VC-Author", "Zo%C3%AB");
@@ -674,15 +676,15 @@ class ServerTest {
         var merged = json("/merge", "{\"into\":\"main\",\"from\":\"work\"}");
         assertThat(merged.statusCode()).as(merged.body()).isEqualTo(200);
         assertThat(merged.body()).contains("NEW_COMMIT", id(work), id(changed));
-        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:TestEquipment> { ?s :p 1 } }", "")).isEqualTo("n\n2\n");
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s :p 1 } }", "")).isEqualTo("n\n2\n");
         assertThat(json("/merge", "{\"into\":\"main\",\"from\":\"work\"}").body()).contains("NOTHING_TO_DO");
         assertThat(json("/merge", "{\"into\":\"work\",\"from\":\"main\"}").body()).contains("MOVED_BRANCH");
-        assertThat(update("CLEAR GRAPH <cgmes:model:TestEquipment>").statusCode()).isEqualTo(201);
+        assertThat(update("CLEAR GRAPH <cgmes:model:EQ>").statusCode()).isEqualTo(201);
         assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\n");
     }
 
     private String modelIri() throws Exception {
-        return query("SELECT ?m { GRAPH <cgmes:header:TestEquipment> { ?m a <http://iec.ch/TC57/61970-552/ModelDescription/1#FullModel> } }", "").lines().skip(1).findFirst().orElseThrow();
+        return query("SELECT ?m { GRAPH <cgmes:header:EQ> { ?m a <http://iec.ch/TC57/61970-552/ModelDescription/1#FullModel> } }", "").lines().skip(1).findFirst().orElseThrow();
     }
 
     private String head() throws Exception {
@@ -695,7 +697,7 @@ class ServerTest {
     void aTrialMakesNoCommitAndAChangeMakesOne() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         var before = head();
-        var text = "INSERT DATA { GRAPH <cgmes:model:TestEquipment> { <urn:x:a> <urn:x:p> 1 } }";
+        var text = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x:a> <urn:x:p> 1 } }";
         var type = new String[] {"Content-Type", "application/sparql-update"};
         for (var trial : List.of("trial", "trial=true", "tr%69al=true")) {
             assertThat(send("POST", "/" + dataset + "/update?" + trial, text, type).statusCode()).isEqualTo(200);
@@ -715,7 +717,7 @@ class ServerTest {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         json("/branches", "{\"name\":\"work\"}");
         var work = id(send("POST", "/" + dataset + "/update?branch=work", "INSERT DATA { GRAPH <urn:x:g> { <urn:x:a> <urn:x:p> 1 } }", "Content-Type", "application/sparql-update"));
-        var merged = send("POST", "/" + dataset + "/version/commits?merged=" + work, "TX .\nA <urn:x:a> <urn:x:p> \"1\" <cgmes:model:TestEquipment> .\nTC .\n",
+        var merged = send("POST", "/" + dataset + "/version/commits?merged=" + work, "TX .\nA <urn:x:a> <urn:x:p> \"1\" <cgmes:model:EQ> .\nTC .\n",
                 "Content-Type", "text/rdf-patch");
         assertThat(merged.statusCode()).as(merged.body()).isEqualTo(201);
         assertThat(merged.body()).contains(work, "Merge " + work);
@@ -740,13 +742,97 @@ class ServerTest {
         assertProblem(send("POST", "/" + dataset + "/version/commits", "TX .\nA <urn:x:a> <urn:x:p> \"1\" _:g .\nTC .\n", "Content-Type", "text/rdf-patch"), 400, "invalid");
     }
 
-    // [utest->dsn~schema-graphs~1]
+    private HttpResponse<String> sendSchemas(byte[] body, String type) throws Exception {
+        return client.send(request("POST", "/" + dataset + "/schemas", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String schema(String version) throws IOException {
+        return Files.readString(Path.of("tests/nmm/resources/schemas/small/test-equipment.rdf")).replace("/1.0", "/" + version);
+    }
+
+    // [utest->dsn~schema-graphs~2]
+    // [utest->dsn~schema-interface~1]
     @Test
-    void aNewDatasetContainsTheVocabularies() throws Exception {
-        assertThat(query("ASK { GRAPH <cgmes:schema:TestEquipment> { ?s ?p ?o } }", "")).contains("true");
-        assertThat(send("POST", "/" + dataset + "/schemas", null).statusCode()).isEqualTo(204);
-        update("DROP GRAPH <cgmes:schema:TestEquipment>");
-        assertThat(send("POST", "/" + dataset + "/schemas", null).statusCode()).isEqualTo(201);
+    void aNewDatasetContainsTheSchemasOfTheOperator() throws Exception {
+        assertThat(query("ASK { GRAPH <cgmes:schema:EQ> { ?s ?p ?o } }", "")).contains("true");
+        assertThat(send("GET", "/" + dataset + "/schemas", null).body())
+                .contains("\"name\":\"EQ\"", "\"graph\":\"cgmes:schema:EQ\"", "\"versions\":[\"http://example.org/TestEquipment/1.0\"]", "\"release\":\"1.0.0\"");
+        assertThat(sendSchemas(schema("1.0").getBytes(StandardCharsets.UTF_8), "application/rdf+xml").statusCode()).isEqualTo(204);
+        update("DROP GRAPH <cgmes:schema:EQ>");
+        assertThat(send("GET", "/" + dataset + "/schemas", null).body()).isEqualTo("[]");
+        assertProblem(load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml"), 409, "model_conflict");
+        assertThat(sendSchemas(schema("1.0").getBytes(StandardCharsets.UTF_8), "application/rdf+xml").statusCode()).isEqualTo(201);
+        assertThat(load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml").statusCode()).isEqualTo(201);
+        assertProblem(sendSchemas("<a/>".getBytes(StandardCharsets.UTF_8), "application/rdf+xml"), 400, "invalid");
+        assertProblem(sendSchemas("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
+    }
+
+    // [utest->dsn~schema-versions~1]
+    // [utest->dsn~schemas~1]
+    @Test
+    void eachVersionOfADatasetHasItsOwnSchemas() throws Exception {
+        var old = head();
+        var next = sendSchemas(schema("2.0").getBytes(StandardCharsets.UTF_8), "application/rdf+xml");
+        assertThat(next.statusCode()).as(next.body()).isEqualTo(201);
+        assertThat(send("GET", "/" + dataset + "/schemas", null).body()).contains("TestEquipment/2.0").doesNotContain("TestEquipment/1.0");
+        var first = old.replaceAll("(?s).*\"commit\":\"([^\"]*)\".*", "$1");
+        assertThat(send("GET", "/" + dataset + "/schemas?commit=" + first, null).body()).contains("TestEquipment/1.0");
+        // The model needs the old version.
+        assertProblem(load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml"), 409, "model_conflict");
+        var model = full(M1, "a", false).replace("TestEquipment/1.0", "TestEquipment/2.0");
+        assertThat(load(model.getBytes(StandardCharsets.UTF_8), "application/xml").statusCode()).isEqualTo(201);
+        // And now the model stops a change to a version that does not describe it.
+        var conflict = sendSchemas(schema("3.0").getBytes(StandardCharsets.UTF_8), "application/rdf+xml");
+        assertProblem(conflict, 409, "model_conflict");
+        assertThat(conflict.body()).contains("TestEquipment/2.0", "cgmes:model:EQ");
+    }
+
+    private static byte[] schemaArchive() throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out); var files = Files.walk(Path.of("tests/nmm/resources/schemas/ncp-2.5.0"))) {
+            for (var file : files.filter(Files::isRegularFile).toList()) {
+                zip.putNextEntry(new ZipEntry("NCP/RDFS/" + file.getFileName()));
+                Files.copy(file, zip);
+            }
+            // The publication of ENTSO-E contains other RDF files also.
+            zip.putNextEntry(new ZipEntry("NCP/PROF/RemedialAction-AP-RDFS2020.rdf"));
+            zip.write("<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='urn:x:a' rdf:type='urn:x:Profile'/></rdf:RDF>"
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        return out.toByteArray();
+    }
+
+    // [utest->dsn~schema-interface~1]
+    // [utest->dsn~cimxml-reader~5]
+    @Test
+    void readsTheNetworkCodesAfterTheirSchemasArrive() throws Exception {
+        var file = CimXmlTest.dataset(M1, "RA", "a").replace("</rdf:RDF>", """
+                <nc:GridStateAlterationRemedialAction xmlns:nc="https://cim4.eu/ns/nc#" rdf:ID="_c1111111-1111-4111-8111-111111111111">
+                  <nc:RemedialAction.available>true</nc:RemedialAction.available>
+                </nc:GridStateAlterationRemedialAction></rdf:RDF>""").getBytes(StandardCharsets.UTF_8);
+        assertProblem(load(file, "application/xml"), 409, "model_conflict");
+        var schemas = sendSchemas(schemaArchive(), "application/zip");
+        assertThat(schemas.statusCode()).as(schemas.body()).isEqualTo(201);
+        assertThat(load(file, "application/xml").statusCode()).isEqualTo(201);
+        assertThat(query("SELECT ?a { GRAPH <cgmes:model:RA> { ?r <https://cim4.eu/ns/nc#RemedialAction.available> ?a FILTER (?a = true) } }", "")).isEqualTo("a\ntrue\n");
+    }
+
+    // [utest->dsn~logical-graph-names~5]
+    // [utest->dsn~union-graphs~1]
+    @Test
+    void allBoundariesTogetherAreOneGraph() throws Exception {
+        var south = CimXmlTest.dataset(M2, "BD", "b").replace("example.org/border", "example.org/south").replace("_b1111111", "_b3333333");
+        assertThat(load(zip(CimXmlTest.dataset(M1, "BD", "a"), south), "application/zip").statusCode()).isEqualTo(201);
+        var names = "SELECT ?n { GRAPH <cgmes:boundary:EQ> { ?b <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } } ORDER BY ?n";
+        assertThat(query(names, "")).isEqualTo("n\na\nb\n");
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:boundary-header:EQ> { ?m a <http://www.w3.org/ns/dcat#Dataset> } }", "")).isEqualTo("n\n2\n");
+        assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER CONTAINS(STR(?g), 'boundary') } ORDER BY ?g", ""))
+                .isEqualTo("g\ncgmes:boundary-header:EQ\ncgmes:boundary:EQ\n");
+        assertProblem(update("INSERT DATA { GRAPH <cgmes:boundary:EQ> { :x a :Y } }"), 400, "invalid");
+        // A deletion changes the correct part, and this part gets a new header.
+        assertThat(update("DELETE WHERE { GRAPH <cgmes:boundary:EQ> { ?b <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'b' } }").statusCode()).isEqualTo(201);
+        assertThat(query(names, "")).isEqualTo("n\na\n");
+        assertThat(entries("")).hasSize(2).contains(M1 + ".xml").doesNotContain(M2 + ".xml");
     }
 
     // [utest->dsn~changes-transfer~1]
@@ -755,11 +841,11 @@ class ServerTest {
         var model = full(M1, "a", false).replace("</cim:Breaker>", "<cim:IdentifiedObject.address><cim:StreetAddress><cim:StreetAddress.town>x</cim:StreetAddress.town>"
                 + "</cim:StreetAddress></cim:IdentifiedObject.address></cim:Breaker>");
         load(model.getBytes(StandardCharsets.UTF_8), "application/xml");
-        var towns = "SELECT ?t { GRAPH <cgmes:model:TestEquipment> { ?a <http://iec.ch/TC57/CIM100#StreetAddress.town> ?t } }";
+        var towns = "SELECT ?t { GRAPH <cgmes:model:EQ> { ?a <http://iec.ch/TC57/CIM100#StreetAddress.town> ?t } }";
         assertThat(query(towns, "")).isEqualTo("t\nx\n");
         load(model.replace(M1, M2).replace(">x<", ">y<").getBytes(StandardCharsets.UTF_8), "application/xml");
         assertThat(query(towns, "")).isEqualTo("t\ny\n");
-        assertThat(send("GET", "/" + dataset + "/cimxml?graph=" + encode("cgmes:model:TestEquipment"), null).body()).contains(">y<").doesNotContain(">x<");
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=" + encode("cgmes:model:EQ"), null).body()).contains(">y<").doesNotContain(">x<");
     }
 
     // [utest->dsn~health~1]
@@ -778,13 +864,13 @@ class ServerTest {
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             var results = new ArrayList<Future<HttpResponse<String>>>();
             for (int i = 0; i < 40; i++) {
-                var text = "INSERT DATA { GRAPH <cgmes:model:TestEquipment> { :x :p " + i + " } }";
+                var text = "INSERT DATA { GRAPH <cgmes:model:EQ> { :x :p " + i + " } }";
                 results.add(threads.submit(() -> update(text)));
             }
             for (var result : results) {
                 assertThat(result.get().statusCode()).as(result.get().body()).isEqualTo(201);
             }
         }
-        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:TestEquipment> { :x :p ?o } }", "")).isEqualTo("n\n40\n");
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { :x :p ?o } }", "")).isEqualTo("n\n40\n");
     }
 }

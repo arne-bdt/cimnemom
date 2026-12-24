@@ -1,5 +1,5 @@
 # data: svedala
-# graphs: cgmes:boundary:EQ:Svedala-Belgovia cgmes:boundary:EQ:Svedala-Espheim
+# graphs: cgmes:boundary:EQ
 @prefix cim: <http://iec.ch/TC57/CIM100#> .
 @prefix ex: <http://example.org/book#> .
 @prefix nc: <https://cim4.eu/ns/nc#> .

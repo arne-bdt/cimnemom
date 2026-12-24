@@ -5,8 +5,7 @@ SELECT ?graph ?property (COUNT(?object) AS ?references)
 WHERE {
   VALUES ?graph {
     cgmes:common:EQ
-    cgmes:boundary:EQ:Svedala-Belgovia
-    cgmes:boundary:EQ:Svedala-Espheim
+    cgmes:boundary:EQ
   }
   GRAPH ?graph { ?object a ?class }
   GRAPH cgmes:model:EQ { ?subject ?property ?object }

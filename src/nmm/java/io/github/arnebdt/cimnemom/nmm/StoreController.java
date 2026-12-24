@@ -25,7 +25,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -48,14 +47,12 @@ class StoreController {
 
     private final StoreClient store;
     private final ModelChanges changes;
-    private final CimXml cimXml;
     private final JsonMapper json;
     private final long maxBytes;
 
-    StoreController(StoreClient store, ModelChanges changes, CimXml cimXml, JsonMapper json, NmmSettings settings) {
+    StoreController(StoreClient store, ModelChanges changes, JsonMapper json, NmmSettings settings) {
         this.store = store;
         this.changes = changes;
-        this.cimXml = cimXml;
         this.json = json;
         this.maxBytes = settings.maxImportSize().toBytes();
     }
@@ -118,31 +115,6 @@ class StoreController {
                 throw new Errors.IncompleteResponseException(e);
             }
         }
-    }
-
-    /** Make a dataset that contains the vocabularies of the profiles. */
-    @PutMapping("/datasets/{name}")
-    ResponseEntity<Void> create(@PathVariable String name, HttpServletRequest request) {
-        store.send(HttpMethod.PUT, path(request), headers(request), new byte[0]).close();
-        writeSchemas(name, new Commit.Info("cimnemom", "Load the vocabularies of the profiles"));
-        return ResponseEntity.created(URI.create("/" + StoreClient.encode(name) + "/version/refs")).build();
-    }
-
-    /** Write the vocabularies of the profiles again, for example after the operator changed the profiles. */
-    // [impl->dsn~schema-graphs~1]
-    @PostMapping("/{dataset}/schemas")
-    ResponseEntity<Commit> schemas(@PathVariable String dataset, HttpServletRequest request) {
-        return response(dataset, writeSchemas(dataset, new Commit.Info(
-                VersionHeaders.decode(request.getHeader(VersionHeaders.AUTHOR)), "Load the vocabularies of the profiles")));
-    }
-
-    private Result writeSchemas(String dataset, Commit.Info info) {
-        return ModelChanges.repeat(dataset, new HttpHeaders(), () -> {
-            var state = new RemoteState(store, dataset, store.head(dataset, Selector.MAIN));
-            var schemas = cimXml.schemas(state);
-            return schemas.isEmpty() ? new Result(state.commit(), null)
-                    : changes.commit(dataset, Selector.MAIN, state.commit(), info, schemas, "");
-        });
     }
 
     /** All requests that change data. */

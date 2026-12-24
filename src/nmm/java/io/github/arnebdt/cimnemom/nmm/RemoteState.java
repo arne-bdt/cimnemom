@@ -27,6 +27,10 @@ final class RemoteState implements State {
         this.sizes = store.graphs(dataset, commit);
     }
 
+    String dataset() {
+        return dataset;
+    }
+
     UUID commit() {
         return commit;
     }

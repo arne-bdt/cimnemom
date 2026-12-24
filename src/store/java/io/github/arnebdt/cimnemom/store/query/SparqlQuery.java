@@ -1,6 +1,5 @@
 package io.github.arnebdt.cimnemom.store.query;
 
-import io.github.arnebdt.cimnemom.version.DatasetState;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Duration;
@@ -13,6 +12,7 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFWriter;
 import org.apache.jena.riot.ResultSetMgr;
 import org.apache.jena.riot.resultset.ResultSetLang;
+import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.exec.QueryExec;
 
 /** Executes a SPARQL query on one version of a dataset. */
@@ -48,8 +48,8 @@ public final class SparqlQuery {
      *
      * @throws org.apache.jena.query.QueryCancelledException after the time limit
      */
-    public void execute(DatasetState state, Lang format, Duration timeout, OutputStream out) throws IOException {
-        var builder = QueryExec.dataset(state.asDataset()).query(query)
+    public void execute(DatasetGraph data, Lang format, Duration timeout, OutputStream out) throws IOException {
+        var builder = QueryExec.dataset(data).query(query)
                 .timeout(timeout.toMillis(), TimeUnit.MILLISECONDS);
         try (var execution = builder.build()) {
             if (query.isAskType()) {

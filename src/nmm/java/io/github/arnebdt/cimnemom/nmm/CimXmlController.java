@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~6]
+// [impl->dsn~cimxml-interface~7]
 @RestController
 class CimXmlController {
 
@@ -55,14 +55,14 @@ class CimXmlController {
 
     private final StoreClient store;
     private final ModelChanges changes;
-    private final CimXml cimXml;
+    private final SchemaCache schemas;
     private final ExchangeLog exchangeLog;
     private final long maxImportBytes;
 
-    CimXmlController(StoreClient store, ModelChanges changes, CimXml cimXml, ExchangeLog exchangeLog, NmmSettings settings) {
+    CimXmlController(StoreClient store, ModelChanges changes, SchemaCache schemas, ExchangeLog exchangeLog, NmmSettings settings) {
         this.store = store;
         this.changes = changes;
-        this.cimXml = cimXml;
+        this.schemas = schemas;
         this.exchangeLog = exchangeLog;
         this.maxImportBytes = settings.maxImportSize().toBytes();
     }
@@ -87,22 +87,30 @@ class CimXmlController {
             }
             var target = new Part.Target(grid, Part.Kind.parse(kind));
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
+            // The schemas of the dataset tell how to read the files.
+            var known = new RemoteState(store, dataset, version.expected() != null ? version.expected() : store.head(dataset, version.branch()));
+            var schemasKey = schemas.key(known);
+            var cimXml = schemas.of(known);
             var models = MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))
-                    ? readArchive(in, target) : List.of(cimXml.read(in));
+                    ? readArchive(in, target, cimXml) : List.of(cimXml.read(in));
             models.forEach(model -> record.models.add(model.getModelHeader().getModel().toString()));
-            var result = ModelChanges.repeat(dataset, StoreController.headers(request), () -> load(dataset, version, models, target, shapes, disable));
+            var result = ModelChanges.repeat(dataset, StoreController.headers(request), () -> load(dataset, version, schemasKey, cimXml, models, target, shapes, disable));
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
             return StoreController.response(dataset, result);
         });
     }
 
-    private ModelChanges.Result load(String dataset, Version version, List<CimDatasetGraph> models, Part.Target target, String shapes,
-                                     List<String> disable) {
+    private ModelChanges.Result load(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, List<CimDatasetGraph> models,
+                                     Part.Target target, String shapes, List<String> disable) {
         // If the expected commit is not the newest commit, the store rejects the change.
         var head = version.expected() != null ? version.expected() : store.head(dataset, version.branch());
-        var state = new ChangedState(new RemoteState(store, dataset, head));
-        importAll(state, models, target);
+        var start = new RemoteState(store, dataset, head);
+        if (!schemas.key(start).equals(schemasKey)) {
+            throw new VersionException(Code.MODEL_CONFLICT, "A different client changed the schemas during the import. Send the files again.");
+        }
+        var state = new ChangedState(start);
+        importAll(state, cimXml, models, target);
         var result = state.changes();
         if (result.isEmpty() && shapes == null) {
             var newest = store.head(dataset, version.branch());
@@ -166,11 +174,15 @@ class CimXmlController {
         return exchangeLog.entries(dataset, limit);
     }
 
-    private List<CimDatasetGraph> readArchive(InputStream in, Part.Target target) throws IOException {
+    private List<CimDatasetGraph> readArchive(InputStream in, Part.Target target, CimXml cimXml) throws IOException {
         var models = new ArrayList<CimDatasetGraph>();
         try {
             // All documents together must be smaller than the limit.
-            readArchive(in, 0, new AtomicLong(maxImportBytes), models);
+            readArchive(in, 0, new AtomicLong(maxImportBytes), (name, content) -> {
+                if (name.endsWith(".xml")) {
+                    models.add(cimXml.read(content));
+                }
+            });
         } catch (ZipException | EOFException e) {
             throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
         }
@@ -179,7 +191,7 @@ class CimXmlController {
         }
         var parts = new HashSet<Part>();
         for (var model : models) {
-            if (model.isFullModel() && !parts.add(CimXml.part(model.getModelHeader(), target))) {
+            if (model.isFullModel() && !parts.add(cimXml.part(model.getModelHeader(), target))) {
                 throw new VersionException(Code.INVALID, "The archive contains two full models of the same model part. "
                         + "Import them one after the other. For two grids, use the parameter grid: " + model.getModelHeader().getModel());
             }
@@ -189,25 +201,30 @@ class CimXmlController {
         return models;
     }
 
+    /** Reads one file of an archive. */
+    interface Reader {
+        void read(String name, InputStream content) throws IOException;
+    }
+
     /** Read an archive. It can contain one archive for each document. */
-    private void readArchive(InputStream in, int depth, AtomicLong remaining, List<CimDatasetGraph> models) throws IOException {
+    static void readArchive(InputStream in, int depth, AtomicLong remaining, Reader reader) throws IOException {
         // The names of the entries can use an old character set. They are not important here.
         var zip = new ZipInputStream(in, StandardCharsets.ISO_8859_1);
         var content = new LimitedInputStream(zip, remaining);
         for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
             var name = entry.getName().toLowerCase(Locale.ROOT);
-            if (name.endsWith(".xml")) {
-                models.add(cimXml.read(content));
-            } else if (name.endsWith(".zip")) {
+            if (name.endsWith(".zip")) {
                 if (depth > 0) {
                     throw new VersionException(Code.INVALID, "The archive has too many levels.");
                 }
-                readArchive(content, depth + 1, remaining, models);
+                readArchive(content, depth + 1, remaining, reader);
+            } else {
+                reader.read(name, content);
             }
         }
     }
 
-    private void importAll(ChangedState state, List<CimDatasetGraph> models, Part.Target target) {
+    private static void importAll(ChangedState state, CimXml cimXml, List<CimDatasetGraph> models, Part.Target target) {
         var waiting = new ArrayList<>(models);
         while (!waiting.isEmpty()) {
             VersionException problem = null;
@@ -258,13 +275,14 @@ class CimXmlController {
         record.commit = state.commit();
         var old = from == null ? null : new RemoteState(store, dataset, Selector.parseId(from));
         response.setHeader(HttpHeaders.ETAG, "\"" + state.commit() + "\"");
+        var cimXml = schemas.of(state);
         if (graph != null) {
             var part = Part.all(state).stream().filter(p -> p.model().toString().equals(graph)).findFirst()
                     .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no model " + graph));
             record.models.add(model(state, part).toString());
             // Write the document first. Then an error message is still possible.
             var document = new ByteArrayOutputStream();
-            write(old, state, part, document);
+            write(cimXml, old, state, part, document);
             response.setContentType(MediaType.APPLICATION_XML_VALUE);
             attachment(response, fileName(state, part));
             document.writeTo(response.getOutputStream());
@@ -296,13 +314,13 @@ class CimXmlController {
                     name = fileName(state, part).replaceFirst("[.]xml$", "-" + i + ".xml");
                 }
                 zip.putNextEntry(new ZipEntry(name));
-                write(old, state, part, new ContentOutputStream(zip));
+                write(cimXml, old, state, part, new ContentOutputStream(zip));
                 zip.closeEntry();
             }
         }
     }
 
-    private void write(State old, State state, Part part, OutputStream out) {
+    private static void write(CimXml cimXml, State old, State state, Part part, OutputStream out) {
         // A difference archive contains a full model for each new model part.
         if (old == null || !old.contains(part.header())) {
             cimXml.writeFull(state.graph(part.header()), state.graph(part.model()), out);

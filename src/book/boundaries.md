@@ -46,8 +46,10 @@ This book gives boundaries their own graph names. Then no query mixes them up wi
 | Graph | Content |
 |---|---|
 | `cgmes:model:EQ` | The equipment of the grid Svedala |
-| `cgmes:boundary:EQ:Svedala-Belgovia` | The boundary |
-| `cgmes:boundary-header:EQ:Svedala-Belgovia` | The header of the boundary |
+| `cgmes:boundary:EQ` | All boundaries of Svedala together |
+| `cgmes:boundary-header:EQ` | Their headers |
+
+Svedala has two boundary files, but the queries see one graph. So the same query works for a grid with one neighbour and for a grid with ten. The class `nc:BoundaryPointBorder` still tells you which point belongs to which border.
 
 ::: tip Look for the class, not for the name
 Older boundaries mark their points with `eu:BoundaryPoint`. The newer ones use `nc:BoundaryPoint`, from a different namespace. If your query finds no boundary points, look at the prefix first.

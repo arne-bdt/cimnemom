@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store.web;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
+import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -36,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Branches, tags, commits and merges. */
-// [impl->dsn~version-interface~2]
+// [impl->dsn~version-interface~3]
 @RestController
 @RequestMapping("/{dataset}/version")
 class VersionController {
@@ -62,10 +63,12 @@ class VersionController {
 
     private final Datasets datasets;
     private final StoreSettings settings;
+    private final UnionGraphs unions;
 
-    VersionController(Datasets datasets, StoreSettings settings) {
+    VersionController(Datasets datasets, StoreSettings settings, UnionGraphs unions) {
         this.datasets = datasets;
         this.settings = settings;
+        this.unions = unions;
     }
 
     @GetMapping("/refs")
@@ -146,14 +149,14 @@ class VersionController {
     @GetMapping("/history")
     List<Commit> history(@PathVariable String dataset, HttpServletRequest request,
                          @RequestParam(required = false) String author,
-                         @RequestParam(required = false) String graph,
+                         @RequestParam(name = "graph", required = false) List<String> graphs,
                          @RequestParam(defaultValue = "100") int limit) {
         if (limit < 1 || limit > MAX_COMMITS) {
             throw new VersionException(Code.INVALID, "The limit must be from 1 to " + MAX_COMMITS + ".");
         }
         return datasets.get(dataset).history(Version.of(dataset, request).selector(),
                 commit -> (author == null || commit.author().equals(author))
-                        && (graph == null || commit.graphs().contains(graph)), limit);
+                        && (graphs == null || graphs.stream().anyMatch(commit.graphs()::contains)), limit);
     }
 
     @GetMapping("/commits/{id}")
@@ -199,10 +202,10 @@ class VersionController {
             throw new VersionException(Code.INVALID, "The parameters graph and disable need the parameter shapes.");
         }
         boolean binary = request.getContentType().startsWith(VersionHeaders.CHANGES);
-        Changes changes = binary ? Blobs.readChanges(request.getInputStream()) : Changes.read(request.getInputStream());
+        Changes changes = unions.checked(binary ? Blobs.readChanges(request.getInputStream()) : Changes.read(request.getInputStream()));
         Function<DatasetState, Changes> edit = state -> {
             if (shapes != null) {
-                Validation.requireNoViolation(state, changes, shapes, graphs, disable, settings.queryTimeout());
+                Validation.requireNoViolation(state, changes, shapes, graphs, disable, unions, settings.queryTimeout());
             }
             return changes;
         };

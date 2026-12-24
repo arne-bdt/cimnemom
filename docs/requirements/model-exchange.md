@@ -68,12 +68,12 @@ Covers:
 
 Needs: dsn
 
-### Use the Datatypes of the Profiles
-`req~datatypes~1`
+### Use the Datatypes of the Schemas
+`req~datatypes~2`
 
 Status: approved
 
-The server must use the datatypes from the CIM profiles that the operator supplies.
+The server must use the datatypes from the schemas of the dataset.
 
 Rationale: CIMXML contains no datatypes, and SPARQL cannot compare text with numbers.
 
@@ -175,6 +175,20 @@ Rationale: New versions of CGMES use the profile Core Equipment for boundaries a
 
 Covers:
 - `feat~model-exchange~1`
+- `feat~sparql-access~1`
+
+Needs: dsn
+
+### One Graph for All Boundaries
+`req~one-boundary-graph~1`
+
+Status: approved
+
+The server must show all boundaries of a dataset with the same profile as one graph.
+
+Rationale: The same query then operates with each dataset. It does not contain the names of the borders.
+
+Covers:
 - `feat~sparql-access~1`
 
 Needs: dsn

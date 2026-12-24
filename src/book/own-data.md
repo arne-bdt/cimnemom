@@ -15,9 +15,9 @@ A SPARQL server loads RDF data and answers queries over HTTP. Two that work well
 
 ## With cimnemom
 
-The [README](https://github.com/arne-bdt/cimnemom#readme) shows how to start the server and how to load CIMXML files. It contains the vocabularies of CGMES 3.0, so your numbers are numbers and not [text](./numbers).
+The [README](https://github.com/arne-bdt/cimnemom#readme) shows how to start the server and how to load CIMXML files. Load the RDFS files of your profiles first. They tell cimnemom which values are numbers and which are [text](./numbers). ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP).
 
-cimnemom uses the same graph names as this book: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` and so on. So you can run the examples on your model without a change. A second grid in the same dataset gets a suffix, for example `cgmes:model:EQ:Belgovia`. A [boundary](./boundaries) gets a name such as `cgmes:boundary:EQ:Svedala-Belgovia`, and common data gets the name `cgmes:common:EQ`. It reads both kinds of [header](./model-header), and the keyword of a `dcat:Dataset` tells it which file is a boundary.
+cimnemom uses the same graph names as this book: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` and so on. So you can run the examples on your model without a change. A second grid in the same dataset gets a suffix, for example `cgmes:model:EQ:Belgovia`. All [boundaries](./boundaries) together are in `cgmes:boundary:EQ`, and common data is in `cgmes:common:EQ`. It reads both kinds of [header](./model-header), and the keyword of a `dcat:Dataset` tells it which file is a boundary.
 
 A good first test is Svedala itself. Load the [original files](https://github.com/entsoe/ReliCapGrid), and compare your results with the results on these pages.
 

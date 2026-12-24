@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.store.VersionStore;
+import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -38,9 +39,11 @@ import org.springframework.web.bind.annotation.RestController;
 class DataController {
 
     private final Datasets datasets;
+    private final UnionGraphs unions;
 
-    DataController(Datasets datasets) {
+    DataController(Datasets datasets, UnionGraphs unions) {
         this.datasets = datasets;
+        this.unions = unions;
     }
 
     /** Get one graph. Without a graph name, get the complete dataset. */
@@ -58,12 +61,13 @@ class DataController {
             return;
         }
         var graph = graphName(request);
-        if (!state.contains(graph) && !Quad.isDefaultGraph(graph)) {
+        var parts = unions.parts(state, graph);
+        if (parts.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "There is no graph " + graph);
         }
         var format = Formats.accept(accept, List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD, JellyLanguage.JELLY));
         var out = Responses.start(response, Formats.mediaType(format), commit);
-        RDFWriter.source(state.graph(graph)).lang(format).output(out);
+        RDFWriter.source(state.union(parts)).lang(format).output(out);
     }
 
     @PutMapping("/{dataset}/data")
@@ -71,7 +75,7 @@ class DataController {
             throws IOException, HttpMediaTypeNotSupportedException {
         var graph = graphName(request);
         var content = read(request);
-        change(dataset, request, response, "Replace the graph " + graph, state -> Changes.replace(state, graph, content));
+        change(dataset, request, response, "Replace the graph " + graph, state -> unions.checked(Changes.replace(state, graph, content)));
     }
 
     @PostMapping("/{dataset}/data")
@@ -82,7 +86,7 @@ class DataController {
         change(dataset, request, response, "Add data to the graph " + graph, state -> {
             var changes = new Changes();
             content.find().forEach(changes.in(graph)::add);
-            return changes;
+            return unions.checked(changes);
         });
     }
 
@@ -90,10 +94,13 @@ class DataController {
     void delete(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var graph = graphName(request);
         change(dataset, request, response, "Delete the graph " + graph, state -> {
-            if (!state.contains(graph)) {
+            var parts = unions.parts(state, graph).stream().filter(state::contains).toList();
+            if (parts.isEmpty()) {
                 throw new VersionException(Code.NOT_FOUND, "There is no graph " + graph);
             }
-            return Changes.replace(state, graph, GraphMemFactory.empty());
+            var changes = new Changes();
+            parts.forEach(part -> changes.graphs().putAll(Changes.replace(state, part, GraphMemFactory.empty()).graphs()));
+            return changes;
         });
     }
 

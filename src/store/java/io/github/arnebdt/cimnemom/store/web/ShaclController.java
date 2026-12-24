@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store.web;
 import io.github.arnebdt.cimnemom.web.Formats;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
+import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -25,10 +26,12 @@ class ShaclController {
 
     private final Datasets datasets;
     private final StoreSettings settings;
+    private final UnionGraphs unions;
 
-    ShaclController(Datasets datasets, StoreSettings settings) {
+    ShaclController(Datasets datasets, StoreSettings settings, UnionGraphs unions) {
         this.datasets = datasets;
         this.settings = settings;
+        this.unions = unions;
     }
 
     /**
@@ -51,9 +54,9 @@ class ShaclController {
         if (shapes == null) {
             rules = DataController.read(request);
         } else {
-            rules = Validation.named(state, List.of(shapes));
+            rules = Validation.named(state, List.of(shapes), unions);
         }
-        var report = Validation.validate(rules, disable, Validation.named(state, graphs), settings.queryTimeout());
+        var report = Validation.validate(rules, disable, Validation.named(state, graphs, unions), settings.queryTimeout());
         var out = Responses.start(response, Formats.mediaType(format), commit);
         RDFWriter.source(report.getGraph()).lang(format).output(out);
     }

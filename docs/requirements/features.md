@@ -89,3 +89,12 @@ Status: approved
 An operator can run cimnemom on a container platform with a database that the platform saves and copies.
 
 Needs: req
+
+### Schemas of the Data
+`feat~schemas~1`
+
+Status: approved
+
+An operator or a client can supply the CIM schemas that the network models use.
+
+Needs: req

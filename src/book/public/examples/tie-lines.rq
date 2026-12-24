@@ -4,7 +4,7 @@ PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
 SELECT ?point ?kV ?km1 ?km2 ?x1 ?x2 (?x1 + ?x2 AS ?x)
 WHERE {
-  GRAPH cgmes:boundary:EQ:Svedala-Belgovia {
+  GRAPH cgmes:boundary:EQ {
     ?node a cim:ConnectivityNode ;
       cim:IdentifiedObject.name ?point .
   }

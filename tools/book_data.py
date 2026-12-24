@@ -265,6 +265,14 @@ def main():
         header, content = read_model(file, vocabulary)
         return {f"cgmes:{kind}-header:{suffix}": header, f"cgmes:{kind}:{suffix}": content}
 
+    def union(files):
+        """All boundaries together are one graph, as in cimnemom. Thus a query does not depend on the names of the borders."""
+        merged = {}
+        for file in files:
+            for name, triples in file.items():
+                merged[name] = list(dict.fromkeys([*merged.get(name, []), *triples]))
+        return merged
+
     notice = [
         "ReliCapGrid, (c) ENTSO-E, https://github.com/entsoe/ReliCapGrid, licence CC BY-SA 4.0. See LICENSE.txt.",
         f"Source: commit {commit(source / 'ReliCapGrid')}. tools/book_data.py changed the format from CIMXML to TriG.",
@@ -273,8 +281,7 @@ def main():
     svedala = {
         **{name: graph for p in profiles for name, graph in model(p, f"Svedala/Grid/cimxml/*_{p}_1.xml").items()},
         **shared("common", "EQ", "commonData/Grid/cimxml/*.xml"),
-        **shared("boundary", "EQ:Svedala-Belgovia", "boundaryData/Grid/cimxml/*Svedala-Belgovia.xml"),
-        **shared("boundary", "EQ:Svedala-Espheim", "boundaryData/Grid/cimxml/*Svedala-Espheim.xml"),
+        **union(shared("boundary", "EQ", f"boundaryData/Grid/cimxml/*Svedala-{other}.xml") for other in ("Belgovia", "Espheim")),
     }
     write("svedala", notice, svedala.items())
     write("belgovia", notice, [graph for p in profiles for graph in model(f"{p}:Belgovia", f"Belgovia/Grid/cimxml/*_{p}_1.xml").items()])

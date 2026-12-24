@@ -14,8 +14,6 @@ import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
-import org.apache.jena.sparql.core.DatasetGraph;
-import org.apache.jena.sparql.core.DatasetGraphMapLink;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.exec.UpdateExec;
 import org.apache.jena.sparql.modify.UsingList;
@@ -40,15 +38,15 @@ public final class SparqlUpdate {
         }
     }
 
-    public Changes changes(DatasetState state, Duration timeout) {
-        DatasetGraph after = new DatasetGraphMapLink(new FastDeltaGraph(state.graph(Quad.defaultGraphIRI)));
-        state.graphNames().forEach(name -> after.addGraph(name, new FastDeltaGraph(state.graph(name))));
+    public Changes changes(DatasetState state, UnionGraphs unions, Duration timeout) {
+        var after = UnionDataset.of(unions, state, FastDeltaGraph::new);
         UpdateExec.dataset(after).update(request).timeout(timeout.toMillis(), TimeUnit.MILLISECONDS).execute();
         var changes = new Changes();
         collect(state, Quad.defaultGraphIRI, after.getDefaultGraph(), changes);
-        after.listGraphNodes().forEachRemaining(name -> collect(state, name, after.getGraph(name), changes));
+        var names = after.storedNames();
+        names.forEach(name -> collect(state, name, after.storedGraph(name), changes));
         for (var name : state.graphNames()) {
-            if (!after.containsGraph(name)) {
+            if (!names.contains(name)) {
                 changes.graphs().put(name, Changes.replace(state, name, GraphMemFactory.empty()).in(name));
             }
         }

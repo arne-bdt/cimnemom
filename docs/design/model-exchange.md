@@ -24,68 +24,59 @@ The times of a `dcat:Dataset` get the datatypes of the official SHACL rules: `xs
 
 Covers:
 - `req~header-forms~1`
-- `req~datatypes~1`
+- `req~datatypes~2`
 
 Needs: impl, utest
 
 ### CIMXML Reader
-`dsn~cimxml-reader~4`
+`dsn~cimxml-reader~5`
 
 Status: approved
 
-At the start, the service registers the vocabularies of CGMES 3.0, which are a part of the program. The setting `nmm.profiles-directory` replaces them with the `.rdf` files of a directory. If there is no header profile, the service uses its own small header profile. A property that the profiles do not contain stays as text, and the log contains a warning. The service converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype. A `dcat:Dataset` can refer only to vocabularies, or use a different IRI than the publication of its profile. Then the service finds the datatype of each property in all registered profiles. An identifier can be a different text than a UUID, but it must start with an underscore. The service stores `_x` as `urn:uuid:x`.
+The [schemas of the dataset](schemas.md) give the datatypes. A property that the schemas do not contain stays as text, and the log contains a warning. The service converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype. A `dcat:Dataset` can refer only to vocabularies, or use a different IRI than the publication of its profile. Then the service finds the datatype of each property in all schemas of the dataset. An identifier can be a different text than a UUID, but it must start with an underscore. The service stores `_x` as `urn:uuid:x`.
 
 Covers:
-- `req~datatypes~1`
+- `req~datatypes~2`
 
 Needs: impl, utest
 
 ### Names of Graphs
-`dsn~logical-graph-names~4`
+`dsn~logical-graph-names~5`
 
 Status: approved
 
-The short name of the profile gives the names of the graphs of a model part:
+The short name of the [schema](schemas.md) gives the names of the graphs of a model part:
 
 | Graph | Content |
 |---|---|
 | `cgmes:model:EQ` | The objects of the model |
 | `cgmes:header:EQ` | The header of the model |
-| `cgmes:schema:EQ` | The vocabulary of the profile |
-| `cgmes:boundary:EQ` | The objects of a boundary |
-| `cgmes:boundary-header:EQ` | The header of a boundary |
+| `cgmes:schema:EQ` | The schema of the profile |
+| `cgmes:boundary:EQ` | The objects of all boundaries |
+| `cgmes:boundary-header:EQ` | The headers of all boundaries |
 | `cgmes:common:EQ` | The common data of all grids |
 | `cgmes:common-header:EQ` | The header of the common data |
 
-The names are absolute IRIs with the scheme `cgmes`. The other short names are OP, SC, SSH, TP, SV, DY, DL and GL. The profiles for the network codes have the names from their publications, for example CO, ER and RA. If a file contains more than one profile, the first of EQ, OP, SC, SSH and the others in this sequence applies. For an unknown profile, the last word of its IRI is the short name.
+The names are absolute IRIs with the scheme `cgmes`. If a file contains more than one profile, the first short name in the alphabet applies. For CGMES, this is EQ for a file with EQ, OP and SC. An `md:FullModel` needs a schema for each of its profiles. A `dcat:Dataset` needs a schema for one of them, because it can also refer to other specifications.
 
-The parameter `kind` tells the purpose of a model: `grid`, `boundary` or `common`. It applies to all files of the request. Without it, the header decides. A `dcat:Dataset` is a boundary if it has the keyword `BD`, and common data if it has the keyword `CD`. If it has no known profile, the names contain EQ. A dataset without a known profile and without a keyword is an error. An `md:FullModel` is a boundary if its first profile is Equipment Boundary or Topology Boundary, and the names contain EQ or TP. All other models are grids. The content does not decide, because a grid can repeat boundary points and common data. The vocabulary of Equipment Boundary stays in `cgmes:schema:EQBD`.
+The parameter `kind` tells the purpose of a model: `grid`, `boundary` or `common`. It applies to all files of the request. Without it, the header decides. A `dcat:Dataset` is a boundary if it has the keyword `BD`, and common data if it has the keyword `CD`. If it refers only to vocabularies, a boundary and common data use EQ, and other data uses the short name in its keyword. An `md:FullModel` is a boundary if the short name of its profile ends with BD. The names then contain the part before BD, for example EQ for EQBD. All other models are grids. The content does not decide, because a grid can repeat boundary points and common data. The schema of Equipment Boundary stays in `cgmes:schema:EQBD`.
 
 The boundaries of CGMES 3.0 and 2.4.15 can contain common data. The service does not divide them, thus an export contains the same statements as the original file.
 
-The names do not contain the version or the authority. Thus an import returns an error if the graph contains the model of a different authority, or a dataset with a different `dcat:isVersionOf`. The service cannot compare two headers with different forms. The client then uses the parameter `grid`. With `grid=North`, the names are `cgmes:model:EQ:North` and `cgmes:header:EQ:North`.
+The names of grids do not contain the version or the authority. Thus an import returns an error if the graph contains the model of a different authority, or a dataset with a different `dcat:isVersionOf`. The service cannot compare two headers with different forms. The client then uses the parameter `grid`. With `grid=North`, the names are `cgmes:model:EQ:North` and `cgmes:header:EQ:North`.
+
+A dataset usually contains more than one boundary. Thus each boundary has its own graphs, for example `cgmes:boundary:EQ:North`, and [`cgmes:boundary:EQ` is their union](sparql-access.md#union-graphs). The name comes from the parameter `grid`. Without it, a new version uses the graphs of the old version. The name of a new boundary is the last word of its authority or of `dcat:isVersionOf`.
 
 Covers:
 - `req~graph-names~1`
 - `req~boundary-graph-names~2`
+- `req~one-boundary-graph~1`
 - `req~import-full~1`
 
 Needs: impl, utest
 
-### Graphs with Vocabularies
-`dsn~schema-graphs~1`
-
-Status: approved
-
-A new dataset gets one graph for the vocabulary of each profile. Thus a query can use subclasses and descriptions. `POST /{dataset}/schemas` writes the graphs again after a change of the profiles.
-
-Covers:
-- `req~graph-names~1`
-
-Needs: impl, utest
-
 ### Import of a Full Model
-`dsn~full-model-import~3`
+`dsn~full-model-import~4`
 
 Status: approved
 
@@ -111,11 +102,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Writer
-`dsn~cimxml-writer~4`
+`dsn~cimxml-writer~5`
 
 Status: approved
 
-The service writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. If the header contains no registered profile, it always uses `rdf:about`. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the service returns an error and no file. Examples are an object without a class, and a language tag in a document with an `md:FullModel`. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
+The service writes the header first and sorts the content. The writer uses `rdf:ID` or `rdf:about` as the schema specifies. If the header contains no profile with a schema, it always uses `rdf:about`. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the service returns an error and no file. Examples are an object without a class, and a language tag in a document with an `md:FullModel`. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
 
 Covers:
 - `req~export-full~1`
@@ -136,11 +127,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~6`
+`dsn~cimxml-interface~7`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. The parameters `grid` and `kind` have an effect on the [names of the graphs](#names-of-graphs). `GET /{dataset}/cimxml` returns the part whose model graph is in the parameter `graph`, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the service returns an error, because a difference model cannot express this. The size limit applies to the data after decompression, and to all files of an archive together.
+`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. The parameters `grid` and `kind` have an effect on the [names of the graphs](#names-of-graphs). `GET /{dataset}/cimxml` returns the part whose model graph is in the parameter `graph`, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the service returns an error, because a difference model cannot express this. If a different client changes the schemas during an import, the service returns an error. The size limit applies to the data after decompression, and to all files of an archive together.
 
 Covers:
 - `req~import-archive~1`

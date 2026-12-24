@@ -3,11 +3,10 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -19,14 +18,13 @@ import org.apache.jena.graph.NodeFactory;
  *   <li>cgmes:model:EQ contains the objects.
  *   <li>cgmes:header:EQ contains the header of the model.
  *   <li>cgmes:schema:EQ contains the classes and properties of the profile.
- *   <li>cgmes:boundary:EQ and cgmes:boundary-header:EQ contain a boundary.
+ *   <li>cgmes:boundary:EQ:North and cgmes:boundary-header:EQ:North contain one boundary. The store shows all boundaries
+ *       together as cgmes:boundary:EQ.
  *   <li>cgmes:common:EQ and cgmes:common-header:EQ contain the common data of all grids.
  * </ul>
  */
-// [impl->dsn~logical-graph-names~4]
+// [impl->dsn~logical-graph-names~5]
 record Part(String key, Kind kind) {
-
-    static final String SCHEMA = "cgmes:schema:";
 
     /** The purpose of a model. Models with different purposes can have the same profile. */
     enum Kind {
@@ -52,53 +50,15 @@ record Part(String key, Kind kind) {
         }
     }
 
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9._-]+");
+
     /** The starts of the names of all graphs with headers. */
     static final List<String> HEADERS = Stream.of(Kind.values()).map(kind -> kind.header).toList();
 
-    /** The profiles that are only for boundaries, and the profiles with the same content for a grid. */
-    private static final Map<String, String> BOUNDARIES = Map.of("EQBD", "EQ", "TPBD", "TP");
-
-    /**
-     * The short names of the profiles. The key is a part of the profile IRI of CGMES 3.0 or 2.4.15. One file can
-     * contain more than one profile. Then the first name in this list applies.
-     */
-    private static final Map<String, String> PROFILES = new LinkedHashMap<>();
-
-    static {
-        PROFILES.put("CoreEquipment", "EQ");
-        PROFILES.put("EquipmentCore", "EQ");
-        PROFILES.put("EquipmentBoundary", "EQBD");
-        PROFILES.put("Operation", "OP");
-        PROFILES.put("EquipmentOperation", "OP");
-        PROFILES.put("ShortCircuit", "SC");
-        PROFILES.put("EquipmentShortCircuit", "SC");
-        PROFILES.put("SteadyStateHypothesis", "SSH");
-        PROFILES.put("TopologyBoundary", "TPBD");
-        PROFILES.put("Topology", "TP");
-        PROFILES.put("StateVariables", "SV");
-        PROFILES.put("Dynamics", "DY");
-        PROFILES.put("DiagramLayout", "DL");
-        PROFILES.put("GeographicalLocation", "GL");
-        // The profiles for the network codes.
-        PROFILES.put("AssessedElement", "AE");
-        PROFILES.put("AvailabilitySchedule", "AS");
-        PROFILES.put("Contingency", "CO");
-        PROFILES.put("DatasetMetadata", "DM");
-        PROFILES.put("EquipmentReliability", "ER");
-        PROFILES.put("GridDisturbance", "GD");
-        PROFILES.put("ImpactAssessmentMatrix", "IAM");
-        PROFILES.put("MonitoringArea", "MA");
-        PROFILES.put("ObjectRegistry", "OR");
-        PROFILES.put("PowerSchedule", "PS");
-        PROFILES.put("PowerSystemProject", "PSP");
-        PROFILES.put("RemedialAction", "RA");
-        PROFILES.put("RemedialActionSchedule", "RAS");
-        PROFILES.put("SecurityAnalysisResult", "SAR");
-        PROFILES.put("SensitivityMatrix", "SM");
-        PROFILES.put("StateInstructionSchedule", "SIS");
-        PROFILES.put("SteadyStateHypothesisSchedule", "SHS");
-        PROFILES.put("SteadyStateInstruction", "SSI");
-    }
+    /** The profile that a boundary and common data use if their headers name no profile. */
+    private static final String EQUIPMENT = "EQ";
+    /** The end of the short name of a profile that is only for boundaries, for example EQBD. */
+    private static final String ONLY_BOUNDARY = "BD";
 
     /**
      * What the client tells about a file, because the file does not always contain it.
@@ -113,6 +73,11 @@ record Part(String key, Kind kind) {
     /** The part of a grid. */
     Part(String key) {
         this(key, Kind.GRID);
+    }
+
+    /** The short name of the profile. */
+    String profile() {
+        return key.replaceFirst(":.*", "");
     }
 
     Node model() {
@@ -135,50 +100,56 @@ record Part(String key, Kind kind) {
      *
      * @param conformsTo the specifications of the dataset. Some of them can be the namespaces of vocabularies.
      * @param keywords   the keywords. BD tells that the dataset is a boundary, and CD that it is common data.
+     * @param identity   the IRI that is the same for all versions of the model
      */
-    static Part ofDataset(List<String> conformsTo, List<String> keywords, Target target) {
+    static Part ofDataset(Schemas schemas, List<String> conformsTo, List<String> keywords, List<String> identity, Target target) {
         var kind = target.kind() != null ? target.kind()
                 : keywords.contains("BD") ? Kind.BOUNDARY : keywords.contains("CD") ? Kind.COMMON : null;
         var profiles = conformsTo.stream().filter(iri -> !iri.endsWith("#")).toList();
-        boolean known = profiles.stream().map(Part::profileName).anyMatch(PROFILES::containsKey);
-        if (!known && kind != null && kind != Kind.GRID) {
+        String profile;
+        if (!profiles.isEmpty()) {
+            profile = schemas.find(profiles, false);
+        } else if (kind != null && kind != Kind.GRID && schemas.contains(EQUIPMENT)) {
             // The datasets of boundaries refer only to vocabularies. Their profile is always Core Equipment.
-            profiles = List.of("CoreEquipment");
-        } else if (!known && keywords.isEmpty()) {
-            throw new VersionException(Code.INVALID, "The dataset has no known profile and no keyword. It is not a part of a network model.");
+            profile = EQUIPMENT;
+        } else {
+            profile = keywords.stream().filter(schemas::contains).sorted().findFirst()
+                    .orElseThrow(() -> schemas.missing("a dataset without a profile and with the keywords " + keywords));
         }
-        return of(profiles, new Target(target.grid(), kind));
+        return of(profile, kind, identity, target.grid());
     }
 
-    /** Calculate the part from the profiles in a header. */
-    static Part of(List<String> profiles, Target target) {
-        var grid = target.grid();
-        if (grid != null && !grid.matches("[A-Za-z0-9._-]+")) {
-            throw new VersionException(Code.INVALID, "The name of a grid can contain only letters, digits, '.', '_' and '-': " + grid);
-        }
-        var profile = shortName(profiles);
-        var kind = target.kind() != null ? target.kind() : BOUNDARIES.containsKey(profile) ? Kind.BOUNDARY : Kind.GRID;
-        profile = BOUNDARIES.getOrDefault(profile, profile);
-        return new Part(grid == null ? profile : profile + ":" + grid, kind);
-    }
-
-    /** The short name for the profiles of a header or a vocabulary. */
-    static String shortName(List<String> profiles) {
+    /** Calculate the part from the profiles in the header of an md:FullModel. */
+    static Part of(Schemas schemas, List<String> profiles, List<String> identity, Target target) {
         if (profiles.isEmpty()) {
             throw new VersionException(Code.INVALID, "The model has no profile. The server cannot name its graph.");
         }
-        var names = profiles.stream().map(Part::profileName).toList();
-        return PROFILES.entrySet().stream().filter(e -> names.contains(e.getKey())).map(Map.Entry::getValue).findFirst()
-                .orElseGet(() -> names.stream().sorted().findFirst().orElseThrow());
+        return of(schemas.find(profiles, true), target.kind(), identity, target.grid());
     }
 
-    /** Find the name in an IRI such as http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0. */
-    private static String profileName(String iri) {
-        var words = Stream.of(iri.split("[/#]")).filter(word -> word.matches("[A-Za-z][A-Za-z0-9_-]*")).toList();
-        if (words.isEmpty()) {
-            throw new VersionException(Code.INVALID, "This is not the IRI of a profile: " + iri);
+    private static Part of(String profile, Kind kind, List<String> identity, String grid) {
+        if (grid != null && !NAME.matcher(grid).matches()) {
+            throw new VersionException(Code.INVALID, "The name of a grid can contain only letters, digits, '.', '_' and '-': " + grid);
         }
-        return words.getLast().replaceFirst("-EU$", "");
+        boolean onlyBoundary = profile.length() > ONLY_BOUNDARY.length() && profile.endsWith(ONLY_BOUNDARY);
+        if (onlyBoundary) {
+            profile = profile.substring(0, profile.length() - ONLY_BOUNDARY.length());
+        }
+        if (kind == null) {
+            kind = onlyBoundary ? Kind.BOUNDARY : Kind.GRID;
+        }
+        if (grid == null && kind == Kind.BOUNDARY) {
+            grid = borderName(identity);
+        }
+        return new Part(grid == null ? profile : profile + ":" + grid, kind);
+    }
+
+    /** Each boundary has its own graphs, and the store shows them as one graph. Thus the client does not need to know this name. */
+    private static String borderName(List<String> identity) {
+        return identity.stream().map(iri -> iri.replaceFirst("[/#:]+$", "").replaceFirst("^.*[/#:]", "").replaceAll("[^A-Za-z0-9._-]", "_"))
+                .filter(name -> !name.isEmpty()).findFirst()
+                .orElseThrow(() -> new VersionException(Code.INVALID,
+                        "The header of the boundary does not tell its authority. Use the parameter grid to give the boundary a name."));
     }
 
     /** All parts with a header, in the sequence of their names. */

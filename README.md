@@ -36,7 +36,7 @@ docker compose up --build --detach --wait
 The address is `http://localhost:8080`. To use a different port, set the environment variable `CIMNEMOM_PORT`.
 `docker compose down` stops the system. The data stays in the volume `cimnemom_database`.
 
-The vocabularies of CGMES 3.0 are a part of the program.
+The program contains no CIM schemas. [Load them](#use-cimnemom) before the first import.
 
 | Setting | Service | Meaning | Default |
 |---|---|---|---|
@@ -44,7 +44,8 @@ The vocabularies of CGMES 3.0 are a part of the program.
 | `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
-| `NMM_PROFILES_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) that replace the included profiles, for example CGMES together with the network codes | CGMES 3.0 |
+| `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
+| `STORE_UNION_GRAPHS` | store | The starts of the names of [union graphs](docs/design/sparql-access.md#union-graphs) | the boundaries |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
@@ -63,16 +64,19 @@ The store is also a complete SPARQL server with versions for other RDF data. The
 
 These examples use the dataset `grid`. In PowerShell, write `curl.exe`.
 
+First, get the RDFS files of your profiles. ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP). For CGMES 3.0, put the files from `CGMES/RDFS` with the ending `RDFS2020.rdf` into the archive `schemas.zip`. For the network codes, use the files from `NCP/RDFS`.
+
 ```text
 curl -X PUT http://localhost:8080/datasets/grid
+curl -X POST -H "Content-Type: application/zip" --data-binary @schemas.zip http://localhost:8080/grid/schemas
 curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip http://localhost:8080/grid/cimxml
 curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s a ?class } } GROUP BY ?class" http://localhost:8080/grid/sparql
 curl http://localhost:8080/grid/version/history
 ```
 
-Each model is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the vocabulary in `cgmes:schema:EQ`. The other profiles have the same form, for example `cgmes:model:SSH`. If a dataset contains more than one grid, import each of them with the parameter `grid`.
+Each model is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`. If a dataset contains more than one grid, import each of them with the parameter `grid`.
 
-A boundary is in `cgmes:boundary:EQ`, and its header is in `cgmes:boundary-header:EQ`. Common data, for example the base voltages of all grids, is in `cgmes:common:EQ` and `cgmes:common-header:EQ`. If a file has the header `dcat:Dataset`, its keyword tells this purpose. With the older header, the profile can be Core Equipment, the same as for a grid. Then import the file with the parameter `kind=boundary` or `kind=common`. Import each boundary with its own name in the parameter `grid`.
+All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:boundary-header:EQ`. Common data, for example the base voltages of all grids, is in `cgmes:common:EQ` and `cgmes:common-header:EQ`. If a file has the header `dcat:Dataset`, its keyword tells this purpose. With the older header, the profile can be Core Equipment, the same as for a grid. Then import the file with the parameter `kind=boundary` or `kind=common`. To change or export one boundary, use the name of its own graph, for example `cgmes:boundary:EQ:North`. The path `/grid/version/commits/{id}/graphs` lists these names.
 
 | Path | Function |
 |---|---|
@@ -82,7 +86,7 @@ A boundary is in `cgmes:boundary:EQ`, and its header is in `cgmes:boundary-heade
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
 | `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
 | `/{dataset}/cimxml/log` | List the imports and exports |
-| `/{dataset}/schemas` | Write the vocabularies again after a change of the profiles |
+| `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
 | `/{dataset}/shacl` | Validate with SHACL |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
 
@@ -129,6 +133,6 @@ java -jar tools/.cache/structurizr.war local docs/architecture
 ## Third-party software
 
 - `.claude/skills/asd-ste100/` is a copy of [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill), version 0.4.1, commit `d0840dc`, MIT license.
-- `src/nmm/resources/profiles/cgmes-3.0/` contains the vocabularies from [application-profiles-library](https://github.com/entsoe/application-profiles-library) of ENTSO-E, Apache License 2.0. The license and the notice are in the same directory.
+- `tests/nmm/resources/schemas/` contains RDFS files for the tests, from the [application-profiles-library](https://github.com/entsoe/application-profiles-library) of ENTSO-E, Apache License 2.0. These are CGMES 3.0 and the network codes, release 2.5.0. The license and the notice are in the same directories.
 - `lib/` contains a changed build of [OpenCGMES](https://github.com/SOPTIM/OpenCGMES), Apache License 2.0. [Its README](lib/README.md) contains the source and the changes.
 - `setup` downloads [OpenFastTrace](https://github.com/itsallcode/openfasttrace), GPL-3.0 license, and [Structurizr](https://structurizr.com/). They are not part of this repository.

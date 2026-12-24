@@ -4,7 +4,7 @@ You met the profiles in the [introduction](./exchange): EQ is what we built, SSH
 
 <cim-example src="list-graphs.rq"></cim-example>
 
-The first part of a name tells what the data is for, and the second part is the profile. `cgmes:model:EQ` is a grid. `cgmes:common:EQ` contains [objects that all grids share](./boundaries#a-model-with-holes), such as the standard voltages. `cgmes:boundary:EQ:Svedala-Belgovia` is the [border between two grids](./boundaries).
+The first part of a name tells what the data is for, and the second part is the profile. `cgmes:model:EQ` is a grid. `cgmes:common:EQ` contains [objects that all grids share](./boundaries#a-model-with-holes), such as the standard voltages. `cgmes:boundary:EQ` is the [border between two grids](./boundaries).
 
 ## Join across profiles
 

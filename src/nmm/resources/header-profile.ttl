@@ -1,11 +1,15 @@
 # The datatypes of the model header (IEC 61970-552), in the form that OpenCGMES needs.
-# The server replaces CIM_NAMESPACE. It uses this file only if the operator supplies no header profile.
+# The server replaces CIM_NAMESPACE. It uses this file only if the dataset has no header profile.
 PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+PREFIX dcat: <http://www.w3.org/ns/dcat#>
 PREFIX cims: <http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#>
 PREFIX md:   <http://iec.ch/TC57/61970-552/ModelDescription/1#>
 PREFIX cim:  <CIM_NAMESPACE>
 
+# OpenCGMES finds the header profile of CIM 18 with this IRI.
+<urn:cimnemom:header#Ontology> a owl:Ontology ; dcat:keyword "FH" ; owl:versionIRI <https://ap-voc.cim4.eu/DocumentHeader/cimnemom> .
 <urn:cimnemom:header#Package_FileHeaderProfile> a cims:ClassCategory .
 
 md:Model a rdfs:Class ; rdfs:label "Model" .

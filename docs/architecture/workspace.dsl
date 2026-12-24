@@ -13,7 +13,8 @@ workspace "cimnemom" "CIM-based Network Model Management." {
             nmm = container "NMM service" "Manages models, headers and files. It is the address for all clients." "Java, Spring Boot, OpenCGMES" {
                 controllers = component "Controllers" "HTTP interfaces. They send reads to the store." "Spring MVC"
                 changes = component "ModelChanges" "Adds the new headers to each change and to each merge." "Java"
-                cimxml = component "CimXml" "Reads and writes CIMXML, and supplies the vocabularies." "OpenCGMES"
+                cimxml = component "CimXml" "Reads and writes CIMXML with the schemas of the dataset." "OpenCGMES"
+                schemas = component "Schemas" "Reads the schemas of a dataset, and gives names and datatypes to its models." "OpenCGMES"
                 exchangelog = component "ExchangeLog" "Records each import and export." "JDBC"
                 storeclient = component "StoreClient" "Reads graphs and sends commits." "Spring RestClient"
             }
@@ -32,6 +33,9 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         tools -> controllers "Read and change models" "SPARQL protocols, CIMXML"
         controllers -> changes "Uses"
         controllers -> cimxml "Uses"
+        controllers -> schemas "Uses"
+        cimxml -> schemas "Uses"
+        schemas -> storeclient "Uses"
         controllers -> exchangelog "Uses"
         controllers -> storeclient "Uses"
         changes -> storeclient "Uses"

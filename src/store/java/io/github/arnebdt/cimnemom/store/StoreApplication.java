@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
+import io.github.arnebdt.cimnemom.store.query.UnionGraphs;
 import java.time.Clock;
 import org.apache.jena.query.ARQ;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -46,6 +47,11 @@ public class StoreApplication {
     @Bean
     Datasets datasets(EventLogs logs) {
         return new Datasets(logs, Clock.systemUTC());
+    }
+
+    @Bean
+    UnionGraphs unionGraphs(StoreSettings settings) {
+        return new UnionGraphs(settings.unionGraphs());
     }
 
     @Bean

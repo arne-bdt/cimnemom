@@ -9,4 +9,4 @@ WHERE {
   GRAPH cgmes:header:EQ { ?model md:Model.DependentOn ?missing }
   GRAPH ?graph { ?missing a dcat:Dataset ; dcterms:description ?title }
 }
-ORDER BY ?graph
+ORDER BY ?missing

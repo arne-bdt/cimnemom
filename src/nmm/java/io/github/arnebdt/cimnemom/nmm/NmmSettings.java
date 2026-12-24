@@ -14,7 +14,7 @@ import org.springframework.util.unit.DataSize;
  * @param storeUrl          the address of the store
  * @param storeTimeout      the time limit for the start of an answer of the store
  * @param database          the PostgreSQL database for the exchange log
- * @param profilesDirectory the directory with the RDFS files of the CIM profiles, or null for CGMES 3.0
+ * @param schemasDirectory  the directory with the RDFS files for new datasets, or null if a new dataset has no schemas
  * @param maxImportSize     the size limit for the content of one request after decompression
  */
 @ConfigurationProperties("nmm")
@@ -22,6 +22,6 @@ record NmmSettings(
         @DefaultValue("http://localhost:8081") URI storeUrl,
         @DefaultValue("5m") Duration storeTimeout,
         Database.Settings database,
-        Path profilesDirectory,
+        Path schemasDirectory,
         @DefaultValue("4GB") DataSize maxImportSize) {
 }

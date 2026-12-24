@@ -16,3 +16,4 @@ The open questions for the project owner are in the [review list](../review.md#q
 | The time limit of a SHACL validation operates only when Jena reads data. | A calculation without data access, for example a difficult regular expression, can continue after the limit. | Execute the validation in a different process with a limit. |
 | There is no login. | The server is safe only on one computer. | Milestone M2 in the [roadmap](../roadmap.md). |
 | We use our own build of OpenCGMES from the directory `lib`. | We do not get corrections automatically, and an official release can operate differently. | Make the pull requests for OpenCGMES. After a release, use it and run the tests of the exchange. |
+| The header `md:FullModel` does not tell that a file is common data. | The service rejects its own export if the archive contains a grid and such common data. | Import the common data first, with `kind=common`. Then import the other files. |

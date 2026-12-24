@@ -5,7 +5,7 @@ PREFIX nc: <https://cim4.eu/ns/nc#>
 
 SELECT ?point ?grid ?line
 WHERE {
-  GRAPH ?boundary {
+  GRAPH cgmes:boundary:EQ {
     ?bp nc:CommonResponsibilityPoint.ConnectivityNode ?node ;
       cim:IdentifiedObject.name ?point .
   }

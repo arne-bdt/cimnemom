@@ -45,9 +45,10 @@ public class NmmApplication {
         return storage.database().<ExchangeLog>map(ExchangeLog.Postgres::new).orElseGet(ExchangeLog.Memory::new);
     }
 
+    /** The schemas for new datasets. */
     @Bean
-    CimXml cimXml(NmmSettings settings) throws IOException {
-        return new CimXml(settings.profilesDirectory());
+    Schemas newSchemas(NmmSettings settings) throws IOException {
+        return settings.schemasDirectory() == null ? Schemas.EMPTY : Schemas.read(settings.schemasDirectory());
     }
 
     @Bean

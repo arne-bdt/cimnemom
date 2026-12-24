@@ -13,4 +13,4 @@ WHERE {
   }
   GRAPH ?needs { ?required a md:FullModel }
 }
-ORDER BY ?header
+ORDER BY ?header ?covers

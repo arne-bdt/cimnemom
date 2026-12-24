@@ -15,3 +15,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0009](../adr/0009-separate-the-store-from-the-nmm-service.md) | Accepted | The store for versions and the NMM service are two services. |
 | [0010](../adr/0010-use-logical-names-for-graphs.md) | Accepted | Graphs have names such as `cgmes:model:EQ`. Each query names its graphs. |
 | [0011](../adr/0011-run-in-containers.md) | Accepted | The services operate in containers that obey the CNCF recommendations. |
+| [0012](../adr/0012-keep-the-schemas-in-the-datasets.md) | Accepted | The user supplies the CIM schemas. Each dataset contains them with their versions. |

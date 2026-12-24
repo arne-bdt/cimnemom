@@ -173,11 +173,11 @@ Covers:
 Needs: impl, utest
 
 ### Version Interface
-`dsn~version-interface~2`
+`dsn~version-interface~3`
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `history`, `merge` and `revert`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
+The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `history`, `merge` and `revert`. `history` can select the commits that changed one of the graphs in the parameter `graph`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`

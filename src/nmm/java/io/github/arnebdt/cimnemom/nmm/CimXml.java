@@ -2,7 +2,6 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
 import de.soptim.opencgmes.cimxml.graph.CimModelHeader;
-import de.soptim.opencgmes.cimxml.graph.CimProfile;
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import de.soptim.opencgmes.cimxml.sparql.core.LinkedCimDatasetGraph;
@@ -16,19 +15,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.apache.jena.datatypes.RDFDatatype;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import javax.xml.stream.XMLStreamException;
 import org.apache.jena.graph.Graph;
@@ -36,13 +30,9 @@ import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
-import org.apache.jena.riot.Lang;
-import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
-import org.apache.jena.riot.system.ErrorHandlerFactory;
 import org.apache.jena.util.XML11Char;
 import org.apache.jena.vocabulary.RDF;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** Reads and writes CIMXML (IEC 61970-552): full models and difference models. */
 final class CimXml {
@@ -64,90 +54,25 @@ final class CimXml {
     private static final Set<Node> DIFFERENCE_PARTS = Set.of(CimHeaderVocabulary.GRAPH_FORWARD_DIFFERENCES,
             CimHeaderVocabulary.GRAPH_REVERSE_DIFFERENCES, CimHeaderVocabulary.GRAPH_PRECONDITIONS);
 
-    private final CimXmlParser parser = new CimXmlParser(ErrorHandlerFactory.errorHandlerStd);
+    private final Schemas schemas;
+    private final CimXmlParser parser;
 
-    /** The vocabulary of each profile, with its short name. */
-    private final Map<String, Graph> schemas = new TreeMap<>();
-
-    /** The datatypes of the properties in all profiles. */
-    private final Map<Node, RDFDatatype> datatypes = new HashMap<>();
-
-    /**
-     * Prepare the reader.
-     *
-     * @param profiles the directory with the RDFS files of the CIM profiles, or null for the profiles of CGMES 3.0.
-     *                 CIMXML contains no datatypes. The profiles supply them.
-     */
-    // [impl->dsn~cimxml-reader~4]
-    CimXml(Path profiles) throws IOException {
-        if (profiles != null) {
-            try (Stream<Path> found = Files.walk(profiles)) {
-                for (var file : found.filter(file -> file.toString().endsWith(".rdf")).sorted().toList()) {
-                    try (var in = Files.newInputStream(file)) {
-                        register(in, file.toUri().toString());
-                    }
-                }
-            }
-        } else {
-            for (var file : new PathMatchingResourcePatternResolver().getResources("classpath:profiles/cgmes-3.0/*.rdf")) {
-                try (var in = file.getInputStream()) {
-                    register(in, "urn:cimnemom:" + file.getFilename());
-                }
-            }
-        }
-        registerHeaderProfiles();
+    /** @param schemas the schemas of the dataset. CIMXML contains no datatypes. The schemas supply them. */
+    // [impl->dsn~cimxml-reader~5]
+    CimXml(Schemas schemas) {
+        this.schemas = schemas;
+        this.parser = schemas.parser();
     }
 
-    private void register(InputStream in, String base) {
-        var graph = GraphMemFactory.createDefaultGraph();
-        RDFParser.source(in).lang(Lang.RDFXML).base(base).parse(graph);
-        var profile = CimProfile.wrap(graph);
-        parser.getCimProfileRegistry().register(profile);
-        if (!profile.isHeaderProfile()) {
-            parser.getCimProfileRegistry().getPropertiesAndDatatypes(profile.getOwlVersionIris()).forEach((property, info) -> {
-                if (info.primitiveType() != null) {
-                    datatypes.putIfAbsent(property, info.primitiveType());
-                }
-            });
-            profile.getOwlVersionIris().stream().findFirst().ifPresent(iri -> {
-                var schema = schemas.computeIfAbsent(Part.shortName(List.of(text(iri))), name -> GraphMemFactory.createDefaultGraphSameTerm());
-                graph.find().forEach(schema::add);
-            });
-        }
-    }
-
-    /** The vocabularies of the profiles in their graphs. */
-    // [impl->dsn~schema-graphs~1]
-    Changes schemas(State state) {
-        var changes = new Changes();
-        schemas.forEach((name, graph) -> changes.graphs().putAll(
-                Changes.replace(state, NodeFactory.createURI(Part.SCHEMA + name), graph).graphs()));
-        return changes;
-    }
-
-    /** OpenCGMES needs a profile for the header. Not all publications of the profiles contain it. */
-    private void registerHeaderProfiles() throws IOException {
-        String text;
-        try (var in = CimXml.class.getResourceAsStream("/header-profile.ttl")) {
-            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        var registry = parser.getCimProfileRegistry();
-        for (var namespace : List.of("http://iec.ch/TC57/2013/CIM-schema-cim16#", "http://iec.ch/TC57/CIM100#")) {
-            if (!registry.containsHeaderProfile(namespace)) {
-                var profile = GraphMemFactory.createDefaultGraph();
-                RDFParser.fromString(text.replace("CIM_NAMESPACE", namespace), Lang.TURTLE).parse(profile);
-                registry.register(CimProfile.wrap(profile));
-            }
-        }
-    }
-
-    /** The number of profiles without the header profiles. */
-    long profileCount() {
-        return parser.getCimProfileRegistry().getRegisteredProfiles().stream().filter(p -> !p.isHeaderProfile()).count();
+    Schemas schemas() {
+        return schemas;
     }
 
     /** Read one CIMXML document. */
     CimDatasetGraph read(InputStream in) {
+        if (schemas.isEmpty()) {
+            throw schemas.missing("this model");
+        }
         CimDatasetGraph model;
         try {
             model = parser.parseCimModel(in);
@@ -177,14 +102,41 @@ final class CimXml {
     }
 
     /** Find the part of a full model. All its versions have the same part. */
-    static Part part(CimModelHeader header, Part.Target target) {
+    Part part(CimModelHeader header, Part.Target target) {
+        var form = header.isDcatHeader() ? HeaderForm.DATASET : HeaderForm.FULL_MODEL;
         var profiles = header.getProfiles().stream().map(CimXml::text).toList();
-        return header.isDcatHeader() ? Part.ofDataset(profiles, values(header, HeaderForm.KEYWORD), target) : Part.of(profiles, target);
+        return header.isDcatHeader() ? Part.ofDataset(schemas, profiles, values(header, HeaderForm.KEYWORD), values(header, form.identity), target)
+                : Part.of(schemas, profiles, values(header, form.identity), target);
     }
 
-    // [impl->dsn~full-model-import~3]
+    /** Find the part for a full model in a state. If a boundary has no name from the client, it keeps the name of its old version. */
+    private Part part(State state, CimModelHeader header, Part.Target target) {
+        var part = part(header, target);
+        if (target.grid() != null || part.kind() != Part.Kind.BOUNDARY) {
+            return part;
+        }
+        var identity = values(header, (header.isDcatHeader() ? HeaderForm.DATASET : HeaderForm.FULL_MODEL).identity);
+        return Part.all(state).stream().filter(old -> old.kind() == part.kind() && old.profile().equals(part.profile()))
+                .filter(old -> HeaderForm.of(state.graph(old.header())).filter(form -> values(state.graph(old.header()), form.identity).equals(identity)).isPresent())
+                .findFirst().orElse(part);
+    }
+
+    /** Make sure that new schemas contain the profile of each model that the old schemas contain. */
+    // [impl->dsn~schema-versions~1]
+    static void requireProfiles(State state, Schemas before, Schemas after) {
+        for (var part : Part.all(state)) {
+            var header = state.graph(part.header());
+            Stream.of(ModelHeaders.PROFILE, CimHeaderVocabulary.PREDICATE_CONFORMS_TO).flatMap(property -> values(header, property).stream())
+                    .filter(iri -> before.find(iri).isPresent() && after.find(iri).isEmpty()).findFirst().ifPresent(iri -> {
+                        throw new VersionException(Code.MODEL_CONFLICT, "The model in the graph " + part.model() + " uses the profile " + iri
+                                + ", and the new schemas do not contain it. The data needs a migration first.");
+                    });
+        }
+    }
+
+    // [impl->dsn~full-model-import~4]
     private Changes importFull(State state, CimDatasetGraph model, Part.Target target) {
-        var part = part(model.getModelHeader(), target);
+        var part = part(state, model.getModelHeader(), target);
         var iri = model(model.getModelHeader());
         var header = GraphMemFactory.createDefaultGraphSameTerm();
         var content = GraphMemFactory.createDefaultGraphSameTerm();
@@ -293,7 +245,7 @@ final class CimXml {
         }
         var triples = graph.stream().map(CimXml::correctIris);
         return model.getModelHeader().isDcatHeader()
-                ? triples.map(t -> HeaderForm.withDatatype(t, datatypes.get(t.getPredicate()))) : triples;
+                ? triples.map(t -> HeaderForm.withDatatype(t, schemas.datatype(t.getPredicate()))) : triples;
     }
 
     /** The new version has the IRI of the difference model. A property that the difference model does not have stays. */
@@ -416,7 +368,7 @@ final class CimXml {
     }
 
     /** Write a part as a full model. */
-    // [impl->dsn~cimxml-writer~4]
+    // [impl->dsn~cimxml-writer~5]
     void writeFull(Graph header, Graph content, OutputStream out) {
         checkFull(header, content);
         var document = new LinkedCimDatasetGraph(copy(content));
@@ -482,7 +434,7 @@ final class CimXml {
             }
         }
         document.getDefaultGraph().getPrefixMapping().setNsPrefixes(prefixes);
-        if (profileCount() == 0) {
+        if (schemas.isEmpty()) {
             new CimXmlWriter().writeCimModel(out, document, true);
         } else {
             // The profiles tell the writer when a subject needs rdf:ID and when it needs rdf:about.

@@ -42,10 +42,10 @@ graph LR
     subgraph 4 ["cimnemom"]
       style 4 fill:#ffffff,stroke:#0b4884,color:#0b4884
 
-      12["<div style='font-weight: bold'>Store</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, Apache Jena]</div><div style='font-size: 80%; margin-top:10px'>Keeps each version of RDF<br />datasets and answers SPARQL.<br />It knows nothing about CIM.</div>"]
-      style 12 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      17[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, and the exchange<br />log.</div>")]
-      style 17 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      13["<div style='font-weight: bold'>Store</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, Apache Jena]</div><div style='font-size: 80%; margin-top:10px'>Keeps each version of RDF<br />datasets and answers SPARQL.<br />It knows nothing about CIM.</div>"]
+      style 13 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      18[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, and the exchange<br />log.</div>")]
+      style 18 fill:#1168bd,stroke:#0b4884,color:#ffffff
       5["<div style='font-weight: bold'>Book</div><div style='font-size: 70%; margin-top: 0px'>[Container: VitePress, Comunica, shacl-engine]</div><div style='font-size: 80%; margin-top:10px'>Explains CIM and CGMES with<br />examples that operate in the<br />browser.</div>"]
       style 5 fill:#1168bd,stroke:#0b4884,color:#ffffff
       6["<div style='font-weight: bold'>NMM service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Manages models, headers and<br />files. It is the address for<br />all clients.</div>"]
@@ -55,9 +55,9 @@ graph LR
     2-. "<div>Reads</div><div style='font-size: 70%'></div>" .->5
     5-. "<div>Sends queries of the reader,<br />if the reader enters the<br />address</div><div style='font-size: 70%'>[SPARQL protocol]</div>" .->6
     3-. "<div>Read and change models</div><div style='font-size: 70%'>[SPARQL protocols, CIMXML]</div>" .->6
-    6-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->12
-    6-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->17
-    12-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->17
+    6-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->13
+    6-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->18
+    13-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->18
 
   end
 ```
@@ -80,22 +80,24 @@ graph LR
       subgraph 6 ["NMM service"]
         style 6 fill:#ffffff,stroke:#0b4884,color:#0b4884
 
-        10["<div style='font-weight: bold'>ExchangeLog</div><div style='font-size: 70%; margin-top: 0px'>[Component: JDBC]</div><div style='font-size: 80%; margin-top:10px'>Records each import and<br />export.</div>"]
+        10["<div style='font-weight: bold'>Schemas</div><div style='font-size: 70%; margin-top: 0px'>[Component: OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Reads the schemas of a<br />dataset, and gives names and<br />datatypes to its models.</div>"]
         style 10 fill:#1168bd,stroke:#0b4884,color:#ffffff
-        11["<div style='font-weight: bold'>StoreClient</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring RestClient]</div><div style='font-size: 80%; margin-top:10px'>Reads graphs and sends<br />commits.</div>"]
+        11["<div style='font-weight: bold'>ExchangeLog</div><div style='font-size: 70%; margin-top: 0px'>[Component: JDBC]</div><div style='font-size: 80%; margin-top:10px'>Records each import and<br />export.</div>"]
         style 11 fill:#1168bd,stroke:#0b4884,color:#ffffff
+        12["<div style='font-weight: bold'>StoreClient</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring RestClient]</div><div style='font-size: 80%; margin-top:10px'>Reads graphs and sends<br />commits.</div>"]
+        style 12 fill:#1168bd,stroke:#0b4884,color:#ffffff
         7["<div style='font-weight: bold'>Controllers</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring MVC]</div><div style='font-size: 80%; margin-top:10px'>HTTP interfaces. They send<br />reads to the store.</div>"]
         style 7 fill:#1168bd,stroke:#0b4884,color:#ffffff
         8["<div style='font-weight: bold'>ModelChanges</div><div style='font-size: 70%; margin-top: 0px'>[Component: Java]</div><div style='font-size: 80%; margin-top:10px'>Adds the new headers to each<br />change and to each merge.</div>"]
         style 8 fill:#1168bd,stroke:#0b4884,color:#ffffff
-        9["<div style='font-weight: bold'>CimXml</div><div style='font-size: 70%; margin-top: 0px'>[Component: OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes CIMXML, and<br />supplies the vocabularies.</div>"]
+        9["<div style='font-weight: bold'>CimXml</div><div style='font-size: 70%; margin-top: 0px'>[Component: OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes CIMXML with<br />the schemas of the dataset.</div>"]
         style 9 fill:#1168bd,stroke:#0b4884,color:#ffffff
       end
 
-      12["<div style='font-weight: bold'>Store</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, Apache Jena]</div><div style='font-size: 80%; margin-top:10px'>Keeps each version of RDF<br />datasets and answers SPARQL.<br />It knows nothing about CIM.</div>"]
-      style 12 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      17[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, and the exchange<br />log.</div>")]
-      style 17 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      13["<div style='font-weight: bold'>Store</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, Apache Jena]</div><div style='font-size: 80%; margin-top:10px'>Keeps each version of RDF<br />datasets and answers SPARQL.<br />It knows nothing about CIM.</div>"]
+      style 13 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      18[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, and the exchange<br />log.</div>")]
+      style 18 fill:#1168bd,stroke:#0b4884,color:#ffffff
       5["<div style='font-weight: bold'>Book</div><div style='font-size: 70%; margin-top: 0px'>[Container: VitePress, Comunica, shacl-engine]</div><div style='font-size: 80%; margin-top:10px'>Explains CIM and CGMES with<br />examples that operate in the<br />browser.</div>"]
       style 5 fill:#1168bd,stroke:#0b4884,color:#ffffff
     end
@@ -105,11 +107,14 @@ graph LR
     7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->8
     7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->9
     7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->10
+    9-. "<div>Uses</div><div style='font-size: 70%'></div>" .->10
+    10-. "<div>Uses</div><div style='font-size: 70%'></div>" .->12
     7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->11
-    8-. "<div>Uses</div><div style='font-size: 70%'></div>" .->11
-    11-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->12
-    10-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->17
-    12-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->17
+    7-. "<div>Uses</div><div style='font-size: 70%'></div>" .->12
+    8-. "<div>Uses</div><div style='font-size: 70%'></div>" .->12
+    12-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->13
+    11-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->18
+    13-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->18
 
   end
 ```
@@ -126,32 +131,32 @@ graph LR
     subgraph 4 ["cimnemom"]
       style 4 fill:#ffffff,stroke:#0b4884,color:#0b4884
 
-      subgraph 12 ["Store"]
-        style 12 fill:#ffffff,stroke:#0b4884,color:#0b4884
+      subgraph 13 ["Store"]
+        style 13 fill:#ffffff,stroke:#0b4884,color:#0b4884
 
-        13["<div style='font-weight: bold'>web</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring MVC, Apache Jena SHACL]</div><div style='font-size: 80%; margin-top:10px'>HTTP interfaces, errors and<br />SHACL.</div>"]
-        style 13 fill:#1168bd,stroke:#0b4884,color:#ffffff
-        14["<div style='font-weight: bold'>query</div><div style='font-size: 70%; margin-top: 0px'>[Component: Apache Jena ARQ]</div><div style='font-size: 80%; margin-top:10px'>Executes SPARQL queries and<br />updates.</div>"]
+        14["<div style='font-weight: bold'>web</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring MVC, Apache Jena SHACL]</div><div style='font-size: 80%; margin-top:10px'>HTTP interfaces, errors and<br />SHACL.</div>"]
         style 14 fill:#1168bd,stroke:#0b4884,color:#ffffff
-        15["<div style='font-weight: bold'>VersionStore</div><div style='font-size: 70%; margin-top: 0px'>[Component: Apache Jena, OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Commits, branches, tags,<br />merges and states in memory.</div>"]
+        15["<div style='font-weight: bold'>query</div><div style='font-size: 70%; margin-top: 0px'>[Component: Apache Jena ARQ]</div><div style='font-size: 80%; margin-top:10px'>Executes SPARQL queries and<br />updates.</div>"]
         style 15 fill:#1168bd,stroke:#0b4884,color:#ffffff
-        16["<div style='font-weight: bold'>log</div><div style='font-size: 70%; margin-top: 0px'>[Component: JDBC, Jelly, Zstandard]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes events,<br />changes and snapshots.</div>"]
+        16["<div style='font-weight: bold'>VersionStore</div><div style='font-size: 70%; margin-top: 0px'>[Component: Apache Jena, OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Commits, branches, tags,<br />merges and states in memory.</div>"]
         style 16 fill:#1168bd,stroke:#0b4884,color:#ffffff
+        17["<div style='font-weight: bold'>log</div><div style='font-size: 70%; margin-top: 0px'>[Component: JDBC, Jelly, Zstandard]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes events,<br />changes and snapshots.</div>"]
+        style 17 fill:#1168bd,stroke:#0b4884,color:#ffffff
       end
 
-      17[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, and the exchange<br />log.</div>")]
-      style 17 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      18[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, and the exchange<br />log.</div>")]
+      style 18 fill:#1168bd,stroke:#0b4884,color:#ffffff
       6["<div style='font-weight: bold'>NMM service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Manages models, headers and<br />files. It is the address for<br />all clients.</div>"]
       style 6 fill:#1168bd,stroke:#0b4884,color:#ffffff
     end
 
-    6-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->13
-    6-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->17
-    13-. "<div>Uses</div><div style='font-size: 70%'></div>" .->14
-    13-. "<div>Uses</div><div style='font-size: 70%'></div>" .->15
-    14-. "<div>Reads states, calculates<br />changes</div><div style='font-size: 70%'></div>" .->15
-    15-. "<div>Uses</div><div style='font-size: 70%'></div>" .->16
-    16-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->17
+    6-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->14
+    6-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->18
+    14-. "<div>Uses</div><div style='font-size: 70%'></div>" .->15
+    14-. "<div>Uses</div><div style='font-size: 70%'></div>" .->16
+    15-. "<div>Reads states, calculates<br />changes</div><div style='font-size: 70%'></div>" .->16
+    16-. "<div>Uses</div><div style='font-size: 70%'></div>" .->17
+    17-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->18
 
   end
 ```

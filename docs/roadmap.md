@@ -49,7 +49,7 @@ M1 is in progress. These functions are not complete:
 | Network data | It keeps all CGMES data. This includes transformers, tap changer tables, ratings, short-circuit data and dynamic data. It accepts node-breaker and bus-branch data in one model. | S: MV-10, MV-11, MV-12, MV-13, MV-18, MV-20, MV-27. B5: MV-19 |
 | Identifiers | It keeps the identifier of each object from import to export. A change of a property does not change the identifier. | S: MV-45, MV-55, IF-3 |
 | Import | It reads full models and difference models in CIMXML. It reads one archive with all files, or one archive for each file. It records each import as a change set. | S: IF-1, IF-2, IF-5, IF-66. B5: MV-63. B3: IF-29 |
-| Other profiles | It stores data from unknown profiles and writes a log entry. It can add classes and properties without a change of the store. | S: IF-36, IF-48. B5: IF-46, IF-68. B3: IF-69 |
+| Other profiles | It accepts each CIM profile after the user supplies its schema. Unknown properties stay as text, with a log entry. It can add classes and properties without a change of the store. | S: IF-36, IF-48. B5: IF-46, IF-68. B3: IF-69 |
 | Export | It writes each version as a full model. It writes the difference between two versions as a difference model. It uses the same archive types as the import. | S: IF-15, IF-16, IF-22, IF-23, IF-24, IF-25, IF-67 |
 | Change sets | It stores change sets with their status, author, dates and comment. It can calculate a change set from two full models. | S: NP-50, NP-52, NP-53, NP-82, WS-32. B5: NP-54. B3: NP-55 |
 | Assembled models | It combines versions of model parts into one model for queries. It keeps the source of each object, and can separate the parts again. | S: WS-21. B5: NP-3. B3: NP-41, WS-17 |
@@ -151,12 +151,12 @@ Goal: cimnemom operates as the central model source for many systems and for Eur
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
 | Integration | It exchanges data as specified in the IEC TC57 standards, with web services and messages. | S: NF-77. B5: NF-72, NF-74, NF-78. B3: NF-75. B1: NF-23 |
-| Extension | A user can add services and scripts without a change of the cimnemom code. | S: IF-45. B5: IF-51, IF-52, IF-54, IF-61, IF-63. B3: IF-55, WS-9 |
+| Extension | A user can add services and scripts without a change of the cimnemom code. Each module tells with a data contract which schemas it needs. | S: IF-45. B5: IF-51, IF-52, IF-54, IF-61, IF-63. B3: IF-55, WS-9 |
 | Record of exchanges | It records which system received which model version. | B5: WS-67 |
 | Size | It stores and handles network models of the size of the ENTSO-E area. It keeps the versions of ten years. | S: NF-2. B5: NF-1, NF-63 |
 | Speed | It keeps its speed with 30 users. The project measures import, comparison, checks and export with real models. | S: NF-62. B5: NF-4, NF-5, NF-85, NF-86, NF-87 |
 | Operation | It supplies measurements for operators. Maintenance has a small effect on users. | B3: NF-39, NF-40, NF-41, NF-42, NF-44 |
-| Upgrades | A new release keeps the data, the settings and the interfaces. It can convert data to a new CIM version. | S: NF-61, NF-71, NF-79, NF-80, NF-90. B5: IF-47 |
+| Upgrades | A new release keeps the data, the settings and the interfaces. A migration script converts the models and the schemas of a dataset to a new CIM version. See [ADR 12](adr/0012-keep-the-schemas-in-the-datasets.md). | S: NF-61, NF-71, NF-79, NF-80, NF-90. B5: IF-47 |
 | Conformity | It passes the ENTSO-E conformity tests that apply to its functions. | S: MV-25 |
 
 ## Probably out of scope or a task for a different tool

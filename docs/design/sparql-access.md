@@ -15,6 +15,22 @@ Covers:
 
 Needs: impl, utest
 
+### Union Graphs
+`dsn~union-graphs~1`
+
+Status: approved
+
+The setting `store.union-graphs` contains the starts of names. With the start `cgmes:boundary:`, the graph `cgmes:boundary:EQ` contains no data of its own. It shows the statements of all graphs such as `cgmes:boundary:EQ:North`, each statement one time. The default contains `cgmes:boundary:` and `cgmes:boundary-header:`.
+
+A union operates in queries, updates, validations and in the Graph Store Protocol. `GRAPH ?g` finds the union, but not its parts. Otherwise, a query would count each statement two times. A client that knows the name of a part can read and change it. The complete dataset from `/{dataset}/data` contains the parts and not the unions.
+
+A client can delete statements from a union. The store then deletes them from each part. A new statement in a union is an error, because the store cannot select the part.
+
+Covers:
+- `req~one-boundary-graph~1`
+
+Needs: impl, utest
+
 ### SPARQL Query
 `dsn~sparql-query~1`
 
