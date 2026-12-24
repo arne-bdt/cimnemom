@@ -159,7 +159,7 @@ Needs: impl
 
 Status: approved
 
-For each change, the NMM service first requests a calculation without a commit from the store. It adds the new headers of the changed models. Then it sends all changes with the commit that it expects. If a different client was faster, it does the full change again. If the client gave the expected commit, the service returns the error of the store.
+For each change, the NMM service first requests a calculation without a commit from the store. It adds the new headers of the changed models. Then it sends all changes with the commit that it expects. If a different client was faster, it does the full change again. After two attempts, the clients of a dataset wait for each other. After 25 attempts, the service returns the status 503. If the client gave the expected commit, the service returns the error of the store.
 
 Covers:
 - `req~model-iri~1`
@@ -197,7 +197,7 @@ Needs: impl, utest
 
 Status: approved
 
-The store merges the objects, and the NMM service merges the headers. It compares the headers as if the two models had the same IRI. It ignores the version, the creation time and `md:Model.Supersedes`, because they are different in each version. If the two sides changed the same property in different ways, there is a conflict. There is also a conflict if one side deleted a model and the other side changed it. The merged model gets a new header.
+The store merges the objects, and the NMM service merges the headers. It compares the headers as if the two models had the same IRI. It ignores the version, the creation time and `md:Model.Supersedes`, because they are different in each version. If the two sides changed the same property in different ways, there is a conflict. It merges other statements in the header graph as single triples. There is also a conflict if one side deleted a model and the other side changed it. The merged model gets a new header.
 
 Covers:
 - `req~merge~1`

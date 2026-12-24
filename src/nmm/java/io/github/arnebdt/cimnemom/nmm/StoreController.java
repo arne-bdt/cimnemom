@@ -6,6 +6,8 @@ import io.github.arnebdt.cimnemom.nmm.ModelChanges.Result;
 import io.github.arnebdt.cimnemom.nmm.ModelChanges.RevertRequest;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Errors;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
@@ -18,6 +20,7 @@ import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -65,6 +68,10 @@ class StoreController {
             if (value != null) {
                 headers.set(name, value);
             }
+        }
+        if (headers.getContentType() == null && request.getRequestURI().endsWith("/data")) {
+            // The store uses the same type. The HTTP client would select a different type.
+            headers.set(HttpHeaders.CONTENT_TYPE, "text/turtle");
         }
         return headers;
     }
@@ -130,7 +137,7 @@ class StoreController {
     }
 
     private Result writeSchemas(String dataset, Commit.Info info) {
-        return ModelChanges.repeat(false, () -> {
+        return ModelChanges.repeat(dataset, new HttpHeaders(), () -> {
             var state = new RemoteState(store, dataset, store.head(dataset, Selector.MAIN));
             var schemas = cimXml.schemas(state);
             return schemas.isEmpty() ? new Result(state.commit(), null)
@@ -142,11 +149,12 @@ class StoreController {
     @RequestMapping(path = {"/{dataset}/update", "/{dataset}/version/commits"}, method = RequestMethod.POST)
     ResponseEntity<Commit> change(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (isTrial(request)) {
+        if (VersionHeaders.isTrial(request)) {
             forward(path(request), request, response);
             return null;
         }
-        return response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), path(request), headers(request), body(request)));
+        return response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(),
+                request.getQueryString(), merged(request), headers(request), body(request)));
     }
 
     @RequestMapping(path = "/{dataset}/data", method = {RequestMethod.PUT, RequestMethod.POST, RequestMethod.DELETE})
@@ -157,24 +165,32 @@ class StoreController {
 
     @PostMapping("/{dataset}/version/merge")
     ResponseEntity<Merged> merge(@PathVariable String dataset, @RequestBody MergeRequest body, HttpServletRequest request) {
-        return ResponseEntity.ok(changes.merge(dataset, body, headers(request), json::writeValueAsBytes));
+        rejectTrial(request);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(changes.merge(dataset, body, headers(request), json::writeValueAsBytes));
     }
 
     @PostMapping("/{dataset}/version/revert")
     ResponseEntity<Commit> revert(@PathVariable String dataset, @RequestBody RevertRequest body, HttpServletRequest request) {
+        rejectTrial(request);
         return response(dataset, changes.revert(dataset, body, headers(request), json::writeValueAsBytes));
     }
 
-    /** The query string only. To read the parameters would also read a form in the body. */
-    private static boolean isTrial(HttpServletRequest request) {
-        return request.getQueryString() != null && Stream.of(request.getQueryString().split("&")).anyMatch("trial=true"::equals);
+    /** The commit that the client merged itself. Only RDF Patch supports this, thus the body is not a form. */
+    private static String merged(HttpServletRequest request) {
+        return request.getRequestURI().endsWith("/version/commits") ? request.getParameter("merged") : null;
+    }
+
+    private static void rejectTrial(HttpServletRequest request) {
+        if (VersionHeaders.isTrial(request)) {
+            throw new VersionException(Code.INVALID, "This service does not support the parameter trial for a merge or a revert.");
+        }
     }
 
     static ResponseEntity<Commit> response(String dataset, Result result) {
         var etag = "\"" + result.branch() + "\"";
         return result.commit() == null ? ResponseEntity.noContent().eTag(etag).build()
                 : ResponseEntity.created(URI.create(StoreClient.path(dataset, "/version/commits/" + result.commit().id())))
-                        .eTag(etag).body(result.commit());
+                        .eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());
     }
 
     /** Validate data. Without the parameter "graph", the store validates all models and their headers. */

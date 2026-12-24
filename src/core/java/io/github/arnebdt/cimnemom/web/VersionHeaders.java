@@ -1,8 +1,13 @@
 package io.github.arnebdt.cimnemom.web;
 
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import jakarta.servlet.http.HttpServletRequest;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** The HTTP headers for versions. */
 public final class VersionHeaders {
@@ -16,11 +21,43 @@ public final class VersionHeaders {
     public static final String FROM = "SPARQL-VC-From";
     public static final String BASES = "SPARQL-VC-Bases";
 
+    public static final String TRIAL = "trial";
     public static final String PATCH = "text/rdf-patch";
     /** The changes as Jelly and Zstandard. Jena can also write RDF Patch with Thrift, but not with literals of some megabytes. */
     public static final String CHANGES = "application/vnd.cimnemom.changes";
 
     private VersionHeaders() {
+    }
+
+    /**
+     * With the parameter "trial", a service calculates the changes of a request but makes no commit. The parameter must
+     * be in the address. In a form, a service could miss it and make a commit.
+     */
+    public static boolean isTrial(HttpServletRequest request) {
+        var values = parameters(request.getQueryString()).filter(p -> name(p).equals(TRIAL)).map(p -> p.replaceFirst("^[^=]*=?", "")).toList();
+        if (values.size() > 1 || !values.stream().allMatch(value -> value.matches("|true|false"))) {
+            throw new VersionException(Code.INVALID, "The parameter trial must be true or false.");
+        }
+        return !values.isEmpty() && !values.getFirst().equals("false");
+    }
+
+    /** Tell if the address contains the parameter. */
+    public static boolean hasTrial(HttpServletRequest request) {
+        return parameters(request.getQueryString()).anyMatch(p -> name(p).equals(TRIAL));
+    }
+
+    /** The parameters of an address in their encoded form. */
+    private static Stream<String> parameters(String query) {
+        return query == null || query.isEmpty() ? Stream.empty() : Stream.of(query.split("&"));
+    }
+
+    private static String name(String parameter) {
+        return decode(parameter.replaceFirst("=.*$", ""));
+    }
+
+    /** Remove a parameter from the encoded parameters of an address. */
+    public static String without(String query, String name) {
+        return parameters(query).filter(p -> !name(p).equals(name)).collect(Collectors.joining("&"));
     }
 
     /** HTTP headers contain only ASCII. A client can encode other characters as in a URL. */

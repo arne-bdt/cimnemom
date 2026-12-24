@@ -2,14 +2,20 @@ package io.github.arnebdt.cimnemom.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
+import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
 import org.junit.jupiter.api.Test;
 
 class DatasetsTest {
@@ -67,10 +73,49 @@ class DatasetsTest {
         var one = server(logs);
         var two = server(logs);
         one.create("grid");
-        two.refresh();
+        assertThat(two.get("grid").branches()).containsKey("main");
         one.get("grid").createTag("v1", Selector.DEFAULT, "Ada");
+        // A request finds the new commit also before the next refresh.
+        var head = one.get("grid").commit(Selector.MAIN, null, new Commit.Info("Ada", ""), state -> change()).orElseThrow();
+        assertThat(two.get("grid").attempt(Selector.MAIN, head.id(), state -> change()).head()).isEqualTo(head);
         two.refresh();
         assertThat(two.get("GRID").tags()).containsKey("v1");
-        assertThat(two.get("grid").history(Selector.DEFAULT, c -> true, 9)).extracting(Commit::message).containsExactly("Create the dataset");
+        assertThat(two.get("grid").history(Selector.DEFAULT, c -> true, 9)).extracting(Commit::message).containsExactly("", "Create the dataset");
+    }
+
+    private static Changes change() {
+        var node = NodeFactory.createURI("urn:x:a");
+        var changes = new Changes();
+        changes.in(node).add(Triple.create(node, node, node));
+        return changes;
+    }
+
+    // [utest->dsn~more-servers~1]
+    @Test
+    void aLongChangeDoesNotStopTheRefreshOfOtherDatasets() throws Exception {
+        var one = server(logs);
+        var two = server(logs);
+        one.create("a");
+        one.create("b");
+        two.refresh();
+        var started = new CountDownLatch(1);
+        var end = new CountDownLatch(1);
+        var thread = Thread.startVirtualThread(() -> two.get("a").commit(Selector.MAIN, null, new Commit.Info("Ada", ""), state -> {
+            started.countDown();
+            try {
+                end.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return change();
+        }));
+        started.await();
+        one.get("a").createTag("v1", Selector.DEFAULT, "Ada");
+        one.get("b").createTag("v1", Selector.DEFAULT, "Ada");
+        assertTimeoutPreemptively(Duration.ofSeconds(5), two::refresh);
+        assertThat(two.get("b").tags()).containsKey("v1");
+        end.countDown();
+        thread.join();
+        assertThat(two.get("a").tags()).containsKey("v1");
     }
 }

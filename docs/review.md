@@ -43,6 +43,7 @@ Add new rows at the end. Remove a row after the review.
 | R34 | 2026-12-24 | The program contains the vocabularies of CGMES 3.0 from ENTSO-E. This answers Q8. | Their license is Apache 2.0. The license and the notice are in the same directory. | `src/nmm/resources/profiles/` |
 | R35 | 2026-12-24 | Rule 9 in `AGENTS.md` now permits copies of ReliCapGrid models and ENTSO-E vocabularies. | You requested ReliCapGrid for the book. The licenses permit this with a reference to the source. | `AGENTS.md` |
 | R36 | 2026-12-24 | The glossary has the new terms event, NMM service, snapshot, store and vocabulary. | The new items need them. | [Glossary](glossary.md) |
+| R37 | 2026-12-24 | A separate agent examined the new services and found 13 errors. The author agent corrected all of them. Two corrections have no test of their own: a merge during a commit to the other branch, and the next try for a damaged dataset. | Some errors made a commit but told the client that it failed. | `docs/design/versions.md`, `docs/design/model-exchange.md` |
 
 ## Questions
 

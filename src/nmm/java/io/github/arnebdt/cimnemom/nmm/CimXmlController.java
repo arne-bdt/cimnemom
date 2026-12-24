@@ -87,7 +87,7 @@ class CimXmlController {
             var models = MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))
                     ? readArchive(in, grid) : List.of(cimXml.read(in));
             models.forEach(model -> record.models.add(model.getModelHeader().getModel().toString()));
-            var result = ModelChanges.repeat(version.expected() != null, () -> load(dataset, version, models, grid, shapes, disable));
+            var result = ModelChanges.repeat(dataset, StoreController.headers(request), () -> load(dataset, version, models, grid, shapes, disable));
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
             return StoreController.response(dataset, result);
@@ -96,14 +96,16 @@ class CimXmlController {
 
     private ModelChanges.Result load(String dataset, Version version, List<CimDatasetGraph> models, String grid, String shapes,
                                      List<String> disable) {
-        var head = store.head(dataset, version.branch());
-        if (version.expected() != null && !version.expected().equals(head)) {
-            throw new VersionException(Code.PRECONDITION_FAILED, "The newest commit of the branch is " + head + ", and not " + version.expected());
-        }
+        // If the expected commit is not the newest commit, the store rejects the change.
+        var head = version.expected() != null ? version.expected() : store.head(dataset, version.branch());
         var state = new ChangedState(new RemoteState(store, dataset, head));
         importAll(state, models, grid);
         var result = state.changes();
         if (result.isEmpty() && shapes == null) {
+            var newest = store.head(dataset, version.branch());
+            if (version.expected() != null && !newest.equals(head)) {
+                throw new VersionException(Code.PRECONDITION_FAILED, "The newest commit of the branch is " + newest + ", and not " + head);
+            }
             return new ModelChanges.Result(head, null);
         }
         var parameters = new StringBuilder();

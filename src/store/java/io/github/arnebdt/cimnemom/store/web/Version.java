@@ -65,13 +65,7 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         return "\"" + commit.id() + "\"";
     }
 
-    /** With the parameter "trial", the server calculates the changes of a request but makes no commit. */
     // [impl->dsn~trial~1]
-    static boolean isTrial(HttpServletRequest request) {
-        var trial = request.getParameter("trial");
-        return trial != null && !trial.equals("false");
-    }
-
     /** The response for a trial: the changes, and all data that the client needs for the commit. */
     static void write(HttpServletResponse response, String branch, Commit.Info info, Trial trial) throws IOException {
         write(response, branch, info, trial.head(), trial.changes());
@@ -94,7 +88,11 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
     /** Make the commit, or only calculate it if the client requests a trial. */
     void change(VersionStore store, String defaultMessage, Function<DatasetState, Changes> edit,
                 HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (isTrial(request)) {
+        var values = request.getParameterValues(VersionHeaders.TRIAL);
+        if (values != null && values.length > 1 || values != null && !VersionHeaders.hasTrial(request)) {
+            throw new VersionException(Code.INVALID, "The parameter trial must be in the address, and not in the form.");
+        }
+        if (VersionHeaders.isTrial(request)) {
             write(response, branch(), info(defaultMessage), store.attempt(branch(), expected, edit));
         } else {
             send(response, store, store.commit(branch(), expected, info(defaultMessage), edit));

@@ -126,6 +126,9 @@ class VersionController {
         if (name == null) {
             return Selector.DEFAULT;
         }
+        if (!store.branches().containsKey(name) && !store.tags().containsKey(name)) {
+            store.refresh();
+        }
         if (store.branches().containsKey(name)) {
             return new Selector(name, null, null, null);
         }
@@ -203,8 +206,8 @@ class VersionController {
             }
             return changes;
         };
-        if (merged == null) {
-            version.change(store, "RDF Patch", edit, request, response);
+        if (merged == null || VersionHeaders.isTrial(request)) {
+            version.change(store, merged == null ? "RDF Patch" : "Merge " + merged, edit, request, response);
         } else {
             version.send(response, store, store.commit(version.branch(), version.expected(), merged, version.info("Merge " + merged), edit));
         }
@@ -220,7 +223,7 @@ class VersionController {
         var version = Version.of(dataset, request);
         var from = find(store, body.from());
         var info = version.info("Merge " + body.from() + " into " + body.into());
-        if (Version.isTrial(request)) {
+        if (VersionHeaders.isTrial(request)) {
             Version.write(response, body.into(), info, store.attemptMerge(body.into(), from, version.expected(), ours(body.ours())));
             return null;
         }
@@ -238,7 +241,7 @@ class VersionController {
         var branch = body.branch() == null ? Selector.MAIN : body.branch();
         var version = Version.of(dataset, request);
         var info = version.info("Revert the commit " + body.commit());
-        if (Version.isTrial(request)) {
+        if (VersionHeaders.isTrial(request)) {
             Version.write(response, branch, info, store.attemptRevert(branch, body.commit(), version.expected(), ours(body.ours())));
             return;
         }

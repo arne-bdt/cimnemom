@@ -137,6 +137,19 @@ class ModelHeadersTest {
 
     // [utest->dsn~header-merge~1]
     @Test
+    void aMergeKeepsOtherStatementsOfTheHeader() {
+        putModel(MAIN, ":m1", "md:Model.description 'd' . :old :says 1 .", ":a :p 1");
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        putModel("work", ":m2", "md:Model.description 'd' . :note :says 1 .", ":a :p 1");
+        commit(MAIN, state -> addition(":b :p 1"));
+        merge(MAIN, branch("work"));
+        var header = store.state(Selector.DEFAULT).graph(PART.header());
+        assertThat(header.contains(node("note"), Node.ANY, Node.ANY)).isTrue();
+        assertThat(header.contains(node("old"), Node.ANY, Node.ANY)).isFalse();
+    }
+
+    // [utest->dsn~header-merge~1]
+    @Test
     void aMergeTakesAHeaderPropertyOfTheOtherSide() {
         putModel(MAIN, ":m1", "md:Model.description 'd' .", ":a :p 1");
         store.createBranch("work", Selector.DEFAULT, "Ada");

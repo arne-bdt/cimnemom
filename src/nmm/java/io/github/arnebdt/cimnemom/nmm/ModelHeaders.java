@@ -36,7 +36,7 @@ final class ModelHeaders {
     static final Node SUPERSEDES = CimHeaderVocabulary.PREDICATE_SUPERSEDES;
     static final Node DEPENDENT_ON = CimHeaderVocabulary.PREDICATE_DEPENDENT_ON;
 
-    private static final Set<Node> DIFFERENT_IN_EACH_VERSION = Set.of(RDF.type.asNode(), CREATED, VERSION, SUPERSEDES);
+    private static final Set<Node> DIFFERENT_IN_EACH_VERSION = Set.of(CREATED, VERSION, SUPERSEDES);
 
     private ModelHeaders() {
     }
@@ -130,6 +130,7 @@ final class ModelHeaders {
         for (var part : Part.all(theirs)) {
             if (!changes.graphs().containsKey(part.header()) && ours.contains(part.header())) {
                 merge(part, bases, ours, theirs, changes, conflicts);
+                mergeOthers(part, bases, ours, theirs, changes, conflicts);
             }
         }
         for (var base : bases) {
@@ -187,11 +188,41 @@ final class ModelHeaders {
         }
     }
 
+    /** Merge the statements of a header graph that do not describe the model. */
+    private static void mergeOthers(Part part, List<? extends State> bases, State ours, State theirs, Changes changes,
+                                    List<Conflict> conflicts) {
+        var our = others(ours.graph(part.header()));
+        var their = others(theirs.graph(part.header()));
+        var results = new HashSet<Set<Triple>>();
+        for (var state : bases) {
+            var base = others(state.graph(part.header()));
+            var result = new HashSet<>(our);
+            base.stream().filter(t -> !their.contains(t)).forEach(result::remove);
+            their.stream().filter(t -> !base.contains(t)).forEach(result::add);
+            results.add(result);
+        }
+        if (results.size() > 1) {
+            conflicts.add(new Conflict(part.header().toString(), null, null));
+            return;
+        }
+        var result = results.iterator().next();
+        if (!result.equals(our)) {
+            var change = changes.in(part.header());
+            our.stream().filter(t -> !result.contains(t)).forEach(change::delete);
+            result.stream().filter(t -> !our.contains(t)).forEach(change::add);
+        }
+    }
+
+    private static Set<Triple> others(Graph header) {
+        var model = model(header).orElse(null);
+        return header.find().filterDrop(t -> t.getSubject().equals(model)).toSet();
+    }
+
     /** The properties of a header that a person can change. */
     private static Map<Node, Set<Node>> properties(Graph header) {
         var properties = new HashMap<Node, Set<Node>>();
         model(header).ifPresent(model -> header.find(model, Node.ANY, Node.ANY)
-                .filterDrop(t -> DIFFERENT_IN_EACH_VERSION.contains(t.getPredicate()))
+                .filterDrop(t -> DIFFERENT_IN_EACH_VERSION.contains(t.getPredicate()) || isFullModel(t))
                 .forEach(t -> properties.computeIfAbsent(t.getPredicate(), p -> new HashSet<>()).add(t.getObject())));
         return properties;
     }

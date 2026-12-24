@@ -10,6 +10,10 @@ import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -27,7 +31,8 @@ import org.springframework.stereotype.Component;
 @Component
 class ModelChanges {
 
-    private static final int MAX_ATTEMPTS = 10;
+    private static final int ATTEMPTS_WITHOUT_LOCK = 2;
+    private static final int MAX_ATTEMPTS = 25;
 
     /**
      * The result of a change.
@@ -54,28 +59,57 @@ class ModelChanges {
         this.store = store;
     }
 
+    /** After some attempts, only one client at a time can try. Otherwise many clients stop each other. */
+    private static final ConcurrentHashMap<String, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
+
     /**
      * Do an action that ends with a commit. If a different client was faster, do it again.
      *
-     * @param protectedChange the client told the commit that it expects. Then there is no second attempt.
+     * @param headers if the client told the commit that it expects, there is no second attempt
      */
-    static <T> T repeat(boolean protectedChange, Supplier<T> action) {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return action.get();
-            } catch (StoreException e) {
-                if (!e.isOutdated() || protectedChange || attempt == MAX_ATTEMPTS) {
-                    throw e;
+    static <T> T repeat(String dataset, HttpHeaders headers, Supplier<T> action) {
+        var expected = headers.getFirst(HttpHeaders.IF_MATCH);
+        if (expected != null && !expected.strip().equals("*")) {
+            return action.get();
+        }
+        var lock = LOCKS.computeIfAbsent(dataset.toLowerCase(), name -> new ReentrantLock());
+        try {
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    return action.get();
+                } catch (StoreException e) {
+                    if (!e.isOutdated()) {
+                        throw e;
+                    }
+                    if (attempt == MAX_ATTEMPTS) {
+                        throw StoreException.busy();
+                    }
                 }
+                if (attempt >= ATTEMPTS_WITHOUT_LOCK && !lock.isHeldByCurrentThread()) {
+                    lock.lock();
+                }
+                LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(attempt * 5_000_000L));
+            }
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
             }
         }
     }
 
-    /** Send a change to the store, with new headers for the changed models. */
-    Result change(String dataset, HttpMethod method, String path, HttpHeaders headers, byte[] body) {
-        return repeat(headers.containsHeader(HttpHeaders.IF_MATCH), () -> {
-            try (var trial = store.send(method, trial(path), headers, body)) {
-                return complete(dataset, trial, headers, StoreClient.changes(trial), "");
+    /**
+     * Send a change to the store, with new headers for the changed models.
+     *
+     * @param query  the encoded parameters of the client
+     * @param merged the commit that the client merged itself, or null
+     */
+    Result change(String dataset, HttpMethod method, String path, String query, String merged, HttpHeaders headers, byte[] body) {
+        var parameters = VersionHeaders.without(query, VersionHeaders.TRIAL);
+        var address = trial(parameters.isEmpty() ? path : path + "?" + parameters);
+        return repeat(dataset, headers, () -> {
+            try (var trial = store.send(method, address, headers, body)) {
+                return complete(dataset, trial, headers, StoreClient.changes(trial),
+                        merged == null ? "" : "&merged=" + StoreClient.encode(merged));
             }
         });
     }
@@ -112,13 +146,18 @@ class ModelChanges {
         }
         var path = StoreClient.path(dataset, "/version/merge");
         var body = json.apply(new MergeRequest(request.into(), request.from(), List.of(Part.HEADER)));
-        return repeat(headers.containsHeader(HttpHeaders.IF_MATCH), () -> {
+        return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
+                if (result.equals("NOTHING_TO_DO")) {
+                    return new Merged(result, store.commit(dataset, trial.commit()));
+                }
                 if (!result.equals("NEW_COMMIT")) {
+                    // The branch only moves. Use the exact commit, because its branch can have a new commit now.
                     var expected = new HttpHeaders(headers);
                     expected.setIfMatch("\"" + trial.commit() + "\"");
-                    try (var answer = store.send(HttpMethod.POST, path, expected, json.apply(request))) {
+                    var exact = new MergeRequest(request.into(), trial.header(VersionHeaders.FROM), null);
+                    try (var answer = store.send(HttpMethod.POST, path, expected, json.apply(exact))) {
                         return answer.json(Merged.class);
                     }
                 }
@@ -134,7 +173,7 @@ class ModelChanges {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
         var body = json.apply(new RevertRequest(request.branch(), request.commit(), List.of(Part.HEADER)));
-        return repeat(headers.containsHeader(HttpHeaders.IF_MATCH), () -> {
+        return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(StoreClient.path(dataset, "/version/revert")), headers, body)) {
                 return complete(dataset, trial, headers, mergeHeaders(dataset, trial), "");
             }

@@ -655,6 +655,65 @@ class ServerTest {
         assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\n");
     }
 
+    private String modelIri() throws Exception {
+        return query("SELECT ?m { GRAPH <cgmes:header:TestEquipment> { ?m a <http://iec.ch/TC57/61970-552/ModelDescription/1#FullModel> } }", "").lines().skip(1).findFirst().orElseThrow();
+    }
+
+    private String head() throws Exception {
+        return send("GET", "/" + dataset + "/version/branches/main", null).body();
+    }
+
+    // [utest->dsn~trial~1]
+    // [utest->dsn~managed-change~1]
+    @Test
+    void aTrialMakesNoCommitAndAChangeMakesOne() throws Exception {
+        load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        var before = head();
+        var text = "INSERT DATA { GRAPH <cgmes:model:TestEquipment> { <urn:x:a> <urn:x:p> 1 } }";
+        var type = new String[] {"Content-Type", "application/sparql-update"};
+        for (var trial : List.of("trial", "trial=true", "tr%69al=true")) {
+            assertThat(send("POST", "/" + dataset + "/update?" + trial, text, type).statusCode()).isEqualTo(200);
+        }
+        assertProblem(send("POST", "/" + dataset + "/update?trial=1", text, type), 400, "invalid");
+        var form = "trial=true&update=" + encode(text);
+        assertProblem(send("POST", "/" + dataset + "/update", form, "Content-Type", "application/x-www-form-urlencoded"), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/version/revert?trial=true", "{\"commit\":\"" + UUID.randomUUID() + "\"}", "Content-Type", "application/json"), 400, "invalid");
+        assertThat(head()).isEqualTo(before);
+        assertThat(send("POST", "/" + dataset + "/update?trial=false", text, type).statusCode()).isEqualTo(201);
+        assertThat(modelIri()).isNotEqualTo("urn:uuid:" + M1);
+    }
+
+    // [utest->dsn~managed-change~1]
+    @Test
+    void aClientCanSendItsOwnMerge() throws Exception {
+        load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        json("/branches", "{\"name\":\"work\"}");
+        var work = id(send("POST", "/" + dataset + "/update?branch=work", "INSERT DATA { GRAPH <urn:x:g> { <urn:x:a> <urn:x:p> 1 } }", "Content-Type", "application/sparql-update"));
+        var merged = send("POST", "/" + dataset + "/version/commits?merged=" + work, "TX .\nA <urn:x:a> <urn:x:p> \"1\" <cgmes:model:TestEquipment> .\nTC .\n",
+                "Content-Type", "text/rdf-patch");
+        assertThat(merged.statusCode()).as(merged.body()).isEqualTo(201);
+        assertThat(merged.body()).contains(work, "Merge " + work);
+        assertThat(modelIri()).isNotEqualTo("urn:uuid:" + M1);
+    }
+
+    // [utest->dsn~error-responses~1]
+    @Test
+    void theAcceptHeaderDoesNotHideACommit() throws Exception {
+        var data = "/" + dataset + G;
+        assertThat(send("PUT", data, "<urn:x:a> <urn:x:p> 1 .", "Accept", "text/turtle").statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/" + dataset + "/cimxml", full(M1, "a", false), "Content-Type", "application/xml", "Accept", "application/xml").statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~error-responses~1]
+    @Test
+    void rejectsTextThatDoesNotFit() throws Exception {
+        assertThat(put(":a :p 1", "SPARQL-VC-Message", "a%20".repeat(2400)).statusCode()).isEqualTo(201);
+        assertProblem(put(":a :p 2", "SPARQL-VC-Message", "x".repeat(6000)), 400, "invalid");
+        assertProblem(put(":a :p 2", "SPARQL-VC-Message", "a%00b"), 400, "invalid");
+        assertProblem(send("PUT", "/" + dataset + "/data?graph=urn:x:" + "g".repeat(900), "<urn:x:a> <urn:x:p> 1 .", "Content-Type", TURTLE), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/version/commits", "TX .\nA <urn:x:a> <urn:x:p> \"1\" _:g .\nTC .\n", "Content-Type", "text/rdf-patch"), 400, "invalid");
+    }
+
     // [utest->dsn~schema-graphs~1]
     @Test
     void aNewDatasetContainsTheVocabularies() throws Exception {
@@ -692,7 +751,7 @@ class ServerTest {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             var results = new ArrayList<Future<HttpResponse<String>>>();
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 40; i++) {
                 var text = "INSERT DATA { GRAPH <cgmes:model:TestEquipment> { :x :p " + i + " } }";
                 results.add(threads.submit(() -> update(text)));
             }
@@ -700,6 +759,6 @@ class ServerTest {
                 assertThat(result.get().statusCode()).as(result.get().body()).isEqualTo(201);
             }
         }
-        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:TestEquipment> { :x :p ?o } }", "")).isEqualTo("n\n5\n");
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:TestEquipment> { :x :p ?o } }", "")).isEqualTo("n\n40\n");
     }
 }

@@ -4,10 +4,10 @@ import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ConcurrentSkipListMap;
-import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,10 +21,13 @@ public class Datasets {
     /** Paths of the services that are not datasets. */
     private static final Pattern RESERVED = Pattern.compile("datasets|error|actuator", Pattern.CASE_INSENSITIVE);
 
+    private static final Duration TIME_BEFORE_NEXT_TRY = Duration.ofSeconds(30);
+
     private final EventLogs logs;
     private final Clock clock;
     private final ConcurrentSkipListMap<String, VersionStore> stores = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
-    private final Set<String> damaged = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
+    /** The damaged datasets, with the time of the next try. */
+    private final ConcurrentSkipListMap<String, Instant> damaged = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
 
     public Datasets(EventLogs logs, Clock clock) {
         this.logs = logs;
@@ -32,13 +35,17 @@ public class Datasets {
         logs.names().keySet().forEach(this::open);
     }
 
-    private void open(String name) {
+    private synchronized void open(String name) {
+        if (stores.containsKey(name)) {
+            return;
+        }
         try {
             stores.put(name, new VersionStore(logs.open(name), clock));
+            damaged.remove(name);
         } catch (RuntimeException e) {
             // One damaged dataset must not stop the other datasets.
-            LOG.error("The server cannot read the dataset {}", name, e);
-            damaged.add(name);
+            LOG.error("The server cannot read the dataset {}. It tries again later.", name, e);
+            damaged.put(name, clock.instant().plus(TIME_BEFORE_NEXT_TRY));
         }
     }
 
@@ -47,15 +54,15 @@ public class Datasets {
     @Scheduled(fixedDelayString = "${store.refresh-interval:1s}")
     public void refresh() {
         logs.names().forEach((name, lastEvent) -> {
-            var store = stores.get(name);
-            if (store == null && !damaged.contains(name)) {
-                synchronized (this) {
-                    if (!stores.containsKey(name)) {
-                        open(name);
-                    }
+            try {
+                var store = stores.get(name);
+                if (store != null && store.lastEvent() < lastEvent) {
+                    store.refreshIfFree();
+                } else if (store == null && !clock.instant().isBefore(damaged.getOrDefault(name, Instant.MIN))) {
+                    open(name);
                 }
-            } else if (store != null && store.lastEvent() < lastEvent) {
-                store.refresh();
+            } catch (RuntimeException e) {
+                LOG.error("The server cannot get the changes of the dataset {}", name, e);
             }
         });
     }
@@ -66,8 +73,13 @@ public class Datasets {
 
     public VersionStore get(String name) {
         var store = stores.get(name);
-        if (store == null && damaged.contains(name)) {
-            throw new IllegalStateException("The server could not read the dataset " + name + " at its start.");
+        if (store == null && !damaged.containsKey(name) && VersionStore.isName(name) && contains(name)) {
+            // A different server made this dataset a moment ago.
+            open(name);
+            store = stores.get(name);
+        }
+        if (store == null && damaged.containsKey(name)) {
+            throw new IllegalStateException("The server could not read the dataset " + name + " and tries again later.");
         }
         if (store == null) {
             throw new VersionException(Code.NOT_FOUND, "There is no dataset " + name);
@@ -75,11 +87,15 @@ public class Datasets {
         return store;
     }
 
+    private boolean contains(String name) {
+        return logs.names().keySet().stream().anyMatch(name::equalsIgnoreCase);
+    }
+
     public synchronized void create(String name) {
         if (!VersionStore.isName(name) || RESERVED.matcher(name).matches()) {
             throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
         }
-        if (stores.containsKey(name) || damaged.contains(name)) {
+        if (stores.containsKey(name) || damaged.containsKey(name)) {
             throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
         }
         stores.put(name, new VersionStore(logs.create(name), clock));

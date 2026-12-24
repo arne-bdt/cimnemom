@@ -79,6 +79,11 @@ class StoreClient {
             this.body = body;
         }
 
+        static StoreException busy() {
+            return new StoreException(503, MediaType.APPLICATION_PROBLEM_JSON, ("{\"title\":\"Service Unavailable\",\"status\":503,\"code\":\"busy\","
+                    + "\"detail\":\"Too many clients change the dataset. The change has no effect. Try again.\"}").getBytes(StandardCharsets.UTF_8));
+        }
+
         int status() {
             return status;
         }
@@ -154,6 +159,10 @@ class StoreClient {
 
     UUID head(String dataset, String branch) {
         return get(path(dataset, "/version/branches/" + encode(branch)), Ref.class).commit();
+    }
+
+    Commit commit(String dataset, UUID id) {
+        return get(path(dataset, "/version/commits/" + id), Commit.class);
     }
 
     /** Find the commit that a selector points to. */

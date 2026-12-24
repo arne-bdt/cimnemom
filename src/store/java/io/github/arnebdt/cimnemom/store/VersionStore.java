@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -52,6 +53,8 @@ public final class VersionStore {
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,254}");
     private static final int OLD_STATES_IN_MEMORY = 16;
     private static final int MAX_ATTEMPTS = 20;
+    /** The database has an index of the graph names. */
+    private static final int MAX_GRAPH_NAME = 600;
     private static final int COMMITS_IN_ONE_READ = 50;
     private static final int COMMITS_FOR_SNAPSHOT = 500;
     private static final long CHANGES_FOR_SNAPSHOT = 50_000;
@@ -65,7 +68,9 @@ public final class VersionStore {
     private final Map<String, ConcurrentSkipListMap<Instant, UUID>> moves = new ConcurrentHashMap<>();
     private Instant lastTime = Instant.EPOCH;
     /** The number of the newest event that this store knows. */
-    private long lastEvent;
+    private volatile long lastEvent;
+    /** Only the owner can publish events. */
+    private final ReentrantLock lock = new ReentrantLock();
     private final Set<UUID> snapshots = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean writesSnapshot = new AtomicBoolean();
     private final Map<UUID, DatasetState> headStates = new ConcurrentHashMap<>();
@@ -92,20 +97,45 @@ public final class VersionStore {
 
     /** Get the events that other servers wrote. */
     // [impl->dsn~more-servers~1]
-    public synchronized void refresh() {
-        for (var event : log.read(lastEvent)) {
-            publish(event);
-            lastEvent++;
+    public void refresh() {
+        lock.lock();
+        try {
+            for (var event : log.read(lastEvent)) {
+                publish(event);
+                lastEvent++;
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
-    public synchronized long lastEvent() {
+    /** Get new events, but do not wait for a change of this server. The change does the same at its start. */
+    public void refreshIfFree() {
+        if (lock.tryLock()) {
+            try {
+                refresh();
+            } finally {
+                lock.unlock();
+            }
+        }
+    }
+
+    public long lastEvent() {
         return lastEvent;
     }
 
     /** Do a change on the newest events. If a different server is faster, do it again. */
     // [impl->dsn~more-servers~1]
-    private synchronized <T> T write(Supplier<T> change) {
+    private <T> T write(Supplier<T> change) {
+        lock.lock();
+        try {
+            return writeAlone(change);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private <T> T writeAlone(Supplier<T> change) {
         for (int attempt = 1; ; attempt++) {
             refresh();
             try {
@@ -149,6 +179,11 @@ public final class VersionStore {
 
     public Commit commit(UUID id) {
         var commit = commits.get(id);
+        if (commit == null && !lock.isHeldByCurrentThread()) {
+            // Possibly a different server made this commit a moment ago.
+            refresh();
+            commit = commits.get(id);
+        }
         if (commit == null) {
             throw new VersionException(Code.NOT_FOUND, "There is no commit " + id);
         }
@@ -158,6 +193,10 @@ public final class VersionStore {
     /** Find the commit that the selector points to. */
     // [impl->dsn~version-selection~2]
     public Commit resolve(Selector selector) {
+        if (selector.branch() != null && !branches.containsKey(selector.branch())
+                || selector.tag() != null && !tags.containsKey(selector.tag())) {
+            refresh();
+        }
         if (selector.commit() != null) {
             return commit(selector.commit());
         }
@@ -309,9 +348,12 @@ public final class VersionStore {
     /** Calculate the changes of a request, but make no commit. */
     // [impl->dsn~trial~1]
     public Trial attempt(String branch, UUID expected, Function<DatasetState, Changes> edit) {
+        refresh();
         var head = head(branch, expected);
         var state = state(head);
-        return new Trial(commit(head), state.effective(edit.apply(state)));
+        var changes = state.effective(edit.apply(state));
+        checkGraphNames(changes);
+        return new Trial(commit(head), changes);
     }
 
     private UUID head(String branch, UUID expected) {
@@ -330,6 +372,7 @@ public final class VersionStore {
     private Optional<Commit> commit(String branch, List<UUID> parents, Commit.Info info, Changes changes) {
         var before = state(parents.getFirst());
         var effective = before.effective(changes);
+        checkGraphNames(effective);
         if (effective.isEmpty() && parents.size() == 1) {
             return Optional.empty();
         }
@@ -486,7 +529,7 @@ public final class VersionStore {
     /** Merge a version into a branch. If there are conflicts, the branch does not change. */
     public Merged merge(String into, Selector from, UUID expected, Commit.Info info) {
         return write(() -> {
-            var trial = attemptMerge(into, from, expected, List.of());
+            var trial = calculateMerge(into, from, expected, List.of());
             return switch (trial.result()) {
                 case NOTHING_TO_DO -> new Merged(trial.result(), trial.head());
                 case MOVED_BRANCH -> {
@@ -507,6 +550,11 @@ public final class VersionStore {
      */
     // [impl->dsn~trial~1]
     public MergeTrial attemptMerge(String into, Selector from, UUID expected, List<String> ours) {
+        refresh();
+        return calculateMerge(into, from, expected, ours);
+    }
+
+    private MergeTrial calculateMerge(String into, Selector from, UUID expected, List<String> ours) {
         var head = head(into, expected);
         var theirs = resolve(from);
         var bases = mergeBases(head, theirs.id());
@@ -557,7 +605,7 @@ public final class VersionStore {
     /** Undo the changes of one commit with a new commit. */
     public Optional<Commit> revert(String branch, UUID id, UUID expected, Commit.Info info) {
         return write(() -> {
-            var trial = attemptRevert(branch, id, expected, List.of());
+            var trial = calculateRevert(branch, id, expected, List.of());
             return commit(branch, List.of(trial.head().id()), info, trial.changes());
         });
     }
@@ -565,6 +613,11 @@ public final class VersionStore {
     /** Calculate a revert, but do not change the branch. The parameter "ours" has the same meaning as for a merge. */
     // [impl->dsn~trial~1]
     public MergeTrial attemptRevert(String branch, UUID id, UUID expected, List<String> ours) {
+        refresh();
+        return calculateRevert(branch, id, expected, ours);
+    }
+
+    private MergeTrial calculateRevert(String branch, UUID id, UUID expected, List<String> ours) {
         var head = head(branch, expected);
         var commit = commit(id);
         if (commit.parents().isEmpty() || !ancestors(head).contains(id)) {
@@ -577,10 +630,21 @@ public final class VersionStore {
         return new MergeTrial(MergeResult.NEW_COMMIT, commit(head), before, List.of(id), result.changes());
     }
 
+    private static void checkGraphNames(Changes changes) {
+        for (var graph : changes.graphs().keySet()) {
+            if (!Quad.isDefaultGraph(graph)) {
+                graphName(graph.isURI() ? graph.getURI() : null);
+            }
+        }
+    }
+
     /** A graph name from a request. */
     public static Node graphName(String iri) {
         if (iri == null || !iri.matches("[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>\"{}|\\\\^`]+")) {
             throw new VersionException(Code.INVALID, "The name of a graph must be an absolute IRI: " + iri);
+        }
+        if (iri.length() > MAX_GRAPH_NAME) {
+            throw new VersionException(Code.INVALID, "The name of a graph can have a maximum of " + MAX_GRAPH_NAME + " characters.");
         }
         return NodeFactory.createURI(iri);
     }

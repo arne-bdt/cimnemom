@@ -8,7 +8,7 @@ The code is in the module `store`. The module `core` contains the states and the
 
 Status: approved
 
-Each dataset has its own list of events, and one `VersionStore` operates on it. `PUT /datasets/{name}` makes a dataset. Names that are different only in upper case and lower case are the same name. The server has no function to delete a dataset. If the server cannot read one dataset at the start, it writes the error to the log and starts with the other datasets.
+Each dataset has its own list of events, and one `VersionStore` operates on it. `PUT /datasets/{name}` makes a dataset. Names that are different only in upper case and lower case are the same name. The server has no function to delete a dataset. If the server cannot read one dataset at the start, it writes the error to the log and continues with the other datasets. It tries the dataset again after 30 seconds.
 
 Covers:
 - `req~dataset~1`
@@ -59,7 +59,7 @@ Needs: impl, utest
 
 Status: approved
 
-The database accepts each event number only one time. Before a change, the server reads the new events of the other servers. If a different server writes the same number first, the server reads the new events and does the full change again. Each second, it also looks for changes and new datasets of other servers. Thus a query can miss a change of a different server from the last second.
+The database accepts each event number only one time. Before a change, the server reads the new events of the other servers. If a different server writes the same number first, the server reads the new events and does the full change again. If a commit, a name or a dataset is unknown, the server also reads the new events first. Each second, it also looks for changes and new datasets of other servers. Thus a query can miss a change of a different server from the last second.
 
 Covers:
 - `req~more-servers~1`
@@ -148,7 +148,7 @@ Needs: impl, utest
 
 Status: approved
 
-With the parameter `trial=true`, the store calculates the changes of a request but makes no commit. The response contains the changes, the newest commit as the `ETag`, and the message. A client can add its own changes and send all of them with `If-Match`.
+With the parameter `trial=true`, the store calculates the changes of a request but makes no commit. The response contains the changes, the newest commit as the `ETag`, and the message. A client can add its own changes and send all of them with `If-Match`. The parameter must be in the address, and not in a form.
 
 For a merge, the member `ours` contains the first characters of graph names. If the two sides changed such a graph, the store keeps the graph of the branch and reports no conflict. The client must merge this graph. The response then contains the common commits, and the parameter `merged` of the commit contains the second parent.
 
