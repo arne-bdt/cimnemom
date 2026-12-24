@@ -44,6 +44,11 @@ Add new rows at the end. Remove a row after the review.
 | R35 | 2026-12-24 | Rule 9 in `AGENTS.md` now permits copies of ReliCapGrid models and ENTSO-E vocabularies. | You requested ReliCapGrid for the book. The licenses permit this with a reference to the source. | `AGENTS.md` |
 | R36 | 2026-12-24 | The glossary has the new terms event, NMM service, snapshot, store and vocabulary. | The new items need them. | [Glossary](glossary.md) |
 | R37 | 2026-12-24 | A separate agent examined the new services and found 13 errors. The author agent corrected all of them. Two corrections have no test of their own: a merge during a commit to the other branch, and the next try for a damaged dataset. | Some errors made a commit but told the client that it failed. | `docs/design/versions.md`, `docs/design/model-exchange.md` |
+| R38 | 2026-12-24 | The book starts with five pages about CIM and CGMES. SHACL comes after SPARQL. The examples use the ReliCapGrid models Svedala, Belgovia and Jotunheim. | You requested this. Invented errors and plans are marked in the files and on the page about the data. | `src/book/`, `tools/book_data.py` |
+| R39 | 2026-12-24 | The time limits of an example start after the sample data is loaded. The load has its own limit of 60 seconds. | Svedala has 5.5 megabytes. A slow network must not stop an example. | `req~book-time-limit~3`, `req~book-shacl-time-limit~2` |
+| R40 | 2026-12-24 | The walk through the network uses only the substation Storfors. | The query for the full grid did not end in 60 seconds in the browser. | `src/book/` |
+| R41 | 2026-12-24 | The book adds the class tree of the selected graphs to the shapes, and it merges the graphs of `FROM` itself. | The two browser libraries do not obey the standards in these points. | `src/book/lib/` |
+| R42 | 2026-12-24 | The workflow "pages" runs after each push to `main`. It does nothing until Pages is active. | You permitted the publication. | `.github/workflows/pages.yml` |
 
 ## Questions
 
@@ -64,3 +69,5 @@ Add new rows at the end. Remove a row after the review.
 | Q14 | 2026-12-24 | Must GitHub publish the container images, and under which names? The store can become an artefact with its own name. | The images are `cimnemom-store` and `cimnemom-nmm`. Each user builds them. |
 | Q15 | 2026-12-24 | Is the scheme `cgmes:` in the graph names correct for you? It is short, but it is not a registered scheme. | The services and the book use it. |
 | Q16 | 2026-12-24 | Do you need files for Kubernetes, for example a Helm chart? | The project contains only a Compose file. |
+| Q17 | 2026-12-24 | Do you want to report the unusual values in ReliCapGrid to ENTSO-E? One boundary point has a different mRID, 90 lines have a length of 0.01 km, and some short-time limits are lower than the permanent limits. | The book names them and explains how to find them. |
+| Q18 | 2026-12-24 | Is the reference to ENTSO-E as the source of the data sufficient? | It is on the start page, on the page about the data, in the data files and below each example. |

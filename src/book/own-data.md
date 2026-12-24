@@ -15,7 +15,7 @@ A SPARQL server loads RDF data and answers queries over HTTP. Two that work well
 
 ## With cimnemom
 
-The [README](https://github.com/arne-bdt/cimnemom#readme) shows how to start the server and how to load CIMXML files. Give it the RDFS files of the CGMES profiles too, or your numbers become [text](./numbers).
+The [README](https://github.com/arne-bdt/cimnemom#readme) shows how to start the server and how to load CIMXML files. It contains the vocabularies of CGMES 3.0, so your numbers are numbers and not [text](./numbers).
 
 cimnemom uses the same graph names as this book: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` and so on. So you can run the examples on your model without a change. A second grid in the same dataset gets a suffix, for example `cgmes:model:EQ:Belgovia`.
 
