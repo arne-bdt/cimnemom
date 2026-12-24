@@ -1,11 +1,12 @@
-# data: switches.ttl
+# data: svedala schema
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
-SELECT ?name ?class
+SELECT ?class (COUNT(?switch) AS ?switches)
 WHERE {
-  ?switch a ?class ;
-    cim:IdentifiedObject.name ?name .
-  ?class rdfs:subClassOf* cim:Switch .
+  GRAPH cgmes:schema:EQ { ?class rdfs:subClassOf* cim:Switch }
+  GRAPH cgmes:model:EQ { ?switch a ?class }
 }
-ORDER BY ?name
+GROUP BY ?class
+ORDER BY ?class

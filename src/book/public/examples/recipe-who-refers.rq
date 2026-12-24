@@ -1,8 +1,13 @@
-# data: grid.trig
-PREFIX ex: <http://example.org/grid#>
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
-SELECT ?graph ?object ?property
+SELECT ?graph ?subject ?property
 WHERE {
-  GRAPH ?graph { ?object ?property ex:line-1-segment-t1 }
+  GRAPH cgmes:model:EQ {
+    ?object a cim:ConformLoad ;
+      cim:IdentifiedObject.name "ST3_T1_LAST"
+  }
+  GRAPH ?graph { ?subject ?property ?object }
 }
-ORDER BY ?graph ?object
+ORDER BY ?graph ?property

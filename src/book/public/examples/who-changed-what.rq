@@ -1,11 +1,13 @@
-# data: parallel-plans.trig
-PREFIX ex: <http://example.org/grid#>
+# data: plans
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
-SELECT ?person ?subject ?predicate ?before ?after
+SELECT ?person ?name ?property ?before ?after
 WHERE {
-  VALUES (?plan ?person) { (ex:graph-ada "Ada") (ex:graph-ben "Ben") }
-  GRAPH ex:graph-base { ?subject ?predicate ?before }
-  GRAPH ?plan { ?subject ?predicate ?after }
+  VALUES (?plan ?person) { (cgmes:model:SSH:Ada "Ada") (cgmes:model:SSH:Ben "Ben") }
+  GRAPH cgmes:model:SSH { ?object ?property ?before }
+  GRAPH ?plan { ?object ?property ?after }
   FILTER (?before != ?after)
+  GRAPH cgmes:model:EQ { ?object cim:IdentifiedObject.name ?name }
 }
-ORDER BY ?person ?subject ?predicate
+ORDER BY ?person ?name

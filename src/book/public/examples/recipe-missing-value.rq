@@ -1,13 +1,12 @@
-# data: grid.trig
+# data: broken
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
-SELECT ?class ?name
+SELECT ?name
 WHERE {
-  GRAPH ex:graph-eq {
-    ?switch a ?class ;
-      cim:Switch.normalOpen ?normal ;
-      cim:IdentifiedObject.name ?name .
+  GRAPH cgmes:model:EQ {
+    ?switch a cim:Breaker ; cim:IdentifiedObject.name ?name .
+    FILTER NOT EXISTS { ?switch cim:Switch.normalOpen ?position }
   }
-  FILTER NOT EXISTS { GRAPH ex:graph-ssh { ?switch cim:Switch.open ?open } }
 }
+ORDER BY ?name

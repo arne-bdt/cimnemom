@@ -1,0 +1,22 @@
+# data: svedala schema
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX cims: <http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+
+SELECT ?property ?value ?multiplier ?unit
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?line a cim:ACLineSegment ;
+      cim:IdentifiedObject.name "CL13" ;
+      ?property ?value .
+  }
+  GRAPH cgmes:schema:EQ {
+    ?property cims:dataType ?type .
+    ?u rdfs:domain ?type ; rdfs:label "unit"@en ; cims:isFixed ?unit .
+    ?m rdfs:domain ?type ;
+      rdfs:label "multiplier"@en ;
+      cims:isFixed ?multiplier .
+  }
+}
+ORDER BY ?property

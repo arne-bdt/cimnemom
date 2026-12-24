@@ -1,14 +1,14 @@
 # The SPARQL cookbook
 
-Short recipes to copy, change and take home. Each one runs here on the grid of [Norvia](./profiles#meet-norvia), if the text does not say something else.
+Short recipes to copy, change and take home. Each one runs here on [Svedala](./meet-svedala), if the text does not say something else.
 
-**Before you use a recipe on your own data:** the graph names such as `ex:graph-eq` are ours. Replace them with yours. The query [One profile, one graph](./profiles#one-profile-one-graph) tells you what you have. If your server keeps everything in the default graph, remove the `GRAPH` and `FROM` parts.
+**Before you use a recipe on your own data:** compare the graph names. [This query](./profiles) shows what you have. If your server keeps everything in the default graph, remove the `GRAPH` and `FROM` parts.
 
 ## What is in this model?
 
 The first query for each unknown data set. Look for classes that you did not expect, and for classes that are missing.
 
-<cim-example src="recipe-count-classes.rq"></cim-example>
+<cim-example src="svedala-classes.rq"></cim-example>
 
 ## Everything about one object
 
@@ -24,37 +24,39 @@ The same question from the other side. In CIM, half of the knowledge about an ob
 
 ## All equipment of a substation
 
-Equipment can be in a bay, in a voltage level or directly in the substation, as transformers often are. The `?` after a step means "zero or one time", so one path finds all three.
+Equipment is in a voltage level, or directly in the substation, as transformers often are. `UNION` collects both. If your model also has bays (`cim:Bay`), add a third pattern for them.
 
 <cim-example src="recipe-equipment-per-substation.rq"></cim-example>
 
 ## Where does each line go?
 
-`cim:ACDCTerminal.sequenceNumber` tells the two ends apart. The end of the tie line is not in a substation, but in the line container of the boundary.
+`cim:ACDCTerminal.sequenceNumber` tells the two ends apart. The table has 90 lines, but Svedala has 97. The other seven end at a boundary point, and this is not in a substation.
 
 <cim-example src="recipe-line-ends.rq"></cim-example>
 
 ## Which values are missing?
 
-Here: switches in EQ without a position in SSH. Change the two properties to look for other gaps.
+Here: breakers without a normal position. Change the class and the property to look for other gaps. This recipe and the next one use the broken model from [What does "valid" mean?](./validity)
 
 <cim-example src="recipe-missing-value.rq"></cim-example>
 
 ## Which references lead nowhere?
 
-This recipe uses the broken model from [What does "valid" mean?](./validity). The second filter leaves out the values that belong to the vocabulary itself.
+All references to objects that have no class in this graph. If you look for a reference into another profile, add that graph with `FROM`.
 
 <cim-example src="recipe-lost-references.rq"></cim-example>
 
 ## Does each bus balance?
 
-What flows in must flow out. Each sum must be near zero. A large value means a missing flow or a wrong sign.
+What flows in must flow out. This query shows only buses with more than 1 MW too much or too little.
 
 <cim-example src="recipe-bus-balance.rq"></cim-example>
 
-## How large are the losses?
+Two buses, and the same number with opposite signs. The 203 MW flow from one to the other. The connection is the retained breaker that you met in [Walk the network](./topology#check-the-topology-processor). Breakers are not in the list of classes, so the query does not count their flow.
 
-Add the flows at both ends of a line or transformer. What remains stays there as heat.
+## Which lines lose the most?
+
+Add the flows at both ends of a line. What remains stays there as heat.
 
 <cim-example src="recipe-losses.rq"></cim-example>
 
@@ -64,9 +66,11 @@ Add the flows at both ends of a line or transformer. What remains stays there as
 |---|---|
 | Which breakers does a substation have? | [Find the breakers](./find-the-breakers) |
 | How do I find all subclasses of a class? | [Classes and inheritance](./classes) |
+| What does this property mean, and what is its unit? | [Look it up in the dictionary](./dictionary) |
 | Which profile is in which graph? | [One grid, many profiles](./profiles) |
 | Which models does this result need? | [The model header](./model-header) |
 | Which switches are not in their normal position? | [Is the switch open?](./switch-state) |
+| What is connected to this node? | [Terminals and nodes](./terminals) |
 | What can I reach from this node? | [Walk the network](./topology) |
 | Which limits are violated? | [Numbers that lie](./numbers) |
 | Do the neighbours agree? | [Assemble several grids](./assembly) |
@@ -78,7 +82,7 @@ SPARQL does not warn you. Go through this list:
 
 1. Is each property name correct? `cim:Switch.opne` is legal, and it matches nothing.
 2. Is the namespace correct? `http://iec.ch/TC57/CIM100#` belongs to CGMES 3.0. Older models use a different one.
-3. Do you look in the correct [graph](./profiles)?
+3. Do you look in the correct [graph](./profiles)? A query without `GRAPH` or `FROM` sees only the default graph.
 4. Do you ask for a superclass, but the data names the [subclass](./classes)?
 5. Do both sides of the join have the same [identifiers](./identity)?
 6. Do you compare [text with a number](./numbers)?

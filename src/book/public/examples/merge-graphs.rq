@@ -1,16 +1,19 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
 SELECT DISTINCT ?load ?megawatt ?kilovolt
-FROM ex:graph-eq
-FROM ex:graph-ssh
-FROM ex:graph-tp
-FROM ex:graph-sv
+FROM cgmes:model:EQ
+FROM cgmes:model:SSH
+FROM cgmes:model:TP
+FROM cgmes:model:SV
 WHERE {
-  ?consumer a cim:EnergyConsumer ;
+  ?consumer a cim:ConformLoad ;
     cim:IdentifiedObject.name ?load ;
-    cim:EnergyConsumer.p ?megawatt ;
-    ^cim:Terminal.ConductingEquipment/cim:Terminal.TopologicalNode ?bus .
+    cim:EnergyConsumer.p ?megawatt .
+  ?terminal cim:Terminal.ConductingEquipment ?consumer ;
+    cim:Terminal.TopologicalNode ?bus .
   ?voltage cim:SvVoltage.TopologicalNode ?bus ; cim:SvVoltage.v ?kilovolt .
 }
+ORDER BY DESC(?megawatt) ?load
+LIMIT 10

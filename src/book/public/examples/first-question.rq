@@ -1,9 +1,0 @@
-# data: grid.trig
-SELECT ?class (COUNT(DISTINCT ?object) AS ?objects)
-WHERE {
-  { ?object a ?class }                    # the default graph
-  UNION
-  { GRAPH ?graph { ?object a ?class } }   # all named graphs
-}
-GROUP BY ?class
-ORDER BY DESC(?objects) ?class

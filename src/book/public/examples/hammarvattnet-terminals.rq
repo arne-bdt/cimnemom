@@ -1,0 +1,17 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?equipment ?side ?node
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?level cim:IdentifiedObject.name "HAMMARVATT_G_ST3" .
+    ?n cim:ConnectivityNode.ConnectivityNodeContainer ?level ;
+      cim:IdentifiedObject.name ?node .
+    ?terminal cim:Terminal.ConnectivityNode ?n ;
+      cim:ACDCTerminal.sequenceNumber ?side ;
+      cim:Terminal.ConductingEquipment ?e .
+    ?e cim:IdentifiedObject.name ?equipment .
+  }
+}
+ORDER BY ?node ?equipment

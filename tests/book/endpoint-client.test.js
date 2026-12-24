@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { countTriples, getAllData, queryEndpoint } from '../../src/book/lib/endpoint-client.js'
+import { countTriples, getGraphs, queryEndpoint } from '../../src/book/lib/endpoint-client.js'
 import { runJob } from '../../src/book/lib/run-job.js'
 
 let server, endpoint, reply
@@ -46,9 +46,11 @@ describe('endpoint client', () => {
     expect((await queryEndpoint(endpoint, 'ASK {}')).rows[0][0].value).toBe('true')
     reply = { body: '<urn:s> <urn:p> "o" .\n' }
     expect((await queryEndpoint(endpoint, 'CONSTRUCT WHERE { ?s ?p ?o }')).rows).toHaveLength(1)
-    expect(await getAllData(endpoint)).toBe(reply.body)
+    expect(await getGraphs(endpoint, ['cgmes:model:EQ', 'cgmes:model:SSH'])).toBe(reply.body)
+    expect(requests.at(-1).body).toContain('FROM <cgmes:model:EQ> FROM <cgmes:model:SSH> WHERE')
     reply = select(['n'], [{ n: { type: 'literal', value: '42' } }])
-    expect(await countTriples(endpoint)).toBe(42)
+    expect(await countTriples(endpoint, ['cgmes:model:EQ'])).toBe(42)
+    expect(requests.at(-1).body).toContain('FROM <cgmes:model:EQ> WHERE')
   })
 
   it('shows a maximum of 100 rows', async () => {
@@ -63,6 +65,13 @@ describe('endpoint client', () => {
       await expect(queryEndpoint(endpoint, 'SELECT')).rejects.toMatchObject({ type: 'syntax' })
       expect(requests).toEqual([])
     })
+
+  it('sends no request for a graph name that is not an IRI', async () => {
+    for (const name of ['EQ', 'urn:a>{}', '<urn:a>']) {
+      await expect(countTriples(endpoint, [name])).rejects.toMatchObject({ type: 'syntax' })
+    }
+    expect(requests).toEqual([])
+  })
 
   it('does not follow a redirect to a different address', async () => {
     reply = { status: 307, headers: { location: `${endpoint}/other` } }
@@ -81,6 +90,6 @@ describe('endpoint client', () => {
   it('validates the data of the endpoint', async () => {
     reply = { body: '<urn:a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:T> .' }
     const text = 'PREFIX sh: <http://www.w3.org/ns/shacl#> <urn:S> a sh:NodeShape ; sh:targetClass <urn:T> ; sh:nodeKind sh:Literal .'
-    expect((await runJob({ kind: 'shacl', text, endpoint })).rows).toHaveLength(1)
+    expect((await runJob({ kind: 'shacl', text, graphs: ['cgmes:model:EQ'], endpoint })).rows).toHaveLength(1)
   })
 })

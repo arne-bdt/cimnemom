@@ -1,25 +1,51 @@
 # Find the breakers
 
-Our sample grid has two substations, three voltage levels and three breakers. Which breaker belongs to which substation?
+Now you write queries yourself. We start small: what are the breakers of Svedala called?
 
-Press **Run**.
+<cim-example src="first-query.rq"></cim-example>
+
+A SPARQL query is a pattern with gaps. You write triples, and you put a variable with a question mark where you do not know the answer.
+
+- `?breaker a cim:Breaker` matches each thing that is a breaker. The little word `a` means "is a".
+- `?breaker cim:IdentifiedObject.name ?name` matches its name. It is the same variable, so it must be the same breaker.
+- `SELECT` says which variables you want to see. `ORDER BY` sorts, and `LIMIT` stops after ten rows.
+
+::: tip Try it
+Remove the line with `LIMIT`. The book shows a maximum of 100 rows, so you do not see all 439 breakers. To count them, change `SELECT ?name` to `SELECT (COUNT(?name) AS ?n)` and remove `ORDER BY ?name` too.
+:::
+
+## Which substation, and is it open?
+
+A list of names is not very useful. Let us look at our two favourite substations and add the state.
 
 <cim-example src="breakers.rq"></cim-example>
 
-## How the query finds the way
+All breakers of Hammarvattnet are closed. In Storfors, one is open. [Remember it](./switch-state).
 
-A breaker does not know its substation. It knows only the container it sits in, and here that container is a voltage level. The voltage level knows the substation. The query walks both steps in one line:
+A breaker does not know its substation. It knows only the container it sits in, and that container is a voltage level. The voltage level knows the substation. The query walks both steps in one line:
 
 ```sparql
-?b cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s
+cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s
 ```
 
 The `/` means "then follow". It is called a property path.
 
-## The missing switch state
+The last pattern looks into a second graph. The breaker is in EQ, and its position is in SSH. The variable `?b` connects them.
 
-Breaker 3 shows a dash because the data does not say whether it is open. Without `OPTIONAL`, the breaker would disappear from the result, and nobody would tell you.
+The semicolon is an abbreviation too. It means "and the same subject also …".
 
-Try it: remove the word `OPTIONAL` together with its braces, keep the line inside, and run the query again. How many breakers are left?
+## The substations that disappear
 
-Next: [Check the breakers](./validate-the-breakers)
+How many breakers does each substation have?
+
+<cim-example src="breakers-per-substation.rq"></cim-example>
+
+Many small stations have none at all. You see them only because of the word `OPTIONAL`. It means: add this if you can, but keep the row in any case.
+
+::: tip Try it
+Remove `OPTIONAL` together with its braces and keep the two lines inside. The smallest number in the list is now 2. The stations without a breaker are gone, and nobody told you.
+:::
+
+This is the most frequent surprise in SPARQL. A pattern without a match is not an error. The row just is not there.
+
+Next: [Who are you? Identity in CIM](./identity)

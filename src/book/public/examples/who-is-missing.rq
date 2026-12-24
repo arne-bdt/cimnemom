@@ -1,0 +1,12 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX dcat: <http://www.w3.org/ns/dcat#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
+
+SELECT ?missing ?graph ?title
+WHERE {
+  GRAPH cgmes:header:EQ { ?model md:Model.DependentOn ?missing }
+  GRAPH ?graph { ?missing a dcat:Dataset ; dcterms:description ?title }
+}
+ORDER BY ?graph

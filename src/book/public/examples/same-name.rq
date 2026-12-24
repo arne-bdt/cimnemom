@@ -1,9 +1,12 @@
-# data: identity.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
-SELECT ?name (COUNT(?breaker) AS ?breakers)
+SELECT ?name (COUNT(?object) AS ?objects)
 WHERE {
-  GRAPH ?graph { ?breaker a cim:Breaker ; cim:IdentifiedObject.name ?name }
+  GRAPH cgmes:model:EQ { ?object cim:IdentifiedObject.name ?name }
 }
 GROUP BY ?name
-ORDER BY ?name
+HAVING (COUNT(?object) > 1)
+ORDER BY DESC(?objects) ?name
+LIMIT 20

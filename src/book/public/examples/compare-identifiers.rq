@@ -1,15 +1,15 @@
-# data: identity.trig
+# data: no-base
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
 SELECT ?name ?mrid ?open
 WHERE {
-  GRAPH ex:graph-eq {
+  GRAPH cgmes:model:EQ {
     ?inEquipment a cim:Breaker ;
       cim:IdentifiedObject.name ?name ;
       cim:IdentifiedObject.mRID ?mrid .
   }
-  GRAPH ex:graph-ssh { ?inState cim:Switch.open ?open }
+  GRAPH cgmes:model:SSH { ?inState cim:Switch.open ?open }
   FILTER (STRAFTER(STR(?inState), "#_") = ?mrid)
 }
-ORDER BY ?name ?mrid
+ORDER BY ?name

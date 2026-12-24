@@ -1,22 +1,24 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
 SELECT ?switch ?open ?sameBus
 WHERE {
-  GRAPH ex:graph-eq {
-    ?s cim:Switch.normalOpen ?normal ;
+  GRAPH cgmes:model:EQ {
+    ?level cim:IdentifiedObject.name "STORFORS_1_AT131" .
+    ?s cim:Equipment.EquipmentContainer ?level ;
+      cim:Switch.normalOpen ?normal ;
       cim:IdentifiedObject.name ?switch .
     ?t1 cim:Terminal.ConductingEquipment ?s ;
       cim:ACDCTerminal.sequenceNumber 1 .
     ?t2 cim:Terminal.ConductingEquipment ?s ;
       cim:ACDCTerminal.sequenceNumber 2 .
   }
-  GRAPH ex:graph-tp {
+  GRAPH cgmes:model:TP {
     ?t1 cim:Terminal.TopologicalNode ?bus1 .
     ?t2 cim:Terminal.TopologicalNode ?bus2 .
   }
-  OPTIONAL { GRAPH ex:graph-ssh { ?s cim:Switch.open ?open } }
+  GRAPH cgmes:model:SSH { ?s cim:Switch.open ?open }
   BIND (?bus1 = ?bus2 AS ?sameBus)
 }
 ORDER BY ?switch

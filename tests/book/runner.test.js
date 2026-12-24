@@ -1,27 +1,52 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { LIMITS_MS, runInWorker } from '../../src/book/lib/runner.js'
+import { LIMITS_MS, LOAD_LIMIT_MS, runInWorker, stopIdleWorker } from '../../src/book/lib/runner.js'
 
 class FakeWorker {
-  constructor() { FakeWorker.last = this; this.stopped = false }
+  static count = 0
+  constructor() { FakeWorker.last = this; FakeWorker.count += 1; this.stopped = false }
   postMessage(message) { this.message = message }
   terminate() { this.stopped = true }
 }
 const start = (kind = 'sparql') => runInWorker({ kind, text: 'q', data: 'd' }, { createWorker: () => new FakeWorker() })
 
 beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
+afterEach(() => { stopIdleWorker(); vi.useRealTimers() })
+const send = (data) => FakeWorker.last.onmessage({ data })
 
-it('returns the result and stops the worker', async () => {
-  const run = start()
-  FakeWorker.last.onmessage({ data: { result: { rows: [] } } })
-  await expect(run).resolves.toEqual({ rows: [] })
-  expect(FakeWorker.last.stopped).toBe(true)
+it('returns the result and uses the worker again', async () => {
+  const count = FakeWorker.count
+  for (let i = 0; i < 2; i += 1) {
+    const run = start()
+    send({ ready: true })
+    send({ result: { rows: [] } })
+    await expect(run).resolves.toEqual({ rows: [] })
+  }
+  await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS)
+  expect([FakeWorker.count - count, FakeWorker.last.stopped]).toEqual([1, false])
 })
 
-// [utest->dsn~book-worker~1]
+it('does not give two examples to one worker', async () => {
+  const count = FakeWorker.count
+  const runs = [start(), start()]
+  expect(FakeWorker.count - count).toBe(2)
+  for (const run of runs) run.catch(() => {})
+  await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS)
+})
+
+it('has a separate limit for the sample data', async () => {
+  const run = start()
+  const check = expect(run).rejects.toMatchObject({ type: 'time-limit', message: expect.stringContaining('sample data') })
+  await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS)
+  expect(FakeWorker.last.stopped).toBe(true)
+  await check
+})
+
+// [utest->dsn~book-worker~2]
 it.each([['sparql', 5000], ['count', 5000], ['shacl', 30_000]])('stops %s after %i ms and not before', async (kind, limit) => {
   expect(LIMITS_MS[kind]).toBe(limit)
   const run = start(kind)
+  await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS / 2)
+  send({ ready: true })
   const check = expect(run).rejects.toMatchObject({ type: 'time-limit' })
   await vi.advanceTimersByTimeAsync(limit - 1)
   expect(FakeWorker.last.stopped).toBe(false)

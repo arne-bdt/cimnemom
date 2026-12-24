@@ -8,44 +8,55 @@ A simple question. CGMES has three answers.
 | `cim:Switch.open` | SSH | The position that we assume for this moment |
 | `cim:SvSwitch.open` | SV | The position in the calculated result |
 
-Here they are, side by side:
+We go to Storfors in the north, where a large hydro generator feeds two lines.
+
+<StorforsDiagram />
+
+Here are the three answers for each switch:
 
 <cim-example src="three-positions.rq"></cim-example>
 
 ## Read it like a detective
 
-**Breaker 2** is open, and that is normal. Line 2 is a reserve.
+Four switches are open. Look where they are in the diagram: they are all the ways to the lower busbar, C130. So this busbar is cut off. Nothing is broken. The station can run on one busbar, and the other one is free, perhaps for maintenance.
 
-**Disconnector 2** is normally closed, but the state says open. Somebody isolated Line 2, perhaps for maintenance. If you only read `normalOpen`, you miss it.
+The normal position of these four is *closed*. If you only read `normalOpen`, you believe that both busbars are in service.
 
-**Breaker 3** has no assumed position. The dash does not mean closed. It does not mean open. It means that nobody told us. The profile requires exactly one value for `cim:Switch.open`, so this model is not complete.
+The calculated position agrees with the assumed one everywhere. It should. A calculation starts from the assumed positions, and a difference would need a good explanation.
 
-But there is a clue. The result says that Breaker 3 is closed. Whoever calculated it made a choice. Was it a default value? The normal position? You cannot tell from the data, so you ask.
+::: tip Try it
+Change `"STORFORS_1_AT131"` to `"HAMMARVATT_5_ST3"`. What is the position of the switches in our home substation?
+:::
 
-## Careful with defaults
+## A normal day?
+
+Does Svedala use this difference between normal and now on purpose? Count the combinations:
+
+<cim-example src="normal-positions.rq"></cim-example>
+
+Not one switch is normally open, but 432 are open now. In a real grid, some switches are open for years, and their normal position should say so. Here, somebody probably never filled in the value with care, and wrote `false` everywhere. The data is valid. You just cannot learn much from it.
+
+That is a useful reflex: before you trust a property, count its values.
+
+## What a missing value does
+
+In Svedala, each switch has all three values. Your data will not be so friendly. If a position is missing, it does not mean closed. It does not mean open. It means that nobody told us.
 
 It is tempting to fill the gap:
 
 ```sparql
-BIND (COALESCE(?open, ?normal) AS ?position)
+BIND (COALESCE(?assumed, ?normal) AS ?position)
 ```
 
-`COALESCE` takes the first value that exists. The line is short, practical, and it hides the problem. An assumption now looks like a fact. If you must use a default, say so in the result:
+`COALESCE` takes the first value that exists. The line is short, practical, and it hides the problem. An assumption now looks like a fact. If you must use a default, add a column that says so.
 
-<cim-example src="position-report.rq"></cim-example>
-
-::: tip Try it
-Add `FILTER (?open = false)` at the end of the `WHERE` part to keep the closed switches. Breaker 3 disappears. Now use `FILTER (?open != true)` instead. Did you expect Breaker 3 to come back?
-:::
-
-It does not come back. A comparison with a missing value is neither true nor false. It is an error, and `FILTER` drops the row. Whoever counts "all switches that are not open" this way counts wrong. To find missing values, ask for them: `FILTER (!BOUND(?open))`.
+Filters have a trap too. `FILTER (?assumed != true)` does not keep the rows without a value. A comparison with a missing value is neither true nor false. It is an error, and `FILTER` drops the row. To find missing values, ask for them: `FILTER (!BOUND(?assumed))`.
 
 ## More traps
 
 - `cim:SvSwitch` is not a switch. It is a separate object that points to a switch with `cim:SvSwitch.Switch`.
-- `cim:Switch.locked` is a second value in SSH. Do not put it into the same `OPTIONAL` as `open`. If one of them is missing, you lose both.
 - `cim:ACDCTerminal.connected` also sounds like a switch position. The CGMES vocabulary says that it must not be used to decide if a switch conducts.
-- `cim:Equipment.inService false` means that calculations treat the equipment as if it is not in the model, no matter how the switch stands.
+- `cim:Equipment.inService false` means that calculations treat the equipment as if it is not in the model, no matter how the switch stands. In Svedala, this is true for 46 closed switches. Remember them for the next page.
 
 *Source: descriptions in the CGMES 3.0 vocabularies for Core Equipment, Steady State Hypothesis and State Variables (IEC 61970-600-2).*
 

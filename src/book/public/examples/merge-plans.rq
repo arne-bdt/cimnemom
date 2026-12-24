@@ -1,22 +1,23 @@
-# data: parallel-plans.trig
-PREFIX ex: <http://example.org/grid#>
-PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+# data: plans
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
-SELECT DISTINCT ?subject ?predicate ?object
+SELECT DISTINCT ?name ?property ?value
 WHERE {
   {
     # What nobody removed
-    GRAPH ex:graph-base { ?subject ?predicate ?object }
-    GRAPH ex:graph-ada { ?subject ?predicate ?object }
-    GRAPH ex:graph-ben { ?subject ?predicate ?object }
+    GRAPH cgmes:model:SSH { ?object ?property ?value }
+    GRAPH cgmes:model:SSH:Ada { ?object ?property ?value }
+    GRAPH cgmes:model:SSH:Ben { ?object ?property ?value }
   }
   UNION
   {
     # What somebody added
-    VALUES ?plan { ex:graph-ada ex:graph-ben }
-    GRAPH ?plan { ?subject ?predicate ?object }
-    FILTER NOT EXISTS { GRAPH ex:graph-base { ?subject ?predicate ?object } }
+    VALUES ?plan { cgmes:model:SSH:Ada cgmes:model:SSH:Ben }
+    GRAPH ?plan { ?object ?property ?value }
+    FILTER NOT EXISTS { GRAPH cgmes:model:SSH { ?object ?property ?value } }
   }
-  FILTER (?predicate != rdf:type)
+  GRAPH cgmes:model:EQ { ?object cim:IdentifiedObject.name ?name }
+  FILTER (?property IN (cim:Switch.open, cim:EnergyConsumer.p, cim:RotatingMachine.p))
 }
-ORDER BY ?subject ?predicate ?object
+ORDER BY ?property ?name ?value

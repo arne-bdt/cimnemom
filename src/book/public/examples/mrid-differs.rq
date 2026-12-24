@@ -1,0 +1,9 @@
+# data: svedala
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?graph ?object ?mrid ?name
+WHERE {
+  GRAPH ?graph { ?object cim:IdentifiedObject.mRID ?mrid }
+  FILTER (STR(?object) != CONCAT("urn:uuid:", ?mrid))
+  GRAPH ?graph { ?object cim:IdentifiedObject.name ?name }
+}

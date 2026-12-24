@@ -1,26 +1,24 @@
 # Walk the network
 
-A line does not know its neighbours. A breaker does not know which line it protects. So how does a model know what is connected?
+You know [terminals and nodes](./terminals). One step from node to node is four hops: back to the terminal, on to the equipment, back to its other terminal, on to the next node. The `^` means "against the arrow".
 
-<GridDiagram />
+This is one step from the main busbar of Storfors:
 
-## Plugs and sockets
+<cim-example src="one-step.rq"></cim-example>
 
-Each piece of equipment has terminals. Think of plugs: a line has two, a load has one. A `cim:ConnectivityNode` is the socket strip. Everything that is plugged into the same node is connected.
+<StorforsDiagram />
 
-```
-Breaker 3 ── terminal ── S110-2 ── terminal ── South town
-```
-
-Both arrows start at the terminal: `cim:Terminal.ConductingEquipment` points to the equipment, and `cim:Terminal.ConnectivityNode` points to the node. So one step from node to node is four hops. Go back to the terminal, on to the equipment, back to its other terminal, on to the next node. The `^` means "against the arrow".
-
-Start at the boundary point X1 and walk as far as you can:
+Now put a star behind the step, and walk as far as you can. We start at the generator:
 
 <cim-example src="walk-the-grid.rq"></cim-example>
 
-One property path, and we reach all ten nodes, through lines, switches and the transformer.
+One property path, and we reach all 13 nodes of the station.
 
-Too good to be true? Yes. We walked straight through Breaker 2 and Disconnector 2, and they are open. A property path looks only at the arrows. It cannot stop in the middle and ask for a switch position.
+Too good to be true? Yes. `AT131_C130_STORF` is in the list, the busbar that is [cut off](./switch-state). We walked straight through open switches. A property path looks only at the arrows. It cannot stop in the middle and ask for a switch position.
+
+::: warning Only one station
+This example uses a file with only the substation Storfors. On the whole of Svedala, the walk visits 1,192 nodes, and the small engine in this page does not finish in time.
+:::
 
 ## From nodes to buses
 
@@ -28,23 +26,31 @@ The tool that can is called a topology processor. It takes the nodes of EQ and t
 
 <cim-example src="nodes-and-buses.rq"></cim-example>
 
-Ten nodes became six buses. The two ends of Line 2 are alone and have no voltage, because no closed switch leads to them. In the SV profile, they are not part of the `cim:TopologicalIsland`, the set of buses with power.
+Twelve nodes became two buses. The first one has 143.3 kV. The second one is the busbar C130, alone and without a voltage.
 
 EQ stays the same when somebody operates a switch. TP does not. Never reuse the topology of 10:30 for the state of 11:30.
 
 ## Check the topology processor
 
-We can test its work. The two sides of a closed switch must be on the same bus. The two sides of an open switch are usually on different buses. (This holds for switches with `cim:Switch.retained false`. A retained switch stays visible in the calculation, so it gets two buses even when it is closed.)
+We can test its work. The two sides of a closed switch must be on the same bus. The two sides of an open switch are usually on different buses.
 
 <cim-example src="switch-between-buses.rq"></cim-example>
 
-Look at Breaker 3 again. The state is missing, but both sides are on one bus. The topology processor treated it as closed. That is the second clue from the [previous page](./switch-state), and it agrees with the first.
+Perfect: where `?open` is true, `?sameBus` is false, and the other way round.
+
+And in the rest of the grid? Let us look for closed switches between two different buses. There should be none.
+
+<cim-example src="switch-contradictions.rq"></cim-example>
+
+Forty-seven! Is the topology of Svedala wrong? Look at the second column. All but one of them are *out of service*. A calculation must ignore such a switch, so it does not connect anything. The topology processor was right, and our rule was too simple.
+
+One suspect is left: `FT41_SVC-S(1)`. It is in service and closed, and it still has two buses. The answer is one more property.
 
 ::: tip Try it
-Turn the query into an alarm that shows only contradictions. Add `FILTER (?open = ?sameBus)` at the end of the `WHERE` part. No rows is good news here.
+Add `cim:Switch.retained ?retained ;` after `?s cim:Switch.normalOpen ?normal ;` and add `?retained` to the `SELECT` line. Only one switch says `true`. Guess which one.
 :::
 
-A row for an open switch is not always a mistake. If a second, closed path leads around the switch, both sides are on one bus anyway. ENTSO-E therefore treats this check as a warning and not as an error.
+A **retained** switch stays visible in the calculation, so it gets two buses even when it is closed. Case closed. A check that finds something is not always right. But it always teaches you something about the data, or about the check.
 
 ## Two kinds of model
 

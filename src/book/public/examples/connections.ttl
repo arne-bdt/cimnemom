@@ -1,7 +1,8 @@
-# data: delivery.ttl
-@prefix sh: <http://www.w3.org/ns/shacl#> .
+# data: broken
+# graphs: cgmes:model:EQ
 @prefix cim: <http://iec.ch/TC57/CIM100#> .
-@prefix ex: <http://example.org/grid#> .
+@prefix ex: <http://example.org/book#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
 
 ex:TwoTerminals a sh:NodeShape ;
   sh:targetClass cim:Breaker ;

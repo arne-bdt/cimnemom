@@ -1,0 +1,16 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT DISTINCT ?equipment ?neighbour
+FROM cgmes:model:EQ
+WHERE {
+  ?busbar cim:IdentifiedObject.name "AT131_A130_STORF" ;
+    a cim:ConnectivityNode ;
+    ^cim:Terminal.ConnectivityNode/cim:Terminal.ConductingEquipment ?e .
+  ?e cim:IdentifiedObject.name ?equipment ;
+    ^cim:Terminal.ConductingEquipment/cim:Terminal.ConnectivityNode ?n .
+  ?n cim:IdentifiedObject.name ?neighbour .
+  FILTER (?n != ?busbar)
+}
+ORDER BY ?equipment

@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { endpointSetting } from '../../src/book/lib/endpoint-setting.js'
 import { errorView, ERRORS } from '../../src/book/lib/error-view.js'
 import { ExampleError } from '../../src/book/lib/example.js'
+import { loadData } from '../../src/book/lib/sample-data.js'
 
 const runInWorker = vi.hoisted(() => vi.fn())
 vi.mock('../../src/book/lib/runner.js', () => ({ runInWorker }))
 await import('../../src/book/lib/component.js')
 
 const ENDPOINT = 'http://localhost:3030/ds'
+const DATA = ['grid', 'other'].map((name) => `${location.origin}/data/${name}.trig.txt`)
 const urls = []
 const text = (value) => ({ type: 'Literal', value })
 const button = (example, name) => [...example.querySelectorAll('button')].find((b) => b.textContent === name)
@@ -31,19 +33,19 @@ beforeEach(() => {
   urls.length = 0
   vi.stubGlobal('fetch', async (url) => {
     urls.push(url)
-    return { ok: true, text: async () => (url.includes('/examples/') ? '# data: grid.ttl\nfirst text' : 'the data') }
+    return { ok: true, text: async () => (url.includes('/examples/') ? '# data: grid other\n# graphs: cgmes:model:EQ\nfirst text' : 'the data') }
   })
 })
 afterEach(() => { endpointSetting.clear(); document.body.replaceChildren() })
 
-// [utest->dsn~book-component~2]
+// [utest->dsn~book-component~3]
 describe('example component', () => {
   it('runs the changed text, shows a table and resets the text', async () => {
     runInWorker.mockResolvedValue({ columns: ['a', 'b'], rows: [[text('<b>x</b>'), null]], more: true })
     const example = await show('q.rq')
     example.editor.value = 'changed'
     await run(example)
-    expect(runInWorker).toHaveBeenCalledWith(expect.objectContaining({ kind: 'sparql', text: 'changed', data: 'the data' }))
+    expect(runInWorker).toHaveBeenCalledWith(expect.objectContaining({ kind: 'sparql', text: 'changed', data: DATA }))
     expect(rows(example)).toEqual([['<b>x</b>', '–']])
     expect(example.output.textContent).toContain('Only the first 1 rows are shown. There are more.')
     button(example, 'Reset').click()
@@ -54,8 +56,10 @@ describe('example component', () => {
   it('shows SHACL results, or that there are none', async () => {
     runInWorker.mockResolvedValueOnce({ columns: ['focus node'], rows: [[text('n')]], more: false })
     const example = await show('s.ttl')
+    expect(example.graphs.value).toBe('cgmes:model:EQ')
+    example.graphs.value += ' cgmes:model:SSH'
     await run(example)
-    expect(runInWorker).toHaveBeenCalledWith(expect.objectContaining({ kind: 'shacl', data: 'the data' }))
+    expect(runInWorker).toHaveBeenCalledWith(expect.objectContaining({ kind: 'shacl', data: DATA, graphs: ['cgmes:model:EQ', 'cgmes:model:SSH'] }))
     expect(example.output.textContent).toContain('1 result')
     runInWorker.mockResolvedValueOnce({ columns: ['focus node'], rows: [], more: false })
     await run(example)
@@ -63,10 +67,22 @@ describe('example component', () => {
   })
 })
 
-// [utest->dsn~book-local-data~1]
-it('loads the example and its data from the address of the book', async () => {
-  await show('q.rq')
-  expect(urls).toEqual(['/examples/q.rq', '/data/grid.ttl'])
+// [utest->dsn~book-local-data~2]
+describe('local data', () => {
+  it('loads only the example until the reader starts it', async () => {
+    await show('q.rq')
+    expect(urls).toEqual(['/examples/q.rq'])
+  })
+  it('loads the files of a run one time, and each file with its own blank nodes', async () => {
+    const loaded = []
+    const load = async (url) => { loaded.push(url); return `_:b <urn:p> "${url}" .` }
+    const store = await loadData(['a', 'b'], load)
+    expect(store.getSubjects()).toHaveLength(2)
+    expect(await loadData(['a', 'b'], load)).toBe(store)
+    expect(loaded).toEqual(['a', 'b'])
+    await loadData(['a'], load)
+    expect(loaded).toEqual(['a', 'b', 'a'])
+  })
 })
 
 // [utest->dsn~book-errors~1]
@@ -86,7 +102,7 @@ describe('error messages', () => {
 describe('endpoint setting', () => {
   it('applies to all examples and goes back to the sample data', async () => {
     const [first, second] = [await show('a.rq'), await show('b.rq')]
-    expect(first.source.textContent).toBe('Sample data')
+    expect(first.source.textContent).toBe('Sample data: grid, other')
     button(first, 'Use my endpoint').click()
     first.address.value = ENDPOINT
     first.form.dispatchEvent(new Event('submit', { cancelable: true }))
@@ -95,7 +111,7 @@ describe('endpoint setting', () => {
     await run(second)
     expect(runInWorker).toHaveBeenLastCalledWith(expect.objectContaining({ endpoint: ENDPOINT }))
     button(second, 'Use sample data').click()
-    expect(first.source.textContent).toBe('Sample data')
+    expect(first.source.textContent).toBe('Sample data: grid, other')
     await run(first)
     expect(runInWorker).toHaveBeenLastCalledWith(expect.objectContaining({ endpoint: null }))
   })
@@ -116,7 +132,7 @@ describe('endpoint setting', () => {
   })
 })
 
-// [utest->dsn~book-endpoint-shacl~1]
+// [utest->dsn~book-endpoint-shacl~2]
 describe('SHACL with endpoint data', () => {
   it('warns with the number of triples before it gets the data', async () => {
     endpointSetting.set(ENDPOINT)
@@ -132,6 +148,6 @@ describe('SHACL with endpoint data', () => {
     await run(example)
     button(example, 'Get the data and validate').click()
     await vi.waitFor(() => expect(rows(example)).toEqual([['n']]))
-    expect(runInWorker.mock.calls.at(-1)[0]).toMatchObject({ kind: 'shacl', endpoint: ENDPOINT })
+    expect(runInWorker.mock.calls.at(-1)[0]).toMatchObject({ kind: 'shacl', endpoint: ENDPOINT, graphs: ['cgmes:model:EQ'] })
   })
 })

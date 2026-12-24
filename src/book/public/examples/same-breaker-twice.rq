@@ -1,10 +1,13 @@
-# data: identity.trig
+# data: no-base
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
 SELECT ?name ?open
 WHERE {
-  GRAPH ex:graph-eq { ?breaker a cim:Breaker ; cim:IdentifiedObject.name ?name }
-  OPTIONAL { GRAPH ex:graph-ssh { ?breaker cim:Switch.open ?open } }
+  GRAPH cgmes:model:EQ {
+    ?breaker a cim:Breaker ;
+      cim:IdentifiedObject.name ?name
+  }
+  OPTIONAL { GRAPH cgmes:model:SSH { ?breaker cim:Switch.open ?open } }
 }
 ORDER BY ?name

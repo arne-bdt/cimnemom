@@ -1,19 +1,20 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 
 SELECT ?bus ?node ?kilovolt
 WHERE {
-  GRAPH ex:graph-tp {
+  GRAPH cgmes:model:EQ {
+    ?level cim:IdentifiedObject.name "STORFORS_1_AT131" .
+    ?n cim:ConnectivityNode.ConnectivityNodeContainer ?level ;
+      cim:IdentifiedObject.name ?node .
+  }
+  GRAPH cgmes:model:TP {
     ?n cim:ConnectivityNode.TopologicalNode ?b .
     ?b cim:IdentifiedObject.name ?bus .
   }
-  GRAPH ?grid {
-    ?n cim:ConnectivityNode.ConnectivityNodeContainer ?container ;
-      cim:IdentifiedObject.name ?node .
-  }
   OPTIONAL {
-    GRAPH ex:graph-sv {
+    GRAPH cgmes:model:SV {
       ?v cim:SvVoltage.TopologicalNode ?b ; cim:SvVoltage.v ?kilovolt .
     }
   }

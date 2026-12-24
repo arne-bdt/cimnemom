@@ -1,16 +1,19 @@
-# data: grid.trig
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX ex: <http://example.org/grid#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?name (xsd:integer(ROUND(1000 * SUM(?p))) AS ?kilowatt)
-FROM ex:graph-eq
-FROM ex:graph-sv
+SELECT ?name (SUM(xsd:decimal(STR(?p))) AS ?megawatt)
 WHERE {
-  VALUES ?class { cim:ACLineSegment cim:PowerTransformer }
-  ?branch a ?class ; cim:IdentifiedObject.name ?name .
-  ?flow cim:SvPowerFlow.Terminal/cim:Terminal.ConductingEquipment ?branch ;
-    cim:SvPowerFlow.p ?p .
+  GRAPH cgmes:model:EQ {
+    ?line a cim:ACLineSegment ; cim:IdentifiedObject.name ?name .
+    ?terminal cim:Terminal.ConductingEquipment ?line .
+  }
+  GRAPH cgmes:model:SV {
+    ?flow cim:SvPowerFlow.Terminal ?terminal ;
+      cim:SvPowerFlow.p ?p
+  }
 }
 GROUP BY ?name
-ORDER BY ?name
+ORDER BY DESC(SUM(xsd:decimal(STR(?p)))) ?name
+LIMIT 10

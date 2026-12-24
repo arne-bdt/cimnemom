@@ -189,11 +189,13 @@ Covers:
 Needs: dsn
 
 ### Stop a Slow SPARQL Example
-`req~book-time-limit~2`
+`req~book-time-limit~3`
 
 Status: approved
 
 When a SPARQL example runs for 5 seconds, the book must stop it and tell the reader the cause.
+
+This time does not include the time to load the sample data. It includes the time to get data from an endpoint.
 
 Rationale: A slow example must not block the page.
 
@@ -203,13 +205,13 @@ Covers:
 Needs: dsn, itest
 
 ### Stop a Slow SHACL Example
-`req~book-shacl-time-limit~1`
+`req~book-shacl-time-limit~2`
 
 Status: approved
 
 When a SHACL example runs for 30 seconds, the book must stop it and tell the reader the cause.
 
-This time includes the time to get data from an endpoint.
+This time does not include the time to load the sample data. It includes the time to get data from an endpoint.
 
 Rationale: The browser must get all the data before it can validate the data.
 
@@ -275,11 +277,11 @@ Covers:
 Needs: dsn
 
 ### Validate Data from the Endpoint
-`req~book-validate-endpoint~1`
+`req~book-validate-endpoint~2`
 
 Status: approved
 
-When the reader starts a SHACL example while an endpoint is active, the book must validate the data from that endpoint.
+When the reader starts a SHACL example while an endpoint is active, the book must validate the selected graphs of that endpoint.
 
 Rationale: The reader can find errors in their own network model.
 
@@ -299,5 +301,61 @@ Rationale: The browser gets all the data, and a large data set can stop the page
 
 Covers:
 - `feat~book-validate-reader-data~1`
+
+Needs: dsn
+
+### Select the Graphs to Validate
+`req~book-select-graphs~1`
+
+Status: approved
+
+When the reader starts a SHACL example, the book must validate only the graphs that the example shows to the reader. The reader can change these graphs.
+
+Rationale: A rule sees only the data that it gets. The reader must know which data this is.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn
+
+### Use Logical Graph Names
+`req~book-graph-names~1`
+
+Status: approved
+
+Each example must name the graphs that it uses. The names are the logical names, for example `cgmes:schema:EQ`, `cgmes:model:EQ` and `cgmes:header:EQ`.
+
+Rationale: The same example operates on a cimnemom server without a change.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn
+
+### Use Published Test Data
+`req~book-published-data~1`
+
+Status: approved
+
+The examples must use the ReliCapGrid data of ENTSO-E. The book must show the origin, the licence and each change of the data.
+
+Rationale: The reader sees a realistic model and can compare the results with the original files.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn
+
+### Introduce CIM and CGMES
+`req~book-introduction~1`
+
+Status: approved
+
+The book must start with an introduction to CIM and CGMES for readers who know neither of them. SHACL must come after SPARQL.
+
+Rationale: A reader must know the model before a query or a rule is useful.
+
+Covers:
+- `feat~book-examples~1`
 
 Needs: dsn

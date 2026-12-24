@@ -1,11 +1,11 @@
-# data: switches.ttl
-@prefix sh: <http://www.w3.org/ns/shacl#> .
+# data: broken schema
+# graphs: cgmes:model:EQ
 @prefix cim: <http://iec.ch/TC57/CIM100#> .
-@prefix ex: <http://example.org/grid#> .
+@prefix ex: <http://example.org/book#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
 
 ex:SwitchShape a sh:NodeShape ;
-  sh:targetClass cim:Breaker , cim:Disconnector ,
-    cim:GroundDisconnector , cim:DisconnectingCircuitBreaker ;
+  sh:targetClass cim:Switch ;
   sh:property [
     sh:path cim:Switch.normalOpen ;
     sh:minCount 1 ;

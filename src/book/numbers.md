@@ -4,11 +4,11 @@ Which is more, 20 or 110? Ask a computer that thinks both are text:
 
 <cim-example src="text-or-number.rq"></cim-example>
 
-The query sorts by the text, and "110" comes before "20", as in a dictionary.
+These are the standard voltages of the grid. The query sorts by the text, and "110" comes before "20", as in a dictionary.
 
 ## Where the text comes from
 
-CIMXML writes `<cim:BaseVoltage.nominalVoltage>110</…>`. It does not say that this is a number. The type is in the vocabulary of the profile, and there it is a voltage with a floating-point value. A tool that knows CGMES looks it up. A general RDF tool does not, and every value becomes text.
+CIMXML writes `<cim:BaseVoltage.nominalVoltage>110</…>`. It does not say that this is a number. The type is in the [dictionary](./dictionary) of the profile, and there it is a voltage with a floating-point value. A tool that knows CGMES looks it up. A general RDF tool does not, and every value becomes text. We loaded the data of this one example without the types.
 
 ::: tip Try it
 Add `FILTER (?text > 100)` before the last brace. All rows disappear, without an error, because text and number cannot be compared. Change it to `FILTER (xsd:float(?text) > 100)`.
@@ -16,24 +16,23 @@ Add `FILTER (?text > 100)` before the last brace. All rows disappear, without an
 
 By the way, `3.8E2` is just 380 in formal clothes. It is the standard spelling of a floating-point number.
 
-## Units are not in the data
-
-A value never carries its unit. The vocabulary fixes it once for all:
-
-| Quantity | Unit | Example |
-|---|---|---|
-| Voltage | kV | `cim:SvVoltage.v` |
-| Current | A | `cim:CurrentLimit.value` |
-| Active, reactive and apparent power | MW, Mvar, MVA | `cim:SvPowerFlow.p` |
-| Resistance, reactance | ohm | `cim:ACLineSegment.r` |
-| Susceptance | S | `cim:ACLineSegment.bch` |
-| Length | km | `cim:Conductor.length` |
-
-Resistance is for the whole line, not for one kilometre. Voltage is in kV, but current is in A and not in kA. Mix them, and you are wrong by a factor of 1000.
-
 ## The sign is a direction
 
-`cim:SvPowerFlow.p` is positive when power leaves the bus and goes into the equipment. The same convention holds for loads and machines. A load of 95 MW has `p = 95`. A generator that produces 95 MW has `p = -95`. Read it as "how much does this thing take from the bus".
+`cim:SvPowerFlow.p` is positive when power leaves the bus and goes into the equipment. The same convention holds for loads and machines. The load in Hammarvattnet takes 0.75 MW and has `p = 0.749655`. Its generator produces 4.2 MW and has `p = -4.20678`. Read it as "how much does this thing take from the bus".
+
+So you can add the flows of everything that is connected to one bus, and the sum is zero. Or almost.
+
+## Never ask floats for equality
+
+Floating-point numbers are rounded, and each file is rounded once more when somebody writes it. A sum that must be zero is often `0.0004`. Compare with a tolerance: write `ABS(?sum) < 0.01` and not `?sum = 0`. Decide on the tolerance together with the people who use the result.
+
+Two tools can also give two different sums, because one of them adds with more digits. When you need the same result everywhere, calculate with decimal numbers: `xsd:decimal(STR(?p))` keeps exactly the digits that are in the file. The sums in this book do this.
+
+Can you see the effect? A limit has two values in CGMES 3.0: `cim:CurrentLimit.normalValue` in EQ and `cim:CurrentLimit.value` in SSH. On a hot day, the second one can be lower. Where are they different in Svedala?
+
+<cim-example src="limit-values.rq"></cim-example>
+
+Not a hot day. The differences are in the last digit. It looks as if somebody rounded twice, and in different ways.
 
 ## Is the line overloaded?
 
@@ -41,17 +40,27 @@ A limit in amperes has no direct partner in the results. SV has power and voltag
 
 <cim-example src="line-limits.rq"></cim-example>
 
-Line 1 carries about 492 A. The permanent limit is 480 A, so the answer is yes. The limit for 15 minutes is 550 A, so there is time to react. How much time? That is in `cim:OperationalLimitType.acceptableDuration`, in seconds.
-
-There is a trap here too. In CGMES 3.0, a limit has two values: `cim:CurrentLimit.normalValue` in EQ and `cim:CurrentLimit.value` in SSH. It is a hot day in Norvia, and the value in SSH is lower. With the normal value of 560 A, the overload is invisible.
+So many overloaded lines! Before you call the control room, look at the numbers. The names begin with `tatl` or `patl`. PATL is the limit that a line can carry permanently, and TATL is a limit for a short time, here 600 seconds. Almost all violations are of a TATL of exactly 500 A.
 
 ::: tip Try it
-Prove it. Change `ex:graph-ssh` to `ex:graph-eq` and `cim:CurrentLimit.value` to `cim:CurrentLimit.normalValue`.
+Is that plausible? Take line CL13. Replace everything after `WHERE` with this:
+
+```sparql
+{
+  GRAPH cgmes:model:EQ {
+    ?l cim:OperationalLimit.OperationalLimitSet/cim:OperationalLimitSet.Terminal
+        /cim:Terminal.ConductingEquipment/cim:IdentifiedObject.name ?name ;
+      cim:IdentifiedObject.name ?limit .
+    FILTER (?name = "CL13")
+  }
+  GRAPH cgmes:model:SSH { ?l cim:CurrentLimit.value ?ampere }
+}
+```
 :::
 
-## Never ask floats for equality
+The line can carry 3,600 A for ever, but only 500 A for ten minutes? It must be the other way round. A short time permits *more* current. So 500 A looks like a placeholder in the test data, and the line is fine.
 
-Floating-point numbers are rounded. A sum that must be zero is often `0.0000001`. Compare with a tolerance: write `ABS(?sum) < 0.01` and not `?sum = 0`. Decide on the tolerance together with the people who use the result.
+One line remains with a violation of its permanent limit: CL5. There, the limit is 600 A.
 
 *Source: units, signs and limit values from the CGMES 3.0 vocabularies (IEC 61970-600-2).*
 

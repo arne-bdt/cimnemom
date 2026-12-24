@@ -1,0 +1,13 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?name
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?breaker a cim:Breaker .
+    ?breaker cim:IdentifiedObject.name ?name .
+  }
+}
+ORDER BY ?name
+LIMIT 10

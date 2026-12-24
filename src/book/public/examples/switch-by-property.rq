@@ -1,0 +1,13 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?class (COUNT(?switch) AS ?switches)
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?switch cim:Switch.normalOpen ?position ;
+      a ?class
+  }
+}
+GROUP BY ?class
+ORDER BY ?class

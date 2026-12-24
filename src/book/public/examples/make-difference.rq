@@ -1,0 +1,9 @@
+# data: svedala jotunheim
+PREFIX cgmes: <cgmes:>
+
+SELECT ?object ?property ?value
+WHERE {
+  GRAPH cgmes:model:SSH:Jotunheim { ?object ?property ?value }
+  MINUS { GRAPH cgmes:model:SSH { ?object ?property ?value } }
+}
+ORDER BY ?object ?property

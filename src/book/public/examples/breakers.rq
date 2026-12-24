@@ -1,12 +1,16 @@
-# data: small-grid.ttl
+# data: svedala
+PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
 
 SELECT ?substation ?breaker ?open
 WHERE {
-  ?b a cim:Breaker ;
-     cim:IdentifiedObject.name ?breaker ;
-     cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s .
-  ?s cim:IdentifiedObject.name ?substation .
-  OPTIONAL { ?b cim:Switch.open ?open }
+  GRAPH cgmes:model:EQ {
+    ?b a cim:Breaker ;
+      cim:IdentifiedObject.name ?breaker ;
+      cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s .
+    ?s cim:IdentifiedObject.name ?substation .
+    FILTER (?substation IN ("HAMMARVATTNET ST3", "STORFORS AT131"))
+  }
+  GRAPH cgmes:model:SSH { ?b cim:Switch.open ?open }
 }
-ORDER BY ?breaker
+ORDER BY ?substation ?breaker

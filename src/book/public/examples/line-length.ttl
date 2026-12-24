@@ -1,0 +1,18 @@
+# data: svedala
+# graphs: cgmes:model:EQ
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix ex: <http://example.org/book#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+ex:LineReactance a sh:NodeShape ;
+  sh:targetClass cim:ACLineSegment ;
+  sh:severity sh:Warning ;
+  sh:sparql [
+    sh:message "Unusual: more than 1 ohm per km. Is the length correct?" ;
+    sh:select """
+      PREFIX cim: <http://iec.ch/TC57/CIM100#>
+      SELECT $this WHERE {
+        $this cim:ACLineSegment.x ?x ; cim:Conductor.length ?km .
+        FILTER (?x > 1 * ?km)
+      }""" ;
+  ] .

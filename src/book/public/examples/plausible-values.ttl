@@ -1,7 +1,8 @@
-# data: delivery.ttl
-@prefix sh: <http://www.w3.org/ns/shacl#> .
+# data: broken
+# graphs: cgmes:model:EQ
 @prefix cim: <http://iec.ch/TC57/CIM100#> .
-@prefix ex: <http://example.org/grid#> .
+@prefix ex: <http://example.org/book#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
 
 ex:HighVoltageFirst a sh:NodeShape ;
   sh:targetClass cim:PowerTransformer ;
@@ -11,22 +12,11 @@ ex:HighVoltageFirst a sh:NodeShape ;
       PREFIX cim: <http://iec.ch/TC57/CIM100#>
       SELECT $this WHERE {
         ?end1 cim:PowerTransformerEnd.PowerTransformer $this ;
-          cim:TransformerEnd.endNumber 1 ; cim:PowerTransformerEnd.ratedU ?u1 .
+          cim:TransformerEnd.endNumber 1 ;
+          cim:PowerTransformerEnd.ratedU ?u1 .
         ?end2 cim:PowerTransformerEnd.PowerTransformer $this ;
-          cim:TransformerEnd.endNumber 2 ; cim:PowerTransformerEnd.ratedU ?u2 .
+          cim:TransformerEnd.endNumber 2 ;
+          cim:PowerTransformerEnd.ratedU ?u2 .
         FILTER (?u2 > ?u1)
-      }""" ;
-  ] .
-
-ex:LineReactance a sh:NodeShape ;
-  sh:targetClass cim:ACLineSegment ;
-  sh:severity sh:Warning ;
-  sh:sparql [
-    sh:message "Unusual: less than 0.05 ohm per km. Is the unit correct?" ;
-    sh:select """
-      PREFIX cim: <http://iec.ch/TC57/CIM100#>
-      SELECT $this WHERE {
-        $this cim:ACLineSegment.x ?x ; cim:Conductor.length ?km .
-        FILTER (?x < 0.05 * ?km)
       }""" ;
   ] .

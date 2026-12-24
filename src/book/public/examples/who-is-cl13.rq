@@ -1,0 +1,11 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?class ?object
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?object cim:IdentifiedObject.name "CL13" ; a ?class .
+  }
+}
+ORDER BY ?class ?object

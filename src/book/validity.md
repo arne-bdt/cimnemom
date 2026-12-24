@@ -2,11 +2,13 @@
 
 "The file is valid." A comforting sentence, until you ask: valid against what?
 
-Think of a letter. It can have correct spelling, correct grammar, a sensible message, and still be a lie. Grid models are the same. We climb the ladder with one small and quite broken model.
+Think of a letter. It can have correct spelling, correct grammar, a sensible message, and still be a lie. Grid models are the same. We climb the ladder step by step.
+
+Svedala is too well made for this page. So we took Hammarvattnet and broke it. **The errors in the first three examples are ours**, and not a part of the ENTSO-E data.
 
 ## Step 1: are the values there?
 
-Is each required value present? Is it a number where a number must be? ENTSO-E generates such rules directly from the profile, and calls them "simple" constraints.
+Is each required value present? Is it a number where a number must be? ENTSO-E publishes such rules for each profile.
 
 <cim-example src="required-values.ttl"></cim-example>
 
@@ -18,7 +20,7 @@ Now we look at connections. Does a breaker have two sides? Does each terminal le
 
 <cim-example src="connections.ttl"></cim-example>
 
-The second result needs care. The node is not in *this* data. If it is in the boundary model, everything is fine, and we only validated too little. A shape sees the data that you give it, and nothing else. Whenever a reference crosses profiles, decide first which models belong into the check.
+The second result needs care. The node is not in *this* data. If it is in the boundary model, everything is fine, and we only validated too little. Whenever a reference crosses profiles, decide first which graphs belong into the check.
 
 ## Step 3: can this be true?
 
@@ -26,15 +28,19 @@ The model is complete and connected. Is it also reasonable?
 
 <cim-example src="plausible-values.ttl"></cim-example>
 
-These rules contain SPARQL inside SHACL, because they compare two values. The first one is a rule from the CGMES vocabulary: end 1 of a transformer has the highest voltage. The second one is our own rule of thumb for overhead lines, so it is only a warning. SHACL knows three levels: `sh:Violation`, `sh:Warning` and `sh:Info`. The first column of the table shows the level. Use the levels. If everything is an error, people stop reading.
+This rule contains SPARQL inside SHACL, because it compares two values. It comes from the CGMES vocabulary: end 1 of a transformer has the highest voltage. We exchanged the two voltages of our transformer, so the rule finds it.
 
-::: tip Try it
-The limit of 0.05 ohm per km is a guess. Change it to 0.5. Now an innocent line gets a warning too. A rule of thumb needs a good thumb.
-:::
+Now a rule of our own, for the real Svedala. The reactance of an overhead line is usually well below 1 ohm for each kilometre. Do the [ten metres of line CL13](./dictionary#values-and-their-units) make sense?
+
+<cim-example src="line-length.ttl"></cim-example>
+
+They do not, and CL13 is not alone: 90 of 97 lines fail. All lines inside Svedala have a length of 0.01 km. Only the seven lines to the neighbours have a real one. The 0.01 must be a placeholder. The power flow does not need the length, so nobody noticed or cared. But a program that calculates the cost of a line from this value is in trouble.
+
+The rule is only a warning. SHACL knows three levels: `sh:Violation`, `sh:Warning` and `sh:Info`. The first column of the table shows the level. Use the levels. If everything is an error, people stop reading.
 
 ## Step 4: does it calculate?
 
-A model can pass each shape, and the power flow still finds no solution. Or it finds one with 40 kV in a 110 kV grid. No shape replaces the calculation.
+A model can pass each shape, and the power flow still finds no solution. Or it finds one with 40 kV in a 135 kV grid. No shape replaces the calculation.
 
 ENTSO-E sorts all these questions for its common grid model process into eight levels. The rules in that document are for CGMES 2.4, but the order makes sense for each version:
 
@@ -51,11 +57,25 @@ ENTSO-E sorts all these questions for its common grid model process into eight l
 
 The order saves time. Nobody needs a power flow for a file that has no header.
 
+## The rule that sees nothing
+
+This shape asks each `cim:Switch` for its normal position. We know that one breaker has none. Run it:
+
+<cim-example src="switch-shape.ttl"></cim-example>
+
+No results, and it is wrong. You know this trap from the [classes](./classes): nothing in the data says that a breaker is a switch. By the SHACL standard, a shape also applies to all subclasses, but only if the class tree is in the data that you validate.
+
+::: tip Try it
+Add ` cgmes:schema:EQ` to the list of graphs. Now the rule knows the tree, and it finds the breaker.
+:::
+
+Not all tools do this in the same way. The shapes that ENTSO-E publishes for CGMES 3.0 avoid the question and name each class: `sh:targetClass cim:Breaker, cim:Disconnector, …`. The list is longer, and it works everywhere. But somebody must keep it complete.
+
 ## What no rule can find
 
 If the state says that a breaker is closed, and the breaker outside is open, the model is valid on all eight levels. It is just wrong. Valid means "follows these rules". It never means "true".
 
-And when a check reports no problems, ask one more question: did it check anything? You have met the [shape with the typing error](./validate-the-breakers#break-it).
+And when a check reports no problems, ask one more question: did it check anything?
 
 *Sources: ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, for the levels; ENTSO-E Application Profiles, version 3.0.2, for the constraints.*
 

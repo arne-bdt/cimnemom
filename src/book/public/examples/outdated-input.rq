@@ -1,11 +1,12 @@
-# data: headers.ttl
+# data: svedala jotunheim
 PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
 
-SELECT ?model ?oldInput ?newInput
+SELECT ?user ?oldInput ?newInput
 WHERE {
-  ?m md:Model.description ?model ; md:Model.DependentOn ?old .
-  ?new md:Model.Supersedes ?old .
-  ?old md:Model.description ?oldInput .
-  ?new md:Model.description ?newInput .
+  GRAPH ?g1 {
+    ?new md:Model.Supersedes ?old ;
+      md:Model.description ?newInput
+  }
+  GRAPH ?g2 { ?old md:Model.description ?oldInput }
+  GRAPH ?g3 { ?m md:Model.DependentOn ?old ; md:Model.description ?user }
 }
-ORDER BY ?model

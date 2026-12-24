@@ -1,14 +1,20 @@
 import { endpointSetting } from './endpoint-setting.js'
 import { errorView } from './error-view.js'
-import { isShacl, parseExample } from './example.js'
+import { dataFile, isShacl, parseExample, words } from './example.js'
 import { element } from './element.js'
 import { runInWorker } from './runner.js'
 
 const NAMESPACES = {
+  'urn:uuid:': 'uuid:',
   'http://iec.ch/TC57/CIM100#': 'cim:',
   'http://iec.ch/TC57/CIM100-European#': 'eu:',
   'http://iec.ch/TC57/61970-552/ModelDescription/1#': 'md:',
   'http://example.org/grid#': 'ex:',
+  'http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#': 'cims:',
+  'http://purl.org/dc/terms/': 'dcterms:',
+  'http://www.w3.org/2001/XMLSchema#': 'xsd:',
+  'http://www.w3.org/ns/dcat#': 'dcat:',
+  'https://cim4.eu/ns/nc#': 'nc:',
   'http://www.w3.org/1999/02/22-rdf-syntax-ns#': 'rdf:',
   'http://www.w3.org/2000/01/rdf-schema#': 'rdfs:',
   'http://www.w3.org/ns/shacl#': 'sh:',
@@ -26,16 +32,18 @@ function cell(term) {
 }
 
 /** The book is static. All files come from its own address. */
-// [impl->dsn~book-local-data~1]
+// [impl->dsn~book-local-data~2]
+const address = (path) => import.meta.env.BASE_URL + path
+
 async function load(path) {
-  const url = import.meta.env.BASE_URL + path
+  const url = address(path)
   const response = await fetch(url)
   if (!response.ok) throw new Error(`${url}: ${response.status}`)
   return response.text()
 }
 
 /** `<cim-example src="breakers.rq">`: an example that the reader can change and run. */
-// [impl->dsn~book-component~2]
+// [impl->dsn~book-component~3]
 export class CimExample extends HTMLElement {
   async connectedCallback() {
     this.stopListening = endpointSetting.onChange(() => this.showSource())
@@ -44,8 +52,10 @@ export class CimExample extends HTMLElement {
     this.showSource()
     try {
       const example = parseExample(await load(`examples/${this.getAttribute('src')}`))
-      this.data = await load(`data/${example.data}`)
+      this.data = example.data
       this.initialText = example.text
+      this.initialGraphs = example.graphs.join(' ')
+      this.showSource()
       this.reset()
       this.editor.disabled = false
       this.busy = false
@@ -65,6 +75,8 @@ export class CimExample extends HTMLElement {
     this.editor = element('textarea', { spellcheck: false, ariaLabel: `Example ${src}`, disabled: true })
     this.runButton = button('Run', () => this.run(), 'run')
     this.resetButton = button('Reset', () => this.reset())
+    this.graphs = element('input', { type: 'text', spellcheck: false, ariaLabel: 'Graphs to validate' })
+    this.graphsRow = element('label', { className: 'graphs', hidden: !this.shacl }, 'Graphs to validate', this.graphs)
     this.source = element('span', { className: 'source' })
     this.changeSource = button('Use my endpoint', () => { this.form.hidden = !this.form.hidden })
     this.sampleSource = button('Use sample data', () => endpointSetting.clear())
@@ -76,7 +88,7 @@ export class CimExample extends HTMLElement {
       this.address, element('button', { type: 'submit' }, 'Use'), this.addressError)
     this.output = element('div', { className: 'output' })
     this.output.setAttribute('aria-live', 'polite')
-    this.append(this.editor, element('div', { className: 'bar' }, this.runButton, this.resetButton,
+    this.append(this.editor, this.graphsRow, element('div', { className: 'bar' }, this.runButton, this.resetButton,
       this.source, this.changeSource, this.sampleSource), this.form, this.output)
     this.busy = true
   }
@@ -98,7 +110,8 @@ export class CimExample extends HTMLElement {
 
   showSource() {
     const endpoint = endpointSetting.get()
-    this.source.textContent = endpoint ?? 'Sample data'
+    const sample = element('a', { href: address('about-the-data.html') }, `Sample data: ${(this.data ?? []).join(', ')}`)
+    this.source.replaceChildren(endpoint ?? sample)
     this.source.classList.toggle('endpoint', Boolean(endpoint))
     this.changeSource.hidden = Boolean(endpoint)
     this.sampleSource.hidden = !endpoint
@@ -108,21 +121,22 @@ export class CimExample extends HTMLElement {
 
   reset() {
     this.editor.value = this.initialText
+    this.graphs.value = this.initialGraphs
     this.editor.rows = this.initialText.split('\n').length + 1
     this.output.replaceChildren()
   }
 
   async run() {
     const endpoint = endpointSetting.get()
-    const text = this.editor.value
-    if (!this.shacl) return this.start({ kind: 'sparql', text, data: this.data, endpoint })
-    if (!endpoint) return this.start({ kind: 'shacl', text, data: this.data })
-    return this.start({ kind: 'count', endpoint }, (count) => this.showWarning(count, { kind: 'shacl', text, endpoint }))
+    const job = { kind: this.shacl ? 'shacl' : 'sparql', text: this.editor.value, graphs: words(this.graphs.value), endpoint }
+    if (!endpoint) return this.start({ ...job, data: this.data.map((name) => new URL(address(dataFile(name)), location.href).href) })
+    if (!this.shacl) return this.start(job)
+    return this.start({ ...job, kind: 'count' }, (count) => this.showWarning(count, job))
   }
 
   async start(job, show = (result) => this.showResult(result)) {
     this.busy = true
-    this.output.replaceChildren(element('p', {}, 'Running …'))
+    this.output.replaceChildren(element('p', {}, job.endpoint ? 'Running …' : 'Running … The first run also loads the sample data.'))
     const isCurrent = () => (job.endpoint ?? null) === endpointSetting.get()
     try {
       const result = await runInWorker(job)
@@ -135,10 +149,10 @@ export class CimExample extends HTMLElement {
   }
 
   /** SHACL needs all data in the browser. The reader decides if this is a good idea. */
-  // [impl->dsn~book-endpoint-shacl~1]
+  // [impl->dsn~book-endpoint-shacl~2]
   showWarning(count, job) {
     this.output.replaceChildren(element('div', { className: 'warning', role: 'alert' },
-      element('strong', {}, `The endpoint has ${count.toLocaleString('en')} triples`),
+      element('strong', {}, `The selected graphs have ${count.toLocaleString('en')} triples`),
       element('p', {}, 'The browser must get all of them to validate them. Use only small data sets here. '
         + 'A large data set can stop this page. The book stops the validation after 30 seconds.'),
       element('button', { type: 'button', onclick: () => this.start(job) }, 'Get the data and validate'),
@@ -147,11 +161,15 @@ export class CimExample extends HTMLElement {
 
   showResult({ columns, rows, more }) {
     if (this.shacl && rows.length === 0) {
-      return this.output.replaceChildren(element('p', { className: 'conforms' }, 'No results. The data conforms to the shapes.'))
+      return this.output.replaceChildren(element('p', { className: 'conforms' }, 'No results. The data conforms to the shapes, or no shape found something to check.'))
     }
     const table = element('table', {},
       element('thead', {}, element('tr', {}, ...columns.map((name) => element('th', { scope: 'col' }, name)))),
       element('tbody', {}, ...rows.map((row) => element('tr', {}, ...row.map(cell)))))
+    if (!this.shacl && rows.length === 0 && !/\b(GRAPH|FROM)\b/i.test(this.editor.value)) {
+      return this.output.replaceChildren(element('p', { className: 'count' },
+        '0 rows. The query names no graph, and the default graph is empty. Use GRAPH or FROM.'))
+    }
     const [one, many] = this.shacl ? ['result', 'results'] : ['row', 'rows']
     const count = more
       ? `Only the first ${rows.length} ${many} are shown. There are more.`
