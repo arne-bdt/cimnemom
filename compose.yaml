@@ -1,0 +1,65 @@
+# The complete system on one computer. Write a password into the file secrets/database-password before the first start.
+name: cimnemom
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  # The compression library unpacks its native code into this directory.
+  tmpfs: ["/tmp:exec,size=256m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 40s
+
+services:
+  database:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cimnemom
+      POSTGRES_DB: cimnemom
+      POSTGRES_PASSWORD_FILE: /run/secrets/database-password
+    secrets: [database-password]
+    volumes: ["database:/var/lib/postgresql"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cimnemom", "-h", "127.0.0.1"]
+      interval: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  store:
+    <<: *service
+    build: {context: ., target: store}
+    image: cimnemom-store
+    environment:
+      STORE_DATABASE_URL: jdbc:postgresql://database/cimnemom
+      STORE_DATABASE_USER: cimnemom
+      ACCESS_ALLOWED_HOSTS: store
+    secrets: [{source: database-password, target: store.database.password}]
+    networks: [internal]
+    depends_on: {database: {condition: service_healthy}}
+
+  nmm:
+    <<: *service
+    build: {context: ., target: nmm}
+    image: cimnemom-nmm
+    environment:
+      NMM_STORE_URL: http://store:8081
+      NMM_DATABASE_URL: jdbc:postgresql://database/cimnemom
+      NMM_DATABASE_USER: cimnemom
+    secrets: [{source: database-password, target: nmm.database.password}]
+    # There is no login. Thus only this computer can connect.
+    ports: ["127.0.0.1:${CIMNEMOM_PORT:-8080}:8080"]
+    networks: [internal, public]
+    depends_on: {store: {condition: service_healthy}, database: {condition: service_healthy}}
+
+networks:
+  internal: {internal: true}
+  public: {}
+
+volumes:
+  database: {}
+
+secrets:
+  # A platform such as Kubernetes supplies the same file from its own storage for secrets.
+  database-password: {file: ./secrets/database-password}

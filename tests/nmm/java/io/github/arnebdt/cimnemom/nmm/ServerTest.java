@@ -1,0 +1,701 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.M1;
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.M2;
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.difference;
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.full;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.arnebdt.cimnemom.store.StoreApplication;
+import com.sun.net.httpserver.HttpServer;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Tests all interfaces of the server with HTTP requests. */
+@SpringBootTest(classes = NmmApplication.class, properties = "spring.config.name=nmm", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ServerTest {
+
+    private static final String BOOK = "https://arne-bdt.github.io";
+    private static final String G = "/data?graph=http%3A%2F%2Fexample.org%2Fg";
+    private static final String TURTLE = "text/turtle";
+
+    /** The NMM service sends its requests to this store. */
+    private static ConfigurableApplicationContext store;
+    @LocalServerPort
+    int port;
+    private final HttpClient client = HttpClient.newHttpClient();
+    private String dataset;
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry registry) {
+        store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", "--store.query-timeout=1s");
+        registry.add("nmm.store-url", () -> "http://localhost:" + ((WebServerApplicationContext) store).getWebServer().getPort());
+        registry.add("nmm.database.url", () -> "memory:");
+        registry.add("nmm.profiles-directory", () -> "tests/nmm/resources/profiles");
+        registry.add("nmm.max-import-size", () -> "4MB");
+    }
+
+    @AfterAll
+    static void stopStore() {
+        store.close();
+    }
+
+    @BeforeEach
+    void createDataset() throws Exception {
+        dataset = "d" + UUID.randomUUID();
+        assertThat(send("PUT", "/datasets/" + dataset, null).statusCode()).isEqualTo(201);
+    }
+
+    private HttpResponse<String> send(String method, String path, String body, String... headers) throws Exception {
+        return client.send(request(method, path, body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8), headers),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpRequest request(String method, String path, byte[] body, String... headers) {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return request.build();
+    }
+
+    private HttpResponse<String> put(String turtle, String... more) throws Exception {
+        var headers = new ArrayList<>(List.of("Content-Type", TURTLE));
+        headers.addAll(List.of(more));
+        return send("PUT", "/" + dataset + G, "PREFIX : <http://example.org/> " + turtle, headers.toArray(String[]::new));
+    }
+
+    private static String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+
+    private String query(String query, String parameters) throws Exception {
+        var response = send("GET", "/" + dataset + "/sparql?query=" + encode("PREFIX : <http://example.org/> " + query) + parameters,
+                null, "Accept", "text/csv");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return response.body().replace("\r\n", "\n");
+    }
+
+    private static String id(HttpResponse<?> response) {
+        return response.headers().firstValue("ETag").orElseThrow().replace("\"", "");
+    }
+
+    private HttpResponse<String> update(String update) throws Exception {
+        return send("POST", "/" + dataset + "/update", "PREFIX : <http://example.org/> " + update, "Content-Type", "application/sparql-update");
+    }
+
+    private static void assertProblem(HttpResponse<String> response, int status, String code) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
+        assertThat(response.body()).contains("\"code\":\"" + code + "\"");
+    }
+
+    // [utest->dsn~datasets~3]
+    @Test
+    void managesDatasets() throws Exception {
+        assertThat(send("GET", "/datasets", null).body()).contains(dataset);
+        assertProblem(send("PUT", "/datasets/" + dataset, null), 409, "exists");
+        assertProblem(send("PUT", "/datasets/datasets", null), 400, "invalid");
+        assertProblem(send("PUT", "/datasets/a%20b", null), 400, "invalid");
+        assertProblem(send("GET", "/none/sparql?query=ASK%7B%7D", null), 404, "not_found");
+        assertProblem(send("GET", "/a/b/c", null), 404, "invalid");
+    }
+
+    // [utest->dsn~sparql-interface~1]
+    // [utest->dsn~sparql-query~1]
+    @Test
+    void answersQueriesInAllFormats() throws Exception {
+        put(":a :p 1");
+        var select = "/" + dataset + "/sparql?query=" + encode("SELECT * { GRAPH ?g { ?s :p ?o } }".replace(":p", "<http://example.org/p>"));
+        assertThat(send("GET", select, null).headers().firstValue("Content-Type")).contains("application/sparql-results+json");
+        for (var type : List.of("application/sparql-results+json", "application/sparql-results+xml", "text/csv", "text/tab-separated-values")) {
+            var response = send("GET", select, null, "Accept", type);
+            assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith(type);
+            assertThat(response.body()).contains("http://example.org/a");
+        }
+        assertThat(send("GET", select, null, "Accept", "text/csv;q=0.5, application/sparql-results+xml").body()).startsWith("<?xml");
+        assertThat(send("GET", select, null, "Accept", "text/html,*/*;q=0.8").statusCode()).isEqualTo(200);
+        assertThat(send("GET", select, null, "Accept", "image/png").statusCode()).isEqualTo(406);
+        var construct = send("POST", "/" + dataset + "/sparql", "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <http://example.org/g> { ?s ?p ?o } }", "Content-Type", "application/sparql-query",
+                "Accept", "application/n-triples");
+        assertThat(construct.body()).startsWith("<http://example.org/a> <http://example.org/p> \"1\"");
+        var ask = send("POST", "/" + dataset + "/sparql", "query=" + encode("ASK { GRAPH ?g { ?s ?p 1 } }"), "Content-Type", "application/x-www-form-urlencoded");
+        assertThat(ask.body()).contains("true");
+        assertProblem(send("GET", "/" + dataset + "/sparql?query=SELECT", null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/sparql", null), 400, "invalid");
+    }
+
+    // [utest->dsn~sparql-interface~1]
+    // [utest->dsn~default-graph~1]
+    @Test
+    void selectsTheGraphsOfAQuery() throws Exception {
+        update("INSERT DATA { :d :p 0 GRAPH :g1 { :a :p 1 } GRAPH :g2 { :b :p 2 } }");
+        var all = "SELECT (COUNT(*) AS ?n) { ?s :p ?o }";
+        assertThat(query(all, "")).isEqualTo("n\n1\n");
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH ?g { ?s :p ?o } }", "")).isEqualTo("n\n2\n");
+        assertThat(query(all, "&default-graph-uri=" + encode("http://example.org/g1"))).isEqualTo("n\n1\n");
+        assertThat(query("SELECT (COUNT(*) AS ?n) FROM :g1 FROM :g2 { ?s :p ?o }", "")).isEqualTo("n\n2\n");
+    }
+
+    // [utest->dsn~sparql-query~1]
+    @Test
+    void stopsASlowQuery() throws Exception {
+        var numbers = new StringBuilder(":a :p 0");
+        for (int i = 1; i < 400; i++) {
+            numbers.append(", ").append(i);
+        }
+        put(numbers.toString());
+        var slow = "/" + dataset + "/sparql?query=" + encode("SELECT (COUNT(*) AS ?n) FROM <http://example.org/g> { ?a ?b ?c . ?d ?e ?f . ?g ?h ?i . ?j ?k ?l FILTER (?c + ?f + ?i + ?l = -1) }");
+        assertProblem(send("GET", slow, null), 503, "timeout");
+        assertProblem(update("INSERT { :x :y ?n } WHERE { SELECT (COUNT(*) AS ?n) { GRAPH :g { ?a ?b ?c . ?d ?e ?f . ?g ?h ?i . ?j ?k ?l } FILTER (?c + ?f + ?i + ?l = -1) } }"),
+                503, "timeout");
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH :g { ?s ?p ?o } }", "")).isEqualTo("n\n400\n");
+    }
+
+    // [utest->dsn~no-remote-access~1]
+    @Test
+    void sendsNoRequestsToOtherServers() throws Exception {
+        var requests = new AtomicInteger();
+        var other = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        other.createContext("/", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        other.start();
+        try {
+            var url = "<http://localhost:" + other.getAddress().getPort() + "/x.ttl>";
+            assertThat(send("GET", "/" + dataset + "/sparql?query=" + encode("SELECT * { SERVICE " + url + " { ?s ?p ?o } }"), null).statusCode()).isEqualTo(400);
+            query("SELECT * { SERVICE SILENT " + url + " { ?s ?p ?o } }", "");
+            query("SELECT * FROM " + url + " { ?s ?p ?o }", "");
+            assertProblem(update("LOAD " + url), 400, "invalid");
+            assertProblem(update("LOAD SILENT " + url + " INTO GRAPH :g"), 400, "invalid");
+            assertThat(update("INSERT { :a :b ?s } WHERE { SERVICE " + url + " { ?s ?p ?o } }").statusCode()).isEqualTo(400);
+            put(":a a :T");
+            var rule = """
+                    PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX owl: <http://www.w3.org/2002/07/owl#>
+                    <urn:uuid:0> a owl:Ontology ; owl:imports %s .
+                    [] a sh:NodeShape ; sh:targetClass <http://example.org/T> ; sh:sparql [ sh:select "SELECT $this { SERVICE %s { ?s ?p ?o } }" ] .
+                    """.formatted(url, url);
+            send("POST", "/" + dataset + "/shacl" + G.substring(5), rule, "Content-Type", TURTLE);
+            assertThat(send("PUT", "/" + dataset + G, "{\"@context\": \"" + url.substring(1, url.length() - 1) + "\"}", "Content-Type", "application/ld+json").statusCode()).isEqualTo(415);
+            assertThat(requests).hasValue(0);
+        } finally {
+            other.stop(0);
+        }
+    }
+
+    // [utest->dsn~sparql-update~1]
+    // [utest->dsn~sparql-interface~1]
+    @Test
+    void executesUpdates() throws Exception {
+        var response = update("INSERT DATA { GRAPH :g { :a :p 1, 2 } } ; DELETE DATA { GRAPH :g { :a :p 1 } } ; INSERT DATA { GRAPH :h { :b :p 1 } }");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertThat(response.body()).contains("\"additions\":2", "\"message\":\"SPARQL update\"");
+        assertThat(update("INSERT DATA { GRAPH :g { :a :p 2 } }").statusCode()).isEqualTo(204);
+        assertThat(update("DROP GRAPH :h").body()).contains("\"deletions\":1", "\"additions\":0");
+        assertThat(update("COPY :g TO :k").body()).contains("\"additions\":1");
+        assertThat(update("CLEAR ALL").body()).contains("\"deletions\":2");
+        assertThat(update("INSERT DATA { :a :p 1 }").statusCode()).isEqualTo(201);
+        assertThat(update("DELETE WHERE { :a :p ?x }").statusCode()).isEqualTo(201);
+        assertProblem(update("INSERT"), 400, "invalid");
+        var form = send("POST", "/" + dataset + "/update", "update=" + encode("INSERT DATA { <urn:uuid:0> a <urn:uuid:1> }"), "Content-Type", "application/x-www-form-urlencoded");
+        assertThat(form.statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~sparql-update~1]
+    @Test
+    void anUpdateUsesTheGraphsOfTheRequest() throws Exception {
+        put(":a :p 1");
+        var text = encode("INSERT { GRAPH <http://example.org/h> { ?s ?p ?o } } WHERE { ?s ?p ?o }");
+        var response = send("POST", "/" + dataset + "/update", "update=" + text + "&using-graph-uri=" + encode("http://example.org/g"),
+                "Content-Type", "application/x-www-form-urlencoded");
+        assertThat(response.body()).contains("\"additions\":1");
+    }
+
+    // [utest->dsn~graph-store-interface~2]
+    @Test
+    void readsAndWritesGraphs() throws Exception {
+        assertProblem(send("GET", "/" + dataset + G, null), 404, "not_found");
+        var created = put(":a :p 'ä'");
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(created.headers().firstValue("Location")).contains("/" + dataset + "/version/commits/" + id(created));
+        assertThat(send("GET", created.headers().firstValue("Location").orElseThrow(), null).body()).contains(id(created));
+        assertThat(put(":a :p 'ä'").statusCode()).isEqualTo(204);
+        assertThat(send("GET", "/" + dataset + G, null).body()).contains("\"ä\"");
+        assertThat(send("GET", "/" + dataset + G, null, "Accept", "application/rdf+xml").body()).contains("rdf:RDF");
+        assertThat(send("HEAD", "/" + dataset + G, null).statusCode()).isEqualTo(200);
+        send("POST", "/" + dataset + G, "<http://example.org/b> <http://example.org/p> 1 .", "Content-Type", TURTLE);
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH :g { ?s ?p ?o } }", "")).isEqualTo("n\n2\n");
+        send("PUT", "/" + dataset + "/data?default", "<http://example.org/c> <http://example.org/p> 1 .", "Content-Type", TURTLE);
+        assertThat(send("GET", "/" + dataset + "/data?default", null).body()).contains("/c>");
+        assertThat(send("GET", "/" + dataset + "/data", null, "Accept", "application/n-quads").body().lines().filter(l -> !l.contains("cgmes:schema"))).hasSize(3);
+        assertThat(send("DELETE", "/" + dataset + G, null).statusCode()).isEqualTo(201);
+        assertProblem(send("DELETE", "/" + dataset + G, null), 404, "not_found");
+        assertProblem(put("not turtle"), 400, "invalid");
+        assertThat(send("PUT", "/" + dataset + G, "x", "Content-Type", "text/plain2").statusCode()).isEqualTo(415);
+        assertProblem(send("PUT", "/" + dataset + "/data?graph=x", "", "Content-Type", TURTLE), 400, "invalid");
+        assertProblem(send("PUT", "/" + dataset + "/data", "", "Content-Type", TURTLE), 400, "invalid");
+    }
+
+    // [utest->dsn~version-parameters~2]
+    @Test
+    void usesTheVersionOfTheRequest() throws Exception {
+        var one = put(":a :p 1", "SPARQL-VC-Author", "Zo%C3%AB", "SPARQL-VC-Message", "First 100% +1");
+        assertThat(one.body()).contains("\"author\":\"Zoë\"", "\"message\":\"First 100% +1\"");
+        var two = put(":a :p 2", "If-Match", "\"" + id(one) + "\"");
+        assertThat(two.statusCode()).isEqualTo(201);
+        assertProblem(put(":a :p 3", "If-Match", "\"" + id(one) + "\""), 412, "precondition_failed");
+        var select = "SELECT ?o { GRAPH :g { ?s ?p ?o } }";
+        assertThat(query(select, "")).isEqualTo("o\n2\n");
+        assertThat(query(select, "&commit=" + id(one))).isEqualTo("o\n1\n");
+        var time = one.body().replaceAll(".*\"time\":\"([^\"]*)\".*", "$1");
+        assertThat(query(select, "&asOf=" + encode(time))).isEqualTo("o\n1\n");
+        assertProblem(send("PUT", "/" + dataset + G + "&commit=" + id(one), "", "Content-Type", TURTLE), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + G + "&branch=main&commit=" + id(one), null), 400, "invalid");
+    }
+
+    private HttpResponse<String> json(String path, String body) throws Exception {
+        return send("POST", "/" + dataset + "/version" + path, body, "Content-Type", "application/json");
+    }
+
+    // [utest->dsn~version-interface~2]
+    @Test
+    void managesBranchesAndTags() throws Exception {
+        var one = put(":a :p 1 . :b :p 1");
+        assertThat(json("/branches", "{\"name\":\"work\"}").statusCode()).isEqualTo(201);
+        assertThat(json("/tags", "{\"name\":\"v1\",\"from\":\"" + id(one) + "\"}").statusCode()).isEqualTo(201);
+        assertProblem(json("/tags", "{\"name\":\"v1\"}"), 409, "exists");
+        assertProblem(json("/tags", "{\"name\":\"a/b\"}"), 400, "invalid");
+        assertProblem(json("/tags", "{\"name\":\"v2\",\"other\":1}"), 400, "invalid");
+        assertProblem(json("/branches", "{\"name\":\"x\",\"from\":\"none\"}"), 404, "not_found");
+        send("PUT", "/" + dataset + G + "&branch=work", "PREFIX : <http://example.org/> :a :p 2 . :b :p 1", "Content-Type", TURTLE);
+        put(":a :p 1 . :b :p 2");
+        assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "&branch=work")).isEqualTo("o\n2\n1\n");
+        assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "&tag=v1")).isEqualTo("o\n1\n1\n");
+        var merged = json("/merge", "{\"into\":\"main\",\"from\":\"work\"}");
+        assertThat(merged.body()).contains("\"result\":\"NEW_COMMIT\"");
+        assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "")).isEqualTo("o\n2\n2\n");
+        assertThat(send("GET", "/" + dataset + "/version/refs", null).body()).contains("\"name\":\"work\"", "\"type\":\"tag\"");
+        assertThat(send("DELETE", "/" + dataset + "/version/branches/work", null).statusCode()).isEqualTo(204);
+        assertProblem(send("DELETE", "/" + dataset + "/version/branches/main", null), 400, "invalid");
+        assertThat(send("GET", "/" + dataset + "/version/history?limit=2", null).body().split("\"id\"")).hasSize(3);
+        assertProblem(send("GET", "/" + dataset + "/version/history?limit=0", null), 400, "invalid");
+    }
+
+    // [utest->dsn~version-interface~2]
+    // [utest->dsn~error-responses~1]
+    @Test
+    void reportsTheConflictsOfAMerge() throws Exception {
+        put(":a :p 1");
+        json("/branches", "{\"name\":\"work\"}");
+        send("PUT", "/" + dataset + G + "&branch=work", "PREFIX : <http://example.org/> :a :p 2", "Content-Type", TURTLE);
+        put(":a :p 3");
+        var response = json("/merge", "{\"into\":\"main\",\"from\":\"work\"}");
+        assertProblem(response, 409, "merge_conflict");
+        assertThat(response.body()).contains("\"subject\":\"http://example.org/a\"", "\"predicate\":\"http://example.org/p\"");
+    }
+
+    // [utest->dsn~version-interface~2]
+    @Test
+    void transfersACommitAsRdfPatch() throws Exception {
+        var commit = put(":a :p 1");
+        var patch = send("GET", "/" + dataset + "/version/commits/" + id(commit) + "/changes", null).body();
+        assertThat(patch).contains("A <http://example.org/a> <http://example.org/p>");
+        json("/revert", "{\"commit\":\"" + id(commit) + "\"}");
+        assertThat(query("SELECT * { GRAPH :g { ?s ?p ?o } }", "")).isEqualTo("s,p,o\n");
+        var again = send("POST", "/" + dataset + "/version/commits", patch, "Content-Type", "text/rdf-patch");
+        assertThat(again.statusCode()).as(again.body()).isEqualTo(201);
+        assertThat(query("SELECT ?o { GRAPH :g { ?s ?p ?o } }", "")).isEqualTo("o\n1\n");
+        assertProblem(send("POST", "/" + dataset + "/version/commits", "X y", "Content-Type", "text/rdf-patch"), 400, "invalid");
+    }
+
+    private static byte[] zip(String... documents) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            for (int i = 0; i < documents.length; i++) {
+                zip.putNextEntry(new ZipEntry("folder/" + i + ".xml"));
+                zip.write(documents[i].getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private HttpResponse<String> load(byte[] body, String type) throws Exception {
+        return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
+    }
+
+    // [utest->dsn~cimxml-interface~3]
+    @Test
+    void importsAndExportsModels() throws Exception {
+        var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        assertThat(first.statusCode()).as(first.body()).isEqualTo(201);
+        assertThat(first.body()).contains("Import urn:uuid:" + M1);
+        assertThat(load(difference(M2, M1, "a", "b").getBytes(StandardCharsets.UTF_8), "application/rdf+xml").statusCode()).isEqualTo(201);
+        var part = "cgmes:model:TestEquipment";
+        var model = send("GET", "/" + dataset + "/cimxml?graph=" + encode(part), null);
+        assertThat(model.body()).contains("md:FullModel rdf:about=\"urn:uuid:" + M2, ">b<");
+        assertThat(model.headers().firstValue("Content-Disposition").orElseThrow()).contains(M2 + ".xml");
+        var change = send("GET", "/" + dataset + "/cimxml?from=" + id(first) + "&graph=" + encode(part), null);
+        assertThat(change.body()).contains("dm:DifferenceModel", ">a<", ">b<");
+        var archive = client.send(request("GET", "/" + dataset + "/cimxml?from=" + id(first), new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.body()))) {
+            assertThat(zip.getNextEntry().getName()).isEqualTo(M2 + ".xml");
+            assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).contains("dm:DifferenceModel");
+            assertThat(zip.getNextEntry()).isNull();
+        }
+        assertProblem(load(full(M2, "c", false).getBytes(StandardCharsets.UTF_8), "text/xml"), 409, "model_conflict");
+        assertProblem(send("GET", "/" + dataset + "/cimxml?graph=" + encode("http://example.org/none"), null), 404, "not_found");
+    }
+
+    // [utest->dsn~cimxml-interface~3]
+    @Test
+    void importsAnArchiveInOneCommit() throws Exception {
+        var m3 = "33333333-3333-4333-8333-333333333333";
+        // The archive contains the documents in an incorrect sequence.
+        var second = difference(m3, M2, "b", "c").replaceAll("(?s)<cim:Breaker.*?</cim:Breaker>", "");
+        var response = load(zip(second, difference(M2, M1, "a", "b"), full(M1, "a", false)), "application/zip");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertThat(response.body()).contains("Import 3 models");
+        assertThat(query("SELECT ?n { GRAPH <cgmes:model:TestEquipment> { ?b <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }", "")).isEqualTo("n\nc\n");
+        assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(4);
+    }
+
+    // [utest->dsn~cimxml-interface~3]
+    @Test
+    void rejectsIncorrectArchives() throws Exception {
+        assertProblem(load("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
+        assertProblem(load(zip(full(M1, "a", true), "<a"), "application/zip"), 400, "invalid");
+        assertProblem(load(zip(full(M1, "a".repeat(5_000_000), true)), "application/zip"), 413, "too_large");
+        assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(3);
+    }
+
+    // [utest->dsn~shacl-interface~2]
+    @Test
+    void validatesWithShacl() throws Exception {
+        put(":a a :T ; :p 1 . :b a :T");
+        var shapes = """
+                PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX : <http://example.org/>
+                :S a sh:NodeShape ; sh:targetClass :T ; sh:property [ sh:path :p ; sh:minCount 1 ] .""";
+        var report = send("POST", "/" + dataset + "/shacl" + G.substring(5), shapes, "Content-Type", TURTLE);
+        assertThat(report.statusCode()).as(report.body()).isEqualTo(200);
+        assertThat(report.body()).contains("sh:conforms").contains("false").contains("sh:focusNode                  :b").doesNotContain(":a");
+        send("PUT", "/" + dataset + "/data?graph=urn%3Auuid%3A0", shapes, "Content-Type", TURTLE);
+        var stored = send("POST", "/" + dataset + "/shacl?shapes=urn%3Auuid%3A0&graph=http%3A%2F%2Fexample.org%2Fg", null, "Accept", "application/n-triples");
+        assertThat(stored.body()).contains("<http://example.org/b>");
+        assertProblem(send("POST", "/" + dataset + "/shacl" + G.substring(5), "", "Content-Type", TURTLE), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/shacl" + G.substring(5), "[] <http://www.w3.org/ns/shacl#property> 5 .", "Content-Type", TURTLE), 400, "invalid");
+    }
+
+    // [utest->dsn~browser-protection~2]
+    @Test
+    void theBookCanOnlySendQueries() throws Exception {
+        put(":a :p 1");
+        var path = "/" + dataset + "/sparql?query=" + encode("ASK {}");
+        var allowed = client.send(origin("GET", path, BOOK), HttpResponse.BodyHandlers.ofString());
+        assertThat(allowed.statusCode()).isEqualTo(200);
+        assertThat(allowed.headers().firstValue("Access-Control-Allow-Origin")).contains(BOOK);
+        assertThat(client.send(origin("OPTIONS", path, BOOK), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(204);
+        var error = client.send(origin("GET", "/" + dataset + "/sparql?query=x", BOOK), HttpResponse.BodyHandlers.ofString());
+        assertProblem(error, 400, "invalid");
+        assertThat(error.headers().firstValue("Access-Control-Allow-Origin")).contains(BOOK);
+        for (var other : List.of("https://evil.example", "null", "http://localhost:1")) {
+            var response = client.send(origin("GET", path, other), HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(403);
+            assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
+        }
+        assertThat(client.send(origin("DELETE", "/" + dataset + G, BOOK), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+        assertThat(client.send(origin("POST", "/" + dataset + "/update", BOOK), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+        assertThat(client.send(origin("DELETE", "/" + dataset + G, "http://localhost:" + port), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(201);
+    }
+
+    private HttpRequest origin(String method, String path, String origin) {
+        return request(method, path, new byte[0], "Origin", origin);
+    }
+
+    // [utest->dsn~browser-protection~2]
+    @Test
+    void acceptsOnlyConnectionsFromThisComputer() throws Exception {
+        for (var card : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+            for (var address : Collections.list(card.getInetAddresses())) {
+                if (!address.isLoopbackAddress()) {
+                    assertThatThrownBy(() -> new Socket(address, port).close()).isInstanceOf(IOException.class);
+                }
+            }
+        }
+    }
+
+    // [utest->dsn~browser-protection~2]
+    @Test
+    void rejectsOtherHostNames() throws Exception {
+        try (var socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
+            OutputStream out = socket.getOutputStream();
+            out.write("GET /datasets HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+            assertThat(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).startsWith("HTTP/1.1 403").doesNotContain(dataset);
+        }
+    }
+
+    // [utest->dsn~cimxml-interface~3]
+    @Test
+    void handlesSpecialArchives() throws Exception {
+        assertProblem(load(zip(full(M1, "a", false), full(M2, "b", false)), "application/zip"), 400, "invalid");
+        var archive = zip(full(M1, "a", false));
+        assertProblem(load(Arrays.copyOf(archive, 300), "application/zip"), 400, "invalid");
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out, StandardCharsets.ISO_8859_1)) {
+            zip.putNextEntry(new ZipEntry("N\u00e4tz.zip"));
+            zip.write(archive);
+        }
+        assertThat(load(out.toByteArray(), "application/zip").statusCode()).isEqualTo(201);
+        // The same model for a second grid.
+        client.send(request("POST", "/" + dataset + "/cimxml?grid=South", archive, "Content-Type", "application/zip"), HttpResponse.BodyHandlers.ofString());
+        assertThat(entries("")).containsExactly(M1 + ".xml", M1 + "-2.xml");
+    }
+
+    private List<String> entries(String parameters) throws Exception {
+        var response = client.send(request("GET", "/" + dataset + "/cimxml" + parameters, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        var names = new ArrayList<String>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(response.body()))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        return names;
+    }
+
+    // [utest->dsn~cimxml-interface~3]
+    @Test
+    void aDifferenceArchiveContainsNewPartsAndReportsDeletedParts() throws Exception {
+        var start = put(":a :p 1");
+        var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        assertThat(entries("?from=" + id(start))).containsExactly(M1 + ".xml");
+        update("DROP GRAPH <cgmes:model:TestEquipment>");
+        assertProblem(send("GET", "/" + dataset + "/cimxml?from=" + id(first), null), 400, "invalid");
+    }
+
+    // [utest->dsn~shacl-time-limit~1]
+    @Test
+    void stopsASlowValidation() throws Exception {
+        var numbers = new StringBuilder(":a a :T ; :p 0");
+        for (int i = 1; i < 400; i++) {
+            numbers.append(", ").append(i);
+        }
+        put(numbers.toString());
+        var shapes = """
+                PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX : <http://example.org/>
+                :S a sh:NodeShape ; sh:targetClass :T ; sh:sparql [ sh:select
+                "SELECT $this { $this ?p1 ?a . ?s2 ?p2 ?b . ?s3 ?p3 ?c . ?s4 ?p4 ?d FILTER (?a + ?b + ?c + ?d = -1) }" ] .""";
+        assertProblem(send("POST", "/" + dataset + "/shacl" + G.substring(5), shapes, "Content-Type", TURTLE), 503, "timeout");
+    }
+
+    // [utest->dsn~error-responses~1]
+    @Test
+    void acceptsALargeUpdateAsAForm() throws Exception {
+        var update = "update=" + encode("INSERT DATA { <http://example.org/a> <http://example.org/p> '" + "x".repeat(3_000_000) + "' }");
+        var response = send("POST", "/" + dataset + "/update", update, "Content-Type", "application/x-www-form-urlencoded");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertProblem(send("POST", "/" + dataset + "/version/commits", "TX .\nTA .\n", "Content-Type", "text/rdf-patch"), 400, "invalid");
+    }
+
+    // [utest->dsn~graph-store-interface~2]
+    @Test
+    void aRelativeIriDoesNotContainAPathOfTheServer() throws Exception {
+        put("<rel> :p 1");
+        update("INSERT DATA { <rel2> :p 1 }");
+        assertThat(send("GET", "/" + dataset + "/data", null).body()).contains("rel").doesNotContain("file:");
+    }
+
+    // [utest->dsn~browser-protection~2]
+    @Test
+    void otherWebPagesCannotStartRequests() throws Exception {
+        assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "cross-site").statusCode()).isEqualTo(403);
+        assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "none").statusCode()).isEqualTo(200);
+        assertThat(client.send(origin("PUT", "/datasets/sparql", BOOK), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+    }
+
+    private static final String NAME_RULE = """
+            PREFIX sh: <http://www.w3.org/ns/shacl#> PREFIX : <http://example.org/> PREFIX cim: <http://iec.ch/TC57/CIM100#>
+            :S a sh:NodeShape ; sh:targetSubjectsOf cim:IdentifiedObject.name ; sh:property :name .
+            :name sh:path cim:IdentifiedObject.name ; sh:pattern "^a" ; sh:severity %s .""";
+
+    private void shapes(String severity) throws Exception {
+        assertThat(send("PUT", "/" + dataset + "/data?graph=urn%3Ashapes", NAME_RULE.formatted(severity), "Content-Type", TURTLE).statusCode())
+                .isBetween(200, 204);
+    }
+
+    // [utest->dsn~import-validation~2]
+    // [utest->dsn~disabled-shapes~1]
+    @Test
+    void anImportCanRequireCorrectData() throws Exception {
+        shapes("sh:Violation");
+        var path = "/" + dataset + "/cimxml?shapes=urn%3Ashapes";
+        assertThat(send("POST", path, full(M1, "a", false), "Content-Type", "application/xml").statusCode()).isEqualTo(201);
+        var before = send("GET", "/" + dataset + "/version/branches/main", null).body();
+        var rejected = send("POST", path, full(M2, "b", false), "Content-Type", "application/xml");
+        assertProblem(rejected, 422, "violations");
+        assertThat(rejected.body()).contains("http://example.org/name").contains("\"count\"");
+        assertThat(send("GET", "/" + dataset + "/version/branches/main", null).body()).isEqualTo(before);
+        assertProblem(send("POST", path + "&disable=http%3A%2F%2Fexample.org%2Fnone", full(M2, "b", false), "Content-Type", "application/xml"), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/cimxml?shapes=urn%3Anone", full(M2, "b", false), "Content-Type", "application/xml"), 404, "not_found");
+        assertProblem(send("POST", "/" + dataset + "/cimxml?disable=urn%3Ax", full(M2, "b", false), "Content-Type", "application/xml"), 400, "invalid");
+        assertThat(send("POST", path + "&disable=http%3A%2F%2Fexample.org%2Fname", full(M2, "b", false), "Content-Type", "application/xml").statusCode())
+                .isEqualTo(201);
+        // The rule stays active for all other requests.
+        var check = "/" + dataset + "/shacl?shapes=urn%3Ashapes";
+        assertThat(send("POST", check, null, "Accept", "application/n-triples").body()).contains("\"false\"");
+        assertThat(send("POST", check + "&disable=http%3A%2F%2Fexample.org%2Fname", null, "Accept", "application/n-triples").body()).contains("\"true\"");
+    }
+
+    // [utest->dsn~import-validation~2]
+    @Test
+    void aWarningDoesNotStopAnImport() throws Exception {
+        shapes("sh:Warning");
+        assertThat(send("POST", "/" + dataset + "/cimxml?shapes=urn%3Ashapes", full(M1, "b", false), "Content-Type", "application/xml").statusCode())
+                .isEqualTo(201);
+    }
+
+    // [utest->dsn~exchange-log~2]
+    @Test
+    void recordsImportsAndExports() throws Exception {
+        var path = "/" + dataset + "/cimxml";
+        assertThat(send("GET", path + "/log", null).body()).isEqualTo("[]");
+        var commit = id(send("POST", path, full(M1, "a", false), "Content-Type", "application/xml", "SPARQL-VC-Author", "Ada"));
+        send("POST", path, full(M1, "a", false), "Content-Type", "application/xml");
+        send("POST", path, full(M1, "b", false), "Content-Type", "application/xml");
+        send("POST", path, "<damaged", "Content-Type", "application/xml");
+        send("GET", path, null);
+        var log = JsonMapper.shared().readTree(send("GET", path + "/log", null).body());
+        assertThat(log.values().stream().map(e -> e.get("type").asString() + " " + e.get("result").asString())).containsExactly(
+                "EXPORT DONE", "IMPORT FAILED", "IMPORT FAILED", "IMPORT NO_CHANGE", "IMPORT DONE");
+        assertThat(log.get(4).toString()).contains("Ada", commit, M1);
+        assertThat(log.get(2).get("detail").asString()).contains("different content");
+        assertThat(log.get(0).toString()).contains(commit, M1);
+        assertThat(send("GET", path + "/log?limit=1", null).body()).contains("EXPORT").doesNotContain("IMPORT");
+        assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
+    }
+
+    // [utest->dsn~cimxml-interface~3]
+    @Test
+    void theLimitAppliesToAllLevelsOfAnArchive() throws Exception {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            for (int i = 0; i < 6; i++) {
+                zip.putNextEntry(new ZipEntry(i + ".zip"));
+                zip.write(zip(full(M1, "a" + " ".repeat(900_000), false)));
+            }
+        }
+        assertProblem(load(out.toByteArray(), "application/zip"), 413, "too_large");
+    }
+
+    // [utest->dsn~managed-change~1]
+    // [utest->dsn~header-merge~1]
+    @Test
+    void aChangeOfAModelChangesItsHeader() throws Exception {
+        load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        json("/branches", "{\"name\":\"work\"}");
+        var insert = "INSERT DATA { GRAPH <cgmes:model:TestEquipment> { :x a <http://iec.ch/TC57/CIM100#Breaker> ; :p %d } }";
+        var changed = update(insert.formatted(1));
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
+        assertThat(changed.body()).contains("\"message\":\"SPARQL update\"");
+        var supersedes = "SELECT ?old { GRAPH <cgmes:header:TestEquipment> { ?m <http://iec.ch/TC57/61970-552/ModelDescription/1#Model.Supersedes> ?old } }";
+        assertThat(query(supersedes, "")).isEqualTo("old\nurn:uuid:" + M1 + "\n");
+        var work = send("POST", "/" + dataset + "/update?branch=work", "PREFIX : <http://example.org/> " + insert.formatted(1).replace(":x", ":y"),
+                "Content-Type", "application/sparql-update", "SPARQL-VC-Author", "Zo%C3%AB");
+        assertThat(work.body()).contains("Zoë");
+        var trial = send("POST", "/" + dataset + "/version/merge?trial=true", "{\"into\":\"main\",\"from\":\"work\",\"ours\":[\"cgmes:header:\"]}",
+                "Content-Type", "application/json");
+        assertProblem(trial, 400, "invalid");
+        var merged = json("/merge", "{\"into\":\"main\",\"from\":\"work\"}");
+        assertThat(merged.statusCode()).as(merged.body()).isEqualTo(200);
+        assertThat(merged.body()).contains("NEW_COMMIT", id(work), id(changed));
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:TestEquipment> { ?s :p 1 } }", "")).isEqualTo("n\n2\n");
+        assertThat(json("/merge", "{\"into\":\"main\",\"from\":\"work\"}").body()).contains("NOTHING_TO_DO");
+        assertThat(json("/merge", "{\"into\":\"work\",\"from\":\"main\"}").body()).contains("MOVED_BRANCH");
+        assertThat(update("CLEAR GRAPH <cgmes:model:TestEquipment>").statusCode()).isEqualTo(201);
+        assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\n");
+    }
+
+    // [utest->dsn~schema-graphs~1]
+    @Test
+    void aNewDatasetContainsTheVocabularies() throws Exception {
+        assertThat(query("ASK { GRAPH <cgmes:schema:TestEquipment> { ?s ?p ?o } }", "")).contains("true");
+        assertThat(send("POST", "/" + dataset + "/schemas", null).statusCode()).isEqualTo(204);
+        update("DROP GRAPH <cgmes:schema:TestEquipment>");
+        assertThat(send("POST", "/" + dataset + "/schemas", null).statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~changes-transfer~1]
+    @Test
+    void blankNodesKeepTheirIdentityBetweenTheServices() throws Exception {
+        var model = full(M1, "a", false).replace("</cim:Breaker>", "<cim:IdentifiedObject.address><cim:StreetAddress><cim:StreetAddress.town>x</cim:StreetAddress.town>"
+                + "</cim:StreetAddress></cim:IdentifiedObject.address></cim:Breaker>");
+        load(model.getBytes(StandardCharsets.UTF_8), "application/xml");
+        var towns = "SELECT ?t { GRAPH <cgmes:model:TestEquipment> { ?a <http://iec.ch/TC57/CIM100#StreetAddress.town> ?t } }";
+        assertThat(query(towns, "")).isEqualTo("t\nx\n");
+        load(model.replace(M1, M2).replace(">x<", ">y<").getBytes(StandardCharsets.UTF_8), "application/xml");
+        assertThat(query(towns, "")).isEqualTo("t\ny\n");
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=" + encode("cgmes:model:TestEquipment"), null).body()).contains(">y<").doesNotContain(">x<");
+    }
+
+    // [utest->dsn~health~1]
+    @Test
+    void tellsItsHealth() throws Exception {
+        assertThat(send("GET", "/actuator/health/liveness", null).body()).contains("UP");
+        assertThat(send("GET", "/actuator/health/readiness", null).body()).contains("UP");
+        assertThat(send("GET", "/actuator/prometheus", null).body()).contains("http_server_requests");
+        assertThat(send("GET", "/actuator/env", null).statusCode()).isEqualTo(404);
+    }
+
+    // [utest->dsn~managed-change~1]
+    @Test
+    void changesAtTheSameTimeAreNotLost() throws Exception {
+        load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = new ArrayList<Future<HttpResponse<String>>>();
+            for (int i = 0; i < 5; i++) {
+                var text = "INSERT DATA { GRAPH <cgmes:model:TestEquipment> { :x :p " + i + " } }";
+                results.add(threads.submit(() -> update(text)));
+            }
+            for (var result : results) {
+                assertThat(result.get().statusCode()).as(result.get().body()).isEqualTo(201);
+            }
+        }
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:TestEquipment> { :x :p ?o } }", "")).isEqualTo("n\n5\n");
+    }
+}

@@ -11,39 +11,71 @@
   <groupId>io.github.arne-bdt</groupId>
   <artifactId>cimnemom</artifactId>
   <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
   <description>CIM-based Network Model Management</description>
+
+  <modules>
+    <module>src/core</module>
+    <module>src/store</module>
+    <module>src/nmm</module>
+  </modules>
 
   <properties>
     <java.version>25</java.version>
     <jena.version>6.4.0</jena.version>
     <opencgmes.version>1.4.0</opencgmes.version>
+    <jelly.version>4.1.0</jelly.version>
+    <zstd.version>1.6.0-3</zstd.version>
+    <!-- Each module has its sources in src/MODULE and its tests in tests/MODULE. -->
+    <root>${maven.multiModuleProjectDirectory}</root>
   </properties>
 
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.github.arne-bdt</groupId>
+        <artifactId>cimnemom-core</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.arne-bdt</groupId>
+        <artifactId>cimnemom-store</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.jena</groupId>
+        <artifactId>jena-arq</artifactId>
+        <version>${jena.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.jena</groupId>
+        <artifactId>jena-shacl</artifactId>
+        <version>${jena.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.jena</groupId>
+        <artifactId>jena-rdfpatch</artifactId>
+        <version>${jena.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>de.soptim.opencgmes</groupId>
+        <artifactId>cimxml</artifactId>
+        <version>${opencgmes.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>eu.neverblink.jelly</groupId>
+        <artifactId>jelly-jena</artifactId>
+        <version>${jelly.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.luben</groupId>
+        <artifactId>zstd-jni</artifactId>
+        <version>${zstd.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
-    <dependency>
-      <groupId>org.apache.jena</groupId>
-      <artifactId>jena-arq</artifactId>
-      <version>${jena.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.jena</groupId>
-      <artifactId>jena-shacl</artifactId>
-      <version>${jena.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.jena</groupId>
-      <artifactId>jena-rdfpatch</artifactId>
-      <version>${jena.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>de.soptim.opencgmes</groupId>
-      <artifactId>cimxml</artifactId>
-      <version>${opencgmes.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-webmvc</artifactId>
-    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
@@ -53,19 +85,23 @@
 
   <build>
     <!-- The documentation tools read all files in src and tests. Thus the output is in dist. -->
-    <directory>dist/server</directory>
-    <sourceDirectory>src/server/java</sourceDirectory>
-    <testSourceDirectory>tests/server/java</testSourceDirectory>
+    <directory>${root}/dist/${module}</directory>
+    <sourceDirectory>${root}/src/${module}/java</sourceDirectory>
+    <testSourceDirectory>${root}/tests/${module}/java</testSourceDirectory>
     <resources>
-      <resource><directory>src/server/resources</directory></resource>
+      <resource><directory>${root}/src/${module}/resources</directory></resource>
     </resources>
     <testResources>
-      <testResource><directory>tests/server/resources</directory></testResource>
+      <testResource><directory>${root}/tests/${module}/resources</directory></testResource>
+      <testResource><directory>${root}/tests/core/resources</directory></testResource>
     </testResources>
     <plugins>
       <plugin>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-maven-plugin</artifactId>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <workingDirectory>${root}</workingDirectory>
+        </configuration>
       </plugin>
     </plugins>
   </build>

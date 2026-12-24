@@ -1,0 +1,116 @@
+package io.github.arnebdt.cimnemom.store.web;
+
+import io.github.arnebdt.cimnemom.data.Blobs;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.store.VersionStore;
+import io.github.arnebdt.cimnemom.store.VersionStore.MergeTrial;
+import io.github.arnebdt.cimnemom.store.VersionStore.Trial;
+import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.web.VersionHeaders;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.net.URI;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The data about the version in a request: the selector, the author, the message and the precondition. */
+// [impl->dsn~version-parameters~2]
+record Version(String dataset, Selector selector, UUID expected, Commit.Info info) {
+
+    private static final JsonMapper JSON = JsonMapper.shared();
+
+    static Version of(String dataset, HttpServletRequest request) {
+        var selector = Selector.parse(request.getParameter("branch"), request.getParameter("commit"),
+                request.getParameter("tag"), request.getParameter("asOf"));
+        var info = new Commit.Info(VersionHeaders.decode(request.getHeader(VersionHeaders.AUTHOR)),
+                VersionHeaders.decode(request.getHeader(VersionHeaders.MESSAGE)));
+        return new Version(dataset, selector, expected(request.getHeader(HttpHeaders.IF_MATCH)), info);
+    }
+
+    private static UUID expected(String ifMatch) {
+        if (ifMatch == null || ifMatch.equals("*")) {
+            return null;
+        }
+        return Selector.parseId(ifMatch.replace("\"", "").strip());
+    }
+
+    /** The branch for a change. */
+    String branch() {
+        if (selector.branch() == null || selector.asOf() != null) {
+            throw new VersionException(Code.INVALID, "You can change only a branch. Use the parameter branch.");
+        }
+        return selector.branch();
+    }
+
+    /** Set the message if the client did not send one. */
+    Commit.Info info(String defaultMessage) {
+        return info.message().isEmpty() ? new Commit.Info(info.author(), defaultMessage) : info;
+    }
+
+    static URI uri(String dataset, Commit commit) {
+        return URI.create("/" + dataset + "/version/commits/" + commit.id());
+    }
+
+    static String etag(Commit commit) {
+        return "\"" + commit.id() + "\"";
+    }
+
+    /** With the parameter "trial", the server calculates the changes of a request but makes no commit. */
+    // [impl->dsn~trial~1]
+    static boolean isTrial(HttpServletRequest request) {
+        var trial = request.getParameter("trial");
+        return trial != null && !trial.equals("false");
+    }
+
+    /** The response for a trial: the changes, and all data that the client needs for the commit. */
+    static void write(HttpServletResponse response, String branch, Commit.Info info, Trial trial) throws IOException {
+        write(response, branch, info, trial.head(), trial.changes());
+    }
+
+    static void write(HttpServletResponse response, String branch, Commit.Info info, MergeTrial trial) throws IOException {
+        response.setHeader(VersionHeaders.RESULT, trial.result().name());
+        response.setHeader(VersionHeaders.FROM, trial.from().id().toString());
+        response.setHeader(VersionHeaders.BASES, trial.bases().stream().map(UUID::toString).collect(Collectors.joining(",")));
+        write(response, branch, info, trial.head(), trial.changes());
+    }
+
+    private static void write(HttpServletResponse response, String branch, Commit.Info info, Commit head, Changes changes)
+            throws IOException {
+        response.setHeader(VersionHeaders.BRANCH, branch);
+        response.setHeader(VersionHeaders.MESSAGE, VersionHeaders.encode(info.message()));
+        Blobs.writeChanges(changes, Responses.start(response, MediaType.parseMediaType(VersionHeaders.CHANGES), head));
+    }
+
+    /** Make the commit, or only calculate it if the client requests a trial. */
+    void change(VersionStore store, String defaultMessage, Function<DatasetState, Changes> edit,
+                HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (isTrial(request)) {
+            write(response, branch(), info(defaultMessage), store.attempt(branch(), expected, edit));
+        } else {
+            send(response, store, store.commit(branch(), expected, info(defaultMessage), edit));
+        }
+    }
+
+    /** Send the new commit, or no content if the change had no effect. */
+    void send(HttpServletResponse response, VersionStore store, Optional<Commit> commit) throws IOException {
+        response.setHeader(HttpHeaders.ETAG, etag(commit.orElseGet(() -> store.resolve(selector))));
+        if (commit.isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            return;
+        }
+        response.setStatus(HttpServletResponse.SC_CREATED);
+        response.setHeader(HttpHeaders.LOCATION, uri(dataset, commit.get()).toString());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getOutputStream().write(JSON.writeValueAsBytes(commit.get()));
+    }
+}

@@ -7,3 +7,5 @@ docs/architecture/.structurizr/
 node_modules/
 dist/
 test-results/
+.env
+/secrets/
