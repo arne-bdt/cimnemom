@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -451,5 +452,56 @@ class VersionStoreTest {
         var state = store.state(Selector.DEFAULT);
         store.commit(MAIN, null, INFO, s -> Changes.replace(state, stable, graph("")));
         assertThat(store.state(Selector.DEFAULT).contains(stable)).isFalse();
+    }
+
+    // [utest->dsn~three-way-merge~3]
+    @Test
+    void randomMergesKeepTheChangesOfTheTwoSides() {
+        var random = new java.util.Random(7);
+        int merged = 0;
+        for (int round = 0; round < 150; round++) {
+            var branch = "b" + round;
+            store.createBranch(branch, Selector.DEFAULT, "Ada");
+            var base = store.state(Selector.DEFAULT);
+            for (int i = 0; i < 4; i++) {
+                var change = randomChange(random, store.state(branch(i % 2 == 0 ? MAIN : branch)));
+                store.commit(i % 2 == 0 ? MAIN : branch, null, INFO, state -> change);
+            }
+            var ours = store.state(Selector.DEFAULT);
+            var theirs = store.state(branch(branch));
+            try {
+                store.merge(MAIN, branch(branch), null, INFO);
+            } catch (VersionException e) {
+                assertThat(e.code()).isEqualTo(Code.MERGE_CONFLICT);
+                assertThat(ours.changesTo(store.state(Selector.DEFAULT)).isEmpty()).isTrue();
+                continue;
+            }
+            merged++;
+            // Each triple that one side added or deleted must have the same effect on the result.
+            var result = store.state(Selector.DEFAULT);
+            for (var side : List.of(ours, theirs)) {
+                base.changesTo(side).graphs().forEach((graph, change) -> {
+                    assertThat(change.additions()).allMatch(result.graph(graph)::contains);
+                    assertThat(change.deletions()).noneMatch(result.graph(graph)::contains);
+                });
+            }
+            assertThat(base.changesTo(result).additions()).isLessThanOrEqualTo(
+                    base.changesTo(ours).additions() + base.changesTo(theirs).additions());
+        }
+        assertThat(merged).isBetween(20, 149);
+    }
+
+    private static Changes randomChange(java.util.Random random, DatasetState state) {
+        var changes = new Changes();
+        for (int i = 0; i < 3; i++) {
+            var graph = NodeFactory.createURI("http://example.org/g" + random.nextInt(2));
+            var old = state.graph(graph).find().toList();
+            if (!old.isEmpty() && random.nextInt(3) == 0) {
+                changes.in(graph).delete(old.get(random.nextInt(old.size())));
+            }
+            changes.in(graph).add(Triple.create(NodeFactory.createURI("http://example.org/s" + random.nextInt(25)),
+                    NodeFactory.createURI("http://example.org/p" + random.nextInt(3)), NodeFactory.createLiteralString("" + random.nextInt(4))));
+        }
+        return changes;
     }
 }

@@ -26,13 +26,15 @@ The database contains the graphs as blobs in the format Jelly, compressed with Z
 
 ## Measured values
 
-The test model is the grid Svedala from [ReliCapGrid](https://github.com/entsoe/relicapgrid/) with 95,000 triples. All services operate in containers on one computer with 12 processor cores.
+Svedala is a test grid from [ReliCapGrid](https://github.com/entsoe/relicapgrid/) with 95,000 triples. RealGrid is a test grid of the ENTSO-E conformity assessment with 1.4 million triples. All services operate in containers on one computer with 12 processor cores.
 
-| Operation | Time |
-|---|---|
-| Import of four files as an archive | 2.6 seconds |
-| SPARQL update that changes 1,480 triples | 0.5 seconds |
-| Export of all files as an archive | 1.7 seconds |
+| Operation | Svedala | RealGrid |
+|---|---|---|
+| Import of four files as an archive | 2.6 seconds | 17 seconds |
+| Small SPARQL update | 0.5 seconds | 0.1 seconds |
+| Export of all files as an archive | 1.7 seconds | 12 seconds |
+| Start of the store | not measured | 10 seconds |
+| Size of the changes in the database | not measured | 19 megabytes |
 
 ## Consequences
 
