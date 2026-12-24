@@ -21,12 +21,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.jena.datatypes.RDFDatatype;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import javax.xml.stream.XMLStreamException;
 import org.apache.jena.graph.Graph;
@@ -45,13 +47,20 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 /** Reads and writes CIMXML (IEC 61970-552): full models and difference models. */
 final class CimXml {
 
-    private static final Map<String, String> PREFIXES = Map.of(
-            "http://iec.ch/TC57/CIM100-European#", "eu",
-            "http://iec.ch/TC57/CIM100-EuropeanExtensions/1/0#", "eu",
-            "http://entsoe.eu/CIM/SchemaExtension/3/1#", "entsoe",
-            CimHeaderVocabulary.NS_MD, "md",
-            CimHeaderVocabulary.NS_DM, "dm",
-            RDF.getURI(), "rdf");
+    private static final Map<String, String> PREFIXES = Map.ofEntries(
+            Map.entry("http://iec.ch/TC57/CIM100-European#", "eu"),
+            Map.entry("http://iec.ch/TC57/CIM100-EuropeanExtensions/1/0#", "eu"),
+            Map.entry("http://entsoe.eu/CIM/SchemaExtension/3/1#", "entsoe"),
+            Map.entry("https://cim4.eu/ns/nc#", "nc"),
+            Map.entry("https://cim4.eu/ns/Metadata-European#", "eumd"),
+            Map.entry("http://www.w3.org/ns/prov#", "prov"),
+            Map.entry("http://www.w3.org/ns/adms#", "adms"),
+            Map.entry(CimHeaderVocabulary.NS_DCAT, "dcat"),
+            Map.entry(CimHeaderVocabulary.NS_DCATCIM, "dcatcim"),
+            Map.entry(CimHeaderVocabulary.NS_DCTERMS, "dcterms"),
+            Map.entry(CimHeaderVocabulary.NS_MD, "md"),
+            Map.entry(CimHeaderVocabulary.NS_DM, "dm"),
+            Map.entry(RDF.getURI(), "rdf"));
     private static final Set<Node> DIFFERENCE_PARTS = Set.of(CimHeaderVocabulary.GRAPH_FORWARD_DIFFERENCES,
             CimHeaderVocabulary.GRAPH_REVERSE_DIFFERENCES, CimHeaderVocabulary.GRAPH_PRECONDITIONS);
 
@@ -60,13 +69,16 @@ final class CimXml {
     /** The vocabulary of each profile, with its short name. */
     private final Map<String, Graph> schemas = new TreeMap<>();
 
+    /** The datatypes of the properties in all profiles. */
+    private final Map<Node, RDFDatatype> datatypes = new HashMap<>();
+
     /**
      * Prepare the reader.
      *
      * @param profiles the directory with the RDFS files of the CIM profiles, or null for the profiles of CGMES 3.0.
      *                 CIMXML contains no datatypes. The profiles supply them.
      */
-    // [impl->dsn~cimxml-reader~3]
+    // [impl->dsn~cimxml-reader~4]
     CimXml(Path profiles) throws IOException {
         if (profiles != null) {
             try (Stream<Path> found = Files.walk(profiles)) {
@@ -92,6 +104,11 @@ final class CimXml {
         var profile = CimProfile.wrap(graph);
         parser.getCimProfileRegistry().register(profile);
         if (!profile.isHeaderProfile()) {
+            parser.getCimProfileRegistry().getPropertiesAndDatatypes(profile.getOwlVersionIris()).forEach((property, info) -> {
+                if (info.primitiveType() != null) {
+                    datatypes.putIfAbsent(property, info.primitiveType());
+                }
+            });
             profile.getOwlVersionIris().stream().findFirst().ifPresent(iri -> {
                 var schema = schemas.computeIfAbsent(Part.shortName(List.of(text(iri))), name -> GraphMemFactory.createDefaultGraphSameTerm());
                 graph.find().forEach(schema::add);
@@ -145,7 +162,7 @@ final class CimXml {
         }
         if (model == null || !model.isFullModel() && !model.isDifferenceModel()) {
             throw new VersionException(Code.INVALID,
-                    "The document has no md:FullModel and no dm:DifferenceModel. cimnemom does not support other headers.");
+                    "The document needs a header and the namespace of CIM. The first element must be an md:FullModel, a dm:DifferenceModel, a dcat:Dataset or a dcatcim:DifferenceSet.");
         }
         return model;
     }
@@ -161,17 +178,19 @@ final class CimXml {
 
     /** Find the part of a full model. All its versions have the same part. */
     static Part part(CimModelHeader header, Part.Target target) {
-        return Part.of(header.getProfiles().stream().map(CimXml::text).toList(), target);
+        var profiles = header.getProfiles().stream().map(CimXml::text).toList();
+        return header.isDcatHeader() ? Part.ofDataset(profiles, values(header, HeaderForm.KEYWORD), target) : Part.of(profiles, target);
     }
 
-    // [impl->dsn~full-model-import~2]
-    private static Changes importFull(State state, CimDatasetGraph model, Part.Target target) {
+    // [impl->dsn~full-model-import~3]
+    private Changes importFull(State state, CimDatasetGraph model, Part.Target target) {
         var part = part(model.getModelHeader(), target);
         var iri = model(model.getModelHeader());
         var header = GraphMemFactory.createDefaultGraphSameTerm();
         var content = GraphMemFactory.createDefaultGraphSameTerm();
-        model.fullModelToSingleGraph().find().mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement)
-                .forEach(t -> (t.getSubject().equals(iri) ? header : content).add(t));
+        model.getModelHeader().find().mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement)
+                .forEach(t -> (t.getSubject().equals(iri) || t.getSubject().isBlank() ? header : content).add(t));
+        stream(model.getBody(), model).forEach(t -> (t.getSubject().equals(iri) ? header : content).add(t));
         var oldHeader = state.graph(part.header());
         requireSameAuthority(part, oldHeader, header);
         var changes = Changes.replace(state, part.model(), content);
@@ -179,7 +198,8 @@ final class CimXml {
         boolean sameModel = ModelHeaders.model(oldHeader).filter(iri::equals).isPresent();
         if (sameModel && !changes.isEmpty()) {
             // Blank nodes are different after each import. This is not a difference of the content.
-            if (changes.in(part.header()).isEmpty() && hasBlankNode(content) && content.isIsomorphicWith(state.graph(part.model()))) {
+            if ((hasBlankNode(header) || hasBlankNode(content)) && header.isIsomorphicWith(oldHeader)
+                    && content.isIsomorphicWith(state.graph(part.model()))) {
                 return new Changes();
             }
             throw new VersionException(Code.MODEL_CONFLICT, "The model " + iri
@@ -190,8 +210,9 @@ final class CimXml {
 
     /** The names of the graphs do not contain the authority. Thus the model of a different grid could replace this one. */
     private static void requireSameAuthority(Part part, Graph oldHeader, Graph newHeader) {
-        var before = values(oldHeader, ModelHeaders.AUTHORITY);
-        var after = values(newHeader, ModelHeaders.AUTHORITY);
+        var form = HeaderForm.of(newHeader).orElseThrow();
+        var before = values(oldHeader, form.identity);
+        var after = values(newHeader, form.identity);
         if (!before.isEmpty() && !after.isEmpty() && !before.equals(after)) {
             throw new VersionException(Code.MODEL_CONFLICT, "The graph " + part.model() + " contains the model of " + before
                     + ", and the new model is from " + after + ". Use the parameter grid to give the new grid its own graphs.");
@@ -218,8 +239,8 @@ final class CimXml {
         return node.isLiteral() ? node.getLiteralLexicalForm() : node.toString();
     }
 
-    // [impl->dsn~difference-model-import~3]
-    private static Changes importDifference(State state, CimDatasetGraph model, Part.Target target) {
+    // [impl->dsn~difference-model-import~4]
+    private Changes importDifference(State state, CimDatasetGraph model, Part.Target target) {
         var header = model.getModelHeader();
         var part = findSuperseded(state, header, target);
         var current = state.graph(part.model());
@@ -228,12 +249,12 @@ final class CimXml {
         if (base.equals(model(header))) {
             throw new VersionException(Code.MODEL_CONFLICT, "The difference model has the same IRI as the model that it changes: " + base);
         }
-        requireAll(current, model.getReverseDifferences(), "reverse differences");
-        requireAll(current, model.getPreconditions(), "preconditions");
+        requireAll(current, stream(model.getReverseDifferences(), model), "reverse differences");
+        requireAll(current, stream(model.getPreconditions(), model), "preconditions");
         var changes = new Changes();
         var change = changes.in(part.model());
-        stream(model.getReverseDifferences()).forEach(change::delete);
-        stream(model.getForwardDifferences()).forEach(triple -> {
+        stream(model.getReverseDifferences(), model).forEach(change::delete);
+        stream(model.getForwardDifferences(), model).forEach(triple -> {
             if (current.contains(triple) && !change.deletions().contains(triple)) {
                 throw new VersionException(Code.MODEL_CONFLICT, "The model part contains a statement of the forward differences: " + triple);
             }
@@ -253,26 +274,38 @@ final class CimXml {
                         "No model part has a newest version that the difference model supersedes: " + supersedes));
     }
 
-    private static void requireAll(Graph current, Graph required, String kind) {
-        stream(required).filter(triple -> !current.contains(triple)).findFirst().ifPresent(triple -> {
+    private static void requireAll(Graph current, Stream<Triple> required, String kind) {
+        required.filter(triple -> !current.contains(triple)).findFirst().ifPresent(triple -> {
             throw new VersionException(Code.MODEL_CONFLICT,
                     "The model part does not contain a statement of the " + kind + ": " + triple);
         });
     }
 
-    private static Stream<Triple> stream(Graph graph) {
-        return graph == null ? Stream.empty() : graph.stream().map(CimXml::correctIris);
+    /**
+     * The statements of a graph with correct IRIs and datatypes.
+     *
+     * <p>OpenCGMES finds the datatypes with the profile in the header. A dcat:Dataset can refer only to vocabularies, or
+     * use a different IRI than the publication of the profile. Then the property alone gives the datatype.
+     */
+    private Stream<Triple> stream(Graph graph, CimDatasetGraph model) {
+        if (graph == null) {
+            return Stream.empty();
+        }
+        var triples = graph.stream().map(CimXml::correctIris);
+        return model.getModelHeader().isDcatHeader()
+                ? triples.map(t -> HeaderForm.withDatatype(t, datatypes.get(t.getPredicate()))) : triples;
     }
 
     /** The new version has the IRI of the difference model. A property that the difference model does not have stays. */
     private static void replaceHeader(Graph current, Node base, CimModelHeader header, GraphChange change) {
         var model = model(header);
         current.find().forEach(change::delete);
-        change.add(Triple.create(model, RDF.type.asNode(), CimHeaderVocabulary.TYPE_FULL_MODEL));
-        header.find(header.getModel(), Node.ANY, Node.ANY)
-                .filterDrop(t -> t.getPredicate().equals(RDF.type.asNode()) || DIFFERENCE_PARTS.contains(t.getPredicate()))
+        var form = header.isDcatHeader() ? HeaderForm.DATASET : HeaderForm.FULL_MODEL;
+        change.add(Triple.create(model, RDF.type.asNode(), form.type));
+        header.find().filterKeep(t -> t.getSubject().equals(header.getModel()) || t.getSubject().isBlank())
+                .filterDrop(t -> t.matches(header.getModel(), RDF.type.asNode(), Node.ANY) || DIFFERENCE_PARTS.contains(t.getPredicate()))
                 .mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement).forEach(change::add);
-        for (var property : List.of(ModelHeaders.AUTHORITY, ModelHeaders.PROFILE, ModelHeaders.SCENARIO_TIME)) {
+        for (var property : form.inherited) {
             if (!header.contains(header.getModel(), property, Node.ANY)) {
                 current.find(base, property, Node.ANY).forEach(t -> change.add(Triple.create(model, property, t.getObject())));
             }
@@ -305,13 +338,8 @@ final class CimXml {
      * Make sure that CIMXML can contain each statement of a part. The writer ignores some statements without a message.
      */
     static void checkFull(Graph header, Graph content) {
-        var model = requireModel(header);
-        header.find().forEach(triple -> {
-            checkStatement(triple);
-            if (!triple.getSubject().equals(model) || triple.getObject().isBlank()) {
-                throw notPossible(triple, "a header can describe only its model");
-            }
-        });
+        var model = checkHeader(header);
+        boolean isDataset = HeaderForm.of(header).orElseThrow() == HeaderForm.DATASET;
         content.find().forEach(triple -> {
             if (triple.getSubject().equals(model)) {
                 throw notPossible(triple, "the header must be in the graph for headers");
@@ -319,7 +347,7 @@ final class CimXml {
             if (triple.getSubject().isBlank()) {
                 requireNested(content, triple);
             }
-            checkStatement(triple);
+            checkStatement(triple, isDataset);
             if (!content.contains(triple.getSubject(), RDF.type.asNode(), Node.ANY)) {
                 throw notPossible(triple, "the object has no class");
             }
@@ -327,6 +355,23 @@ final class CimXml {
                 throw notPossible(triple, "the blank node has no class");
             }
         });
+    }
+
+    private static Node checkHeader(Graph header) {
+        var model = requireModel(header);
+        boolean isDataset = HeaderForm.of(header).orElseThrow() == HeaderForm.DATASET;
+        header.find().forEach(triple -> {
+            checkStatement(triple, isDataset);
+            if (triple.getSubject().isBlank()) {
+                requireNested(header, triple);
+            } else if (!triple.getSubject().equals(model)) {
+                throw notPossible(triple, "a header can describe only its model");
+            }
+            if (triple.getObject().isBlank() && !header.contains(triple.getObject(), RDF.type.asNode(), Node.ANY)) {
+                throw notPossible(triple, "the blank node has no class");
+            }
+        });
+        return model;
     }
 
     /** The writer puts a blank node into the object that refers to it. Thus exactly one object must do this. */
@@ -341,13 +386,13 @@ final class CimXml {
         }
     }
 
-    private static void checkStatement(Triple triple) {
+    private static void checkStatement(Triple triple, boolean languages) {
         var object = triple.getObject();
         if (triple.getSubject().isTripleTerm() || object.isTripleTerm()) {
             throw notPossible(triple, "CIMXML has no statements about statements");
         }
-        if (object.isLiteral() && !object.getLiteralLanguage().isEmpty()) {
-            throw notPossible(triple, "CIMXML has no language tags");
+        if (!languages && object.isLiteral() && !object.getLiteralLanguage().isEmpty()) {
+            throw notPossible(triple, "only a document with a dcat:Dataset can have language tags");
         }
         if (object.isLiteral() && object.getLiteralLexicalForm().chars().anyMatch(CimXml::isNotXml)) {
             throw notPossible(triple, "XML cannot contain this character");
@@ -371,12 +416,12 @@ final class CimXml {
     }
 
     /** Write a part as a full model. */
-    // [impl->dsn~cimxml-writer~3]
+    // [impl->dsn~cimxml-writer~4]
     void writeFull(Graph header, Graph content, OutputStream out) {
         checkFull(header, content);
         var document = new LinkedCimDatasetGraph(copy(content));
         document.addGraph(CimHeaderVocabulary.TYPE_FULL_MODEL, copy(header));
-        write(document, List.of(header, content), out);
+        write(document, HeaderForm.of(header).orElseThrow(), List.of(header, content), out);
     }
 
     /** The writer changes the prefixes of a graph. The graphs of a state must not change. */
@@ -387,35 +432,36 @@ final class CimXml {
     }
 
     /** Write the difference between two versions of a part as a difference model. */
-    // [impl->dsn~difference-model-export~1]
+    // [impl->dsn~difference-model-export~2]
     void writeDifference(Graph oldHeader, Graph from, Graph newHeader, Graph to, OutputStream out) {
         var oldModel = requireModel(oldHeader);
-        var newModel = requireModel(newHeader);
+        var newModel = checkHeader(newHeader);
+        var form = HeaderForm.of(newHeader).orElseThrow();
         if (oldModel.equals(newModel)) {
             throw new VersionException(Code.INVALID, "The two versions of the model part are equal.");
         }
-        var forward = difference(to, from);
-        var reverse = difference(from, to);
+        var forward = difference(to, from, form);
+        var reverse = difference(from, to, form);
         var header = GraphMemFactory.createDefaultGraphSameTerm();
-        newHeader.find(newModel, Node.ANY, Node.ANY)
-                .filterDrop(t -> t.getPredicate().equals(RDF.type.asNode()) || t.getPredicate().equals(ModelHeaders.SUPERSEDES))
+        newHeader.find()
+                .filterDrop(t -> t.matches(newModel, RDF.type.asNode(), Node.ANY) || t.getPredicate().equals(form.previous))
                 .forEach(header::add);
-        header.add(newModel, RDF.type.asNode(), CimHeaderVocabulary.TYPE_DIFFERENCE_MODEL);
-        header.add(newModel, ModelHeaders.SUPERSEDES, oldModel);
+        header.add(newModel, RDF.type.asNode(), form.differenceType);
+        header.add(newModel, form.previous, oldModel);
         var document = new LinkedCimDatasetGraph(GraphMemFactory.createDefaultGraphSameTerm());
         document.addGraph(CimHeaderVocabulary.TYPE_DIFFERENCE_MODEL, header);
         document.addGraph(CimHeaderVocabulary.GRAPH_FORWARD_DIFFERENCES, forward);
         document.addGraph(CimHeaderVocabulary.GRAPH_REVERSE_DIFFERENCES, reverse);
-        write(document, List.of(header, forward, reverse), out);
+        write(document, form, List.of(header, forward, reverse), out);
     }
 
-    private static Graph difference(Graph graph, Graph other) {
+    private static Graph difference(Graph graph, Graph other, HeaderForm form) {
         var difference = GraphMemFactory.createDefaultGraphSameTerm();
         graph.find().filterDrop(other::contains).forEach(t -> {
             if (t.getSubject().isBlank() || t.getObject().isBlank()) {
                 throw notPossible(t, "a blank node has no identifier that a difference model can use");
             }
-            checkStatement(t);
+            checkStatement(t, form == HeaderForm.DATASET);
             difference.add(t);
         });
         return difference;
@@ -423,11 +469,11 @@ final class CimXml {
 
     private static Node requireModel(Graph header) {
         return ModelHeaders.model(header).orElseThrow(() -> new VersionException(Code.INVALID,
-                "The header has no md:FullModel. Only a model with a header can become CIMXML."));
+                "The header has no md:FullModel and no dcat:Dataset. Only a model with a header can become CIMXML."));
     }
 
-    private void write(LinkedCimDatasetGraph document, Collection<Graph> graphs, OutputStream out) {
-        var prefixes = prefixes(graphs);
+    private void write(LinkedCimDatasetGraph document, HeaderForm form, Collection<Graph> graphs, OutputStream out) {
+        var prefixes = prefixes(graphs, form == HeaderForm.DATASET);
         prefixes.forEach(document.prefixes()::add);
         for (var name : List.of(CimHeaderVocabulary.TYPE_FULL_MODEL, CimHeaderVocabulary.TYPE_DIFFERENCE_MODEL, CimHeaderVocabulary.GRAPH_FORWARD_DIFFERENCES,
                 CimHeaderVocabulary.GRAPH_REVERSE_DIFFERENCES)) {
@@ -436,23 +482,22 @@ final class CimXml {
             }
         }
         document.getDefaultGraph().getPrefixMapping().setNsPrefixes(prefixes);
-        var output = new ModelReferences(out);
         if (profileCount() == 0) {
-            new CimXmlWriter().writeCimModel(output, document, true);
+            new CimXmlWriter().writeCimModel(out, document, true);
         } else {
             // The profiles tell the writer when a subject needs rdf:ID and when it needs rdf:about.
-            new CimXmlWriter().writeRdfIdAwareCimModel(output, document, true, parser.getCimProfileRegistry());
+            new CimXmlWriter().writeRdfIdAwareCimModel(out, document, true, parser.getCimProfileRegistry());
         }
         try {
-            output.finish();
+            out.flush();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     /**
-     * Correct the datatype of the profiles and of the authority. OpenCGMES reads these values as IRIs.
-     * The official SHACL rules for the header need literals with the datatype xsd:anyURI.
+     * Correct the datatypes of a header. OpenCGMES reads the profiles and the authority of an md:FullModel as IRIs, but
+     * the official SHACL rules need literals with the datatype xsd:anyURI. A dcat:Dataset has no datatypes.
      */
     private static Triple headerStatement(Triple triple) {
         var predicate = triple.getPredicate();
@@ -460,14 +505,17 @@ final class CimXml {
         return isText && triple.getObject().isURI()
                 ? Triple.create(triple.getSubject(), predicate,
                         NodeFactory.createLiteralDT(triple.getObject().getURI(), XSDDatatype.XSDanyURI))
-                : triple;
+                : HeaderForm.withDatatype(triple);
     }
 
     /** XML needs a prefix for each namespace of a property and of a class. */
-    private static Map<String, String> prefixes(Collection<Graph> graphs) {
+    private static Map<String, String> prefixes(Collection<Graph> graphs, boolean isDataset) {
         var namespaces = new TreeMap<String, String>();
         namespaces.put(RDF.getURI(), "rdf");
-        namespaces.put(CimHeaderVocabulary.NS_MD, "md");
+        if (!isDataset) {
+            // The writer needs this prefix, also if no property uses it.
+            namespaces.put(CimHeaderVocabulary.NS_MD, "md");
+        }
         for (var graph : graphs) {
             graph.find().forEach(triple -> {
                 addNamespace(namespaces, triple.getPredicate());

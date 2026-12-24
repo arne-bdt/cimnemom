@@ -17,12 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
-import org.apache.jena.vocabulary.RDF;
 
 /** Keeps the headers of the models correct. The header of each part is in its own graph. */
 final class ModelHeaders {
@@ -36,8 +34,6 @@ final class ModelHeaders {
     static final Node SUPERSEDES = CimHeaderVocabulary.PREDICATE_SUPERSEDES;
     static final Node DEPENDENT_ON = CimHeaderVocabulary.PREDICATE_DEPENDENT_ON;
 
-    private static final Set<Node> DIFFERENT_IN_EACH_VERSION = Set.of(CREATED, VERSION, SUPERSEDES);
-
     private ModelHeaders() {
     }
 
@@ -47,12 +43,7 @@ final class ModelHeaders {
 
     /** Find the IRI of the full model in a header graph. */
     static Optional<Node> model(Graph header) {
-        var models = header.find(Node.ANY, RDF.type.asNode(), CimHeaderVocabulary.TYPE_FULL_MODEL);
-        try {
-            return models.hasNext() ? Optional.of(models.next().getSubject()) : Optional.empty();
-        } finally {
-            models.close();
-        }
+        return HeaderForm.of(header).flatMap(form -> form.model(header));
     }
 
     /**
@@ -60,7 +51,7 @@ final class ModelHeaders {
      *
      * <p>A model IRI identifies one version of a model. If a client changes only the content, the old IRI is wrong.
      */
-    // [impl->dsn~model-header-update~3]
+    // [impl->dsn~model-header-update~4]
     static void update(State state, Changes changes, Instant time) {
         var parts = new HashSet<Part>();
         changes.graphs().forEach((graph, change) -> {
@@ -81,10 +72,10 @@ final class ModelHeaders {
         var change = changes.in(part.header());
         var model = model(graph).orElse(null);
         boolean modelStays = model != null
-                && change.deletions().stream().noneMatch(t -> isFullModel(t) && t.getSubject().equals(model));
-        long newModels = change.additions().stream().filter(ModelHeaders::isFullModel).count();
+                && change.deletions().stream().noneMatch(t -> HeaderForm.isModel(t) && t.getSubject().equals(model));
+        long newModels = change.additions().stream().filter(HeaderForm::isModel).count();
         if (newModels + (modelStays ? 1 : 0) > 1) {
-            throw new VersionException(Code.INVALID, "A graph can contain only one md:FullModel.");
+            throw new VersionException(Code.INVALID, "A graph can contain only one md:FullModel or dcat:Dataset.");
         }
         if (!modelStays) {
             return;
@@ -97,24 +88,32 @@ final class ModelHeaders {
             graph.find().forEach(change::delete);
             return;
         }
+        var form = HeaderForm.of(graph).orElseThrow();
         // The client possibly changed properties of the header. Move them to the new header.
         var newProperties = change.additions().stream().filter(t -> t.getSubject().equals(model)).toList();
-        boolean newVersion = newProperties.stream().anyMatch(t -> t.getPredicate().equals(VERSION));
+        boolean newVersion = newProperties.stream().anyMatch(t -> t.getPredicate().equals(form.version));
         var header = graph.find(model, Node.ANY, Node.ANY).toList();
         var properties = new ArrayList<>(newProperties);
         header.stream().filter(t -> !change.deletions().contains(t)).forEach(properties::add);
         newProperties.forEach(change.additions()::remove);
         header.forEach(change::delete);
-        var next = NodeFactory.createURI("urn:uuid:" + Uuid7.create(time));
+        var identifier = Uuid7.create(time).toString();
+        var next = NodeFactory.createURI("urn:uuid:" + identifier);
         for (var triple : properties) {
             var predicate = triple.getPredicate();
-            if (!predicate.equals(SUPERSEDES) && !predicate.equals(CREATED)) {
-                boolean count = predicate.equals(VERSION) && !newVersion;
-                change.add(Triple.create(next, predicate, count ? nextVersion(triple.getObject()) : triple.getObject()));
+            if (form.isCalculated(predicate)) {
+                continue;
             }
+            var value = triple.getObject();
+            if (predicate.equals(form.version) && !newVersion) {
+                value = nextVersion(value);
+            } else if (predicate.equals(HeaderForm.IDENTIFIER)) {
+                value = NodeFactory.createLiteralString(identifier);
+            }
+            change.add(Triple.create(next, predicate, value));
         }
-        change.add(Triple.create(next, SUPERSEDES, model));
-        change.add(Triple.create(next, CREATED, dateTime(time)));
+        change.add(Triple.create(next, form.previous, model));
+        change.add(Triple.create(next, form.created, form.createdAt(time.truncatedTo(ChronoUnit.SECONDS).toString())));
     }
 
     /**
@@ -124,11 +123,14 @@ final class ModelHeaders {
      *
      * @param changes the changes of the store. This method adds the new properties to the header of the branch.
      */
-    // [impl->dsn~header-merge~1]
+    // [impl->dsn~header-merge~2]
     static void merge(List<? extends State> bases, State ours, State theirs, Changes changes) {
         var conflicts = new ArrayList<Conflict>();
         for (var part : Part.all(theirs)) {
             if (!changes.graphs().containsKey(part.header()) && ours.contains(part.header())) {
+                if (mergeForms(part, bases, ours, theirs, changes, conflicts)) {
+                    continue;
+                }
                 merge(part, bases, ours, theirs, changes, conflicts);
                 mergeOthers(part, bases, ours, theirs, changes, conflicts);
             }
@@ -148,6 +150,28 @@ final class ModelHeaders {
             throw new VersionException(Code.MERGE_CONFLICT, "The two versions changed the same model in different ways.",
                     conflicts.stream().distinct().toList());
         }
+    }
+
+    /**
+     * Merge two headers with different forms. Their properties are different, thus one of the headers must be unchanged.
+     *
+     * @return false if the two headers have the same form
+     */
+    private static boolean mergeForms(Part part, List<? extends State> bases, State ours, State theirs, Changes changes,
+                                      List<Conflict> conflicts) {
+        var our = ours.graph(part.header());
+        var their = theirs.graph(part.header());
+        if (HeaderForm.of(our).equals(HeaderForm.of(their))) {
+            return false;
+        }
+        if (bases.stream().allMatch(base -> model(base.graph(part.header())).equals(model(our)))) {
+            var change = changes.in(part.header());
+            our.find().forEach(change::delete);
+            their.find().forEach(change::add);
+        } else if (!bases.stream().allMatch(base -> model(base.graph(part.header())).equals(model(their)))) {
+            conflicts.add(new Conflict(part.header().toString(), null, null));
+        }
+        return true;
     }
 
     private static void merge(Part part, List<? extends State> bases, State ours, State theirs, Changes changes,
@@ -221,19 +245,10 @@ final class ModelHeaders {
     /** The properties of a header that a person can change. */
     private static Map<Node, Set<Node>> properties(Graph header) {
         var properties = new HashMap<Node, Set<Node>>();
-        model(header).ifPresent(model -> header.find(model, Node.ANY, Node.ANY)
-                .filterDrop(t -> DIFFERENT_IN_EACH_VERSION.contains(t.getPredicate()) || isFullModel(t))
+        HeaderForm.of(header).ifPresent(form -> header.find(form.model(header).orElseThrow(), Node.ANY, Node.ANY)
+                .filterDrop(t -> form.isDifferentInEachVersion(t.getPredicate()) || HeaderForm.isModel(t))
                 .forEach(t -> properties.computeIfAbsent(t.getPredicate(), p -> new HashSet<>()).add(t.getObject())));
         return properties;
-    }
-
-    private static boolean isFullModel(Triple triple) {
-        return triple.getPredicate().equals(RDF.type.asNode())
-                && triple.getObject().equals(CimHeaderVocabulary.TYPE_FULL_MODEL);
-    }
-
-    private static Node dateTime(Instant time) {
-        return NodeFactory.createLiteralDT(time.truncatedTo(ChronoUnit.SECONDS).toString(), XSDDatatype.XSDdateTime);
     }
 
     private static Node nextVersion(Node version) {
@@ -241,10 +256,12 @@ final class ModelHeaders {
             return version;
         }
         try {
-            // Some rules require leading zeros, for example 001.
-            var old = version.getLiteralLexicalForm();
+            // Some rules require leading zeros, for example 001. A dataset can have a version such as 1.0.0.
+            var text = version.getLiteralLexicalForm();
+            var start = text.matches("(\\d+[.])+\\d+") ? text.substring(0, text.lastIndexOf('.') + 1) : "";
+            var old = text.substring(start.length());
             var next = String.format("%0" + Math.max(old.length(), 1) + "d", Long.parseLong(old) + 1);
-            return NodeFactory.createLiteralDT(next, version.getLiteralDatatype());
+            return NodeFactory.createLiteralDT(start + next, version.getLiteralDatatype());
         } catch (NumberFormatException e) {
             return version;
         }

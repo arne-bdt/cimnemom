@@ -112,8 +112,8 @@ public class CimXmlTest {
         assertThatThrownBy(action).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(code));
     }
 
-    // [utest->dsn~cimxml-reader~3]
-    // [utest->dsn~full-model-import~2]
+    // [utest->dsn~cimxml-reader~4]
+    // [utest->dsn~full-model-import~3]
     @Test
     void importsAFullModelWithDatatypes() {
         load(full(M1, "Früh", false));
@@ -134,7 +134,7 @@ public class CimXmlTest {
         assertThat(load(text)).isEmpty();
     }
 
-    // [utest->dsn~cimxml-reader~3]
+    // [utest->dsn~cimxml-reader~4]
     @Test
     void rejectsOtherDocuments() {
         for (var text : new String[] {"", "text", "<a/>", document(""), full(M1, "a", true).replace("</rdf:RDF>", "")}) {
@@ -142,7 +142,7 @@ public class CimXmlTest {
         }
     }
 
-    // [utest->dsn~cimxml-reader~3]
+    // [utest->dsn~cimxml-reader~4]
     @Test
     void doesNotReadOtherFiles() {
         var attack = full(M1, "&secret;", true).replace("<rdf:RDF",
@@ -157,8 +157,8 @@ public class CimXmlTest {
                 .allMatch(t -> t.getObject().getLiteralLexicalForm().isBlank() || t.getObject().getLiteralLexicalForm().contains("secret"));
     }
 
-    // [utest->dsn~full-model-import~2]
-    // [utest->dsn~logical-graph-names~3]
+    // [utest->dsn~full-model-import~3]
+    // [utest->dsn~logical-graph-names~4]
     @Test
     void aSecondFullModelIsTheNextVersionOfTheSamePart() {
         load(full(M1, "a", false));
@@ -171,7 +171,7 @@ public class CimXmlTest {
         assertCode(() -> load(full(M2, "c", false)), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~logical-graph-names~3]
+    // [utest->dsn~logical-graph-names~4]
     @Test
     void theProfileGivesTheNameOfThePart() {
         var base = "http://iec.ch/TC57/ns/CIM/";
@@ -183,7 +183,7 @@ public class CimXmlTest {
         assertCode(() -> Part.of(List.of(base + "CoreEquipment-EU/3.0"), new Part.Target("a:b", null)), Code.INVALID);
     }
 
-    // [utest->dsn~logical-graph-names~3]
+    // [utest->dsn~logical-graph-names~4]
     @Test
     void aBoundaryHasDifferentNamesThanAGrid() {
         var old = Part.of(List.of("http://entsoe.eu/CIM/EquipmentBoundary/3/1", "http://entsoe.eu/CIM/EquipmentBoundaryOperation/3/1"),
@@ -198,7 +198,7 @@ public class CimXmlTest {
         assertThat(Part.shortName(List.of("http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0"))).isEqualTo("EQBD");
     }
 
-    // [utest->dsn~logical-graph-names~3]
+    // [utest->dsn~logical-graph-names~4]
     @Test
     void commonDataHasDifferentNamesThanAGrid() {
         var common = Part.of(List.of("http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0"), new Part.Target(null, Part.Kind.parse("common")));
@@ -210,7 +210,7 @@ public class CimXmlTest {
         assertCode(() -> Part.Kind.parse("Common"), Code.INVALID);
     }
 
-    // [utest->dsn~logical-graph-names~3]
+    // [utest->dsn~logical-graph-names~4]
     @Test
     void aBoundaryDoesNotReplaceTheGrid() {
         load(full(M1, "a", true));
@@ -221,7 +221,7 @@ public class CimXmlTest {
         assertThat(contains(store.state(Selector.DEFAULT).graph(PART.model()), ":" + B1 + " cim:IdentifiedObject.name 'a'")).isTrue();
     }
 
-    // [utest->dsn~logical-graph-names~3]
+    // [utest->dsn~logical-graph-names~4]
     @Test
     void aSecondGridNeedsItsOwnName() {
         load(full(M1, "a", true));
@@ -242,7 +242,7 @@ public class CimXmlTest {
     }
 
 
-    // [utest->dsn~difference-model-import~3]
+    // [utest->dsn~difference-model-import~4]
     @Test
     void appliesADifferenceModel() {
         load(full(M1, "a", false));
@@ -255,7 +255,7 @@ public class CimXmlTest {
         assertThat(header().find(Node.ANY, ModelHeaders.CREATED, Node.ANY).toList()).hasSize(1);
     }
 
-    // [utest->dsn~difference-model-import~3]
+    // [utest->dsn~difference-model-import~4]
     @Test
     void rejectsADifferenceModelThatDoesNotFit() {
         assertCode(() -> load(difference(M2, M1, "a", "b")), Code.MODEL_CONFLICT);
@@ -270,7 +270,7 @@ public class CimXmlTest {
         return out.toString(StandardCharsets.UTF_8);
     }
 
-    // [utest->dsn~cimxml-writer~3]
+    // [utest->dsn~cimxml-writer~4]
     @Test
     void anExportedModelGivesTheSameContentAgain() throws IOException {
         load(full(M1, "&lt;ä &amp; \"b\"&gt;", false));
@@ -283,7 +283,7 @@ public class CimXmlTest {
         assertCode(() -> cimXml.writeFull(graph(":a :b :c"), graph(""), java.io.OutputStream.nullOutputStream()), Code.INVALID);
     }
 
-    // [utest->dsn~difference-model-export~1]
+    // [utest->dsn~difference-model-export~2]
     @Test
     void anExportedDifferenceGivesTheNextVersion() throws IOException {
         load(full(M1, "a", false));
@@ -308,7 +308,7 @@ public class CimXmlTest {
         assertCode(() -> cimXml.writeDifference(secondHeader, second, secondHeader, second, java.io.OutputStream.nullOutputStream()), Code.INVALID);
     }
 
-    // [utest->dsn~cimxml-reader~3]
+    // [utest->dsn~cimxml-reader~4]
     @Test
     void identifiersThatAreNoUuidsSurviveAnExport() {
         load(full(M1, "a", false).replace(B1, "breaker1"));
@@ -317,7 +317,7 @@ public class CimXmlTest {
         assertCode(() -> load(full(M2, "a", false).replace("_" + B1, "breaker1")), Code.INVALID);
     }
 
-    // [utest->dsn~cimxml-writer~3]
+    // [utest->dsn~cimxml-writer~4]
     @Test
     void anExportNeverLosesAStatement() {
         load(full(M1, "a", false));
@@ -330,14 +330,14 @@ public class CimXmlTest {
         }
     }
 
-    // [utest->dsn~difference-model-import~3]
+    // [utest->dsn~difference-model-import~4]
     @Test
     void aDifferenceModelNeedsItsOwnIri() {
         load(full(M1, "a", false));
         assertCode(() -> load(difference(M1, M1, "a", "b")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~cimxml-writer~3]
+    // [utest->dsn~cimxml-writer~4]
     @Test
     void aCompoundSurvivesAnExport() {
         var document = full(M1, "a", false).replace("</cim:Breaker>", """
@@ -349,8 +349,8 @@ public class CimXmlTest {
         assertCode(() -> load(document.replace("&#10;y", "&#10;z")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~3]
-    // [utest->dsn~full-model-import~2]
+    // [utest->dsn~difference-model-import~4]
+    // [utest->dsn~full-model-import~3]
     @Test
     void aModelCanHaveAnIdentifierThatIsNoUuid() {
         load(full("m1", "a", false).replace("urn:uuid:m1", "#_m1"));
@@ -362,7 +362,7 @@ public class CimXmlTest {
         assertThat(load(write(out -> cimXml.writeFull(header(), part(), out)))).isEmpty();
     }
 
-    // [utest->dsn~cimxml-reader~3]
+    // [utest->dsn~cimxml-reader~4]
     @Test
     void reportsAnIncompleteDocument() {
         var document = full(M1, "a", false);
@@ -370,5 +370,118 @@ public class CimXmlTest {
             var part = document.substring(0, length);
             assertCode(() -> load(part), Code.INVALID);
         }
+    }
+
+    private static final String DATASET_PREFIXES = """
+            <rdf:RDF xmlns:dcat="http://www.w3.org/ns/dcat#" xmlns:dcatcim="https://cim4.eu/ns/dcatcim#"
+              xmlns:dcterms="http://purl.org/dc/terms/" xmlns:prov="http://www.w3.org/ns/prov#\"""";
+
+    private static String datasetHeader(String id, String keyword, String more) {
+        return """
+                  <dcterms:conformsTo rdf:resource="http://iec.ch/TC57/CIM100#"/>
+                  <dcterms:description xml:lang="en">A border</dcterms:description>
+                  <dcterms:identifier>%s</dcterms:identifier>
+                  <dcat:isVersionOf rdf:resource="http://example.org/border"/>
+                  <dcat:keyword>%s</dcat:keyword>
+                  <dcat:startDate>2026-01-01T00:00:00Z</dcat:startDate>
+                  <dcat:version>1.0.0</dcat:version>
+                  <prov:generatedAtTime>2026-12-24T08:00:00Z</prov:generatedAtTime>%s""".formatted(id, keyword, more);
+    }
+
+    /** The same breaker as in {@link #full}, but with the header of the newer specification. */
+    static String dataset(String id, String keyword, String name) {
+        return full(id, name, false).replace("<rdf:RDF", DATASET_PREFIXES)
+                .replaceFirst("(?s)<md:FullModel(.*?)>.*?</md:FullModel>",
+                        "<dcat:Dataset$1>" + datasetHeader(id, keyword, "") + "</dcat:Dataset>");
+    }
+
+    private static String differenceSet(String id, String previous, String oldName, String newName) {
+        return difference(id, previous, oldName, newName).replace("<rdf:RDF", DATASET_PREFIXES)
+                .replaceFirst("(?s)<md:Model.created>.*?<dm:", """
+                        <dcterms:identifier>%s</dcterms:identifier><dcat:version>1.1.0</dcat:version>
+                        <dcat:previousVersion rdf:resource="urn:uuid:%s"/><dm:""".formatted(id, previous))
+                .replace("dm:DifferenceModel", "dcatcim:DifferenceSet").replaceAll("(</?)dm:", "$1dcatcim:");
+    }
+
+    private static final Part BOUNDARY = new Part("EQ", Part.Kind.BOUNDARY);
+
+    private Graph graphOf(Node name) {
+        return store.state(Selector.DEFAULT).graph(name);
+    }
+
+    private static Graph dataset(String turtle) {
+        return graph("PREFIX dcat: <http://www.w3.org/ns/dcat#> PREFIX dcterms: <http://purl.org/dc/terms/> PREFIX prov: <http://www.w3.org/ns/prov#> "
+                + "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> " + turtle);
+    }
+
+    // [utest->dsn~header-forms~1]
+    // [utest->dsn~cimxml-reader~4]
+    // [utest->dsn~logical-graph-names~4]
+    @Test
+    void readsABoundaryWithTheNewHeader() {
+        load(dataset(M1, "BD", "a"));
+        assertThat(Part.all(store.state(Selector.DEFAULT))).containsExactly(BOUNDARY);
+        // The header refers to no profile. The datatypes are correct nevertheless.
+        assertThat(contains(graphOf(BOUNDARY.model()), ":" + B1 + " a cim:Breaker ; cim:Switch.normalOpen false")).isTrue();
+        assertThat(dataset(":" + M1 + " a dcat:Dataset ; dcterms:description 'A border'@en ; dcat:version '1.0.0' ;"
+                + " dcat:startDate '2026-01-01T00:00:00Z'^^xsd:dateTimeStamp ; prov:generatedAtTime '2026-12-24T08:00:00Z'^^xsd:dateTimeStamp")
+                .stream().allMatch(graphOf(BOUNDARY.header())::contains)).isTrue();
+        assertThat(load(dataset(M1, "BD", "a"))).isEmpty();
+        assertCode(() -> load(dataset(M1, "BD", "b")), Code.MODEL_CONFLICT);
+        assertCode(() -> load(dataset(M2, "BD", "b").replace("example.org/border", "example.org/other")), Code.MODEL_CONFLICT);
+    }
+
+    // [utest->dsn~logical-graph-names~4]
+    @Test
+    void theKeywordTellsThePurposeOfADataset() {
+        var cim = "http://iec.ch/TC57/CIM100#";
+        assertThat(Part.ofDataset(List.of(cim), List.of("CD"), Part.Target.DEFAULT).model()).hasToString("cgmes:common:EQ");
+        assertThat(Part.ofDataset(List.of(cim, "https://ap.cim4.eu/Topology/3.0"), List.of("BD"), Part.Target.DEFAULT).model())
+                .hasToString("cgmes:boundary:TP");
+        assertThat(Part.ofDataset(List.of(cim, "https://ap.cim4.eu/RemedialAction/2.5"), List.of("RA"), Part.Target.DEFAULT).model())
+                .hasToString("cgmes:model:RA");
+        // The parameter of the client is more important than the keyword.
+        assertThat(Part.ofDataset(List.of("https://ap.cim4.eu/CoreEquipment/3.0"), List.of("BD"), new Part.Target(null, Part.Kind.GRID)).model())
+                .hasToString("cgmes:model:EQ");
+        assertThat(Part.ofDataset(List.of(cim), List.of(), new Part.Target(null, Part.Kind.BOUNDARY))).isEqualTo(BOUNDARY);
+        assertCode(() -> Part.ofDataset(List.of(cim, "https://example.org/other"), List.of(), Part.Target.DEFAULT), Code.INVALID);
+        assertCode(() -> Part.ofDataset(List.of(cim), List.of("XY"), Part.Target.DEFAULT), Code.INVALID);
+    }
+
+    // [utest->dsn~header-forms~1]
+    // [utest->dsn~cimxml-writer~4]
+    @Test
+    void aDatasetSurvivesAnExport() {
+        load(dataset(M1, "BD", "a").replace("<cim:IdentifiedObject.name>", "<cim:IdentifiedObject.name xml:lang=\"en\">").replace("</dcat:Dataset>",
+                "<dcterms:temporal><dcterms:PeriodOfTime><dcterms:title>x</dcterms:title></dcterms:PeriodOfTime></dcterms:temporal></dcat:Dataset>"));
+        assertThat(graphOf(BOUNDARY.header()).stream().filter(t -> t.getSubject().isBlank())).hasSize(2);
+        var text = write(out -> cimXml.writeFull(graphOf(BOUNDARY.header()), graphOf(BOUNDARY.model()), out));
+        assertThat(contains(graphOf(BOUNDARY.model()), ":" + B1 + " cim:IdentifiedObject.name 'a'@en")).isTrue();
+        assertThat(text).contains("<dcat:Dataset rdf:about=\"urn:uuid:" + M1, "xml:lang=\"en\"").doesNotContain("FullModel", "xmlns:md");
+        assertThat(load(text)).as(text).isEmpty();
+    }
+
+    // [utest->dsn~header-forms~1]
+    // [utest->dsn~difference-model-import~4]
+    // [utest->dsn~difference-model-export~2]
+    @Test
+    void appliesAndWritesADifferenceSet() {
+        load(dataset(M1, "BD", "a"));
+        var first = store.state(Selector.DEFAULT);
+        load(differenceSet(M2, M1, "a", "b"));
+        var second = store.state(Selector.DEFAULT);
+        assertThat(contains(graphOf(BOUNDARY.model()), ":" + B1 + " cim:IdentifiedObject.name 'b' . :" + B2 + " cim:Switch.normalOpen true")).isTrue();
+        // The keyword and the series come from the previous version.
+        assertThat(dataset(":" + M2 + " a dcat:Dataset ; dcat:previousVersion :" + M1 + " ; dcat:keyword 'BD' ; dcat:version '1.1.0' ;"
+                + " dcat:isVersionOf <http://example.org/border>").stream().allMatch(graphOf(BOUNDARY.header())::contains)).isTrue();
+
+        var text = write(out -> cimXml.writeDifference(first.graph(BOUNDARY.header()), first.graph(BOUNDARY.model()),
+                second.graph(BOUNDARY.header()), second.graph(BOUNDARY.model()), out));
+        assertThat(text).contains("<dcatcim:DifferenceSet", "<dcatcim:forwardDifferences", "<dcat:previousVersion rdf:resource=\"urn:uuid:" + M1);
+        store = new VersionStore(new MemoryEventLogs().create("copy"), Clock.systemUTC());
+        load(dataset(M1, "BD", "a"));
+        load(text);
+        assertThat(graphOf(BOUNDARY.header()).isIsomorphicWith(second.graph(BOUNDARY.header()))).as(text).isTrue();
+        assertThat(graphOf(BOUNDARY.model()).isIsomorphicWith(second.graph(BOUNDARY.model()))).as(text).isTrue();
     }
 }

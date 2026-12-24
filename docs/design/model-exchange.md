@@ -3,12 +3,37 @@
 The requirements are in [model-exchange.md](../requirements/model-exchange.md). OpenCGMES reads and writes the files.
 The code is in the module `nmm`. The decision about the graph names is in [ADR 10](../adr/0010-use-logical-names-for-graphs.md).
 
-### CIMXML Reader
-`dsn~cimxml-reader~3`
+### Two Forms of the Header
+`dsn~header-forms~1`
 
 Status: approved
 
-At the start, the service registers the vocabularies of CGMES 3.0, which are a part of the program. The setting `nmm.profiles-directory` replaces them with the `.rdf` files of a directory. If there is no header profile, the service uses its own small header profile. A property that the profiles do not contain stays as text, and the log contains a warning. The service converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype. An identifier can be a different text than a UUID, but it must start with an underscore. The service stores `_x` as `urn:uuid:x`.
+The service keeps the header in its original form and does not convert it. The two forms use different words for the same facts:
+
+| Fact | IEC 61970-552 | ENTSO-E metadata |
+|---|---|---|
+| Full model | `md:FullModel` | `dcat:Dataset` |
+| Difference model | `dm:DifferenceModel` | `dcatcim:DifferenceSet` |
+| Profile | `md:Model.profile` | `dcterms:conformsTo` |
+| Previous version | `md:Model.Supersedes` | `dcat:previousVersion` |
+| Creation time | `md:Model.created` | `prov:generatedAtTime` |
+| Version | `md:Model.version` | `dcat:version` |
+| Same model in all versions | `md:Model.modelingAuthoritySet` | `dcat:isVersionOf` |
+
+The times of a `dcat:Dataset` get the datatypes of the official SHACL rules: `xsd:dateTimeStamp`, and `xsd:dateTime` for `dcterms:issued`. Apache Jena does not compare a value of the first datatype with a value of the second. A query can convert it with `xsd:dateTime(str(?time))`.
+
+Covers:
+- `req~header-forms~1`
+- `req~datatypes~1`
+
+Needs: impl, utest
+
+### CIMXML Reader
+`dsn~cimxml-reader~4`
+
+Status: approved
+
+At the start, the service registers the vocabularies of CGMES 3.0, which are a part of the program. The setting `nmm.profiles-directory` replaces them with the `.rdf` files of a directory. If there is no header profile, the service uses its own small header profile. A property that the profiles do not contain stays as text, and the log contains a warning. The service converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype. A `dcat:Dataset` can refer only to vocabularies, or use a different IRI than the publication of its profile. Then the service finds the datatype of each property in all registered profiles. An identifier can be a different text than a UUID, but it must start with an underscore. The service stores `_x` as `urn:uuid:x`.
 
 Covers:
 - `req~datatypes~1`
@@ -16,7 +41,7 @@ Covers:
 Needs: impl, utest
 
 ### Names of Graphs
-`dsn~logical-graph-names~3`
+`dsn~logical-graph-names~4`
 
 Status: approved
 
@@ -32,13 +57,13 @@ The short name of the profile gives the names of the graphs of a model part:
 | `cgmes:common:EQ` | The common data of all grids |
 | `cgmes:common-header:EQ` | The header of the common data |
 
-The names are absolute IRIs with the scheme `cgmes`. The other short names are OP, SC, SSH, TP, SV, DY, DL and GL. If a file contains more than one profile, the first of EQ, OP, SC, SSH and the others in this sequence applies. For an unknown profile, the last word of its IRI is the short name.
+The names are absolute IRIs with the scheme `cgmes`. The other short names are OP, SC, SSH, TP, SV, DY, DL and GL. The profiles for the network codes have the names from their publications, for example CO, ER and RA. If a file contains more than one profile, the first of EQ, OP, SC, SSH and the others in this sequence applies. For an unknown profile, the last word of its IRI is the short name.
 
-The parameter `kind` tells the purpose of a model: `grid`, `boundary` or `common`. It applies to all files of the request. Without it, a model is a boundary if its first profile is Equipment Boundary or Topology Boundary, and the names contain EQ or TP. All other models are grids. The content does not decide, because a grid can repeat boundary points and common data. The vocabulary of Equipment Boundary stays in `cgmes:schema:EQBD`.
+The parameter `kind` tells the purpose of a model: `grid`, `boundary` or `common`. It applies to all files of the request. Without it, the header decides. A `dcat:Dataset` is a boundary if it has the keyword `BD`, and common data if it has the keyword `CD`. If it has no known profile, the names contain EQ. A dataset without a known profile and without a keyword is an error. An `md:FullModel` is a boundary if its first profile is Equipment Boundary or Topology Boundary, and the names contain EQ or TP. All other models are grids. The content does not decide, because a grid can repeat boundary points and common data. The vocabulary of Equipment Boundary stays in `cgmes:schema:EQBD`.
 
 The boundaries of CGMES 3.0 and 2.4.15 can contain common data. The service does not divide them, thus an export contains the same statements as the original file.
 
-The names do not contain the version or the authority. Thus an import returns an error if the graph contains the model of a different authority. The client then uses the parameter `grid`. With `grid=North`, the names are `cgmes:model:EQ:North` and `cgmes:header:EQ:North`.
+The names do not contain the version or the authority. Thus an import returns an error if the graph contains the model of a different authority, or a dataset with a different `dcat:isVersionOf`. The service cannot compare two headers with different forms. The client then uses the parameter `grid`. With `grid=North`, the names are `cgmes:model:EQ:North` and `cgmes:header:EQ:North`.
 
 Covers:
 - `req~graph-names~1`
@@ -60,7 +85,7 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Full Model
-`dsn~full-model-import~2`
+`dsn~full-model-import~3`
 
 Status: approved
 
@@ -73,11 +98,11 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~3`
+`dsn~difference-model-import~4`
 
 Status: approved
 
-The service finds the model part whose header contains a model from `md:Model.Supersedes`. All reverse differences and preconditions must be in the graph with the objects, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile or no scenario time, the value of the old header stays.
+The service finds the model part whose header contains a model that the difference model replaces. All reverse differences and preconditions must be in the graph with the objects, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile or no scenario time, the value of the old header stays. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
 
 Covers:
 - `req~import-difference~1`
@@ -86,11 +111,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Writer
-`dsn~cimxml-writer~3`
+`dsn~cimxml-writer~4`
 
 Status: approved
 
-The service writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the service returns an error and no file. Examples are an object without a class and a language tag. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
+The service writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. If the header contains no registered profile, it always uses `rdf:about`. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the service returns an error and no file. Examples are an object without a class, and a language tag in a document with an `md:FullModel`. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
 
 Covers:
 - `req~export-full~1`
@@ -99,11 +124,11 @@ Covers:
 Needs: impl, utest
 
 ### Export of a Difference Model
-`dsn~difference-model-export~1`
+`dsn~difference-model-export~2`
 
 Status: approved
 
-The server compares two states of a graph. The header is the header of the newer model, and `md:Model.Supersedes` contains only the older model.
+The server compares two states of a graph. The header is the header of the newer model, and its previous version is the older model.
 
 Covers:
 - `req~export-difference~1`
@@ -111,7 +136,7 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~5`
+`dsn~cimxml-interface~6`
 
 Status: approved
 
@@ -190,11 +215,11 @@ Covers:
 Needs: impl, utest
 
 ### Update of the Model Header
-`dsn~model-header-update~3`
+`dsn~model-header-update~4`
 
 Status: approved
 
-If a change has an effect on a model graph or on its header graph and keeps the `md:FullModel`, the service replaces the header. Properties that the client added to the old header move to the new header. A header graph can contain only one `md:FullModel`. The service always sets the creation time and `md:Model.Supersedes`, and ignores the values of the client. The new header has a new `urn:uuid` IRI and a version that is higher by one. `md:Model.Supersedes` contains the replaced model. All other properties stay. If a client deletes all objects of a model, the service also deletes the header.
+If a change has an effect on a model graph or on its header graph and keeps the full model, the service replaces the header. Properties that the client added to the old header move to the new header. A header graph can contain only one full model. The service always sets the creation time and the previous version, and ignores the values of the client. The new header has a new `urn:uuid` IRI and a version that is higher by one. For a version such as 1.0.0, the last number increases. The previous version is the replaced model. A new `dcterms:identifier` agrees with the new IRI. All other properties stay. If a client deletes all objects of a model, the service also deletes the header.
 
 Covers:
 - `req~model-iri~1`
@@ -202,11 +227,11 @@ Covers:
 Needs: impl, utest
 
 ### Merge of Headers
-`dsn~header-merge~1`
+`dsn~header-merge~2`
 
 Status: approved
 
-The store merges the objects, and the NMM service merges the headers. It compares the headers as if the two models had the same IRI. It ignores the version, the creation time and `md:Model.Supersedes`, because they are different in each version. If the two sides changed the same property in different ways, there is a conflict. It merges other statements in the header graph as single triples. There is also a conflict if one side deleted a model and the other side changed it. The merged model gets a new header.
+The store merges the objects, and the NMM service merges the headers. It compares the headers as if the two models had the same IRI. It ignores the version, the creation time, the identifier and the previous version, because they are different in each version. If the headers have different forms, the changed header applies. If the two sides changed the model, there is a conflict. If the two sides changed the same property in different ways, there is a conflict. It merges other statements in the header graph as single triples. There is also a conflict if one side deleted a model and the other side changed it. The merged model gets a new header.
 
 Covers:
 - `req~merge~1`

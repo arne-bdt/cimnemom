@@ -23,7 +23,7 @@ import org.apache.jena.graph.NodeFactory;
  *   <li>cgmes:common:EQ and cgmes:common-header:EQ contain the common data of all grids.
  * </ul>
  */
-// [impl->dsn~logical-graph-names~3]
+// [impl->dsn~logical-graph-names~4]
 record Part(String key, Kind kind) {
 
     static final String SCHEMA = "cgmes:schema:";
@@ -79,6 +79,25 @@ record Part(String key, Kind kind) {
         PROFILES.put("Dynamics", "DY");
         PROFILES.put("DiagramLayout", "DL");
         PROFILES.put("GeographicalLocation", "GL");
+        // The profiles for the network codes.
+        PROFILES.put("AssessedElement", "AE");
+        PROFILES.put("AvailabilitySchedule", "AS");
+        PROFILES.put("Contingency", "CO");
+        PROFILES.put("DatasetMetadata", "DM");
+        PROFILES.put("EquipmentReliability", "ER");
+        PROFILES.put("GridDisturbance", "GD");
+        PROFILES.put("ImpactAssessmentMatrix", "IAM");
+        PROFILES.put("MonitoringArea", "MA");
+        PROFILES.put("ObjectRegistry", "OR");
+        PROFILES.put("PowerSchedule", "PS");
+        PROFILES.put("PowerSystemProject", "PSP");
+        PROFILES.put("RemedialAction", "RA");
+        PROFILES.put("RemedialActionSchedule", "RAS");
+        PROFILES.put("SecurityAnalysisResult", "SAR");
+        PROFILES.put("SensitivityMatrix", "SM");
+        PROFILES.put("StateInstructionSchedule", "SIS");
+        PROFILES.put("SteadyStateHypothesisSchedule", "SHS");
+        PROFILES.put("SteadyStateInstruction", "SSI");
     }
 
     /**
@@ -109,6 +128,26 @@ record Part(String key, Kind kind) {
         var name = graph.toString();
         return Stream.of(Kind.values()).flatMap(kind -> Stream.of(kind.model, kind.header).filter(name::startsWith)
                 .map(start -> new Part(name.substring(start.length()), kind))).findFirst();
+    }
+
+    /**
+     * Calculate the part from a dcat:Dataset.
+     *
+     * @param conformsTo the specifications of the dataset. Some of them can be the namespaces of vocabularies.
+     * @param keywords   the keywords. BD tells that the dataset is a boundary, and CD that it is common data.
+     */
+    static Part ofDataset(List<String> conformsTo, List<String> keywords, Target target) {
+        var kind = target.kind() != null ? target.kind()
+                : keywords.contains("BD") ? Kind.BOUNDARY : keywords.contains("CD") ? Kind.COMMON : null;
+        var profiles = conformsTo.stream().filter(iri -> !iri.endsWith("#")).toList();
+        boolean known = profiles.stream().map(Part::profileName).anyMatch(PROFILES::containsKey);
+        if (!known && kind != null && kind != Kind.GRID) {
+            // The datasets of boundaries refer only to vocabularies. Their profile is always Core Equipment.
+            profiles = List.of("CoreEquipment");
+        } else if (!known && keywords.isEmpty()) {
+            throw new VersionException(Code.INVALID, "The dataset has no known profile and no keyword. It is not a part of a network model.");
+        }
+        return of(profiles, new Target(target.grid(), kind));
     }
 
     /** Calculate the part from the profiles in a header. */

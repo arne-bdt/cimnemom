@@ -15,4 +15,4 @@ The open questions for the project owner are in the [review list](../review.md#q
 | The SPARQL parser of Jena is slow for a value of more than one megabyte. | An update with a value of 3 megabytes needs 6 seconds. | Send large values through the Graph Store Protocol. |
 | The time limit of a SHACL validation operates only when Jena reads data. | A calculation without data access, for example a difficult regular expression, can continue after the limit. | Execute the validation in a different process with a limit. |
 | There is no login. | The server is safe only on one computer. | Milestone M2 in the [roadmap](../roadmap.md). |
-| OpenCGMES 1.4.0 uses Apache Jena 6.2, and we use 6.4. | A new version can break the reader or the writer. | The tests of the exchange find this. |
+| We use our own build of OpenCGMES from the directory `lib`. | We do not get corrections automatically, and an official release can operate differently. | Make the pull requests for OpenCGMES. After a release, use it and run the tests of the exchange. |

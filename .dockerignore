@@ -1,5 +1,6 @@
 *
 !pom.xml
+!lib/maven
 !src/core
 !src/store
 !src/nmm

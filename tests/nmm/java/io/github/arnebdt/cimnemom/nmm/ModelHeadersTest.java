@@ -46,7 +46,8 @@ class ModelHeadersTest {
     }
 
     private static Graph graph(String turtle) {
-        return RDFParser.fromString("PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> PREFIX : <http://example.org/> "
+        return RDFParser.fromString("PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> PREFIX dcat: <http://www.w3.org/ns/dcat#> "
+                + "PREFIX dcterms: <http://purl.org/dc/terms/> PREFIX : <http://example.org/> "
                 + turtle, Lang.TURTLE).toGraph();
     }
 
@@ -100,7 +101,7 @@ class ModelHeadersTest {
         assertThatThrownBy(action).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(code));
     }
 
-    // [utest->dsn~model-header-update~3]
+    // [utest->dsn~model-header-update~4]
     @Test
     void aChangedModelGetsANewIri() {
         putModel(MAIN, ":m1", "md:Model.profile 'P' ; md:Model.Supersedes :m0 .", ":a :p 1");
@@ -126,7 +127,7 @@ class ModelHeadersTest {
                 .singleElement().extracting(t -> t.getObject().getLiteralLexicalForm()).isEqualTo("010");
     }
 
-    // [utest->dsn~model-header-update~3]
+    // [utest->dsn~model-header-update~4]
     @Test
     void aGraphHasOnlyOneModel() {
         putModel(MAIN, ":m1", "md:Model.description 'old' .", ":a :p 1");
@@ -135,7 +136,7 @@ class ModelHeadersTest {
         assertCode(() -> commit(MAIN, state -> changes), Code.INVALID);
     }
 
-    // [utest->dsn~header-merge~1]
+    // [utest->dsn~header-merge~2]
     @Test
     void aMergeKeepsOtherStatementsOfTheHeader() {
         putModel(MAIN, ":m1", "md:Model.description 'd' . :old :says 1 .", ":a :p 1");
@@ -148,7 +149,7 @@ class ModelHeadersTest {
         assertThat(header.contains(node("old"), Node.ANY, Node.ANY)).isFalse();
     }
 
-    // [utest->dsn~header-merge~1]
+    // [utest->dsn~header-merge~2]
     @Test
     void aMergeTakesAHeaderPropertyOfTheOtherSide() {
         putModel(MAIN, ":m1", "md:Model.description 'd' .", ":a :p 1");
@@ -160,7 +161,7 @@ class ModelHeadersTest {
                 .singleElement().extracting(t -> t.getObject().getLiteralLexicalForm()).isEqualTo("e");
     }
 
-    // [utest->dsn~header-merge~1]
+    // [utest->dsn~header-merge~2]
     @Test
     void aDeletedGraphAndAChangeOfThisGraphAreAConflict() {
         putModel(MAIN, ":m1", "md:Model.description 'd' .", ":a :p 1");
@@ -171,7 +172,7 @@ class ModelHeadersTest {
         assertCode(() -> merge("work", branch(MAIN)), Code.MERGE_CONFLICT);
     }
 
-    // [utest->dsn~header-merge~1]
+    // [utest->dsn~header-merge~2]
     @Test
     void twoSidesThatAddTheSamePartGiveOneModel() {
         store.createBranch("work", Selector.DEFAULT, "Ada");
@@ -185,7 +186,7 @@ class ModelHeadersTest {
         assertThat(graph(":a :p 1 . :b :p 1").stream().allMatch(result::contains)).isTrue();
     }
 
-    // [utest->dsn~header-merge~1]
+    // [utest->dsn~header-merge~2]
     @Test
     void differentChangesOfAHeaderPropertyAreAConflict() {
         putModel(MAIN, ":m1", "md:Model.description 'd' .", ":a :p 1");
@@ -206,7 +207,7 @@ class ModelHeadersTest {
         assertThat(store.state(Selector.DEFAULT).graphNames()).isEmpty();
     }
 
-    // [utest->dsn~header-merge~1]
+    // [utest->dsn~header-merge~2]
     @Test
     void aSecondBaseGivesNoConflictInTheHeader() {
         putModel(MAIN, ":m1", "md:Model.description 'd' .", ":a :p 1");
@@ -223,5 +224,57 @@ class ModelHeadersTest {
         assertThat(graph(":a :p 1 ; :q 1 . :c :p 1").stream().allMatch(result::contains)).isTrue();
         assertThat(header.find(Node.ANY, ModelHeaders.VERSION, Node.ANY).toList()).hasSize(1);
         assertThat(ModelHeaders.model(header)).isPresent();
+    }
+
+    private Commit putDataset(String branch, String model, String header, String content) {
+        return commit(branch, state -> {
+            var changes = Changes.replace(state, PART.model(), graph(content));
+            changes.graphs().putAll(Changes.replace(state, PART.header(), graph(model + " a dcat:Dataset ; " + header)).graphs());
+            return changes;
+        });
+    }
+
+    // [utest->dsn~model-header-update~4]
+    // [utest->dsn~header-forms~1]
+    @Test
+    void aChangedDatasetGetsANewIri() {
+        putDataset(MAIN, ":m1", "dcat:version '1.0.9' ; dcterms:identifier 'm1' ; dcat:keyword 'BD' ; dcat:previousVersion :m0 ; dcat:nextVersion :m2 .", ":a :p 1");
+        commit(MAIN, state -> addition(":b :p 1"));
+        var header = store.state(Selector.DEFAULT).graph(PART.header());
+        var model = ModelHeaders.model(header).orElseThrow();
+        assertThat(model.getURI()).startsWith("urn:uuid:");
+        assertThat(header.find(model, Node.ANY, Node.ANY).toList()).hasSize(header.size()).hasSize(6);
+        assertThat(header.contains(model, HeaderForm.DATASET.version, NodeFactory.createLiteralString("1.0.10"))).isTrue();
+        assertThat(header.contains(model, HeaderForm.DATASET.previous, node("m1"))).isTrue();
+        assertThat(header.contains(model, HeaderForm.KEYWORD, NodeFactory.createLiteralString("BD"))).isTrue();
+        assertThat(header.contains(model, HeaderForm.IDENTIFIER, NodeFactory.createLiteralString(model.getURI().substring(9)))).isTrue();
+        assertThat(header.contains(model, HeaderForm.DATASET.created, Node.ANY)).isTrue();
+
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        commit(MAIN, state -> addition(":c :p 1"));
+        commit("work", state -> addition(":d :p 1"));
+        merge(MAIN, branch("work"));
+        assertThat(store.state(Selector.DEFAULT).graph(PART.header()).find(Node.ANY, HeaderForm.IDENTIFIER, Node.ANY).toList()).hasSize(1);
+    }
+
+    // [utest->dsn~header-merge~2]
+    @Test
+    void aMergeKeepsTheNewFormOfAHeader() {
+        putModel(MAIN, ":m1", "md:Model.description 'd' .", ":a :p 1");
+        for (var name : List.of("dataset", "same", "changed")) {
+            store.createBranch(name, Selector.DEFAULT, "Ada");
+        }
+        putDataset("dataset", ":m2", "dcat:version '1' .", ":a :p 1");
+        // In each direction, the side with the changed header wins.
+        commit("same", state -> Changes.replace(state, H, graph(":h :p 1")));
+        store.createBranch("other", branch("dataset"), "Ada");
+        merge("same", branch("dataset"));
+        assertThat(HeaderForm.of(store.state(branch("same")).graph(PART.header()))).contains(HeaderForm.DATASET);
+        assertThat(store.state(branch("same")).graph(PART.header()).size()).isEqualTo(2);
+        commit(MAIN, state -> Changes.replace(state, H, graph(":h :p 2")));
+        merge("other", branch(MAIN));
+        assertThat(store.state(branch("other")).graph(PART.header()).size()).isEqualTo(2);
+        commit("changed", state -> addition(":b :p 1"));
+        assertCode(() -> merge("changed", branch("dataset")), Code.MERGE_CONFLICT);
     }
 }

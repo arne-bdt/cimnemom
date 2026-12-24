@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~5]
+// [impl->dsn~cimxml-interface~6]
 @RestController
 class CimXmlController {
 
@@ -71,7 +71,7 @@ class CimXmlController {
      * Import one document or all documents of an archive in one commit.
      *
      * @param grid    the name of the grid if the dataset contains more than one grid, or null
-     * @param kind    grid, boundary or common, or null if the profile gives the purpose of the files
+     * @param kind    grid, boundary or common, or null if the header gives the purpose of the files
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore
      */
@@ -313,7 +313,7 @@ class CimXmlController {
 
     private static Node model(State state, Part part) {
         return ModelHeaders.model(state.graph(part.header())).orElseThrow(
-                () -> new VersionException(Code.INVALID, "The graph " + part.header() + " has no md:FullModel."));
+                () -> new VersionException(Code.INVALID, "The graph " + part.header() + " has no md:FullModel and no dcat:Dataset."));
     }
 
     private static String fileName(State state, Part part) {

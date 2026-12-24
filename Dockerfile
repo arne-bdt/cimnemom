@@ -4,6 +4,7 @@
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /build
 COPY pom.xml ./
+COPY lib/maven lib/maven
 COPY src/core/pom.xml src/core/
 COPY src/store/pom.xml src/store/
 COPY src/nmm/pom.xml src/nmm/

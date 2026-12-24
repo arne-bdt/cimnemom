@@ -1,6 +1,20 @@
 # Requirements: Model Exchange
 
-The format is CIMXML (IEC 61970-552) with the header `md:FullModel` or `dm:DifferenceModel`.
+The format is CIMXML (IEC 61970-552).
+
+### Support the Two Forms of the Header
+`req~header-forms~1`
+
+Status: approved
+
+The server must import and export models with the header of IEC 61970-552 and with the header `dcat:Dataset` of ENTSO-E.
+
+Rationale: The boundaries and the network code files use the newer header already. CGMES 3.0 files use the older header.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
 
 ### Import a Full Model
 `req~import-full~1`

@@ -360,7 +360,7 @@ class ServerTest {
         return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
     }
 
-    // [utest->dsn~cimxml-interface~5]
+    // [utest->dsn~cimxml-interface~6]
     @Test
     void importsAndExportsModels() throws Exception {
         var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -383,7 +383,7 @@ class ServerTest {
         assertProblem(send("GET", "/" + dataset + "/cimxml?graph=" + encode("http://example.org/none"), null), 404, "not_found");
     }
 
-    // [utest->dsn~cimxml-interface~5]
+    // [utest->dsn~cimxml-interface~6]
     @Test
     void importsAnArchiveInOneCommit() throws Exception {
         var m3 = "33333333-3333-4333-8333-333333333333";
@@ -396,7 +396,7 @@ class ServerTest {
         assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(4);
     }
 
-    // [utest->dsn~cimxml-interface~5]
+    // [utest->dsn~cimxml-interface~6]
     @Test
     void rejectsIncorrectArchives() throws Exception {
         assertProblem(load("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
@@ -474,7 +474,7 @@ class ServerTest {
         }
     }
 
-    // [utest->dsn~cimxml-interface~5]
+    // [utest->dsn~cimxml-interface~6]
     @Test
     void handlesSpecialArchives() throws Exception {
         assertProblem(load(zip(full(M1, "a", false), full(M2, "b", false)), "application/zip"), 400, "invalid");
@@ -491,7 +491,7 @@ class ServerTest {
         assertThat(entries("")).containsExactly(M1 + ".xml", M1 + "-2.xml");
     }
 
-    // [utest->dsn~cimxml-interface~5]
+    // [utest->dsn~cimxml-interface~6]
     @Test
     void theClientTellsThePurposeOfAFile() throws Exception {
         var boundary = full(M1, "a", false).getBytes(StandardCharsets.UTF_8);
@@ -502,6 +502,19 @@ class ServerTest {
         assertThat(export.body()).contains(M1);
         var unknown = client.send(request("POST", "/" + dataset + "/cimxml?kind=other", boundary, "Content-Type", "application/xml"), HttpResponse.BodyHandlers.ofString());
         assertProblem(unknown, 400, "invalid");
+    }
+
+    // [utest->dsn~cimxml-interface~6]
+    @Test
+    void theKeywordTellsThePurposeOfADataset() throws Exception {
+        assertThat(load(CimXmlTest.dataset(M1, "BD", "a").getBytes(StandardCharsets.UTF_8), "application/xml").statusCode()).isEqualTo(201);
+        update("PREFIX dcat: <http://www.w3.org/ns/dcat#> INSERT DATA { GRAPH <cgmes:boundary:EQ> { :x a :Y } }");
+        var export = send("GET", "/" + dataset + "/cimxml?graph=cgmes:boundary:EQ", null);
+        assertThat(export.statusCode()).as(export.body()).isEqualTo(200);
+        assertThat(export.body()).contains("<dcat:Dataset", "<dcat:version>1.0.1</dcat:version>", "<dcat:previousVersion rdf:resource=\"urn:uuid:" + M1);
+        // The official datatype of this time is xsd:dateTimeStamp.
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH ?g { ?s <http://www.w3.org/ns/dcat#startDate> ?t } "
+                + "FILTER (?t < '2026-06-01T00:00:00Z'^^<http://www.w3.org/2001/XMLSchema#dateTimeStamp>) }", "")).isEqualTo("n\n1\n");
     }
 
     private List<String> entries(String parameters) throws Exception {
@@ -516,7 +529,7 @@ class ServerTest {
         return names;
     }
 
-    // [utest->dsn~cimxml-interface~5]
+    // [utest->dsn~cimxml-interface~6]
     @Test
     void aDifferenceArchiveContainsNewPartsAndReportsDeletedParts() throws Exception {
         var start = put(":a :p 1");
@@ -627,7 +640,7 @@ class ServerTest {
         assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~5]
+    // [utest->dsn~cimxml-interface~6]
     @Test
     void theLimitAppliesToAllLevelsOfAnArchive() throws Exception {
         var out = new ByteArrayOutputStream();
@@ -641,7 +654,7 @@ class ServerTest {
     }
 
     // [utest->dsn~managed-change~1]
-    // [utest->dsn~header-merge~1]
+    // [utest->dsn~header-merge~2]
     @Test
     void aChangeOfAModelChangesItsHeader() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
