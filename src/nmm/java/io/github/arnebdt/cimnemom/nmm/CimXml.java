@@ -137,6 +137,11 @@ final class CimXml {
         var authority = WorkingData.value(header, iri, form.identity);
         var time = WorkingData.value(header, iri, form.start);
         var start = time == null ? null : Part.parseTime(time);
+        var end = form.end == null ? null : WorkingData.value(header, iri, form.end);
+        if (end != null) {
+            // Nobody could read a dataset with an incorrect time.
+            Part.parseTime(end);
+        }
         authority = authority == null || authority.isEmpty() ? target.authority() : authority;
         var part = form == HeaderForm.DATASET
                 ? Part.ofDataset(schemas, WorkingData.values(header, iri, CimHeaderVocabulary.PREDICATE_CONFORMS_TO), WorkingData.values(header, iri, HeaderForm.KEYWORD),

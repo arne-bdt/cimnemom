@@ -38,8 +38,9 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
      *
      * @param isNewest true if the commit of the request contains this content
      * @param model    the last exchanged model with this content, or null if the data changed after the last exchange
+     * @param links    the exact versions of the data that this data uses
      */
-    record Chosen(WorkingData data, boolean isNewest, String reason, Register.Entry model) {
+    record Chosen(WorkingData data, boolean isNewest, String reason, Register.Entry model, Links links) {
 
         /** The commit from which a client can read the content. */
         UUID source(UUID commit) {
@@ -51,7 +52,15 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
      * @param isResult true if the data is a result that does not agree with the inputs
      * @param model    the last exchanged model with this content, or null
      */
-    record LeftOut(WorkingData data, String reason, boolean isResult, Register.Entry model) {
+    record LeftOut(WorkingData data, String reason, boolean isResult, Register.Entry model, Links links) {
+    }
+
+    /** @param isOutdated true if the data was made for an older version of other data, directly or indirectly */
+    record Links(List<Dependencies.Use> uses, boolean isOutdated) {
+
+        static Links of(Dependencies register, WorkingData data, Register.Entry model, Map<Node, WorkingData> current) {
+            return new Links(register.uses(data, model, current), register.isOutdated(data, model, current));
+        }
     }
 
     record Missing(WorkingData user, String model) {
@@ -94,7 +103,7 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
         for (var item : chosen) {
             var data = item.data();
             describe(target.getGraph(Part.CONTEXT), data, "Selected", item.reason());
-            data.links().forEach(link -> target.add(Part.CONTEXT, data.part().model(), WorkingData.USES, link.graph()));
+            item.links().uses().forEach(use -> target.add(Part.CONTEXT, data.part().model(), WorkingData.USES, use.graph()));
             if (item.model() != null) {
                 target.add(Part.CONTEXT, data.part().model(), WorkingData.property("model"), item.model().node());
                 if (item.model().version() != null) {
@@ -154,9 +163,10 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
      * @param revision the commit of the content
      * @param model    the identifier of the last exchanged model with this content, or null
      * @param edited   true if the data changed after its last exchange
+     * @param outdated true if the data was made for an older version of other data, directly or through data between them
      */
     record Item(String graph, String data, String profile, String mas, Instant scenarioTime, UUID revision, String model, String version,
-                boolean edited, String reason, List<Use> uses) {
+                boolean edited, boolean outdated, String reason, List<Use> uses) {
     }
 
     /** @param outdated true if the used data changed after this data was made */
@@ -167,18 +177,15 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
     }
 
     Report report() {
-        var revisions = new LinkedHashMap<Node, UUID>();
-        chosen.forEach(item -> revisions.put(item.data().part().model(), item.data().revision()));
         return new Report(commit, scenarioTime,
-                chosen.stream().map(item -> item(item.data(), item.reason(), item.model(), revisions)).toList(),
-                leftOut.stream().map(item -> item(item.data(), item.reason(), item.model(), revisions)).toList(),
+                chosen.stream().map(item -> item(item.data(), item.reason(), item.model(), item.links())).toList(),
+                leftOut.stream().map(item -> item(item.data(), item.reason(), item.model(), item.links())).toList(),
                 missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList());
     }
 
-    static Item item(WorkingData data, String reason, Register.Entry model, Map<Node, UUID> revisions) {
+    static Item item(WorkingData data, String reason, Register.Entry model, Links links) {
         return new Item(data.part().modelInContext().getURI(), data.part().model().getURI(), data.part().profile(), data.authority(), data.start(),
-                data.revision(), model == null ? null : model.model(), model == null ? null : model.version(), model == null, reason,
-                data.links().stream().map(link -> new Use(link.graph().getURI(), link.revision(),
-                        revisions.containsKey(link.graph()) && !revisions.get(link.graph()).equals(link.revision()))).toList());
+                data.revision(), model == null ? null : model.model(), model == null ? null : model.version(), model == null, links.isOutdated(), reason,
+                links.uses().stream().map(use -> new Use(use.graph().getURI(), use.revision(), use.isOutdated())).toList());
     }
 }

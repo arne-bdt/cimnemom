@@ -29,7 +29,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Selects the working data for a request. */
-// [impl->dsn~context-resolution~1]
+// [impl->dsn~context-resolution~2]
 @Component
 class Contexts {
 
@@ -60,13 +60,6 @@ class Contexts {
         return new Resolution(dataset, request, commit).resolve();
     }
 
-    /** Find the exchanged models. Without the parameter asOf, the register contains the complete knowledge. */
-    private Map<String, Register.Entry> models(String dataset, Collection<String> ids, Instant asOf) {
-        var found = register.models(dataset, ids);
-        found.values().removeIf(entry -> asOf != null && entry.time().isAfter(asOf));
-        return found;
-    }
-
     /** The calculation of one context. */
     private final class Resolution {
 
@@ -75,6 +68,9 @@ class Contexts {
         private final UUID commit;
         /** All working data at the commit of the request. */
         private final Map<Node, WorkingData> newest;
+        private final Dependencies dependencies;
+        /** Results that inputs use. They must agree with the context also. */
+        private final Map<Node, WorkingData> usedResults = new LinkedHashMap<>();
         /** The selected data, by purpose, profile and authority. */
         private final Map<String, Chosen> chosen = new LinkedHashMap<>();
         private final Map<Node, LeftOut> leftOut = new LinkedHashMap<>();
@@ -88,6 +84,12 @@ class Contexts {
             this.request = request;
             this.commit = commit;
             this.newest = cache.of(dataset, commit);
+            // Without the parameter asOf, the register contains the complete knowledge.
+            this.dependencies = new Dependencies(ids -> {
+                var found = register.models(dataset, ids);
+                found.values().removeIf(entry -> !isKnown(entry));
+                return found;
+            });
         }
 
         private Context resolve() {
@@ -162,30 +164,90 @@ class Contexts {
         /** Take the newest inputs, and add the results that agree with them. */
         private void newestInputs(List<WorkingData> candidates) {
             var inputs = candidates.stream().filter(data -> !isResult(data)).toList();
+            var displaced = displaced(inputs);
             // A link is more important than the scenario time. Thus the linked data comes first.
             for (var data : inputs) {
-                links(data, false, "used by " + data.part().model());
-            }
-            for (var data : inputs) {
-                var other = chosen.get(data.part().series());
-                if (other == null) {
-                    choose(data, "the newest input");
-                } else if (!other.data().part().equals(data.part())) {
-                    leaveOut(data, "A link selects " + other.data().part().model() + ".", false);
+                if (!displaced.containsKey(data)) {
+                    links(data, Map.of(), false, "used by " + data.part().model());
                 }
             }
-            var others = candidates.stream().filter(Contexts.this::isResult).toList();
+            for (var data : inputs) {
+                if (displaced.containsKey(data)) {
+                    leaveOut(data, "A link selects " + displaced.get(data) + ".", false);
+                } else {
+                    choose(data, "the newest input");
+                }
+            }
+            candidates.stream().filter(Contexts.this::isResult).forEach(data -> usedResults.putIfAbsent(data.part().model(), data));
             if (!request.authorities().isEmpty()) {
-                addResults(others);
+                addResults(results());
                 if (chosen.isEmpty()) {
                     // The authority has only results, for example a coordinator that merges the grids.
-                    others.stream().filter(data -> leftOut.containsKey(data.part().model())).findFirst().ifPresent(this::requireResult);
+                    results().stream().filter(data -> leftOut.containsKey(data.part().model())).findFirst().ifPresent(this::requireResult);
                 }
                 addNeighbours();
             } else {
                 addOtherKinds();
-                addResults(others);
+                addResults(results());
             }
+        }
+
+        private List<WorkingData> results() {
+            return List.copyOf(usedResults.values());
+        }
+
+        /**
+         * Find the inputs that the context does not need, because a link of a different input selects data for a different time.
+         *
+         * @return the inputs and the data that replaces them
+         */
+        private Map<WorkingData, Node> displaced(List<WorkingData> inputs) {
+            var displaced = Map.<WorkingData, Node>of();
+            // Data that is not in the context cannot displace other data. Thus try again after each change.
+            for (int i = 0; i <= inputs.size(); i++) {
+                var used = new HashMap<String, Set<Node>>();
+                var done = new HashSet<Node>();
+                for (var data : inputs) {
+                    if (!displaced.containsKey(data)) {
+                        collect(data, used, done);
+                    }
+                }
+                var next = new LinkedHashMap<WorkingData, Node>();
+                for (var data : inputs) {
+                    var others = used.getOrDefault(data.part().series(), Set.of());
+                    if (!others.isEmpty() && !others.contains(data.part().model())) {
+                        next.put(data, others.iterator().next());
+                    }
+                }
+                if (next.equals(displaced)) {
+                    break;
+                }
+                displaced = next;
+            }
+            return displaced;
+        }
+
+        /** Collect the names of all data that some data uses. */
+        private void collect(WorkingData data, Map<String, Set<Node>> used, Set<Node> done) {
+            if (done.add(data.part().model())) {
+                for (var link : dependencies.links(data)) {
+                    var target = newest(link);
+                    if (target != null && !isResult(target)) {
+                        used.computeIfAbsent(target.part().series(), series -> new LinkedHashSet<>()).add(target.part().model());
+                        collect(target, used, done);
+                    }
+                }
+            }
+        }
+
+        /** The newest content. If this branch never contained the data, use the content that the link selects. */
+        private WorkingData newest(Link link) {
+            var current = newest.get(link.graph());
+            if (current != null) {
+                return current;
+            }
+            boolean isDeleted = store.changes(dataset, commit, link.part().info()).contains(link.revision());
+            return isDeleted ? null : at(link);
         }
 
         private void requireResult(WorkingData data) {
@@ -200,7 +262,7 @@ class Contexts {
                 throw new VersionException(Code.NOT_FOUND, "The authorities have no data with the profile " + profile + " at " + time + ".");
             }
             for (var data : starts) {
-                links(data, true, "used by " + data.part().model());
+                links(data, Map.of(), true, "used by " + data.part().model());
                 choose(data, "the start");
             }
             addResults(candidates.stream().filter(data -> !starts.contains(data)).toList());
@@ -223,7 +285,7 @@ class Contexts {
         }
 
         private void exchangedModels() {
-            var entries = models(dataset, request.models(), request.selector().asOf());
+            var entries = dependencies.models(request.models());
             for (var id : request.models()) {
                 if (!entries.containsKey(id)) {
                     throw new VersionException(Code.NOT_FOUND, "The server does not know the model " + id + ".");
@@ -238,12 +300,12 @@ class Contexts {
 
         private void exchanged(Collection<Register.Entry> entries) {
             for (var entry : entries) {
-                var data = at(new Link(NodeFactory.createURI(entry.graph()), entry.revision()));
+                var data = at(Dependencies.link(entry));
                 if (data == null) {
                     throw new VersionException(Code.NOT_FOUND, "The store does not contain the commit " + entry.revision() + " of the model " + entry.model() + ".");
                 }
                 time = time == null ? data.start() : time;
-                links(data, true, "used by " + entry.model());
+                links(data, dependencies.exact(List.of(entry)), true, "used by " + entry.model());
                 choose(data, "the exchanged model " + entry.model());
             }
         }
@@ -253,41 +315,28 @@ class Contexts {
         /**
          * Select all data that some data uses, directly or indirectly.
          *
-         * @param isExact if true, use the commits in the links. Otherwise, use the newest content.
+         * @param fromUser the exact commits that the user of this data gives
+         * @param isExact  if true, use the commits in the links. Otherwise, use the newest content.
          */
-        private void links(WorkingData data, boolean isExact, String reason) {
+        private void links(WorkingData data, Map<Node, UUID> fromUser, boolean isExact, String reason) {
             if (!open.add(data.part().model())) {
                 return;
             }
-            unknown(data).forEach(id -> missing.add(new Missing(data, id)));
-            for (var link : links(data)) {
-                var target = isExact || !newest.containsKey(link.graph()) ? at(link) : newest.get(link.graph());
-                if (target == null) {
+            var exact = Dependencies.exact(data, fromUser);
+            for (var link : dependencies.links(data)) {
+                var target = isExact ? at(Dependencies.exact(link, exact)) : newest(link);
+                if (target != null && !isExact && isResult(target)) {
+                    usedResults.putIfAbsent(target.part().model(), target);
+                } else if (target == null) {
                     missing.add(new Missing(data, link.graph().getURI()));
                 } else if (!isChosen(target)) {
-                    links(target, isExact, "used by " + target.part().model());
+                    links(target, exact, isExact, "used by " + target.part().model());
                     if (!open.contains(target.part().model())) {
                         choose(target, reason);
                     }
                 }
             }
             open.remove(data.part().model());
-        }
-
-        /** The links of some data. A model that arrived later than the data that needs it also becomes a link. */
-        private List<Link> links(WorkingData data) {
-            var links = new ArrayList<>(data.links());
-            arrived(data).values().forEach(entry -> links.add(new Link(NodeFactory.createURI(entry.graph()), entry.revision())));
-            return links;
-        }
-
-        private List<String> unknown(WorkingData data) {
-            var arrived = arrived(data);
-            return data.missing().stream().filter(id -> !arrived.containsKey(id)).toList();
-        }
-
-        private Map<String, Register.Entry> arrived(WorkingData data) {
-            return data.missing().isEmpty() ? Map.of() : models(dataset, data.missing(), request.selector().asOf());
         }
 
         private WorkingData at(Link link) {
@@ -304,7 +353,8 @@ class Contexts {
                 throw new VersionException(Code.MODEL_CONFLICT, "The context needs two versions of the same data: " + text(known.data()) + " is " + known.reason()
                         + ", and " + text(data) + " is " + reason + ". Select fewer authorities, or use the parameter start or model.");
             }
-            chosen.put(data.part().series(), new Chosen(data, isNewest(data), reason, null));
+            chosen.put(data.part().series(), new Chosen(data, isNewest(data), reason, null, null));
+            dependencies.unknown(data).forEach(id -> missing.add(new Missing(data, id)));
         }
 
         private static String text(WorkingData data) {
@@ -329,7 +379,7 @@ class Contexts {
                 progress = false;
                 for (var data : List.copyOf(waiting)) {
                     var addition = new LinkedHashMap<String, WorkingData>();
-                    var problem = disagreement(data, addition, new HashSet<>());
+                    var problem = disagreement(data, Map.of(), addition, new HashSet<>());
                     if (problem == null) {
                         addition.values().forEach(item -> choose(item, item == data ? "a result that agrees with the inputs" : "used by " + data.part().model()));
                         waiting.remove(data);
@@ -354,14 +404,20 @@ class Contexts {
             return known != null && known.data().part().equals(data.part()) && known.data().revision().equals(data.revision());
         }
 
+        /** One step of the search. The same data can have different exact commits below it. */
+        private record Step(Node graph, UUID revision, Map<Node, UUID> exact) {
+        }
+
         /**
          * Find the reason why some data does not agree with the context.
          *
+         * @param fromUser the exact commits that the user of this data gives
          * @param addition the data that the context then also needs
          * @return null if the data agrees
          */
-        private String disagreement(WorkingData data, Map<String, WorkingData> addition, Set<Node> visited) {
-            if (!visited.add(data.part().model())) {
+        private String disagreement(WorkingData data, Map<Node, UUID> fromUser, Map<String, WorkingData> addition, Set<Step> visited) {
+            var exact = Dependencies.exact(data, fromUser);
+            if (!visited.add(new Step(data.part().model(), data.revision(), exact))) {
                 return null;
             }
             var known = chosen.get(data.part().series());
@@ -369,19 +425,24 @@ class Contexts {
                 return "It uses " + text(data) + ", and the context contains " + text(known.data()) + ".";
             }
             if (known == null && !isNewest(data)) {
-                return "It uses " + text(data) + ", and there is newer data.";
+                return "It uses " + text(data) + (newest.containsKey(data.part().model()) ? ", and there is newer data." : ", and the dataset does not contain this data now.");
             }
-            var unknown = unknown(data);
+            var other = addition.get(data.part().series());
+            if (other != null && !other.part().equals(data.part())) {
+                return "It uses " + text(data) + " and also " + text(other) + ".";
+            }
+            var unknown = dependencies.unknown(data);
             if (!unknown.isEmpty() && isResult(data)) {
                 return "It needs a model that the server does not know: " + unknown + ".";
             }
             // Also examine the links of the selected data. A result is incorrect if one of its indirect inputs changed.
-            for (var link : links(data)) {
+            for (var used : dependencies.links(data)) {
+                var link = Dependencies.exact(used, exact);
                 var target = at(link);
                 if (target == null) {
                     return "It uses " + link.graph() + " from the commit " + link.revision() + ", and the server does not have it.";
                 }
-                var problem = disagreement(target, addition, visited);
+                var problem = disagreement(target, exact, addition, visited);
                 if (problem != null) {
                     return problem;
                 }
@@ -402,8 +463,8 @@ class Contexts {
                 var found = new LinkedHashMap<String, WorkingData>();
                 newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.hasPeriod() && data.covers(time) && !isResult(data))
                         .filter(data -> !chosen.containsKey(data.part().series()) && !leftOut.containsKey(data.part().model()))
-                        .filter(data -> links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID))
-                        .filter(data -> links(data).stream().allMatch(link -> {
+                        .filter(data -> dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID))
+                        .filter(data -> dependencies.links(data).stream().allMatch(link -> {
                             var target = chosen.get(link.part().series());
                             return target != null && target.data().part().equals(link.part());
                         }))
@@ -426,33 +487,46 @@ class Contexts {
                     .forEach(data -> found.put(data.part().series(), data));
             found.values().forEach(data -> {
                 if (!chosen.containsKey(data.part().series())) {
-                    links(data, false, "used by " + data.part().model());
+                    links(data, Map.of(), false, "used by " + data.part().model());
                     choose(data, "all " + data.part().kind().toString().toLowerCase(Locale.ROOT) + " data");
                 }
             });
         }
 
         private void leaveOut(WorkingData data, String reason, boolean isResult) {
-            leftOut.put(data.part().model(), new LeftOut(data, reason, isResult, null));
+            leftOut.put(data.part().model(), new LeftOut(data, reason, isResult, null, null));
         }
 
         // The exchanged models
 
-        /** Add the last exchanged model to each item. */
+        /** Add the exchanged model and the exact links to each item. */
         private List<Chosen> chosen() {
             var graphs = Stream.concat(chosen.values().stream().map(Chosen::data), leftOut.values().stream().map(LeftOut::data))
                     .map(data -> data.part().model().getURI()).distinct().toList();
-            var entries = new HashMap<Link, Register.Entry>();
-            register.graphs(dataset, graphs).stream().filter(this::isKnown)
-                    .forEach(entry -> entries.putIfAbsent(new Link(NodeFactory.createURI(entry.graph()), entry.revision()), entry));
-            leftOut.replaceAll((graph, item) -> new LeftOut(item.data(), item.reason(), item.isResult(), entry(entries, item.data())));
-            return chosen.values().stream().map(item -> new Chosen(item.data(), item.isNewest(), item.reason(), entry(entries, item.data()))).toList();
+            var entries = register.graphs(dataset, graphs).stream().filter(this::isKnown).collect(Collectors.groupingBy(Dependencies::link));
+            var current = new HashMap<Node, WorkingData>();
+            chosen.values().forEach(item -> current.put(item.data().part().model(), item.data()));
+            leftOut.replaceAll((graph, item) -> {
+                var model = entry(entries, item.data(), current);
+                return new LeftOut(item.data(), item.reason(), item.isResult(), model, Context.Links.of(dependencies, item.data(), model, current));
+            });
+            return chosen.values().stream().map(item -> {
+                var model = entry(entries, item.data(), current);
+                return new Chosen(item.data(), item.isNewest(), item.reason(), model, Context.Links.of(dependencies, item.data(), model, current));
+            }).toList();
         }
 
-        private Register.Entry entry(Map<Link, Register.Entry> entries, WorkingData data) {
-            var known = entries.get(new Link(data.part().model(), data.revision()));
+        /** The last exchanged model with the content. A model whose dependencies agree with the context is better. */
+        private Register.Entry entry(Map<Link, List<Register.Entry>> entries, WorkingData data, Map<Node, WorkingData> current) {
+            var known = entries.getOrDefault(new Link(data.part().model(), data.revision()), List.of());
+            if (known.size() > 1) {
+                return known.stream().filter(entry -> dependencies.models(entry.values(form -> form.dependency)).values().stream().allMatch(other -> {
+                    var used = current.get(Dependencies.link(other).graph());
+                    return used == null || used.revision().equals(other.revision());
+                })).findFirst().orElse(known.getFirst());
+            }
             // The import possibly stopped after the commit. The commit contains the received header.
-            return known != null || data.imported() == null ? known : data.receivedHeader().map(header -> {
+            return !known.isEmpty() ? known.getFirst() : data.imported() == null ? null : data.receivedHeader().map(header -> {
                 var entry = Register.Entry.of(NodeFactory.createURI(data.imported()), data.part(), data.revision(), Instant.now(), ExchangeLog.Type.IMPORT, header);
                 register.add(dataset, List.of(entry));
                 return entry;

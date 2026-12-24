@@ -110,11 +110,11 @@ Covers:
 Needs: impl, utest
 
 ### Commits of an Import
-`dsn~model-import~1`
+`dsn~model-import~2`
 
 Status: approved
 
-An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch. The references between the headers and the version numbers give the sequence. Without them, the last imported model is the newest.
+An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch, or older than an export from this branch. The references between the headers and the version numbers give the sequence. Without them, the last imported model is the newest.
 
 The service changes the dependencies in the header into links with commits. It writes the commits beside the branch first, then the commit on the branch, and then the register. If it stops before the last step, the received header in the commit contains the necessary data.
 
@@ -128,13 +128,13 @@ Covers:
 Needs: impl, utest
 
 ### Register of the Exchanged Models
-`dsn~model-register~1`
+`dsn~model-register~2`
 
 Status: approved
 
 The table `model` of the NMM service has one row for each exchanged model. A row contains the identifier, the name of the working data, the commit, the version, the time and the header. A row never changes. Two exports cannot have the same version of the same working data.
 
-If a client imports a known identifier, the service compares the header and the content with the register. It ignores the datatypes in the header, because a new schema can change them. If they are equal, the import has no effect on newer data. Otherwise, it is an error.
+If a client imports a known identifier, the service compares the header and the content with the register. It ignores the datatypes in the header, because a new schema can change them. If they are different, the import is an error. If the history of the branch contains the model, the import has no effect. Otherwise, the model follows the same rules as a new model, and the branch gets its registered content.
 
 Covers:
 - `req~model-register~1`
@@ -157,14 +157,14 @@ Covers:
 Needs: impl, utest
 
 ### Identifiers of an Export
-`dsn~model-export~1`
+`dsn~model-export~2`
 
 Status: approved
 
 If the register contains a model with the same commit and the same dependencies, the export uses this model again. Otherwise, the service makes a new header:
 
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
-- The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier model, it is 1 or 1.0.0.
+- The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.
 - The previous version is the model with the highest version.
 - The dependencies are the models of the used data in this context.
 - All other properties come from the information about the working data.

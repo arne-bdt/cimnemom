@@ -43,23 +43,14 @@ const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
 const KINDS = ['grid', 'boundary', 'common']
 
 // [impl->dsn~ui-overview~1]
-/** The names of all data that was made for older versions of other data, directly or through data between them. */
-export function findOutdated(items) {
-  const found = new Set(items.filter((item) => item.uses.some((use) => use.outdated)).map((item) => item.data))
-  for (let size = -1; size !== found.size;) {
-    size = found.size
-    for (const item of items) if (item.uses.some((use) => found.has(use.data))) found.add(item.data)
-  }
-  return found
-}
-
 /** What a user must know about working data. The text is the explanation. */
-export function marks(entry, outdatedData = new Set()) {
+export function marks(entry) {
   const found = []
   if (entry.data.edited) found.push({ type: 'edited', text: 'changed after the last exchange' })
-  const outdated = entry.data.uses.filter((use) => use.outdated)
-  if (outdated.length) found.push({ type: 'outdated', text: `made for an older version of ${outdated.map((use) => use.data).join(', ')}` })
-  else if (outdatedData.has(entry.data.data)) found.push({ type: 'outdated', text: 'uses data that was made for an older version of other data' })
+  if (entry.data.outdated) {
+    const outdated = entry.data.uses.filter((use) => use.outdated).map((use) => use.data)
+    found.push({ type: 'outdated', text: `made for an older version of ${outdated.join(', ') || 'data that it uses indirectly'}` })
+  }
   if (entry.missing.length) found.push({ type: 'missing', text: `needs unknown models: ${entry.missing.join(', ')}` })
   return found
 }

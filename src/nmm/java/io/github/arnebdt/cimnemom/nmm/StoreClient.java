@@ -18,9 +18,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -43,6 +45,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class StoreClient {
 
+    /** The store does not return more commits. */
+    private static final int MAX_HISTORY = 1000;
     private static final JsonMapper JSON = JsonMapper.shared();
 
     /** The answer of the store. The caller must close it. */
@@ -184,6 +188,12 @@ class StoreClient {
     /** The newest commit, up to a commit, that changed one of the graphs. */
     UUID lastChange(String dataset, UUID commit, List<Node> graphs) {
         return get(path(dataset, "/version/history?limit=1&commit=" + commit + graphParameters(graphs)), Commit[].class)[0].id();
+    }
+
+    /** The commits, up to a commit, that changed a graph. */
+    Set<UUID> changes(String dataset, UUID commit, Node graph) {
+        return Stream.of(get(path(dataset, "/version/history?limit=" + MAX_HISTORY + "&commit=" + commit + graphParameters(List.of(graph))), Commit[].class))
+                .map(Commit::id).collect(Collectors.toSet());
     }
 
     /** The names and the sizes of all graphs of a commit. */

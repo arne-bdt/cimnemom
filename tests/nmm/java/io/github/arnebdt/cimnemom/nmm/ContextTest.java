@@ -13,72 +13,9 @@ import tools.jackson.databind.json.JsonMapper;
 /** Tests the selection of working data. The models have the same structure as the public test grids of ENTSO-E. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
         "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ContextTest extends ServerTestBase {
+class ContextTest extends GridTestBase {
 
-    private static final String NORTH = "http://example.org/north";
-    private static final String SOUTH = "http://example.org/south";
-    private static final String T1 = "2026-01-01T00:30:00Z";
-    private static final String T2 = "2026-01-01T01:30:00Z";
-    private static final String NAME = "SELECT ?n { GRAPH <cgmes:model:%s> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } } ORDER BY ?n";
-
-    private static final String EQ = id('e');
-    private static final String SSH1 = id('1');
-    private static final String SSH2 = id('2');
-    private static final String TP = id('3');
-    private static final String SV = id('4');
-
-    private static String id(char c) {
-        return "cccccccc-cccc-4ccc-8ccc-cccccccccccc".replace('c', c);
-    }
-
-    /** One full model whose only object has the name of the test. */
-    private static String model(String id, String profile, String authority, String time, int version, String name, String... needs) {
-        var header = new StringBuilder("<md:Model.scenarioTime>" + time + "</md:Model.scenarioTime><md:Model.version>" + version + "</md:Model.version>");
-        for (var other : needs) {
-            header.append("<md:Model.DependentOn rdf:resource=\"urn:uuid:").append(other).append("\"/>");
-        }
-        return CimXmlTest.full(id, name, false).replace("http://example.org/TestEquipment/1.0", "http://iec.ch/TC57/ns/CIM/" + profile + "-EU/3.0")
-                .replace(NORTH, authority).replace("</md:FullModel>", header + "</md:FullModel>");
-    }
-
-    private HttpResponse<String> load(String... documents) throws Exception {
-        var response = load(zip(documents), "application/zip");
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-        return response;
-    }
-
-    private void loadNorth() throws Exception {
-        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq", id('b')), model(id('b'), "EquipmentBoundary", "http://example.org/border", T1, 1, "border"),
-                model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ), model(TP, "Topology", NORTH, T1, 1, "tp", SSH1),
-                model(SV, "StateVariables", NORTH, T1, 1, "sv", TP, SSH1));
-    }
-
-    private HttpResponse<String> loadSecondSsh() throws Exception {
-        return load(model(SSH2, "SteadyStateHypothesis", NORTH, T1, 2, "ssh 2", EQ));
-    }
-
-    private JsonNode context(String parameters) throws Exception {
-        var response = send("GET", "/" + dataset + "/context?" + parameters, null);
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        return JsonMapper.shared().readTree(response.body());
-    }
-
-    /** The profile and the version of each entry, for example "SSH 2". */
-    private static List<String> versions(JsonNode items) {
-        var result = new ArrayList<String>();
-        items.forEach(item -> result.add(item.get("profile").asString() + " " + item.get("version").asString("-")));
-        return result.stream().sorted().toList();
-    }
-
-    private HttpResponse<String> select(String profile, String parameters) throws Exception {
-        return send("GET", "/" + dataset + "/sparql?query=" + encode(NAME.formatted(profile)) + parameters, null, "Accept", "text/csv");
-    }
-
-    private static String mas(String authority) {
-        return "&mas=" + encode(authority);
-    }
-
-    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-resolution~2]
     // [utest->dsn~context-report~1]
     @Test
     void takesTheResultsOnlyIfTheyAgreeWithTheNewestInputs() throws Exception {
@@ -94,7 +31,7 @@ class ContextTest extends ServerTestBase {
         assertThat(context.get("models").toString()).contains("the newest input", "used by cgmes:model:SSH:example.org_north:20260101T003000Z");
     }
 
-    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-resolution~2]
     @Test
     void aStartUsesExactlyTheVersionsOfItsInputs() throws Exception {
         loadNorth();
@@ -124,7 +61,7 @@ class ContextTest extends ServerTestBase {
         assertThat(select("SV", "&start=SV").body()).contains("sv");
     }
 
-    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-resolution~2]
     // [utest->dsn~context-gaps~1]
     @Test
     void aMissingDependencyIsVisibleUntilItArrives() throws Exception {
@@ -140,7 +77,7 @@ class ContextTest extends ServerTestBase {
     }
 
     // [utest->dsn~context-parameters~1]
-    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-resolution~2]
     @Test
     void theScenarioTimeSelectsTheHour() throws Exception {
         loadNorth();
@@ -159,7 +96,7 @@ class ContextTest extends ServerTestBase {
         assertProblem(select("SSH", "&model=" + SV + mas(NORTH)), 400, "invalid");
     }
 
-    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-resolution~2]
     @Test
     void findsExchangedModels() throws Exception {
         loadNorth();
@@ -173,7 +110,7 @@ class ContextTest extends ServerTestBase {
         assertProblem(send("GET", "/" + dataset + "/context?model=" + SV + "&model=" + SSH2, null), 409, "model_conflict");
     }
 
-    // [utest->dsn~context-resolution~1]
+    // [utest->dsn~context-resolution~2]
     @Test
     void anEarlierTimeGivesTheEarlierContext() throws Exception {
         loadNorth();
@@ -236,7 +173,7 @@ class ContextTest extends ServerTestBase {
         assertProblem(send("POST", "/" + dataset + "/update?start=SV&scenarioTime=" + T1 + mas(NORTH), insert.replace("'new'", "'x'"), type), 400, "invalid");
     }
 
-    // [utest->dsn~model-export~1]
+    // [utest->dsn~model-export~2]
     // [utest->dsn~cimxml-interface~8]
     @Test
     void anExportRegistersNewModelsOneTime() throws Exception {

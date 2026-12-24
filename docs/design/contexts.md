@@ -14,6 +14,7 @@ A graph such as `cgmes:model-info:EQ:belgovia.bo_CGMES:20220616T233000Z` contain
 |---|---|
 | `revision` | The commit that contains this content for the first time |
 | `uses` | Other working data and its commit, in the form `<graph#commit>` |
+| `usesIndirectly` | An [exact commit](#exact-dependencies) below the used data |
 | `needsModel` | A model that this data needs and that the server does not know |
 | `importedModel`, `importedVersion` | The last imported model and its version |
 
@@ -28,17 +29,37 @@ Covers:
 Needs: impl, utest
 
 ### Update of the Revision
-`dsn~revision-update~1`
+`dsn~revision-update~2`
 
 Status: approved
 
 If a change has an effect on working data or on its information, the NMM service sets the new commit as the revision. The links of this data then refer to the newest commits of the used data. The links of other data stay. Thus the server knows for which content that data was made.
 
-New data needs information with the class `md:FullModel` or `dcat:Dataset`. If a client deletes all objects, the information also disappears.
+New data needs information with the class `md:FullModel` or `dcat:Dataset`. If a client deletes all objects, the information also disappears. A change that makes the information unreadable is an error, for example an incorrect time.
 
 Covers:
 - `req~links~1`
 - `req~model-identity~1`
+
+Needs: impl, utest
+
+### Exact Dependencies
+`dsn~exact-dependencies~1`
+
+Status: approved
+
+An export can give a new model to data that did not change, because the used data changed. An example is an SSH after a change of its EQ. The SSH keeps its commit, and its link refers to the old EQ. Only the header of the exported SSH refers to the new EQ.
+
+If the server imports a model that uses this exported SSH, it also records the commit of the new EQ as `usesIndirectly`. The commits in a header of an exported model apply in the same way if a client selects this model.
+
+If a client changes data, the server records the newest commit of each indirect dependency whose link is older. The client saw the newest versions.
+
+An exact commit is more important than the links below it. If more than one level gives an exact commit, the highest level applies.
+
+Covers:
+- `req~links~1`
+- `req~context-dependencies~1`
+- `req~context-exchanged~1`
 
 Needs: impl, utest
 
@@ -83,13 +104,15 @@ Covers:
 Needs: impl, utest
 
 ### Resolution of a Context
-`dsn~context-resolution~1`
+`dsn~context-resolution~2`
 
 Status: approved
 
 An `md:FullModel` is valid for exactly its scenario time. A `dcat:Dataset` is valid for its period. If more than one period contains the scenario time, the period with the last start applies.
 
-Without a start, the service takes the newest inputs. It follows their links and takes the newest content of the linked data. The authority and the time do not limit linked data. Then it adds each result whose direct and indirect links agree with the selected commits.
+Without a start, the service takes the newest inputs. It follows their links and takes the newest content of the linked data. The authority and the time do not limit linked data. Then it adds each result whose direct and indirect links agree with the selected commits. This also applies to a result that an input uses.
+
+A link can replace an input at the scenario time with data for a different time. The dependencies of the replaced input are then not in the context. If a client deleted linked data, the data is missing. If this branch never contained it, the service uses the commit in the link.
 
 With `start`, the service takes the newest data of this profile. Each link then selects its exact commit. With `version` or `model`, the [register](model-exchange.md#register-of-the-exchanged-models) gives the commits, and each link also selects its exact commit.
 
@@ -143,7 +166,7 @@ Needs: impl, utest
 
 Status: approved
 
-The report contains three lists: the selected data, the data that was left out, and the missing models. Each entry has the data, its commit, its exchanged model and the reason. An entry is marked as `edited` if the data changed after its last exchange. A link is marked as `outdated` if the context contains a different commit of the linked data.
+The report contains three lists: the selected data, the data that was left out, and the missing models. Each entry has the data, its commit, its exchanged model and the reason. An entry is marked as `edited` if the data changed after its last exchange. A link is marked as `outdated` if the context contains a different commit of the linked data. An entry is marked as `outdated` if this applies to one of its direct or indirect links. If the same content has more than one exchanged model, the report shows the model whose dependencies agree with the context.
 
 A query can read the same facts from the graph `cgmes:context`. The names of its properties are in the namespace of the [working data](#working-data).
 

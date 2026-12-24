@@ -27,7 +27,7 @@ The page reads `/{dataset}/models`. A row is an authority and a profile, and a c
 
 If there are more than 48 scenario times, the page shows one day, and the user selects the day.
 
-The page marks data as `edited`, `outdated` or `missing`. Data is also `outdated` if it uses other data that is `outdated`. Each mark has a symbol and a word, because some users cannot see the colors.
+The page marks data as `edited`, `outdated` or `missing`. The [service](contexts.md) calculates these properties. Each mark has a symbol and a word, because some users cannot see the colors.
 
 Covers:
 - `req~ui-overview~1`

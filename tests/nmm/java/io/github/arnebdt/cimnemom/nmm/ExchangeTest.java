@@ -1,0 +1,250 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+/** Tests imports, changes and exports of the same data one after the other. */
+@SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class ExchangeTest extends GridTestBase {
+
+    private static final String BORDER = "http://example.org/border";
+    private static final String T0 = "2025-12-01T00:00:00Z";
+
+    private void edit(String profile, String name) throws Exception {
+        var property = "<http://iec.ch/TC57/CIM100#IdentifiedObject.name>";
+        var graph = "GRAPH <cgmes:model:" + profile + ">";
+        var response = update("DELETE { %1$s { ?s %2$s ?n } } INSERT { %1$s { ?s %2$s '%3$s' } } WHERE { %1$s { ?s %2$s ?n } }".formatted(graph, property, name));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    }
+
+    private String export(String profile) throws Exception {
+        var response = send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:" + profile, null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return response.body();
+    }
+
+    private static String find(String xml, String pattern) {
+        var match = Pattern.compile(pattern).matcher(xml);
+        assertThat(match.find()).as(xml).isTrue();
+        return match.group(1);
+    }
+
+    private static String identifier(String xml) {
+        return find(xml, "FullModel rdf:about=\"urn:uuid:([^\"]*)\"");
+    }
+
+    private static String version(String xml) {
+        return find(xml, "<md:Model.version>([^<]*)");
+    }
+
+    /** Make a branch from the first commit. It contains no models. */
+    private void createBranch(String name, String from) throws Exception {
+        var body = "{\"name\":\"" + name + "\",\"from\":\"" + from + "\"}";
+        assertThat(send("POST", "/" + dataset + "/version/branches", body, "Content-Type", "application/json").statusCode()).isEqualTo(201);
+    }
+
+    private String head() throws Exception {
+        return find(send("GET", "/" + dataset + "/version/branches/main", null).body(), "\"commit\":\"([^\"]*)\"");
+    }
+
+    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-register~2]
+    @Test
+    void anOldModelDoesNotReplaceNewerChanges() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
+        edit("EQ", "edit A");
+        var second = export("EQ");
+        assertThat(version(second)).isEqualTo("2");
+        edit("EQ", "edit B");
+        assertThat(load(zip(second), "application/zip").statusCode()).isEqualTo(204);
+        assertThat(select("EQ", "").body()).contains("edit B");
+        export("EQ");
+        // A model that is older than the last export is also older than the branch.
+        load(model(id('9'), "CoreEquipment", NORTH, T1, 2, "late"));
+        assertThat(select("EQ", "").body()).contains("edit B");
+        assertThat(select("EQ", "&model=" + id('9')).body()).contains("late");
+        load(model(id('8'), "CoreEquipment", NORTH, T1, 4, "next"));
+        assertThat(select("EQ", "").body()).contains("next");
+    }
+
+    // [utest->dsn~model-import~2]
+    @Test
+    void theSequenceInAnArchiveIsNotImportant() throws Exception {
+        var first = head();
+        var v1 = model(EQ, "CoreEquipment", NORTH, T1, 1, "v1");
+        var v2 = model(id('9'), "CoreEquipment", NORTH, T1, 2, "v2");
+        load(v1);
+        load(v2);
+        createBranch("known", first);
+        assertThat(load(zip(v2, v1), "application/zip", "branch=known").statusCode()).isEqualTo(201);
+        assertThat(select("EQ", "&branch=known").body()).contains("v2");
+        createBranch("mixed", first);
+        assertThat(load(zip(v2, model(id('8'), "CoreEquipment", NORTH, T1, 1, "other v1")), "application/zip", "branch=mixed").statusCode()).isEqualTo(201);
+        assertThat(select("EQ", "&branch=mixed").body()).contains("v2");
+    }
+
+    // [utest->dsn~model-import~2]
+    @Test
+    void twoAuthoritiesWithTheSameShortNameAreAnError() throws Exception {
+        var none = "<md:Model.modelingAuthoritySet>" + NORTH + "</md:Model.modelingAuthoritySet>";
+        var one = model(EQ, "CoreEquipment", NORTH, T1, 1, "one").replace(none, "");
+        var two = model(id('9'), "CoreEquipment", NORTH, T1, 2, "two").replace(none, "");
+        assertThat(load(zip(one), "application/zip", "mas=" + encode("http://example.org/a b")).statusCode()).isEqualTo(201);
+        assertProblem(load(zip(two), "application/zip", "mas=" + encode("http://example.org/a/b")), 409, "model_conflict");
+        assertProblem(load(zip(model(EQ, "CoreEquipment", SOUTH + "/a", T1, 1, "one"), model(id('9'), "CoreEquipment", SOUTH + "_a", T1, 1, "two")),
+                "application/zip"), 409, "model_conflict");
+    }
+
+    // [utest->dsn~model-import~2]
+    // [utest->dsn~revision-update~2]
+    @Test
+    void anIncorrectTimeDoesNotEnterTheDataset() throws Exception {
+        var data = CimXmlTest.dataset(id('6'), "DL", "diagram");
+        assertProblem(load(zip(data.replace("<dcat:keyword>", "<dcat:endDate>2027-01-01</dcat:endDate><dcat:keyword>")), "application/zip"), 400, "invalid");
+        load(data);
+        var name = "DL:example.org_border:20260101T000000Z";
+        assertProblem(update("INSERT DATA { GRAPH <cgmes:model-info:" + name + "> { <cgmes:model:" + name
+                + "> <http://www.w3.org/ns/dcat#endDate> 'soon' } }"), 400, "invalid");
+        assertThat(context("").get("models")).hasSize(1);
+    }
+
+    // [utest->dsn~exact-dependencies~1]
+    @Test
+    void anExportedModelKeepsTheDependenciesOfItsHeader() throws Exception {
+        loadNorth();
+        edit("EQ", "new eq");
+        assertThat(send("GET", "/" + dataset + "/cimxml", null).statusCode()).isEqualTo(200);
+        var eq = identifier(export("EQ"));
+        var ssh = export("SSH");
+        assertThat(ssh).contains("DependentOn rdf:resource=\"urn:uuid:" + eq);
+        // The content of the SSH did not change, but its header refers to the new EQ.
+        assertThat(select("EQ", "&model=" + identifier(ssh)).body()).contains("new eq");
+        assertThat(versions(context("version=2" + mas(NORTH)).get("models"))).containsExactly("EQ 1", "EQ 2", "SSH 2");
+        assertThat(versions(context("start=SV" + mas(NORTH)).get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 1", "SV 1", "TP 1");
+        assertThat(context(mas(NORTH)).get("models").toString()).doesNotContain("\"outdated\":true");
+        // A tool calculates new results from the two exported models.
+        load(model(id('5'), "Topology", NORTH, T1, 2, "tp 2", identifier(ssh)),
+                model(id('6'), "StateVariables", NORTH, T1, 2, "sv 2", id('5'), identifier(ssh)));
+        assertThat(versions(context(mas(NORTH)).get("models"))).containsExactly("EQ 1", "EQ 2", "SSH 2", "SV 2", "TP 2");
+        assertThat(select("EQ", "&start=SV").body()).contains("new eq");
+        assertThat(send("GET", "/" + dataset + "/models", null).body()).doesNotContain("\"outdated\":true");
+        // The next change of the EQ makes the results incorrect again.
+        edit("EQ", "newest eq");
+        assertThat(versions(context(mas(NORTH)).get("leftOut"))).containsExactly("SV 2", "TP 2");
+        assertThat(send("GET", "/" + dataset + "/models", null).body().split("\"edited\":false,\"outdated\":true", -1)).hasSize(4);
+        assertThat(select("EQ", "&start=SV").body()).contains("new eq");
+    }
+
+    // [utest->dsn~revision-update~2]
+    // [utest->dsn~exact-dependencies~1]
+    @Test
+    void aChangeOfAResultUsesTheNewestVersionsOfAllItsInputs() throws Exception {
+        loadNorth();
+        edit("EQ", "new eq");
+        assertProblem(select("TP", ""), 409, "model_conflict");
+        var response = send("POST", "/" + dataset + "/update?start=TP", "INSERT DATA { GRAPH <cgmes:model:TP> { <urn:x> <urn:p> 1 } }",
+                "Content-Type", "application/sparql-update");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        assertThat(select("TP", "").body()).contains("tp");
+        assertThat(select("EQ", "&start=TP").body()).contains("new eq");
+    }
+
+    // [utest->dsn~model-export~2]
+    @Test
+    void anExportContainsEachNewModelThatItNeeds() throws Exception {
+        load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
+        // The EQ arrives later than the SSH that needs it.
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        edit("EQ", "new eq");
+        var response = client.send(request("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH", new byte[0]), java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.headers().firstValue("Content-Type")).contains("application/zip");
+        var ssh = export("SSH");
+        assertThat(version(ssh)).isEqualTo("2");
+        assertThat(ssh).contains("DependentOn rdf:resource=\"urn:uuid:" + identifier(export("EQ")));
+        assertThat(export("SSH")).isEqualTo(ssh);
+    }
+
+    // [utest->dsn~model-export~2]
+    @Test
+    void anExportNeverUsesAVersionTwoTimes() throws Exception {
+        var version = "<md:Model.version>1</md:Model.version>";
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "a").replace(version, ""));
+        edit("EQ", "b");
+        assertThat(version(export("EQ"))).isEqualTo("1");
+        load(model(id('9'), "CoreEquipment", NORTH, T1, 1, "c").replace(version, ""));
+        edit("EQ", "d");
+        assertThat(version(export("EQ"))).isEqualTo("2");
+    }
+
+    // [utest->dsn~context-resolution~2]
+    @Test
+    void aResultThatAnInputUsesMustAlsoAgree() throws Exception {
+        loadNorth();
+        load(model(id('5'), "DiagramLayout", NORTH, T1, 1, "dl", TP));
+        assertThat(select("TP", "").body()).contains("tp");
+        loadSecondSsh();
+        assertThat(versions(context("").get("leftOut"))).containsExactly("SV 1", "TP 1");
+        assertProblem(select("TP", ""), 409, "model_conflict");
+    }
+
+    // [utest->dsn~context-resolution~2]
+    @Test
+    void theDependenciesOfReplacedInputsAreNotInTheContext() throws Exception {
+        load(model(id('a'), "EquipmentBoundary", BORDER, T0, 1, "old border"), model(id('b'), "EquipmentBoundary", BORDER, T1, 1, "new border"),
+                model(EQ, "CoreEquipment", NORTH, T0, 1, "old eq", id('a')), model(id('9'), "CoreEquipment", NORTH, T1, 1, "new eq", id('b')),
+                model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
+        var context = context("scenarioTime=" + T1 + mas(NORTH));
+        assertThat(context.get("models").toString()).contains("cgmes:boundary:EQ:example.org_border:20251201T000000Z")
+                .doesNotContain("cgmes:boundary:EQ:example.org_border:20260101T003000Z");
+        assertThat(context.get("leftOut")).hasSize(1);
+        assertThat(select("EQ", "&scenarioTime=" + T1).body()).contains("old eq").doesNotContain("new eq");
+    }
+
+    // [utest->dsn~context-resolution~2]
+    @Test
+    void deletedDataIsMissing() throws Exception {
+        loadNorth();
+        assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode("cgmes:model:EQ:example.org_north:20260101T003000Z"), null).statusCode()).isEqualTo(201);
+        assertThat(context("").get("missing").toString()).contains("cgmes:model:EQ:example.org_north");
+        assertProblem(select("EQ", ""), 409, "model_conflict");
+        assertThat(select("EQ", "&start=SV").body()).contains("eq");
+    }
+
+    // [utest->dsn~context-neighbours~1]
+    // [utest->dsn~context-report~1]
+    @Test
+    void theReportContainsTheMissingModelsOfAllData() throws Exception {
+        loadNorth();
+        load(CimXmlTest.dataset(id('6'), "DL", "diagram").replace("</dcat:Dataset>", "<dcterms:requires rdf:resource=\"urn:uuid:" + EQ
+                + "\"/><dcterms:requires rdf:resource=\"urn:uuid:" + id('7') + "\"/></dcat:Dataset>"));
+        for (var parameters : List.of("", mas(NORTH), "&start=SV")) {
+            assertThat(context("scenarioTime=" + T1 + parameters).get("missing").toString()).as(parameters).contains(id('7'));
+        }
+    }
+
+    // [utest->dsn~context-queries~1]
+    @Test
+    void theFormOfAQueryDoesNotChangeItsContext() throws Exception {
+        loadNorth();
+        var form = send("POST", "/" + dataset + "/sparql", "query=" + encode(NAME.formatted("EQ")) + "&branch=main",
+                "Content-Type", "application/x-www-form-urlencoded", "Accept", "text/csv");
+        assertThat(form.statusCode()).as(form.body()).isEqualTo(200);
+        assertThat(form.body()).contains("eq");
+        var comment = "SELECT DISTINCT ?g { GRAPH # comment\n ?g { ?s a <http://iec.ch/TC57/CIM100#Breaker> } }";
+        assertThat(query(comment, "")).contains("cgmes:model:EQ\n").doesNotContain("example.org_north");
+    }
+
+    // [utest->dsn~managed-change~2]
+    @Test
+    void theServiceSelectsTheCommitsItself() throws Exception {
+        for (var parameter : List.of("beside=true", "id=" + id('c'))) {
+            assertProblem(send("POST", "/" + dataset + "/version/commits?" + parameter, "TX .\nA <urn:a> <urn:b> <urn:c> <urn:g> .\nTC .\n",
+                    "Content-Type", "text/rdf-patch"), 400, "invalid");
+        }
+    }
+}

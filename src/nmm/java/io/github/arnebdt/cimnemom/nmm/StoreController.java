@@ -103,7 +103,7 @@ class StoreController {
         if (view.link() != null) {
             response.setHeader(HttpHeaders.LINK, view.link());
         }
-        forward(view.path(request), view.headers(headers(request)), body, request, response);
+        forward(view.path(request), view.headers(headers(request)), view.body(request, body), request, response);
     }
 
     @PostMapping({"/{dataset}/version/branches", "/{dataset}/version/tags"})
@@ -148,6 +148,11 @@ class StoreController {
         if (VersionHeaders.isTrial(request)) {
             forward(path(request), request, response);
             return null;
+        }
+        for (var name : List.of("id", "beside")) {
+            if (ContextRequest.parameters(request.getQueryString()).containsKey(name)) {
+                throw new VersionException(Code.INVALID, "Only the store supports the parameter " + name + ". This service selects the identifiers of the commits.");
+            }
         }
         var body = body(request);
         var isGraph = request.getRequestURI().endsWith("/data");

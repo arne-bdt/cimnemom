@@ -18,10 +18,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
@@ -97,6 +101,31 @@ public class CimXmlTest {
                 </dm:DifferenceModel>""".formatted(id, supersedes, B1, oldName, B1, newName, B2));
     }
 
+    private Importer.Reader reader() {
+        return new Importer.Reader() {
+            @Override
+            public Graph read(UUID commit, Node graph) {
+                return store.state(commit).graph(graph);
+            }
+
+            @Override
+            public Map<String, Register.Entry> models(Collection<String> ids) {
+                return register.models("test", ids);
+            }
+
+            @Override
+            public List<Register.Entry> exchanged(Node graph) {
+                return register.graphs("test", List.of(graph.getURI()));
+            }
+
+            @Override
+            public Set<UUID> changes(Node graph) {
+                return store.history(Selector.DEFAULT, commit -> commit.graphs().contains(graph.toString()), 1000).stream().map(Commit::id)
+                        .collect(Collectors.toSet());
+            }
+        };
+    }
+
     /** Import documents in one request, with the same steps as {@link CimXmlController}. The result is empty without a new model. */
     private Optional<Importer.Plan> load(Part.Target target, String... documents) {
         var models = Stream.of(documents).map(text -> cimXml.read(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)))).toList();
@@ -104,8 +133,7 @@ public class CimXmlTest {
         var state = store.state(head);
         var newest = new HashMap<Node, WorkingData>();
         ModelHeaders.parts(state).forEach(part -> newest.put(part.model(), WorkingData.in(state, part).orElseThrow()));
-        var plan = new Importer(state, newest, cimXml, (commit, graph) -> store.state(commit).graph(graph), target, Instant.now())
-                .plan(models, register.models("test", Importer.identifiers(models)));
+        var plan = new Importer(state, newest, cimXml, reader(), target, Instant.now()).plan(models);
         for (var step : plan.beside()) {
             store.commit(Selector.MAIN, head, new NewCommit(step.commit(), null, true), INFO, s -> step.changes()).orElseThrow();
         }
@@ -325,7 +353,7 @@ public class CimXmlTest {
         });
     }
 
-    // [utest->dsn~model-import~1]
+    // [utest->dsn~model-import~2]
     @Test
     void theNewestVersionOfAnArchiveGoesToTheBranch() {
         var plan = load(version(M3, "c", 3, M2), version(M1, "a", 1), version(M2, "b", 2, M1)).orElseThrow();
@@ -339,7 +367,7 @@ public class CimXmlTest {
         }
     }
 
-    // [utest->dsn~model-import~1]
+    // [utest->dsn~model-import~2]
     @Test
     void anOlderModelDoesNotReplaceTheNewerData() {
         load(version(M2, "b", 2));
@@ -351,7 +379,7 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'c'")).isTrue();
     }
 
-    // [utest->dsn~model-import~1]
+    // [utest->dsn~model-import~2]
     @Test
     void aDifferenceModelDoesNotDeleteTheChangesOfAPerson() {
         load(full(M1, "a", false));
@@ -362,8 +390,8 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'b'")).isTrue();
     }
 
-    // [utest->dsn~model-import~1]
-    // [utest->dsn~model-register~1]
+    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-register~2]
     @Test
     void aKnownModelDoesNotDeleteTheChangesOfAPerson() {
         load(full(M1, "a", false));
@@ -373,7 +401,7 @@ public class CimXmlTest {
         assertCode(() -> load(full(M1, "x", false)), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~model-import~1]
+    // [utest->dsn~model-import~2]
     // [utest->dsn~working-data~1]
     @Test
     void theLinksReferToTheCommitsOfTheDependencies() {

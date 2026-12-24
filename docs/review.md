@@ -65,19 +65,22 @@ Add new rows at the end. Remove a row after the review.
 | R56 | 2026-12-24 | A boundary no longer needs the parameter `grid`. Its name comes from its header. | A client can import an archive with all boundaries, and queries do not contain the name. | R58 replaces this decision. |
 | R57 | 2026-12-24 | The tests contain the RDFS files of CGMES 3.0 and of the network codes, release 2.5.0. | You requested this. Release 2.5.0 is the newest release with the network codes. | `tests/nmm/resources/schemas/` |
 | R58 | 2026-12-24 | The server keeps working data for each authority, profile and scenario time. The names contain the authority and the time. The parameter `grid` does not exist now. The parameter `mas` gives the authority only if the header contains none. | This is your request. You agreed with the concept. | [ADR 13](adr/0013-separate-working-data-from-exchanged-models.md) |
-| R59 | 2026-12-24 | A change makes a commit and no identifier. Only an export makes an identifier, a version and a header. | This is your request. | `dsn~model-export~1` |
+| R59 | 2026-12-24 | A change makes a commit and no identifier. Only an export makes an identifier, a version and a header. | This is your request. | `dsn~model-export~2` |
 | R60 | 2026-12-24 | An agent wrote and approved the items in `contexts.md`, and the changed items in `model-exchange.md` and `versions.md`. The glossary has the new terms context, input, link, register, result, view and working data. | They contain the concept that you accepted. | `docs/requirements/` |
 | R61 | 2026-12-24 | The store supplies views, and the NMM service calculates them. The setting `store.union-graphs` does not exist now. `cgmes:model:EQ` is the union of all grids in the context. This answers Q20. | The store stays independent of CIM, and a query stays the same for each context. | `dsn~views~1` |
 | R62 | 2026-12-24 | If a context left out a result, a query for its graph is an error. A query with `GRAPH ?g` is not an error. | An empty answer looks correct. But a list of all graphs must always be possible. | `dsn~context-gaps~1` |
-| R63 | 2026-12-24 | TP and SV are results. The setting `NMM_RESULT_PROFILES` can change this. | The schemas do not contain this fact. | `dsn~context-resolution~1` |
-| R64 | 2026-12-24 | An older version of a model goes to a commit beside the branch. | The register then finds each version, and the branch keeps the newest data. | `dsn~model-import~1` |
-| R65 | 2026-12-24 | A difference model is an error if a person changed the data after the import of its base. A full model replaces these changes. | A difference model would overwrite the changes of the person without a message. | `dsn~model-import~1` |
+| R63 | 2026-12-24 | TP and SV are results. The setting `NMM_RESULT_PROFILES` can change this. | The schemas do not contain this fact. | `dsn~context-resolution~2` |
+| R64 | 2026-12-24 | An older version of a model goes to a commit beside the branch. | The register then finds each version, and the branch keeps the newest data. | `dsn~model-import~2` |
+| R65 | 2026-12-24 | A difference model is an error if a person changed the data after the import of its base. A full model replaces these changes. | A difference model would overwrite the changes of the person without a message. | `dsn~model-import~2` |
 | R66 | 2026-12-24 | An export with GET can add rows to the register. The same request gives the same models again. | The identifier must exist when a partner gets the file. A repeated request is safe. | `dsn~cimxml-interface~8` |
-| R67 | 2026-12-24 | An export of one graph also contains the new models that it depends on. | The partner does not know their identifiers. | `dsn~model-export~1` |
+| R67 | 2026-12-24 | An export of one graph also contains the new models that it depends on. | The partner does not know their identifiers. | `dsn~model-export~2` |
 | R68 | 2026-12-24 | Datasets from earlier versions need a new import. There is no conversion. | Nobody uses the old version for real data. | [ADR 13](adr/0013-separate-working-data-from-exchanged-models.md) |
 | R69 | 2026-12-24 | The web interface has three pages that only read data. An agent wrote and approved its items. | You asked for a good overview of the models, versions and dependencies. | `docs/requirements/web-interface.md` |
 | R70 | 2026-12-24 | The web interface uses no framework and no build. | The pages are small, and the Java build stays independent of Node.js. | [ADR 14](adr/0014-serve-the-web-interface-without-a-build.md) |
 | R71 | 2026-12-24 | Other web pages can link to the start page of the server. All other requests from them stay forbidden. | The start page contains no data. | `dsn~browser-protection~4` |
+| R72 | 2026-12-24 | A separate agent examined the contexts and found 14 errors. The author agent corrected all of them. The changed items are approved with a new revision number. | Some errors lost data or selected an incorrect EQ without a message. | `ExchangeTest`, `docs/design/contexts.md` |
+| R73 | 2026-12-24 | Data that the branch does not contain now is missing in a context, also if other data has a link to it. | A context must agree with the branch. With `start`, the old content stays available. | `dsn~context-resolution~2` |
+| R74 | 2026-12-24 | If a client imports a model that the branch contained before, the import has no effect. | The import must not overwrite newer changes. A revert is the correct function to go back. | `dsn~model-register~2` |
 
 ## Questions
 
@@ -99,3 +102,4 @@ Add new rows at the end. Remove a row after the review.
 | Q18 | 2026-12-24 | Is the reference to ENTSO-E as the source of the data sufficient? | It is on the start page, on the page about the data, in the data files and below each example. |
 | Q21 | 2026-12-24 | Must a schema with a new version enter a dataset before a migration exists, if models use the old version? | The service rejects it. A new dataset can use the new version. |
 | Q22 | 2026-12-24 | An edited EQ applies immediately to each SSH with a link to it. Must the server also validate these SSH models automatically? | The report marks the link as outdated. The client starts the validation. |
+| Q23 | 2026-12-24 | Which functions for CIM files can move from the NMM service to OpenCGMES? The candidates are the two forms of a header, the header of a difference model, and the information from an RDFS file. | They are in the classes `HeaderForm`, `CimXml` and `Schemas` of the NMM service. |

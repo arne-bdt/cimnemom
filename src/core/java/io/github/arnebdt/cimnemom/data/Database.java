@@ -28,7 +28,7 @@ public final class Database implements AutoCloseable {
 
     /** The database did not do the action. */
     public static final class DatabaseException extends RuntimeException {
-        DatabaseException(SQLException cause) {
+        public DatabaseException(SQLException cause) {
             super("The database did not do the action: " + cause.getMessage(), cause);
         }
 

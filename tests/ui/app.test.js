@@ -6,7 +6,7 @@ const EQ = 'cgmes:model:EQ:north:20260101T003000Z'
 const SSH = 'cgmes:model:SSH:north:20260101T003000Z'
 const SV = 'cgmes:model:SV:north:20260101T003000Z'
 const item = (profile, data, version, uses = [], more = {}) => ({ graph: `cgmes:model:${profile}`, data, profile, mas: 'http://example.org/<b>north</b>', scenarioTime: '2026-01-01T00:30:00Z',
-  revision: 'commit-1', model: `urn:uuid:${profile}`, version, edited: false, reason: null, uses, ...more })
+  revision: 'commit-1', model: `urn:uuid:${profile}`, version, edited: false, outdated: uses.some((use) => use.outdated), reason: null, uses, ...more })
 const eq = item('EQ', EQ, null, [], { edited: true })
 const ssh = item('SSH', SSH, '2', [{ data: EQ, revision: 'commit-0', outdated: true }])
 const sv = item('SV', SV, '1')

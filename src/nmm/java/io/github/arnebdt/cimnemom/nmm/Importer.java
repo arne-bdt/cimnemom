@@ -31,12 +31,22 @@ import org.apache.jena.graph.NodeFactory;
  * <p>The newest version of each model goes to the branch. Older versions go to commits beside the branch. Thus the register can
  * refer to each version, and the branch gets a maximum of one commit.
  */
-// [impl->dsn~model-import~1]
+// [impl->dsn~model-import~2]
 final class Importer {
 
-    /** Reads a graph of any commit. The result is empty if the commit does not contain it. */
+    /** Reads from the dataset. */
     interface Reader {
+        /** Read a graph of any commit. The result is empty if the commit does not contain it. */
         Graph read(UUID commit, Node graph);
+
+        /** Find exchanged models with their identifiers. */
+        Map<String, Register.Entry> models(Collection<String> ids);
+
+        /** All exchanged models of some working data. */
+        List<Register.Entry> exchanged(Node graph);
+
+        /** The commits in the history of the branch that changed a graph. */
+        Set<UUID> changes(Node graph);
     }
 
     /**
@@ -58,13 +68,21 @@ final class Importer {
     record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data) {
     }
 
-    /** A model of the request that the server does not know, and the commit that will contain it. */
+    /** A model of the request. The entry is null if the server does not know it. Then the plan selects a commit. */
     private static final class Candidate {
         private final Model model;
+        private final Part part;
+        private final Register.Entry entry;
         private UUID commit;
 
-        private Candidate(Model model) {
+        private Candidate(Model model, Register.Entry entry) {
             this.model = model;
+            this.entry = entry;
+            this.part = entry == null ? model.part() : Part.of(NodeFactory.createURI(entry.graph())).orElseThrow();
+        }
+
+        private boolean isNew() {
+            return entry == null;
         }
     }
 
@@ -74,7 +92,7 @@ final class Importer {
     private final Reader reader;
     private final Part.Target target;
     private final Instant now;
-    private Map<String, Register.Entry> known;
+    private final Dependencies register;
     /** All models of the request, by their identifiers. */
     private final Map<String, Model> models = new LinkedHashMap<>();
     private final Map<String, Candidate> candidates = new LinkedHashMap<>();
@@ -90,10 +108,11 @@ final class Importer {
         this.reader = reader;
         this.target = target;
         this.now = now;
+        this.register = new Dependencies(reader::models);
     }
 
-    /** The identifiers that the importer needs from the register before it can read the models. */
-    static Set<String> identifiers(List<CimDatasetGraph> documents) {
+    /** The identifiers in the headers. One request to the register is quicker than many. */
+    private static Set<String> identifiers(List<CimDatasetGraph> documents) {
         var ids = new LinkedHashSet<String>();
         for (var document : documents) {
             ids.add(CimXml.model(document).toString());
@@ -105,27 +124,24 @@ final class Importer {
         return ids;
     }
 
-    /** @param known the entries of the register for the {@link #identifiers} */
-    Plan plan(List<CimDatasetGraph> documents, Map<String, Register.Entry> known) {
-        this.known = new LinkedHashMap<>(known);
+    Plan plan(List<CimDatasetGraph> documents) {
+        register.models(identifiers(documents));
         // The commit contains the received header. It is sufficient if the register does not have the entry.
         for (var data : newest.values()) {
-            data.receivedHeader().ifPresent(header -> this.known.computeIfAbsent(data.imported(), id -> Register.Entry.of(
-                    NodeFactory.createURI(id), data.part(), data.revision(), now, ExchangeLog.Type.IMPORT, header)));
+            data.receivedHeader().ifPresent(header -> register.addIfUnknown(Register.Entry.of(
+                    NodeFactory.createURI(data.imported()), data.part(), data.revision(), now, ExchangeLog.Type.IMPORT, header)));
         }
         readAll(documents);
         var changes = new Changes();
         for (var model : models.values()) {
-            var entry = this.known.get(model.model().toString());
-            if (entry == null) {
-                candidates.put(model.model().toString(), new Candidate(model));
-            } else {
+            var entry = register.model(model.model().toString());
+            if (entry != null) {
                 requireSame(model, entry);
-                restore(model, entry, changes);
             }
+            candidates.put(model.model().toString(), new Candidate(model, entry));
         }
         var main = Uuid7.create(now);
-        var beside = assignCommits(main);
+        var beside = assignCommits(main, changes);
         var steps = new ArrayList<Step>();
         for (var commit : beside) {
             var step = new Step(commit, new Changes());
@@ -133,7 +149,7 @@ final class Importer {
             steps.add(step);
         }
         add(main, changes);
-        var entries = candidates.values().stream().map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
+        var entries = candidates.values().stream().filter(Candidate::isNew).map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
                 ExchangeLog.Type.IMPORT, item.model.header())).toList();
         return new Plan(steps, new Step(main, changes), entries, dataWithLinks(changes));
     }
@@ -187,7 +203,7 @@ final class Importer {
             if (models.containsKey(id)) {
                 return models.get(id);
             }
-            var entry = known.get(id);
+            var entry = register.model(id);
             if (entry != null) {
                 var graph = NodeFactory.createURI(entry.graph());
                 var header = entry.headerGraph();
@@ -207,7 +223,7 @@ final class Importer {
     /** A difference model does not contain the changes that a person made after its base. They must not disappear. */
     private void requireNoEdit(Model base, Model model) {
         var current = newest.get(base.part().model());
-        var entry = known.get(base.model().toString());
+        var entry = register.model(base.model().toString());
         if (current == null || entry == null || !base.part().equals(model.part()) || current.revision().equals(entry.revision())) {
             return;
         }
@@ -220,29 +236,47 @@ final class Importer {
 
     // Known models
 
-    // [impl->dsn~model-register~1]
+    // [impl->dsn~model-register~2]
     private void requireSame(Model model, Register.Entry entry) {
         if (!CimXml.isEqualHeader(model.header(), entry.headerGraph()) || !CimXml.isEqual(model.content(), content(entry))) {
             throw differentContent(model.model());
         }
     }
 
-    /** The server knows the model, but this branch possibly does not contain it. */
-    private void restore(Model model, Register.Entry entry, Changes changes) {
+    /** The server knows the model, but this branch does not contain it. */
+    private void restore(Register.Entry entry, Changes changes) {
         var graph = NodeFactory.createURI(entry.graph());
-        var current = newest.get(graph);
-        if (current != null && (current.revision().equals(entry.revision()) || model.model().toString().equals(current.imported()) || !isNewer(model, current))) {
-            return;
-        }
-        var part = Part.of(graph).orElseThrow();
+        var info = Part.of(graph).orElseThrow().info();
         changes.graphs().putAll(Changes.replace(state, graph, reader.read(entry.revision(), graph)).graphs());
-        changes.graphs().putAll(Changes.replace(state, part.info(), reader.read(entry.revision(), part.info())).graphs());
+        changes.graphs().putAll(Changes.replace(state, info, reader.read(entry.revision(), info)).graphs());
+    }
+
+    /** Test if a model must replace the data on the branch. If the branch contained a known model before, its data is newer. */
+    private boolean replaces(Candidate candidate, WorkingData current) {
+        if (current == null) {
+            return true;
+        }
+        if (!candidate.isNew() && (current.revision().equals(candidate.entry.revision())
+                || reader.changes(candidate.part.info()).contains(candidate.entry.revision()))) {
+            return false;
+        }
+        return isNewer(candidate.model, current);
     }
 
     // New models
 
-    private static boolean isNewer(Model model, WorkingData current) {
-        if (current.imported() == null || model.values(model.form().previous).contains(current.imported())) {
+    private boolean isNewer(Model model, WorkingData current) {
+        var previous = model.values(model.form().previous);
+        var exported = reader.exchanged(current.part().model()).stream().filter(entry -> entry.type() == ExchangeLog.Type.EXPORT
+                && ModelHeaders.compareVersions(model.version(), entry.version()) < 0 && !previous.contains(entry.model())).toList();
+        if (!exported.isEmpty()) {
+            // This server exported a newer version. It is important only if it comes from this branch.
+            var changes = reader.changes(current.part().info());
+            if (exported.stream().anyMatch(entry -> changes.contains(entry.revision()))) {
+                return false;
+            }
+        }
+        if (current.imported() == null || previous.contains(current.imported())) {
             return true;
         }
         var header = current.receivedHeader();
@@ -269,14 +303,14 @@ final class Importer {
     }
 
     /**
-     * Select the commit for each new model.
+     * Select the commit for each new model, and restore known models that the branch does not contain.
      *
      * @return the commits beside the branch
      */
-    private List<UUID> assignCommits(UUID main) {
+    private List<UUID> assignCommits(UUID main, Changes changes) {
         var groups = new LinkedHashMap<Part, List<Candidate>>();
         for (var candidate : candidates.values()) {
-            var group = groups.computeIfAbsent(candidate.model.part(), part -> new ArrayList<>());
+            var group = groups.computeIfAbsent(candidate.part, part -> new ArrayList<>());
             int position = 0;
             while (position < group.size() && isNewer(candidate.model, group.get(position).model)) {
                 position++;
@@ -286,49 +320,68 @@ final class Importer {
         var beside = new ArrayList<UUID>();
         groups.forEach((part, group) -> {
             var current = newest.get(part.model());
-            requireSameAuthority(group.getLast().model, current);
-            boolean isNewest = current == null || isNewer(group.getLast().model, current);
-            for (int i = 0; i < group.size(); i++) {
-                if (isNewest && i == group.size() - 1) {
-                    group.get(i).commit = main;
-                    continue;
+            requireSameAuthority(part, group, current);
+            var last = group.getLast();
+            boolean isNewest = replaces(last, current);
+            int position = 0;
+            for (var candidate : group) {
+                if (candidate == last && isNewest) {
+                    if (candidate.isNew()) {
+                        candidate.commit = main;
+                    } else {
+                        restore(candidate.entry, changes);
+                    }
+                } else if (candidate.isNew()) {
+                    if (position == beside.size()) {
+                        beside.add(Uuid7.create(now));
+                    }
+                    candidate.commit = beside.get(position++);
                 }
-                if (i == beside.size()) {
-                    beside.add(Uuid7.create(now));
-                }
-                group.get(i).commit = beside.get(i);
             }
         });
         return beside;
     }
 
     /** The name of a graph contains a short form of the authority. Two authorities could have the same short form. */
-    private static void requireSameAuthority(Model model, WorkingData current) {
-        var authority = WorkingData.value(model.header(), model.model(), model.form().identity);
-        if (current != null && authority != null && current.authority() != null && !authority.equals(current.authority())) {
-            throw new VersionException(Code.MODEL_CONFLICT, "The graph " + current.part().model() + " contains the data of " + current.authority()
-                    + ", and the new model is from " + authority + ". The server cannot give the two authorities different names.");
+    private void requireSameAuthority(Part part, List<Candidate> group, WorkingData current) {
+        var first = current != null && current.authority() != null ? current.authority() : authority(group.getFirst().model);
+        for (var candidate : group) {
+            var authority = authority(candidate.model);
+            if (first != null && authority != null && !authority.equals(first)) {
+                throw new VersionException(Code.MODEL_CONFLICT, "The graph " + part.model() + " contains the data of " + first
+                        + ", and the model " + candidate.model.model() + " is from " + authority + ". The server cannot give the two authorities different names.");
+            }
         }
+    }
+
+    private String authority(Model model) {
+        var authority = WorkingData.value(model.header(), model.model(), model.form().identity);
+        return authority == null || authority.isEmpty() ? target.authority() : authority;
     }
 
     private void add(UUID commit, Changes changes) {
         for (var candidate : candidates.values()) {
-            if (candidate.commit.equals(commit)) {
+            if (candidate.isNew() && candidate.commit.equals(commit)) {
                 var model = candidate.model;
                 var links = new ArrayList<Link>();
+                var exported = new ArrayList<Register.Entry>();
                 var missing = new ArrayList<String>();
                 for (var id : model.values(model.form().dependency)) {
-                    if (candidates.containsKey(id)) {
-                        links.add(new Link(candidates.get(id).model.part().model(), candidates.get(id).commit));
-                    } else if (known.containsKey(id)) {
-                        links.add(new Link(NodeFactory.createURI(known.get(id).graph()), known.get(id).revision()));
+                    var other = candidates.get(id);
+                    var entry = register.model(id);
+                    if (other != null && other.isNew()) {
+                        links.add(new Link(other.part.model(), other.commit));
+                    } else if (entry != null) {
+                        links.add(Dependencies.link(entry));
+                        exported.add(entry);
                     } else {
                         missing.add(id);
                     }
                 }
+                var indirect = register.exact(exported).entrySet().stream().map(item -> new Link(item.getKey(), item.getValue())).toList();
                 changes.graphs().putAll(Changes.replace(state, model.part().model(), model.content()).graphs());
                 changes.graphs().putAll(Changes.replace(state, model.part().info(),
-                        WorkingData.create(model.part(), model.header(), model.model(), target.authority(), commit, links, missing)).graphs());
+                        WorkingData.create(model.part(), model.header(), model.model(), target.authority(), commit, links, indirect, missing)).graphs());
             }
         }
     }

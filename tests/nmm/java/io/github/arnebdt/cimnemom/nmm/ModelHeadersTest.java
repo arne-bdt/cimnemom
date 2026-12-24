@@ -101,7 +101,7 @@ class ModelHeadersTest {
         var header = graph(":m1 a md:FullModel ; md:Model.description 'd' ; md:Model.version '1' .");
         store.commit(branch, null, new NewCommit(id, null, false), INFO, state -> {
             var changes = Changes.replace(state, PART.model(), graph(":a :p 1"));
-            changes.graphs().putAll(Changes.replace(state, PART.info(), WorkingData.create(PART, header, node("m1"), null, id, List.of(), List.of())).graphs());
+            changes.graphs().putAll(Changes.replace(state, PART.info(), WorkingData.create(PART, header, node("m1"), null, id, List.of(), List.of(), List.of())).graphs());
             return changes;
         });
     }
@@ -124,7 +124,7 @@ class ModelHeadersTest {
         assertThatThrownBy(action).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(code));
     }
 
-    // [utest->dsn~revision-update~1]
+    // [utest->dsn~revision-update~2]
     // [utest->dsn~working-data~1]
     @Test
     void aChangeGivesTheDataANewRevisionAndNoIdentifier() {
@@ -143,7 +143,7 @@ class ModelHeadersTest {
         assertThat(data(MAIN, PART).revision()).isEqualTo(edit.id());
     }
 
-    // [utest->dsn~revision-update~1]
+    // [utest->dsn~revision-update~2]
     @Test
     void aChangedLinkRefersToTheNewestCommit() {
         var one = putModel(MAIN, "d", ":a :p 1");
@@ -160,7 +160,7 @@ class ModelHeadersTest {
         assertCode(() -> put(MAIN, ssh, "cim:uses :x .", ":a :q 3"), Code.INVALID);
     }
 
-    // [utest->dsn~revision-update~1]
+    // [utest->dsn~revision-update~2]
     @Test
     void dataNeedsADescription() {
         assertCode(() -> commit(MAIN, state -> addition(":a :p 1")), Code.INVALID);
@@ -290,7 +290,7 @@ class ModelHeadersTest {
         assertThat(data("other", PART).form()).isEqualTo(HeaderForm.DATASET);
     }
 
-    // [utest->dsn~model-export~1]
+    // [utest->dsn~model-export~2]
     @Test
     void countsAndComparesVersions() {
         assertThat(List.of("1", "007", "1.0.9", "x")).extracting(ModelHeaders::nextVersion).containsExactly("2", "008", "1.0.10", "x.1");

@@ -3,7 +3,7 @@ import * as model from '../../src/nmm/resources/static/model.js'
 
 const entry = (profile, time, more = {}) => ({
   kind: 'grid', period: false, end: null, missing: [], exchanged: [], ...more,
-  data: { data: `cgmes:model:${profile}:north`, profile, mas: 'http://example.org/north', scenarioTime: time, version: '1', edited: false, uses: [], ...more.data },
+  data: { data: `cgmes:model:${profile}:north`, profile, mas: 'http://example.org/north', scenarioTime: time, version: '1', edited: false, outdated: false, uses: [], ...more.data },
 })
 
 // [utest->dsn~ui-address~1]
@@ -38,15 +38,11 @@ describe('the overview', () => {
     expect(model.overview(hours)).toMatchObject({ days: ['2026-01-01', '2026-01-02', '2026-01-03'], day: '2026-01-03' })
     expect(model.overview(hours, '2026-01-02').times).toHaveLength(24)
   })
-  it('finds data that depends on outdated data', () => {
-    const items = [{ data: 'sv', uses: [{ data: 'tp' }] }, { data: 'tp', uses: [{ data: 'ssh', outdated: true }] }, { data: 'ssh', uses: [] }]
-    expect([...model.findOutdated(items)].sort()).toEqual(['sv', 'tp'])
-    expect(model.marks(entry('SV', '', { data: { data: 'sv' } }), new Set(['sv'])).map((mark) => mark.type)).toEqual(['outdated'])
-  })
   it('marks data that needs attention', () => {
-    const item = entry('SSH', '', { missing: ['urn:uuid:1'], exchanged: [{ version: '4' }], data: { edited: true, version: null, uses: [{ data: 'eq', outdated: true }, { data: 'x', outdated: false }] } })
+    const item = entry('SSH', '', { missing: ['urn:uuid:1'], exchanged: [{ version: '4' }], data: { edited: true, outdated: true, version: null, uses: [{ data: 'eq', outdated: true }, { data: 'x', outdated: false }] } })
     expect(model.marks(item).map((mark) => mark.type)).toEqual(['edited', 'outdated', 'missing'])
     expect(model.marks(item)[1].text).toContain('eq').not.toContain('x')
+    expect(model.marks(entry('SV', '', { data: { outdated: true } }))[0].text).toContain('indirectly')
     expect(model.versionLabel(item)).toBe('after 4')
     expect(model.marks(entry('EQ', ''))).toEqual([])
     expect(model.versionLabel(entry('EQ', '', { data: { version: null } }))).toBe('new')

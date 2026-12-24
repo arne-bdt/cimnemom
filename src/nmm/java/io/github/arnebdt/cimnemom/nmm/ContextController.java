@@ -3,11 +3,11 @@ package io.github.arnebdt.cimnemom.nmm;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,13 +62,20 @@ class ContextController {
         var entries = register.graphs(dataset, all.keySet().stream().map(Node::toString).toList()).stream()
                 .filter(entry -> asOf == null || !entry.time().isAfter(asOf))
                 .collect(Collectors.groupingBy(Register.Entry::graph));
-        var revisions = new HashMap<Node, UUID>();
-        all.forEach((graph, data) -> revisions.put(graph, data.revision()));
+        // One request to the register is quicker than one for each entry.
+        var dependencies = new Dependencies(ids -> {
+            var found = register.models(dataset, ids);
+            found.values().removeIf(entry -> asOf != null && entry.time().isAfter(asOf));
+            return found;
+        });
+        dependencies.models(Stream.concat(all.values().stream().flatMap(data -> data.missing().stream()),
+                entries.values().stream().map(List::getFirst).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
+                        .flatMap(entry -> entry.values(form -> form.dependency).stream())).toList());
         var result = new ArrayList<Entry>();
         all.forEach((graph, data) -> {
             var exchanged = entries.getOrDefault(graph.toString(), List.of());
             var model = exchanged.stream().filter(entry -> entry.revision().equals(data.revision())).findFirst().orElse(null);
-            result.add(new Entry(Context.item(data, null, model, revisions), data.part().kind().name().toLowerCase(Locale.ROOT),
+            result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all)), data.part().kind().name().toLowerCase(Locale.ROOT),
                     contexts.isResult(data), data.hasPeriod(), data.end(), data.missing(), exchanged.stream()
                             .map(entry -> new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision())).toList()));
         });

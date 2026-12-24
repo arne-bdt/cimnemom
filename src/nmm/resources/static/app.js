@@ -25,13 +25,12 @@ const legend = () => h('ul', { class: 'legend' },
 const select = (label, value, options, onchange) => h('label', null, `${label} `, h('select', { onchange: (event) => onchange(event.target.value) },
   options.map(([key, text]) => h('option', { value: key, selected: key === value }, text))))
 
-function cell(entry, selection, outdated) {
-  return [link(selection, { view: 'history', graph: entry.data.data }, model.versionLabel(entry)), ' ', model.marks(entry, outdated).map((item) => [mark(item), ' '])]
+function cell(entry, selection) {
+  return [link(selection, { view: 'history', graph: entry.data.data }, model.versionLabel(entry)), ' ', model.marks(entry).map((item) => [mark(item), ' '])]
 }
 
 export function overviewPage(entries, selection, navigate) {
   if (!entries.length) return [h('h1', null, 'Overview'), h('p', null, 'This dataset contains no models. Import CIMXML files first.')]
-  const outdated = model.findOutdated(entries.map((entry) => entry.data))
   const { times, days, day, rows, periods } = model.overview(entries, selection.day)
   return [
     h('h1', null, 'Overview'),
@@ -46,14 +45,14 @@ export function overviewPage(entries, selection, navigate) {
           ? link(selection, { view: 'context', mas: [row.authority], scenarioTime: [...row.cells.keys()].sort().at(-1), start: '', version: '' }, model.showAuthority(row.authority))
           : `${model.showAuthority(row.authority)} (${row.kind})`
         return h('tr', { class: isFirst ? 'first' : null }, h('th', { scope: 'row' }, isFirst ? name : h('span', { class: 'hidden' }, model.showAuthority(row.authority))),
-          h('td', null, row.profile), times.map((time) => h('td', null, row.cells.has(time) ? cell(row.cells.get(time), selection, outdated) : '–')))
+          h('td', null, row.profile), times.map((time) => h('td', null, row.cells.has(time) ? cell(row.cells.get(time), selection) : '–')))
       })))) : null,
     periods.length ? [h('h2', null, 'Data that is valid for a period'),
       h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Data with a period' }, h('table', null,
         h('thead', null, h('tr', null, ['Profile', 'Authority', 'From', 'To', 'Version'].map((text) => h('th', { scope: 'col' }, text)))),
         h('tbody', null, periods.map((entry) => h('tr', null, h('td', null, entry.data.profile, entry.kind === 'grid' ? '' : ` (${entry.kind})`),
           h('th', { scope: 'row' }, model.showAuthority(entry.data.mas)), h('td', null, model.showTime(entry.data.scenarioTime)),
-          h('td', null, entry.end ? model.showTime(entry.end) : 'no end'), h('td', null, cell(entry, selection, outdated)))))))] : null,
+          h('td', null, entry.end ? model.showTime(entry.end) : 'no end'), h('td', null, cell(entry, selection)))))))] : null,
     legend(),
   ]
 }
@@ -64,7 +63,7 @@ function itemText(item, selection) {
   return [h('strong', null, item.profile), model.kindOf(item) === 'grid' ? ' ' : ` (${model.kindOf(item)}) `, model.showAuthority(item.mas), ' ', h('span', { class: 'time' }, model.showTime(item.scenarioTime)), ' ',
     link(selection, { view: 'history', graph: item.data }, item.version ? `version ${item.version}` : 'no version yet'), ' ',
     item.edited ? mark({ type: 'edited', text: 'changed after the last exchange' }) : null, ' ',
-    item.uses.some((use) => use.outdated) ? mark({ type: 'outdated', text: 'made for an older version of the data below' }) : null]
+    item.outdated ? mark({ type: 'outdated', text: 'made for an older version of the data below' }) : null]
 }
 
 function tree(nodes, selection) {

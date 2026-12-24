@@ -20,9 +20,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
@@ -30,6 +33,7 @@ import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -109,6 +113,30 @@ class CimXmlController {
         });
     }
 
+    private Importer.Reader reader(String dataset, UUID head) {
+        return new Importer.Reader() {
+            @Override
+            public Graph read(UUID commit, Node graph) {
+                return store.graphOrEmpty(dataset, commit, graph);
+            }
+
+            @Override
+            public Map<String, Register.Entry> models(Collection<String> ids) {
+                return register.models(dataset, ids);
+            }
+
+            @Override
+            public List<Register.Entry> exchanged(Node graph) {
+                return register.graphs(dataset, List.of(graph.getURI()));
+            }
+
+            @Override
+            public Set<UUID> changes(Node graph) {
+                return store.changes(dataset, head, graph);
+            }
+        };
+    }
+
     private ModelChanges.Result load(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, List<CimDatasetGraph> models,
                                      Part.Target target, String shapes, List<String> disable) {
         // If the expected commit is not the newest commit, the store rejects the change.
@@ -117,9 +145,8 @@ class CimXmlController {
         if (!schemas.key(start).equals(schemasKey)) {
             throw new VersionException(Code.MODEL_CONFLICT, "A different client changed the schemas during the import. Send the files again.");
         }
-        var importer = new Importer(start, workingData.of(dataset, head), cimXml, (commit, graph) -> store.graphOrEmpty(dataset, commit, graph), target,
-                Instant.now().truncatedTo(ChronoUnit.MILLIS));
-        var plan = importer.plan(models, register.models(dataset, Importer.identifiers(models)));
+        var plan = new Importer(start, workingData.of(dataset, head), cimXml, reader(dataset, head), target,
+                Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(models);
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
             var newest = store.head(dataset, version.branch());
             if (!newest.equals(head)) {

@@ -23,7 +23,7 @@ class RegisterTest {
         return new Register.Entry(model, "cgmes:model:EQ:north", UUID.randomUUID(), version, Instant.EPOCH, type, "<" + model + "> <urn:p> \"\u00eb\" .\n");
     }
 
-    // [utest->dsn~model-register~1]
+    // [utest->dsn~model-register~2]
     @Test
     void theDatabaseKeepsEachModelOneTime() {
         var one = entry("urn:uuid:1", "1", ExchangeLog.Type.IMPORT);

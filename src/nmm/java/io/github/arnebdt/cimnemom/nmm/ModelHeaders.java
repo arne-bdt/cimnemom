@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.Conflict;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
@@ -27,6 +29,8 @@ final class ModelHeaders {
 
     static final Node PROFILE = CimHeaderVocabulary.PREDICATE_PROFILE;
     static final Node AUTHORITY = HeaderForm.FULL_MODEL.identity;
+
+    private static final Set<Node> CALCULATED = Set.of(WorkingData.REVISION, WorkingData.USES, WorkingData.INDIRECT);
 
     private ModelHeaders() {
     }
@@ -42,7 +46,7 @@ final class ModelHeaders {
      * @param commit    the identifier of the commit that will contain the changes
      * @param unchanged working data that comes from a different commit without a change. It keeps its revision.
      */
-    // [impl->dsn~revision-update~1]
+    // [impl->dsn~revision-update~2]
     static void update(State state, Changes changes, UUID commit, Collection<Part> unchanged) {
         var parts = new HashSet<Part>();
         changes.graphs().forEach((graph, change) -> {
@@ -55,12 +59,28 @@ final class ModelHeaders {
         });
         for (var part : parts) {
             if (!unchanged.contains(part)) {
-                update(state, part, parts, changes, commit);
+                update(state, part, target -> revision(state, target, parts, changes, commit, unchanged), parts, changes, commit);
             }
         }
     }
 
-    private static void update(State state, Part part, Set<Part> changed, Changes changes, UUID commit) {
+    /** The revision of some data after the changes. */
+    private static Optional<UUID> revision(State state, Part part, Set<Part> changed, Changes changes, UUID commit, Collection<Part> unchanged) {
+        if (!changed.contains(part)) {
+            return revision(state, part);
+        }
+        if (size(state, part.model(), changes) == 0) {
+            return Optional.empty();
+        }
+        if (!unchanged.contains(part)) {
+            return Optional.of(commit);
+        }
+        var info = GraphMemFactory.createDefaultGraphSameTerm();
+        after(state, part.info(), changes).forEach(info::add);
+        return WorkingData.of(part, info).map(WorkingData::revision);
+    }
+
+    private static void update(State state, Part part, Function<Part, Optional<UUID>> revisions, Set<Part> changed, Changes changes, UUID commit) {
         if (size(state, part.model(), changes) == 0) {
             // The client deleted the content. The information without the data has no meaning.
             changes.graphs().putAll(Changes.replace(state, part.info(), GraphMemFactory.empty()).graphs());
@@ -75,19 +95,44 @@ final class ModelHeaders {
         }
         var info = GraphMemFactory.createDefaultGraphSameTerm();
         // The received header is not correct for the changed data.
-        WorkingData.describe(next, subject).find().filterDrop(t -> t.getPredicate().equals(WorkingData.REVISION) || t.getPredicate().equals(WorkingData.USES))
-                .forEach(info::add);
+        WorkingData.describe(next, subject).find().filterDrop(t -> CALCULATED.contains(t.getPredicate())).forEach(info::add);
         info.add(subject, WorkingData.REVISION, WorkingData.commit(commit));
+        var used = new ArrayList<Part>();
         next.find(subject, WorkingData.USES, Node.ANY).mapWith(t -> WorkingData.Link.of(t.getObject())).toList().forEach(link -> {
-            var target = link.part();
-            var revision = changed.contains(target) && size(state, target.model(), changes) > 0 ? Optional.of(commit)
-                    : WorkingData.in(state, target).map(WorkingData::revision);
+            var revision = revisions.apply(link.part());
             if (revision.isEmpty() && link.revision() == null) {
                 throw new VersionException(Code.NOT_FOUND, "There is no working data " + link.graph() + " for the link from " + subject);
             }
             info.add(subject, WorkingData.USES, new WorkingData.Link(link.graph(), revision.orElse(link.revision())).node());
+            used.add(link.part());
         });
+        indirect(state, used, revisions, changed).forEach(link -> info.add(subject, WorkingData.INDIRECT, link.node()));
+        // An incorrect value must not enter the store, because then nobody could read this commit.
+        WorkingData.of(part, info);
         changes.graphs().putAll(Changes.replace(state, part.info(), info).graphs());
+    }
+
+    /**
+     * A person who changes data sees the newest versions of all other data. The links of the other data can refer to older versions.
+     * Find these cases.
+     */
+    // [impl->dsn~exact-dependencies~1]
+    private static List<WorkingData.Link> indirect(State state, List<Part> used, Function<Part, Optional<UUID>> revisions, Set<Part> changed) {
+        var result = new ArrayList<WorkingData.Link>();
+        var done = new HashSet<Part>();
+        var next = new ArrayDeque<>(used);
+        while (!next.isEmpty()) {
+            var part = next.pop();
+            // The links of changed data are always new.
+            if (done.add(part) && !changed.contains(part)) {
+                WorkingData.in(state, part).ifPresent(data -> data.links().forEach(link -> {
+                    revisions.apply(link.part()).filter(revision -> !revision.equals(link.revision()))
+                            .ifPresent(revision -> result.add(new WorkingData.Link(link.graph(), revision)));
+                    next.add(link.part());
+                }));
+            }
+        }
+        return result;
     }
 
     private static long size(State state, Node graph, Changes changes) {
@@ -209,7 +254,7 @@ final class ModelHeaders {
         var graph = state.graph(part.info());
         var properties = new HashMap<Node, Set<Object>>();
         graph.find(part.model(), Node.ANY, Node.ANY)
-                .filterDrop(t -> Set.of(WorkingData.REVISION, WorkingData.IMPORTED, WorkingData.IMPORTED_VERSION).contains(t.getPredicate()))
+                .filterDrop(t -> Set.of(WorkingData.REVISION, WorkingData.INDIRECT, WorkingData.IMPORTED, WorkingData.IMPORTED_VERSION).contains(t.getPredicate()))
                 .forEach(t -> properties.computeIfAbsent(t.getPredicate(), p -> new HashSet<>()).add(comparable(graph, t)));
         return properties;
     }
@@ -235,9 +280,14 @@ final class ModelHeaders {
         }
     }
 
+    /** Test if a version consists of numbers, for example 1.0.0. */
+    static boolean isNumber(String version) {
+        return version != null && version.matches("\\d{1,18}([.]\\d{1,18})*");
+    }
+
     /** Compare two versions by their numbers. The result is 0 if one of them is unknown or is not a number. */
     static int compareVersions(String one, String other) {
-        if (one == null || other == null || !one.matches("\\d{1,18}([.]\\d{1,18})*") || !other.matches("\\d{1,18}([.]\\d{1,18})*")) {
+        if (!isNumber(one) || !isNumber(other)) {
             return 0;
         }
         var first = one.split("[.]");

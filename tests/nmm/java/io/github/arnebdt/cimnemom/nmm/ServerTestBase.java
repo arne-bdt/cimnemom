@@ -107,6 +107,10 @@ abstract class ServerTestBase {
     }
 
     HttpResponse<String> load(byte[] body, String type) throws Exception {
-        return client.send(request("POST", "/" + dataset + "/cimxml", body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
+        return load(body, type, "");
+    }
+
+    HttpResponse<String> load(byte[] body, String type, String parameters) throws Exception {
+        return client.send(request("POST", "/" + dataset + "/cimxml?" + parameters, body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
     }
 }

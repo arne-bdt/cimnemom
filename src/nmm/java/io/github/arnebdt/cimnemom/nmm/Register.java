@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
@@ -24,7 +25,7 @@ import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RDFWriter;
 
 /** The list of all exchanged models. It connects each identifier with the working data and the commit. */
-// [impl->dsn~model-register~1]
+// [impl->dsn~model-register~2]
 interface Register {
 
     /**
@@ -88,7 +89,15 @@ interface Register {
 
         @Override
         public synchronized void add(String dataset, List<Entry> entries) {
-            entries.forEach(entry -> dataset(dataset).putIfAbsent(entry.model(), entry));
+            var models = dataset(dataset);
+            for (var entry : entries) {
+                // The same rule as in the database.
+                if (entry.type() == ExchangeLog.Type.EXPORT && !models.containsKey(entry.model()) && models.values().stream().anyMatch(other ->
+                        other.type() == entry.type() && other.graph().equals(entry.graph()) && Objects.equals(other.version(), entry.version()))) {
+                    throw new Database.DatabaseException(new SQLException("The version exists: " + entry.version(), "23505"));
+                }
+            }
+            entries.forEach(entry -> models.putIfAbsent(entry.model(), entry));
         }
 
         @Override

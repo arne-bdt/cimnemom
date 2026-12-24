@@ -31,13 +31,14 @@ import org.apache.jena.vocabulary.RDF;
  * @param end       the end of the period, or null
  * @param revision  the commit that contains this content for the first time
  * @param links     the other working data that this data uses
+ * @param indirect  data that this data uses through other data, if the links of the other data refer to a different commit
  * @param missing   the identifiers of models that this data needs and that nobody imported before
  * @param imported  the identifier of the last imported model, or null
  * @param importedVersion the version of this model, or null
  */
 // [impl->dsn~working-data~1]
 record WorkingData(Part part, Graph info, HeaderForm form, String authority, Instant start, Instant end, UUID revision,
-                   List<Link> links, List<String> missing, String imported, String importedVersion) {
+                   List<Link> links, List<Link> indirect, List<String> missing, String imported, String importedVersion) {
 
     /** Other working data, and the commit with the content that somebody used. */
     record Link(Node graph, UUID revision) {
@@ -64,6 +65,7 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
     static final String NS = "https://arne-bdt.github.io/cimnemom/vocabulary#";
     static final Node REVISION = property("revision");
     static final Node USES = property("uses");
+    static final Node INDIRECT = property("usesIndirectly");
     static final Node MISSING = property("needsModel");
     static final Node IMPORTED = property("importedModel");
     static final Node IMPORTED_VERSION = property("importedVersion");
@@ -90,8 +92,12 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
         var revision = value(info, subject, REVISION);
         return Optional.of(new WorkingData(part, info, form, value(info, subject, form.identity), time(info, subject, form.start),
                 time(info, subject, form.end), revision == null ? null : UUID.fromString(revision.replaceFirst("^urn:uuid:", "")),
-                values(info, subject, USES).stream().map(node -> Link.of(NodeFactory.createURI(node))).toList(),
+                links(info, subject, USES), links(info, subject, INDIRECT),
                 values(info, subject, MISSING), value(info, subject, IMPORTED), value(info, subject, IMPORTED_VERSION)));
+    }
+
+    private static List<Link> links(Graph info, Node subject, Node property) {
+        return values(info, subject, property).stream().map(node -> Link.of(NodeFactory.createURI(node))).toList();
     }
 
     /**
@@ -100,7 +106,8 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
      * @param header   the header. Its subject is the identifier of the model.
      * @param authority the authority from the client if the header contains none, or null
      */
-    static Graph create(Part part, Graph header, Node model, String authority, UUID revision, Collection<Link> links, Collection<String> missing) {
+    static Graph create(Part part, Graph header, Node model, String authority, UUID revision, Collection<Link> links, Collection<Link> indirect,
+                        Collection<String> missing) {
         var form = HeaderForm.of(header, model).orElseThrow();
         var info = GraphMemFactory.createDefaultGraphSameTerm();
         header.find().forEach(info::add);
@@ -116,6 +123,7 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
         info.add(subject, IMPORTED, model);
         header.find(model, form.version, Node.ANY).forEach(t -> info.add(subject, IMPORTED_VERSION, t.getObject()));
         links.forEach(link -> info.add(subject, USES, link.node()));
+        indirect.forEach(link -> info.add(subject, INDIRECT, link.node()));
         missing.forEach(id -> info.add(subject, MISSING, NodeFactory.createURI(id)));
         return info;
     }
@@ -176,7 +184,11 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
 
     private static Instant time(Graph graph, Node subject, Node property) {
         var text = property == null ? null : value(graph, subject, property);
-        return text == null ? null : Part.parseTime(text);
+        try {
+            return text == null ? null : Part.parseTime(text);
+        } catch (VersionException e) {
+            throw new VersionException(Code.INVALID, "The property " + property + " of " + subject + " is not correct. " + e.getMessage());
+        }
     }
 
     static String value(Graph graph, Node subject, Node property) {

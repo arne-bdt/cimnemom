@@ -9,7 +9,6 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.apache.jena.query.QueryException;
@@ -60,15 +59,27 @@ class Views {
             return copy;
         }
 
+        private static String withoutVersion(String parameters) {
+            var result = parameters;
+            for (var name : List.of("branch", "commit", "tag", "asOf")) {
+                result = VersionHeaders.without(result, name);
+            }
+            return result;
+        }
+
+        /** The body for the store. A form can also contain the parameters that the address replaces. */
+        byte[] body(HttpServletRequest request, byte[] body) {
+            return header == null || !isForm(request, body) ? body
+                    : withoutVersion(new String(body, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        }
+
         /** The address for the store. A branch can move, thus the address contains the commit. */
         String path(HttpServletRequest request) {
             var query = request.getQueryString();
             if (header == null) {
                 return request.getRequestURI() + (query == null ? "" : "?" + query);
             }
-            for (var name : List.of("branch", "commit", "tag", "asOf")) {
-                query = VersionHeaders.without(query, name);
-            }
+            query = withoutVersion(query);
             return request.getRequestURI() + "?commit=" + commit + (query.isEmpty() ? "" : "&" + query) + more;
         }
     }
@@ -79,44 +90,46 @@ class Views {
         this.contexts = contexts;
     }
 
+    private static boolean isForm(HttpServletRequest request, byte[] body) {
+        return body.length > 0 && request.getContentType() != null
+                && MediaType.APPLICATION_FORM_URLENCODED.equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()));
+    }
+
     /** The context for a query or an update. The form can contain the parameters also. */
     View ofQuery(String dataset, HttpServletRequest request, byte[] body) {
-        var type = request.getContentType() == null ? null : MediaType.parseMediaType(request.getContentType());
-        boolean isForm = body.length > 0 && MediaType.APPLICATION_FORM_URLENCODED.equalsTypeAndSubtype(type);
+        boolean isForm = isForm(request, body);
         var text = new String(body, StandardCharsets.UTF_8);
         var parameters = ContextRequest.parameters(request.getQueryString(), isForm ? text : null);
         boolean isUpdate = request.getRequestURI().endsWith("/update");
         var sparql = parameters.containsKey("query") ? parameters.get("query").getFirst()
                 : parameters.containsKey("update") ? parameters.get("update").getFirst() : isForm ? "" : text;
-        var names = names(sparql, isUpdate);
+        var normal = normal(sparql, isUpdate);
+        var names = new LinkedHashSet<String>();
+        IRI.matcher(normal).results().forEach(match -> names.add(match.group(1)));
         for (var name : List.of("default-graph-uri", "named-graph-uri", "using-graph-uri", "using-named-graph-uri")) {
             names.addAll(parameters.getOrDefault(name, List.of()));
         }
         names.removeIf(name -> !Part.isContextName(name));
-        return of(dataset, parameters, names, ANY_GRAPH.matcher(sparql).find(), "");
+        return of(dataset, parameters, names, ANY_GRAPH.matcher(normal).find(), "");
     }
 
-    /** The IRIs in a query with the scheme of the graph names. */
-    private static Set<String> names(String sparql, boolean isUpdate) {
-        String complete;
+    /** Write a query without comments and prefixes. Then a simple search finds all names of graphs. */
+    private static String normal(String sparql, boolean isUpdate) {
         try {
             // Without the prefixes, the text contains the complete IRIs.
             if (isUpdate) {
                 var update = UpdateFactory.create(sparql);
                 update.getPrefixMapping().clearNsPrefixMap();
-                complete = update.toString();
+                return update.toString();
             } else {
                 var query = QueryFactory.create(sparql);
                 query.getPrefixMapping().clearNsPrefixMap();
-                complete = query.serialize();
+                return query.serialize();
             }
         } catch (QueryException e) {
             // The store reports the error.
-            complete = sparql;
+            return sparql;
         }
-        var names = new LinkedHashSet<String>();
-        IRI.matcher(complete).results().forEach(match -> names.add(match.group(1)));
-        return names;
     }
 
     /** The context for the graphs in a parameter. */

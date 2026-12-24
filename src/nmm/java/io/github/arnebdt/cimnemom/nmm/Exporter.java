@@ -14,16 +14,18 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.springframework.stereotype.Component;
 
 /** Gives identifiers and headers to the working data of a context. */
-// [impl->dsn~model-export~1]
+// [impl->dsn~model-export~2]
 @Component
 class Exporter {
 
@@ -32,9 +34,10 @@ class Exporter {
     /**
      * One model of an export.
      *
+     * @param uses  the graphs of the other models in the context that this model depends on
      * @param isNew true if the register does not contain the model
      */
-    record Exported(Chosen item, Register.Entry entry, boolean isNew) {
+    record Exported(Chosen item, Register.Entry entry, Set<Node> uses, boolean isNew) {
     }
 
     private final Register register;
@@ -77,30 +80,24 @@ class Exporter {
         register.graphs(dataset, context.chosen().stream().map(item -> item.data().part().model().getURI()).toList())
                 .forEach(entry -> history.computeIfAbsent(entry.graph(), graph -> new ArrayList<>()).add(entry));
         var models = new LinkedHashMap<Node, Exported>();
+        var register = new Dependencies(ids -> this.register.models(dataset, ids));
         for (var item : context.chosen()) {
             var data = item.data();
             var graph = data.part().model();
             var dependencies = new TreeSet<String>();
-            data.links().forEach(link -> {
-                if (models.containsKey(link.graph())) {
-                    dependencies.add(models.get(link.graph()).entry().model());
-                }
-            });
-            data.missing().forEach(id -> dependencies.add(arrived(dataset, id, models)));
+            var uses = new LinkedHashSet<Node>();
+            // A model that was missing during the import is possibly a part of the context now.
+            register.links(data).stream().map(WorkingData.Link::graph).filter(models::containsKey).forEach(uses::add);
+            uses.forEach(other -> dependencies.add(models.get(other).entry().model()));
+            data.missing().stream().filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph()))
+                    .forEach(dependencies::add);
             var old = history.getOrDefault(graph.getURI(), List.of());
             var same = old.stream().filter(entry -> entry.revision().equals(data.revision()))
                     .filter(entry -> new HashSet<>(entry.values(form -> form.dependency)).equals(dependencies)).findFirst();
-            models.put(graph, same.map(entry -> new Exported(item, entry, false))
-                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, now), true)));
+            models.put(graph, same.map(entry -> new Exported(item, entry, uses, false))
+                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, now), uses, true)));
         }
         return models;
-    }
-
-    /** A model that was missing during the import is possibly a part of the context now. */
-    private String arrived(String dataset, String id, Map<Node, Exported> models) {
-        var entry = register.models(dataset, List.of(id)).get(id);
-        var exported = entry == null ? null : models.get(NodeFactory.createURI(entry.graph()));
-        return exported == null ? id : exported.entry().model();
     }
 
     private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Instant now) {
@@ -109,14 +106,16 @@ class Exporter {
         var model = NodeFactory.createURI("urn:uuid:" + identifier);
         var header = data.newHeader(model);
         // The version with the highest number is the previous one, also if a different branch exported it.
-        Register.Entry previous = null;
-        for (var entry : old) {
-            if (previous == null || ModelHeaders.compareVersions(entry.version(), previous.version()) > 0) {
-                previous = entry;
-            }
-        }
+        var versions = old.stream().map(Register.Entry::version).filter(Objects::nonNull).collect(Collectors.toSet());
+        var previous = old.stream().filter(entry -> ModelHeaders.isNumber(entry.version()))
+                .reduce((one, other) -> ModelHeaders.compareVersions(other.version(), one.version()) > 0 ? other : one)
+                .or(() -> old.stream().filter(entry -> entry.version() != null).findFirst())
+                .orElse(old.isEmpty() ? null : old.getFirst());
         boolean isDataset = form == HeaderForm.DATASET;
         var version = previous == null || previous.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(previous.version());
+        while (versions.contains(version)) {
+            version = ModelHeaders.nextVersion(version);
+        }
         header.add(HeaderForm.withDatatype(Triple.create(model, form.version, NodeFactory.createLiteralString(version)), schemas.datatype(form.version)));
         header.add(model, form.created, form.createdAt(now.truncatedTo(ChronoUnit.SECONDS).toString()));
         if (isDataset) {
@@ -143,9 +142,9 @@ class Exporter {
             }
         });
         while (!next.isEmpty()) {
-            for (var link : models.get(next.pop()).item().data().links()) {
-                if (models.containsKey(link.graph()) && models.get(link.graph()).isNew() && selected.add(link.graph())) {
-                    next.add(link.graph());
+            for (var other : models.get(next.pop()).uses()) {
+                if (models.get(other).isNew() && selected.add(other)) {
+                    next.add(other);
                 }
             }
         }
