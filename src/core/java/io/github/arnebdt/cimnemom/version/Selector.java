@@ -2,7 +2,7 @@ package io.github.arnebdt.cimnemom.version;
 
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Instant;
-import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
@@ -37,7 +37,7 @@ public record Selector(String branch, UUID commit, String tag, Instant asOf) {
 
     private static Instant parseTime(String text) {
         try {
-            return OffsetDateTime.parse(text).toInstant();
+            return DateTimeFormatter.ISO_OFFSET_DATE_TIME.parse(text, Instant::from);
         } catch (DateTimeParseException e) {
             throw new VersionException(Code.INVALID, "This is not a time with an offset, for example 2026-12-24T08:30:00Z: " + text);
         }

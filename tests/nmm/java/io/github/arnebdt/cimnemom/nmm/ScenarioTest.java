@@ -16,7 +16,7 @@ class ScenarioTest extends GridTestBase {
     private static final String T3 = "2026-01-02T00:30:00Z";
     private static final String SSH3 = id('5');
     private static final String RESOLUTIONS = """
-            {"timeZone":"Europe/Brussels","profiles":{"EQ":"global","SSH":"hourly","SV":"hourly","TP":"hourly"}}""";
+            {"profiles":{"EQ":"global","SSH":"hourly","SV":"hourly","TP":"hourly"}}""";
 
     private HttpResponse<String> setResolutions(String json) throws Exception {
         return send("PUT", "/" + dataset + "/time-resolutions", json, "Content-Type", "application/json");
@@ -39,7 +39,7 @@ class ScenarioTest extends GridTestBase {
         return "scenario-" + UUID.randomUUID();
     }
 
-    // [utest->dsn~time-slots~1]
+    // [utest->dsn~time-slots~2]
     // [utest->dsn~context-resolution~3]
     @Test
     void findsDataForItsTimeSlot() throws Exception {
@@ -56,17 +56,18 @@ class ScenarioTest extends GridTestBase {
         assertThat(before).contains("\"period\":true");
     }
 
-    // [utest->dsn~time-resolution-interface~1]
+    // [utest->dsn~time-resolution-interface~2]
     @Test
     void keepsTheResolutionsWithTheVersions() throws Exception {
-        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"timeZone\":\"UTC\",\"profiles\":{}}");
+        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"profiles\":{}}");
         var first = setResolutions(RESOLUTIONS);
         assertThat(setResolutions(RESOLUTIONS).statusCode()).isEqualTo(204);
         assertThat(setResolutions("{\"profiles\":{\"EQ\":\"daily\"}}").statusCode()).isEqualTo(201);
-        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"timeZone\":\"UTC\",\"profiles\":{\"EQ\":\"daily\"}}");
+        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"profiles\":{\"EQ\":\"daily\"}}");
         assertThat(send("GET", "/" + dataset + "/time-resolutions?commit=" + id(first), null).body()).isEqualTo(RESOLUTIONS);
         assertProblem(setResolutions("{\"profiles\":{\"EQ\":\"weekly\"}}"), 400, "invalid");
-        assertProblem(setResolutions("{\"timeZone\":\"Mars\",\"profiles\":{}}"), 400, "invalid");
+        // The service uses only UTC.
+        assertProblem(setResolutions("{\"timeZone\":\"Europe/Brussels\",\"profiles\":{}}"), 400, "invalid");
         assertProblem(setResolutions("{\"profiles\":{\"NONE\":\"daily\"}}"), 409, "model_conflict");
         assertProblem(setResolutions("{}"), 400, "invalid");
     }

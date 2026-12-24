@@ -2,10 +2,8 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
-import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.TreeMap;
@@ -18,16 +16,23 @@ import org.apache.jena.sparql.graph.GraphFactory;
 
 /**
  * The time resolutions of the profiles. The data of a profile applies to the complete time slot that contains its scenario time.
+ * All time slots are in UTC.
  *
- * @param zone     the time zone in which a day starts
  * @param profiles the resolutions, by the short names of the profiles
  */
-// [impl->dsn~time-slots~1]
-record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
+// [impl->dsn~time-slots~2]
+record TimeSlots(Map<String, Resolution> profiles) {
 
     /** The length of a time slot. */
     enum Resolution {
-        GLOBAL, DAILY, HOURLY, QUARTER_HOURLY;
+        GLOBAL(null), DAILY(Duration.ofDays(1)), HOURLY(Duration.ofHours(1)), QUARTER_HOURLY(Duration.ofMinutes(15));
+
+        /** The length of a slot, or null if there is only one slot. */
+        private final Duration length;
+
+        Resolution(Duration length) {
+            this.length = length;
+        }
 
         static Resolution of(String text) {
             return Stream.of(values()).filter(value -> value.toString().equals(text)).findFirst().orElseThrow(() -> new VersionException(Code.INVALID,
@@ -41,20 +46,13 @@ record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
     }
 
     static final Node GRAPH = NodeFactory.createURI("cgmes:time-resolutions");
-    private static final ZoneId UTC = ZoneId.of("UTC");
-    static final TimeSlots NONE = new TimeSlots(UTC, Map.of());
-    private static final Node ZONE = WorkingData.property("timeZone");
+    static final TimeSlots NONE = new TimeSlots(Map.of());
     private static final Node RESOLUTION = WorkingData.property("timeResolution");
-    private static final int MINUTES_OF_QUARTER = 15;
 
-    static TimeSlots of(String zone, Map<String, String> profiles) {
+    static TimeSlots of(Map<String, String> profiles) {
         var resolutions = new TreeMap<String, Resolution>();
         profiles.forEach((profile, text) -> resolutions.put(profile, Resolution.of(text)));
-        try {
-            return new TimeSlots(zone == null ? UTC : ZoneId.of(zone), resolutions);
-        } catch (DateTimeException e) {
-            throw new VersionException(Code.INVALID, "This is not a time zone, for example Europe/Brussels: " + zone);
-        }
+        return new TimeSlots(resolutions);
     }
 
     /** Read the graph with the resolutions. */
@@ -62,12 +60,11 @@ record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
         var profiles = new TreeMap<String, String>();
         graph.find(Node.ANY, RESOLUTION, Node.ANY).forEach(t ->
                 profiles.put(t.getSubject().toString().replaceFirst("^" + Schemas.START, ""), WorkingData.text(t.getObject())));
-        return of(WorkingData.value(graph, GRAPH, ZONE), profiles);
+        return of(profiles);
     }
 
     Graph graph() {
         var graph = GraphFactory.createDefaultGraph();
-        graph.add(GRAPH, ZONE, NodeFactory.createLiteralString(zone.getId()));
         profiles.forEach((profile, resolution) ->
                 graph.add(NodeFactory.createURI(Schemas.START + profile), RESOLUTION, NodeFactory.createLiteralString(resolution.toString())));
         return graph;
@@ -94,30 +91,16 @@ record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
         return resolution == null ? data.start().equals(time) : isSameSlot(resolution, data.start(), time);
     }
 
-    private boolean isSameSlot(Resolution resolution, Instant one, Instant other) {
+    private static boolean isSameSlot(Resolution resolution, Instant one, Instant other) {
         return start(resolution, one).equals(start(resolution, other));
     }
 
-    private Instant start(Resolution resolution, Instant time) {
-        // The hour with the change of the clock occurs two times. This type keeps the offset, thus the two hours are different.
-        var local = time.atZone(zone);
-        return switch (resolution) {
-            case GLOBAL -> Instant.MIN;
-            case DAILY -> local.toLocalDate().atStartOfDay(zone).toInstant();
-            case HOURLY -> local.truncatedTo(ChronoUnit.HOURS).toInstant();
-            case QUARTER_HOURLY -> local.truncatedTo(ChronoUnit.HOURS)
-                    .plusMinutes(local.getMinute() / MINUTES_OF_QUARTER * MINUTES_OF_QUARTER).toInstant();
-        };
-    }
-
-    private Instant end(Resolution resolution, Instant time) {
-        var start = start(resolution, time).atZone(zone);
-        return switch (resolution) {
-            case GLOBAL -> Instant.MAX;
-            case DAILY -> start.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant();
-            case HOURLY -> start.plusHours(1).toInstant();
-            case QUARTER_HOURLY -> start.plusMinutes(MINUTES_OF_QUARTER).toInstant();
-        };
+    private static Instant start(Resolution resolution, Instant time) {
+        if (resolution.length == null) {
+            return Instant.MIN;
+        }
+        long seconds = resolution.length.toSeconds();
+        return Instant.ofEpochSecond(Math.floorDiv(time.getEpochSecond(), seconds) * seconds);
     }
 
     /** The times at which the selection of the data can change because of some data. */
@@ -130,8 +113,8 @@ record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
         if (data.end() != null) {
             times = Stream.concat(times, Stream.of(data.end()));
         }
-        return resolution == null || resolution == Resolution.GLOBAL ? times
-                : Stream.concat(times, Stream.of(start(resolution, data.start()), end(resolution, data.start())));
+        return resolution == null || resolution.length == null ? times
+                : Stream.concat(times, Stream.of(start(resolution, data.start()), start(resolution, data.start()).plus(resolution.length)));
     }
 
     /**

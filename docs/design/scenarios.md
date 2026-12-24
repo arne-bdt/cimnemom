@@ -4,7 +4,7 @@ The requirements are in [scenarios.md](../requirements/scenarios.md). The decisi
 The code is in the module `nmm`.
 
 ### Time Slots
-`dsn~time-slots~1`
+`dsn~time-slots~2`
 
 Status: approved
 
@@ -13,9 +13,11 @@ Two times are in the same time slot in these cases:
 | Time resolution | Condition |
 |---|---|
 | `global` | Always |
-| `daily` | The local date is the same in the time zone of the dataset. Such a day can have 23 or 25 hours. |
+| `daily` | The date in UTC is the same |
 | `hourly` | The hour is the same |
 | `quarter-hourly` | The quarter of an hour is the same |
+
+The service uses only UTC. A user interface converts the times for the user. If a daily period does not start at 00:00 UTC, use a `dcat:Dataset` with a start and an end.
 
 A model applies to all times in the time slot of its scenario time. If more than one model of a series is possible, the last one that is not after the requested time applies. If all of them are later, the first one applies. Thus a request for 00:00 finds an hourly model for 00:30.
 
@@ -31,17 +33,17 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Time Resolutions
-`dsn~time-resolution-interface~1`
+`dsn~time-resolution-interface~2`
 
 Status: approved
 
 `GET` and `PUT` for `/{dataset}/time-resolutions` use this JSON object:
 
 ```json
-{"timeZone": "Europe/Brussels", "profiles": {"EQ": "global", "SSH": "hourly"}}
+{"profiles": {"EQ": "global", "SSH": "hourly"}}
 ```
 
-Without `timeZone`, the time zone is UTC. `PUT` replaces all settings with one commit. Each profile must have a schema in the dataset. The graph `cgmes:time-resolutions` contains the settings, thus each version of the dataset has its own.
+`PUT` replaces all settings with one commit. Each profile must have a schema in the dataset. The graph `cgmes:time-resolutions` contains the settings, thus each version of the dataset has its own.
 
 Covers:
 - `req~time-resolution~1`

@@ -12,7 +12,7 @@ import java.util.stream.Stream;
 import org.apache.jena.graph.NodeFactory;
 import org.junit.jupiter.api.Test;
 
-// [utest->dsn~time-slots~1]
+// [utest->dsn~time-slots~2]
 class TimeSlotsTest {
 
     private static WorkingData data(String kind, CimHeaderForm form, String start, String end) {
@@ -26,7 +26,7 @@ class TimeSlotsTest {
     }
 
     private static boolean covers(String resolution, String start, String time) {
-        return TimeSlots.of("Europe/Brussels", Map.of("SSH", resolution)).covers(model(start), Instant.parse(time));
+        return TimeSlots.of(Map.of("SSH", resolution)).covers(model(start), Instant.parse(time));
     }
 
     @Test
@@ -40,18 +40,17 @@ class TimeSlotsTest {
     }
 
     @Test
-    void usesTheLocalDayAndTheChangeOfTheClock() {
-        // A day in Brussels starts at 23:00 UTC in winter. The last Sunday in October has 25 hours.
-        assertThat(covers("daily", "2026-01-01T00:30:00Z", "2025-12-31T23:00:00Z")).isTrue();
-        assertThat(covers("daily", "2026-01-01T00:30:00Z", "2026-01-01T23:00:00Z")).isFalse();
-        assertThat(covers("daily", "2026-10-24T22:00:00Z", "2026-10-25T22:59:00Z")).isTrue();
-        assertThat(covers("daily", "2026-10-24T22:00:00Z", "2026-10-25T23:00:00Z")).isFalse();
-        assertThat(covers("hourly", "2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z")).isFalse();
+    void usesTheDayInUtc() {
+        assertThat(covers("daily", "2026-01-01T12:00:00Z", "2026-01-01T00:00:00Z")).isTrue();
+        assertThat(covers("daily", "2026-01-01T12:00:00Z", "2026-01-01T23:59:59Z")).isTrue();
+        assertThat(covers("daily", "2026-01-01T12:00:00Z", "2026-01-02T00:00:00Z")).isFalse();
+        assertThat(covers("daily", "1969-12-31T12:00:00Z", "1970-01-01T00:00:00Z")).isFalse();
+        assertThat(Part.parseTime("2026-10-25T02:30:00+02:00")).isEqualTo(Part.parseTime("2026-10-25T00:30Z")).isEqualTo(Part.parseTime("2026-10-25T00:30:00"));
     }
 
     @Test
     void usesThePeriodOfADataset() {
-        var slots = TimeSlots.of(null, Map.of("SSH", "hourly"));
+        var slots = TimeSlots.of(Map.of("SSH", "hourly"));
         var time = Instant.parse("2026-01-01T02:00:00Z");
         assertThat(slots.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", "2026-01-01T03:00:00Z"), time)).isTrue();
         assertThat(slots.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", null), time)).isFalse();
@@ -70,9 +69,8 @@ class TimeSlotsTest {
 
     @Test
     void rejectsIncorrectSettings() {
-        assertThatThrownBy(() -> TimeSlots.of("Mars", Map.of())).isInstanceOf(VersionException.class).hasMessageContaining("time zone");
-        assertThatThrownBy(() -> TimeSlots.of(null, Map.of("SSH", "weekly"))).isInstanceOf(VersionException.class).hasMessageContaining("quarter-hourly");
-        var slots = TimeSlots.of("Europe/Brussels", Map.of("SSH", "hourly", "EQ", "global"));
+        assertThatThrownBy(() -> TimeSlots.of(Map.of("SSH", "weekly"))).isInstanceOf(VersionException.class).hasMessageContaining("quarter-hourly");
+        var slots = TimeSlots.of(Map.of("SSH", "hourly", "EQ", "global"));
         assertThat(TimeSlots.of(slots.graph())).isEqualTo(slots);
     }
 }

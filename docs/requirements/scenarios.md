@@ -24,7 +24,7 @@ Status: approved
 
 If a profile has a time resolution, the server must use its data for each scenario time in the same time slot.
 
-Rationale: A request for 10:15 then finds the hourly data for 10:00.
+Rationale: A request for 10:15 then finds the hourly data for 10:00. All time slots are in UTC.
 
 Covers:
 - `feat~contexts~1`

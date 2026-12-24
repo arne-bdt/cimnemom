@@ -82,10 +82,11 @@ Add new rows at the end. Remove a row after the review.
 | R73 | 2026-12-24 | Data that the branch does not contain now is missing in a context, also if other data has a link to it. | A context must agree with the branch. With `start`, the old content stays available. | `dsn~context-resolution~3` |
 | R74 | 2026-12-24 | If a client imports a model that the branch contained before, the import has no effect. | The import must not overwrite newer changes. A revert is the correct function to go back. | `dsn~model-register~2` |
 | R75 | 2026-12-24 | You decided: a scenario is an isolated dataset, and each profile has one time resolution without exceptions. An agent wrote and approved the items. | The content of a scenario can be different from the master data. | [ADR 15](adr/0015-keep-each-scenario-in-its-own-dataset.md), `docs/requirements/scenarios.md` |
-| R76 | 2026-12-24 | If all data in a time slot starts after the requested time, the first data applies. | The scenario time of a CGMES model is often in the middle of the hour. | `dsn~time-slots~1` |
+| R76 | 2026-12-24 | If all data in a time slot starts after the requested time, the first data applies. | The scenario time of a CGMES model is often in the middle of the hour. | `dsn~time-slots~2` |
 | R77 | 2026-12-24 | A scenario contains only results that agree with their inputs. All links refer to the new copy. | The commits of the source do not exist in the scenario. | `dsn~scenario-copy~1` |
 | R78 | 2026-12-24 | You approved the move of functions. The store now answers two questions of the NMM service. Functions for CIM files move to OpenCGMES. | Each function is then in the part that has the necessary knowledge. | `dsn~version-interface~4`, `dsn~graph-store-interface~3` |
 | R79 | 2026-12-24 | The server can compare the names in a query with the schemas. It uses `cimvocabcheck-core` of OpenCGMES. An agent wrote and approved the items. | You approved the use of this library. | `dsn~vocabulary-check~1` |
+| R80 | 2026-12-24 | You decided: the services use only UTC. The setting for the time zone does not exist now, and a daily time slot is a day in UTC. | Local times cause errors, for example at the change to daylight saving time. | `dsn~time-slots~2`, `dsn~time-resolution-interface~2` |
 
 ## Questions
 

@@ -88,7 +88,7 @@ A dataset can contain many grids and many hours. The query stays the same, and t
 With a [time resolution](docs/design/scenarios.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A scenario is a new dataset with a copy of the data for a period:
 
 ```sh
-curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
+curl -X PUT -H "Content-Type: application/json" -d '{"profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
 curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
 ```
 

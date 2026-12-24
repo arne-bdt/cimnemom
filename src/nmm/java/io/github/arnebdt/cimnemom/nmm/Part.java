@@ -3,8 +3,6 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -76,6 +74,8 @@ record Part(Kind kind, String profile, String owner, String time) {
     private static final String EQUIPMENT = "EQ";
     /** The end of the short name of a profile that is only for boundaries, for example EQBD. */
     private static final String ONLY_BOUNDARY = "BD";
+    private static final DateTimeFormatter WITH_OFFSET = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+    private static final DateTimeFormatter WITHOUT_OFFSET = DateTimeFormatter.ISO_LOCAL_DATE_TIME.withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter EXACT_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss.SSSSSSSSS'Z'").withZone(ZoneOffset.UTC);
 
@@ -193,14 +193,13 @@ record Part(Kind kind, String profile, String owner, String time) {
 
     /** Read a time of a header or a parameter. A time without an offset is in UTC. */
     static Instant parseTime(String text) {
-        try {
-            return OffsetDateTime.parse(text.strip()).toInstant();
-        } catch (DateTimeParseException e) {
+        for (var format : List.of(WITH_OFFSET, WITHOUT_OFFSET)) {
             try {
-                return LocalDateTime.parse(text.strip()).toInstant(ZoneOffset.UTC);
-            } catch (DateTimeParseException e2) {
-                throw new VersionException(Code.INVALID, "This is not a time, for example 2026-12-24T08:30:00Z: " + text);
+                return format.parse(text.strip(), Instant::from);
+            } catch (DateTimeParseException e) {
+                // Try the other form.
             }
         }
+        throw new VersionException(Code.INVALID, "This is not a time, for example 2026-12-24T08:30:00Z: " + text);
     }
 }
