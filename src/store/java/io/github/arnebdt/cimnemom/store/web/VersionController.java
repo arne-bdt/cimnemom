@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Branches, tags, commits and merges. */
-// [impl->dsn~version-interface~3]
+// [impl->dsn~version-interface~4]
 @RestController
 @RequestMapping("/{dataset}/version")
 class VersionController {
@@ -52,6 +52,9 @@ class VersionController {
 
     /** A request for a new branch or a new tag. The start is the name of a branch or a tag, or a commit ID. */
     record NewRef(String name, String from) {
+    }
+
+    record Contains(boolean contains) {
     }
 
     record MergeRequest(String into, String from, List<String> ours) {
@@ -154,6 +157,12 @@ class VersionController {
         return datasets.get(dataset).history(Version.of(dataset, request).selector(),
                 commit -> (author == null || commit.author().equals(author))
                         && (graphs == null || graphs.stream().anyMatch(commit.graphs()::contains)), limit);
+    }
+
+    /** Test if the history of the selected version contains a commit. */
+    @GetMapping("/contains")
+    Contains contains(@PathVariable String dataset, HttpServletRequest request, @RequestParam UUID id) {
+        return new Contains(datasets.get(dataset).contains(Version.of(dataset, request).selector(), id));
     }
 
     @GetMapping("/commits/{id}")

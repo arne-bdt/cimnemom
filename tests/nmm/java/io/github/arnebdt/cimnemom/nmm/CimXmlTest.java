@@ -23,9 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
@@ -119,9 +117,8 @@ public class CimXmlTest {
             }
 
             @Override
-            public Set<UUID> changes(Node graph) {
-                return store.history(Selector.DEFAULT, commit -> commit.graphs().contains(graph.toString()), 1000).stream().map(Commit::id)
-                        .collect(Collectors.toSet());
+            public boolean contains(UUID commit) {
+                return store.contains(Selector.DEFAULT, commit);
             }
         };
     }

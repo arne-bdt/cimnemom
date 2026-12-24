@@ -25,7 +25,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
@@ -131,8 +130,8 @@ class CimXmlController {
             }
 
             @Override
-            public Set<UUID> changes(Node graph) {
-                return store.changes(dataset, head, graph);
+            public boolean contains(UUID commit) {
+                return store.contains(dataset, head, commit);
             }
         };
     }

@@ -166,7 +166,7 @@ class ServerTest extends ServerTestBase {
         assertThat(response.body()).contains("\"additions\":1");
     }
 
-    // [utest->dsn~graph-store-interface~2]
+    // [utest->dsn~graph-store-interface~3]
     @Test
     void readsAndWritesGraphs() throws Exception {
         assertProblem(send("GET", "/" + dataset + G, null), 404, "not_found");
@@ -183,6 +183,10 @@ class ServerTest extends ServerTestBase {
         send("PUT", "/" + dataset + "/data?default", "<http://example.org/c> <http://example.org/p> 1 .", "Content-Type", TURTLE);
         assertThat(send("GET", "/" + dataset + "/data?default", null).body()).contains("/c>");
         assertThat(send("GET", "/" + dataset + "/data", null, "Accept", "application/n-quads").body().lines().filter(l -> !l.contains("cgmes:schema"))).hasSize(3);
+        var prefix = "/" + dataset + "/data?prefix=" + encode("http://example.org/") + "&prefix=none:";
+        assertThat(send("GET", prefix, null, "Accept", "application/n-quads").body().lines()).hasSize(2).noneMatch(l -> l.contains("/c>"));
+        assertThat(send("GET", "/" + dataset + "/data?prefix=none:", null, "Accept", "application/n-quads").body()).isEmpty();
+        assertProblem(send("GET", prefix + "&default", null), 400, "invalid");
         assertThat(send("DELETE", "/" + dataset + G, null).statusCode()).isEqualTo(201);
         assertProblem(send("DELETE", "/" + dataset + G, null), 404, "not_found");
         assertProblem(put("not turtle"), 400, "invalid");
@@ -212,7 +216,7 @@ class ServerTest extends ServerTestBase {
         return send("POST", "/" + dataset + "/version" + path, body, "Content-Type", "application/json");
     }
 
-    // [utest->dsn~version-interface~3]
+    // [utest->dsn~version-interface~4]
     @Test
     void managesBranchesAndTags() throws Exception {
         var one = put(":a :p 1 . :b :p 1");
@@ -223,7 +227,11 @@ class ServerTest extends ServerTestBase {
         assertProblem(json("/tags", "{\"name\":\"v2\",\"other\":1}"), 400, "invalid");
         assertProblem(json("/branches", "{\"name\":\"x\",\"from\":\"none\"}"), 404, "not_found");
         send("PUT", "/" + dataset + G + "&branch=work", "PREFIX : <http://example.org/> :a :p 2 . :b :p 1", "Content-Type", TURTLE);
-        put(":a :p 1 . :b :p 2");
+        var two = put(":a :p 1 . :b :p 2");
+        var contains = "/" + dataset + "/version/contains?id=";
+        assertThat(send("GET", contains + id(one) + "&branch=work", null).body()).isEqualTo("{\"contains\":true}");
+        assertThat(send("GET", contains + id(two) + "&branch=work", null).body()).isEqualTo("{\"contains\":false}");
+        assertProblem(send("GET", contains + "00000000-0000-0000-0000-000000000000", null), 404, "not_found");
         assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "&branch=work")).isEqualTo("o\n2\n1\n");
         assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "&tag=v1")).isEqualTo("o\n1\n1\n");
         var merged = json("/merge", "{\"into\":\"main\",\"from\":\"work\"}");
@@ -236,7 +244,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("GET", "/" + dataset + "/version/history?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~version-interface~3]
+    // [utest->dsn~version-interface~4]
     // [utest->dsn~error-responses~1]
     @Test
     void reportsTheConflictsOfAMerge() throws Exception {
@@ -249,7 +257,7 @@ class ServerTest extends ServerTestBase {
         assertThat(response.body()).contains("\"subject\":\"http://example.org/a\"", "\"predicate\":\"http://example.org/p\"");
     }
 
-    // [utest->dsn~version-interface~3]
+    // [utest->dsn~version-interface~4]
     @Test
     void transfersACommitAsRdfPatch() throws Exception {
         var commit = put(":a :p 1");
@@ -469,7 +477,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("POST", "/" + dataset + "/version/commits", "TX .\nTA .\n", "Content-Type", "text/rdf-patch"), 400, "invalid");
     }
 
-    // [utest->dsn~graph-store-interface~2]
+    // [utest->dsn~graph-store-interface~3]
     @Test
     void aRelativeIriDoesNotContainAPathOfTheServer() throws Exception {
         put("<rel> :p 1");

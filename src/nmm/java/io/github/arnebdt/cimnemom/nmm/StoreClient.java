@@ -18,16 +18,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
-import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.core.Quad;
@@ -45,8 +42,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 class StoreClient {
 
-    /** The store does not return more commits. */
-    private static final int MAX_HISTORY = 1000;
     private static final JsonMapper JSON = JsonMapper.shared();
 
     /** The answer of the store. The caller must close it. */
@@ -108,6 +103,9 @@ class StoreClient {
         boolean isOutdated() {
             return status == HttpStatus.PRECONDITION_FAILED.value();
         }
+    }
+
+    private record Contains(boolean contains) {
     }
 
     private record GraphSize(String name, long size) {
@@ -190,10 +188,9 @@ class StoreClient {
         return get(path(dataset, "/version/history?limit=1&commit=" + commit + graphParameters(graphs)), Commit[].class)[0].id();
     }
 
-    /** The commits, up to a commit, that changed a graph. */
-    Set<UUID> changes(String dataset, UUID commit, Node graph) {
-        return Stream.of(get(path(dataset, "/version/history?limit=" + MAX_HISTORY + "&commit=" + commit + graphParameters(List.of(graph))), Commit[].class))
-                .map(Commit::id).collect(Collectors.toSet());
+    /** Test if a commit is in the history of a different commit. */
+    boolean contains(String dataset, UUID commit, UUID older) {
+        return get(path(dataset, "/version/contains?commit=" + commit + "&id=" + older), Contains.class).contains();
     }
 
     /** The names and the sizes of all graphs of a commit. */
@@ -230,20 +227,13 @@ class StoreClient {
 
     /** All graphs of a commit whose names have one of the starts. */
     Map<Node, Graph> graphsWith(String dataset, UUID commit, List<String> starts) {
-        var names = graphs(dataset, commit).keySet().stream().map(Node::toString).filter(name -> starts.stream().anyMatch(name::startsWith)).toList();
-        if (names.isEmpty()) {
-            return Map.of();
-        }
-        // A filter for the names would read all data of the dataset.
-        var query = names.stream().map(name -> "<" + name + ">").collect(Collectors.joining(" ",
-                "CONSTRUCT { GRAPH ?g { ?s ?p ?o } } WHERE { VALUES ?g { ", " } GRAPH ?g { ?s ?p ?o } }"));
         var headers = new HttpHeaders();
-        headers.set(HttpHeaders.ACCEPT, Lang.NQUADS.getHeaderString());
-        headers.set(HttpHeaders.CONTENT_TYPE, "application/sparql-query");
-        try (var answer = send(HttpMethod.POST, path(dataset, "/sparql?commit=" + commit), headers, query.getBytes(StandardCharsets.UTF_8))) {
+        headers.set(HttpHeaders.ACCEPT, JellyLanguage.JELLY.getHeaderString());
+        var prefixes = starts.stream().map(start -> "&prefix=" + encode(start)).collect(Collectors.joining());
+        try (var answer = send(HttpMethod.GET, path(dataset, "/data?commit=" + commit + prefixes), headers, null)) {
             var graphs = new LinkedHashMap<Node, Graph>();
             var data = DatasetGraphFactory.create();
-            RDFParser.source(answer.body()).forceLang(Lang.NQUADS).parse(data);
+            RDFParser.source(answer.body()).forceLang(JellyLanguage.JELLY).parse(data);
             data.listGraphNodes().forEachRemaining(name -> graphs.put(name, data.getGraph(name)));
             return graphs;
         }

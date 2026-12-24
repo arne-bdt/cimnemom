@@ -616,6 +616,13 @@ public final class VersionStore {
         return bases.stream().sorted().toList();
     }
 
+    /** Test if a commit is in the history of a version. A commit is also in its own history. */
+    public boolean contains(Selector version, UUID id) {
+        var start = resolve(version).id();
+        commit(id);
+        return ancestors(start).contains(id);
+    }
+
     private HashSet<UUID> ancestors(UUID start) {
         var found = new HashSet<UUID>();
         var next = new ArrayDeque<UUID>(List.of(start));

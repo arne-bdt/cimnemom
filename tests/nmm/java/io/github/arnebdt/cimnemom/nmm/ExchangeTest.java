@@ -83,6 +83,11 @@ class ExchangeTest extends GridTestBase {
         createBranch("known", first);
         assertThat(load(zip(v2, v1), "application/zip", "branch=known").statusCode()).isEqualTo(201);
         assertThat(select("EQ", "&branch=known").body()).contains("v2");
+        // The branch gets the content from a different branch. A change after this must also stay.
+        var change = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'edited' } }";
+        assertThat(send("POST", "/" + dataset + "/update?branch=known", change, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
+        assertThat(load(zip(v2), "application/zip", "branch=known").statusCode()).isEqualTo(204);
+        assertThat(select("EQ", "&branch=known").body()).contains("edited");
         createBranch("mixed", first);
         assertThat(load(zip(v2, model(id('8'), "CoreEquipment", NORTH, T1, 1, "other v1")), "application/zip", "branch=mixed").statusCode()).isEqualTo(201);
         assertThat(select("EQ", "&branch=mixed").body()).contains("v2");

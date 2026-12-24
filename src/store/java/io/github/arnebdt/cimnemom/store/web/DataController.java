@@ -22,6 +22,8 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RDFWriter;
 import org.apache.jena.riot.system.ErrorHandlerFactory;
+import org.apache.jena.sparql.core.DatasetGraph;
+import org.apache.jena.sparql.core.DatasetGraphMapLink;
 import org.apache.jena.sparql.core.Quad;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -35,7 +37,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The SPARQL 1.1 graph store protocol with a parameter for the version. */
-// [impl->dsn~graph-store-interface~2]
+// [impl->dsn~graph-store-interface~3]
 @RestController
 class DataController {
 
@@ -45,7 +47,7 @@ class DataController {
         this.datasets = datasets;
     }
 
-    /** Get one graph. Without a graph name, get the complete dataset. */
+    /** Get one graph, or all graphs whose names have one of the prefixes. Without these parameters, get the complete dataset. */
     @GetMapping("/{dataset}/data")
     void get(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response)
             throws IOException, HttpMediaTypeNotAcceptableException {
@@ -55,9 +57,14 @@ class DataController {
         var accept = request.getHeader(HttpHeaders.ACCEPT);
         if (request.getParameter("graph") == null && request.getParameter("default") == null) {
             var format = Formats.accept(accept, List.of(Lang.TRIG, Lang.NQUADS, Lang.JSONLD, JellyLanguage.JELLY));
+            var prefixes = request.getParameterValues("prefix");
+            var data = prefixes == null ? state.asDataset() : withPrefix(state, List.of(prefixes));
             var out = Responses.start(response, Formats.mediaType(format), commit);
-            RDFWriter.source(state.asDataset()).lang(format).output(out);
+            RDFWriter.source(data).lang(format).output(out);
             return;
+        }
+        if (request.getParameter("prefix") != null) {
+            throw new VersionException(Code.INVALID, "Do not use the parameter prefix with graph or default.");
         }
         var graph = graphName(request);
         var parts = View.of(request.getHeader(ViewHeader.NAME), store::state).graphs(state, graph);
@@ -67,6 +74,13 @@ class DataController {
         var format = Formats.accept(accept, List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD, JellyLanguage.JELLY));
         var out = Responses.start(response, Formats.mediaType(format), commit);
         RDFWriter.source(View.union(parts)).lang(format).output(out);
+    }
+
+    private static DatasetGraph withPrefix(DatasetState state, List<String> prefixes) {
+        var selected = new DatasetGraphMapLink(GraphMemFactory.empty());
+        state.graphNames().stream().filter(name -> prefixes.stream().anyMatch(name.toString()::startsWith))
+                .forEach(name -> selected.addGraph(name, state.graph(name)));
+        return selected;
     }
 
     @PutMapping("/{dataset}/data")

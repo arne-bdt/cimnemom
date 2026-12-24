@@ -45,8 +45,8 @@ final class Importer {
         /** All exchanged models of some working data. */
         List<Register.Entry> exchanged(Node graph);
 
-        /** The commits in the history of the branch that changed a graph. */
-        Set<UUID> changes(Node graph);
+        /** Test if the history of the branch contains a commit. */
+        boolean contains(UUID commit);
     }
 
     /**
@@ -257,7 +257,7 @@ final class Importer {
             return true;
         }
         if (!candidate.isNew() && (current.revision().equals(candidate.entry.revision())
-                || reader.changes(candidate.part.info()).contains(candidate.entry.revision()))) {
+                || candidate.entry.model().equals(current.imported()) || reader.contains(candidate.entry.revision()))) {
             return false;
         }
         return isNewer(candidate.model, current);
@@ -269,12 +269,9 @@ final class Importer {
         var previous = model.values(model.form().previous);
         var exported = reader.exchanged(current.part().model()).stream().filter(entry -> entry.type() == ExchangeLog.Type.EXPORT
                 && ModelHeaders.compareVersions(model.version(), entry.version()) < 0 && !previous.contains(entry.model())).toList();
-        if (!exported.isEmpty()) {
-            // This server exported a newer version. It is important only if it comes from this branch.
-            var changes = reader.changes(current.part().info());
-            if (exported.stream().anyMatch(entry -> changes.contains(entry.revision()))) {
-                return false;
-            }
+        // This server exported a newer version. It is important only if it comes from this branch.
+        if (exported.stream().anyMatch(entry -> reader.contains(entry.revision()))) {
+            return false;
         }
         if (current.imported() == null || previous.contains(current.imported())) {
             return true;

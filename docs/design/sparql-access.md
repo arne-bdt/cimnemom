@@ -78,11 +78,11 @@ Covers:
 Needs: impl, utest
 
 ### Graph Store Interface
-`dsn~graph-store-interface~2`
+`dsn~graph-store-interface~3`
 
 Status: approved
 
-`/{dataset}/data` supplies GET, PUT, POST and DELETE for the graph in the parameter `graph` or for `default`. Without the two parameters, GET returns the full dataset. In addition to the usual formats, it supports the binary format Jelly. The server does not accept JSON-LD, because JSON-LD can refer to a context on a different server.
+`/{dataset}/data` supplies GET, PUT, POST and DELETE for the graph in the parameter `graph` or for `default`. GET with the parameter `prefix` returns all graphs whose names start with this text. A client can repeat it. Without these parameters, GET returns the full dataset. In addition to the usual formats, it supports the binary format Jelly. The server does not accept JSON-LD, because JSON-LD can refer to a context on a different server.
 
 Covers:
 - `req~graph-store~1`

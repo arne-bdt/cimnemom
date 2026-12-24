@@ -246,7 +246,7 @@ class Contexts {
             if (current != null) {
                 return current;
             }
-            boolean isDeleted = store.changes(dataset, commit, link.part().info()).contains(link.revision());
+            boolean isDeleted = store.contains(dataset, commit, link.revision());
             return isDeleted ? null : at(link);
         }
 
