@@ -1,38 +1,61 @@
 # Design: Model Exchange
 
 The requirements are in [model-exchange.md](../requirements/model-exchange.md). OpenCGMES reads and writes the files.
-The code is in the package `exchange`.
+The code is in the module `nmm`. The decision about the graph names is in [ADR 10](../adr/0010-use-logical-names-for-graphs.md).
 
 ### CIMXML Reader
-`dsn~cimxml-reader~2`
+`dsn~cimxml-reader~3`
 
 Status: approved
 
-At the start, the server registers each `.rdf` file of the profiles directory. If there is no header profile, the server uses its own small header profile. A property that the profiles do not contain stays as text, and the log contains a warning. The server converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype. An identifier can be a different text than a UUID, but it must start with an underscore. The server stores `_x` as `urn:uuid:x`.
+At the start, the service registers the vocabularies of CGMES 3.0, which are a part of the program. The setting `nmm.profiles-directory` replaces them with the `.rdf` files of a directory. If there is no header profile, the service uses its own small header profile. A property that the profiles do not contain stays as text, and the log contains a warning. The service converts the profile and the authority in the header to `xsd:anyURI` literals, because the official SHACL rules need this datatype. An identifier can be a different text than a UUID, but it must start with an underscore. The service stores `_x` as `urn:uuid:x`.
 
 Covers:
 - `req~datatypes~1`
 
 Needs: impl, utest
 
-### Names of Model Parts
-`dsn~model-part-names~1`
+### Names of Graphs
+`dsn~logical-graph-names~1`
 
 Status: approved
 
-A model part is one named graph with the content and the header of the model. The name is a `urn:uuid` that the server calculates from the authority and the profiles. Thus each version of a part gets the same name. The client can give a different name with the parameter `graph`.
+The short name of the profile gives the names of the graphs of a model part:
+
+| Graph | Content |
+|---|---|
+| `cgmes:model:EQ` | The objects of the model |
+| `cgmes:header:EQ` | The header of the model |
+| `cgmes:schema:EQ` | The vocabulary of the profile |
+
+The names are absolute IRIs with the scheme `cgmes`. The other short names are EQBD, OP, SC, SSH, TP, TPBD, SV, DY, DL and GL. If a file contains more than one profile, the first of EQ, EQBD, OP, SC, SSH and the others in this sequence applies. For an unknown profile, the last word of its IRI is the short name.
+
+The names do not contain the version or the authority. Thus an import returns an error if the graph contains the model of a different authority. The client then uses the parameter `grid`. With `grid=North`, the names are `cgmes:model:EQ:North` and `cgmes:header:EQ:North`.
 
 Covers:
+- `req~graph-names~1`
 - `req~import-full~1`
 
 Needs: impl, utest
 
-### Import of a Full Model
-`dsn~full-model-import~1`
+### Graphs with Vocabularies
+`dsn~schema-graphs~1`
 
 Status: approved
 
-The server compares the file with the stored graph and commits only the difference. If the two models have the same IRI but different content, the server rejects the file.
+A new dataset gets one graph for the vocabulary of each profile. Thus a query can use subclasses and descriptions. `POST /{dataset}/schemas` writes the graphs again after a change of the profiles.
+
+Covers:
+- `req~graph-names~1`
+
+Needs: impl, utest
+
+### Import of a Full Model
+`dsn~full-model-import~2`
+
+Status: approved
+
+The service compares the file with the stored graphs and commits only the difference. If the two models have the same IRI but different content, the service rejects the file.
 
 Covers:
 - `req~import-full~1`
@@ -41,11 +64,11 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~2`
+`dsn~difference-model-import~3`
 
 Status: approved
 
-The server finds the graph whose model is in `md:Model.Supersedes`. All reverse differences and preconditions must be in this graph, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile or no scenario time, the value of the old header stays.
+The service finds the model part whose header contains a model from `md:Model.Supersedes`. All reverse differences and preconditions must be in the graph with the objects, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile or no scenario time, the value of the old header stays.
 
 Covers:
 - `req~import-difference~1`
@@ -54,11 +77,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Writer
-`dsn~cimxml-writer~2`
+`dsn~cimxml-writer~3`
 
 Status: approved
 
-The server writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the server returns an error and no file. Examples are an object without a class and a language tag. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
+The service writes the header first and sorts the content. With profiles, the writer uses `rdf:ID` or `rdf:about` as the profile specifies. References to other models use `urn:uuid:`. If CIMXML cannot contain a statement, the service returns an error and no file. Examples are an object without a class and a language tag. A full model can contain a blank node with a class if exactly one object refers to it, for example for an address. A difference model cannot contain a blank node.
 
 Covers:
 - `req~export-full~1`
@@ -79,11 +102,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~2`
+`dsn~cimxml-interface~3`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the server applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. `GET /{dataset}/cimxml` returns one part, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the server returns an error, because a difference model cannot express this. The size limit applies to the data after decompression, and to all files of an archive together.
+`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service applies the full models first. It then tries the difference models until all are applied or none fits. It rejects an archive with two full models of the same part. `GET /{dataset}/cimxml` returns the part whose model graph is in the parameter `graph`, or an archive with all parts. The parameter `from` selects the older commit for difference models. The archive then contains a full model for each new part. If a part was deleted, the service returns an error, because a difference model cannot express this. The size limit applies to the data after decompression, and to all files of an archive together.
 
 Covers:
 - `req~import-archive~1`
@@ -94,13 +117,90 @@ Covers:
 Needs: impl, utest
 
 ### Exchange Log
-`dsn~exchange-log~1`
+`dsn~exchange-log~2`
 
 Status: approved
 
-The file `exchange.jsonl` in the directory of the dataset contains one line for each import and export. A line that is not complete has no effect on the other lines. `GET /{dataset}/cimxml/log` returns the newest entries. If the server cannot write this file, it writes an error to its own log, but the import or export stays successful.
+The table `exchange` of the NMM service contains one row for each import and export. `GET /{dataset}/cimxml/log` returns the newest entries. If the service cannot write the row, it writes an error to its own log, but the import or export stays successful.
 
 Covers:
 - `req~exchange-log~1`
+- `req~database~1`
+
+Needs: impl, utest
+
+### One Address for All Functions
+`dsn~one-address~1`
+
+Status: approved
+
+The NMM service supplies all paths of the store. It sends reads to the store without a change. Thus a client needs only one address.
+
+Covers:
+- `req~sparql-query~1`
+- `req~graph-store~1`
+
+Needs: impl
+
+### Connection to the Store
+`dsn~store-client~1`
+
+Status: approved
+
+The NMM service uses only the public HTTP interface of the store. It reads the graphs of one commit, and only the graphs that it needs. The commit does not change, thus all data of one request has the same version.
+
+Covers:
+- `req~standalone-store~1`
+
+Needs: impl
+
+### Changes with Correct Headers
+`dsn~managed-change~1`
+
+Status: approved
+
+For each change, the NMM service first requests a calculation without a commit from the store. It adds the new headers of the changed models. Then it sends all changes with the commit that it expects. If a different client was faster, it does the full change again. If the client gave the expected commit, the service returns the error of the store.
+
+Covers:
+- `req~model-iri~1`
+- `req~atomic~1`
+- `req~sparql-update~1`
+
+Needs: impl, utest
+
+### Transfer of Changes
+`dsn~changes-transfer~1`
+
+Status: approved
+
+The two services exchange changes with the media type `application/vnd.cimnemom.changes`. It contains the same blobs as the database. The blank nodes keep their identity.
+
+Covers:
+- `req~atomic~1`
+
+Needs: impl, utest
+
+### Update of the Model Header
+`dsn~model-header-update~3`
+
+Status: approved
+
+If a change has an effect on a model graph or on its header graph and keeps the `md:FullModel`, the service replaces the header. Properties that the client added to the old header move to the new header. A header graph can contain only one `md:FullModel`. The service always sets the creation time and `md:Model.Supersedes`, and ignores the values of the client. The new header has a new `urn:uuid` IRI and a version that is higher by one. `md:Model.Supersedes` contains the replaced model. All other properties stay. If a client deletes all objects of a model, the service also deletes the header.
+
+Covers:
+- `req~model-iri~1`
+
+Needs: impl, utest
+
+### Merge of Headers
+`dsn~header-merge~1`
+
+Status: approved
+
+The store merges the objects, and the NMM service merges the headers. It compares the headers as if the two models had the same IRI. It ignores the version, the creation time and `md:Model.Supersedes`, because they are different in each version. If the two sides changed the same property in different ways, there is a conflict. There is also a conflict if one side deleted a model and the other side changed it. The merged model gets a new header.
+
+Covers:
+- `req~merge~1`
+- `req~merge-conflict~2`
 
 Needs: impl, utest

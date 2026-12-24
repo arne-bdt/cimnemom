@@ -80,3 +80,12 @@ Status: approved
 A user can operate the server on their own computer without a risk from web pages or from other computers.
 
 Needs: req
+
+### Operation in Containers
+`feat~operation~1`
+
+Status: approved
+
+An operator can run cimnemom on a container platform with a database that the platform saves and copies.
+
+Needs: req

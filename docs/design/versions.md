@@ -1,31 +1,69 @@
 # Design: Versions
 
-The requirements are in [versions.md](../requirements/versions.md). The decision is in [ADR 6](../adr/0006-store-versions-as-immutable-states-and-patches.md).
-The code is in the package `version`.
+The requirements are in [versions.md](../requirements/versions.md). The decisions are in [ADR 8](../adr/0008-keep-the-events-in-postgresql.md) and [ADR 9](../adr/0009-separate-the-store-from-the-nmm-service.md).
+The code is in the module `store`. The module `core` contains the states and the changes.
 
 ### Datasets
-`dsn~datasets~2`
+`dsn~datasets~3`
 
 Status: approved
 
-Each dataset is a directory below the data directory, and one `VersionStore` operates on it. The name of the directory is the name of the dataset. `PUT /datasets/{name}` makes a dataset. The server has no function to delete a dataset. If the server cannot read one dataset at the start, it writes the error to the log and starts with the other datasets.
+Each dataset has its own list of events, and one `VersionStore` operates on it. `PUT /datasets/{name}` makes a dataset. Names that are different only in upper case and lower case are the same name. The server has no function to delete a dataset. If the server cannot read one dataset at the start, it writes the error to the log and starts with the other datasets.
 
 Covers:
 - `req~dataset~1`
 
 Needs: impl, utest
 
-### Commit Log
-`dsn~commit-log~2`
+### Events
+`dsn~event-log~1`
 
 Status: approved
 
-The file `log.jsonl` contains one line for each event: a new commit, or a change of a branch or a tag. The file `patches/{commit}.rdfp.gz` contains the changes relative to the first parent as RDF Patch. The store writes the patch first and the line second, and forces the two to the disk. Thus an incomplete last line is a change that did not occur, and the store deletes it. Before it writes the line, the store reads the patch again and compares it with the changes. If they are different, it rejects the commit. A file lock prevents a second server on the same directory.
+An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. The server never changes or deletes an event. Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
 
 Covers:
 - `req~keep-versions~1`
 - `req~commit-info~1`
 - `req~history~1`
+- `req~database~1`
+
+Needs: impl, utest
+
+### Encoded Graphs
+`dsn~jelly-blobs~1`
+
+Status: approved
+
+The database contains the changes of each graph as two blobs: the deleted triples and the added triples. A blob contains triples in the format Jelly, compressed with Zstandard. The blank nodes keep their labels, because a later change must find them.
+
+Covers:
+- `req~keep-versions~1`
+
+Needs: impl, utest
+
+### Snapshots
+`dsn~snapshots~1`
+
+Status: approved
+
+A snapshot contains the full state of one commit. The server writes a snapshot of the newest commit after many changes. The limit is two times the size of the state plus 50,000 triples. It also writes one after 500 commits. Equal graphs in different snapshots use the same blob. A different thread writes the snapshot. If this fails, the commit stays permanent.
+
+Covers:
+- `req~keep-versions~1`
+
+Needs: impl, utest
+
+### More Than One Server
+`dsn~more-servers~1`
+
+Status: approved
+
+The database accepts each event number only one time. Before a change, the server reads the new events of the other servers. If a different server writes the same number first, the server reads the new events and does the full change again. Each second, it also looks for changes and new datasets of other servers. Thus a query can miss a change of a different server from the last second.
+
+Covers:
+- `req~more-servers~1`
+- `req~atomic~1`
 
 Needs: impl, utest
 
@@ -46,7 +84,7 @@ Needs: impl, utest
 
 Status: approved
 
-The newest state of each branch and the 16 last used other states stay in memory. The store calculates other states from the nearest state in memory and the patches.
+The newest state of each branch and the 16 last used other states stay in memory. The store calculates other states from the nearest state in memory or the nearest snapshot, and the changes after it.
 
 Covers:
 - `req~read-version~1`
@@ -83,20 +121,18 @@ Covers:
 Needs: impl, utest
 
 ### Three-Way Merge
-`dsn~three-way-merge~2`
+`dsn~three-way-merge~3`
 
 Status: approved
 
 The store finds the newest common commit and calculates the changes of the two sides from it. If the branch has no changes of its own, it moves to the other commit.
 
-If only one side changed a graph, the result contains the graph of this side with its model header. If the two sides changed a graph, the store compares the changes. The key of a conflict is the graph, the subject and the predicate. There is a conflict in these cases:
+If only one side changed a graph, the result contains the graph of this side. If the two sides changed a graph, the store compares the changes. The key of a conflict is the graph, the subject and the predicate. There is a conflict in these cases:
 
 - The two sides changed the same key in different ways.
-- One side deleted an object or a model part, and the other side changed it.
+- One side deleted an object, and the other side changed it.
 
-The store compares the headers as if the two models had the same IRI. It ignores the version, the creation time and `md:Model.Supersedes`, because they are different in each version. The merged model gets a new header.
-
-After merges in two directions, there can be more than one newest common commit. The store then calculates the merge for each of them. A difference between the results is a conflict. A different header is not a conflict: the merged model then gets a new header.
+After merges in two directions, there can be more than one newest common commit. The store then calculates the merge for each of them. A difference between the results is a conflict.
 
 A revert uses the same algorithm. The base is the reverted commit, and the other side is its first parent.
 
@@ -107,24 +143,27 @@ Covers:
 
 Needs: impl, utest
 
-### Update of the Model Header
-`dsn~model-header-update~2`
+### Calculation without a Commit
+`dsn~trial~1`
 
 Status: approved
 
-If a commit changes a graph and keeps its `md:FullModel`, the store replaces the header. Properties that the client added to the old header move to the new header. A graph can contain only one `md:FullModel`. The store always sets the creation time and `md:Model.Supersedes`, and ignores the values of the client. The new header has a new `urn:uuid` IRI, the time of the commit and a version that is higher by one. `md:Model.Supersedes` contains the replaced model. All other properties stay.
+With the parameter `trial=true`, the store calculates the changes of a request but makes no commit. The response contains the changes, the newest commit as the `ETag`, and the message. A client can add its own changes and send all of them with `If-Match`.
+
+For a merge, the member `ours` contains the first characters of graph names. If the two sides changed such a graph, the store keeps the graph of the branch and reports no conflict. The client must merge this graph. The response then contains the common commits, and the parameter `merged` of the commit contains the second parent.
 
 Covers:
-- `req~model-iri~1`
+- `req~standalone-store~1`
+- `req~merge~1`
 
 Needs: impl, utest
 
 ### Version Parameters
-`dsn~version-parameters~1`
+`dsn~version-parameters~2`
 
 Status: approved
 
-All interfaces use the same parameters: `branch`, `commit`, `tag` and `asOf`. The header `SPARQL-VC-Author` contains the author, and `SPARQL-VC-Message` contains the message. A client encodes characters outside ASCII as in a URL. The header `If-Match` contains the expected commit. Each response has the commit as its `ETag`.
+All interfaces use the same parameters: `branch`, `commit`, `tag` and `asOf`. The header `SPARQL-VC-Author` contains the author, and `SPARQL-VC-Message` contains the message. A client encodes characters outside ASCII as in a URL. The header `If-Match` contains the expected commit. Each response has the commit as its `ETag`. A change without an effect returns the status 204.
 
 Covers:
 - `req~read-version~1`
@@ -134,11 +173,11 @@ Covers:
 Needs: impl, utest
 
 ### Version Interface
-`dsn~version-interface~1`
+`dsn~version-interface~2`
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `history`, `merge` and `revert`. `commits/{id}/changes` returns the changes as RDF Patch. A client can send RDF Patch to `commits` to make a commit.
+The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `history`, `merge` and `revert`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`

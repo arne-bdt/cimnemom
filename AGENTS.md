@@ -9,7 +9,8 @@
 - `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
 - `npm test`: run the unit tests of the book.
 - `npm run book:dev`: show the book in a browser while you write.
-- `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25 and Maven.
+- `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25, Maven and Docker.
+- `docker compose up --build --wait`: start the complete system. The [README](README.md) contains the preparation.
 - `npm run book:build`, then `npm run test:browser`: run the browser tests of the book.
 
 ## Where to find information
@@ -42,5 +43,5 @@ Do not read `docs/generated/`. It contains only output from the C4 model.
 6. Change the requirement, design, code and tests in the same pull request.
 7. Write all documents in Simplified Technical English. Use the `asd-ste100` skill for difficult text.
 8. Use the terms from `docs/glossary.md`. Ask before you add a term.
-9. The folder `resources/` is private. Do not commit or publish its files, and do not copy their text into files that Git tracks.
+9. The folder `resources/` is private. Do not commit or publish its files, and do not copy their text into files that Git tracks. Exceptions are the ReliCapGrid models and the ENTSO-E vocabularies. Their licenses permit this. Keep the license and the source with each copy.
 10. In the book, explain ideas in new words and cite the official ENTSO-E publications. Do not include the project notes from `resources/`, or the names of companies and partners from them.

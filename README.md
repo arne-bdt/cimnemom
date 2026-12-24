@@ -3,9 +3,9 @@
 This repository contains two projects about CIM (Common Information Model) and CGMES, the format for network models of European grid operators.
 
 1. **Semantic Guide for CIM/CGMES**: an interactive book that operates fully in the browser. The reader can run and change each SPARQL and SHACL example.
-2. **cimnemom** (CIM-based NEtwork MOdel Management): a server that keeps network models with all their versions. Its interfaces are SPARQL, SHACL and CIMXML.
+2. **cimnemom** (CIM-based NEtwork MOdel Management): services that keep network models with all their versions. Their interfaces are SPARQL, SHACL and CIMXML.
 
-The server has no login at this time. Use it only on your own computer, and only for tests. The [roadmap](docs/roadmap.md) shows the plan.
+The services have no login at this time. Use them only on your own computer, and only for tests. The [roadmap](docs/roadmap.md) shows the plan.
 
 ## Read the book on your computer
 
@@ -16,36 +16,61 @@ npm ci
 npm run book:dev
 ```
 
-## Start the server
+## Start cimnemom
 
-You need Java 25 and Maven.
+You need Docker with Compose. The system has three containers: the NMM service, the store and PostgreSQL.
+
+First, write a password for the database into the file `secrets/database-password`. In PowerShell:
 
 ```text
-mvn package
-java -jar dist/server/cimnemom-0.1.0-SNAPSHOT.jar --cimnemom.data-directory=data --cimnemom.profiles-directory=profiles
+mkdir secrets
+Set-Content -NoNewline secrets/database-password "a long password"
 ```
 
-Put the RDFS files (`.rdf`) of the CGMES profiles into the directory `profiles`. ENTSO-E publishes them with the application profiles. Without them, all values in the models are text.
+In a Linux shell, use `mkdir secrets` and `printf 'a long password' > secrets/database-password`. Then start the system:
 
-| Setting | Meaning | Default |
-|---|---|---|
-| `cimnemom.data-directory` | The directory for all datasets | `data` |
-| `cimnemom.profiles-directory` | The directory with the CIM profiles | none |
-| `cimnemom.query-timeout` | The time limit for a query or an update | `60s` |
-| `cimnemom.max-import-size` | The size limit for one import | `4GB` |
-| `cimnemom.query-origins` | The web sites that can send queries from a browser | the book |
-| `server.port` | The port | `8080` |
+```text
+docker compose up --build --detach --wait
+```
 
-## Use the server
+The address is `http://localhost:8080`. To use a different port, set the environment variable `CIMNEMOM_PORT`.
+`docker compose down` stops the system. The data stays in the volume `cimnemom_database`.
+
+The vocabularies of CGMES 3.0 are a part of the program.
+
+| Setting | Service | Meaning | Default |
+|---|---|---|---|
+| `STORE_DATABASE_URL` | store | The JDBC address of the database. `memory:` keeps no data. | none |
+| `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
+| `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
+| `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
+| `NMM_PROFILES_DIRECTORY` | NMM service | A directory with other RDFS files (`.rdf`) for the profiles | CGMES 3.0 |
+| `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
+| `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
+| `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
+
+To start the services without containers, you need Java 25 and Maven. This example keeps no data:
+
+```text
+mvn package -DskipTests
+java -jar dist/store/cimnemom-store-0.1.0-SNAPSHOT-app.jar --store.database.url=memory:
+java -jar dist/nmm/cimnemom-nmm-0.1.0-SNAPSHOT-app.jar --nmm.database.url=memory:
+```
+
+The store is also a complete SPARQL server with versions for other RDF data. Then you do not need the NMM service.
+
+## Use cimnemom
 
 These examples use the dataset `grid`. In PowerShell, write `curl.exe`.
 
 ```text
 curl -X PUT http://localhost:8080/datasets/grid
 curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip http://localhost:8080/grid/cimxml
-curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { ?s a ?class } GROUP BY ?class" http://localhost:8080/grid/sparql
+curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s a ?class } } GROUP BY ?class" http://localhost:8080/grid/sparql
 curl http://localhost:8080/grid/version/history
 ```
+
+Each model is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the vocabulary in `cgmes:schema:EQ`. The other profiles have the same form, for example `cgmes:model:SSH`. If a dataset contains more than one grid, import each of them with the parameter `grid`.
 
 | Path | Function |
 |---|---|
@@ -55,6 +80,7 @@ curl http://localhost:8080/grid/version/history
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
 | `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
 | `/{dataset}/cimxml/log` | List the imports and exports |
+| `/{dataset}/schemas` | Write the vocabularies again after a change of the profiles |
 | `/{dataset}/shacl` | Validate with SHACL |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
 
@@ -87,7 +113,7 @@ The project also uses a private knowledge base in the folder `resources`. It is 
 | Compare documents and code | `/review-docs` |
 | Rewrite difficult text | `/asd-ste100` |
 
-To see the C4 model, the arc42 files and the ADRs in a browser, run this command. Then open `http://localhost:8080`. The server cimnemom uses the same port. Stop it first.
+To see the C4 model, the arc42 files and the ADRs in a browser, run this command. Then open `http://localhost:8080`. cimnemom uses the same port. Stop it first.
 
 ```text
 java -jar tools/.cache/structurizr.war local docs/architecture
@@ -101,4 +127,5 @@ java -jar tools/.cache/structurizr.war local docs/architecture
 ## Third-party software
 
 - `.claude/skills/asd-ste100/` is a copy of [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill), version 0.4.1, commit `d0840dc`, MIT license.
+- `src/nmm/resources/profiles/cgmes-3.0/` contains the vocabularies from [application-profiles-library](https://github.com/entsoe/application-profiles-library) of ENTSO-E, Apache License 2.0. The license and the notice are in the same directory.
 - `setup` downloads [OpenFastTrace](https://github.com/itsallcode/openfasttrace), GPL-3.0 license, and [Structurizr](https://structurizr.com/). They are not part of this repository.

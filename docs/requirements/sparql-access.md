@@ -14,14 +14,14 @@ Covers:
 
 Needs: dsn
 
-### Query All Models Together
-`req~union-graph~1`
+### Name the Graphs in a Query
+`req~named-graphs~1`
 
 Status: approved
 
-If a query does not select graphs, the server must use the data of all graphs of the version.
+If a query does not select graphs, the server must use only the default graph of the version.
 
-Rationale: Most questions need more than one profile.
+Rationale: Each query then shows from which profile its data comes.
 
 Covers:
 - `feat~sparql-access~1`

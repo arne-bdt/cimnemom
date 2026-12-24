@@ -1,6 +1,6 @@
 # Requirements: Versions
 
-The terms are in the [glossary](../glossary.md). The technology is in [ADR 6](../adr/0006-store-versions-as-immutable-states-and-patches.md).
+The terms are in the [glossary](../glossary.md). The technology is in [ADR 8](../adr/0008-keep-the-events-in-postgresql.md).
 
 ### Separate Datasets
 `req~dataset~1`
@@ -197,5 +197,19 @@ Rationale: A model identifier identifies exactly one content.
 Covers:
 - `feat~versions~1`
 - `feat~model-exchange~1`
+
+Needs: dsn
+
+### Store without CIM
+`req~standalone-store~1`
+
+Status: approved
+
+An operator can use the store for versions without the functions for CIM.
+
+Rationale: The store is also useful for other RDF data.
+
+Covers:
+- `feat~versions~1`
 
 Needs: dsn

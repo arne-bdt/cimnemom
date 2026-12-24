@@ -149,3 +149,18 @@ Covers:
 - `feat~model-exchange~1`
 
 Needs: dsn
+
+### Logical Names for Graphs
+`req~graph-names~1`
+
+Status: approved
+
+The server must put each model, its header and the vocabulary of its profile into separate graphs with logical names.
+
+Rationale: A query can use the same names for each dataset and for each version.
+
+Covers:
+- `feat~model-exchange~1`
+- `feat~sparql-access~1`
+
+Needs: dsn

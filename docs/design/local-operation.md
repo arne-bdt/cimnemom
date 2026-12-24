@@ -3,11 +3,15 @@
 The requirements are in [local-operation.md](../requirements/local-operation.md).
 
 ### Protection from Web Pages
-`dsn~browser-protection~2`
+`dsn~browser-protection~3`
 
 Status: approved
 
-The server listens on `127.0.0.1`. A filter examines each request before all other code. It rejects a host name that is not in the configuration, because an attacker can point a different name to this computer. If the request has an `Origin` header, the filter accepts only the server itself and the configured origins. The configured origins can use only `/{dataset}/sparql`, and only to send queries. A browser sends no origin for some requests, for example for an image. The filter rejects them if `Sec-Fetch-Site` is `cross-site`.
+Each service listens on `127.0.0.1`. In a container, it listens on all addresses, and `compose.yaml` gives the port only to the same computer.
+
+A filter examines each request before all other code. It rejects a host name that is not in the configuration, because an attacker can point a different name to this computer. The names of the same computer are always permitted. The paths below `/actuator` accept each host name, because a platform uses the IP address of the container.
+
+If the request has an `Origin` header, the filter accepts only the service itself and the configured origins. The configured origins can use only `/{dataset}/sparql`, and only to send queries. A browser sends no origin for some requests, for example for an image. The filter rejects them if `Sec-Fetch-Site` is `cross-site`.
 
 Covers:
 - `req~local-only~1`

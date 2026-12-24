@@ -10,25 +10,38 @@ workspace "cimnemom" "CIM-based Network Model Management." {
 
         system = softwareSystem "cimnemom" "Manages CIM-based network models and explains them." {
             book = container "Book" "Explains CIM and CGMES with examples that operate in the browser." "VitePress, Comunica, shacl-engine"
-            server = container "Server" "Keeps, changes, validates and exchanges versions of network models." "Java, Spring Boot, Apache Jena" {
-                web = component "web" "HTTP interfaces, errors and protection from web pages." "Spring MVC"
-                query = component "query" "Executes SPARQL queries and updates." "Apache Jena ARQ"
-                exchange = component "exchange" "Reads and writes CIMXML." "OpenCGMES"
-                version = component "version" "Commits, branches, tags, merges and states." "Apache Jena, RDF Patch"
+            nmm = container "NMM service" "Manages models, headers and files. It is the address for all clients." "Java, Spring Boot, OpenCGMES" {
+                controllers = component "Controllers" "HTTP interfaces. They send reads to the store." "Spring MVC"
+                changes = component "ModelChanges" "Adds the new headers to each change and to each merge." "Java"
+                cimxml = component "CimXml" "Reads and writes CIMXML, and supplies the vocabularies." "OpenCGMES"
+                exchangelog = component "ExchangeLog" "Records each import and export." "JDBC"
+                storeclient = component "StoreClient" "Reads graphs and sends commits." "Spring RestClient"
             }
-            data = container "Data directory" "Contains the log and the patches of each dataset." "Files" "Store"
+            store = container "Store" "Keeps each version of RDF datasets and answers SPARQL. It knows nothing about CIM." "Java, Spring Boot, Apache Jena" {
+                web = component "web" "HTTP interfaces, errors and SHACL." "Spring MVC, Apache Jena SHACL"
+                query = component "query" "Executes SPARQL queries and updates." "Apache Jena ARQ"
+                versions = component "VersionStore" "Commits, branches, tags, merges and states in memory." "Apache Jena, OpenCGMES"
+                log = component "log" "Reads and writes events, changes and snapshots." "JDBC, Jelly, Zstandard"
+            }
+            data = container "Database" "Contains the events, changes and snapshots of each dataset, and the exchange log." "PostgreSQL" "Store"
         }
 
         engineer -> tools "Uses"
         reader -> book "Reads"
-        book -> web "Sends queries of the reader, if the reader enters the address" "SPARQL protocol"
-        tools -> web "Read and change models" "SPARQL protocols, CIMXML"
+        book -> controllers "Sends queries of the reader, if the reader enters the address" "SPARQL protocol"
+        tools -> controllers "Read and change models" "SPARQL protocols, CIMXML"
+        controllers -> changes "Uses"
+        controllers -> cimxml "Uses"
+        controllers -> exchangelog "Uses"
+        controllers -> storeclient "Uses"
+        changes -> storeclient "Uses"
+        storeclient -> web "Reads graphs, sends commits" "HTTP, SPARQL protocols"
+        exchangelog -> data "Reads and writes" "SQL"
         web -> query "Uses"
-        web -> exchange "Uses"
-        web -> version "Uses"
-        query -> version "Reads states, calculates changes"
-        exchange -> version "Reads states, calculates changes"
-        version -> data "Reads and writes"
+        web -> versions "Uses"
+        query -> versions "Reads states, calculates changes"
+        versions -> log "Uses"
+        log -> data "Reads and writes" "SQL"
     }
 
     views {
@@ -40,7 +53,11 @@ workspace "cimnemom" "CIM-based Network Model Management." {
             include *
             autolayout lr
         }
-        component server "L3-Server" {
+        component store "L3-Store" {
+            include *
+            autolayout lr
+        }
+        component nmm "L3-NMM" {
             include *
             autolayout lr
         }

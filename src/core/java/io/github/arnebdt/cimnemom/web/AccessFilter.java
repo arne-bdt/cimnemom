@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Set;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -15,16 +16,18 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>There is no login. Without this filter, each web page that the user opens could change the data.
  */
-// [impl->dsn~browser-protection~2]
+// [impl->dsn~browser-protection~3]
 public class AccessFilter extends OncePerRequestFilter {
 
     private static final Set<String> QUERY_METHODS = Set.of("GET", "HEAD", "POST", "OPTIONS");
+    private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
 
     private final Set<String> hosts;
     private final Set<String> queryOrigins;
 
     public AccessFilter(AccessSettings settings) {
-        hosts = Set.copyOf(settings.allowedHosts());
+        hosts = new HashSet<>(LOOPBACK);
+        settings.allowedHosts().forEach(host -> hosts.add(host.toLowerCase()));
         queryOrigins = Set.copyOf(settings.queryOrigins());
     }
 
@@ -32,7 +35,8 @@ public class AccessFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         // An attacker can give the address of this server to a different host name.
-        if (!hosts.contains(request.getServerName().toLowerCase())) {
+        // A platform reads the health and the metrics with the IP address of the container. They contain no grid data.
+        if (!hosts.contains(request.getServerName().toLowerCase()) && !request.getRequestURI().startsWith("/actuator/")) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }

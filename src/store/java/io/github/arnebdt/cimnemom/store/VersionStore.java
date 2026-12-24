@@ -36,6 +36,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.sparql.core.Quad;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -377,7 +378,7 @@ public final class VersionStore {
 
     private Commit newCommit(List<UUID> parents, Commit.Info info, Changes changes) {
         var time = now();
-        var graphs = changes.graphs().keySet().stream().map(Node::toString).toList();
+        var graphs = changes.graphs().keySet().stream().map(node -> Quad.isDefaultGraph(node) ? "default" : node.toString()).toList();
         return new Commit(Uuid7.create(time), parents, time, info.author(), info.message(), graphs,
                 changes.additions(), changes.deletions());
     }

@@ -15,7 +15,7 @@ The features are in [features.md](../requirements/features.md). The [roadmap](..
 1. Correct data: no import, export or merge changes or loses data without a message.
 2. Repeatable results: a client can read each version again.
 3. Interoperability: standard tools can use the server without a change.
-4. Easy operation: one program and one directory are sufficient.
+4. Easy operation: one command starts the system, and usual tools make the backup.
 
 ## Stakeholders
 

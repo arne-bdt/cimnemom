@@ -1,17 +1,17 @@
 # Design: SPARQL Access
 
 The requirements are in [sparql-access.md](../requirements/sparql-access.md). Apache Jena executes the queries.
-The code is in the packages `query` and `web`.
+The code is in the module `store`, in the packages `query` and `web`.
 
 ### Default Graph for Queries
-`dsn~union-default-graph~1`
+`dsn~default-graph~1`
 
 Status: approved
 
-The default graph of a query is the union of all graphs. The default graph of an update is only the stored default graph, because an update must tell which graph it changes.
+The default graph of a query is the stored default graph. It is empty if no client changes it. A query selects named graphs with `GRAPH`, `FROM` or the parameter `default-graph-uri`.
 
 Covers:
-- `req~union-graph~1`
+- `req~named-graphs~1`
 
 Needs: impl, utest
 
@@ -55,11 +55,11 @@ Covers:
 Needs: impl, utest
 
 ### Graph Store Interface
-`dsn~graph-store-interface~1`
+`dsn~graph-store-interface~2`
 
 Status: approved
 
-`/{dataset}/data` supplies GET, PUT, POST and DELETE for the graph in the parameter `graph` or for `default`. Without the two parameters, GET returns the full dataset. The server does not accept JSON-LD, because JSON-LD can refer to a context on a different server.
+`/{dataset}/data` supplies GET, PUT, POST and DELETE for the graph in the parameter `graph` or for `default`. Without the two parameters, GET returns the full dataset. In addition to the usual formats, it supports the binary format Jelly. The server does not accept JSON-LD, because JSON-LD can refer to a context on a different server.
 
 Covers:
 - `req~graph-store~1`

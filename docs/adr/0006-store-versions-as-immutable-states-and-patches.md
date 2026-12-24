@@ -4,7 +4,9 @@ Date: 2026-12-23
 
 ## Status
 
-Accepted
+Superseded
+
+[ADR 8](0008-keep-the-events-in-postgresql.md) replaces the files with a database. The immutable states stay.
 
 ## Context
 

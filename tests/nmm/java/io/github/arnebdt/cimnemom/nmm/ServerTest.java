@@ -422,7 +422,7 @@ class ServerTest {
         assertProblem(send("POST", "/" + dataset + "/shacl" + G.substring(5), "[] <http://www.w3.org/ns/shacl#property> 5 .", "Content-Type", TURTLE), 400, "invalid");
     }
 
-    // [utest->dsn~browser-protection~2]
+    // [utest->dsn~browser-protection~3]
     @Test
     void theBookCanOnlySendQueries() throws Exception {
         put(":a :p 1");
@@ -448,7 +448,7 @@ class ServerTest {
         return request(method, path, new byte[0], "Origin", origin);
     }
 
-    // [utest->dsn~browser-protection~2]
+    // [utest->dsn~browser-protection~3]
     @Test
     void acceptsOnlyConnectionsFromThisComputer() throws Exception {
         for (var card : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -460,13 +460,17 @@ class ServerTest {
         }
     }
 
-    // [utest->dsn~browser-protection~2]
+    // [utest->dsn~browser-protection~3]
     @Test
     void rejectsOtherHostNames() throws Exception {
         try (var socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
             OutputStream out = socket.getOutputStream();
             out.write("GET /datasets HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
             assertThat(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).startsWith("HTTP/1.1 403").doesNotContain(dataset);
+        }
+        try (var socket = new Socket(InetAddress.getLoopbackAddress(), port)) {
+            socket.getOutputStream().write("GET /actuator/health HTTP/1.1\r\nHost: 10.0.0.7\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+            assertThat(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).startsWith("HTTP/1.1 200");
         }
     }
 
@@ -541,7 +545,7 @@ class ServerTest {
         assertThat(send("GET", "/" + dataset + "/data", null).body()).contains("rel").doesNotContain("file:");
     }
 
-    // [utest->dsn~browser-protection~2]
+    // [utest->dsn~browser-protection~3]
     @Test
     void otherWebPagesCannotStartRequests() throws Exception {
         assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "cross-site").statusCode()).isEqualTo(403);
