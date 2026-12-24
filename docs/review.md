@@ -85,6 +85,7 @@ Add new rows at the end. Remove a row after the review.
 | R76 | 2026-12-24 | If all data in a time slot starts after the requested time, the first data applies. | The scenario time of a CGMES model is often in the middle of the hour. | `dsn~time-slots~1` |
 | R77 | 2026-12-24 | A scenario contains only results that agree with their inputs. All links refer to the new copy. | The commits of the source do not exist in the scenario. | `dsn~scenario-copy~1` |
 | R78 | 2026-12-24 | You approved the move of functions. The store now answers two questions of the NMM service. Functions for CIM files move to OpenCGMES. | Each function is then in the part that has the necessary knowledge. | `dsn~version-interface~4`, `dsn~graph-store-interface~3` |
+| R79 | 2026-12-24 | The server can compare the names in a query with the schemas. It uses `cimvocabcheck-core` of OpenCGMES. An agent wrote and approved the items. | You approved the use of this library. | `dsn~vocabulary-check~1` |
 
 ## Questions
 
@@ -95,7 +96,7 @@ Add new rows at the end. Remove a row after the review.
 | Q4 | 2026-12-23 | Is an author name from the client sufficient until there is a login? | The server records the name and does not examine it. |
 | Q6 | 2026-12-23 | Which statuses must a change set have? The NMM list gives examples, and the guide uses different ones. | Commits have no status. |
 | Q7 | 2026-12-23 | Must the server store an effective time in addition to the commit time? | The scenario time is a part of the key of working data. The parameter `asOf` selects the time of the commit. There is no third time. |
-| Q9 | 2026-12-23 | Can you examine the four prepared branches for OpenCGMES and make the pull requests? They contain Jena 6.4, the header `dcat:Dataset` and two corrections. | The branches are on your fork. The texts are in your local folder `resources/external_repositories/`. cimnemom uses its own build until there is a release. |
+| Q9 | 2026-12-23 | Can you examine the five prepared branches for OpenCGMES and make the pull requests? They contain Jena 6.4, the header `dcat:Dataset`, functions for headers, and two corrections. | The branches are on your fork. The texts are in your local folder `resources/external_repositories/`. cimnemom uses its own build until there is a release. |
 | Q10 | 2026-12-23 | The ENTSO-E documents disagree about the sign of `ControlArea.netInterchange`. Which sign must the book explain? | The book does not contain this property. |
 | Q11 | 2026-12-23 | Can the agent report two errors to Comunica and one to shacl-engine? Comunica repeats rows with `FROM` and `CONSTRUCT`. shacl-engine ignores subclasses that are only in the data. | The examples avoid these cases. |
 | Q13 | 2026-12-24 | Is a separate dataset sufficient to keep test data apart from official data, or must the server know the type of a dataset? | Each dataset is separate, and the server does not know its type. |

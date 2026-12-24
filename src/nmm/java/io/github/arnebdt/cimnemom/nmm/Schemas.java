@@ -1,5 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimvocabcheck.core.SparqlValidationApi;
+import de.soptim.opencgmes.cimvocabcheck.core.schema.RdfsSchemaIndex;
+import de.soptim.opencgmes.cimxml.graph.CimGraph;
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
 import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry;
@@ -51,8 +54,6 @@ final class Schemas {
 
     /** A profile for the header of a file has no keyword in the older versions of CIM. */
     private static final String HEADER = "FH";
-    private static final Pattern CIM_NAMESPACE =
-            Pattern.compile("(http://iec\\.ch/TC57/(?:CIM\\d+#|\\d{4}/CIM-schema-cim\\d+#)|https://cim\\.ucaiug\\.io/ns#).*");
     private static final List<String> DOCUMENT_NAMESPACES =
             List.of("http://iec.ch/TC57/2013/CIM-schema-cim16#", "http://iec.ch/TC57/CIM100#", "https://cim.ucaiug.io/ns#");
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9._-]+");
@@ -78,6 +79,7 @@ final class Schemas {
     private final CimProfileRegistry registry = parser.getCimProfileRegistry();
     /** The datatypes of the properties in all schemas. */
     private final Map<Node, RDFDatatype> datatypes = new HashMap<>();
+    private SparqlValidationApi vocabulary;
 
     private Schemas(SortedMap<String, CimProfile> profiles) {
         this.profiles = profiles;
@@ -139,7 +141,11 @@ final class Schemas {
         try {
             if (graph.getPrefixMapping().getNsPrefixURI("cim") == null) {
                 // The store does not keep the prefixes.
-                graph.getPrefixMapping().setNsPrefix("cim", cimNamespace(graph));
+                var namespace = CimGraph.findCimNs(graph);
+                if (namespace == null) {
+                    throw new IllegalArgumentException("It does not use a namespace of CIM.");
+                }
+                graph.getPrefixMapping().setNsPrefix("cim", namespace);
             }
             var profile = CimProfile.wrap(graph);
             if (!profile.isHeaderProfile() && (profile.getOwlVersionIris() == null || profile.getOwlVersionIris().isEmpty())) {
@@ -149,14 +155,6 @@ final class Schemas {
         } catch (IllegalArgumentException e) {
             throw new VersionException(Code.INVALID, "This is not the schema of a CIM profile: " + name + ": " + e.getMessage());
         }
-    }
-
-    private static String cimNamespace(Graph graph) {
-        return graph.stream().flatMap(t -> Stream.of(t.getSubject(), t.getPredicate(), t.getObject())).filter(Node::isURI)
-                .map(node -> CIM_NAMESPACE.matcher(node.getURI())).filter(java.util.regex.Matcher::matches)
-                .collect(Collectors.groupingBy(matcher -> matcher.group(1), Collectors.counting()))
-                .entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey)
-                .orElseThrow(() -> new IllegalArgumentException("It does not use a namespace of CIM."));
     }
 
     /** Read all files with the ending ".rdf" of a directory. */
@@ -208,8 +206,7 @@ final class Schemas {
     }
 
     private static String shortName(CimProfile profile) {
-        var keyword = profile.isHeaderProfile() ? HEADER : profile.getDcatKeyword();
-        var name = keyword != null ? keyword.strip() : words(text(profile.getOwlVersionIris().iterator().next())).getFirst();
+        var name = profile.isHeaderProfile() ? HEADER : profile.getDcatKeyword().strip();
         if (!NAME.matcher(name).matches()) {
             throw new VersionException(Code.INVALID, "The keyword of a schema can contain only letters, digits, '.', '_' and '-': " + name);
         }
@@ -225,6 +222,14 @@ final class Schemas {
     /** The parser for models. It knows these schemas. */
     CimXmlParser parser() {
         return parser;
+    }
+
+    /** The rules for the vocabulary of queries. Only few requests need them, and the preparation needs some time. */
+    synchronized SparqlValidationApi vocabulary() {
+        if (vocabulary == null) {
+            vocabulary = new SparqlValidationApi(RdfsSchemaIndex.fromCimRegistry(registry), Map.of());
+        }
+        return vocabulary;
     }
 
     /** The datatype of a property, or null. */
@@ -269,14 +274,10 @@ final class Schemas {
         return names.getFirst();
     }
 
+    /** The IRI of a profile and the IRI of its schema can be different. An equal IRI is better. */
     Optional<String> find(String iri) {
-        var exact = names(iri::equals);
-        // A profile and its schema can have different addresses, for example ap.cim4.eu/Contingency/2.3 and ap-voc.cim4.eu/Contingency/2.3.
-        return exact.isPresent() ? exact : words(iri).size() < 2 ? Optional.empty() : names(other -> words(other).equals(words(iri)));
-    }
-
-    private Optional<String> names(java.util.function.Predicate<String> test) {
-        return list().stream().filter(info -> info.versions().stream().anyMatch(test)).map(Info::name).findFirst();
+        return list().stream().filter(info -> info.versions().contains(iri)).map(Info::name).findFirst()
+                .or(() -> profiles.entrySet().stream().filter(entry -> entry.getValue().isMeantBy(iri)).map(Map.Entry::getKey).findFirst());
     }
 
     boolean contains(String name) {
@@ -287,12 +288,6 @@ final class Schemas {
         return new VersionException(Code.MODEL_CONFLICT, "The dataset has no schema for " + what + ". It has these schemas: "
                 + list().stream().flatMap(info -> info.versions().stream()).collect(Collectors.joining(", ", "[", "]"))
                 + ". Send the RDFS file of the profile to the path schemas first.");
-    }
-
-    /** The name and the version at the end of an IRI, for example Contingency and 2.3. */
-    private static List<String> words(String iri) {
-        var words = Stream.of(iri.split("[/#]")).filter(word -> !word.isEmpty()).map(word -> word.replaceFirst("-EU$", "")).toList();
-        return words.subList(Math.max(0, words.size() - 2), words.size());
     }
 
     private static String text(Node node) {

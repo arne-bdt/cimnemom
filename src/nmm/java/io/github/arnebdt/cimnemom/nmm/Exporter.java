@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.Context.Chosen;
 import io.github.arnebdt.cimnemom.version.Uuid7;
@@ -93,13 +94,14 @@ class Exporter {
                     .forEach(dependencies::add);
             var old = history.getOrDefault(graph.getURI(), List.of());
             var same = old.stream().filter(entry -> entry.revision().equals(data.revision()))
-                    .filter(entry -> new HashSet<>(entry.values(form -> form.dependency)).equals(dependencies)).findFirst();
+                    .filter(entry -> new HashSet<>(entry.values(form -> form.dependency())).equals(dependencies)).findFirst();
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false))
                     .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, now), uses, true)));
         }
         return models;
     }
 
+    // [impl->dsn~header-forms~1]
     private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Instant now) {
         var form = data.form();
         var identifier = Uuid7.create(now).toString();
@@ -111,20 +113,20 @@ class Exporter {
                 .reduce((one, other) -> ModelHeaders.compareVersions(other.version(), one.version()) > 0 ? other : one)
                 .or(() -> old.stream().filter(entry -> entry.version() != null).findFirst())
                 .orElse(old.isEmpty() ? null : old.getFirst());
-        boolean isDataset = form == HeaderForm.DATASET;
+        boolean isDataset = form == CimHeaderForm.DATASET;
         var version = previous == null || previous.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(previous.version());
         while (versions.contains(version)) {
             version = ModelHeaders.nextVersion(version);
         }
-        header.add(HeaderForm.withDatatype(Triple.create(model, form.version, NodeFactory.createLiteralString(version)), schemas.datatype(form.version)));
-        header.add(model, form.created, form.createdAt(now.truncatedTo(ChronoUnit.SECONDS).toString()));
+        header.add(CimHeaderForm.withDatatype(Triple.create(model, form.version(), NodeFactory.createLiteralString(version)), schemas.datatype(form.version())));
+        header.add(model, form.created(), form.createdAt(now.truncatedTo(ChronoUnit.SECONDS).toString()));
         if (isDataset) {
-            header.add(model, HeaderForm.IDENTIFIER, NodeFactory.createLiteralString(identifier));
+            header.add(model, CimHeaderForm.PREDICATE_IDENTIFIER, NodeFactory.createLiteralString(identifier));
         }
         if (previous != null) {
-            header.add(model, form.previous, previous.node());
+            header.add(model, form.previous(), previous.node());
         }
-        dependencies.forEach(id -> header.add(model, form.dependency, NodeFactory.createURI(id)));
+        dependencies.forEach(id -> header.add(model, form.dependency(), NodeFactory.createURI(id)));
         return Register.Entry.of(model, data.part(), data.revision(), now, ExchangeLog.Type.EXPORT, header);
     }
 
@@ -153,7 +155,7 @@ class Exporter {
 
     /** The previous exchanged model, if the server knows it. */
     Register.Entry previous(String dataset, Register.Entry entry) {
-        return register.models(dataset, entry.values(form -> form.previous)).values().stream()
+        return register.models(dataset, entry.values(form -> form.previous())).values().stream()
                 .filter(other -> other.graph().equals(entry.graph())).findFirst().orElse(null);
     }
 }

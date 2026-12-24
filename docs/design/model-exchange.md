@@ -9,7 +9,7 @@ The selection of the data for a request is in [contexts.md](contexts.md).
 
 Status: approved
 
-The service keeps the header in its original form and does not convert it. The two forms use different words for the same facts:
+The service keeps the header in its original form and does not convert it. The type `CimHeaderForm` of OpenCGMES contains the words of the two forms for the same facts:
 
 | Fact | IEC 61970-552 | ENTSO-E metadata |
 |---|---|---|

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.data.Database;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -43,8 +44,8 @@ interface Register {
         static Entry of(Node model, Part part, UUID revision, Instant time, ExchangeLog.Type type, Graph header) {
             var out = new ByteArrayOutputStream();
             RDFWriter.source(header).lang(Lang.NTRIPLES).output(out);
-            var form = HeaderForm.of(header, model).orElseThrow();
-            return new Entry(model.getURI(), part.model().getURI(), revision, WorkingData.value(header, model, form.version), time, type,
+            var form = CimHeaderForm.of(header, model).orElseThrow();
+            return new Entry(model.getURI(), part.model().getURI(), revision, WorkingData.value(header, model, form.version()), time, type,
                     out.toString(StandardCharsets.UTF_8));
         }
 
@@ -59,9 +60,9 @@ interface Register {
         }
 
         /** The values of a property that all forms of a header have, for example the dependencies. */
-        List<String> values(java.util.function.Function<HeaderForm, Node> property) {
+        List<String> values(java.util.function.Function<CimHeaderForm, Node> property) {
             var graph = headerGraph();
-            return WorkingData.values(graph, node(), property.apply(HeaderForm.of(graph, node()).orElseThrow()));
+            return WorkingData.values(graph, node(), property.apply(CimHeaderForm.of(graph, node()).orElseThrow()));
         }
     }
 

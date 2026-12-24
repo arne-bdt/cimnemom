@@ -84,3 +84,18 @@ Covers:
 - `feat~validation~1`
 
 Needs: dsn
+
+### Find Incorrect Names in a Query
+`req~vocabulary-check~1`
+
+Status: approved
+
+The server must tell for a query or an update which classes and properties are not in the schemas of the dataset.
+
+Rationale: A query with an incorrect name returns an empty answer, and this looks like a correct answer.
+
+Covers:
+- `feat~schemas~1`
+- `feat~sparql-access~1`
+
+Needs: dsn

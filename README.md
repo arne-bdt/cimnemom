@@ -108,6 +108,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
 | `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
 | `/{dataset}/context` | The report about a context |
+| `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
 | `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
 | `/{dataset}/scenarios` | Make a scenario. `GET /{dataset}/scenario` shows the origin of a scenario. |
 | `/{dataset}/models` | List all working data with its exchanged models |

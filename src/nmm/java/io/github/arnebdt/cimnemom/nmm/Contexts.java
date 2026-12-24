@@ -600,7 +600,7 @@ class Contexts {
         private Register.Entry entry(Map<Link, List<Register.Entry>> entries, WorkingData data, Map<Node, WorkingData> current) {
             var known = entries.getOrDefault(new Link(data.part().model(), data.revision()), List.of());
             if (known.size() > 1) {
-                return known.stream().filter(entry -> dependencies.models(entry.values(form -> form.dependency)).values().stream().allMatch(other -> {
+                return known.stream().filter(entry -> dependencies.models(entry.values(form -> form.dependency())).values().stream().allMatch(other -> {
                     var used = current.get(Dependencies.link(other).graph());
                     return used == null || used.revision().equals(other.revision());
                 })).findFirst().orElse(known.getFirst());

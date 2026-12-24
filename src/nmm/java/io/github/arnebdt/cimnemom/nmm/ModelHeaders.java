@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -28,7 +29,7 @@ import org.apache.jena.graph.Triple;
 final class ModelHeaders {
 
     static final Node PROFILE = CimHeaderVocabulary.PREDICATE_PROFILE;
-    static final Node AUTHORITY = HeaderForm.FULL_MODEL.identity;
+    static final Node AUTHORITY = CimHeaderForm.FULL_MODEL.identity();
 
     private static final Set<Node> CALCULATED = Set.of(WorkingData.REVISION, WorkingData.USES, WorkingData.INDIRECT);
 
@@ -37,7 +38,7 @@ final class ModelHeaders {
 
     /** Find the IRI of the full model in a header graph. */
     static Optional<Node> model(Graph header) {
-        return HeaderForm.of(header).flatMap(form -> form.model(header));
+        return CimHeaderForm.of(header).flatMap(form -> form.fullModel(header));
     }
 
     /**
@@ -89,7 +90,7 @@ final class ModelHeaders {
         var subject = part.model();
         var next = GraphMemFactory.createDefaultGraphSameTerm();
         after(state, part.info(), changes).forEach(next::add);
-        if (HeaderForm.of(next, subject).isEmpty()) {
+        if (CimHeaderForm.of(next, subject).isEmpty()) {
             throw new VersionException(Code.INVALID, "The graph " + part.info() + " does not describe the data in " + subject
                     + ". Import a model, or add a description with the class md:FullModel or dcat:Dataset.");
         }

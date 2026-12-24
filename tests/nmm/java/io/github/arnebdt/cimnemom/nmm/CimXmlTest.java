@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -172,7 +173,7 @@ public class CimXmlTest {
         return WorkingData.in(store.state(Selector.DEFAULT), part).orElseThrow().receivedHeader().orElseThrow();
     }
 
-    private static final Node SUPERSEDES = HeaderForm.FULL_MODEL.previous;
+    private static final Node SUPERSEDES = CimHeaderForm.FULL_MODEL.previous();
 
     private static Graph graph(String turtle) {
         return RDFParser.fromString("PREFIX cim: <http://iec.ch/TC57/CIM100#> PREFIX : <urn:uuid:> " + turtle, Lang.TURTLE).toGraph();
@@ -425,7 +426,7 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'a'")).isFalse();
         // The authority comes from the previous version.
         assertThat(header().find(Node.ANY, ModelHeaders.AUTHORITY, Node.ANY).toList()).hasSize(1);
-        assertThat(header().find(Node.ANY, HeaderForm.FULL_MODEL.created, Node.ANY).toList()).hasSize(1);
+        assertThat(header().find(Node.ANY, CimHeaderForm.FULL_MODEL.created(), Node.ANY).toList()).hasSize(1);
     }
 
     // [utest->dsn~difference-model-import~5]

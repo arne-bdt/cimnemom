@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.store.VersionStore;
 import io.github.arnebdt.cimnemom.store.VersionStore.MergeResult;
 import io.github.arnebdt.cimnemom.store.VersionStore.MergeTrial;
@@ -283,11 +284,11 @@ class ModelHeadersTest {
         commit(MAIN, state -> Changes.replace(state, H, graph(":h :p 1")));
         store.createBranch("other", branch("dataset"), "Ada");
         merge(MAIN, branch("dataset"));
-        assertThat(data(MAIN, PART).form()).isEqualTo(HeaderForm.DATASET);
+        assertThat(data(MAIN, PART).form()).isEqualTo(CimHeaderForm.DATASET);
         commit("changed", state -> addition(":b :p 1"));
         assertCode(() -> merge("changed", branch("dataset")), Code.MERGE_CONFLICT);
         commit("other", state -> Changes.replace(state, H, graph(":h :p 2")));
-        assertThat(data("other", PART).form()).isEqualTo(HeaderForm.DATASET);
+        assertThat(data("other", PART).form()).isEqualTo(CimHeaderForm.DATASET);
     }
 
     // [utest->dsn~model-export~2]

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -37,7 +38,7 @@ import org.apache.jena.vocabulary.RDF;
  * @param importedVersion the version of this model, or null
  */
 // [impl->dsn~working-data~1]
-record WorkingData(Part part, Graph info, HeaderForm form, String authority, Instant start, Instant end, UUID revision,
+record WorkingData(Part part, Graph info, CimHeaderForm form, String authority, Instant start, Instant end, UUID revision,
                    List<Link> links, List<Link> indirect, List<String> missing, String imported, String importedVersion) {
 
     /** Other working data, and the commit with the content that somebody used. */
@@ -85,13 +86,13 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
 
     static Optional<WorkingData> of(Part part, Graph info) {
         var subject = part.model();
-        var form = HeaderForm.of(info, subject).orElse(null);
+        var form = CimHeaderForm.of(info, subject).orElse(null);
         if (form == null) {
             return Optional.empty();
         }
         var revision = value(info, subject, REVISION);
-        return Optional.of(new WorkingData(part, info, form, value(info, subject, form.identity), time(info, subject, form.start),
-                time(info, subject, form.end), revision == null ? null : UUID.fromString(revision.replaceFirst("^urn:uuid:", "")),
+        return Optional.of(new WorkingData(part, info, form, value(info, subject, form.identity()), time(info, subject, form.start()),
+                time(info, subject, form.end()), revision == null ? null : UUID.fromString(revision.replaceFirst("^urn:uuid:", "")),
                 links(info, subject, USES), links(info, subject, INDIRECT),
                 values(info, subject, MISSING), value(info, subject, IMPORTED), value(info, subject, IMPORTED_VERSION)));
     }
@@ -108,20 +109,20 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
      */
     static Graph create(Part part, Graph header, Node model, String authority, UUID revision, Collection<Link> links, Collection<Link> indirect,
                         Collection<String> missing) {
-        var form = HeaderForm.of(header, model).orElseThrow();
+        var form = CimHeaderForm.of(header, model).orElseThrow();
         var info = GraphMemFactory.createDefaultGraphSameTerm();
         header.find().forEach(info::add);
         var subject = part.model();
         // The received header stays also. Thus the two descriptions cannot use the same blank nodes.
         var blanks = new HashMap<Node, Node>();
-        header.find().filterDrop(t -> t.getSubject().equals(model) && form.isOnlyForExchange(t.getPredicate()))
+        header.find().filterDrop(t -> t.getSubject().equals(model) && form.isOnlyForOneVersion(t.getPredicate()))
                 .forEach(t -> info.add(copy(t, model, subject, blanks)));
-        if (authority != null && !info.contains(subject, form.identity, Node.ANY)) {
-            info.add(subject, form.identity, NodeFactory.createLiteralString(authority));
+        if (authority != null && !info.contains(subject, form.identity(), Node.ANY)) {
+            info.add(subject, form.identity(), NodeFactory.createLiteralString(authority));
         }
         info.add(subject, REVISION, commit(revision));
         info.add(subject, IMPORTED, model);
-        header.find(model, form.version, Node.ANY).forEach(t -> info.add(subject, IMPORTED_VERSION, t.getObject()));
+        header.find(model, form.version(), Node.ANY).forEach(t -> info.add(subject, IMPORTED_VERSION, t.getObject()));
         links.forEach(link -> info.add(subject, USES, link.node()));
         indirect.forEach(link -> info.add(subject, INDIRECT, link.node()));
         missing.forEach(id -> info.add(subject, MISSING, NodeFactory.createURI(id)));
@@ -174,7 +175,7 @@ record WorkingData(Part part, Graph info, HeaderForm form, String authority, Ins
 
     /** A dcat:Dataset is valid for a period. An md:FullModel is valid for one time. */
     boolean hasPeriod() {
-        return form.end != null;
+        return form.end() != null;
     }
 
     private static Instant time(Graph graph, Node subject, Node property) {

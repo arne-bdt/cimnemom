@@ -51,3 +51,19 @@ Covers:
 - `req~disable-shape~1`
 
 Needs: impl, utest
+
+### Vocabulary of a Query
+`dsn~vocabulary-check~1`
+
+Status: approved
+
+`POST /{dataset}/vocabulary-check` accepts a query or an update as its body. The usual parameters select the version of the schemas. The service does not execute the query. The library `cimvocabcheck-core` of OpenCGMES examines it.
+
+The answer is a JSON object. `isValid` is false if there is an error. `findings` contains for each problem the severity, a code, a message, the position and the name.
+
+The service accepts a name if one of the schemas contains it, or if it is a name of the [report](contexts.md#report). It does not compare the name with the graph in the query. The reason is that one graph can contain the data of more than one profile, for example EQ, OP and SC.
+
+Covers:
+- `req~vocabulary-check~1`
+
+Needs: impl, utest

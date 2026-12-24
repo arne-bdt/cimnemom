@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Instant;
 import java.util.List;
@@ -14,14 +15,14 @@ import org.junit.jupiter.api.Test;
 // [utest->dsn~time-slots~1]
 class TimeSlotsTest {
 
-    private static WorkingData data(String kind, HeaderForm form, String start, String end) {
+    private static WorkingData data(String kind, CimHeaderForm form, String start, String end) {
         var part = Part.of(NodeFactory.createURI("cgmes:" + kind + ":SSH:x")).orElseThrow();
         return new WorkingData(part, null, form, "x", start == null ? null : Instant.parse(start), end == null ? null : Instant.parse(end), null,
                 List.of(), List.of(), List.of(), null, null);
     }
 
     private static WorkingData model(String start) {
-        return data("model", HeaderForm.FULL_MODEL, start, null);
+        return data("model", CimHeaderForm.FULL_MODEL, start, null);
     }
 
     private static boolean covers(String resolution, String start, String time) {
@@ -52,9 +53,9 @@ class TimeSlotsTest {
     void usesThePeriodOfADataset() {
         var slots = TimeSlots.of(null, Map.of("SSH", "hourly"));
         var time = Instant.parse("2026-01-01T02:00:00Z");
-        assertThat(slots.covers(data("model", HeaderForm.DATASET, "2026-01-01T00:00:00Z", "2026-01-01T03:00:00Z"), time)).isTrue();
-        assertThat(slots.covers(data("model", HeaderForm.DATASET, "2026-01-01T00:00:00Z", null), time)).isFalse();
-        assertThat(TimeSlots.NONE.covers(data("model", HeaderForm.DATASET, "2026-01-01T00:00:00Z", null), time)).isTrue();
+        assertThat(slots.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", "2026-01-01T03:00:00Z"), time)).isTrue();
+        assertThat(slots.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", null), time)).isFalse();
+        assertThat(TimeSlots.NONE.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", null), time)).isTrue();
         assertThat(TimeSlots.NONE.covers(model("2026-01-01T01:00:00Z"), time)).isFalse();
         assertThat(slots.covers(model(null), time)).isTrue();
     }

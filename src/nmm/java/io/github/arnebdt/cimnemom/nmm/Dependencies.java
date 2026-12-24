@@ -85,7 +85,7 @@ final class Dependencies {
             var entry = next.pop();
             // The links of an imported model come from its header. Thus its commit is sufficient.
             if (entry.type() == ExchangeLog.Type.EXPORT && done.add(entry.model())) {
-                for (var other : models(entry.values(form -> form.dependency)).values()) {
+                for (var other : models(entry.values(form -> form.dependency())).values()) {
                     exact.putIfAbsent(link(other).graph(), other.revision());
                     next.add(other);
                 }

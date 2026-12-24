@@ -15,6 +15,27 @@ import tools.jackson.databind.json.JsonMapper;
         "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ContextTest extends GridTestBase {
 
+    private HttpResponse<String> checkVocabulary(String sparql, String type) throws Exception {
+        return send("POST", "/" + dataset + "/vocabulary-check", sparql, "Content-Type", "application/sparql-" + type);
+    }
+
+    // [utest->dsn~vocabulary-check~1]
+    @Test
+    void findsIncorrectNamesInAQuery() throws Exception {
+        var prefix = "PREFIX cim: <http://iec.ch/TC57/CIM100#> ";
+        var query = prefix + "SELECT ?s ?o { GRAPH <cgmes:model:EQ> { ?s a cim:Breaker ; cim:Switch.%s ?o } }";
+        var correct = checkVocabulary(query.formatted("normalOpen"), "query");
+        assertThat(correct.body()).isEqualTo("{\"isValid\":true,\"findings\":[]}");
+        assertThat(checkVocabulary(query.formatted("normalOpne"), "query").body())
+                .contains("\"isValid\":false", "\"code\":\"unknown_property\"", "CIM100#Switch.normalOpne");
+        assertThat(checkVocabulary(prefix + "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x> a cim:Braker } }", "update").body()).contains("unknown_class");
+        // The store also needs the prefix.
+        assertThat(checkVocabulary("SELECT * { ?s a cim:Breaker }", "query").body()).contains("syntax_error");
+        assertThat(checkVocabulary(NAME.formatted("SSH"), "query").body()).contains("\"isValid\":true");
+        var report = "PREFIX c: <https://arne-bdt.github.io/cimnemom/vocabulary#> SELECT ?r { GRAPH <cgmes:context> { ?s a c:Selected ; c:reason ?r } }";
+        assertThat(checkVocabulary(report, "query").body()).contains("\"isValid\":true");
+    }
+
     // [utest->dsn~context-resolution~3]
     // [utest->dsn~context-report~1]
     @Test

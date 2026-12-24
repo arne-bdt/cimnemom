@@ -71,7 +71,7 @@ class ContextController {
         });
         dependencies.models(Stream.concat(all.values().stream().flatMap(data -> data.missing().stream()),
                 entries.values().stream().map(List::getFirst).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
-                        .flatMap(entry -> entry.values(form -> form.dependency).stream())).toList());
+                        .flatMap(entry -> entry.values(form -> form.dependency()).stream())).toList());
         var result = new ArrayList<Entry>();
         all.forEach((graph, data) -> {
             var exchanged = entries.getOrDefault(graph.toString(), List.of());

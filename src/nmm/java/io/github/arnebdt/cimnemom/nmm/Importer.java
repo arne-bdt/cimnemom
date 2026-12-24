@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import io.github.arnebdt.cimnemom.nmm.CimXml.Model;
 import io.github.arnebdt.cimnemom.nmm.WorkingData.Link;
@@ -118,7 +119,7 @@ final class Importer {
             ids.add(CimXml.model(document).toString());
             ids.addAll(CimXml.supersedes(document));
             document.getModelHeader().find(document.getModelHeader().getModel(), Node.ANY, Node.ANY)
-                    .filterKeep(t -> Stream.of(HeaderForm.values()).anyMatch(form -> form.dependency.equals(t.getPredicate())))
+                    .filterKeep(t -> Stream.of(CimHeaderForm.values()).anyMatch(form -> form.dependency().equals(t.getPredicate())))
                     .forEach(t -> ids.add(CimXml.correctIri(t.getObject()).toString()));
         }
         return ids;
@@ -207,7 +208,7 @@ final class Importer {
             if (entry != null) {
                 var graph = NodeFactory.createURI(entry.graph());
                 var header = entry.headerGraph();
-                return new Model(Part.of(graph).orElseThrow(), entry.node(), HeaderForm.of(header, entry.node()).orElseThrow(), header, content(entry));
+                return new Model(Part.of(graph).orElseThrow(), entry.node(), CimHeaderForm.of(header, entry.node()).orElseThrow(), header, content(entry));
             }
         }
         throw new VersionException(Code.MODEL_CONFLICT, "The server does not know the model that the difference model "
@@ -266,7 +267,7 @@ final class Importer {
     // New models
 
     private boolean isNewer(Model model, WorkingData current) {
-        var previous = model.values(model.form().previous);
+        var previous = model.values(model.form().previous());
         var exported = reader.exchanged(current.part().model()).stream().filter(entry -> entry.type() == ExchangeLog.Type.EXPORT
                 && ModelHeaders.compareVersions(model.version(), entry.version()) < 0 && !previous.contains(entry.model())).toList();
         // This server exported a newer version. It is important only if it comes from this branch.
@@ -277,7 +278,7 @@ final class Importer {
             return true;
         }
         var header = current.receivedHeader();
-        if (header.isPresent() && WorkingData.values(header.get(), NodeFactory.createURI(current.imported()), current.form().previous)
+        if (header.isPresent() && WorkingData.values(header.get(), NodeFactory.createURI(current.imported()), current.form().previous())
                 .contains(model.model().toString())) {
             return false;
         }
@@ -285,10 +286,10 @@ final class Importer {
     }
 
     private static boolean isNewer(Model model, Model other) {
-        if (model.values(model.form().previous).contains(other.model().toString())) {
+        if (model.values(model.form().previous()).contains(other.model().toString())) {
             return true;
         }
-        if (other.values(other.form().previous).contains(model.model().toString())) {
+        if (other.values(other.form().previous()).contains(model.model().toString())) {
             return false;
         }
         int versions = ModelHeaders.compareVersions(model.version(), other.version());
@@ -296,7 +297,7 @@ final class Importer {
     }
 
     private static String created(Model model) {
-        return WorkingData.value(model.header(), model.model(), model.form().created);
+        return WorkingData.value(model.header(), model.model(), model.form().created());
     }
 
     /**
@@ -352,7 +353,7 @@ final class Importer {
     }
 
     private String authority(Model model) {
-        var authority = WorkingData.value(model.header(), model.model(), model.form().identity);
+        var authority = WorkingData.value(model.header(), model.model(), model.form().identity());
         return authority == null || authority.isEmpty() ? target.authority() : authority;
     }
 
@@ -363,7 +364,7 @@ final class Importer {
                 var links = new ArrayList<Link>();
                 var exported = new ArrayList<Register.Entry>();
                 var missing = new ArrayList<String>();
-                for (var id : model.values(model.form().dependency)) {
+                for (var id : model.values(model.form().dependency())) {
                     var other = candidates.get(id);
                     var entry = register.model(id);
                     if (other != null && other.isNew()) {
