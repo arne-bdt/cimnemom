@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
@@ -11,7 +12,7 @@ class GraphStateTest {
 
     private static final Node G = NodeFactory.createURI("http://example.org/graph");
 
-    // [utest->dsn~immutable-states~1]
+    // [utest->dsn~immutable-states~2]
     @Test
     void manyDifferencesGiveTheSameContentAsOneCopy() {
         var random = new java.util.Random(7);
@@ -36,5 +37,54 @@ class GraphStateTest {
             var difference = previous.changesTo(state);
             assertThat(difference).isEqualTo(change.effectiveOn(previous.view()));
         }
+    }
+
+    /** A model with a name and a value for each device. Only the values are different for each hour. */
+    private static Graph model(String name, int devices, int hour) {
+        var graph = GraphState.newGraph();
+        for (int i = 0; i < devices; i++) {
+            var device = NodeFactory.createURI("urn:" + name + i);
+            graph.add(device, NodeFactory.createURI("urn:type"), NodeFactory.createURI("urn:Device"));
+            graph.add(device, NodeFactory.createURI("urn:name"), NodeFactory.createLiteralString(name + i));
+            graph.add(device, NodeFactory.createURI("urn:in"), NodeFactory.createURI("urn:Station" + i % 7));
+            graph.add(device, NodeFactory.createURI("urn:label"), NodeFactory.createLiteralString("Device " + i));
+            if (i % 2 == 0) {
+                graph.add(device, NodeFactory.createURI("urn:value"), NodeFactory.createLiteralString(hour + "." + i));
+            }
+        }
+        return graph;
+    }
+
+    private static GraphState imported(Graph graph) {
+        var change = new GraphChange();
+        graph.find().forEachRemaining(change::add);
+        return GraphState.EMPTY.apply(change);
+    }
+
+    // [utest->dsn~similar-graphs~1]
+    @Test
+    void similarGraphsShareOneBase() {
+        var first = imported(model("a", 1000, 0));
+        for (int hour = 1; hour < 24; hour++) {
+            var expected = model("a", 1000, hour);
+            var next = hour % 2 == 0 ? imported(expected) : GraphState.of(model("a", 1000, hour));
+            assertThat(next.sharesBaseWith(first)).isTrue();
+            assertThat(next.view().isIsomorphicWith(expected)).isTrue();
+            assertThat(next.size()).isEqualTo(expected.size());
+        }
+        // A change of one version has no effect on the versions with the same base.
+        var change = new GraphChange();
+        first.view().find(null, NodeFactory.createURI("urn:name"), null).forEachRemaining(change::delete);
+        assertThat(imported(model("a", 1000, 0)).apply(change).size()).isEqualTo(3500);
+        assertThat(first.view().isIsomorphicWith(model("a", 1000, 0))).isTrue();
+    }
+
+    // [utest->dsn~similar-graphs~1]
+    @Test
+    void differentGraphsDoNotShareABase() {
+        var one = imported(model("b", 1000, 0));
+        assertThat(imported(model("c", 1000, 0)).sharesBaseWith(one)).isFalse();
+        // Most triples of the larger graph are not in the smaller graph.
+        assertThat(imported(model("b", 3000, 0)).sharesBaseWith(one)).isFalse();
     }
 }

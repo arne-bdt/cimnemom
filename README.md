@@ -42,6 +42,7 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 |---|---|---|---|
 | `STORE_DATABASE_URL` | store | The JDBC address of the database. `memory:` keeps no data. | none |
 | `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
+| `STORE_UNLOAD_AFTER` | store | The time without use, after which the data of a dataset leaves the memory | `30m` |
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |

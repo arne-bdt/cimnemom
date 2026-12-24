@@ -25,13 +25,15 @@ public class Datasets {
 
     private final EventLogs logs;
     private final Clock clock;
+    private final Duration unloadAfter;
     private final ConcurrentSkipListMap<String, VersionStore> stores = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
     /** The damaged datasets, with the time of the next try. */
     private final ConcurrentSkipListMap<String, Instant> damaged = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
 
-    public Datasets(EventLogs logs, Clock clock) {
+    public Datasets(EventLogs logs, Clock clock, Duration unloadAfter) {
         this.logs = logs;
         this.clock = clock;
+        this.unloadAfter = unloadAfter;
         logs.names().keySet().forEach(this::open);
     }
 
@@ -65,6 +67,8 @@ public class Datasets {
                 LOG.error("The server cannot get the changes of the dataset {}", name, e);
             }
         });
+        // The database operates, because the names came from it. Thus it can supply the data again.
+        stores.values().forEach(store -> store.unloadIfUnused(unloadAfter));
     }
 
     public List<String> names() {

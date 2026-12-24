@@ -25,11 +25,19 @@ public final class DatasetState implements State {
         this.graphs = graphs;
     }
 
-    /** Make a state from complete graphs. The caller must not change them later. */
-    public static DatasetState of(Map<Node, Graph> content) {
-        var graphs = new HashMap<Node, GraphState>();
-        content.forEach((name, graph) -> graphs.put(Changes.key(name), GraphState.of(graph)));
-        return new DatasetState(graphs);
+    /** Makes a state from complete graphs, one after the other. Thus similar graphs are not all in memory at the same time. */
+    public static final class Builder {
+
+        private final Map<Node, GraphState> graphs = new HashMap<>();
+
+        /** Add a graph. The caller must not change it later. */
+        public void add(Node name, Graph graph) {
+            graphs.put(Changes.key(name), GraphState.of(graph));
+        }
+
+        public DatasetState build() {
+            return new DatasetState(new HashMap<>(graphs));
+        }
     }
 
     /**

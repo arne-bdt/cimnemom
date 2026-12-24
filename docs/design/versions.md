@@ -68,27 +68,51 @@ Covers:
 Needs: impl, utest
 
 ### Immutable States
-`dsn~immutable-states~1`
+`dsn~immutable-states~2`
 
 Status: approved
 
-A state contains the data of one commit in memory, and it never changes. States share a base graph and keep only their differences. If the differences are larger than 20% of the base and larger than 10,000 triples, the next state gets a new base. Readers need no lock.
+A state contains the data of one commit in memory, and it never changes. States share a base graph and keep only their differences. If the differences are larger than half of the base and larger than 1,000 triples, the next state gets a different base. Readers need no lock.
 
 Covers:
 - `req~read-version~1`
 
 Needs: impl, utest
 
-### Old States
-`dsn~old-states~1`
+### Similar Graphs
+`dsn~similar-graphs~1`
 
 Status: approved
 
-The newest state of each branch and the 16 last used other states stay in memory. The store calculates other states from the nearest state in memory or the nearest snapshot, and the changes after it.
+Before a graph with 1,000 or more triples gets its own base, the store searches for a similar base graph. The search includes all graphs and all datasets in the process. The store calculates a hash value for each triple. The 256 smallest values of a graph are its sketch. Two sketches with many equal values show that the graphs have many equal triples. The store then calculates the differences from the best base. If they are larger than the limit for a base, the graph becomes its own base. The register of the sketches does not keep a graph in memory.
+
+Covers:
+- `req~memory~1`
+
+Needs: impl, utest
+
+### Old States
+`dsn~old-states~2`
+
+Status: approved
+
+While a dataset is in use, the newest state of each branch and the 16 last used other states stay in memory. The first request for a state loads it. The store calculates it from the nearest state in memory or the nearest snapshot, and the changes after it. Only one thread at a time does this for each dataset.
 
 Covers:
 - `req~read-version~1`
 - `req~keep-versions~1`
+
+Needs: impl, utest
+
+### Unused Datasets
+`dsn~unload~1`
+
+Status: approved
+
+If no request used the data of a dataset for the time in `store.unload-after`, the store releases all its states. The default is 30 minutes. The list of commits stays in memory. The next request loads the data again. If the database is not available, the store releases nothing.
+
+Covers:
+- `req~memory~1`
 
 Needs: impl, utest
 

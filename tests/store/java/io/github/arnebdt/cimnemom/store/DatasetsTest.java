@@ -23,7 +23,7 @@ class DatasetsTest {
     private final MemoryEventLogs logs = new MemoryEventLogs();
 
     private Datasets server(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC());
+        return new Datasets(logs, Clock.systemUTC(), Duration.ofHours(1));
     }
 
     // [utest->dsn~datasets~3]
@@ -65,6 +65,27 @@ class DatasetsTest {
         assertThat(datasets.names()).containsExactly("good");
         assertThatThrownBy(() -> datasets.get("bad")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> datasets.create("bad")).hasMessageContaining("exists");
+    }
+
+    // [utest->dsn~unload~1]
+    @Test
+    void anUnusedDatasetLeavesTheMemoryAndComesBack() {
+        var datasets = new Datasets(logs, Clock.systemUTC(), Duration.ZERO);
+        datasets.create("grid");
+        var grid = datasets.get("grid");
+        grid.commit(Selector.MAIN, null, new Commit.Info("Ada", ""), state -> change());
+        assertThat(grid.isLoaded()).isTrue();
+        datasets.refresh();
+        assertThat(grid.isLoaded()).isFalse();
+        assertThat(grid.state(Selector.DEFAULT).size()).isEqualTo(1);
+        assertThat(grid.isLoaded()).isTrue();
+
+        // A dataset in use stays in memory. After a start, the first request loads the data.
+        var server = server(logs);
+        assertThat(server.get("grid").isLoaded()).isFalse();
+        server.get("grid").state(Selector.DEFAULT);
+        server.refresh();
+        assertThat(server.get("grid").isLoaded()).isTrue();
     }
 
     // [utest->dsn~more-servers~1]

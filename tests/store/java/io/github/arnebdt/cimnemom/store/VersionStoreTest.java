@@ -173,7 +173,7 @@ class VersionStoreTest {
         assertCode(() -> store.resolve(at(UUID.randomUUID())), Code.NOT_FOUND);
     }
 
-    // [utest->dsn~immutable-states~1]
+    // [utest->dsn~immutable-states~2]
     @Test
     void aStateNeverChanges() {
         put(MAIN, ":a :p 1");
@@ -184,7 +184,7 @@ class VersionStoreTest {
     }
 
     // [utest->dsn~event-log~1]
-    // [utest->dsn~old-states~1]
+    // [utest->dsn~old-states~2]
     @Test
     void allVersionsExistAfterARestart() {
         var commits = new java.util.ArrayList<Commit>();

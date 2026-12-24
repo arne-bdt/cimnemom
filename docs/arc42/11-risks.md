@@ -8,7 +8,7 @@ The open questions for the project owner are in the [review list](../review.md#q
 
 | Risk | Effect | Action |
 |---|---|---|
-| All current data must fit in the memory of the server. | A very large dataset stops the server. | Measure models of 10 million triples. If necessary, write an ADR for a store on disk. |
+| The data of all datasets in use must fit in the memory of the server. | Too much data stops the server. | Measure models of 10 million triples. If necessary, write an ADR for a store on disk. |
 | The start of the store reads all events, but not all changes. | The start becomes slower after very many commits. | Measure a dataset with 100,000 commits. |
 | An import transfers full graphs between the store and the NMM service. | An import of a very large model is slow. | Measure models of 10 million triples. |
 | The database contains only binary graphs. | A person cannot repair or read them with SQL. | The library Jelly has command line tools. |

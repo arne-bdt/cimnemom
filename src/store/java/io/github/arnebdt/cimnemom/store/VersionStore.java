@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.Conflict;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
@@ -73,6 +74,10 @@ public final class VersionStore {
     private final ReentrantLock lock = new ReentrantLock();
     private final Set<UUID> snapshots = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean writesSnapshot = new AtomicBoolean();
+    /** Only one thread at a time calculates a state. The other threads then find it in memory. */
+    private final ReentrantLock loading = new ReentrantLock();
+    /** The time of the last use of a state, from {@link System#nanoTime}. */
+    private volatile long lastUse = System.nanoTime();
     private final Map<UUID, DatasetState> headStates = new ConcurrentHashMap<>();
     private final Map<UUID, DatasetState> oldStates = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
@@ -92,7 +97,6 @@ public final class VersionStore {
             }
             return null;
         });
-        branches.values().forEach(this::state);
     }
 
     /** Get the events that other servers wrote. */
@@ -253,11 +257,48 @@ public final class VersionStore {
     }
 
     /** Get the state of a commit. An old state that is not in memory comes from the patches. */
-    // [impl->dsn~old-states~1]
+    // [impl->dsn~old-states~2]
     public DatasetState state(UUID id) {
+        var commit = commit(id);
+        lastUse = System.nanoTime();
+        var state = cached(id);
+        if (state == null) {
+            loading.lock();
+            try {
+                state = cached(id);
+                if (state == null) {
+                    state = load(commit);
+                }
+            } finally {
+                loading.unlock();
+                lastUse = System.nanoTime();
+            }
+        }
+        return state;
+    }
+
+    /** Release the states in memory if nobody used them for this time. The database contains all data. */
+    // [impl->dsn~unload~1]
+    public void unloadIfUnused(Duration limit) {
+        if (System.nanoTime() - lastUse >= limit.toNanos()) {
+            headStates.clear();
+            synchronized (oldStates) {
+                oldStates.clear();
+            }
+        }
+    }
+
+    public boolean isLoaded() {
+        synchronized (oldStates) {
+            return !headStates.isEmpty() || !oldStates.isEmpty();
+        }
+    }
+
+    private DatasetState load(Commit newest) {
+        var id = newest.id();
         var patches = new ArrayDeque<UUID>();
         DatasetState state = null;
-        for (var commit = commit(id); commit != null && state == null; commit = firstParent(commit)) {
+        for (var commit = newest; commit != null && state == null; commit = firstParent(commit)) {
             state = cached(commit.id());
             if (state == null && snapshots.contains(commit.id())) {
                 state = log.snapshot(commit.id());

@@ -1,21 +1,25 @@
 package io.github.arnebdt.cimnemom.version;
 
 import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
+import java.util.HashMap;
+import java.util.List;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
 
 /**
  * One version of one graph. It never changes after its construction, thus many threads can read it.
  *
  * <p>Versions share a large base graph and keep only their differences from it. When the differences
- * become large, the next version gets its own base graph.
+ * become large, the next version uses a different base graph. This can be the base graph of a similar graph,
+ * for example of the same model for a different hour or in a different dataset.
  */
-// [impl->dsn~immutable-states~1]
+// [impl->dsn~immutable-states~2]
 public final class GraphState {
 
     static final GraphState EMPTY = new GraphState(newGraph(), newGraph(), newGraph());
-    private static final int MIN_DIFFERENCES_FOR_NEW_BASE = 10_000;
-    private static final int MAX_DIFFERENCES_PART_OF_BASE = 5;
+    private static final int MAX_DIFFERENCES_PART_OF_BASE = 2;
 
     private final Graph base;
     private final Graph additions;
@@ -29,8 +33,45 @@ public final class GraphState {
         this.view = additions.isEmpty() && deletions.isEmpty() ? base : new FastDeltaGraph(base, additions, deletions);
     }
 
+    /** Make a state with the content of the graph. The caller must not change the graph later. */
+    // [impl->dsn~similar-graphs~1]
     static GraphState of(Graph graph) {
-        return new GraphState(copy(graph), newGraph(), newGraph());
+        var similar = SimilarGraphs.find(graph).map(base -> relativeTo(base, graph));
+        if (similar.isPresent() && !needsNewBase(similar.get().base, similar.get().differences())) {
+            return similar.get();
+        }
+        SimilarGraphs.add(graph);
+        return new GraphState(graph, newGraph(), newGraph());
+    }
+
+    private static GraphState relativeTo(Graph base, Graph content) {
+        // The added triples use the nodes of the base graph if possible. Thus they need less memory.
+        var nodes = new HashMap<Node, Node>();
+        var deletions = newGraph();
+        base.find().filterDrop(content::contains).forEachRemaining(triple -> {
+            deletions.add(triple);
+            for (var node : List.of(triple.getSubject(), triple.getPredicate(), triple.getObject())) {
+                nodes.put(node, node);
+            }
+        });
+        var additions = newGraph();
+        content.find().filterDrop(base::contains).forEachRemaining(triple -> additions.add(Triple.create(
+                nodes.computeIfAbsent(triple.getSubject(), node -> node),
+                nodes.computeIfAbsent(triple.getPredicate(), node -> node),
+                nodes.computeIfAbsent(triple.getObject(), node -> node))));
+        return new GraphState(base, additions, deletions);
+    }
+
+    private static boolean needsNewBase(Graph base, int differences) {
+        return differences > Math.max(SimilarGraphs.MIN_TRIPLES, base.size() / MAX_DIFFERENCES_PART_OF_BASE);
+    }
+
+    private int differences() {
+        return additions.size() + deletions.size();
+    }
+
+    boolean sharesBaseWith(GraphState other) {
+        return base == other.base;
     }
 
     /** Make an empty graph for a large number of triples. */
@@ -57,12 +98,11 @@ public final class GraphState {
         if (change.isEmpty()) {
             return this;
         }
-        int differences = additions.size() + deletions.size() + change.additions().size() + change.deletions().size();
-        if (differences > Math.max(MIN_DIFFERENCES_FOR_NEW_BASE, base.size() / MAX_DIFFERENCES_PART_OF_BASE)) {
-            var newBase = newGraph();
-            view.find().filterDrop(change.deletions()::contains).forEachRemaining(newBase::add);
-            change.additions().forEach(newBase::add);
-            return new GraphState(newBase, newGraph(), newGraph());
+        if (needsNewBase(base, differences() + change.additions().size() + change.deletions().size())) {
+            var content = newGraph();
+            view.find().filterDrop(change.deletions()::contains).forEachRemaining(content::add);
+            change.additions().forEach(content::add);
+            return of(content);
         }
         var newAdditions = copy(additions);
         var newDeletions = copy(deletions);

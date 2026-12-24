@@ -185,6 +185,20 @@ Covers:
 
 Needs: dsn
 
+### Use Less Memory
+`req~memory~1`
+
+Status: approved
+
+The server must keep equal data of different hours and datasets only one time in memory. It must release the memory of a dataset that nobody uses.
+
+Rationale: Many scenarios with many hours must fit in one server.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Store without CIM
 `req~standalone-store~1`
 

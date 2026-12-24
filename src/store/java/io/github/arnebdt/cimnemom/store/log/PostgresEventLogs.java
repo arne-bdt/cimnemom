@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import java.lang.ref.WeakReference;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.ZoneOffset;
@@ -17,7 +18,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.Quad;
@@ -98,8 +98,8 @@ public final class PostgresEventLogs implements EventLogs {
         private record Delta(String graph, byte[] additions, byte[] deletions) {
         }
 
-        /** The content of a graph in the newest snapshot. A graph without a change does not need a second copy. */
-        private record Saved(Object content, long id) {
+        /** The content of a graph in the newest snapshot. A graph without a change does not need a second copy in the database. */
+        private record Saved(WeakReference<Object> content, long id) {
         }
 
         private final long dataset;
@@ -205,20 +205,20 @@ public final class PostgresEventLogs implements EventLogs {
 
         @Override
         public DatasetState snapshot(UUID commit) {
-            return DatasetState.of(database.read(connection -> {
-                var graphs = new HashMap<Node, Graph>();
+            return database.read(connection -> {
+                var state = new DatasetState.Builder();
                 try (var statement = connection.prepareStatement(
                         "SELECT s.graph, c.data FROM snapshot s JOIN content c ON c.id = s.content WHERE s.dataset = ? AND s.commit = ?")) {
                     statement.setLong(1, dataset);
                     statement.setObject(2, commit);
                     try (var rows = statement.executeQuery()) {
                         while (rows.next()) {
-                            graphs.put(graph(rows.getString(1)), Blobs.readGraph(rows.getBytes(2)));
+                            state.add(graph(rows.getString(1)), Blobs.readGraph(rows.getBytes(2)));
                         }
                     }
                 }
-                return graphs;
-            }));
+                return state.build();
+            });
         }
 
         // [impl->dsn~snapshots~1]
@@ -237,7 +237,7 @@ public final class PostgresEventLogs implements EventLogs {
                     var graph = entry.getKey();
                     var blob = blobs.get(graph);
                     long id = blob == null ? saved.get(graph).id() : insert(connection, blob);
-                    next.put(graph, new Saved(entry.getValue(), id));
+                    next.put(graph, new Saved(new WeakReference<>(entry.getValue()), id));
                     try (var statement = connection.prepareStatement(
                             "INSERT INTO snapshot (dataset, commit, graph, content) VALUES (?, ?, ?, ?)")) {
                         statement.setLong(1, dataset);
@@ -252,7 +252,7 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         private boolean isSaved(Node graph, Object content) {
-            return saved.containsKey(graph) && saved.get(graph).content() == content;
+            return saved.containsKey(graph) && saved.get(graph).content().refersTo(content);
         }
 
         private static long insert(Connection connection, byte[] blob) throws SQLException {

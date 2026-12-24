@@ -28,4 +28,4 @@ We will use option 1. The project owner made this decision. Each profile has a m
 - A scenario is a usual dataset. All functions for versions, queries and exports operate without a change.
 - A correction in a scenario does not enter the master data. A client must make it there also.
 - A separate module reads the time series database and writes the values. The NMM service does not know this database.
-- The memory of the store increases with each scenario and each hour. We must find a solution before large scenarios are possible.
+- The memory of the store increases with each scenario and each hour. [ADR 16](0016-share-similar-graphs-in-memory.md) contains the solution.

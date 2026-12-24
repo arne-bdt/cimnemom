@@ -87,6 +87,7 @@ Add new rows at the end. Remove a row after the review.
 | R78 | 2026-12-24 | You approved the move of functions. The store now answers two questions of the NMM service. Functions for CIM files move to OpenCGMES. | Each function is then in the part that has the necessary knowledge. | `dsn~version-interface~4`, `dsn~graph-store-interface~3` |
 | R79 | 2026-12-24 | The server can compare the names in a query with the schemas. It uses `cimvocabcheck-core` of OpenCGMES. An agent wrote and approved the items. | You approved the use of this library. | `dsn~vocabulary-check~1` |
 | R80 | 2026-12-24 | You decided: the services use only UTC. The setting for the time zone does not exist now, and a daily time slot is a day in UTC. | Local times cause errors, for example at the change to daylight saving time. | `dsn~time-slots~2`, `dsn~time-resolution-interface~2` |
+| R81 | 2026-12-24 | You agreed to three steps for the memory. The store finds similar graphs itself, also in different datasets, and keeps only their differences. After 30 minutes without use, it releases a dataset. | The store needs no information about CIM for this. | [ADR 16](adr/0016-share-similar-graphs-in-memory.md) |
 
 ## Questions
 
@@ -110,4 +111,4 @@ Add new rows at the end. Remove a row after the review.
 | Q22 | 2026-12-24 | An edited EQ applies immediately to each SSH with a link to it. Must the server also validate these SSH models automatically? | The report marks the link as outdated. The client starts the validation. |
 | Q24 | 2026-12-24 | In which form does the master data contain the headers of time series: a profile of its own, or properties in EQ? Which database supplies the values, and with which interface? | The server can omit a profile in a scenario. A client can replace each header with an update. There is no module for time series. |
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
-| Q26 | 2026-12-24 | How must the store use less memory for scenarios? Each hour is a complete graph. For 24 hours of Svedala in ReliCapGrid, a measurement gave 98 MB for SSH and 140 MB for SV. With one base and 23 differences, it gave 8 MB and 52 MB. | The store keeps complete graphs. |
+| Q26 | 2026-12-24 | How large must the system become? We need the number of scenarios at the same time, the time steps in each scenario, and the number of grids. | One server is sufficient. |
