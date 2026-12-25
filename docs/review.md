@@ -115,6 +115,7 @@ Add new rows at the end. Remove a row after the review.
 | R106 | 2026-12-25 | The settings for sets and shapes are in the browser. The server keeps no reports. | Common settings for all users need the roles of M2. | `dsn~ui-validation~1` |
 | R107 | 2026-12-25 | The agent wrote and approved the requirements of step W4. A new scenario now also gets the sets of shapes. | Without them, a user cannot validate the data of a scenario. | `dsn~ui-scenarios~1`, `dsn~scenario-copy~3` |
 | R108 | 2026-12-25 | The browser compares two scenarios. It shows only the changes since their start. | The names of the objects are equal in all scenarios. The server needs no new function. | `dsn~ui-compare~1` |
+| R109 | 2026-12-25 | The agent wrote and approved the requirements of step W6, and did it before W5. An empty cell in a CSV file clears a value. | W5 needs the roles of M2. An export followed by an import must change nothing. | `dsn~ui-table~1`, `dsn~ui-csv~1` |
 
 ## Questions
 

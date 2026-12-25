@@ -60,3 +60,7 @@ summary { cursor: pointer; }
 .link .chosen { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2rem; font-size: .9rem; }
 .link .results { max-height: 14rem; overflow: auto; }
 .types { columns: 16rem; }
+.cell { width: 100%; min-width: 9rem; padding: .1rem .3rem; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; }
+.cell:hover, .cell:focus { border-color: var(--cds-focus); outline: none; }
+.cell.changed { border-color: var(--edited); }
+.cell[aria-invalid='true'] { border-color: var(--missing); }

@@ -70,7 +70,8 @@
   <Button type="submit" size="field">Search</Button>
 </form>
 
-<p><StartEdit {selection} {navigate} change={{ ...model.NO_DETAILS, view: 'edit', type: selection.type }}>New {selection.type ? localName(selection.type) : 'object'}</StartEdit></p>
+<p><StartEdit {selection} {navigate} change={{ ...model.NO_DETAILS, view: 'edit', type: selection.type }}>New {selection.type ? localName(selection.type) : 'object'}</StartEdit>
+  {#if selection.type}<a href={link({ view: 'table', page: '' })}>Show as a table</a>{/if}</p>
 
 <Loader {load}>
   {#snippet children(result)}

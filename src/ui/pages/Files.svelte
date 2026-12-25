@@ -1,7 +1,7 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { change, download, read } from '../lib/api.js'
-  import { exportPath, importPath, loadPath, runSteps, typeOf } from '../lib/files.js'
+  import { exportPath, importPath, loadPath, runSteps, save, typeOf } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { readAuthor, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -39,13 +39,9 @@
   }
   const exportFiles = () => run([['Export', async () => {
     const file = await download(exportPath(data.base, parameters, isDifference))
-    const address = URL.createObjectURL(file.content)
-    const anchor = document.createElement('a')
-    anchor.href = address
-    anchor.download = file.name ?? (file.type.includes('zip') ? 'models.zip' : 'model.xml')
-    anchor.click()
-    setTimeout(() => URL.revokeObjectURL(address), 60000)
-    return `${anchor.download}, ${Math.ceil(file.content.size / 1024).toLocaleString('en')} kB`
+    const name = file.name ?? (file.type.includes('zip') ? 'models.zip' : 'model.xml')
+    save(name, file.content)
+    return `${name}, ${Math.ceil(file.content.size / 1024).toLocaleString('en')} kB`
   }]])
   const createDataset = (event) => {
     event.preventDefault()

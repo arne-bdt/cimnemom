@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 const data = (name) => fileURLToPath(new URL(`data/${name}`, import.meta.url))
@@ -313,6 +314,55 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
     await button('Delete the dataset').click()
     await done(two)
     await expect(table('Datasets').getByRole('link', { name: two, exact: true })).toHaveCount(0)
+  })
+  expect(problems).toEqual([])
+})
+
+test('a user can change many objects in a table', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, files } = start(page, `table-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const cell = (name) => page.getByRole('combobox', { name: `${name} of row 1` }).or(page.getByRole('textbox', { name: `${name} of row 1` }))
+  await files()
+  let csv = ''
+  await test.step('export a table', async () => {
+    await page.goto(`/?dataset=${dataset}&view=objects&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#Breaker')}`)
+    await page.getByRole('link', { name: 'Show as a table' }).click()
+    await expect(table('Objects as a table')).toContainText('North 110')
+    const download = page.waitForEvent('download')
+    await button('Export as CSV').click()
+    csv = readFileSync(await (await download).path(), 'utf8')
+    expect(csv).toContain('"Identifier","IdentifiedObject.name"')
+    expect(csv).toContain(BREAKER)
+    await expect(page.getByText('The file contains 1 objects.')).toBeVisible()
+  })
+  await test.step('paste cells from a spreadsheet', async () => {
+    await button('Edit the table').click()
+    await cell('IdentifiedObject.name').evaluate((input) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'Pasted name\t\r\n' } })
+      input.dispatchEvent(event)
+    })
+    await expect(cell('IdentifiedObject.name')).toHaveValue('Pasted name')
+    await cell('Switch.normalOpen').fill('maybe')
+    await expect(page.getByRole('alert')).toContainText('Select true or false')
+    await expect(button('Apply')).toBeDisabled()
+    await button('Cancel').click()
+    await cell('IdentifiedObject.name').fill('Typed name')
+    await button('Apply').click()
+    await expect(page.getByText('1 objects have new values.')).toBeVisible()
+    await expect(table('Objects as a table').getByRole('link')).toHaveText('Typed name')
+  })
+  await test.step('import a file', async () => {
+    const send = (text) => page.locator('#csv').setInputFiles({ name: 'breakers.csv', mimeType: 'text/csv', buffer: Buffer.from(text) })
+    await send('Identifier;IdentifiedObject.name\nx;y')
+    await expect(page.getByText('Line 2 has no identifier.')).toBeVisible()
+    await send(csv.replace('Breaker <b>1</b>', 'From a file'))
+    await expect(page.getByText('This file changes 1 objects.')).toBeVisible()
+    await button('Apply the file').click()
+    await expect(table('Objects as a table').getByRole('link')).toHaveText('From a file')
+    await page.getByRole('link', { name: 'See and save the changes' }).click()
+    await expect(heading('Your changes')).toBeVisible()
+    await expect(table('Changes of From a file')).toContainText('From a file')
   })
   expect(problems).toEqual([])
 })

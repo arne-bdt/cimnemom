@@ -1,7 +1,7 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Search } from 'carbon-components-svelte'
   import { change, query, sendText } from '../lib/api.js'
-  import { runSteps } from '../lib/files.js'
+  import { runSteps, save } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { localName } from '../lib/schema.js'
   import { isEdit, readAuthor } from '../lib/session.js'
@@ -90,14 +90,6 @@
   const setOff = (item) => { store({ ...settings, off: [...settings.off, { graph: item.graph, shape: item.shape }] }); report = { ...report, groups: report.groups.filter((group) => group.graph !== item.graph || group.shape !== item.shape), results: report.results.filter((result) => result.graph !== item.graph || result.shape !== item.shape) } }
   const setOn = (item) => store({ ...settings, off: settings.off.filter((other) => other !== item) })
 
-  function save(name, content, type) {
-    const address = URL.createObjectURL(new Blob([content], { type }))
-    const anchor = document.createElement('a')
-    anchor.href = address
-    anchor.download = name
-    anchor.click()
-    setTimeout(() => URL.revokeObjectURL(address), 60000)
-  }
   /** The table contains the names of all objects, and not only of the objects on the page. */
   async function saveTable() {
     const names = await readNames(report.opened, [...new Set(report.results.flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))])

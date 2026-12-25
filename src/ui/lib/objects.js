@@ -68,6 +68,14 @@ GROUP BY ?object
 ORDER BY LCASE(MIN(STR(?n))) ?object
 LIMIT ${ROWS + 1} OFFSET ${page * ROWS}`
 
+/** The identifiers of many objects, sorted by name. Use only the graphs that create the objects: an object without a name in one graph has no smallest name. */
+export const allObjectsQuery = (type, graphs, classes, limit) => `SELECT ?object WHERE {
+  ${inGraphs(graphs, `?object a ${iri(type)} . ${optional(classes, 'name', '?n')}`)}
+}
+GROUP BY ?object
+ORDER BY LCASE(MIN(STR(?n))) ?object
+LIMIT ${limit}`
+
 /** "a*" finds names that start with "a". Without a wildcard, the text can be at each position in the name. */
 export function nameFilter(search) {
   if (!/[*?]/.test(search)) return `CONTAINS(LCASE(STR(?name)), ${text(search.toLowerCase())})`

@@ -370,3 +370,35 @@ Covers:
 - `req~ui-time-resolutions~1`
 
 Needs: impl, utest
+
+### Table with Many Objects
+`dsn~ui-table~1`
+
+Status: approved
+
+Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 5,000 objects at most and shows 50 on each page. It shows the first eight columns with values, and the user can select different ones.
+
+A link is an identifier in the table, and the page shows the name of the object when the pointer is on it. Text from a spreadsheet goes to the selected cell and to the cells to the right of it and below it. The user must apply or cancel the inputs before the next page.
+
+"Apply" sends all changes of the page as one update to the [temporary branch](#temporary-branch-for-changes).
+
+Covers:
+- `req~ui-table~1`
+
+Needs: impl, utest
+
+### CSV Files
+`dsn~ui-csv~1`
+
+Status: approved
+
+The first column has the name `Identifier`. The other columns have the names of the properties. The export contains the columns that the user selected, or all columns with values.
+
+The import accepts a comma, a semicolon or a tab as the separator. An empty cell deletes the value. A column or a cell that is absent changes nothing. The import makes no new objects. If the context does not contain an object, this is an error.
+
+A spreadsheet can execute a text that starts with characters such as `=`. The export puts an apostrophe before these texts, and the import deletes it again.
+
+Covers:
+- `req~ui-csv~1`
+
+Needs: impl, utest

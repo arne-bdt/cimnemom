@@ -133,7 +133,7 @@ The [scenarios](requirements/scenarios.md) are the first part of M6. The module 
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
-Steps W1 to W4 are complete. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
+Steps W1 to W4 and W6 are complete. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
 The web interface shows trees, tables and text, and later diagrams and maps. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
 
@@ -160,12 +160,12 @@ The sequence has three rules. A step first uses functions that the server alread
 | W3: Check | Start a check before "Save" or at any time. Go from a result to the object. Select rules and export the report. | Names for sets of rules, and stored reports |
 | W4: Scenarios and administration | Make, compare and delete scenarios. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
 | W5: Review and approval | Send changes for approval. Compare the old values with the new values. Approve or reject changes. | Login, roles and the status of changes (M2) |
-| W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | A CSV import |
+| W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
 | W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. | – |
 
 Views for projects follow with M3. Views for frames follow with M4.
 
-W1 to W4 are complete. W1 includes the pages that existed before. The server does not store the reports of W3, and it does not show the progress of long tasks.
+W1 to W4 and W6 are complete. W1 includes the pages that existed before. The server does not store the reports of W3, and it does not show the progress of long tasks.
 
 ## M8: Integration, extension and large models
 

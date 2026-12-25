@@ -332,3 +332,36 @@ Covers:
 - `feat~scenarios~1`
 
 Needs: dsn
+
+### Change Many Objects in a Table
+`req~ui-table~1`
+
+Status: approved
+
+The web interface must show the objects of one type in a table. It must let the user change the cells and paste cells from a spreadsheet.
+
+The rules for the values must be the same as in the form.
+
+Rationale: A user frequently changes the same property of many objects.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Exchange Tables with CSV Files
+`req~ui-csv~1`
+
+Status: approved
+
+The web interface must export the objects of one type as a CSV file, and it must import such a file. An import of a file without changes must change nothing.
+
+Before the import, it must show the number of the changed objects. If a value is incorrect, it must import nothing and show the errors.
+
+Rationale: Many tools for the preparation of data use CSV files.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~model-exchange~1`
+
+Needs: dsn

@@ -38,3 +38,13 @@ export async function runSteps(steps, report) {
   report('', results)
   return results
 }
+
+/** Let the browser save a text as a file. */
+export function save(name, content, type) {
+  const address = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], { type }))
+  const anchor = document.createElement('a')
+  anchor.href = address
+  anchor.download = name
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(address), 60000)
+}

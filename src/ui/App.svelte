@@ -16,12 +16,13 @@
   import Changes from './pages/Changes.svelte'
   import Scenarios from './pages/Scenarios.svelte'
   import Compare from './pages/Compare.svelte'
+  import Many from './pages/Many.svelte'
   import Validation from './pages/Validation.svelte'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, scenarios: Scenarios, compare: Compare }
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, scenarios: Scenarios, compare: Compare, table: Many }
   const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['validation', 'Validation'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
-  const AREA = { object: 'objects', commit: 'history', edit: 'objects', compare: 'scenarios' }
+  const AREA = { object: 'objects', commit: 'history', edit: 'objects', table: 'objects', compare: 'scenarios' }
 
   let address = $state.raw(location.search)
   let reloads = $state(0)
@@ -150,7 +151,7 @@
     <p>There is no dataset. <a href="?view=files">Make the first dataset and import files</a>.</p>
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
-    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : selection.view === 'validation' ? selection.dataset : ''}`}
+    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : selection.view === 'validation' ? selection.dataset : selection.view === 'table' ? selection.type + selection.at : ''}`}
       <div aria-busy={isBusy}><Page selection={current} {data} {navigate} reload={() => reloads++} /></div>
     {/key}
   {/if}
