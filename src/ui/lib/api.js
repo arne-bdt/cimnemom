@@ -1,8 +1,9 @@
 /** An error with the message and the code of the service. */
 export class ServiceError extends Error {
-  constructor(message, code) {
+  constructor(message, code, conflicts = []) {
     super(message)
     this.code = code
+    this.conflicts = conflicts
   }
 }
 
@@ -16,7 +17,7 @@ async function send(path, options) {
   }
   if (response.ok) return response
   const problem = await response.json().catch(() => ({}))
-  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code)
+  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts)
 }
 
 /** Read JSON from the service. */
@@ -32,14 +33,31 @@ export async function query(base, parameters, sparql, signal) {
 }
 
 /** Send a change. The result is the new commit, or null if there was nothing to change. */
-export async function change(path, { method = 'POST', body, type, author, message } = {}) {
+export async function change(path, { method = 'POST', body, type, author, message, expected } = {}) {
   const headers = {}
   if (type) headers['Content-Type'] = type
   if (author) headers['SPARQL-VC-Author'] = encodeURIComponent(author)
   if (message) headers['SPARQL-VC-Message'] = encodeURIComponent(message)
+  if (expected) headers['If-Match'] = `"${expected}"`
   const response = await send(path, { method, body, headers })
   const text = await response.text()
   return text ? JSON.parse(text) : null
+}
+
+const MAX_PATCH = 8 * 1024 * 1024
+/** Read the changes of a version. The text is null if it is too long for a page: this happens after an import of a large file. */
+export async function readPatchSince(path, signal) {
+  const response = await send(path, { signal })
+  const result = { commit: response.headers.get('ETag').replace(/^W\/|"/g, ''), common: response.headers.get('SPARQL-VC-Bases'), text: '' }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  for (let part = await reader.read(); !part.done; part = await reader.read()) {
+    result.text += part.value
+    if (result.text.length > MAX_PATCH) {
+      await reader.cancel()
+      return { ...result, text: null }
+    }
+  }
+  return result
 }
 
 /** Get a file. An error becomes a message and not a file with an error text. */

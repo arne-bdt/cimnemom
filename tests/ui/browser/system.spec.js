@@ -5,8 +5,8 @@ const data = (name) => fileURLToPath(new URL(`data/${name}`, import.meta.url))
 const schema = (name) => fileURLToPath(new URL(`../../nmm/resources/schemas/cgmes-3.0/61970-600-2_${name}-AP-Voc-RDFS2020.rdf`, import.meta.url))
 const BREAKER = 'urn:uuid:30000000-0000-4000-8000-000000000001'
 
-/** One user does the complete work of the first step: from an empty server to an export. */
-test('a user can import, find, compare and export data', async ({ page, browserName }) => {
+/** The functions that all tests use. */
+function start(page, browserName) {
   const problems = []
   page.on('pageerror', (error) => problems.push(error.message))
   // The browser reports each violation of the Content Security Policy here.
@@ -16,22 +16,30 @@ test('a user can import, find, compare and export data', async ({ page, browserN
   const table = (name) => page.getByRole('region', { name, exact: true })
   const done = (text) => expect(page.locator('.bx--inline-notification--success').filter({ hasText: text })).toBeVisible()
   const area = async (name) => page.locator('header').getByRole('link', { name, exact: true }).or(page.locator('header').getByRole('menuitem', { name, exact: true })).click()
+  const files = async () => {
+    await test.step('make a dataset with schemas', async () => {
+      await page.goto('/?view=files')
+      await page.getByLabel('Your name').fill('Zoë')
+      await page.getByLabel('Name of the new dataset').fill(dataset)
+      await page.getByRole('button', { name: 'Make a dataset' }).click()
+      await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+      await page.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
+      await done('SteadyStateHypothesis')
+      await expect(table('Schemas').getByRole('row')).toHaveCount(3)
+    })
+    await test.step('import models', async () => {
+      await page.locator('#models').setInputFiles([data('eq.xml'), data('ssh.xml')])
+      await done('ssh.xml')
+      await expect(table('Last imports and exports')).toContainText('Zoë')
+    })
+  }
+  return { problems, dataset, heading, table, done, area, files }
+}
 
-  await test.step('make a dataset with schemas', async () => {
-    await page.goto('/?view=files')
-    await page.getByLabel('Your name').fill('Zoë')
-    await page.getByLabel('Name of the new dataset').fill(dataset)
-    await page.getByRole('button', { name: 'Make a dataset' }).click()
-    await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
-    await page.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
-    await done('SteadyStateHypothesis')
-    await expect(table('Schemas').getByRole('row')).toHaveCount(3)
-  })
-  await test.step('import models', async () => {
-    await page.locator('#models').setInputFiles([data('eq.xml'), data('ssh.xml')])
-    await done('ssh.xml')
-    await expect(table('Last imports and exports')).toContainText('Zoë')
-  })
+/** One user does the complete work of the first step: from an empty server to an export. */
+test('a user can import, find, compare and export data', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, done, area, files } = start(page, browserName)
+  await files()
   await test.step('see the working data with local times', async () => {
     await area('Overview')
     await expect(table('Data by scenario time').getByRole('row')).toHaveCount(3)
@@ -109,6 +117,108 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await page.getByRole('button', { name: 'Export models' }).click()
     expect((await download).suggestedFilename()).toMatch(/\.zip$/)
     await done('Export')
+  })
+  expect(problems).toEqual([])
+})
+
+test('a user can edit, solve a conflict and save', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, files } = start(page, `edit-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const open = (parameters) => page.goto(`/?dataset=${dataset}&${parameters}`)
+  const edit = async (name) => {
+    await page.getByRole('searchbox', { name: 'Search for a name or an identifier' }).fill(name)
+    await button('Search').click()
+    await table('Objects that were found').getByRole('link').first().click()
+    await button('Edit').click()
+  }
+  const changes = () => page.getByRole('link', { name: 'See and save the changes' }).click()
+  await files()
+
+  await test.step('change values in the profile that creates the object', async () => {
+    await open('view=objects')
+    await edit('Line 1')
+    await expect(heading('Edit Line 1')).toBeVisible()
+    await expect(page.getByLabel('IdentifiedObject.name', { exact: false })).toHaveCount(1)
+    await page.getByLabel('ACLineSegment.r in Ω').fill('2,5')
+    await expect(page.getByText('Enter a number with a decimal point')).toBeVisible()
+    await expect(button('Apply')).toBeDisabled()
+    await page.getByLabel('ACLineSegment.r in Ω').fill('2.5')
+    await button('Apply').click()
+    await expect(table('Values from cgmes:model:EQ')).toContainText('2.5 Ω')
+  })
+  await test.step('add a value of a profile that knows only the general class', async () => {
+    await page.locator('header').getByRole('link', { name: 'Objects', exact: true }).or(page.locator('header').getByRole('menuitem', { name: 'Objects', exact: true })).click()
+    await edit('Transformer 1')
+    await page.getByLabel('Equipment.inService (necessary)').selectOption('false')
+    await button('Apply').click()
+    await expect(table('Values from cgmes:model:SSH')).toContainText(/Equipment.inService\s*false/)
+  })
+  await test.step('continue after the page was closed', async () => {
+    await open('view=objects')
+    await page.getByRole('link', { name: 'Continue' }).click()
+    await expect(table('Changes of Line 1').getByRole('row').nth(1)).toHaveText(/ACLineSegment.r\s*1.5 Ω\s*2.5 Ω/)
+  })
+  await test.step('make an object with a link', async () => {
+    await page.locator('header').getByRole('link', { name: 'Objects', exact: true }).or(page.locator('header').getByRole('menuitem', { name: 'Objects', exact: true })).click()
+    await button('New object').click()
+    await page.getByRole('list', { name: 'Types' }).getByRole('link', { name: 'Breaker', exact: true }).click()
+    await page.getByLabel('IdentifiedObject.name (necessary)').fill('Breaker 2')
+    await button('Select Equipment.EquipmentContainer').click()
+    await page.getByLabel('Name or identifier', { exact: true }).fill('North 1')
+    await button('Find').click()
+    await page.getByRole('button', { name: /^North 110 \(VoltageLevel/ }).click()
+    await page.getByLabel('Switch.open (necessary)').selectOption('false')
+    await button('Add the object').click()
+    await expect(heading('Breaker 2')).toBeVisible()
+    await expect(table('Values from cgmes:model:EQ')).toContainText('North 110')
+    await expect(table('Values from cgmes:model:SSH')).toContainText('Switch.open')
+  })
+  await test.step('see the links that a deletion makes incorrect, and undo it', async () => {
+    await page.getByRole('link', { name: 'North 110' }).click()
+    await button('Edit').click()
+    await button('Delete the object …').click()
+    await expect(page.getByText('2 links to this object stay')).toBeVisible()
+    await button('Delete').click()
+    await expect(page.locator('section.problem').filter({ hasText: 'Incorrect links' }).getByRole('listitem')).toHaveCount(2)
+    await button('Undo the changes of North 110').click()
+    await expect(page.getByText('Incorrect links')).toHaveCount(0)
+    await expect(table('Changes of Breaker 2').first()).toBeVisible()
+  })
+  await test.step('solve a conflict with a different user', async () => {
+    const update = `PREFIX cim: <http://iec.ch/TC57/CIM100#>
+      DELETE { GRAPH <cgmes:model:EQ> { ?line cim:ACLineSegment.r ?r ; cim:IdentifiedObject.name ?name } }
+      INSERT { GRAPH <cgmes:model:EQ> { ?line cim:ACLineSegment.r "9"^^<http://www.w3.org/2001/XMLSchema#float> ; cim:IdentifiedObject.name "Line 1 north" } }
+      WHERE { GRAPH <cgmes:model:EQ> { ?line cim:ACLineSegment.r ?r ; cim:IdentifiedObject.name ?name } }`
+    const answer = await page.request.post(`/${dataset}/update`, { data: update, headers: { 'Content-Type': 'application/sparql-update' } })
+    expect(answer.status(), await answer.text()).toBe(201)
+    await page.getByLabel('Message').fill('Two changes')
+    await button('Save').click()
+    await expect(table('Conflicts of Line 1')).toContainText('Branch main: 9')
+    await expect(button('Use the selected values')).toBeDisabled()
+    await page.getByText('You: 2.5').click()
+    await button('Use the selected values').click()
+    await expect(page.getByRole('heading', { name: 'Conflicts' })).toHaveCount(0)
+    await expect(table('Changes of Line 1').or(table('Changes of Line 1 north')).first()).toContainText('9 Ω')
+  })
+  await test.step('save all changes as one commit', async () => {
+    await button('Save').click()
+    await expect(page.locator('dd').filter({ hasText: 'Zoë' })).toBeVisible()
+    await expect(page.getByText('You edit a copy')).toHaveCount(0)
+    await open('view=history&graph=')
+    const rows = await page.request.post(`/${dataset}/sparql`, { data: 'SELECT ?r { GRAPH ?g { ?l <http://iec.ch/TC57/CIM100#ACLineSegment.r> ?r } }', headers: { 'Content-Type': 'application/sparql-query', Accept: 'text/csv' } })
+    expect(await rows.text()).toMatch(/^r\s+2\.5\s*$/)
+  })
+  await test.step('discard changes', async () => {
+    await open('view=objects')
+    await edit('Breaker 2')
+    await page.getByLabel('IdentifiedObject.name (necessary)').fill('Wrong')
+    await button('Apply').click()
+    await expect(heading('Wrong')).toBeVisible()
+    await changes()
+    await button('Discard …').click()
+    await button('Discard all changes').click()
+    await expect(heading('Overview').or(page.getByRole('heading', { level: 1 }))).toBeVisible()
+    await expect(page.getByText('You did not save')).toHaveCount(0)
   })
   expect(problems).toEqual([])
 })

@@ -1,0 +1,177 @@
+<script>
+  import { Button, InlineNotification, Search, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { query } from '../lib/api.js'
+  import { sendChanges } from '../lib/changes.js'
+  import * as edit from '../lib/edit.js'
+  import * as model from '../lib/model.js'
+  import { factsQuery, identifier, linkCountsQuery, propertiesQuery, readFacts, readProperties, readSearch, searchQuery } from '../lib/objects.js'
+  import { homes, localName } from '../lib/schema.js'
+  import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
+  import { openContext, readNames } from '../lib/view.js'
+  import ContextForm from '../parts/ContextForm.svelte'
+  import LinkField from '../parts/LinkField.svelte'
+  import Loader from '../parts/Loader.svelte'
+  import Problem from '../parts/Problem.svelte'
+  import StartEdit from '../parts/StartEdit.svelte'
+  let { selection, data, navigate, reload } = $props()
+
+  const isNew = $derived(!selection.object)
+  const branch = $derived(selection.at.slice('branch='.length))
+  const newObject = newIdentifier()
+  let filter = $state('')
+  let entered = $state.raw(new Map())
+  let home = $state('')
+  let problem = $state.raw(null)
+  let isBusy = $state(false)
+  let isDeleting = $state(false)
+  const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
+
+  const load = $derived.by(() => {
+    const [now, wanted, version] = [data, selection, new URLSearchParams(model.versionParameters(selection.at))]
+    return async (signal) => {
+      const context = await openContext(now, wanted, signal)
+      const { report: { models }, classes, graphs, ask } = context
+      if (!wanted.object && !wanted.type) return { choice: edit.creatable(models, classes) }
+      const stored = [...new Set(models.map((item) => item.data))]
+      const rows = wanted.object && stored.length ? await query(now.base, version, factsQuery(wanted.object, stored), signal) : []
+      const facts = rows.map((row) => ({ graph: row.graph.value, property: row.property.value, value: row.value }))
+      const types = facts.filter(({ property }) => property === TYPE).map(({ graph, value }) => ({ graph, type: value.value }))
+      const first = types.length ? homes(classes, types)[0] : null
+      const type = wanted.object ? first?.type : wanted.type
+      const targets = wanted.object ? models.filter((item) => item.data === first?.graph) : edit.targetsFor(models, classes, type)
+      if (!type || !targets.length) return { isEmpty: true, type }
+      const fields = edit.readFields(await query(now.base, version, edit.fieldsQuery(edit.classesOf(classes, type)), signal))
+      const all = [...fields.values()].flatMap((profile) => [...profile.values()])
+      const enumerations = [...new Set(all.filter((field) => field.kind === 'choice').map((field) => field.range))]
+      const properties = [...new Set([...all.map((field) => field.property), ...facts.map((fact) => fact.property)])]
+      const [choiceRows, propertyRows, names, users] = await Promise.all([
+        enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
+        properties.length ? query(now.base, version, propertiesQuery(properties), signal) : [],
+        readNames(context, [...new Set(facts.filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value))]),
+        wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : []])
+      const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
+      return { context, classes, models, facts, type, targets, fields, choices, names, info: readProperties(propertyRows), name: readFacts(rows, classes).name,
+        links: users.reduce((sum, row) => sum + Number(row.count?.value ?? 0), 0) }
+    }
+  })
+
+  const find = (result, field) => async (text) => {
+    const allowed = new Set(edit.withSubclasses(result.classes, field.range))
+    const { context } = result
+    const iri = identifier(text)
+    if (iri) return { objects: [...(await readNames(context, [iri])).values()].filter((object) => allowed.has(object.type)), isComplete: true }
+    return readSearch(await context.ask(searchQuery(text, context.graphs, result.classes, [...allowed])), result.classes)
+  }
+
+  const formOf = (result) => {
+    const place = result.targets.find((item) => item.data === home)?.data ?? edit.defaultTarget(result.targets)
+    const object = isNew ? newObject : selection.object
+    const list = edit.sections({ ...result, home: place })
+    const keyOf = (section, field) => `${section.graph} ${field.property}`
+    const inputOf = (section, field) => entered.get(keyOf(section, field)) ?? (field.kind === 'link' ? field.before.map((value) => value.value) : field.before[0]?.value ?? '')
+    const problems = new Map(list.flatMap((section) => section.fields.filter((field) => field.kind === 'value' && entered.has(keyOf(section, field)))
+      .map((field) => [keyOf(section, field), edit.termsOf(field, inputOf(section, field)).filter((value) => !field.before.includes(value)).map((value) => edit.problemOf(value.value, field.datatype)).find(Boolean) ?? ''])
+      .filter(([, text]) => text)))
+    const missing = list.filter((section) => section.isHome || !section.type).flatMap((section) => section.fields.filter((field) => field.isRequired && field.kind !== 'fixed' && !inputOf(section, field).length))
+    const changes = edit.formChanges(object, list, entered, result.facts)
+    const identity = isNew && list[0]?.fields.find((field) => field.name === 'IdentifiedObject.mRID')
+    if (identity) changes.push({ isAdded: true, graph: place, subject: object, property: identity.property, value: { type: 'literal', value: object.slice('urn:uuid:'.length) } })
+    return { place, object, list, keyOf, inputOf, problems, missing, changes }
+  }
+  const enter = (key, value) => { entered = new Map([...entered, [key, value]]) }
+
+  async function send(result, changes, message, next) {
+    isBusy = true
+    problem = null
+    try {
+      await sendChanges(data.base, branch, changes, { author: readAuthor(), message, expected: result.context.report.commit })
+      entered = new Map()
+      navigate({ ...model.NO_DETAILS, ...next })
+      reload()
+    } catch (error) {
+      problem = error.code === 'precondition_failed' ? new Error('The data changed after you opened this form, for example in a different window. Open the form again.') : error
+    }
+    isBusy = false
+  }
+  const title = $derived(isNew ? selection.type ? `New ${localName(selection.type)}` : 'New object' : 'Edit')
+</script>
+
+<svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
+<!-- The browser asks before it closes a page with values that the server does not have. -->
+<svelte:window onbeforeunload={(event) => { if (entered.size) event.preventDefault() }} />
+
+{#if !isEdit(selection)}
+  <h1>{title}</h1>
+  <p>You can change data in a copy of a branch. Other users see your changes only after you save them.</p>
+  <StartEdit {selection} {navigate} change={{}} kind="primary">Start to edit</StartEdit>
+{:else}
+  <Loader {load}>
+    {#snippet children(result)}
+      {#if result.choice}
+        <h1>New object</h1>
+        <ContextForm entries={data.entries} {selection} {navigate} isShort />
+        <div class="filter"><Search size="sm" bind:value={filter} labelText="Filter the types" placeholder="Filter the types" /></div>
+        <ul class="types" aria-label="Types">
+          {#each result.choice.filter((type) => localName(type).toLowerCase().includes(filter.trim().toLowerCase())) as type (type)}
+            <li><a href={model.writeSelection({ ...selection, type })} title={type}>{localName(type)}</a></li>
+          {:else}<li>The profiles of this context create no such type.</li>{/each}
+        </ul>
+      {:else if result.isEmpty}
+        <h1>{title}</h1>
+        <p role="status">{isNew ? 'This context contains no data of a profile that creates objects of this type. Import a model of this profile first, or select a different context.' : 'This context does not contain the object, or the object has no type.'}</p>
+      {:else}
+        {const form = $derived(formOf(result))}
+        <h1>{isNew ? title : `Edit ${result.name || localName(selection.object)}`}</h1>
+        <p>{localName(result.type)} <code>{form.object}</code></p>
+        {#if isNew && result.targets.length > 1}
+          <Select size="sm" labelText="Working data for the new object" selected={form.place} on:update={(event) => { if (event.detail !== form.place) { home = event.detail; entered = new Map() } }}>
+            {#if !form.place}<SelectItem value="" text="Select the working data" />{/if}
+            {#each result.targets as item (item.data)}<SelectItem value={item.data} text={item.data} />{/each}
+          </Select>
+        {/if}
+        {#each form.list as section (section.graph)}
+          <section>
+            <h2>{section.profile}{section.isHome ? '' : ': more values'}</h2>
+            <p class="quiet"><code>{section.graph}</code></p>
+            <div class="fields">
+              {#each section.fields as field (field.property)}
+                {const key = $derived(form.keyOf(section, field))}
+                {const info = $derived(result.info.get(field.property))}
+                {const label = $derived(`${field.name}${info?.unit ? ` in ${info.unit}` : ''}${field.isRequired && field.kind !== 'fixed' ? ' (necessary)' : ''}`)}
+                <div title={info?.comment}>
+                  {#if field.kind === 'link'}
+                    <LinkField id={key} {label} value={form.inputOf(section, field)} names={result.names} find={find(result, field)} isMany={field.isMany} onchange={(value) => enter(key, value)} />
+                  {:else if field.kind === 'choice' || field.datatype.endsWith('#boolean')}
+                    <Select size="sm" labelText={label} selected={form.inputOf(section, field)} on:update={(event) => event.detail !== form.inputOf(section, field) && enter(key, event.detail)}>
+                      <SelectItem value="" text="no value" />
+                      {#each field.kind === 'choice' ? result.choices.get(field.range) : ['true', 'false'] as value (value)}<SelectItem {value} text={field.kind === 'choice' ? localName(value).replace(/^.*\./, '') : value} />{/each}
+                    </Select>
+                  {:else if field.kind === 'value'}
+                    <TextInput size="sm" labelText={label} value={form.inputOf(section, field)} invalid={form.problems.has(key)} invalidText={form.problems.get(key) ?? ''} on:input={(event) => enter(key, `${event.detail ?? ''}`)} />
+                  {:else}
+                    <TextInput size="sm" readonly labelText={field.name} value={isNew && field.name === 'IdentifiedObject.mRID' ? form.object.slice(9) : field.before.map((value) => value.value).join(', ')} />
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </section>
+        {/each}
+        {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => field.name).join(', ')}. You can add them later.</p>{/if}
+        {#if problem}<Problem error={problem} />{/if}
+        <div class="row">
+          <Button disabled={isBusy || form.problems.size > 0 || !form.changes.length} on:click={() => send(result, form.changes, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Apply'}</Button>
+          <Button kind="secondary" disabled={isBusy} on:click={() => { entered = new Map(); navigate(isNew ? { ...model.NO_DETAILS, view: 'objects', type: selection.type } : { view: 'object' }) }}>Cancel</Button>
+          {#if !isNew && !isDeleting}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { isDeleting = true }}>Delete the object …</Button>{/if}
+        </div>
+        {#if isDeleting}
+          <InlineNotification kind="warning" lowContrast hideCloseButton title={`Delete ${result.name || 'this object'}?`}
+            subtitle={`This deletes its values in ${new Set(result.facts.map((fact) => fact.graph)).size} graphs of this context. ${result.links ? `${result.links} links to this object stay, and they are then incorrect.` : 'No other object refers to it.'}`} />
+          <div class="row">
+            <Button kind="danger" disabled={isBusy} on:click={() => send(result, result.facts.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), `Delete ${localName(result.type)} ${result.name}`, { view: 'changes' })}>Delete</Button>
+            <Button kind="secondary" on:click={() => { isDeleting = false }}>Keep the object</Button>
+          </div>
+        {/if}
+      {/if}
+    {/snippet}
+  </Loader>
+{/if}

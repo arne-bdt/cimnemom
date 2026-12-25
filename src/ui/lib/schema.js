@@ -26,6 +26,7 @@ SELECT ?graph ?class ?parent ?concrete ?described WHERE {
  * A profile creates the objects of a class if its RDFS file marks the class as concrete and not as a description.
  * It also does not create the objects of a class if it only describes a subclass. SSH needs this: it describes Breaker,
  * but its file contains Equipment as a concrete class without the mark.
+ * The member "parents" has the key "profile class".
  */
 export function readClasses(rows) {
   const classes = new Map()
@@ -52,6 +53,7 @@ export function readClasses(rows) {
   }
   const described = [...classes].flatMap(([iri, profiles]) => [...profiles].filter(([, entry]) => entry.described).map(([profile]) => [iri, profile]))
   for (const [iri, profile] of described) mark(iri, profile, new Set())
+  classes.parents = parents
   return classes
 }
 

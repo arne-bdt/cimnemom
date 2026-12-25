@@ -107,6 +107,10 @@ Add new rows at the end. Remove a row after the review.
 | R98 | 2026-12-25 | You gave the rule: the RDFS files tell which profile creates an object. The agent added one condition for `cim:Equipment` in SSH, because its mark is absent in the RDFS file. | Without the condition, 676 objects in ReliCapGrid seem to come from SSH. In all RDFS files of the tests, the condition changes only this one class. | `dsn~ui-home-profile~1` |
 | R99 | 2026-12-25 | The agent wrote and approved the requirements of step W1. A search, a list of types, an object page, a commit page and a page for files are new. | They follow the plan that you accepted. | `docs/requirements/web-interface.md` |
 | R100 | 2026-12-25 | The pages about objects also show data if the context has gaps, together with a warning. | The service rejects a query for a graph with gaps. A user must still see the available part. | `dsn~ui-types~1` |
+| R101 | 2026-12-25 | The agent wrote and approved the requirements of step W2: forms, changes before "Save", incorrect links and conflicts. | They follow the plan that you accepted. | `docs/requirements/web-interface.md` |
+| R102 | 2026-12-25 | A form shows each property one time. If a different profile of the context repeats the old value, the form changes this copy too. | Otherwise, each new name makes a contradiction between the profiles. | `dsn~ui-form-changes~1` |
+| R103 | 2026-12-25 | Absent values and incorrect links cause a warning, but they do not stop "Save". | A user can save incomplete work. The validation in step W3 finds these errors. | `dsn~ui-changes~1` |
+| R104 | 2026-12-25 | The browser solves conflicts with three steps in the temporary branch. The server got only one new function, which reads the changes since a common commit. | The rules for a merge stay simple, and each client can do the same. | `dsn~ui-conflicts~1`, `dsn~changes-since~1` |
 
 ## Questions
 

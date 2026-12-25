@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
 import { exportPath, importPath, loadPath, runSteps, typeOf } from '../../src/ui/lib/files.js'
 import * as objects from '../../src/ui/lib/objects.js'
 import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
@@ -93,6 +94,22 @@ describe('the facts of an object', () => {
     const result = objects.readProperties([property('p', { unit: literal('W'), multiplier: literal('M') }), property('r', { unit: literal('ohm') }), property('n', { unit: literal('none'), comment: literal('&lt;EU&gt;') })])
     expect([...result.values()].map(({ unit }) => unit)).toEqual(['MW', 'Ω', ''])
     expect(result.get(`${CIM}n`).comment).toBe('<EU>')
+  })
+})
+
+// [utest->dsn~ui-changes~1]
+describe('the page with the changes', () => {
+  it('reads the changes since the common commit, and leaves out the information of the server', async () => {
+    const patch = `D <urn:a> <${NAME}> "x" <${EQ}:north:t> .\nA <urn:a> <${NAME}> "y" <${EQ}:north:t> .\nA <urn:i> <urn:p> 1 <cgmes:model-info:EQ:north:t> .\n`
+    const paths = []
+    vi.stubGlobal('fetch', async (path) => { paths.push(path); return new Response(patch, { headers: { ETag: '"two"', 'SPARQL-VC-Bases': 'one' } }) })
+    const { changes, commit, common } = await changesSince('/g', 'temporary-1', 'main')
+    vi.unstubAllGlobals()
+    expect(paths).toEqual(['/g/version/changes?branch=temporary-1&since=main'])
+    expect([commit, common, changes.map(({ value }) => value.value)]).toEqual(['two', 'one', ['x', 'y']])
+  })
+  it('finds the links to objects that do not exist', () => {
+    expect(brokenLinksQuery(['urn:x'], [EQ])).toContain('VALUES ?target { <urn:x> }').toContain('?s ?property ?target')
   })
 })
 

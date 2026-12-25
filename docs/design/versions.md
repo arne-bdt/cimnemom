@@ -261,6 +261,21 @@ Covers:
 
 Needs: impl, utest
 
+### Changes since a Common Commit
+`dsn~changes-since~1`
+
+Status: approved
+
+`GET /{dataset}/version/changes?branch=work&since=main` returns the changes of a version since its newest common commit with a different version. The format is RDF Patch. The result contains no change that a later commit cancelled, and no change of the other version. The header `SPARQL-VC-Bases` contains the common commit, and the `ETag` contains the commit of the selected version. If there is more than one newest common commit, the server uses the last one of them.
+
+A client uses this function to show changes before a merge.
+
+Covers:
+- `req~temporary-branches~1`
+- `req~merge~1`
+
+Needs: impl, utest
+
 ### Three-Way Merge
 `dsn~three-way-merge~3`
 

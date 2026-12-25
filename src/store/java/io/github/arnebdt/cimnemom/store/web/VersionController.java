@@ -207,6 +207,21 @@ class VersionController {
     }
 
     /**
+     * The changes of the selected version since its newest common commit with a different version.
+     *
+     * @param since the name of a branch, the name of a tag or a commit ID
+     */
+    // [impl->dsn~changes-since~1]
+    @GetMapping("/changes")
+    void changesSince(@PathVariable String dataset, @RequestParam String since, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        var store = datasets.get(dataset);
+        var found = store.changesSince(Version.of(dataset, request).selector(), find(store, since));
+        response.setHeader(VersionHeaders.BASES, found.base().id().toString());
+        found.changes().write(Responses.start(response, MediaType.parseMediaType(VersionHeaders.PATCH + ";charset=utf-8"), found.version()));
+    }
+
+    /**
      * Make a commit from RDF Patch.
      *
      * @param merged  the commit that the client merged into the branch, or null

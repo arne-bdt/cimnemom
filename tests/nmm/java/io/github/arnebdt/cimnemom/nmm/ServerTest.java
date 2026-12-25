@@ -257,6 +257,20 @@ class ServerTest extends ServerTestBase {
         assertThat(response.body()).contains("\"subject\":\"http://example.org/a\"", "\"predicate\":\"http://example.org/p\"");
     }
 
+    // [utest->dsn~changes-since~1]
+    @Test
+    void returnsTheChangesOfABranch() throws Exception {
+        put(":a :p 1");
+        json("/branches", "{\"name\":\"work\"}");
+        send("PUT", "/" + dataset + G + "&branch=work", "PREFIX : <http://example.org/> :a :p 2", "Content-Type", TURTLE);
+        var response = send("GET", "/" + dataset + "/version/changes?branch=work&since=main", null);
+        assertThat(response.body()).contains("D <http://example.org/a> <http://example.org/p> 1 ", "A <http://example.org/a> <http://example.org/p> 2 ");
+        assertThat(response.headers().firstValue("SPARQL-VC-Bases")).isPresent();
+        assertThat(response.headers().firstValue("ETag")).isPresent();
+        assertProblem(send("GET", "/" + dataset + "/version/changes?branch=work&since=none", null), 404, "not_found");
+        assertProblem(send("GET", "/" + dataset + "/version/changes?branch=work", null), 400, "invalid");
+    }
+
     // [utest->dsn~version-interface~6]
     @Test
     void transfersACommitAsRdfPatch() throws Exception {

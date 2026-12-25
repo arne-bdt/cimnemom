@@ -4,7 +4,7 @@ import { PREFIXES, commonProperties, homes, localName, profileOf, rank } from '.
 
 export const ROWS = 50
 const SEARCH_LIMIT = 1000
-const LINK_LIMIT = 300
+export const LINK_LIMIT = 300
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 
 /** An IRI in a query. An incorrect IRI must not change the query. */
@@ -16,7 +16,7 @@ const list = (iris) => iris.map(iri).join(' ')
  * Use the pattern in each graph. The names of a context are texts here, because the service rejects the name of a graph that has gaps.
  * The pages show these gaps. The full name of a stored graph is always an IRI, because it is not a part of a context.
  */
-function inGraphs(graphs, pattern) {
+export function inGraphs(graphs, pattern) {
   const stored = graphs.filter((graph) => graph.split(':').length > 3)
   const names = graphs.filter((graph) => !stored.includes(graph))
   return [
@@ -84,7 +84,7 @@ export function identifier(search) {
 // [impl->dsn~ui-search~1]
 export const searchQuery = (search, graphs, classes, type = '') => `SELECT ?graph ?object ?type ?name WHERE {
   ${inGraphs(graphs, `VALUES ?np { ${list(commonProperties(classes, 'name'))} } ?object ?np ?name . FILTER(${nameFilter(search.trim())}) ?object a ?type .`)}
-  ${type ? `FILTER(?type = ${iri(type)})` : ''}
+  ${type.length ? `FILTER(?type IN (${[type].flat().map(iri).join(', ')}))` : ''}
 }
 LIMIT ${SEARCH_LIMIT}`
 

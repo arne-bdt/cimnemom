@@ -1,0 +1,216 @@
+import { iri, text } from './objects.js'
+import { PREFIXES, localName, profileOf, rank } from './schema.js'
+
+/** Functions for the forms: the fields from the schema, the test of the values, and the changes for the store. */
+
+const XSD = 'http://www.w3.org/2001/XMLSchema#'
+const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
+
+/** All properties of the classes in each profile, with the properties of their parents. */
+export const fieldsQuery = (types) => `${PREFIXES}
+SELECT DISTINCT ?graph ?property ?comment ?multiplicity ?used ?datatype ?primitive ?isPrimitive ?range ?isEnumeration ?isCompound ?unit ?multiplier WHERE {
+  GRAPH ?graph {
+    VALUES ?class { ${types.map(iri).join(' ')} }
+    ?class rdfs:subClassOf* ?domain .
+    ?property rdfs:domain ?domain ; a rdf:Property .
+    OPTIONAL { ?property rdfs:comment ?comment }
+    OPTIONAL { ?property cims:multiplicity ?multiplicity }
+    OPTIONAL { ?property cims:AssociationUsed ?used }
+    OPTIONAL { ?property rdfs:range ?range }
+    OPTIONAL { ?property cims:dataType ?datatype .
+      BIND(EXISTS { ?datatype cims:stereotype "Primitive" } AS ?isPrimitive)
+      OPTIONAL { ?v rdfs:domain ?datatype ; rdfs:label ?vl ; cims:dataType ?primitive FILTER(STR(?vl) = "value") }
+      OPTIONAL { ?u rdfs:domain ?datatype ; rdfs:label ?ul ; cims:isFixed ?unit FILTER(STR(?ul) = "unit") }
+      OPTIONAL { ?m rdfs:domain ?datatype ; rdfs:label ?ml ; cims:isFixed ?multiplier FILTER(STR(?ml) = "multiplier") } }
+    BIND(EXISTS { ?property rdfs:range ?e . ?e cims:stereotype uml:enumeration } AS ?isEnumeration)
+    BIND(EXISTS { ?property (rdfs:range|cims:dataType) ?c . ?c cims:stereotype "Compound" } AS ?isCompound)
+  }
+  FILTER(STRSTARTS(STR(?graph), "cgmes:schema:"))
+}`
+
+export const choicesQuery = (enumerations) => `${PREFIXES}
+SELECT DISTINCT ?enumeration ?choice WHERE {
+  VALUES ?enumeration { ${enumerations.map(iri).join(' ')} }
+  GRAPH ?graph { ?choice a ?enumeration }
+  FILTER(STRSTARTS(STR(?graph), "cgmes:schema:"))
+}`
+
+const DATATYPES = { Boolean: 'boolean', Integer: 'integer', Int: 'int', Long: 'long', Float: 'float', Double: 'double', Decimal: 'decimal', Date: 'date', DateTime: 'dateTime',
+  DateTimeStamp: 'dateTimeStamp', Time: 'time', Duration: 'duration', MonthDay: 'gMonthDay', Month: 'gMonth', Day: 'gDay', Year: 'gYear', YearMonth: 'gYearMonth', URI: 'anyURI',
+  NonNegativeInteger: 'nonNegativeInteger', PositiveInteger: 'positiveInteger', Base64Binary: 'base64Binary', HexBinary: 'hexBinary' }
+/** The datatype of the import. An unknown datatype is a string. */
+const datatypeOf = (name) => XSD + (DATATYPES[name] ?? 'string')
+
+// [impl->dsn~ui-form~1]
+/** The fields for each profile. An association that the profile does not use in this direction has no field. */
+export function readFields(rows) {
+  const profiles = new Map()
+  for (const row of rows) {
+    if (row.used && row.used.value !== 'Yes') continue
+    const profile = profileOf(row.graph.value)
+    if (!profiles.has(profile)) profiles.set(profile, new Map())
+    const property = row.property.value
+    const [, least, most] = /M:(\d+)(?:\.\.(\d+|n))?$/.exec(row.multiplicity?.value ?? '') ?? [null, '0', '1']
+    const range = row.range?.value ?? ''
+    const isTrue = (name) => row[name]?.value === 'true'
+    const kind = isTrue('isCompound') || localName(property) === 'IdentifiedObject.mRID' ? 'fixed' : isTrue('isEnumeration') ? 'choice'
+      : row.datatype || range.startsWith(XSD) ? 'value' : range ? 'link' : 'fixed'
+    const datatype = kind !== 'value' ? '' : range.startsWith(XSD) ? range : datatypeOf(localName(isTrue('isPrimitive') ? row.datatype.value : row.primitive?.value ?? ''))
+    profiles.get(profile).set(property, { property, name: localName(property), kind, datatype, range, isRequired: Number(least) > 0, isMany: (most ?? least) === 'n' || Number(most ?? least) > 1 })
+  }
+  return profiles
+}
+
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+const DATE = String.raw`\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])`
+const TIME = String.raw`([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?`
+const ZONE = String.raw`(Z|[+-]([01]\d|2[0-3]):[0-5]\d)`
+const RULES = [
+  [/^(float|double)$/, NUMBER, 'Enter a number with a decimal point, for example 1.5.'],
+  [/^decimal$/, /^[+-]?(\d+\.?\d*|\.\d+)$/, 'Enter a number with a decimal point, for example 1.5.'],
+  [/^(nonNegativeInteger|unsigned\w+)$/, /^\+?\d+$/, 'Enter a whole number that is not negative.'],
+  [/^positiveInteger$/, /^\+?0*[1-9]\d*$/, 'Enter a whole number that is more than 0.'],
+  [/^(int|integer|long|short|byte)$/, /^[+-]?\d+$/, 'Enter a whole number.'],
+  [/^boolean$/, /^(true|false)$/, 'Select true or false.'],
+  [/^dateTime(Stamp)?$/, new RegExp(`^${DATE}T${TIME}${ZONE}$`), 'Enter a time with its difference from UTC, for example 2026-12-31T23:00:00Z.'],
+  [/^date$/, new RegExp(`^${DATE}${ZONE}?$`), 'Enter a date, for example 2026-12-31.'],
+]
+
+/** The text for the user if a value does not agree with the datatype, or an empty text. */
+export function problemOf(value, datatype) {
+  const name = datatype.slice(XSD.length)
+  const rule = RULES.find(([names]) => names.test(name))
+  return !rule || rule[1].test(value) ? '' : rule[2]
+}
+
+/** The class that a profile uses for an object. SSH uses Equipment for a line, because it has no class for lines. */
+export function classIn(classes, type, profile) {
+  let level = [type]
+  const seen = new Set()
+  while (level.length) {
+    const found = level.find((item) => classes.get(item)?.get(profile)?.concrete)
+    if (found) return found
+    level.forEach((item) => seen.add(item))
+    level = [...new Set(level.flatMap((item) => [...classes.get(item)?.keys() ?? []].flatMap((each) => classes.parents.get(`${each} ${item}`) ?? [])))].filter((item) => !seen.has(item))
+  }
+  return ''
+}
+
+/** The classes that the profiles use for one object. The properties of a more general class are always also properties of the object. */
+export const classesOf = (classes, type) => {
+  const profiles = new Set([...classes.values()].flatMap((entries) => [...entries.keys()]))
+  return [...new Set([type, ...[...profiles].map((profile) => classIn(classes, type, profile)).filter(Boolean)])]
+}
+
+/** A class and all classes below it, from all profiles. */
+export function withSubclasses(classes, type) {
+  const found = new Set([type])
+  for (let size = 0; size !== found.size;) {
+    size = found.size
+    for (const [key, parents] of classes.parents) if (parents.some((parent) => found.has(parent))) found.add(key.slice(key.indexOf(' ') + 1))
+  }
+  return [...found]
+}
+
+/** The stored graphs in which the user can make an object of the class. */
+export const targetsFor = (models, classes, type) => models.filter((item) => rank(classes, type, item.graph) === 0)
+/** The graph for a new object, or an empty text if the user must select it. Boundaries and common data are never the first proposal. */
+export function defaultTarget(targets) {
+  const grids = targets.filter((item) => item.graph.startsWith('cgmes:model:'))
+  return grids.length === 1 ? grids[0].data : targets.length === 1 ? targets[0].data : ''
+}
+/** The classes whose objects the profiles of the context create. */
+export const creatable = (models, classes) => [...classes.keys()].filter((type) => targetsFor(models, classes, type).length)
+  .sort((a, b) => localName(a).localeCompare(localName(b), 'en'))
+
+const profileWith = (fields, classes, type, graph) => fields.has(profileOf(graph)) ? profileOf(graph)
+  : [...classes.get(type) ?? []].find(([profile, entry]) => entry.concrete && !entry.described && fields.has(profile))?.[0] ?? ''
+
+/**
+ * The sections of the form. The first one is the graph that creates the object. Each property is in one section only.
+ * A section can also be a graph without the object if its profile describes objects of this class.
+ *
+ * @param models the working data of the context, with the member "data" for the name of the stored graph
+ * @param facts  the statements of the object in the form { graph, property, value }, with stored graphs
+ */
+export function sections({ type, home, models, facts, fields, classes }) {
+  const authority = models.find((item) => item.data === home)?.mas
+  const holds = (graph) => facts.some((fact) => fact.graph === graph)
+  const others = models.filter((item) => item.data !== home && (holds(item.data)
+    || item.graph.startsWith('cgmes:model:') && item.mas === authority && rank(classes, classIn(classes, type, profileOf(item.graph)), item.graph) === 2))
+  const used = new Set([TYPE])
+  return [models.find((item) => item.data === home), ...others].filter(Boolean).map((item) => {
+    const own = facts.filter((fact) => fact.graph === item.data)
+    const known = fields.get(profileWith(fields, classes, type, item.graph)) ?? new Map()
+    const names = [...known.keys(), ...own.map((fact) => fact.property)]
+    const list = [...new Set(names)].filter((property) => !used.has(property))
+    list.forEach((property) => used.add(property))
+    return { graph: item.data, profile: profileOf(item.graph), isHome: item.data === home, type: holds(item.data) ? '' : item.data === home ? type : classIn(classes, type, profileOf(item.graph)),
+      fields: list.map((property) => {
+        const before = own.filter((fact) => fact.property === property).map((fact) => fact.value)
+        const field = known.get(property) ?? { property, name: localName(property), kind: 'fixed', datatype: '', range: '', isRequired: false, isMany: false }
+        // The form shows one text for one value. It does not change more values than it shows.
+        return { ...field, before, kind: field.kind !== 'link' && before.length > 1 ? 'fixed' : field.kind }
+      }).sort((a, b) => a.name.localeCompare(b.name, 'en')) }
+  }).filter((section) => section.isHome || section.fields.length)
+}
+
+const same = (a, b) => a.type === b.type && a.value === b.value && (a.datatype ?? '') === (b.datatype ?? '') && (a['xml:lang'] ?? '') === (b['xml:lang'] ?? '')
+const without = (list, others) => list.filter((value) => !others.some((other) => same(value, other)))
+/** What the user entered as RDF terms. A value that did not change keeps its datatype. */
+export function termsOf(field, entered) {
+  if (field.kind === 'link') return entered.map((value) => ({ type: 'uri', value }))
+  const value = field.datatype === `${XSD}string` ? entered : entered.trim()
+  if (!value) return []
+  if (field.kind === 'choice') return [{ type: 'uri', value }]
+  if (field.before[0]?.value === value) return field.before
+  return [{ type: 'literal', value, ...field.datatype !== `${XSD}string` && { datatype: field.datatype }, ...field.before[0]?.['xml:lang'] && { 'xml:lang': field.before[0]['xml:lang'] } }]
+}
+
+// [impl->dsn~ui-form-changes~1]
+/**
+ * The statements to delete and to add. If a different profile repeats the old value, it gets the new value too.
+ *
+ * @param entered a map from the graph and the property to the input: a text, or a list of identifiers for links
+ */
+export function formChanges(object, sectionList, entered, facts) {
+  const changes = []
+  for (const { graph, type, isHome, fields } of sectionList) {
+    const own = []
+    for (const field of fields) {
+      const input = entered.get(`${graph} ${field.property}`)
+      if (input === undefined) continue
+      const after = termsOf(field, input)
+      const [removed, added] = [without(field.before, after), without(after, field.before)]
+      for (const place of new Set([graph, ...facts.filter((fact) => fact.property === field.property && removed.some((value) => same(value, fact.value))).map((fact) => fact.graph)])) {
+        const there = facts.filter((fact) => fact.graph === place && fact.property === field.property).map((fact) => fact.value)
+        const statement = (isAdded) => (value) => ({ isAdded, graph: place, subject: object, property: field.property, value })
+        own.push(...removed.map(statement(false)), ...without(added, place === graph ? [] : there).map(statement(true)))
+      }
+    }
+    if (type && (isHome || own.length)) own.unshift({ isAdded: true, graph, subject: object, property: TYPE, value: { type: 'uri', value: type } })
+    changes.push(...own)
+  }
+  return changes
+}
+
+export const inverse = (changes) => changes.map((change) => ({ ...change, isAdded: !change.isAdded }))
+
+const term = (value) => value.type === 'uri' ? iri(value.value) : value.type === 'bnode' ? null
+  : `${text(value.value)}${value['xml:lang'] ? `@${value['xml:lang']}` : value.datatype ? `^^${iri(value.datatype)}` : ''}`
+
+/** A SPARQL update for the changes. */
+export function updateOf(changes) {
+  const block = (isAdded) => {
+    const graphs = new Map()
+    for (const change of changes) {
+      if (change.isAdded !== isAdded) continue
+      const value = term(change.value)
+      if (!value) throw new Error('The form cannot change a value without an identifier (blank node).')
+      graphs.set(change.graph, `${graphs.get(change.graph) ?? ''}    ${iri(change.subject)} ${iri(change.property)} ${value} .\n`)
+    }
+    return [...graphs].map(([graph, statements]) => `  GRAPH ${iri(graph)} {\n${statements}  }\n`).join('')
+  }
+  const [deleted, added] = [block(false), block(true)]
+  return [deleted && `DELETE DATA {\n${deleted}}`, added && `INSERT DATA {\n${added}}`].filter(Boolean).join(' ;\n')
+}

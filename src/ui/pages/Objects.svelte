@@ -7,6 +7,7 @@
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
+  import StartEdit from '../parts/StartEdit.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Table from '../parts/Table.svelte'
   let { selection, data, navigate } = $props()
@@ -68,6 +69,8 @@
   <Search bind:value={entered} labelText="Search for a name or an identifier" placeholder={selection.type ? `Name of a ${localName(selection.type)}, for example T1*` : 'Name or identifier, for example T1*'} on:clear={() => selection.search && navigate({ search: '', page: '' })} />
   <Button type="submit" size="field">Search</Button>
 </form>
+
+<p><StartEdit {selection} {navigate} change={{ ...model.NO_DETAILS, view: 'edit', type: selection.type }}>New {selection.type ? localName(selection.type) : 'object'}</StartEdit></p>
 
 <Loader {load}>
   {#snippet children(result)}

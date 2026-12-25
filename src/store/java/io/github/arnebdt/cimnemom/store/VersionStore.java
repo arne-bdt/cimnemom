@@ -556,6 +556,23 @@ public final class VersionStore {
         return inMemory != null ? inMemory.changes() : log.changes(id);
     }
 
+    /**
+     * The changes of a version since its newest common commit with a different version.
+     *
+     * @param base the common commit
+     */
+    public record Since(Commit version, Commit base, Changes changes) {
+    }
+
+    // [impl->dsn~changes-since~1]
+    public Since changesSince(Selector version, Selector other) {
+        refresh();
+        var commit = resolve(version);
+        // The identifiers contain the time. After merges in the two directions, the newest base is sufficient for a report.
+        var base = commit(mergeBases(commit.id(), resolve(other).id()).getLast());
+        return new Since(commit, base, state(base.id()).changesTo(state(commit.id())));
+    }
+
     // Write
 
     /**

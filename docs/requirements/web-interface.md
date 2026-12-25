@@ -191,3 +191,65 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Edit Objects
+`req~ui-edit~1`
+
+Status: approved
+
+The web interface must let a user change, create and delete objects in forms. The schema must supply the properties, the datatypes and the permitted values.
+
+The form must show each property one time. It must reject a value that does not agree with the datatype. It must show which necessary values are absent.
+
+Rationale: A user must not know the format of the files or the names of the properties.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Save All Changes Together
+`req~ui-save~1`
+
+Status: approved
+
+The web interface must keep the changes of a user apart from the branch until the user saves them. Before that, it must show all changes, and it must let the user undo the changes of one object or discard all of them.
+
+Rationale: Other users must not see incomplete work.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~parallel-work~1`
+
+Needs: dsn
+
+### Incorrect Links after a Change
+`req~ui-broken-links~1`
+
+Status: approved
+
+Before the user saves, the web interface must show the links that refer to objects that do not exist after the changes.
+
+Rationale: If a user deletes an object, the objects that refer to it are then incorrect.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Solve Conflicts in the Browser
+`req~ui-conflicts~1`
+
+Status: approved
+
+If a different client changed the same data, the web interface must show the values of the two sides. It must let the user select one of them for each conflict.
+
+The other changes of the two sides must stay.
+
+Rationale: Only a person can select the correct value.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~parallel-work~1`
+
+Needs: dsn

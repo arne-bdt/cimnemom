@@ -3,15 +3,15 @@
   import { change, download, read } from '../lib/api.js'
   import { exportPath, importPath, loadPath, runSteps, typeOf } from '../lib/files.js'
   import * as model from '../lib/model.js'
+  import { readAuthor, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
   let { selection, data, navigate, reload } = $props()
 
-  const NAME = 'cimnemom.author'
-  let author = $state(localStorage.getItem(NAME) ?? '')
-  $effect(() => { localStorage.setItem(NAME, author) })
+  let author = $state(readAuthor())
+  $effect(() => { writeAuthor(author) })
   let newDataset = $state('')
   let message = $state('')
   let kind = $state('')

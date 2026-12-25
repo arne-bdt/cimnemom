@@ -12,10 +12,13 @@
   import History from './pages/History.svelte'
   import Commit from './pages/Commit.svelte'
   import Files from './pages/Files.svelte'
+  import Edit from './pages/Edit.svelte'
+  import Changes from './pages/Changes.svelte'
+  import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files }
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes }
   const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
-  const AREA = { object: 'objects', commit: 'history' }
+  const AREA = { object: 'objects', commit: 'history', edit: 'objects' }
 
   let address = $state.raw(location.search)
   let reloads = $state(0)
@@ -82,12 +85,16 @@
   /** The history and the list of the branches are always available. */
   const needsData = $derived(!['files', 'history', 'commit'].includes(selection.view))
   const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
+  const isGone = $derived(data?.problem?.code === 'not_found' && isEdit(selection))
+  $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
+  /** The changes that the user did not save, if the user does not edit now. */
+  const openEdits = $derived.by(() => { void data; void address; return isEdit(selection) ? [] : readEdits().filter((edit) => edit.dataset === data?.dataset) })
   const Page = $derived(PAGES[selection.view])
   const current = $derived(data && { ...selection, dataset: data.dataset })
   const versions = $derived.by(() => {
     const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${ref.type} ${ref.name}${ref.loaded === false ? ' (not loaded)' : ''}` }))
     const key = selection.at || 'branch=main'
-    return list.some((item) => item.key === key) ? list : [...list, { key, text: key.replace('=', ' ') }]
+    return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `your changes for ${selection.into}` : key.replace('=', ' ') }]
   })
 </script>
 
@@ -106,19 +113,30 @@
 <Content>
   {#if data?.datasets.length}
     <div class="bar">
-      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : 'overview' })}>
+      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : 'overview' })}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
-      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail })}>
+      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '' })}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
       <span class="quiet">Times: {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
     </div>
   {/if}
+  {#if data && isEdit(selection) && !isGone}
+    <div class="editing" role="status">You edit a copy of the branch {selection.into}. Other users see your changes only after you save them.
+      {#if selection.view !== 'changes'}<a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes' })}>See and save the changes</a>{/if}</div>
+  {/if}
+  {#each openEdits as edit (edit.branch)}
+    <div class="editing">You did not save your changes for the branch {edit.into}.
+      <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue</a></div>
+  {/each}
   {#if isBusy && !data}
     <Loading withOverlay={false} small description="Loading" />
   {:else if problem}
     <Problem error={problem} />
+  {:else if isGone}
+    <h1>These changes do not exist now</h1>
+    <p>The server keeps changes in its memory until you save them. It deletes them after one day without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'overview', at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
   {:else if needsData && !isLoaded}
     <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
     <p>Its data is in the database, but not in the memory of the server. <a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a></p>
@@ -129,7 +147,7 @@
     <p>There is no dataset. <a href="?view=files">Make the first dataset and import files</a>.</p>
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
-    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph}`}
+    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : ''}`}
       <div aria-busy={isBusy}><Page selection={current} {data} {navigate} reload={() => reloads++} /></div>
     {/key}
   {/if}

@@ -201,3 +201,98 @@ Covers:
 - `req~ui-local-time~1`
 
 Needs: impl, utest
+
+### Temporary Branch for Changes
+`dsn~ui-edit~1`
+
+Status: approved
+
+The first use of "Edit" makes a [temporary branch](versions.md#temporary-branches). The address of the page contains this branch as `at`, and the branch of the user as `into`. Thus the changes stay after a reload.
+
+The browser keeps the names of the temporary branches that the user did not save. The pages show a link to continue. If the server does not know the branch now, the page tells the user, because the server keeps these branches only in memory.
+
+A user cannot edit a tag or an old commit. Each request contains the commit that the form shows. Thus a change in a different window causes an error and not a loss of data.
+
+Covers:
+- `req~ui-edit~1`
+- `req~ui-save~1`
+
+Needs: impl, utest
+
+### Form
+`dsn~ui-form~1`
+
+Status: approved
+
+A query reads all properties of the class and of its parents from the schemas of the dataset. The sections of the form are the same as on the object page. The first section is the graph that [creates the object](#profile-that-creates-an-object). A profile that only describes objects of this class has a section with the properties that are not in the first one. It can also be empty.
+
+| Property in the schema | Input |
+|---|---|
+| Datatype | Text with a test of the format, or a list with `true` and `false` |
+| Enumeration | List of the values |
+| Association that the profile uses | Search for objects of the permitted classes |
+| Compound, `IdentifiedObject.mRID`, a property that the schema does not know, or more than one value | Text without an input |
+
+A new object gets a random UUID as its identifier and as its mRID. If the context contains the data of more than one grid for this profile, the user selects one. The page never proposes a boundary or common data before the data of a grid.
+
+Some profiles have no class for an object, but only a more general class. If the user enters a value for such a profile, the object gets this general class there.
+
+Necessary values that are absent do not stop the user. The [validation](validation.md) finds them later.
+
+Covers:
+- `req~ui-edit~1`
+
+Needs: impl, utest
+
+### Changes of a Form
+`dsn~ui-form-changes~1`
+
+Status: approved
+
+The page calculates the statements to delete and to add, and sends them as one SPARQL update with exact values. A value that the user did not change keeps its form, for example `1.50`.
+
+A changed value goes to the graph that shows the property in the form. If a different graph of the context repeats the old value, this graph also gets the new value. If it contains a different value, it stays, because the page shows this contradiction to the user.
+
+If the user deletes an object, the page deletes its values in all graphs of the context. Graphs for other scenario times stay.
+
+Covers:
+- `req~ui-edit~1`
+
+Needs: impl, utest
+
+### Page with the Changes
+`dsn~ui-changes~1`
+
+Status: approved
+
+The page reads the [changes since the common commit](versions.md#changes-since-a-common-commit), and shows them in the same form as the commit page. "Undo" sends the opposite changes for one object. "Discard" deletes the temporary branch.
+
+The page finds links to objects that the user deleted, and new links whose target does not exist. It searches only in the selected context. These links do not stop the user, because an object of a different model can come later.
+
+"Save" merges the temporary branch and deletes it. The page then shows the new commit. If the changes are more than 8 MB, for example after an import, the page does not show them, but the user can save them.
+
+Covers:
+- `req~ui-save~1`
+- `req~ui-broken-links~1`
+
+Needs: impl, utest
+
+### Solution of Conflicts
+`dsn~ui-conflicts~1`
+
+Status: approved
+
+The page asks for one side for each property with a conflict. If one side deleted an object, it asks for the complete object. After that, the page does these steps in the temporary branch:
+
+1. It gives the objects with conflicts the content of the other side. Thus the merge has no conflict.
+2. It merges the branch of the user into the temporary branch.
+3. It brings back the changes of the user, but not for the properties with the other side as the answer.
+
+If step 2 fails because the branch changed again, the page cancels step 1. The user then examines the result and saves again.
+
+This page cannot solve conflicts in the information of a model. It shows the names of these graphs.
+
+Covers:
+- `req~ui-conflicts~1`
+
+Needs: impl, utest

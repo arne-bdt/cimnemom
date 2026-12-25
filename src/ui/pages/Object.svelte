@@ -6,6 +6,7 @@
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
+  import StartEdit from '../parts/StartEdit.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Table from '../parts/Table.svelte'
   import Value from '../parts/Value.svelte'
@@ -44,6 +45,7 @@
     {:else}
       <h1>{object.name || localName(selection.object)}</h1>
       <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })} title={object.type}>{localName(object.type)}</a>{:else}No type{/if} <code>{selection.object}</code></p>
+      <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit></p>
       <Gaps {report} {selection} />
       {#if !object.isCreated}<p class="problem">No profile in this context creates this object. The data only describes it.</p>{/if}
       {#if object.contradictions.length}
