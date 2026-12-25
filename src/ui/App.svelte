@@ -21,12 +21,13 @@
   import Drawing from './pages/Drawing.svelte'
   import Generate from './pages/Generate.svelte'
   import Validation from './pages/Validation.svelte'
+  import Rules from './pages/Rules.svelte'
   import { APPEARANCES } from './lib/theme.js'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing, draw: Generate }
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, rules: Rules, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing, draw: Generate }
   const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['diagrams', 'Diagrams'], ['validation', 'Validation'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
-  const AREA = { object: 'objects', commit: 'history', edit: 'objects', table: 'objects', diagram: 'diagrams', map: 'diagrams', draw: 'diagrams', compare: 'scenarios' }
+  const AREA = { rules: 'validation', object: 'objects', commit: 'history', edit: 'objects', table: 'objects', diagram: 'diagrams', map: 'diagrams', draw: 'diagrams', compare: 'scenarios' }
 
   /** @type {{ appearance: string, setAppearance: (value: string) => void }} */
   let { appearance, setAppearance } = $props()

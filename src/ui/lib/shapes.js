@@ -7,7 +7,7 @@ const PREFIX = 'cgmes:shapes:'
 const SH = 'http://www.w3.org/ns/shacl#'
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 
-// [impl->dsn~ui-shapes~1]
+// [impl->dsn~ui-shapes~2]
 /** The graph for a file. The name of the graph is the name of the file without the words that all of these files have. */
 export function shapesGraph(file) {
   const name = file.replace(/\.[a-z]+$/i, '').replace(/[-_.]SHACL$/i, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '')
@@ -31,29 +31,11 @@ GROUP BY ?graph
 ORDER BY ?graph`
 export const readShapes = (rows) => rows.filter((row) => row.graph).map((row) => ({ graph: row.graph.value, name: shapesName(row.graph.value), title: row.title?.value ?? '', version: row.version?.value ?? '', count: Number(row.count.value) }))
 
-/** The settings of the user for one dataset: the sets that the validation does not use, and the shapes that are off. */
-export function readSettings(dataset, storage = localStorage) {
-  try {
-    const { without = [], off = [] } = JSON.parse(storage.getItem(`cimnemom.shapes.${dataset}`)) ?? {}
-    return { without: without.filter((graph) => typeof graph === 'string'), off: off.filter((item) => item?.graph && item.shape) }
-  } catch {
-    return { without: [], off: [] }
-  }
-}
-export const writeSettings = (dataset, settings, storage = localStorage) => storage.setItem(`cimnemom.shapes.${dataset}`, JSON.stringify(settings))
-
-// [impl->dsn~ui-validation~1]
-export function validationPath(base, context, graph, off = []) {
-  const parameters = new URLSearchParams(context)
-  parameters.set('shapes', graph)
-  for (const item of off) if (item.graph === graph) parameters.append('disable', item.shape)
-  return `${base}/shacl?${parameters}`
-}
-
+// [impl->dsn~ui-validation~2]
 const LEVELS = ['Violation', 'Warning', 'Info']
 
 /** The results of a report in the format N-Triples. */
-export function readReport(text, graph) {
+export function readReport(text) {
   const nodes = new Map()
   for (const line of text.split('\n')) {
     if (!line.trim() || line.startsWith('#')) continue
@@ -68,7 +50,7 @@ export function readReport(text, graph) {
   return [...nodes.values()].filter((node) => node.get(TYPE)?.some((type) => type.value === `${SH}ValidationResult`)).map((node) => {
     const one = (name) => node.get(SH + name)?.[0]
     const severity = localName(one('resultSeverity')?.value ?? 'Violation')
-    return { graph, object: one('focusNode'), path: pathOf(one('resultPath')), value: one('value'), severity, message: (node.get(`${SH}resultMessage`) ?? []).map(({ value }) => value).sort().join(' '),
+    return { graph: node.get('https://arne-bdt.github.io/cimnemom/vocabulary#shapes')?.[0].value ?? '', object: one('focusNode'), path: pathOf(one('resultPath')), value: one('value'), severity, message: (node.get(`${SH}resultMessage`) ?? []).map(({ value }) => value).sort().join(' '),
       shape: one('sourceShape')?.type === 'uri' ? one('sourceShape').value : '' }
   })
 }

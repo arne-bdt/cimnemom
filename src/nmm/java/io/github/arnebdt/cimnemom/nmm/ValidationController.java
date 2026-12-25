@@ -1,0 +1,218 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import io.github.arnebdt.cimnemom.nmm.ModelChanges.Result;
+import io.github.arnebdt.cimnemom.nmm.RuleSets.Trigger;
+import io.github.arnebdt.cimnemom.nmm.ValidationLog.Report;
+import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.LimitedInputStream;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.util.Collection;
+import java.util.List;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.zip.ZipException;
+import org.apache.jena.graph.GraphMemFactory;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFParser;
+import org.apache.jena.riot.RiotException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The descriptions of the profiles, the rule sets and the validations of a dataset. */
+@RestController
+class ValidationController {
+
+    private static final String ZIP = "application/zip";
+    private static final int MAX_REPORTS = 1000;
+
+    /** All facts about the profiles and the shapes of one version. */
+    record Overview(List<ProfileCatalog.Profile> profiles, Collection<ProfileCatalog.ShapesSet> shapes) {
+    }
+
+    private final StoreClient store;
+    private final ModelChanges changes;
+    private final ProfileCache profiles;
+    private final Validations validations;
+    private final ValidationLog log;
+    private final long maxBytes;
+
+    ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, NmmSettings settings) {
+        this.store = store;
+        this.changes = changes;
+        this.profiles = profiles;
+        this.validations = validations;
+        this.log = log;
+        this.maxBytes = settings.maxImportSize().toBytes();
+    }
+
+    private RemoteState state(String dataset, HttpServletRequest request) {
+        return new RemoteState(store, dataset, store.resolve(dataset, Version.of(request).selector()));
+    }
+
+    // Profiles
+    // [impl->dsn~profile-interface~1]
+
+    @GetMapping("/{dataset}/profiles")
+    ResponseEntity<Overview> profiles(@PathVariable String dataset, HttpServletRequest request) {
+        var state = state(dataset, request);
+        var catalog = profiles.of(state);
+        return ResponseEntity.ok().eTag("\"" + state.commit() + "\"").body(new Overview(catalog.profiles(), catalog.sets()));
+    }
+
+    /** One description as RDF/XML. If there is none, or with the parameter "generate", the service makes a new one. */
+    @GetMapping("/{dataset}/profiles/{name}")
+    ResponseEntity<byte[]> profile(@PathVariable String dataset, @PathVariable String name, @RequestParam(defaultValue = "false") boolean generate,
+                                   HttpServletRequest request) {
+        var state = state(dataset, request);
+        var description = profiles.of(state).description(name, generate);
+        return ResponseEntity.ok().eTag("\"" + state.commit() + "\"").contentType(MediaType.parseMediaType("application/rdf+xml")).body(description.write());
+    }
+
+    /** Add one description or an archive with descriptions. A new description replaces the description with the same short name. */
+    @PostMapping(path = "/{dataset}/profiles", consumes = {"application/rdf+xml", "application/xml", "text/xml", "text/turtle", ZIP})
+    ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
+        var version = Version.of(request);
+        var found = new TreeMap<String, ProfileDescription>();
+        var type = MediaType.parseMediaType(request.getContentType());
+        var in = new LimitedInputStream(request.getInputStream(), maxBytes);
+        if (MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(type)) {
+            try {
+                CimXmlController.readArchive(in, 0, new AtomicLong(maxBytes), (name, content) -> {
+                    if (name.endsWith(".rdf") || name.endsWith(".ttl")) {
+                        read(content, name.endsWith(".ttl") ? Lang.TURTLE : Lang.RDFXML, name, found);
+                    }
+                });
+            } catch (ZipException | EOFException e) {
+                throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
+            }
+        } else {
+            read(in, type.getSubtype().equals("turtle") ? Lang.TURTLE : Lang.RDFXML, "the request", found);
+        }
+        if (found.isEmpty()) {
+            throw new VersionException(Code.INVALID, "The request contains no description of a profile (prof:Profile).");
+        }
+        return commit(dataset, version, "Load the descriptions of the profiles", state -> {
+            var result = new Changes();
+            found.forEach((name, item) -> result.graphs().putAll(Changes.replace(state, NodeFactory.createURI(ProfileDescription.START + name), item.graph()).graphs()));
+            return result;
+        });
+    }
+
+    private static void read(InputStream in, Lang lang, String name, TreeMap<String, ProfileDescription> found) {
+        var graph = GraphMemFactory.createDefaultGraph();
+        try {
+            RDFParser.source(in).lang(lang).base("urn:cimnemom:profile/").parse(graph);
+        } catch (RiotException e) {
+            throw new VersionException(Code.INVALID, "This file is not correct: " + name + ": " + e.getMessage());
+        }
+        for (var item : ProfileDescription.read(graph)) {
+            if (found.put(item.name(), item) != null) {
+                throw new VersionException(Code.INVALID, "Two files describe the profile " + item.name() + ".");
+            }
+        }
+    }
+
+    private interface Edit {
+        Changes of(RemoteState state);
+    }
+
+    private ResponseEntity<Commit> commit(String dataset, Version version, String message, Edit edit) {
+        var info = version.info().message().isEmpty() ? new Commit.Info(version.info().author(), message) : version.info();
+        var headers = new HttpHeaders();
+        if (version.expected() != null) {
+            headers.setIfMatch("\"" + version.expected() + "\"");
+        }
+        return StoreController.response(dataset, ModelChanges.repeat(dataset, headers, () -> {
+            var state = new RemoteState(store, dataset, version.expected() != null ? version.expected() : store.head(dataset, version.branch()));
+            var result = edit.of(state);
+            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), info, result, "");
+        }));
+    }
+
+    // Rule sets
+
+    @GetMapping("/{dataset}/rule-sets")
+    ResponseEntity<RuleSets> rules(@PathVariable String dataset, HttpServletRequest request) {
+        var commit = store.resolve(dataset, Version.of(request).selector());
+        return ResponseEntity.ok().eTag("\"" + commit + "\"").body(validations.rules(dataset, commit));
+    }
+
+    /** Replace all rule sets. */
+    // [impl->dsn~rule-sets~1]
+    @PutMapping("/{dataset}/rule-sets")
+    ResponseEntity<Commit> rules(@PathVariable String dataset, @RequestBody RuleSets rules, HttpServletRequest request) {
+        return commit(dataset, Version.of(request).checkSaved(), "Set the rule sets", state -> {
+            for (var rule : rules.rules()) {
+                for (var name : rule.shapes()) {
+                    if (!state.contains(NodeFactory.createURI(ProfileCatalog.SHAPES + name))) {
+                        throw new VersionException(Code.INVALID, "The dataset has no set of shapes " + name + ".");
+                    }
+                }
+            }
+            return Changes.replace(state, RuleSets.GRAPH, rules.graph());
+        });
+    }
+
+    // Validations
+    // [impl->dsn~validation-interface~1]
+
+    /** Start a validation in the background. The parameters select the context. */
+    @PostMapping("/{dataset}/validations")
+    ResponseEntity<Report> start(@PathVariable String dataset, @RequestParam String rules, HttpServletRequest request) {
+        var version = Version.of(request);
+        var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
+        if (context.start() != null || context.version() != null || !context.models().isEmpty()) {
+            throw new VersionException(Code.INVALID, "A validation supports only the parameters mas and scenarioTime.");
+        }
+        var commit = store.resolve(dataset, version.selector());
+        var report = validations.start(dataset, commit, version.selector().branch(), new Validations.Scope(context.authorities(), context.scenarioTime()),
+                validations.rules(dataset, commit).get(rules), Trigger.MANUAL, version.info().author());
+        return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/validations/" + report.id()))).body(report);
+    }
+
+    /** The validations from new to old. */
+    @GetMapping("/{dataset}/validations")
+    List<Report> list(@PathVariable String dataset, @RequestParam(required = false) UUID commit, @RequestParam(defaultValue = "100") int limit) {
+        if (limit < 1 || limit > MAX_REPORTS) {
+            throw new VersionException(Code.INVALID, "The limit must be from 1 to " + MAX_REPORTS + ".");
+        }
+        store.head(dataset, io.github.arnebdt.cimnemom.version.Selector.MAIN);
+        return log.list(dataset, commit, limit);
+    }
+
+    private Report find(String dataset, UUID id) {
+        return log.get(dataset, id).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no validation " + id + "."));
+    }
+
+    @GetMapping("/{dataset}/validations/{id}")
+    Report get(@PathVariable String dataset, @PathVariable UUID id) {
+        return find(dataset, id);
+    }
+
+    /** The results as a SHACL report. Each result also tells its set of shapes. */
+    @GetMapping("/{dataset}/validations/{id}/report")
+    ResponseEntity<byte[]> report(@PathVariable String dataset, @PathVariable UUID id) {
+        var report = find(dataset, id);
+        if (!report.status().isDone()) {
+            throw new VersionException(Code.MODEL_CONFLICT, "The validation is not complete.");
+        }
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/n-triples")).body(validations.text(dataset, id));
+    }
+}

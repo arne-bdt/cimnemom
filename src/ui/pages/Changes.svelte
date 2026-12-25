@@ -11,6 +11,7 @@
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Problem from '../parts/Problem.svelte'
+  import Reports from '../parts/Reports.svelte'
   import Table from '../parts/Table.svelte'
   let { selection, data, navigate, reload } = $props()
 
@@ -29,7 +30,7 @@
     return async (signal) => {
       if (!isEdit(wanted)) return { isEdit: false }
       const [{ changes, others, commit, common }, context] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal)])
-      if (!changes) return { isEdit: true, isTooMuch: true }
+      if (!changes) return { isEdit: true, commit, isTooMuch: true }
       const result = await describeChanges(now.base, changes, common, commit, context.classes, signal)
       // A deleted object can have links from other objects, and a new link can have an incorrect target.
       const targets = [...new Set([...result.objects.filter((object) => object.state === 'deleted').map((object) => object.iri),
@@ -150,6 +151,7 @@
       {:else}
         <p><a href={link({ view: 'validation' })}>Validate the data with your changes</a></p>
       {/if}
+      <Reports {selection} {data} commit={content.commit} isShort />
       {#if content.others?.length}<p>You also changed these graphs: {#each content.others as graph (graph)}<code>{graph}</code>{' '}{/each}</p>{/if}
       {#if content.broken?.length}
         <section class="problem">

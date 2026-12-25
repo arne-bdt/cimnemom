@@ -299,35 +299,47 @@ Covers:
 
 Needs: impl, utest
 
-### Sets of Shapes on the Validation Page
-`dsn~ui-shapes~1`
+### Sets of Shapes on the Rules Page
+`dsn~ui-shapes~2`
 
 Status: approved
 
-Each file is a graph `cgmes:shapes:NAME` in the branch. The name comes from the name of the file, without the word `SHACL` at its end. A file with the same name replaces the set. The page shows the title and the version from the `owl:Ontology` in the file. The shapes have versions in the same way as all other data.
-
-The user can switch off a set, all sets that a filter shows, or one shape. The browser keeps these settings for each dataset. The page sends a disabled shape only together with the set that contains it, because the server [rejects](validation.md#disabled-shapes) an unknown shape.
+Each file is a graph `cgmes:shapes:NAME` in the branch. The name comes from the name of the file, without the word `SHACL` at its end. A file with the same name replaces the set. The page shows the title and the version from the `owl:Ontology` in the file. It also shows the profiles of the set, the profiles that it needs, and the names that no schema contains.
 
 Covers:
 - `req~ui-shapes~1`
 
 Needs: impl, utest
 
-### Report on the Validation Page
-`dsn~ui-validation~1`
+### Rules Page
+`dsn~ui-rules~1`
 
 Status: approved
 
-The page sends one request for each set, and three at the same time at most. Thus the time limit applies to each set, and an error in one set does not stop the others. Each request validates all data of the context, because many shapes compare objects of more than one profile.
+A table shows the [rule sets](validation.md#rule-sets) with the time of each validation. A form changes one of them and sends all rule sets together. The page reports incorrect input before the user can save it.
 
-If the user edits, the page also validates the branch without the changes. A result is new if this second report does not contain it. The page shows only the new results first.
-
-The page puts the results with the same shape and the same message together. Violations are first. It shows 50 objects for each shape. The user can save all results as a CSV table with the names of the objects, or as a SHACL report in the format N-Triples. A report of more than 8 MB for one set is an error.
-
-The results have no effect on "Save". The server does not keep the reports.
+A second table shows the profiles, their [descriptions](validation.md#descriptions-of-profiles) and the findings. For a profile without a description, the user can put the generated one into the dataset or save it as a file. A user can change the rules only in a branch, and not in an edit.
 
 Covers:
-- `req~ui-validation~1`
+- `req~ui-rules~1`
+
+Needs: impl, utest
+
+### Report on the Validation Page
+`dsn~ui-validation~2`
+
+Status: approved
+
+The user selects a rule set and a context. The service [validates](validation.md#queue-of-validations) in the background, and the page asks for the status. The address of the page contains the identifier of the report. The pages of a commit and of the unsaved changes list all reports about this version.
+
+If the user edits, the page also starts a validation of the branch without the changes. A result is new if this second report does not contain it. The page shows only the new results first.
+
+The page puts the results with the same shape and the same message together. Violations are first. It shows 50 objects for each shape. The user can save all results as a CSV table with the names of the objects, or as a SHACL report in the format N-Triples. The page does not show a report of more than 16 MB. The user can save it as a file.
+
+If the rules stop "Save", the message contains links to the reports.
+
+Covers:
+- `req~ui-validation~2`
 
 Needs: impl, utest
 

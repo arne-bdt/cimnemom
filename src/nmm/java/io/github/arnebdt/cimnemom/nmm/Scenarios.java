@@ -65,8 +65,8 @@ class Scenarios {
         }
     }
 
-    /** The start of the names of the graphs with SHACL shapes. */
-    private static final String SHAPES = "cgmes:shapes:";
+    /** The shapes and their settings. */
+    private static final List<String> COPIED = List.of(ProfileCatalog.SHAPES, ProfileDescription.START, RuleSets.GRAPH.getURI());
     private static final Node GRAPH = NodeFactory.createURI("cgmes:scenario");
     private static final Node SOURCE = WorkingData.property("source");
     private static final Node SOURCE_COMMIT = WorkingData.property("sourceCommit");
@@ -140,7 +140,7 @@ class Scenarios {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();
         newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.toString().startsWith(Schemas.START)
-                || name.toString().startsWith(SHAPES)).forEach(name -> graphs.put(name, commit));
+                || COPIED.stream().anyMatch(name.toString()::startsWith)).forEach(name -> graphs.put(name, commit));
         var infos = new Changes();
         selected.data().forEach((name, data) -> {
             if (!selected.isNewest(data)) {

@@ -25,6 +25,15 @@ class NmmErrors extends Errors {
         return ResponseEntity.status(e.status()).contentType(e.type()).body(e.body());
     }
 
+    /** The commit exists beside the branch. Thus the user can read the data together with the reports. */
+    @ExceptionHandler
+    ResponseEntity<Object> rules(Validations.RulesException e, HttpServletResponse response) {
+        var problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, "rules", e.getMessage());
+        problem.setProperty("commit", e.commit());
+        problem.setProperty("validations", e.reports().stream().map(ValidationLog.Report::id).toList());
+        return send(problem, response, e);
+    }
+
     @ExceptionHandler
     ResponseEntity<Object> connection(ResourceAccessException e, HttpServletResponse response) {
         LOG.error("The store does not answer", e);

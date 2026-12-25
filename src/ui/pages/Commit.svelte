@@ -5,6 +5,7 @@
   import { MAX_STATEMENTS, readPatch } from '../lib/patch.js'
   import ChangeList from '../parts/ChangeList.svelte'
   import Loader from '../parts/Loader.svelte'
+  import Reports from '../parts/Reports.svelte'
   import Time from '../parts/Time.svelte'
   let { selection, data } = $props()
 
@@ -34,6 +35,7 @@
       <dt>Parents</dt><dd>{#each commit.parents as parent (parent)}<a href={link({ view: 'commit', commit: parent })}><code>{parent.slice(-8)}</code></a>{' '}{:else}none{/each}</dd>
     </dl>
     <p><a href={link({ view: 'overview', at: `commit=${commit.id}` })}>Show the data of this commit</a></p>
+    <Reports {selection} {data} commit={commit.id} />
     <h2>Changed objects</h2>
     {#if !result}
       <p>This commit adds {commit.additions.toLocaleString('en')} and deletes {commit.deletions.toLocaleString('en')} statements in {commit.graphs.length} graphs. This is too much for a list.</p>

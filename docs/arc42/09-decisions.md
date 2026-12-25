@@ -22,5 +22,6 @@ This file is the ADR index. Read it before you open an ADR.
 | [0016](../adr/0016-share-similar-graphs-in-memory.md) | Accepted | The store finds similar graphs and keeps only their differences. A user decides which branches are in memory. |
 | [0017](../adr/0017-store-similar-graphs-as-differences.md) | Accepted | A graph in the database refers to a similar complete graph and contains only the differences. |
 | [0018](../adr/0018-use-svelte-and-carbon-for-the-web-interface.md) | Accepted | The web interface uses Svelte and the components of Carbon. |
+| [0021](../adr/0021-describe-profiles-with-dx-prof.md) | Accepted | DX-PROF describes which shapes and data belong together. The NMM service validates rule sets in the background or before an action. |
 | [0022](../adr/0022-calculate-diagrams-in-the-browser.md) | Accepted | The browser calculates diagrams from the grid. The same data gives the same identifiers. |
 | [0023](../adr/0023-serve-the-map-from-one-local-file.md) | Accepted | The NMM service supplies the map from one file. MapLibre draws it. |
