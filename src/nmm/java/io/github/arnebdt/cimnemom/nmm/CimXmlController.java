@@ -236,7 +236,7 @@ class CimXmlController {
         // An unknown dataset gives an error.
         store.head(dataset, Selector.MAIN);
         var entries = exchangeLog.entries(dataset, limit);
-        var access = users.forReading();
+        var access = users.forReading(dataset);
         if (access.isAll()) {
             return entries;
         }

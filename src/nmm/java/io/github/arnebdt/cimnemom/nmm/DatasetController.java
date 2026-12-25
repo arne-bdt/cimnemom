@@ -26,12 +26,15 @@ class DatasetController {
     }
 
     private final Users users;
+    private final DatasetSources sources;
     private final StoreClient store;
     private final Register register;
     private final ExchangeLog exchanges;
     private final ValidationLog validations;
 
-    DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, Users users) {
+    DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, Users users,
+                      DatasetSources sources) {
+        this.sources = sources;
         this.users = users;
         this.validations = validations;
         this.store = store;
@@ -39,11 +42,16 @@ class DatasetController {
         this.exchanges = exchanges;
     }
 
-    /** Make an empty dataset. */
-    void create(String name) {
+    /**
+     * Make an empty dataset.
+     *
+     * @param source the dataset that the permissions come from, or null for the dataset itself
+     */
+    void create(String name, String source) {
         store.send(HttpMethod.PUT, path(name), new HttpHeaders(), new byte[0]).close();
         // An earlier dataset can have the same name. If its deletion was not complete, this completes it.
         forget(name);
+        sources.put(name, source == null ? name : source);
     }
 
     @Needs({Right.EDIT, Right.CONFIGURE})
@@ -62,6 +70,7 @@ class DatasetController {
         register.delete(name);
         exchanges.delete(name);
         validations.delete(name);
+        sources.delete(name);
     }
 
     private static String path(String name) {

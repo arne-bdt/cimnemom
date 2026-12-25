@@ -66,6 +66,11 @@ public class NmmApplication {
         return storage.database().<GrantLog>map(GrantLog.Postgres::new).orElseGet(GrantLog.Memory::new);
     }
 
+    @Bean
+    DatasetSources datasetSources(Storage storage) {
+        return storage.database().<DatasetSources>map(DatasetSources.Postgres::new).orElseGet(DatasetSources.Memory::new);
+    }
+
     /** The schemas for new datasets. */
     @Bean
     Schemas newSchemas(NmmSettings settings) throws IOException {

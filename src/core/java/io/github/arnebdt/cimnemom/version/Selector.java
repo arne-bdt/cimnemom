@@ -35,6 +35,11 @@ public record Selector(String branch, UUID commit, String tag, Instant asOf) {
         return new Selector(branch == null ? MAIN : branch, null, null, asOf == null ? null : parseTime(asOf));
     }
 
+    /** Test if a text has the form of a commit identifier. */
+    public static boolean isId(String text) {
+        return text.matches("[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}");
+    }
+
     public static UUID parseId(String text) {
         try {
             return UUID.fromString(text);

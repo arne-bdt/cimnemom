@@ -19,7 +19,7 @@ test('the login supplies the author and the rights', () => {
   expect(access.mayChange('main')).toBe(false)
   expect(access.mayChange('work')).toBe(true)
   access.setSession(session(['READ', 'EDIT', 'APPROVE']))
-  expect(access.mayChange('main')).toBe(true)
+  expect(access.mayMerge('main')).toBe(true)
   access.setSession(session(['READ']))
   expect(access.mayChange('work')).toBe(false)
 })
@@ -34,10 +34,10 @@ test('the name of a new branch is free and simple', () => {
   expect(problemOfBranch('work-1', refs)).toBe('')
 })
 
-// [utest->dsn~ui-permissions~2]
+// [utest->dsn~ui-permissions~3]
 test('a permission always contains the operation Read', () => {
-  const form = { type: 'group', name: ' /Planning ', mas: '', profile: 'SSH', operations: ['DELETE'] }
-  expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'] })
+  const form = { type: 'group', name: ' /Planning ', dataset: '', mas: '', profile: 'SSH', operations: ['DELETE'], approveOwn: false }
+  expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', dataset: '*', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'], approveOwn: false })
   expect(access.problemOfGrant(form, [])).toBe('')
   expect(access.problemOfGrant(form, [access.grantOf(form)])).toMatch(/same user/)
   expect(access.problemOfGrant({ ...form, name: 'Planning' }, [])).toMatch(/slash/)
@@ -57,4 +57,14 @@ test('the change contains the version that the user read', async () => {
   const [, options] = fetch.mock.calls[0]
   expect(new Headers(options.headers).get('If-Match')).toBe('"3"')
   expect(JSON.parse(options.body)).toEqual({ grants: [] })
+})
+
+test('a manager needs a permission to approve the own changes', () => {
+  const manager = (approveOwn) => ({ ...session(['READ', 'EDIT', 'APPROVE']), grants: [{ approveOwn }] })
+  access.setSession(manager(false))
+  expect([access.mayMerge('main'), access.mayChange('main'), access.mayChange('work')]).toEqual([true, false, true])
+  expect(access.whoChanges('main')).toMatch(/different model manager/)
+  access.setSession(manager(true))
+  expect(access.mayChange('main')).toBe(true)
+  expect(access.problemOfGrant({ ...access.newGrant(), approveOwn: true }, [])).toMatch(/only read/)
 })

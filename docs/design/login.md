@@ -9,6 +9,8 @@ Status: approved
 
 The NMM service uses only OpenID Connect ([ADR 19](../adr/0019-log-in-with-keycloak.md)). The setting `NMM_LOGIN_ISSUER` starts the login. The file `compose.login.yaml` adds Keycloak with the realm `cimnemom` from the directory `login`. Google, Microsoft and directories are connections in Keycloak, and cimnemom does not know them.
 
+At the first login with Google or Microsoft, Keycloak gives the role `model-user`. It does this only one time, thus an administrator can take the role away. The realm limits Google to one domain and Microsoft to one tenant. Thus the operator must enter these names.
+
 A browser uses the authorization code flow with PKCE. A program sends a token in the header `Authorization`. The service examines the signature, the issuer, the audience `cimnemom` and the time of the token. The roles are in the claim `roles`, and the groups are in the claim `groups`.
 
 Only the health, the metrics and the return from the login server operate without a login. If a browser opens a page, the service sends it to the login server. All other requests get the status 401.
@@ -19,6 +21,7 @@ Covers:
 - `req~single-login~1`
 - `req~program-login~1`
 - `req~no-login~1`
+- `req~first-role~1`
 
 Needs: impl, utest
 
@@ -72,21 +75,35 @@ Covers:
 Needs: impl, utest
 
 ### Permissions
-`dsn~grants~2`
+`dsn~grants~3`
 
 Status: approved
 
-A permission has a subject (`role:modeler`, `group:/Planning` or `user:anna`), an authority, a profile and operations. The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something.
+A permission has a subject (`role:modeler`, `group:/Planning` or `user:anna`), a dataset, an authority, a profile and operations. The member `approveOwn` permits the [approval of own changes](#approval-of-own-changes). The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something.
 
 A secret profile needs no special setting. A user without a permission for it cannot see it. An entry with the profile `*` also includes secret and future profiles. Thus an administrator who has secret data gives each role only the profiles that it needs.
 
-The permissions apply to all datasets, because a scenario contains a copy of the same data. Before the first change, each role has the operations of its name for all data.
+A permission without a dataset applies to all datasets. Before the first change, each role has the operations of its name for all data, and a model manager can approve own changes.
 
 A client reads the permissions with `GET /permissions`, and replaces them with `PUT /permissions` and the header `If-Match`.
 
 Covers:
-- `req~data-permissions~1`
+- `req~data-permissions~2`
 - `req~secret-profiles~2`
+
+Needs: impl, utest
+
+### Permissions for Datasets
+`dsn~dataset-permissions~1`
+
+Status: approved
+
+If a user has no permission for a dataset, it does not exist for this user. The list of datasets does not contain it, and all requests get the status 404. A user with the right "Configure" sees all datasets.
+
+A scenario has the permissions of its first source, also if a scenario comes from a scenario. The table `dataset_source` keeps this name. Thus the answer stays the same if somebody deletes the source or unloads the data. The name of a scenario gives no permission, because its creator selects the name. A new dataset with the name of a hidden one gets an error. Thus a user who can make datasets can find such a name.
+
+Covers:
+- `req~data-permissions~2`
 
 Needs: impl, utest
 
@@ -112,7 +129,7 @@ The store knows no users. The NMM service sends the header `SPARQL-VC-Access` wi
 A graph that the user cannot read does not exist in the view. Thus a query, a validation, a history and a list of changes show nothing of it. For a change, the store compares the objects before and after it. Each new object needs the operation to create, each deleted object the operation to delete, and all others the operation to change. One incorrect object rejects the complete commit with the status 403. The same applies to a trial and to a statement without an effect.
 
 Covers:
-- `req~data-permissions~1`
+- `req~data-permissions~2`
 - `req~secret-profiles~2`
 
 Needs: impl, utest
@@ -146,7 +163,27 @@ The setting `NMM_LOGIN_PROTECTED_BRANCHES` contains the names. The default is `m
 A modeler can merge the branch `main` into the own branch without permission for all of its data, because a manager approved that data. A scenario has no protected branch.
 
 Covers:
-- `req~change-approval~1`
+- `req~change-approval~2`
+
+Needs: impl, utest
+
+### Approval of Own Changes
+`dsn~own-approval~1`
+
+Status: approved
+
+A permission with `approveOwn` lets a model manager approve the own changes of its data. Without it, a different model manager must approve them. The author of a commit is the [login name](#author-of-a-change).
+
+Before a merge into a protected branch, the service reads the [new commits](versions.md#commits-since-a-version) of this user in the store. This includes the commits of merged branches. If one of them changed data without `approveOwn`, the merge gets the status 403. The permission must contain all operations for this data.
+
+A direct commit, an import or a revert in a protected branch is also an own change. If a user brings approved data into a branch with a merge, this is not an own change. If the two sides changed the same graph, the merge is an own change of this graph.
+
+A new protected branch needs `approveOwn` for all data. The same applies if a client merges itself and sends its result into a protected branch. Such a client can leave out changes, and no graph shows this. An administrator can still change schemas and rules directly.
+
+One person with two accounts is two users for the service.
+
+Covers:
+- `req~change-approval~2`
 
 Needs: impl, utest
 
@@ -159,7 +196,7 @@ A scenario contains only the data that its creator can read. Its creator can del
 
 Covers:
 - `req~secret-profiles~2`
-- `req~data-permissions~1`
+- `req~data-permissions~2`
 
 Needs: impl, utest
 

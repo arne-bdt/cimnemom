@@ -10,28 +10,32 @@ const data = (name) => fileURLToPath(new URL(`data/${name}`, import.meta.url))
 const schema = (name) => fileURLToPath(new URL(`../../nmm/resources/schemas/cgmes-3.0/61970-600-2_${name}-AP-Voc-RDFS2020.rdf`, import.meta.url))
 const PASSWORD = 'only-for-this-test-1'
 
-/** Make a user in Keycloak, in the same way as an administrator. */
-async function makeUser(name, role) {
+/** Send requests to Keycloak as its administrator. */
+async function keycloak() {
   const password = readFileSync(process.env.CIMNEMOM_LOGIN_PASSWORD ?? 'secrets/login-admin-password', 'utf8').trim()
-  const send = async (path, options) => {
+  const send = async (path, options, allowed) => {
     const response = await fetch(`${LOGIN}${path}`, options)
-    if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`)
+    if (!response.ok && response.status !== allowed) throw new Error(`${path}: ${response.status} ${await response.text()}`)
     return response
   }
   const { access_token: token } = await (await send('/realms/master/protocol/openid-connect/token', { method: 'POST',
     body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password }) })).json()
-  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
-  const users = '/admin/realms/cimnemom/users'
-  const user = await send(users, { method: 'POST', headers, body: JSON.stringify({ username: name, enabled: true, email: `${name}@example.org`, firstName: name, lastName: 'Test',
-    emailVerified: true, credentials: [{ type: 'password', value: PASSWORD, temporary: false }] }) })
+  return (method, path, body, allowed) => send(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }, allowed)
+}
+
+/** Make a user in Keycloak, in the same way as an administrator. */
+async function makeUser(name, role, realm = 'cimnemom') {
+  const send = await keycloak()
+  const user = await send('POST', `/admin/realms/${realm}/users`, { username: name, enabled: true, email: `${name}@example.org`, firstName: name, lastName: 'Test',
+    emailVerified: true, credentials: [{ type: 'password', value: PASSWORD, temporary: false }] })
   if (role) {
-    const found = await (await send(`/admin/realms/cimnemom/roles/${role}`, { headers })).json()
-    await send(`${new URL(user.headers.get('Location')).pathname}/role-mappings/realm`, { method: 'POST', headers, body: JSON.stringify([found]) })
+    const found = await (await send('GET', `/admin/realms/${realm}/roles/${role}`)).json()
+    await send('POST', `${new URL(user.headers.get('Location')).pathname}/role-mappings/realm`, [found])
   }
 }
 
 // [utest->dsn~ui-session~1]
-// [utest->dsn~ui-permissions~2]
+// [utest->dsn~ui-permissions~3]
 // [utest->dsn~ui-review~1]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
@@ -74,7 +78,8 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await admin.getByLabel('Type', { exact: true }).selectOption('user')
     await admin.getByLabel('Login name').fill(names.anna)
     await admin.getByLabel('Profile', { exact: true }).fill('EQ')
-    for (const name of ['Create', 'Change', 'Delete']) await admin.locator('form label', { hasText: name }).click()
+    await admin.getByLabel('Dataset', { exact: true }).last().fill(dataset)
+    for (const name of ['Create', 'Change', 'Delete']) await admin.locator('form label').filter({ hasText: new RegExp(`^${name}$`) }).click()
     const add = admin.getByRole('button', { name: 'Add the permission' })
     await expect(async () => {
       if (await add.isEnabled()) await add.click()
@@ -132,4 +137,28 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(guest.locator('#username')).toBeVisible()
   })
   expect(problems).toEqual([])
+})
+
+// [utest->dsn~login~1]
+test('a user of a different login service gets the role model user', async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(60_000)
+  // A second realm has the function of Microsoft. The connection and its rule for the role come from the file of the realm.
+  const send = await keycloak()
+  await send('POST', '/admin/realms', { realm: 'company', enabled: true, clients: [{ clientId: 'broker', secret: PASSWORD, redirectUris: [`${LOGIN}/*`] }] }, 409)
+  const path = '/admin/realms/cimnemom/identity-provider/instances/microsoft'
+  const microsoft = await (await send('GET', path)).json()
+  const [outside, inside] = [LOGIN, 'http://localhost:8080'].map((address) => `${address}/realms/company`)
+  await send('PUT', path, { ...microsoft, enabled: true, config: { ...microsoft.config, clientId: 'broker', clientSecret: PASSWORD, issuer: outside,
+    authorizationUrl: `${outside}/protocol/openid-connect/auth`, tokenUrl: `${inside}/protocol/openid-connect/token`, jwksUrl: `${inside}/protocol/openid-connect/certs` } })
+  const name = `eva-${browserName}-${Date.now()}`
+  await makeUser(name, null, 'company')
+  const page = await (await browser.newContext({ baseURL })).newPage()
+  await page.goto('/?view=permissions')
+  await page.getByRole('link', { name: 'Microsoft Entra ID' }).click()
+  await page.locator('#username').fill(name)
+  await page.locator('#password').fill(PASSWORD)
+  await page.locator('#kc-login').click()
+  const own = page.getByRole('region', { name: 'Your permissions' })
+  await expect(page.locator('dl')).toContainText('Model user')
+  await expect(own).toContainText('read')
 })

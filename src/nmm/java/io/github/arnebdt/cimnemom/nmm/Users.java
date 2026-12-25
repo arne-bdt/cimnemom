@@ -1,16 +1,22 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.servlet.HandlerMapping;
 
 /** Tells who sent the request, and what this user can do. Work in the background has no user, and thus does not use this class. */
 // [impl->dsn~permission-enforcement~1]
@@ -22,8 +28,10 @@ class Users {
     private final LoginSettings settings;
     private final GrantLog grants;
     private final StoreClient store;
+    private final DatasetSources sources;
 
-    Users(LoginSettings settings, GrantLog grants, StoreClient store) {
+    Users(LoginSettings settings, GrantLog grants, StoreClient store, DatasetSources sources) {
+        this.sources = sources;
         this.settings = settings;
         this.grants = grants;
         this.store = store;
@@ -40,17 +48,70 @@ class Users {
         throw new VersionException(Code.FORBIDDEN, "The request has no user.");
     }
 
-    /** What the user can read. It contains no permission for a change. */
-    Access forReading() {
-        var user = current();
-        return user.isLocal() ? Access.ALL : grants.newest().grants().access(user, false);
+    /** The permissions of the user for one dataset. */
+    Grants grants(String dataset) {
+        return grants.newest().grants().of(current(), () -> source(dataset));
     }
 
-    /** What the user can change in a branch. */
-    Access forChange(String dataset, String branch) {
+    /**
+     * A scenario contains data of its source. Thus the permissions of the source apply, and the user cannot get more with a copy.
+     *
+     * @return null if nobody knows the source at this time. Then no permission for a single dataset applies.
+     */
+    // [impl->dsn~dataset-permissions~1]
+    String source(String dataset) {
+        if (dataset == null) {
+            return null;
+        }
+        var known = sources.get(dataset);
+        if (known.isPresent()) {
+            return known.get();
+        }
+        // An earlier version of this service made the dataset.
+        try {
+            var next = Scenarios.source(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Scenarios.GRAPH));
+            var source = next == null ? dataset : next.equals(dataset) ? null : source(next);
+            if (source != null) {
+                sources.add(dataset, source);
+            }
+            return source;
+        } catch (StoreClient.StoreException e) {
+            // The dataset does not exist, or it is not in memory.
+            if (e.status() == 404 || e.status() == 409) {
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    /** Test if the user can see that a dataset exists. */
+    // [impl->dsn~dataset-permissions~1]
+    boolean canSee(String dataset) {
         var user = current();
-        return user.isLocal() ? Access.ALL
-                : grants.newest().grants().access(user, user.has(Right.EDIT) && (user.has(Right.APPROVE) || !isProtected(dataset, branch)));
+        return user.isLocal() || user.has(Right.CONFIGURE) || !grants(dataset).grants().isEmpty();
+    }
+
+    /** What the user can read. It contains no permission for a change. */
+    Access forReading(String dataset) {
+        var user = current();
+        return user.isLocal() ? Access.ALL : grants(dataset).access(user, grant -> false);
+    }
+
+    /** What the user can change in a branch. A change that goes directly into a protected branch is also an approval of this change. */
+    // [impl->dsn~own-approval~1]
+    Access forChange(String dataset, String branch) {
+        return forChange(dataset, isProtected(dataset, branch), true);
+    }
+
+    /** What the user can merge into a branch. The method requireMerge examines who made the changes. */
+    Access forMerge(String dataset, String branch) {
+        return forChange(dataset, isProtected(dataset, branch), false);
+    }
+
+    private Access forChange(String dataset, boolean isProtected, boolean isOwn) {
+        var user = current();
+        return user.isLocal() ? Access.ALL : grants(dataset).access(user, grant ->
+                user.has(Right.EDIT) && (!isProtected || user.has(Right.APPROVE) && (!isOwn || grant.approveOwn())));
     }
 
     boolean isProtected(String branch) {
@@ -80,10 +141,54 @@ class Users {
         }
     }
 
+    /**
+     * Examine who made the changes that a merge brings into a protected branch.
+     *
+     * @param into the newest commit of the branch
+     * @param from the commit that the merge adds to it
+     */
+    // [impl->dsn~own-approval~1]
+    void requireApproval(String dataset, String branch, UUID into, UUID from) {
+        var user = current();
+        if (user.isLocal() || !isProtected(dataset, branch)) {
+            return;
+        }
+        var access = forChange(dataset, true, true);
+        for (var commit : store.commitsSince(dataset, from, into, user.name())) {
+            // The commit tells no operations. Thus the user needs all of them.
+            if (commit.graphs().stream().anyMatch(graph -> access.operations(graph).size() < Operation.values().length)) {
+                throw new VersionException(Code.FORBIDDEN, "The change contains your own commit " + commit.id()
+                        + ". You do not have the permission to approve your own changes of this data. A different model manager must approve it.");
+            }
+        }
+    }
+
+    /** The user can make a protected branch only if no other person must approve its content. */
+    // [impl->dsn~own-approval~1]
+    void requireNewProtected(String dataset, String branch) {
+        require(Right.APPROVE, "make the protected branch " + branch);
+        requireAllApproval(dataset, "make the protected branch " + branch);
+    }
+
+    /** A client that merges itself can also leave out changes. No graph of the commit then shows this. */
+    // [impl->dsn~own-approval~1]
+    void requireOwnMerge(String dataset, String branch) {
+        if (isProtected(dataset, branch)) {
+            requireAllApproval(dataset, "merge your own result into the protected branch " + branch);
+        }
+    }
+
+    private void requireAllApproval(String dataset, String action) {
+        var access = forChange(dataset, true, true);
+        if (!current().isLocal() && !Part.STARTS.stream().allMatch(start -> access.operations(start + "?:?").size() == Operation.values().length)) {
+            throw new VersionException(Code.FORBIDDEN, "To " + action + ", you need the permission to approve your own changes of all data.");
+        }
+    }
+
     /** The user can read each graph of the grid. */
-    boolean canReadAll() {
+    boolean canReadAll(String dataset) {
         // No permission for a single authority or a single profile agrees with these names.
-        var access = forReading();
+        var access = forReading(dataset);
         return Part.STARTS.stream().allMatch(start -> access.canRead(start + "?:?"));
     }
 
@@ -119,7 +224,14 @@ class Users {
 
     /** Remove the names of data that the user cannot read from an error message. */
     String visible(String text) {
-        return text == null || current().isLocal() ? text : visible(forReading(), text);
+        return text == null || current().isLocal() ? text : visible(forReading(requested()), text);
+    }
+
+    /** The dataset in the address of the request, or null. */
+    static String requested() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        return attributes != null && attributes.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof Map<?, ?> variables
+                && variables.get("dataset") instanceof String dataset ? dataset : null;
     }
 
     static String visible(Access access, String text) {

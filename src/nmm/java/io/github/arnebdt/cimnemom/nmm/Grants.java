@@ -9,14 +9,16 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * The permissions for the data of authorities and profiles. They apply to all datasets.
+ * The permissions for the data of datasets, authorities and profiles.
  *
  * @param grants each entry adds a permission. Without an entry, there is no permission.
  */
-// [impl->dsn~grants~2]
+// [impl->dsn~grants~3]
 record Grants(List<Grant> grants) {
 
     static final String ANY = "*";
@@ -29,18 +31,21 @@ record Grants(List<Grant> grants) {
     private static final List<String> FACTS = List.of("cgmes:scenario", Part.CONTEXT.getURI());
 
     /** These grants apply until an administrator changes them. The roles limit the operations also. */
-    static final Grants DEFAULT = new Grants(List.of(new Grant("role:" + Role.MODEL_USER.id(), ANY, ANY, ONLY_READ),
-            new Grant("role:" + Role.MODELER.id(), ANY, ANY, EVERYTHING), new Grant("role:" + Role.MODEL_MANAGER.id(), ANY, ANY, EVERYTHING),
-            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ONLY_READ)));
+    static final Grants DEFAULT = new Grants(List.of(new Grant("role:" + Role.MODEL_USER.id(), ANY, ANY, ANY, ONLY_READ, false),
+            new Grant("role:" + Role.MODELER.id(), ANY, ANY, ANY, EVERYTHING, false),
+            new Grant("role:" + Role.MODEL_MANAGER.id(), ANY, ANY, ANY, EVERYTHING, true),
+            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ANY, ONLY_READ, false)));
 
     /**
      * One permission.
      *
      * @param subject role:NAME, group:PATH or user:NAME
-     * @param mas     the authority, or a star for all
-     * @param profile the short name of the profile, or a star for all
+     * @param dataset    the name of the dataset, or a star for all. It also applies to the scenarios of the dataset.
+     * @param mas        the authority, or a star for all
+     * @param profile    the short name of the profile, or a star for all
+     * @param approveOwn true if a user who approves changes can also approve the own changes of this data
      */
-    record Grant(String subject, String mas, String profile, Set<Operation> operations) {
+    record Grant(String subject, String dataset, String mas, String profile, Set<Operation> operations, Boolean approveOwn) {
 
         Grant {
             if (subject == null || !subject.matches("(?s)(role|group|user):.+") || subject.length() > 300) {
@@ -48,6 +53,11 @@ record Grants(List<Grant> grants) {
             }
             if (subject.startsWith("role:") && Role.of(subject.substring(5)).isEmpty()) {
                 throw invalid("There is no role " + subject.substring(5));
+            }
+            // A version from before the permissions for datasets has no value.
+            dataset = dataset == null ? ANY : dataset.strip();
+            if (dataset.isEmpty() || dataset.length() > 200) {
+                throw invalid("The permission must contain the name of a dataset, or a star for all.");
             }
             mas = mas == null ? "" : mas.strip();
             if (!mas.equals(ANY)) {
@@ -60,6 +70,10 @@ record Grants(List<Grant> grants) {
                 throw invalid("Each permission must contain the operation READ.");
             }
             operations = Set.copyOf(operations);
+            approveOwn = approveOwn != null && approveOwn;
+            if (approveOwn && operations.size() < 2) {
+                throw invalid("A user who can only read data has no own changes to approve.");
+            }
         }
 
         boolean appliesTo(User user) {
@@ -80,17 +94,30 @@ record Grants(List<Grant> grants) {
         return new VersionException(Code.INVALID, message);
     }
 
+    /** The permissions of a user for one dataset. */
+    // [impl->dsn~dataset-permissions~1]
+    Grants of(User user, Supplier<String> dataset) {
+        var own = grants.stream().filter(grant -> grant.appliesTo(user)).toList();
+        // The search for the source of a scenario needs a request to the store. Most users do not need it.
+        var name = own.stream().allMatch(grant -> grant.dataset().equals(ANY)) ? null : dataset.get();
+        return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equals(name)).toList());
+    }
+
     /**
      * Calculate the permissions for the names of the graphs. A name contains the profile and the authority. Thus the result is
      * correct for each version of each dataset.
      *
-     * @param canEdit true if the user is permitted to change data at all
+     * @param changes the entries that also permit changes, for a user who is permitted to change data at all
      */
-    Access access(User user, boolean canEdit) {
+    Access access(User user, Predicate<Grant> changes) {
         if (user.isLocal()) {
             return Access.ALL;
         }
         if (!user.has(Right.READ)) {
+            return Access.NONE;
+        }
+        if (grants.isEmpty() && !user.has(Right.CONFIGURE)) {
+            // For this user, the dataset does not exist.
             return Access.NONE;
         }
         var rules = new ArrayList<Rule>();
@@ -99,7 +126,7 @@ record Grants(List<Grant> grants) {
         FACTS.forEach(name -> rules.add(new Rule(name, List.of(), ONLY_READ)));
         for (var grant : grants) {
             if (grant.appliesTo(user)) {
-                var operations = canEdit ? grant.operations() : ONLY_READ;
+                var operations = changes.test(grant) ? grant.operations() : ONLY_READ;
                 // The service itself writes the information about the data after each change.
                 var infos = operations.size() > 1 ? EVERYTHING : ONLY_READ;
                 for (var start : Part.STARTS) {

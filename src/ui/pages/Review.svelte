@@ -1,6 +1,6 @@
 <script>
   import { Button, InlineLoading, TextInput } from 'carbon-components-svelte'
-  import { mayChange } from '../lib/access.js'
+  import { mayMerge } from '../lib/access.js'
   import { changesSince, describeChanges, merge } from '../lib/changes.js'
   import * as model from '../lib/model.js'
   import { branchOf, readAuthor } from '../lib/session.js'
@@ -57,7 +57,7 @@
         <p role="status">There are no changes.</p>
       {:else}
         {#if content.others.length}<p>The branch also changes these graphs: {#each content.others as graph (graph)}<code>{graph}</code>{' '}{/each}</p>{/if}
-        {#if mayChange(INTO)}
+        {#if mayMerge(INTO)}
           <section>
             <h2>Approve</h2>
             <div class="row">

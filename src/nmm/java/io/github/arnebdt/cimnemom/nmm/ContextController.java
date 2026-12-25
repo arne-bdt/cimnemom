@@ -77,7 +77,7 @@ class ContextController {
                 entries.values().stream().map(List::getFirst).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
                         .flatMap(entry -> entry.values(form -> form.dependency()).stream())).toList());
         var result = new ArrayList<Entry>();
-        var access = users.forReading();
+        var access = users.forReading(dataset);
         all.forEach((graph, data) -> {
             if (!access.canRead(graph)) {
                 return;

@@ -131,6 +131,9 @@ class ModelChanges {
                 var changes = StoreClient.changes(trial);
                 var branch = trial.header(VersionHeaders.BRANCH);
                 users.checkInfos(dataset, branch, changes);
+                if (merged != null) {
+                    users.requireOwnMerge(dataset, branch);
+                }
                 return complete(dataset, trial, headers, changes, Set.of(), merged == null ? "" : "&merged=" + StoreClient.encode(merged),
                         users.forChange(dataset, branch));
             }
@@ -221,15 +224,16 @@ class ModelChanges {
         users.requireMerge(dataset, request.into());
         // Somebody approved the data of a protected branch before. Thus each user can bring it into a different branch.
         // [impl->dsn~protected-branches~1]
-        var access = users.isProtected(request.from()) && !users.isProtected(request.into()) ? Access.ALL : users.forChange(dataset, request.into());
+        var access = users.isProtected(request.from()) && !users.isProtected(request.into()) ? Access.ALL : users.forMerge(dataset, request.into());
         var path = StoreClient.path(dataset, "/version/merge");
         var body = json.apply(new MergeRequest(request.into(), request.from(), Part.INFOS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
                 if (result.equals("NOTHING_TO_DO")) {
-                    return new Merged(result, users.forReading().visible(store.commit(dataset, trial.commit())));
+                    return new Merged(result, users.forReading(dataset).visible(store.commit(dataset, trial.commit())));
                 }
+                users.requireApproval(dataset, request.into(), trial.commit(), UUID.fromString(trial.header(VersionHeaders.FROM)));
                 if (!result.equals("NEW_COMMIT")) {
                     // The branch only moves. Use the exact commit, because its branch can have a new commit now.
                     var from = UUID.fromString(trial.header(VersionHeaders.FROM));
@@ -241,12 +245,12 @@ class ModelChanges {
                     }
                     var moved = move(dataset, request.into(), trial.commit(), from, author, access);
                     validations.changed(dataset, request.into(), trial.commit(), from, triggers, author);
-                    return new Merged(moved.result(), users.forReading().visible(moved.commit()));
+                    return new Merged(moved.result(), users.forReading(dataset).visible(moved.commit()));
                 }
                 var changes = StoreClient.changes(trial);
                 var unchanged = mergeInfos(dataset, trial, changes);
                 var merged = complete(dataset, trial, headers, changes, unchanged, "&merged=" + trial.header(VersionHeaders.FROM), access);
-                return new Merged(result, users.forReading().visible(merged.commit()));
+                return new Merged(result, users.forReading(dataset).visible(merged.commit()));
             }
         });
     }
@@ -271,7 +275,7 @@ class ModelChanges {
             return JSON.writeValueAsBytes(branch);
         }
         if (users.isProtected(branch.name())) {
-            users.require(Right.APPROVE, "make the protected branch " + branch.name());
+            users.requireNewProtected(dataset, branch.name());
         }
         var from = store.find(dataset, branch.from());
         var triggers = List.of(Trigger.BRANCH);

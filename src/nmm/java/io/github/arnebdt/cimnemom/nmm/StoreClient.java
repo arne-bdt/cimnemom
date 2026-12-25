@@ -209,6 +209,9 @@ class StoreClient {
         if (name == null) {
             return head(dataset, Selector.MAIN);
         }
+        if (Selector.isId(name)) {
+            return UUID.fromString(name);
+        }
         for (var ref : get(path(dataset, "/version/refs"), Ref[].class)) {
             if (ref.name().equals(name)) {
                 return ref.commit();
@@ -223,6 +226,11 @@ class StoreClient {
         } catch (IllegalArgumentException e) {
             throw new VersionException(VersionException.Code.NOT_FOUND, "There is no branch, no tag and no commit " + name);
         }
+    }
+
+    /** The commits of an author that one version contains and a different version does not contain. */
+    List<Commit> commitsSince(String dataset, UUID commit, UUID since, String author) {
+        return List.of(get(path(dataset, "/version/commits?commit=" + commit + "&since=" + since + "&author=" + encode(author)), Commit[].class));
     }
 
     /** The newest commit, up to a commit, that changed one of the graphs. */

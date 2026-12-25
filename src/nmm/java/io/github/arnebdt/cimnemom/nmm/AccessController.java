@@ -46,9 +46,11 @@ class AccessController {
         if (user.isLocal()) {
             return new Session(false, null, null, List.of(), user.rights(), List.of(), List.of());
         }
-        var grants = log.newest().grants();
+        var isVisible = dataset != null && users.canSee(dataset);
+        // Without a dataset, the answer contains the permissions for all datasets.
+        var grants = isVisible ? users.grants(dataset) : log.newest().grants();
         return new Session(true, user.name(), user.displayName(), user.roles().stream().map(Role::id).sorted().toList(), user.rights(),
-                grants.grants().stream().filter(grant -> grant.appliesTo(user)).toList(), users.protectedBranches(dataset));
+                grants.grants().stream().filter(grant -> grant.appliesTo(user)).toList(), users.protectedBranches(isVisible ? dataset : null));
     }
 
     // [impl->dsn~grant-history~1]

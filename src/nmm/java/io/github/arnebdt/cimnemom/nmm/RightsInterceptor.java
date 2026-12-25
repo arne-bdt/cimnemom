@@ -5,11 +5,14 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 
 /** Examines the rights of the user before each request. */
 // [impl->dsn~roles~1]
@@ -37,6 +40,15 @@ class RightsInterceptor implements HandlerInterceptor {
             throw new VersionException(Code.FORBIDDEN, rights.isEmpty()
                     ? "You have no role in cimnemom. An administrator of the login server must give you one."
                     : "You do not have the necessary right. The request needs " + Arrays.stream(needs.value()).map(Enum::name).collect(Collectors.joining(" or ")) + ".");
+        }
+        // The answer is the same as for a dataset that does not exist.
+        // [impl->dsn~dataset-permissions~1]
+        if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables) {
+            for (var name : List.of("dataset", "name")) {
+                if (variables.get(name) instanceof String dataset && (name.equals("dataset") || String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)).startsWith("/datasets/{name}")) && !users.canSee(dataset)) {
+                    throw new VersionException(Code.NOT_FOUND, "There is no dataset " + dataset);
+                }
+            }
         }
         return true;
     }

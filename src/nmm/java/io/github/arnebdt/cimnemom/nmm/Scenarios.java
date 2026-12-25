@@ -134,12 +134,21 @@ class Scenarios {
                 .toList().reversed();
 
         // All data is ready now. An error in the request thus leaves no empty dataset.
-        datasets.create(scenario.name());
+        var source = users.source(dataset);
+        if (source == null) {
+            throw new VersionException(Code.INVALID, "The source of the scenario " + dataset + " is not known. Load its branch main first.");
+        }
+        datasets.create(scenario.name(), source);
         var info = version.info().message().isEmpty()
                 ? new Commit.Info(version.info().author(), "Make a scenario from " + dataset + " at the commit " + commit) : version.info();
         store.copy(scenario.name(), Selector.MAIN, store.head(scenario.name(), Selector.MAIN), id, info, content);
         register.add(scenario.name(), models);
         return ResponseEntity.created(URI.create(StoreClient.path(scenario.name(), "/scenario"))).body(scenario);
+    }
+
+    /** The dataset that a scenario comes from, or null if the graph describes no scenario. */
+    static String source(Graph graph) {
+        return graph.isEmpty() ? null : WorkingData.value(graph, GRAPH, SOURCE);
     }
 
     /** Tell if a user made this dataset as a scenario. */

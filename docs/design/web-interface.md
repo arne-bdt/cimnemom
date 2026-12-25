@@ -713,11 +713,11 @@ Covers:
 Needs: impl, utest
 
 ### Permissions Page
-`dsn~ui-permissions~2`
+`dsn~ui-permissions~3`
 
 Status: approved
 
-Each user sees the own roles and permissions. A user with the right "Grant" also sees all permissions and the history.
+Each user sees the own roles and permissions, with the dataset and the permission to approve own changes. A user with the right "Grant" also sees all permissions and the history.
 
 Each change sends the complete list with the version that the user read. If a different administrator made a change before, the page shows the newest version and keeps the input.
 
@@ -731,9 +731,9 @@ Needs: impl, utest
 
 Status: approved
 
-The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The button "Merge into main" needs the right "Approve".
+The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The button "Merge into main" needs the right "Approve". The server examines if the user can approve the own changes.
 
-If the user cannot change the original branch, the page "Changes" asks for the name of a new branch. After "Save", the review page of this branch opens. If "Save" has an error, the application deletes the new branch.
+The user sometimes cannot change the original branch, or the server rejects the direct change. Then the page "Changes" asks for the name of a new branch. After "Save", the review page of this branch opens. If "Save" has an error, the application deletes the new branch.
 
 Covers:
 - `req~ui-review~1`

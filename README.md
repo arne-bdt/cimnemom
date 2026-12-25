@@ -73,16 +73,17 @@ Open `http://localhost:8180/admin/` and log in as `admin` with the password from
 1. In "Users", make a user. In "Credentials", set a password. In "Role mapping", assign one or more of the [roles](docs/design/login.md) `model-user`, `modeler`, `model-manager` and `model-administrator`.
 2. Log in at `http://localhost:8080` as a model administrator. The page with your name shows the permissions for each authority and each profile.
 3. At the start, each role has access to all profiles. If a profile contains secret data, delete these entries. Then give each role only the profiles that it needs.
+4. At the start, a model manager can approve own changes. If a second person must approve them, delete the entry and add it again without "Approve own changes".
 
 The realm contains connections for other accounts. They are not active until you complete them:
 
 | Accounts | What you do |
 |---|---|
-| Google | Make an OAuth client in the [Google Cloud console](https://console.cloud.google.com/apis/credentials). Copy its identifier and secret into "Identity providers", "google", and enable it. |
+| Google | Make an OAuth client in the [Google Cloud console](https://console.cloud.google.com/apis/credentials). Copy its identifier and secret into "Identity providers", "google". Enter the domain of your organization in "Hosted Domain", and enable it. |
 | Microsoft | Register an application in the [Entra admin center](https://entra.microsoft.com/). Copy its identifier, secret and tenant into "microsoft", and enable it. |
 | LDAP, Active Directory | In "User federation", "active-directory", enter the address, the account for the search and the start of the search. Then enable it. |
 
-Keycloak shows the redirect address that Google and Microsoft need. A new user from these sources has no role. To give one to many users, assign the role to a group.
+Keycloak shows the redirect address that Google and Microsoft need. At the first login with Google or Microsoft, a user gets the role `model-user`. With the initial permissions, this role reads all data. A new user from LDAP has no role. To give one to many users, assign the role to a group.
 
 In a network, put a proxy with TLS before the two services. Set `CIMNEMOM_ADDRESS` and `CIMNEMOM_LOGIN_ADDRESS` to the addresses with `https`, and add the host name of cimnemom to `ACCESS_ALLOWED_HOSTS`. The proxy must send the headers `X-Forwarded-Proto` and `X-Forwarded-Host`. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` and `KC_PROXY_HEADERS=xforwarded`, thus the services accept these headers.
 

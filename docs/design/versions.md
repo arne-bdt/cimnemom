@@ -276,6 +276,22 @@ Covers:
 
 Needs: impl, utest
 
+### Commits since a Version
+`dsn~commits-since~1`
+
+Status: approved
+
+`GET /{dataset}/version/commits?branch=work&since=main` returns the commits of a version that a different version does not contain. The result also contains the commits of merged branches. The parameter `author` selects the commits of one user.
+
+A merge names only the graphs that its author could have changed. If one side changed a graph, the result must contain this side. Otherwise, the merge names the graph. If the two sides changed a graph, the merge always names it.
+
+The name of a branch or a tag cannot have the form of a commit identifier. Thus a request never confuses them.
+
+Covers:
+- `req~change-approval~2`
+
+Needs: impl, utest
+
 ### Three-Way Merge
 `dsn~three-way-merge~3`
 
@@ -348,7 +364,7 @@ Needs: impl, utest
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `copies`, `history`, `contains`, `merge` and `revert`. `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
+The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `copies`, `history`, `contains`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`

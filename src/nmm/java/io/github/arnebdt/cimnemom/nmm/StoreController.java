@@ -15,10 +15,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -82,7 +84,7 @@ class StoreController {
     // [impl->dsn~permission-enforcement~1]
     private HttpHeaders userHeaders(HttpServletRequest request) {
         var headers = headers(request);
-        StoreClient.limit(headers, users.forReading());
+        StoreClient.limit(headers, users.forReading(Users.requested()));
         return headers;
     }
 
@@ -94,9 +96,19 @@ class StoreController {
         return request.getRequestURI() + (request.getQueryString() == null ? "" : "?" + request.getQueryString());
     }
 
+    /** Only the datasets that the user has a permission for. */
+    // [impl->dsn~dataset-permissions~1]
+    @Needs(Right.READ)
+    @GetMapping("/datasets")
+    List<String> datasets() {
+        try (var answer = store.send(HttpMethod.GET, "/datasets", new HttpHeaders(), null)) {
+            return Stream.of(answer.json(String[].class)).filter(users::canSee).toList();
+        }
+    }
+
     /** Send the request to the store, and its answer to the client. */
     @Needs(Right.READ)
-    @RequestMapping(path = {"/datasets", "/{dataset}/{function}/**"}, method = {RequestMethod.GET, RequestMethod.HEAD})
+    @RequestMapping(path = "/{dataset}/{function}/**", method = {RequestMethod.GET, RequestMethod.HEAD})
     void read(HttpServletRequest request, HttpServletResponse response) throws IOException {
         forward(path(request), request, response);
     }

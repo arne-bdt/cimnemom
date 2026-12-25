@@ -28,6 +28,7 @@ Read only the file that you need for the task.
 | What does a term mean? | `docs/glossary.md` |
 | What is not decided? | `docs/arc42/11-risks.md` |
 | What did an agent decide? | `docs/review.md` |
+| Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
 | All other architecture topics | `docs/arc42/` |
 
 Background information is listed in `resources/index.md`. It is not part of the project.

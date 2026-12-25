@@ -53,7 +53,7 @@ class SchemaController {
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}")
     ResponseEntity<Void> create(@PathVariable String name, HttpServletRequest request) {
-        datasets.create(name);
+        datasets.create(name, null);
         if (!newSchemas.isEmpty()) {
             add(name, Selector.MAIN, null, new Commit.Info("cimnemom", "Load the schemas"), newSchemas.profiles(), request);
         }

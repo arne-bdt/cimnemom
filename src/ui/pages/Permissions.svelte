@@ -32,6 +32,8 @@
     changes++
   }
   const operations = (grant) => access.OPERATIONS.filter(([id]) => grant.operations.includes(id)).map(([, text]) => text.toLowerCase()).join(', ')
+  const dataset = (grant) => grant.dataset === '*' ? 'all' : grant.dataset
+  const ownText = (grant) => grant.approveOwn ? 'yes' : 'no'
   const authority = (grant) => grant.mas === '*' ? 'all' : model.showAuthority(grant.mas)
   const profile = (grant) => grant.profile === '*' ? 'all' : grant.profile
 </script>
@@ -48,8 +50,8 @@
       <dt>Rights</dt><dd>{session.rights.map((right) => access.RIGHTS[right]).join(', ') || 'none'}</dd>
       <dt>Protected branches</dt><dd>{session.protectedBranches.join(', ') || 'none in this dataset'}</dd>
     </dl>
-    <Table label="Your permissions" columns={['Authority', 'Profile', 'Operations']}>
-      {#each session.grants as grant}<tr><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td></tr>{/each}
+    <Table label="Your permissions" columns={['Dataset', 'Authority', 'Profile', 'Operations', 'Approve own changes']}>
+      {#each session.grants as grant}<tr><td class="text">{dataset(grant)}</td><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td><td>{ownText(grant)}</td></tr>{/each}
     </Table>
   </section>
 {:else}
@@ -64,12 +66,12 @@
       {const formProblem = $derived(access.problemOfGrant(form, grants))}
       <section>
         <h2>Permissions of all users</h2>
-        <p>Without an entry, a user cannot see the data. The entries apply to all datasets. A user also needs a role from the login server, and the role limits what the user can do.</p>
+        <p>Without an entry, a user cannot see the data. An entry for a dataset also applies to its scenarios. A user also needs a role from the login server, and the role limits what the user can do.</p>
         <p>If a profile contains secret data, use no entry for all profiles. Give each role only the profiles that it needs. An entry for all profiles also includes the secret ones.</p>
-        <Table label="Permissions of all users" columns={['Who', 'Authority', 'Profile', 'Operations', 'Action']}>
+        <Table label="Permissions of all users" columns={['Who', 'Dataset', 'Authority', 'Profile', 'Operations', 'Approve own changes', 'Action']}>
           {#each grants as grant}
-            <tr><th scope="row">{access.subjectText(grant.subject)}</th><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td>
-              <td><Button kind="ghost" size="small" disabled={isBusy} aria-label={`Delete the permission of ${access.subjectText(grant.subject)} for ${profile(grant)}`} on:click={() => write(version, grants.filter((other) => other !== grant))}>Delete</Button></td></tr>
+            <tr><th scope="row">{access.subjectText(grant.subject)}</th><td class="text">{dataset(grant)}</td><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td><td>{ownText(grant)}</td>
+              <td><Button kind="ghost" size="small" disabled={isBusy} aria-label={`Delete the permission of ${access.subjectText(grant.subject)} for ${profile(grant)}${grant.dataset === '*' ? '' : ` in ${grant.dataset}`}`} on:click={() => write(version, grants.filter((other) => other !== grant))}>Delete</Button></td></tr>
           {/each}
         </Table>
         <form class="editing" onsubmit={(event) => { event.preventDefault(); if (!formProblem) write(version, [...grants, access.grantOf(form)]) }}>
@@ -81,17 +83,20 @@
             {:else}
               <TextInput size="sm" labelText={form.type === 'group' ? 'Group' : 'Login name'} placeholder={form.type === 'group' ? '/Planning' : ''} bind:value={form.name} />
             {/if}
+            <TextInput size="sm" labelText="Dataset" list="datasets" bind:value={form.dataset} />
             <TextInput size="sm" labelText="Authority (MAS)" list="authorities" bind:value={form.mas} />
             <TextInput size="sm" labelText="Profile" list="profiles" bind:value={form.profile} />
           </div>
+          <datalist id="datasets"><option value="*">all</option>{#each data.datasets as name (name)}<option value={name}></option>{/each}</datalist>
           <datalist id="authorities"><option value="*">all</option>{#each authorities as name (name)}<option value={name}></option>{/each}</datalist>
           <datalist id="profiles"><option value="*">all</option>{#each profiles as name (name)}<option value={name}></option>{/each}</datalist>
-          <p class="quiet">A star selects all authorities, or all profiles.</p>
+          <p class="quiet">A star selects all datasets, all authorities, or all profiles.</p>
           <div class="row">
             {#each access.OPERATIONS as [id, text] (id)}
               <Checkbox labelText={text} checked={id === 'READ' || form.operations.includes(id)} disabled={id === 'READ'} on:check={(event) => { if (id !== 'READ' && event.detail !== form.operations.includes(id)) form = { ...form, operations: event.detail ? [...form.operations, id] : form.operations.filter((other) => other !== id) } }} />
             {/each}
           </div>
+          <Checkbox labelText="Approve own changes" helperText="Without this permission, a different model manager must approve the changes of this user." bind:checked={form.approveOwn} />
           {#if formProblem}<p class="problem" role="status">{formProblem}</p>{/if}
           <Button type="submit" size="small" disabled={isBusy || Boolean(formProblem)}>Add the permission</Button>
         </form>

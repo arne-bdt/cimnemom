@@ -209,23 +209,23 @@ class ValidationController {
             throw new VersionException(Code.INVALID, "The limit must be from 1 to " + MAX_REPORTS + ".");
         }
         store.head(dataset, io.github.arnebdt.cimnemom.version.Selector.MAIN);
-        var access = users.forReading();
-        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(access, report)).map(this::withoutSecrets).toList();
+        var access = users.forReading(dataset);
+        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(dataset, access, report)).map(report -> withoutSecrets(dataset, report)).toList();
     }
 
     /** The results contain names and values of the data. Thus the user needs the permission to read all of it. */
     // [impl->dsn~permission-enforcement~1]
-    private boolean isVisible(Access access, Report report) {
+    private boolean isVisible(String dataset, Access access, Report report) {
         if (report.data() == null || report.data().isEmpty()) {
             // The report does not tell its data, for example before its start or after an error.
-            return users.canReadAll() || report.author().equals(users.current().name());
+            return users.canReadAll(dataset) || report.author().equals(users.current().name());
         }
         return report.data().stream().allMatch(access::canRead);
     }
 
     /** The validation knows all data. Thus its message can name authorities and times that the user does not know. */
-    private Report withoutSecrets(Report report) {
-        if (users.canReadAll()) {
+    private Report withoutSecrets(String dataset, Report report) {
+        if (users.canReadAll(dataset)) {
             return report;
         }
         var message = report.message() == null ? null : "There is a message. It can contain data that you do not have the permission for.";
@@ -235,10 +235,10 @@ class ValidationController {
 
     private Report find(String dataset, UUID id) {
         var report = log.get(dataset, id).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no validation " + id + "."));
-        if (!isVisible(users.forReading(), report)) {
+        if (!isVisible(dataset, users.forReading(dataset), report)) {
             throw new VersionException(Code.FORBIDDEN, "The report contains data that you do not have the permission for.");
         }
-        return withoutSecrets(report);
+        return withoutSecrets(dataset, report);
     }
 
     @Needs(Right.READ)

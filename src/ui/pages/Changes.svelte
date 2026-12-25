@@ -1,6 +1,6 @@
 <script>
   import { Button, InlineLoading, RadioButton, RadioButtonGroup, TextInput } from 'carbon-components-svelte'
-  import { mayChange } from '../lib/access.js'
+  import { mayChange, whoChanges } from '../lib/access.js'
   import { brokenLinksQuery, changesSince, describeChanges, merge, sendChanges } from '../lib/changes.js'
   import { questions, readConflicts, resolution } from '../lib/conflict.js'
   import { inverse } from '../lib/edit.js'
@@ -21,7 +21,9 @@
   let message = $state('')
   let newBranch = $state('')
   /** If only a manager can change the branch, the user saves into a new branch, and the manager reviews it. */
-  const isDirect = $derived(mayChange(selection.into))
+  /** The permissions can be different for each profile. Thus only the server knows if the user can save directly. */
+  let isRejected = $state(false)
+  const isDirect = $derived(mayChange(selection.into) && !isRejected)
   const branchProblem = $derived(isDirect ? '' : problemOfBranch(newBranch.trim(), data.refs))
   let task = $state('')
   let problem = $state.raw(null)
@@ -72,17 +74,20 @@
   })
   const save = () => run('Save', async () => {
     if (!data.session.login) writeAuthor(author)
-    const into = isDirect ? selection.into : newBranch.trim()
+    // The value must stay the same until the end, also if the server rejects the direct change.
+    const isSameBranch = isDirect
+    const into = isSameBranch ? selection.into : newBranch.trim()
     try {
-      if (!isDirect) await createBranch(selection.dataset, into, selection.into)
+      if (!isSameBranch) await createBranch(selection.dataset, into, selection.into)
       const { commit } = await merge(data.base, into, branch, options()).catch(async (error) => {
         // After the user solves the problem, the name must be free again.
-        if (!isDirect) await deleteBranch(selection.dataset, into).catch(() => {})
+        if (!isSameBranch) await deleteBranch(selection.dataset, into).catch(() => {})
+        else if (error.code === 'forbidden') isRejected = true
         throw error
       })
       // The data is safe now. The temporary branch disappears later if this request fails.
       await discardEdit(selection.dataset, branch).catch(() => forgetEdit(selection.dataset, branch))
-      navigate({ ...model.NO_DETAILS, ...isDirect ? { view: 'commit', commit: commit.id } : { view: 'review' }, at: `branch=${into}`, into: '' })
+      navigate({ ...model.NO_DETAILS, ...isSameBranch ? { view: 'commit', commit: commit.id } : { view: 'review' }, at: `branch=${into}`, into: '' })
       reload()
     } catch (error) {
       if (error.code !== 'merge_conflict') throw error
@@ -174,7 +179,7 @@
       {#if content.isTooMuch || content.result.count || content.others.length}
         <section>
           <h2>{isDirect ? `Save into the branch ${selection.into}` : 'Save into a new branch'}</h2>
-          {#if !isDirect}<p>Only a model manager can change the branch {selection.into}. Save your changes into a new branch. Then a manager can review and merge it.</p>{/if}
+          {#if !isDirect}<p>{whoChanges(selection.into)} Save your changes into a new branch. Then a manager can review and merge it.</p>{/if}
           <div class="row">
             {#if !data.session.login}<TextInput size="sm" labelText="Your name" bind:value={author} />{/if}
             {#if !isDirect}<TextInput size="sm" labelText="Name of the new branch" helperText={newBranch ? branchProblem : ''} bind:value={newBranch} />{/if}

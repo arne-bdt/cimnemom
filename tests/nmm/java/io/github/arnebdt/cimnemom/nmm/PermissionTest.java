@@ -41,8 +41,8 @@ class PermissionTest extends GridTestBase {
               {"subject":"role:model-user","mas":"*","profile":"EQ","operations":["READ"]},
               {"subject":"role:model-administrator","mas":"*","profile":"EQ","operations":["READ"]},
               {"subject":"role:modeler","mas":"*","profile":"EQ","operations":["CREATE","READ","UPDATE","DELETE"]},
-              {"subject":"role:model-manager","mas":"*","profile":"EQ","operations":["CREATE","READ","UPDATE","DELETE"]},
-              {"subject":"user:boss","mas":"*","profile":"SSH","operations":["CREATE","READ","UPDATE","DELETE"]},
+              {"subject":"role:model-manager","mas":"*","profile":"EQ","operations":["CREATE","READ","UPDATE","DELETE"],"approveOwn":true},
+              {"subject":"user:boss","mas":"*","profile":"SSH","operations":["CREATE","READ","UPDATE","DELETE"],"approveOwn":true},
               {"subject":"user:reader","mas":"*","profile":"EQ","operations":["READ"]},
               {"subject":"group:/south","mas":"http://example.org/south","profile":"EQ","operations":["CREATE","READ","UPDATE"]}]}""";
 
@@ -60,6 +60,7 @@ class PermissionTest extends GridTestBase {
     static void login(DynamicPropertyRegistry registry) {
         registry.add("nmm.login.issuer", LOGIN::issuer);
         registry.add("nmm.login.client-secret", () -> "secret");
+        registry.add("nmm.login.protected-branches", () -> "main,release");
     }
 
     @Override
@@ -213,7 +214,7 @@ class PermissionTest extends GridTestBase {
 
     // Reading
 
-    // [utest->dsn~grants~2]
+    // [utest->dsn~grants~3]
     @Test
     void onlyAnEntryForTheProfileOrForAllProfilesShowsIt() throws Exception {
         loadSecret();
@@ -327,7 +328,7 @@ class PermissionTest extends GridTestBase {
 
     // Changes
 
-    // [utest->dsn~grants~2]
+    // [utest->dsn~grants~3]
     @Test
     void aGrantIsForOneAuthority() throws Exception {
         loadSecret();
@@ -467,7 +468,7 @@ class PermissionTest extends GridTestBase {
     }
 
     // [utest->dsn~grant-history~1]
-    // [utest->dsn~grants~2]
+    // [utest->dsn~grants~3]
     @Test
     void eachChangeOfThePermissionsHasAVersion() throws Exception {
         for (var user : List.of(BOSS, ANNA, READER)) {
@@ -631,5 +632,212 @@ class PermissionTest extends GridTestBase {
         var hidden = json(as(SAM, "GET", path, null)).get("leftOut").toString();
         assertThat(hidden).contains("It uses data that you do not have the permission for").doesNotContain("north", "newer");
         assertThat(as(SAM, "GET", "/" + dataset + "/cimxml?mas=" + encode(SOUTH) + "&start=SV", null).body()).doesNotContain(NORTH);
+    }
+
+    // Datasets
+
+    private static final String ALL = "[\"CREATE\",\"READ\",\"UPDATE\",\"DELETE\"]";
+
+    private static String entry(String subject, String dataset, String profile, String operations, boolean approveOwn) {
+        return "{\"subject\":\"" + subject + "\",\"dataset\":\"" + dataset + "\",\"mas\":\"*\",\"profile\":\"" + profile + "\",\"operations\":" + operations
+                + ",\"approveOwn\":" + approveOwn + "}";
+    }
+
+    private static String entries(String... entries) {
+        return "{\"grants\":[" + String.join(",", entries) + "]}";
+    }
+
+    // [utest->dsn~dataset-permissions~1]
+    @Test
+    void aDatasetWithoutAPermissionDoesNotExist() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("user:anna", dataset, "EQ", ALL, false), entry("user:rita", "other", "*", "[\"READ\"]", false)));
+        assertThat(as(ANNA, "GET", "/datasets", null).body()).contains(dataset);
+        assertThat(as(ADMIN, "GET", "/datasets", null).body()).contains(dataset);
+        assertThat(as(READER, "GET", "/datasets", null).body()).doesNotContain(dataset);
+        for (var path : List.of("/version/history", "/version/refs", "/context", "/models", "/sparql?query=ASK%7B%7D", "/data", "/validations", "/cimxml", "/schemas", "/scenario", "/version/commits?since=main")) {
+            var hidden = as(READER, "GET", "/" + dataset + path, null);
+            assertProblem(hidden, 404, "not_found");
+            assertThat(hidden.body()).as(path).contains("There is no dataset " + dataset);
+        }
+        assertProblem(as(ANNA, "DELETE", "/datasets/unknown", null), 404, "not_found");
+        assertThat(json(as(READER, "GET", "/session?dataset=" + dataset, null)).get("grants")).hasSize(1);
+        assertThat(json(as(ANNA, "GET", "/session?dataset=" + dataset, null)).get("grants")).hasSize(1);
+        assertProblem(as(ADMIN, "GET", "/" + dataset + "x/version/refs", null), 404, "not_found");
+    }
+
+    // [utest->dsn~dataset-permissions~1]
+    @Test
+    void aScenarioHasThePermissionsOfItsSource() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("user:anna", dataset, "EQ", ALL, false), entry("user:rita", dataset + "-study", "*", "[\"READ\"]", false)));
+        var name = dataset + "-study";
+        var body = "{\"name\":\"%s\",\"start\":\"2026-01-01T00:30:00Z\",\"end\":\"2026-01-01T01:30:00Z\"}";
+        json(as(BOSS, "POST", "/" + dataset + "/scenarios", body.formatted(name), "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + name + "/scenarios", body.formatted(name + "2"), "Content-Type", JSON));
+        for (var scenario : List.of(name, name + "2")) {
+            assertThat(as(ANNA, "GET", "/datasets", null).body()).contains("\"" + scenario + "\"");
+            var context = as(ANNA, "GET", "/" + scenario + "/context", null).body();
+            assertThat(context).contains("cgmes:model:EQ").doesNotContain("cgmes:model:SSH");
+            // The name of a scenario gives nobody a permission, because its creator selects the name.
+            assertProblem(as(READER, "GET", "/" + scenario + "/context", null), 404, "not_found");
+        }
+    }
+
+    // Approval
+
+    // [utest->dsn~own-approval~1]
+    @Test
+    void anotherPersonApprovesTheChange() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, false), entry("role:modeler", "*", "*", ALL, false), entry("user:boss", "*", "EQ", ALL, true)));
+        // Nobody else sees a direct change before it is in the branch.
+        assertDenied(update(MANAGER, "main", insert(OPEN, "1")));
+        token = MANAGER;
+        assertDenied(load(zip(model(id('d'), "CoreEquipment", SOUTH, T1, 1, "south")), "application/zip", ""));
+        assertThat(branch(MANAGER, "max").statusCode()).isEqualTo(201);
+        json(update(MANAGER, "max", insert(OPEN, "1")));
+        var own = merge(MANAGER, "max", "main");
+        assertDenied(own);
+        assertThat(own.body()).contains("A different model manager must approve it");
+
+        // A merge into the branch of a different person does not hide the author.
+        assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
+        json(update(ANNA, "work", insert(OPEN, "2")));
+        json(merge(ANNA, "max", "work"));
+        assertDenied(merge(MANAGER, "work", "main"));
+        var tip = json(as(ANNA, "GET", "/" + dataset + "/version/branches/work", null)).get("commit").asString();
+        assertDenied(as(MANAGER, "POST", "/" + dataset + "/version/commits?merged=" + tip, "TX .\nTC .\n", "Content-Type", PATCH));
+
+        // The branch main could get the change also with a new start.
+        json(merge(BOSS, "work", "main"));
+        assertThat(branch(ANNA, "more").statusCode()).isEqualTo(201);
+        json(update(ANNA, "more", insert(OPEN, "3")));
+        json(merge(MANAGER, "more", "main"));
+    }
+
+    // [utest->dsn~own-approval~1]
+    // [utest->dsn~commits-since~1]
+    @Test
+    void anUpdateOfABranchIsNoOwnChange() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, false), entry("role:modeler", "*", "*", ALL, false), entry("user:boss", "*", "*", ALL, true)));
+        assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
+        json(update(ANNA, "work", insert(OPEN, "2")));
+        json(update(BOSS, "main", insert(SECRET, "3")));
+        // The manager only brings approved data into the branch.
+        json(merge(MANAGER, "main", "work"));
+        assertThat(json(as(MANAGER, "GET", "/" + dataset + "/version/commits?branch=work&since=main&author=max", null)).get(0).get("graphs").toString()).doesNotContain("SSH");
+        json(merge(MANAGER, "work", "main"));
+    }
+
+    // [utest->dsn~own-approval~1]
+    @Test
+    void aNewProtectedBranchNeedsTheApprovalToo() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, false), entry("user:boss", "*", "*", ALL, true)));
+        assertThat(branch(MANAGER, "max").statusCode()).isEqualTo(201);
+        json(update(MANAGER, "max", insert(OPEN, "1")));
+        var body = "{\"name\":\"release\",\"from\":\"max\"}";
+        assertDenied(as(MANAGER, "POST", "/" + dataset + "/version/branches", body, "Content-Type", JSON));
+        assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", body, "Content-Type", JSON).statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~grants~3]
+    @Test
+    void anEntryWithoutADatasetAppliesToAll() throws Exception {
+        var grants = json(as(ADMIN, "GET", "/permissions", null)).get("grants").get("grants");
+        assertThat(grants.get(0).get("dataset").asString()).isEqualTo("*");
+        assertThat(grants.get(0).get("approveOwn").asBoolean()).isFalse();
+        var version = "\"" + id(as(ADMIN, "GET", "/permissions", null)) + "\"";
+        for (var bad : List.of(entry("user:a", " ", "*", ALL, false), entry("user:a", "*", "*", "[\"READ\"]", true))) {
+            assertProblem(as(ADMIN, "PUT", "/permissions", entries(bad), "Content-Type", JSON, "If-Match", version), 400, "invalid");
+        }
+    }
+
+    private String head(String user, String branch) throws Exception {
+        return json(as(user, "GET", "/" + dataset + "/version/branches/" + branch, null)).get("commit").asString();
+    }
+
+    private HttpResponse<String> ownMerge(String user, String branch, String merged) throws Exception {
+        return as(user, "POST", "/" + dataset + "/version/commits?branch=" + branch + "&merged=" + merged, "TX .\nTC .\n", "Content-Type", PATCH);
+    }
+
+    // [utest->dsn~own-approval~1]
+    // [utest->dsn~commits-since~1]
+    @Test
+    void aMergeCannotLeaveOutTheChangesOfOthers() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, false), entry("role:modeler", "*", "*", ALL, false), entry("user:boss", "*", "*", ALL, true)));
+        for (var name : List.of("old", "good")) {
+            assertThat(branch(ANNA, name).statusCode()).isEqualTo(201);
+        }
+        json(update(BOSS, "main", insert(OPEN, "3")));
+        json(ownMerge(MANAGER, "old", head(MANAGER, "main")));
+        assertDenied(merge(MANAGER, "old", "main"));
+        json(update(ANNA, "good", insert(SECRET, "4")));
+        assertDenied(ownMerge(MANAGER, "main", head(ANNA, "good")));
+        json(merge(MANAGER, "good", "main"));
+        assertThat(as(BOSS, "GET", "/" + dataset + "/data?graph=" + encode(OPEN), null).body()).contains("urn:uuid:3");
+    }
+
+    // [utest->dsn~own-approval~1]
+    @Test
+    void aBranchCannotHaveTheNameOfACommit() throws Exception {
+        loadSecret();
+        var commit = head(BOSS, "main");
+        assertProblem(branch(BOSS, commit), 400, "invalid");
+        assertProblem(as(BOSS, "POST", "/" + dataset + "/version/tags", "{\"name\":\"" + commit + "\"}", "Content-Type", JSON), 400, "invalid");
+    }
+
+    // [utest->dsn~own-approval~1]
+    @Test
+    void theApprovalNeedsAllOperations() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, false), entry("user:max", "*", "*", "[\"READ\",\"CREATE\"]", true)));
+        assertThat(branch(MANAGER, "max").statusCode()).isEqualTo(201);
+        json(update(MANAGER, "max", "DELETE WHERE { GRAPH <" + OPEN + "> { ?s ?p ?o } }"));
+        assertDenied(merge(MANAGER, "max", "main"));
+        assertThat(branch(MANAGER, "other").statusCode()).isEqualTo(201);
+        json(update(MANAGER, "other", "INSERT DATA { GRAPH <http://example.org/g> { <urn:a> <urn:b> <urn:c> } }"));
+        assertDenied(merge(MANAGER, "other", "main"));
+    }
+
+    // [utest->dsn~dataset-permissions~1]
+    @Test
+    void theNameOfADeletedSourceGivesNothing() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("user:anna", dataset, "EQ", ALL, false), entry("user:sam", dataset + "-open", "*", ALL, false)));
+        var body = "{\"name\":\"%s\",\"start\":\"2026-01-01T00:30:00Z\",\"end\":\"2026-01-01T01:30:00Z\"}";
+        token = ADMIN;
+        assertThat(send("PUT", "/datasets/" + dataset + "-open", "").statusCode()).isBetween(200, 299);
+        token = BOSS;
+        var secret = dataset;
+        dataset = secret + "-open";
+        load(model(id('d'), "CoreEquipment", SOUTH, T1, 1, "south"));
+        dataset = secret;
+        json(as(BOSS, "POST", "/" + dataset + "/scenarios", body.formatted(dataset + "-a"), "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + dataset + "-a/scenarios", body.formatted(dataset + "-b"), "Content-Type", JSON));
+        assertThat(as(BOSS, "DELETE", "/datasets/" + dataset + "-a", null).statusCode()).isEqualTo(204);
+        // Sam uses the free name for a scenario of data that Sam can read.
+        json(as(SAM, "POST", "/" + dataset + "-open/scenarios", body.formatted(dataset + "-a"), "Content-Type", JSON));
+        assertThat(as(SAM, "GET", "/" + dataset + "-a/context", null).statusCode()).isEqualTo(200);
+        assertProblem(as(SAM, "GET", "/" + dataset + "-b/context", null), 404, "not_found");
+        assertThat(as(ANNA, "GET", "/" + dataset + "-b/context", null).body()).contains("cgmes:model:EQ");
+    }
+
+    // [utest->dsn~dataset-permissions~1]
+    @Test
+    void anUnloadedOrEncodedDatasetKeepsItsPermissions() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("user:anna", dataset, "EQ", ALL, false), entry("user:sam", "other", "*", ALL, false)));
+        for (var path : List.of("/datasets/", "/%64atasets/")) {
+            assertProblem(as(SAM, "POST", path + dataset + "/unload", ""), 404, "not_found");
+        }
+        assertThat(as(BOSS, "POST", "/datasets/" + dataset + "/unload", "").statusCode()).isEqualTo(204);
+        assertThat(as(SAM, "GET", "/datasets", null).body()).doesNotContain(dataset);
+        assertThat(as(ANNA, "GET", "/datasets", null).body()).contains(dataset);
+        assertThat(as(ANNA, "POST", "/datasets/" + dataset + "/load", "").statusCode()).isEqualTo(204);
+        assertThat(as(ANNA, "GET", "/" + dataset + "/context", null).statusCode()).isEqualTo(200);
     }
 }

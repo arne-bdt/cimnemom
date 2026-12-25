@@ -17,32 +17,38 @@ export async function logout() {
 }
 export const may = (right) => session.rights.includes(right)
 /** The server makes the decision for each change. The page only hides actions that cannot succeed. */
-export const mayChange = (branch) => may('EDIT') && (may('APPROVE') || !session.protectedBranches.includes(branch))
+const isProtected = (branch) => session.protectedBranches.includes(branch)
+export const mayMerge = (branch) => may('EDIT') && (may('APPROVE') || !isProtected(branch))
+/** A change that goes directly into a protected branch has no second person. */
+export const mayChange = (branch) => mayMerge(branch) && (!isProtected(branch) || session.grants.some((grant) => grant.approveOwn))
+/** Tell why the user cannot change a branch directly. */
+export const whoChanges = (branch) => may('APPROVE') ? `A different model manager must approve your changes of the branch ${branch}.` : `Only a model manager can change the branch ${branch}.`
 
 export const ROLES = [['model-user', 'Model user'], ['modeler', 'Modeler'], ['model-manager', 'Model manager'], ['model-administrator', 'Model administrator']]
 export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'Change'], ['DELETE', 'Delete']]
 export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, rules and datasets', GRANT: 'change permissions' }
 export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User']]
 
-// [impl->dsn~ui-permissions~2]
+// [impl->dsn~ui-permissions~3]
 export function subjectText(subject) {
   const [type, ...rest] = subject.split(':')
   const name = rest.join(':')
   return type === 'role' ? `role ${ROLES.find(([id]) => id === name)?.[1] ?? name}` : `${type} ${name}`
 }
 
-export const newGrant = () => ({ type: 'role', name: 'modeler', mas: '*', profile: '*', operations: ['READ'] })
+export const newGrant = () => ({ type: 'role', name: 'modeler', dataset: '*', mas: '*', profile: '*', operations: ['READ'], approveOwn: false })
 
 /** The entry for the server. A user who can change data can always read it. */
-export const grantOf = (form) => ({ subject: `${form.type}:${form.name.trim()}`, mas: form.mas.trim() || '*', profile: form.profile.trim() || '*',
-  operations: OPERATIONS.map(([id]) => id).filter((id) => id === 'READ' || form.operations.includes(id)) })
+export const grantOf = (form) => ({ subject: `${form.type}:${form.name.trim()}`, dataset: form.dataset.trim() || '*', mas: form.mas.trim() || '*', profile: form.profile.trim() || '*',
+  operations: OPERATIONS.map(([id]) => id).filter((id) => id === 'READ' || form.operations.includes(id)), approveOwn: form.approveOwn })
 
 export function problemOfGrant(form, grants) {
   if (!form.name.trim()) return 'Enter who gets the permission.'
   if (form.type === 'group' && !form.name.trim().startsWith('/')) return 'The name of a group starts with a slash, for example /Planning.'
   if (!/^(\*|[A-Za-z0-9._-]+)$/.test(form.profile.trim() || '*')) return 'The profile is a short name, for example SSH.'
   const grant = grantOf(form)
-  return grants.some((other) => ['subject', 'mas', 'profile'].every((key) => other[key] === grant[key])) ? 'There is an entry for the same user and the same data. Delete it first.' : ''
+  if (grant.approveOwn && grant.operations.length < 2) return 'A user who can only read data has no own changes to approve.'
+  return grants.some((other) => ['subject', 'dataset', 'mas', 'profile'].every((key) => other[key] === grant[key])) ? 'There is an entry for the same user and the same data. Delete it first.' : ''
 }
 
 export async function readPermissions(signal) {

@@ -148,6 +148,9 @@ class VersionController {
         if (name == null) {
             return Selector.DEFAULT;
         }
+        if (Selector.isId(name)) {
+            return new Selector(null, UUID.fromString(name), null, null);
+        }
         if (!store.isBranch(name) && !store.tags().containsKey(name)) {
             store.refresh();
         }
@@ -186,6 +189,20 @@ class VersionController {
     @GetMapping("/contains")
     Contains contains(@PathVariable String dataset, HttpServletRequest request, @RequestParam UUID id) {
         return new Contains(datasets.get(dataset).contains(Version.of(dataset, request).selector(), id));
+    }
+
+    /**
+     * The commits that the selected version contains and a different version does not contain.
+     *
+     * @param since the name of a branch, the name of a tag or a commit ID
+     */
+    // [impl->dsn~commits-since~1]
+    @GetMapping("/commits")
+    List<Commit> commitsSince(@PathVariable String dataset, @RequestParam String since, @RequestParam(required = false) String author,
+                              HttpServletRequest request) {
+        var store = datasets.get(dataset);
+        return store.commitsSince(Version.of(dataset, request).selector(), find(store, since), commit -> author == null || commit.author().equals(author))
+                .stream().map(Version.access(request)::visible).toList();
     }
 
     @GetMapping("/commits/{id}")

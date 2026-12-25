@@ -58,7 +58,7 @@ class Contexts {
     /** The context for the user of the request. It contains only data that the user can read. */
     // [impl->dsn~permission-enforcement~1]
     Context resolve(String dataset, ContextRequest request) {
-        var access = users.forReading();
+        var access = users.forReading(dataset);
         var commit = store.resolve(dataset, request.selector());
         return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false, access).resolve().visible(access);
     }
@@ -95,7 +95,7 @@ class Contexts {
      */
     // [impl->dsn~scenario-copy~3]
     Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
-        var access = users.forReading();
+        var access = users.forReading(dataset);
         var newest = cache.of(dataset, commit);
         var slots = cache.slots(dataset, commit);
         var times = new TreeSet<Instant>(List.of(start));

@@ -1,6 +1,6 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
-  import { may, mayChange } from '../lib/access.js'
+  import { may, mayChange, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { exportPath, importPath, loadPath, runSteps, save, typeOf } from '../lib/files.js'
   import * as model from '../lib/model.js'
@@ -105,7 +105,7 @@
 
 {#if data.dataset}
   {#if isBranch && !mayChange(branch)}
-    <section><h2>Import</h2><p role="status">{may('EDIT') ? `Only a model manager can change the branch ${branch}. Select or make a different branch.` : 'Your role does not permit an import.'}</p></section>
+    <section><h2>Import</h2><p role="status">{may('EDIT') ? `${whoChanges(branch)} Select or make a different branch.` : 'Your role does not permit an import.'}</p></section>
   {:else if isBranch}
     <section>
       <h2>Import into the branch {branch}</h2>

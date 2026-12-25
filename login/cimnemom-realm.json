@@ -110,7 +110,8 @@
         "clientId": "CHANGE-ME",
         "clientSecret": "CHANGE-ME",
         "syncMode": "FORCE",
-        "defaultScope": "openid profile email"
+        "defaultScope": "openid profile email",
+        "hostedDomain": "CHANGE-ME"
       }
     },
     {
@@ -353,5 +354,25 @@
         }
       }
     ]
-  }
+  },
+  "identityProviderMappers": [
+    {
+      "name": "first role",
+      "identityProviderAlias": "google",
+      "identityProviderMapper": "oidc-hardcoded-role-idp-mapper",
+      "config": {
+        "syncMode": "IMPORT",
+        "role": "model-user"
+      }
+    },
+    {
+      "name": "first role",
+      "identityProviderAlias": "microsoft",
+      "identityProviderMapper": "oidc-hardcoded-role-idp-mapper",
+      "config": {
+        "syncMode": "IMPORT",
+        "role": "model-user"
+      }
+    }
+  ]
 }

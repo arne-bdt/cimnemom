@@ -14,6 +14,18 @@ Covers:
 
 Needs: dsn
 
+### First Role
+`req~first-role~1`
+
+Status: approved
+
+A user who logs in with Google or Microsoft for the first time must get the role model user automatically.
+
+Covers:
+- `feat~login~1`
+
+Needs: dsn
+
 ### Login of Programs
 `req~program-login~1`
 
@@ -88,11 +100,11 @@ Covers:
 Needs: dsn
 
 ### Permissions for Authorities and Profiles
-`req~data-permissions~1`
+`req~data-permissions~2`
 
 Status: approved
 
-An administrator must give permissions to a role, a group or a user. Each permission applies to one authority or to all, and to one profile or to all. It permits to read, create, change or delete objects.
+An administrator must give permissions to a role, a group or a user. Each permission applies to one dataset or to all, to one authority or to all, and to one profile or to all. It permits to read, create, change or delete objects.
 
 Covers:
 - `feat~permissions~1`
@@ -128,11 +140,13 @@ Covers:
 Needs: dsn
 
 ### Approval of Changes
-`req~change-approval~1`
+`req~change-approval~2`
 
 Status: approved
 
 The operator must select protected branches. Only a model manager can change a protected branch or approve changes for it.
+
+An administrator must select who can approve own changes. For all other users, a different model manager must approve the change.
 
 Covers:
 - `feat~permissions~1`

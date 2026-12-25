@@ -96,8 +96,8 @@ class Views {
 
     /** A request that names data without permission gets an error. An empty result could look like a fact. */
     // [impl->dsn~permission-enforcement~1]
-    private void requireRead(Collection<String> names) {
-        var access = users.forReading();
+    private void requireRead(String dataset, Collection<String> names) {
+        var access = users.forReading(dataset);
         for (var name : names) {
             boolean isHidden = Part.isContextName(name) ? !name.equals(Part.CONTEXT.getURI()) && !access.canReadSome(name)
                     : name.startsWith("cgmes:") && Part.of(NodeFactory.createURI(name)).isPresent() && !access.canRead(name);
@@ -126,7 +126,7 @@ class Views {
         for (var name : List.of("default-graph-uri", "named-graph-uri", "using-graph-uri", "using-named-graph-uri")) {
             names.addAll(parameters.getOrDefault(name, List.of()));
         }
-        requireRead(names);
+        requireRead(dataset, names);
         names.removeIf(name -> !Part.isContextName(name));
         return of(dataset, parameters, names, ANY_GRAPH.matcher(normal).find(), "");
     }
@@ -154,7 +154,7 @@ class Views {
     View ofGraphs(String dataset, HttpServletRequest request, String parameter) {
         var parameters = ContextRequest.parameters(request.getQueryString());
         var names = new LinkedHashSet<>(parameters.getOrDefault(parameter, List.of()));
-        requireRead(names);
+        requireRead(dataset, names);
         names.removeIf(name -> !Part.isContextName(name));
         return names.isEmpty() ? View.NONE : of(dataset, parameters, names, false, "");
     }
