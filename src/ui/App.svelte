@@ -20,12 +20,15 @@
   import Diagrams from './pages/Diagrams.svelte'
   import Drawing from './pages/Drawing.svelte'
   import Validation from './pages/Validation.svelte'
+  import { APPEARANCES } from './lib/theme.js'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
   const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing }
   const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['diagrams', 'Diagrams'], ['validation', 'Validation'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
   const AREA = { object: 'objects', commit: 'history', edit: 'objects', table: 'objects', diagram: 'diagrams', map: 'diagrams', compare: 'scenarios' }
 
+  /** @type {{ appearance: string, setAppearance: (value: string) => void }} */
+  let { appearance, setAppearance } = $props()
   let address = $state.raw(location.search)
   let reloads = $state(0)
   let data = $state.raw(null)
@@ -117,8 +120,8 @@
 </Header>
 
 <Content>
-  {#if data?.datasets.length}
-    <div class="bar">
+  <div class="bar">
+    {#if data?.datasets.length}
       <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : 'overview' })}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
@@ -126,8 +129,11 @@
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
       <span class="quiet">Times: {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
-    </div>
-  {/if}
+    {/if}
+    <Select inline size="sm" labelText="Appearance" selected={appearance} on:update={(event) => setAppearance(event.detail)}>
+      {#each Object.entries(APPEARANCES) as [value, text] (value)}<SelectItem {value} {text} />{/each}
+    </Select>
+  </div>
   {#if data && isEdit(selection) && !isGone}
     <div class="editing" role="status">You edit a copy of the branch {selection.into}. Other users see your changes only after you save them.
       {#if selection.view !== 'changes'}<a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes' })}>See and save the changes</a>{/if}</div>

@@ -2,10 +2,16 @@ import { mount } from 'svelte'
 import 'carbon-components-svelte/css/all.css'
 import './style.css'
 import App from './App.svelte'
+import { readAppearance, themeOf, writeAppearance } from './lib/theme.js'
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
-const setTheme = () => document.documentElement.setAttribute('theme', dark.matches ? 'g100' : 'white')
+const storage = (() => { try { return localStorage } catch { return null } })()
+let appearance = readAppearance(storage)
+const setTheme = () => document.documentElement.setAttribute('theme', themeOf(appearance, dark.matches))
 dark.addEventListener('change', setTheme)
+// A different tab of the same browser changes too.
+addEventListener('storage', () => { appearance = readAppearance(storage); setTheme() })
 setTheme()
 
-mount(App, { target: document.getElementById('app') })
+const setAppearance = (value) => { appearance = value; writeAppearance(storage, value); setTheme() }
+mount(App, { target: document.getElementById('app'), props: { appearance, setAppearance } })

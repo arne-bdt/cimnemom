@@ -453,3 +453,17 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Light and Dark Appearance
+`req~ui-appearance~1`
+
+Status: approved
+
+The web interface must let the user select a light or a dark appearance, or the setting of the computer.
+
+Rationale: The best appearance depends on the light in the room.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

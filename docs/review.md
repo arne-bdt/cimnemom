@@ -122,6 +122,7 @@ Add new rows at the end. Remove a row after the review.
 | R141 | 2026-12-25 | The agent drew the symbols. It copied nothing from the standard IEC 60617. | The license of its database does not permit copies. | `dsn~ui-symbols~1` |
 | R142 | 2026-12-25 | The loading uses only permanent limits (PATL), and the lowest one if there are more. The steps are 50, 80 and 100 percent. | A permanent limit is the usual reference. You can give different steps. | `dsn~ui-results~1` |
 | R143 | 2026-12-25 | If a line has no `SvPowerFlow`, the browser calculates the flow from the voltages, and marks it as calculated. | Some models contain the flow only for injections. | `dsn~ui-results~1` |
+| R144 | 2026-12-25 | You asked for a light and a dark appearance. The selection is in the browser, and it does not belong to the account of the user. | It depends on the screen and on the light in the room. | `dsn~ui-appearance~1` |
 
 ## Questions
 

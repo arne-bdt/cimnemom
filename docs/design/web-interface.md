@@ -528,3 +528,17 @@ Covers:
 - `req~ui-supply~1`
 
 Needs: impl, utest
+
+### Appearance
+`dsn~ui-appearance~1`
+
+Status: approved
+
+The page uses the themes `white` and `g100` of Carbon. The selection stays in the browser. The page reads it before it draws anything, thus there is no flash of the wrong theme. Other tabs of the same browser follow a change immediately.
+
+All colors that are not from Carbon have a separate value for each theme in `src/ui/style.css`.
+
+Covers:
+- `req~ui-appearance~1`
+
+Needs: impl, utest
