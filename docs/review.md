@@ -102,6 +102,7 @@ Add new rows at the end. Remove a row after the review.
 | R93 | 2026-12-25 | If the correct version of a graph has no complete copy, the first scenario writes it as a snapshot. | The changes of the source stay independent of the scenario. The next scenario uses the same snapshot. | `dsn~graph-copies~1` |
 | R94 | 2026-12-25 | You decided: a restart can discard temporary branches. | They are only in memory. | `dsn~temporary-branches~1` |
 | R95 | 2026-12-25 | You decided: make the load operation faster first. The database now contains similar graphs as differences from one base graph. The agent accepted ADR 17. | One large grid with 96 SSH loads in 2 seconds and not in 8. Its size in the database is 33 MB and not 225 MB. | `dsn~content-base~1` |
+| R96 | 2026-12-25 | The agent planned the web interface in seven steps, from the search for data to diagrams. | A measurement with one large grid gives 0.07 seconds for a search by name. Thus the first step needs no index for one grid. | [Roadmap](roadmap.md#steps-of-the-web-interface) |
 
 ## Questions
 
@@ -125,3 +126,5 @@ Add new rows at the end. Remove a row after the review.
 | Q22 | 2026-12-24 | An edited EQ applies immediately to each SSH with a link to it. Must the server also validate these SSH models automatically? | The report marks the link as outdated. The client starts the validation. |
 | Q24 | 2026-12-24 | In which form does the master data contain the headers of time series: a profile of its own, or properties in EQ? Which database supplies the values, and with which interface? | The server can omit a profile in a scenario. A client can replace each header with an update. There is no module for time series. |
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
+| Q26 | 2026-12-25 | Can the web interface use Svelte with the components of the Carbon design system? The forms of step W2 need more than ADR 14 permits. The container build then also needs Node.js. | The interface has no libraries. The [plan](roadmap.md#steps-of-the-web-interface) starts with this decision. |
+| Q27 | 2026-12-25 | Can the web interface show diagrams and maps without an editor (step W7)? | The roadmap leaves all diagrams to other tools. |

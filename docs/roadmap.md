@@ -147,6 +147,31 @@ The web interface shows trees, tables and text. It does not include a graphical 
 | Quality of use | It responds quickly, gives clear messages and includes help. It works with different screen sizes and after a network interruption. | B5: NF-3, NF-50, NF-52, NF-54, NF-55, NF-57, NF-82, NF-88. B3: NF-56, NF-89 |
 | Extensions | An administrator can control interface functions and add new views. | B5: IF-53, WS-73 |
 
+### Steps of the web interface
+
+The web interface does not wait for the milestones before M7. It grows in steps, and each step is usable alone. A step starts with its requirements.
+
+The sequence has three rules. A step first uses functions that the server already has. A user must find and understand data before the user changes it. Functions for more than one role wait for the login of M2.
+
+| Step | What a user can do | What the server does not have |
+|---|---|---|
+| W1: Find data | Import and export files. Load and unload branches. Find an object by its name, type or identifier. Read its values with names, units and descriptions from the schema. Follow its links in the two directions, also in an old version. | Search in many large grids at the same time |
+| W2: Edit and save | Change, create and delete objects in forms that the schema supplies. See all changes before "Save", and undo them. See a warning if a change breaks a link. Solve conflicts. | The values of the two sides in the report of a conflict |
+| W3: Check | Start a check before "Save" or at any time. Go from a result to the object. Select rules and export the report. | Names for sets of rules, and stored reports |
+| W4: Scenarios and administration | Make, compare and delete scenarios. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
+| W5: Review and approval | Send changes for approval. Compare the old values with the new values. Approve or reject changes. | Login, roles and the status of changes (M2) |
+| W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | A CSV import |
+| W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. | A decision about the scope |
+
+Views for projects follow with M3. Views for frames follow with M4.
+
+W1 has these four parts, in this sequence:
+
+1. The base of the interface with the three pages that exist, the selection of the dataset and the branch, and local time.
+2. The list of types with the number of objects, the table of objects and the search.
+3. The page of one object, and the objects that a commit changed.
+4. The import, the export, and the functions to load and unload branches.
+
 ## M8: Integration, extension and large models
 
 Goal: cimnemom operates as the central model source for many systems and for European network models.
