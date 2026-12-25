@@ -60,7 +60,7 @@ class ChangeSetController {
         return ResponseEntity.created(URI.create(StoreClient.path(dataset, "/change-sets/" + set.id()))).body(set);
     }
 
-    @Needs(Right.EDIT)
+    @Needs(value = Right.EDIT, action = "review")
     @PostMapping("/{id}")
     ChangeSet change(@PathVariable String dataset, @PathVariable UUID id, @RequestBody Step step, HttpServletRequest http) {
         var headers = StoreController.headers(http);

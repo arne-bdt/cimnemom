@@ -5,8 +5,6 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,8 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 /** The user of the session, and the permissions of all users. */
 @RestController
 class AccessController {
-
-    private static final Logger LOG = LoggerFactory.getLogger(AccessController.class);
 
     /**
      * @param login             false if the service has no login
@@ -70,7 +66,7 @@ class AccessController {
     }
 
     /** Replace all permissions. The header If-Match contains the number of the version that the administrator changed. */
-    @Needs(Right.GRANT)
+    @Needs(value = Right.GRANT, action = "permission-change")
     @PutMapping("/permissions")
     ResponseEntity<GrantLog.Version> put(@RequestBody Grants grants, HttpServletRequest request) {
         var match = request.getHeader(HttpHeaders.IF_MATCH);
@@ -79,7 +75,6 @@ class AccessController {
         }
         var user = users.current();
         var version = log.add(Long.parseLong(match.strip().replace("\"", "")), user.isLocal() ? "anonymous" : user.name(), grants);
-        LOG.info("The user {} changed the permissions. The new version is {}.", version.author(), version.number());
         return response(version);
     }
 

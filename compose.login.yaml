@@ -41,6 +41,9 @@ services:
       # Necessary with a proxy: xforwarded
       KC_PROXY_HEADERS:
       KC_HEALTH_ENABLED: "true"
+      # The security log also contains successful logins and all changes of accounts.
+      KC_SPI_EVENTS_LISTENER__JBOSS_LOGGING__SUCCESS_LEVEL: info
+      KC_LOG_CONSOLE_OUTPUT: json
       CIMNEMOM_ADDRESS: ${CIMNEMOM_ADDRESS:-http://localhost:8080}
     secrets: [login-database-password, login-admin-password, login-client-secret]
     volumes: ["./login:/opt/keycloak/data/import:ro"]

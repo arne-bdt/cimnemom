@@ -182,6 +182,10 @@ Add new rows at the end. Delete a row after the review.
 | R173 | 2026-12-25 | A merge without a change set stays possible for a model manager. | Programs and small installations use it. The right "Approve" is necessary in all cases. | `dsn~change-set-approval~1` |
 | R174 | 2026-12-25 | Each user with the right "Edit" can propose the changes of each branch, not only the author. | Many users can work in one branch, and a branch has no owner. | `dsn~change-set-status~1` |
 | R175 | 2026-12-25 | If somebody deletes a branch, its open change set becomes rejected. Nobody can delete a change set. | The history must stay complete, and no fifth status is necessary. | `dsn~change-set-status~1` |
+| R176 | 2026-12-25 | You agreed to R171 to R175. A model manager can still merge a branch without a change set. | Programs and small installations need it. | `dsn~change-set-approval~1` |
+| R177 | 2026-12-25 | The agent wrote and approved the requirements and the design for the security log. The events come from the list of the NMM requirements (SEC-9 to SEC-11). | You permitted the work on the next step of the roadmap. | [Security log](design/security-log.md) |
+| R178 | 2026-12-25 | Events go to the standard output, and optionally to a syslog server with UDP. | Each container platform collects the output safely. A transport of our own with encryption needs a queue and more code. | `dsn~security-log-transport~1` |
+| R179 | 2026-12-25 | Keycloak keeps its own log for passwords and accounts. cimnemom does not copy these events. | cimnemom does not see them, and each fact has one location. | `dsn~security-events~1` |
 
 ## Questions
 

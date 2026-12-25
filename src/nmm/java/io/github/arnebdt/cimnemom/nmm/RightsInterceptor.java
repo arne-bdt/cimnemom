@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,10 @@ class RightsInterceptor implements HandlerInterceptor {
             // This is also an error without a login. Then each test finds it.
             throw new IllegalStateException("The method " + method + " does not tell which right it needs.");
         }
+        // [impl->dsn~security-events~1]
+        var action = !needs.action().isEmpty() ? needs.action() : needs.value().length > 0 && !Set.of("GET", "HEAD").contains(request.getMethod())
+                && Stream.of(needs.value()).noneMatch(right -> right == Right.READ || right == Right.EDIT) ? "configuration-change" : null;
+        request.setAttribute(SecurityEvents.ACTION, action);
         var rights = users.current().rights();
         if (needs.value().length > 0 && Stream.of(needs.value()).noneMatch(rights::contains)) {
             throw new VersionException(Code.FORBIDDEN, rights.isEmpty()
@@ -46,6 +51,8 @@ class RightsInterceptor implements HandlerInterceptor {
         if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables) {
             for (var name : List.of("dataset", "name")) {
                 if (variables.get(name) instanceof String dataset && (name.equals("dataset") || String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)).startsWith("/datasets/{name}")) && !users.canSee(dataset)) {
+                    // The client cannot see the reason, but the operator can.
+                    SecurityEvents.set(request, SecurityEvents.DENIED, "There is no dataset with this name, or the user has no permission for it");
                     throw new VersionException(Code.NOT_FOUND, "There is no dataset " + dataset);
                 }
             }

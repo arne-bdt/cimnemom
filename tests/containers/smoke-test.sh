@@ -25,6 +25,11 @@ test "$(count)" = 2
 test "$(breaker)" = "Breaker 1"
 curl -fsS "$url/$name/models" | grep -q "urn:uuid:11111111-1111-4111-8111-111111111111"
 curl -fsS "$url/" | grep -q "<title>cimnemom</title>"
+# The security log contains the start of each service and the new dataset, as JSON.
+for service in store nmm; do
+  docker compose logs --no-log-prefix "$service" | grep '"logger":"security"' | grep -q '"event":{"action":"start","outcome":"success"}'
+done
+docker compose logs --no-log-prefix nmm | grep '"logger":"security"' | grep '"action":"configuration-change"' | grep -q "/datasets/$name"
 # The user is not root, and the image contains no password.
 test "$(docker compose exec -T store id -u)" = 10001
 test "$(docker compose exec -T nmm id -u)" = 10001

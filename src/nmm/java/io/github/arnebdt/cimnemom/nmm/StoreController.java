@@ -212,7 +212,7 @@ class StoreController {
         return change(dataset, request, response);
     }
 
-    @Needs({Right.EDIT, Right.CONFIGURE})
+    @Needs(value = {Right.EDIT, Right.CONFIGURE}, action = "merge")
     @PostMapping("/{dataset}/version/merge")
     ResponseEntity<Merged> merge(@PathVariable String dataset, @RequestBody MergeRequest body, HttpServletRequest request) {
         rejectTrial(request);

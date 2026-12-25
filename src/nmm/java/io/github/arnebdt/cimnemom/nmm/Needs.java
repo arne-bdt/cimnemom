@@ -12,4 +12,11 @@ import java.lang.annotation.Target;
 @interface Needs {
     /** If the list is empty, each user of the login server can send the request. */
     Right[] value();
+
+    /**
+     * The name of this action in the security log. Without it, only a change that needs the right CONFIGURE, APPROVE or GRANT
+     * is in the log.
+     */
+    // [impl->dsn~security-events~1]
+    String action() default "";
 }

@@ -62,6 +62,7 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 | `NMM_LOGIN_PROTECTED_BRANCHES` | NMM service | The branches that only a model manager can change | `main` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
+| `SECURITY_LOG_SYSLOG` | the two services | The host and the port of a syslog server for the [security log](#read-the-security-log) | only the standard output |
 
 ### Add the login
 
@@ -91,6 +92,16 @@ Keycloak shows the redirect address that Google and Microsoft need. At the first
 In a network, put a proxy with TLS before the two services. Set `CIMNEMOM_ADDRESS` and `CIMNEMOM_LOGIN_ADDRESS` to the addresses with `https`, and add the host name of cimnemom to `ACCESS_ALLOWED_HOSTS`. The proxy must send the headers `X-Forwarded-Proto` and `X-Forwarded-Host`. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` and `KC_PROXY_HEADERS=xforwarded`, thus the services accept these headers.
 
 A program gets a token from Keycloak and sends it in the header `Authorization: Bearer`. For this, make a client with "Service accounts roles" in Keycloak, and assign a role to it.
+
+### Read the security log
+
+The [security log](docs/design/security-log.md) shows logins, rejected requests, changes of permissions and settings, approvals and deletions. This command shows the events of cimnemom:
+
+```text
+docker compose logs --no-log-prefix nmm store | grep '"logger":"security"'
+```
+
+Keycloak writes the events about passwords and accounts into its own log with the name `org.keycloak.events`. It can also send them to a [syslog server](https://www.keycloak.org/server/logging). The events contain names and network addresses of persons. Thus select who can read them and when your log system deletes them.
 
 ### Add a background for the map
 

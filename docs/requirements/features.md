@@ -152,3 +152,12 @@ Status: approved
 A user can propose changes, and a different person can approve or reject them.
 
 Needs: req
+
+### Security Log
+`feat~security-log~1`
+
+Status: approved
+
+An operator can see who used the system in which way, and can find attacks.
+
+Needs: req

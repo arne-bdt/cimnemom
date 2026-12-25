@@ -14,14 +14,14 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.event.InteractiveAuthenticationSuccessEvent;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -53,6 +53,8 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.firewall.HttpFirewall;
 import org.springframework.security.web.firewall.StrictHttpFirewall;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -67,7 +69,6 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableWebSecurity
 class LoginConfiguration implements WebMvcConfigurer {
 
-    private static final Logger LOG = LoggerFactory.getLogger(LoginConfiguration.class);
     private static final String KEYCLOAK = "keycloak";
     private static final String START = "/oauth2/authorization/" + KEYCLOAK;
     /** Get a new access token before the old token ends. */
@@ -84,6 +85,16 @@ class LoginConfiguration implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(rights);
+    }
+
+    /** Spring Security sends this event only for the login of a browser, and not for a token in a request. */
+    // [impl->dsn~security-events~1]
+    @EventListener
+    void loggedIn(InteractiveAuthenticationSuccessEvent event) {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            attributes.getRequest().setAttribute(SecurityEvents.USER, SecurityEvents.nameOf(event.getAuthentication()));
+            SecurityEvents.set(attributes.getRequest(), "login", null);
+        }
     }
 
     /** The names of branches can contain these characters. */
@@ -124,12 +135,18 @@ class LoginConfiguration implements WebMvcConfigurer {
                 .requestCache(cache -> cache.requestCache(requests))
                 .oauth2Login(login -> login.loginPage(START).clientRegistrationRepository(registrations).authorizedClientRepository(clients)
                         .failureHandler((request, response, e) -> {
-                            LOG.warn("A login failed: {}", e.getMessage());
+                            SecurityEvents.set(request, "login", e.getMessage());
                             problem(response, HttpServletResponse.SC_FORBIDDEN, "login", "The login failed. Open the start page to try again.");
                         }))
                 .oauth2ResourceServer(server -> server.authenticationEntryPoint(entryPoint())
                         .jwt(jwt -> jwt.decoder(tokens).jwtAuthenticationConverter(token -> new User.Token(User.of(token.getClaims())))))
-                .logout(all -> all.logoutRequestMatcher(request -> HttpMethod.POST.matches(request.getMethod()) && request.getRequestURI().equals("/logout")).logoutSuccessHandler(logout))
+                .logout(all -> all.logoutRequestMatcher(request -> HttpMethod.POST.matches(request.getMethod()) && request.getRequestURI().equals("/logout")).logoutSuccessHandler((request, response, authentication) -> {
+                    if (authentication != null) {
+                        request.setAttribute(SecurityEvents.USER, SecurityEvents.nameOf(authentication));
+                        SecurityEvents.set(request, "logout", null);
+                    }
+                    logout.onLogoutSuccess(request, response, authentication);
+                }))
                 .exceptionHandling(all -> all.authenticationEntryPoint(entryPoint()))
                 .addFilterBefore(new SessionUser(clients, manager, tokens), AuthorizationFilter.class)
                 .addFilterAfter(new Author(), AuthorizationFilter.class)
@@ -170,6 +187,9 @@ class LoginConfiguration implements WebMvcConfigurer {
                 response.sendRedirect(START);
                 return;
             }
+            if (e != null) {
+                request.setAttribute(SecurityEvents.REASON, e.getMessage());
+            }
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
             problem(response, HttpServletResponse.SC_UNAUTHORIZED, "login", "Send a valid access token, or open the start page to log in.");
         };
@@ -206,7 +226,7 @@ class LoginConfiguration implements WebMvcConfigurer {
                     // The session keeps the login. This context is only for the request.
                     SecurityContextHolder.setContext(new SecurityContextImpl(new User.Token(User.of(token.getClaims()))));
                 } catch (OAuth2AuthorizationException | JwtException e) {
-                    LOG.info("A session ended: {}", e.getMessage());
+                    SecurityEvents.set(request, "session-end", e.getMessage());
                     SecurityContextHolder.clearContext();
                     var session = request.getSession(false);
                     if (session != null) {
@@ -257,6 +277,7 @@ class LoginConfiguration implements WebMvcConfigurer {
                 return;
             }
             var author = VersionHeaders.encode(user.name());
+            request.setAttribute(SecurityEvents.USER, user.name());
             chain.doFilter(new HttpServletRequestWrapper(request) {
                 @Override
                 public String getHeader(String name) {
@@ -268,10 +289,6 @@ class LoginConfiguration implements WebMvcConfigurer {
                     return VersionHeaders.AUTHOR.equalsIgnoreCase(name) ? Collections.enumeration(List.of(author)) : super.getHeaders(name);
                 }
             }, response);
-            if (response.getStatus() == HttpServletResponse.SC_FORBIDDEN) {
-                // [impl->dsn~permission-enforcement~1]
-                LOG.warn("Access denied: user {}, request {} {}", user.name(), request.getMethod(), request.getRequestURI());
-            }
         }
     }
 }

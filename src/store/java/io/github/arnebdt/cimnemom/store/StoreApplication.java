@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
 import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
+import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import java.time.Clock;
 import org.apache.jena.query.ARQ;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -15,11 +16,13 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /** The store: a SPARQL server that keeps each version of its datasets. It knows nothing about CIM. */
 @SpringBootApplication
 @EnableScheduling
+@Import(SecurityLogConfiguration.class)
 @EnableConfigurationProperties({StoreSettings.class, AccessSettings.class})
 public class StoreApplication {
 

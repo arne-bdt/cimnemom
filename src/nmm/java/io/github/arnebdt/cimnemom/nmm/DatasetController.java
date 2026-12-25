@@ -56,7 +56,7 @@ class DatasetController {
         sources.put(name, source == null ? name : source);
     }
 
-    @Needs({Right.EDIT, Right.CONFIGURE})
+    @Needs(value = {Right.EDIT, Right.CONFIGURE}, action = "deletion")
     @DeleteMapping("/datasets/{name}")
     ResponseEntity<Void> delete(@PathVariable String name, HttpServletRequest request) {
         var user = users.current();
@@ -91,7 +91,7 @@ class DatasetController {
     }
 
     /** Delete a branch. With the parameter "data", also delete the commits that only this branch contains. This always applies to a temporary branch. */
-    @Needs({Right.EDIT, Right.CONFIGURE})
+    @Needs(value = {Right.EDIT, Right.CONFIGURE}, action = "deletion")
     @DeleteMapping("/{dataset}/version/branches/{name}")
     ResponseEntity<Deleted> deleteBranch(@PathVariable String dataset, @PathVariable String name,
                                          @RequestParam(defaultValue = "false") boolean data, HttpServletRequest request) {

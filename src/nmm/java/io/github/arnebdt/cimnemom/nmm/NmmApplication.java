@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
+import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import java.io.IOException;
 import java.util.Optional;
 import org.slf4j.LoggerFactory;
@@ -14,10 +15,12 @@ import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
 
 /** The NMM service: CIM models, their headers and their files, on top of the store. */
 @SpringBootApplication
+@Import(SecurityLogConfiguration.class)
 @EnableConfigurationProperties({NmmSettings.class, AccessSettings.class, LoginSettings.class})
 public class NmmApplication {
 
@@ -92,6 +95,14 @@ public class NmmApplication {
         var filter = new FilterRegistrationBean<>(new AccessFilter(settings));
         // It must reject a request before the login reads it.
         filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+        return filter;
+    }
+
+    @Bean
+    FilterRegistrationBean<SecurityEvents> securityEvents() {
+        var filter = new FilterRegistrationBean<>(new SecurityEvents());
+        // It must also see the requests that the other filters reject.
+        filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 5);
         return filter;
     }
 

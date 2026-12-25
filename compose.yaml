@@ -51,6 +51,8 @@ services:
       NMM_DATABASE_URL: jdbc:postgresql://database/cimnemom
       NMM_DATABASE_USER: cimnemom
       NMM_MAP_DIRECTORY: /map
+      # The host and the port of a syslog server for the security log, for example logs.example.org:514
+      SECURITY_LOG_SYSLOG: ${SECURITY_LOG_SYSLOG:-}
     volumes: ["map:/map:ro"]
     secrets: [{source: database-password, target: nmm.database.password}]
     # Without the file compose.login.yaml, there is no login. Thus only this computer can connect.

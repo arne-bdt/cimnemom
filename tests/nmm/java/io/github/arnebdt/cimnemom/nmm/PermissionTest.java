@@ -2,6 +2,10 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import io.github.arnebdt.cimnemom.web.SecurityLog;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -11,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +23,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -180,6 +186,91 @@ class PermissionTest extends GridTestBase {
         LOGIN.isClosed = false;
         assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
         LOGIN.nonce = null;
+    }
+
+    // Security log
+
+    /** The events of an action: the result, the user, the path and the status. */
+    private interface Requests {
+        void send() throws Exception;
+    }
+
+    private static List<String> events(Requests requests) throws Exception {
+        var logger = (Logger) LoggerFactory.getLogger(SecurityLog.NAME);
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try {
+            requests.send();
+            // The service writes an event after it sends the answer.
+            Thread.sleep(300);
+        } finally {
+            logger.detachAppender(events);
+        }
+        return List.copyOf(events.list).stream().map(event -> {
+            var values = new HashMap<String, Object>();
+            event.getKeyValuePairs().forEach(pair -> values.put(pair.key, pair.value));
+            assertThat(values.get("source.ip")).isEqualTo("127.0.0.1");
+            assertThat(event.getFormattedMessage()).doesNotContain("eyJ", "?", "secret");
+            return String.join(" ", String.valueOf(values.get("event.action")), String.valueOf(values.get("event.outcome")), String.valueOf(values.get("user.name")),
+                    String.valueOf(values.get("url.path")), String.valueOf(values.get("http.response.status_code")));
+        }).toList();
+    }
+
+    // [utest->dsn~security-events~1]
+    // [utest->dsn~security-event-fields~1]
+    @Test
+    void theSecurityLogContainsTheImportantRequests() throws Exception {
+        loadSecret();
+        assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
+        var path = "/" + dataset;
+        assertThat(events(() -> {
+            json(as(ANNA, "GET", "/session", null));
+            json(update(ANNA, "work", insert(OPEN, "1")));
+            json(as(ADMIN, "GET", "/permissions", null));
+            as(null, "GET", "/datasets", null);
+        })).isEmpty();
+        assertThat(events(() -> as("x", "GET", "/datasets", null))).containsExactly("authentication failure anonymous /datasets 401");
+        assertThat(events(() -> as(ANNA, "GET", "/permissions?token=secret", null))).containsExactly("access-denied failure anna /permissions 403");
+        assertThat(events(() -> update(ANNA, "main", insert(OPEN, "1")))).containsExactly("access-denied failure anna " + path + "/update 403");
+        assertThat(events(() -> as(ANNA, "GET", "/datasets", null, "Origin", "http://example.org"))).containsExactly("access-denied failure anonymous /datasets 403");
+        assertThat(events(() -> merge(BOSS, "work", "main"))).containsExactly("merge success boss " + path + "/version/merge 200");
+        assertThat(events(() -> merge(BOSS, "unknown", "main"))).containsExactly("merge failure boss " + path + "/version/merge 404");
+        assertThat(events(() -> as(BOSS, "DELETE", path + "/version/branches/work", null))).containsExactly("deletion success boss " + path + "/version/branches/work 204");
+        assertThat(events(() -> as(ADMIN, "PUT", path + "/rule-sets", "{\"rules\":[]}", "Content-Type", JSON)).getFirst()).startsWith("configuration-change success admin " + path + "/rule-sets");
+        assertThat(events(() -> as(ADMIN, "PUT", "/permissions", GRANTS, "Content-Type", JSON, "If-Match", "\"0\""))).hasSize(1).first().asString()
+                .startsWith("permission-change failure admin /permissions 412");
+        grant(entries(entry("user:anna", dataset, "EQ", ALL, false)));
+        // The user gets the answer that the dataset does not exist. The log tells more.
+        assertThat(events(() -> as(READER, "GET", path + "/context", null))).containsExactly("access-denied failure rita " + path + "/context 404");
+    }
+
+    // [utest->dsn~security-events~1]
+    @Test
+    void theSecurityLogContainsTheLoginOfABrowser() throws Exception {
+        var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        LOGIN.user = "anna";
+        LOGIN.roles = List.of("modeler");
+        LOGIN.seconds = 300;
+        LOGIN.isClosed = false;
+        assertThat(events(() -> login(browser))).containsExactly("login success anna /login/oauth2/code/keycloak 302");
+        assertThat(events(() -> assertThat(browser.send(HttpRequest.newBuilder(uri("/logout")).POST(HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200))).containsExactly("logout success anna /logout 200");
+        LOGIN.isClosed = true;
+        assertThat(events(() -> login(browser))).containsExactly("login failure anonymous /login/oauth2/code/keycloak 403");
+        LOGIN.isClosed = false;
+        LOGIN.seconds = 5;
+        login(browser);
+        LOGIN.isClosed = true;
+        assertThat(events(() -> get(browser, "/session"))).containsExactly("session-end success anonymous /session 401");
+        LOGIN.isClosed = false;
+        LOGIN.nonce = null;
+    }
+
+    private void login(HttpClient browser) throws Exception {
+        var login = get(browser, "/oauth2/authorization/keycloak").headers().firstValue("Location").orElseThrow();
+        LOGIN.nonce = parameter(login, "nonce");
+        get(browser, "/login/oauth2/code/keycloak?code=c&state=" + encode(parameter(login, "state")));
     }
 
     private URI uri(String path) {
