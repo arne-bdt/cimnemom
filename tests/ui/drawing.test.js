@@ -57,12 +57,12 @@ describe('the color of a voltage', () => {
     expect(grid.voltages).toEqual([380, 110])
     expect([grid.voltagesOf('line'), grid.voltagesOf('l2'), grid.voltagesOf('b'), grid.voltagesOf('breaker'), grid.voltagesOf('trafo'), grid.voltagesOf('x2'), grid.voltagesOf('unknown')]).toEqual([[380], [380], [380], [110], [380, 110], [110], []])
   })
-  it('stays equal if the grid has fewer voltages, and is grey after eight voltages', () => {
+  it('stays equal if the grid has fewer voltages, and similar voltages get a shade', () => {
     const all = paint.voltageColors([380, 220, 110, 20])
     expect([...all.values()]).toEqual(['v2', 'v4', 'v6', 'v8'])
     expect(paint.voltageColors([110, 20]).get(110)).toBe(all.get(110))
-    expect(new Set(paint.voltageColors([400, 380]).values()).size).toBe(2)
-    expect([...paint.voltageColors([10, 9, 8, 7, 6, 5, 4, 3, 2]).values()].filter((color) => color === 'v0')).toHaveLength(1)
+    expect([...paint.voltageColors([380, 400, 380])]).toEqual([[400, 'v2'], [380, 'v2 s1']])
+    expect(paint.voltageColors([20, 17, 15.75, 11, 10.5]).get(10.5)).toBe('v8 s3')
   })
   it('is on the correct side of a transformer', () => {
     const grid = structure()

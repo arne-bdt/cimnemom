@@ -367,13 +367,13 @@ Covers:
 Needs: dsn
 
 ### Diagrams in the Browser
-`req~ui-diagram~1`
+`req~ui-diagram~2`
 
 Status: approved
 
 The web interface must draw the diagrams from the data of the context. When the user selects an object in the drawing, it must show its name, its type and a link to its page.
 
-The web interface does not change diagrams.
+The web interface does not contain a graphical editor.
 
 Rationale: Many users know the grid from its diagrams.
 
@@ -462,6 +462,24 @@ Status: approved
 The web interface must let the user select a light or a dark appearance, or the setting of the computer.
 
 Rationale: The best appearance depends on the light in the room.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Diagrams from the Data of the Grid
+`req~generated-diagrams~1`
+
+Status: approved
+
+The web interface must make a diagram of the complete grid, of one substation or of a set of substations. It must not need more data than the profile EQ.
+
+The same data must always give the same diagram with the same identifiers. The voltage levels must be in the sequence from the highest to the lowest voltage. In each level, the sequence must be: transformers, switches, loads, generation. Objects of the same group must be in the sequence of their names.
+
+The result must be data of the profile DL. The user must see it before the user saves it.
+
+Rationale: Many models contain no diagrams. With a constant result, a comparison of two versions shows only real changes.
 
 Covers:
 - `feat~web-interface~1`

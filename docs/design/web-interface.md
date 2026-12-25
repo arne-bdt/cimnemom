@@ -417,7 +417,7 @@ The data does not contain the size of the symbols. The page calculates it from t
 The user can change the visible area with the pointer, the buttons and the keyboard. The page shows as many names as fit without an overlap: first the titles, then the objects with a value, then the lines. A search finds an object by its name, thus a user does not need the pointer.
 
 Covers:
-- `req~ui-diagram~1`
+- `req~ui-diagram~2`
 
 Needs: impl, utest
 
@@ -464,7 +464,7 @@ Needs: impl, utest
 
 Status: approved
 
-The color belongs to the number in `BaseVoltage.nominalVoltage`, and not to the object. Usual voltages have a fixed place in a palette of eight colors. If two voltages want the same place, the lower voltage gets the next free place. All voltages of the context decide, thus all diagrams of a context use the same colors. More than eight voltages share a grey color.
+The color belongs to the number in `BaseVoltage.nominalVoltage`, and not to the object. Each of eight groups of voltages has one color, for example 180 kV to 280 kV. Voltages in the same group have different shades of the color, with four shades at most. All voltages that the grid uses decide, thus all diagrams of a context use the same colors.
 
 A program compared the colors for persons with different types of color blindness. Neighbors in the list of voltages have a large difference. The colors for the dark appearance are separate. The list of the colors is the legend, and a click in it shows only these voltages.
 
@@ -540,5 +540,92 @@ All colors that are not from Carbon have a separate value for each theme in `src
 
 Covers:
 - `req~ui-appearance~1`
+
+Needs: impl, utest
+
+### Order in a Generated Diagram
+`dsn~diagram-order~1`
+
+Status: approved
+
+The decision is in [ADR 22](../adr/0022-calculate-diagrams-in-the-browser.md). The code is in `src/ui/lib/layout.js`.
+
+The [requirement](../requirements/web-interface.md) gives the first four groups. Compensation follows, then lines and all other objects. In a group, the name decides, and then the identifier. A number in a name counts as a number, thus "Line 2" is before "Line 10".
+
+The first object of a bay decides the place of the complete bay. A bay with only switches, for example a coupler, is thus between the transformers and the loads.
+
+The comparison does not use the language of the computer. The calculation of the places uses only operations with an exact standard. Thus each browser gives the same result.
+
+Covers:
+- `req~generated-diagrams~1`
+
+Needs: impl, utest
+
+### Diagram of a Substation
+`dsn~substation-diagram~1`
+
+Status: approved
+
+Each voltage level has horizontal busbars. The page finds the shortest way from the busbars to all nodes through the switches. Each bay is a tree below the busbars. A bay with the lower side of a transformer is above the busbars, because the transformer is in the higher level.
+
+- A second way to the busbars is next to its bay, for example for a double busbar or for two breakers.
+- A node without a busbar becomes a line if it has six or more connections, or if its part has no busbar.
+- If the data contains no nodes, the equipment has no connections. The page does not guess them.
+- Lines that leave the substation end at the bottom of the drawing.
+
+The diagram contains one part for each object, one part for each terminal, and a point for a node with three or more connections. A dot shows a connection. Two lines that cross without a dot have no connection.
+
+The equipment of a converter station on the DC side is only in the diagram of the grid.
+
+Covers:
+- `req~generated-diagrams~1`
+
+Needs: impl, utest
+
+### Diagram of a Grid
+`dsn~grid-diagram~1`
+
+Status: approved
+
+If more than half of the substations have a position in the profile GL, the diagram uses these positions. Otherwise, the page calculates the places: connected substations pull each other, and all substations push each other. The start of this calculation does not depend on chance.
+
+Then each substation gets its own cell in a table. Without equipment, a substation is one symbol, and the lines are straight. Parallel lines are next to each other. With equipment, the lines go between the rows and the columns, and each line has its own track.
+
+A node outside of all substations is a point, for example at a border. The equivalent injections at such points are not in the diagram.
+
+Covers:
+- `req~generated-diagrams~1`
+
+Needs: impl, utest
+
+### Identifiers of a Generated Diagram
+`dsn~diagram-identifiers~1`
+
+Status: approved
+
+The identifiers are UUIDs with version 5. The name of a diagram contains the graph, the selected substations and the type of the content. The name of a part contains the diagram and the drawn object. The title of the diagram is not a part of its identifier.
+
+Thus a second calculation replaces the first diagram. The browser sends only the differences.
+
+`crypto.subtle` does not operate on a page without HTTPS. Thus `src/ui/lib/uuid.js` contains the hash function SHA-1.
+
+Covers:
+- `req~generated-diagrams~1`
+
+Needs: impl, utest
+
+### Data of a Generated Diagram
+`dsn~diagram-data~1`
+
+Status: approved
+
+The browser sends the statements to a temporary branch, as for all [changes](#page-with-the-changes). The user then sees the diagram, and saves or discards it.
+
+The diagram belongs to one authority. The proposal is the authority with the most of the selected substations. If the context contains DL data of this authority, the diagram goes into this data. Otherwise, the browser makes new DL data with the time of the grid. It copies the [information](contexts.md#working-data) of the grid and changes the profile. The new data uses the grid data.
+
+Diagrams with more than 60,000 points are not possible, because the page cannot draw them.
+
+Covers:
+- `req~generated-diagrams~1`
 
 Needs: impl, utest

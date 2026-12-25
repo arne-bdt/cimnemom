@@ -4,23 +4,21 @@ import { hasState } from './symbols.js'
 /** The colors and the texts of a drawing. The colors are in style.css. The functions only select the name of a color. */
 
 // [impl->dsn~ui-voltage-colors~1]
-/** The usual color of a voltage in kV. The numbers are the places in the palette. Two voltages next to each other in this list have a large difference in color. */
-const BANDS = [[500, 1], [360, 2], [280, 3], [180, 4], [140, 5], [90, 6], [40, 7], [0, 8]]
-const PLACES = 8
+/** The groups of voltages in kV, each with its color. Groups that are frequently next to each other have a large difference in color. */
+const GROUPS = [[500, 1], [360, 2], [280, 3], [180, 4], [140, 5], [90, 6], [40, 7], [0, 8]]
+const SHADES = 4
 /**
  * The color of each nominal voltage. The value is important and not the object: two base voltages with 380 kV get the same color.
- * All voltages of the context decide, thus the colors are equal in all its diagrams. After eight voltages, the others are grey.
+ * Similar voltages have the same color with a different shade. All voltages of the context decide, thus the colors are equal in all its diagrams.
  */
 export function voltageColors(voltages) {
-  const colors = new Map()
-  const free = new Set(Array.from({ length: PLACES }, (_, i) => i + 1))
-  for (const value of [...new Set(voltages)].sort((a, b) => b - a)) {
-    const wanted = BANDS.find(([least]) => value >= least)?.[1] ?? PLACES
-    const place = Array.from({ length: PLACES }, (_, i) => (wanted - 1 + i) % PLACES + 1).find((item) => free.has(item))
-    if (place) free.delete(place)
-    colors.set(value, place ? `v${place}` : 'v0')
-  }
-  return colors
+  const used = new Map()
+  return new Map([...new Set(voltages)].sort((a, b) => b - a).map((value) => {
+    const [, color] = GROUPS.find(([least]) => value >= least) ?? GROUPS.at(-1)
+    const shade = Math.min(used.get(color) ?? 0, SHADES - 1)
+    used.set(color, shade + 1)
+    return [value, `v${color}${shade ? ` s${shade}` : ''}`]
+  }))
 }
 
 export const LOADS = [[0, 'load1', 'less than 50 %'], [50, 'load2', '50 % to 80 %'], [80, 'load3', '80 % to 100 %'], [100, 'load4', '100 % or more']]
@@ -48,7 +46,7 @@ export function paint(items, { mode, colors, structure, results, supply }) {
     const result = results?.results.get(item.object)
     const perUnit = result?.voltage ?? (item.object ? results?.voltageAt(item.object) : undefined)
     const hasSupply = supply?.hasSupply(item.object)
-    const tones = voltages.map((value) => colors.get(value) ?? 'v0')
+    const tones = voltages.map((value) => colors.get(value) ?? 'plain')
     const same = (tone) => [tone]
     const chosen = mode === 'loading' ? same(result?.loading ? loadColor(result.loading.percent) : 'plain')
       : mode === 'voltage' ? same(perUnit === undefined ? 'plain' : deviationColor(perUnit))

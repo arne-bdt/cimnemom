@@ -123,6 +123,9 @@ Add new rows at the end. Remove a row after the review.
 | R142 | 2026-12-25 | The loading uses only permanent limits (PATL), and the lowest one if there are more. The steps are 50, 80 and 100 percent. | A permanent limit is the usual reference. You can give different steps. | `dsn~ui-results~1` |
 | R143 | 2026-12-25 | If a line has no `SvPowerFlow`, the browser calculates the flow from the voltages, and marks it as calculated. | Some models contain the flow only for injections. | `dsn~ui-results~1` |
 | R144 | 2026-12-25 | You asked for a light and a dark appearance. The selection is in the browser, and it does not belong to the account of the user. | It depends on the screen and on the light in the room. | `dsn~ui-appearance~1` |
+| R145 | 2026-12-25 | You asked for diagrams from the data of the grid. The browser calculates them, and the result is unsaved data of the profile DL. The agent accepted ADR 22. | The server does not change, and the user sees the result before "Save". | [ADR 22](adr/0022-calculate-diagrams-in-the-browser.md) |
+| R146 | 2026-12-25 | The agent used your sequence. Compensation and lines are at the end, because you did not name them. Transformers are in the highest of their voltage levels. | Each object must have one place. | `dsn~diagram-order~1` |
+| R147 | 2026-12-25 | A diagram of several authorities belongs to one of them. The user can select a different one. | Each graph in the store has one authority. | `dsn~diagram-data~1` |
 
 ## Questions
 
@@ -149,3 +152,4 @@ Add new rows at the end. Remove a row after the review.
 | Q28 | 2026-12-25 | Must a violation stop "Save"? | At this time, the web interface only shows the results. The server can already reject an import with violations. |
 | Q29 | 2026-12-25 | Must the settings for shapes apply to all users of a dataset? | At this time, each browser has its own settings. |
 | Q30 | 2026-12-25 | Is a background for the map necessary? If yes, which server supplies its images? | The map shows only lines for the degrees. A server in the network of the organization is the safe solution. |
+| Q50 | 2026-12-25 | Which authority must own a diagram that shows the grids of several authorities? | The proposal is the authority with the most substations. |

@@ -135,7 +135,7 @@ Goal: A user without SPARQL knowledge can find, read and change model data in a 
 
 Steps W1 to W4, W6 and W7 are complete. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
-The web interface shows trees, tables, text, diagrams and maps. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
+The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -144,6 +144,7 @@ The web interface shows trees, tables, text, diagrams and maps. It does not incl
 | Values | It shows values in physical units and in per unit. It uses one configurable base power. | S: MV-16, MV-70 |
 | Tables | It supports copy, paste and changes of many objects. It exchanges tables with CSV files. | B5: MV-58, MV-61, MV-65, MV-71, WS-54. B3: MV-60, MV-66, WS-58. B1: WS-68 |
 | General behavior | It shows local time, long names and the progress of long tasks. It keeps user settings after an upgrade. | S: MV-73, NF-51, NF-81, NF-83. B1: WS-57 |
+| Diagrams | It makes diagrams of a grid or of substations. It draws symbols, colors for voltages, and the results of a calculation. A user cannot change the list of the colors (a part of WS-70). | S: MV-64, WS-38, WS-39, WS-70. B3: WS-44 |
 | Quality of use | It responds quickly, gives clear messages and includes help. It works with different screen sizes and after a network interruption. | B5: NF-3, NF-50, NF-52, NF-54, NF-55, NF-57, NF-82, NF-88. B3: NF-56, NF-89 |
 | Extensions | An administrator can control interface functions and add new views. | B5: IF-53, WS-73 |
 
@@ -161,7 +162,7 @@ The sequence has three rules. A step first uses functions that the server alread
 | W4: Scenarios and administration | Make, compare and delete scenarios. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
 | W5: Review and approval | Send changes for approval. Compare the old values with the new values. Approve or reject changes. | Login, roles and the status of changes (M2) |
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
-| W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. | – |
+| W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. Make diagrams from the grid, and see voltages, loadings and flows. | – |
 
 Views for projects follow with M3. Views for frames follow with M4.
 
@@ -189,7 +190,7 @@ These requirements are not in a milestone. Some of them are mandatory in the lis
 | Area | Reason and possible solution | NMM requirements (IDs) |
 |---|---|---|
 | Power flow | A calculation engine is a different product. cimnemom can export a case to an external engine and import the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
-| Diagrams and graphical editing | A diagram editor is a different product. cimnemom stores the diagram data and the geographical data. An external tool can use SPARQL or CIMXML to read this data. | S: MV-64, MV-67, MV-74, WS-38, WS-39, WS-46, WS-70, WS-71. B5: MV-59, MV-72, MV-75, WS-40, WS-42, WS-47, WS-48. B3: MV-68, MV-69, WS-41, WS-43, WS-44, WS-69. B1: WS-45 |
+| Graphical editing | A diagram editor is a different product. cimnemom shows and makes diagrams, and it stores them as DL data. An external tool can use SPARQL or CIMXML to read and change this data. | S: MV-67, MV-74, WS-46, WS-71. B5: MV-59, MV-72, MV-75, WS-40, WS-42, WS-47, WS-48. B3: MV-68, MV-69, WS-41, WS-43, WS-69. B1: WS-45 |
 | Local work without a server | cimnemom is a server. A user can start a local instance, but there is no plan for automatic synchronization. | B3: WS-2, WS-3 |
 | Services of a supplier: security | These requirements apply to a company and its processes. An open project can only publish its development rules, test results and security reports. | S: SEC-22, SEC-23, SEC-24, SEC-25, SEC-31 |
 | Services of a supplier: support | A company that operates or sells cimnemom can supply incident management, service reports and training. | S: NF-6, NF-18, NF-26, NF-65. B5: NF-7, NF-8, NF-10, NF-16, NF-27, NF-48. B3: NF-11, NF-12, NF-13, NF-15, NF-17, NF-19, NF-33, NF-36. B1: NF-14, NF-20, NF-21, NF-32 |

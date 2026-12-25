@@ -122,14 +122,14 @@ const SAMPLES = 200
 export function sizeOf(items) {
   const symbols = items.filter((item) => item.points.length === 1 && item.symbol !== 'dot' && item.symbol !== 'text').map((item) => item.points[0])
   const box = boxOf(items)
-  const largest = Math.max(box.width, box.height) / 40
-  if (symbols.length < 2) return largest
+  const length = Math.max(box.width, box.height)
+  if (symbols.length < 2) return length / 40
   const step = Math.max(1, Math.floor(symbols.length / SAMPLES))
   const distances = symbols.filter((_, i) => i % step === 0).map(([x, y]) => symbols.reduce((best, [a, b]) => {
     const distance = Math.hypot(a - x, b - y)
     return distance > 0 && distance < best ? distance : best
   }, Infinity)).filter(Number.isFinite).sort((a, b) => a - b)
-  return distances.length ? Math.min(largest, distances[Math.floor(distances.length / 2)] * 0.6) : largest
+  return distances.length ? Math.min(length / 10, distances[Math.floor(distances.length / 2)] * 0.6) : length / 40
 }
 
 /** Make the visible area smaller or larger. The point (x, y) stays at its location on the screen. */

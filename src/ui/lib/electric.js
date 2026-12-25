@@ -10,7 +10,7 @@ const STRUCTURE = ['Equipment.EquipmentContainer', 'ConductingEquipment.BaseVolt
   'PowerTransformerEnd.PowerTransformer', 'TransformerEnd.BaseVoltage', 'TransformerEnd.Terminal', 'TransformerEnd.endNumber', 'PhaseTapChanger.TransformerEnd', 'RotatingMachine.GeneratingUnit', 'PowerElectronicsUnit.PowerElectronicsConnection',
   'LinearShuntCompensator.bPerSection', 'NonlinearShuntCompensatorPoint.NonlinearShuntCompensator', 'NonlinearShuntCompensatorPoint.b', 'EquivalentShunt.b',
   'Terminal.ConductingEquipment', 'ACDCTerminal.sequenceNumber', 'ACDCTerminal.connected', 'Terminal.ConnectivityNode', 'Terminal.TopologicalNode', 'ConnectivityNode.TopologicalNode',
-  'ConnectivityNode.ConnectivityNodeContainer', 'TopologicalNode.ConnectivityNodeContainer', 'TopologicalNode.BaseVoltage', 'Switch.open', 'Switch.normalOpen']
+  'ConnectivityNode.ConnectivityNodeContainer', 'TopologicalNode.ConnectivityNodeContainer', 'DCNode.DCEquipmentContainer', 'DCTerminal.DCConductingEquipment', 'ACDCConverterDCTerminal.DCConductingEquipment', 'DCBaseTerminal.DCNode', 'TopologicalNode.BaseVoltage', 'Switch.open', 'Switch.normalOpen']
 const RESULTS = ['SvPowerFlow.Terminal', 'SvPowerFlow.p', 'SvPowerFlow.q', 'SvVoltage.TopologicalNode', 'SvVoltage.v', 'SvVoltage.angle', 'ACLineSegment.r', 'ACLineSegment.x', 'ACLineSegment.bch', 'ACLineSegment.gch',
   'OperationalLimitSet.Terminal', 'OperationalLimitSet.Equipment', 'OperationalLimit.OperationalLimitSet', 'OperationalLimit.OperationalLimitType', 'OperationalLimitType.isInfiniteDuration', 'OperationalLimitType.kind', 'OperationalLimitType.limitType',
   'CurrentLimit.value', 'CurrentLimit.normalValue', 'ApparentPowerLimit.value', 'ApparentPowerLimit.normalValue']
@@ -48,14 +48,14 @@ export function readStructure(rows) {
   const of = read(rows)
   const voltageOf = (base) => number(of('BaseVoltage.nominalVoltage').get(base))
   const levelOf = (container) => of('VoltageLevel.BaseVoltage').has(container) || of('VoltageLevel.Substation').has(container) ? container : of('Bay.VoltageLevel').get(container)
-  const nodeContainer = (node) => of('ConnectivityNode.ConnectivityNodeContainer').get(node) ?? of('TopologicalNode.ConnectivityNodeContainer').get(node)
+  const nodeContainer = (node) => of('ConnectivityNode.ConnectivityNodeContainer').get(node) ?? of('TopologicalNode.ConnectivityNodeContainer').get(node) ?? of('DCNode.DCEquipmentContainer').get(node)
   const substationOf = (container) => of('VoltageLevel.Substation').get(levelOf(container)) ?? of('DCConverterUnit.Substation').get(container)
   const terminals = new Map()
   const equipment = new Map()
-  for (const [id, object] of of('Terminal.ConductingEquipment')) {
+  for (const [id, object] of [...of('Terminal.ConductingEquipment'), ...of('DCTerminal.DCConductingEquipment'), ...of('ACDCConverterDCTerminal.DCConductingEquipment')]) {
     const connectivity = of('Terminal.ConnectivityNode').get(id)
     const terminal = { id, object, number: number(of('ACDCTerminal.sequenceNumber').get(id)) ?? 1, isConnected: of('ACDCTerminal.connected').get(id) !== 'false',
-      node: connectivity ?? of('Terminal.TopologicalNode').get(id), topological: of('Terminal.TopologicalNode').get(id) ?? of('ConnectivityNode.TopologicalNode').get(connectivity) }
+      node: connectivity ?? of('Terminal.TopologicalNode').get(id) ?? of('DCBaseTerminal.DCNode').get(id), topological: of('Terminal.TopologicalNode').get(id) ?? of('ConnectivityNode.TopologicalNode').get(connectivity) }
     terminals.set(id, terminal)
     equipment.has(object) ? equipment.get(object).push(terminal) : equipment.set(object, [terminal])
   }
@@ -89,8 +89,17 @@ export function readStructure(rows) {
   const states = new Map([...of('Switch.normalOpen'), ...of('Switch.open')].map(([object, value]) => [object, isTrue(value)]))
   const nodes = new Set([...terminals.values()].map((terminal) => terminal.node).filter(Boolean))
   const topologicalOf = (node) => of('ConnectivityNode.TopologicalNode').get(node) ?? node
-  return { terminals, equipment, ends, states, nodes, topologicalOf, voltagesOf, detailOf, substationOf, levelOf, nodeContainer, containerOf: (object) => of('Equipment.EquipmentContainer').get(object),
-    voltages: [...new Set([...of('BaseVoltage.nominalVoltage').values()].map(number).filter((value) => value > 0))].sort((a, b) => b - a) }
+  const levels = [...new Set([...of('VoltageLevel.BaseVoltage').keys(), ...of('VoltageLevel.Substation').keys()])]
+  const containerOf = (object) => of('Equipment.EquipmentContainer').get(object)
+  // A node in a container without a voltage level, for example in a substation, belongs to the level of its equipment.
+  const known = new Map()
+  for (const terminal of terminals.values()) {
+    if (!terminal.node || known.get(terminal.node)) continue
+    known.set(terminal.node, levelOf(nodeContainer(terminal.node)) ?? levelOf(containerOf(terminal.object)))
+  }
+  return { terminals, equipment, ends, states, nodes, topologicalOf, levels, levelOfNode: (node) => known.get(node), substations: [...new Set([...of('VoltageLevel.Substation').values(), ...of('DCConverterUnit.Substation').values()])], voltagesOf, detailOf, substationOf, levelOf, nodeContainer, containerOf,
+    // Lists of base voltages frequently contain values that the grid does not use.
+    voltages: [...new Set([...of('VoltageLevel.BaseVoltage').values(), ...of('ConductingEquipment.BaseVoltage').values(), ...of('TransformerEnd.BaseVoltage').values(), ...of('TopologicalNode.BaseVoltage').values()].map(voltageOf).filter((value) => value > 0))].sort((a, b) => b - a) }
 }
 
 const ROOT3 = Math.sqrt(3)

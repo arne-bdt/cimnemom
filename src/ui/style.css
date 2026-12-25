@@ -37,6 +37,8 @@ form.context { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: 
 form.context fieldset { flex: 1 0 100%; min-width: 0; }
 form.context > :not(fieldset) { flex: 0 1 18rem; }
 .choices { display: flex; flex-wrap: wrap; gap: .1rem 1.25rem; max-height: 9rem; overflow: auto; }
+.stack { display: grid; gap: 1rem; max-width: 50rem; justify-items: start; }
+.stack .choices { max-height: 16rem; margin-top: .5rem; }
 .choices > * { flex: 0 0 auto; }
 form.search { display: flex; margin-bottom: 1rem; }
 .filter { max-width: 24rem; margin-bottom: .5rem; }
@@ -88,9 +90,12 @@ summary { cursor: pointer; }
   --load1: #008a17; --load2: #b87a00; --load3: #d95f00; --load4: #da1e28; --low3: #0f4a96; --low2: #1d66bd; --low1: #4f95e8; --high1: #e36c6d; --high2: #c92a2b; --high3: #9b1c1f; --middle: #525252; --faint: #949494; }
 :root[theme='g100'] { --v1: #e24d8b; --v2: #eb6263; --v3: #0aac23; --v4: #338ced; --v5: #e76624; --v6: #00a888; --v7: #9887ef; --v8: #d28e05;
   --load1: #0aac23; --load2: #e0a100; --load3: #ff832b; --load4: #fa4d56; --low3: #9dc8f7; --low2: #338ced; --low1: #2370cd; --high1: #b03a3c; --high2: #eb6263; --high3: #ffb3b5; --middle: #c6c6c6; --faint: #7a7a7a; }
-.v1 { --tone: var(--v1); } .v2 { --tone: var(--v2); } .v3 { --tone: var(--v3); } .v4 { --tone: var(--v4); }
-.v5 { --tone: var(--v5); } .v6 { --tone: var(--v6); } .v7 { --tone: var(--v7); } .v8 { --tone: var(--v8); }
-.v0, .normal { --tone: var(--middle); }
+.v1 { --base: var(--v1); } .v2 { --base: var(--v2); } .v3 { --base: var(--v3); } .v4 { --base: var(--v4); }
+.v5 { --base: var(--v5); } .v6 { --base: var(--v6); } .v7 { --base: var(--v7); } .v8 { --base: var(--v8); }
+:is(.v1, .v2, .v3, .v4, .v5, .v6, .v7, .v8) { --tone: var(--base); }
+/* Similar voltages, for example 400 kV and 380 kV */
+.s1 { --tone: color-mix(in srgb, var(--base) 68%, var(--cds-text-primary)); } .s2 { --tone: color-mix(in srgb, var(--base) 45%, var(--cds-text-primary)); } .s3 { --tone: color-mix(in srgb, var(--base) 25%, var(--cds-text-primary)); }
+.normal { --tone: var(--middle); }
 .plain { --tone: var(--faint); }
 .load1 { --tone: var(--load1); } .load2 { --tone: var(--load2); } .load3 { --tone: var(--load3); } .load4 { --tone: var(--load4); }
 .low3 { --tone: var(--low3); } .low2 { --tone: var(--low2); } .low1 { --tone: var(--low1); }

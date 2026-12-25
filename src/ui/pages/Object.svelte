@@ -3,6 +3,7 @@
   import { factsQuery, linkCountsQuery, linksQuery, propertiesQuery, readFacts, readProperties } from '../lib/objects.js'
   import { placesQuery, sourcesOf } from '../lib/picture.js'
   import { localName } from '../lib/schema.js'
+  import { branchOf, isEdit } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
@@ -50,6 +51,7 @@
       <h1>{object.name || localName(selection.object)}</h1>
       <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })} title={object.type}>{localName(object.type)}</a>{:else}No type{/if} <code>{selection.object}</code></p>
       <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit></p>
+      {#if localName(object.type ?? '') === 'Substation' && (isEdit(selection) || branchOf(selection))}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'draw', with: selection.object })}>Make a diagram of this substation</a></p>{/if}
       {#if isOnMap || diagrams.length}
         <ul class="pages">{#if isOnMap}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'map', with: selection.object })}>Show on the map</a></li>{/if}
           {#each diagrams as diagram (diagram.id)}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagram', object: diagram.id, with: selection.object })}>Show on the diagram {diagram.name}</a></li>{/each}</ul>
