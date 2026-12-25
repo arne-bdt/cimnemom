@@ -265,6 +265,8 @@ Needs: impl, utest
 
 Status: approved
 
+The page tells if schemas or shapes changed, and it links to the [validation](#report-on-the-validation-page).
+
 The page reads the [changes since the common commit](versions.md#changes-since-a-common-commit), and shows them in the same form as the commit page. "Undo" sends the opposite changes for one object. "Discard" deletes the temporary branch.
 
 The page finds links to objects that the user deleted, and new links whose target does not exist. It searches only in the selected context. These links do not stop the user, because an object of a different model can come later.
@@ -294,5 +296,37 @@ This page cannot solve conflicts in the information of a model. It shows the nam
 
 Covers:
 - `req~ui-conflicts~1`
+
+Needs: impl, utest
+
+### Sets of Shapes on the Validation Page
+`dsn~ui-shapes~1`
+
+Status: approved
+
+Each file is a graph `cgmes:shapes:NAME` in the branch. The name comes from the name of the file, without the word `SHACL` at its end. A file with the same name replaces the set. The page shows the title and the version from the `owl:Ontology` in the file. The shapes have versions in the same way as all other data.
+
+The user can switch off a set, all sets that a filter shows, or one shape. The browser keeps these settings for each dataset. The page sends a disabled shape only together with the set that contains it, because the server [rejects](validation.md#disabled-shapes) an unknown shape.
+
+Covers:
+- `req~ui-shapes~1`
+
+Needs: impl, utest
+
+### Report on the Validation Page
+`dsn~ui-validation~1`
+
+Status: approved
+
+The page sends one request for each set, and three at the same time at most. Thus the time limit applies to each set, and an error in one set does not stop the others. Each request validates all data of the context, because many shapes compare objects of more than one profile.
+
+If the user edits, the page also validates the branch without the changes. A result is new if this second report does not contain it. The page shows only the new results first.
+
+The page puts the results with the same shape and the same message together. Violations are first. It shows 50 objects for each shape. The user can save all results as a CSV table with the names of the objects, or as a SHACL report in the format N-Triples. A report of more than 8 MB for one set is an error.
+
+The results have no effect on "Save". The server does not keep the reports.
+
+Covers:
+- `req~ui-validation~1`
 
 Needs: impl, utest

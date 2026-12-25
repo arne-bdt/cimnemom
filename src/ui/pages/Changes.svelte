@@ -28,7 +28,7 @@
     const [now, wanted, name] = [data, selection, branch]
     return async (signal) => {
       if (!isEdit(wanted)) return { isEdit: false }
-      const [{ changes, commit, common }, context] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal)])
+      const [{ changes, others, commit, common }, context] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal)])
       if (!changes) return { isEdit: true, isTooMuch: true }
       const result = await describeChanges(now.base, changes, common, commit, context.classes, signal)
       // A deleted object can have links from other objects, and a new link can have an incorrect target.
@@ -38,7 +38,7 @@
       const absent = targets.filter((iri) => !known.has(iri))
       const rows = absent.length && context.graphs.length ? await context.ask(brokenLinksQuery(absent.slice(0, 200), context.graphs)) : []
       const names = await readNames(context, [...new Set(rows.map((row) => row.s.value))])
-      return { isEdit: true, commit, changes, result, broken: rows.map((row) => ({ object: names.get(row.s.value) ?? { iri: row.s.value, name: '' }, property: row.property.value, target: row.target.value })) }
+      return { isEdit: true, commit, changes, others, result, broken: rows.map((row) => ({ object: names.get(row.s.value) ?? { iri: row.s.value, name: '' }, property: row.property.value, target: row.target.value })) }
     }
   })
 
@@ -145,9 +145,12 @@
     {:else}
       {#if content.isTooMuch}
         <p>There are too many changes for a list. You can save or discard them.</p>
-      {:else if !content.result.count}
+      {:else if !content.result.count && !content.others.length}
         <p role="status">There are no changes.</p>
+      {:else}
+        <p><a href={link({ view: 'validation' })}>Validate the data with your changes</a></p>
       {/if}
+      {#if content.others?.length}<p>You also changed these graphs: {#each content.others as graph (graph)}<code>{graph}</code>{' '}{/each}</p>{/if}
       {#if content.broken?.length}
         <section class="problem">
           <h2>Incorrect links</h2>
@@ -155,7 +158,7 @@
           <ul>{#each content.broken as item}<li><ObjectLink {selection} object={item.object} />: {localName(item.property)} <code>{item.target}</code></li>{/each}</ul>
         </section>
       {/if}
-      {#if content.isTooMuch || content.result.count}
+      {#if content.isTooMuch || content.result.count || content.others.length}
         <section>
           <h2>Save into the branch {selection.into}</h2>
           <div class="row">

@@ -111,6 +111,8 @@ Add new rows at the end. Remove a row after the review.
 | R102 | 2026-12-25 | A form shows each property one time. If a different profile of the context repeats the old value, the form changes this copy too. | Otherwise, each new name makes a contradiction between the profiles. | `dsn~ui-form-changes~1` |
 | R103 | 2026-12-25 | Absent values and incorrect links cause a warning, but they do not stop "Save". | A user can save incomplete work. The validation in step W3 finds these errors. | `dsn~ui-changes~1` |
 | R104 | 2026-12-25 | The browser solves conflicts with three steps in the temporary branch. The server got only one new function, which reads the changes since a common commit. | The rules for a merge stay simple, and each client can do the same. | `dsn~ui-conflicts~1`, `dsn~changes-since~1` |
+| R105 | 2026-12-25 | The agent wrote and approved the requirements of step W3. A set of shapes is a graph with the name `cgmes:shapes:NAME`. | The names of the graphs with schemas have the same form. The server did not change. | `dsn~ui-shapes~1` |
+| R106 | 2026-12-25 | The settings for sets and shapes are in the browser. The server keeps no reports. | Common settings for all users need the roles of M2. | `dsn~ui-validation~1` |
 
 ## Questions
 
@@ -134,3 +136,5 @@ Add new rows at the end. Remove a row after the review.
 | Q22 | 2026-12-24 | An edited EQ applies immediately to each SSH with a link to it. Must the server also validate these SSH models automatically? | The report marks the link as outdated. The client starts the validation. |
 | Q24 | 2026-12-24 | In which form does the master data contain the headers of time series: a profile of its own, or properties in EQ? Which database supplies the values, and with which interface? | The server can omit a profile in a scenario. A client can replace each header with an update. There is no module for time series. |
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
+| Q28 | 2026-12-25 | Must a violation stop "Save"? | At this time, the web interface only shows the results. The server can already reject an import with violations. |
+| Q29 | 2026-12-25 | Must the settings for shapes apply to all users of a dataset? | At this time, each browser has its own settings. |

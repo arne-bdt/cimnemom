@@ -9,27 +9,29 @@ const ESCAPES = { t: '\t', n: '\n', r: '\r', b: '\b', f: '\f' }
 const unescape = (value) => value.replace(/\\(?:u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(.))/g, (_, short, long, character) => short || long
   ? String.fromCodePoint(Number.parseInt(short ?? long, 16)) : ESCAPES[character] ?? character)
 
-export function readPatch(text) {
-  const changes = []
-  for (const line of text.split('\n')) {
-    if (!/^[AD] /.test(line)) continue
-    const terms = []
-    let position = 2
-    while (position < line.length) {
-      while (line[position] === ' ') position++
-      if (line[position] === '.' || position >= line.length) break
-      TERM.lastIndex = position
-      const match = TERM.exec(line)
-      if (!match) throw new Error(`This line of the changes is not readable: ${line}`)
-      position = TERM.lastIndex
-      terms.push(match[1] !== undefined ? { type: 'uri', value: unescape(match[1]) } : match[5] !== undefined ? { type: 'bnode', value: match[5] }
-        : match[6] ? { type: 'literal', value: match[6], datatype: `${XSD}boolean` } : match[7] ? { type: 'literal', value: match[7], datatype: numberType(match[7]) }
-        : { type: 'literal', value: unescape(match[2]), datatype: match[3], 'xml:lang': match[4] })
-    }
-    const [subject, property, value, graph] = terms
-    changes.push({ isAdded: line[0] === 'A', subject: subject.value, property: property.value, value, graph: graph?.value ?? '' })
+/** The terms of a statement in the format N-Triples or N-Quads. */
+export function readTerms(line, start = 0) {
+  const terms = []
+  let position = start
+  while (position < line.length) {
+    while (line[position] === ' ' || line[position] === '\t' || line[position] === '\r') position++
+    if (line[position] === '.' || position >= line.length) break
+    TERM.lastIndex = position
+    const match = TERM.exec(line)
+    if (!match) throw new Error(`This line is not readable: ${line}`)
+    position = TERM.lastIndex
+    terms.push(match[1] !== undefined ? { type: 'uri', value: unescape(match[1]) } : match[5] !== undefined ? { type: 'bnode', value: match[5] }
+      : match[6] ? { type: 'literal', value: match[6], datatype: `${XSD}boolean` } : match[7] ? { type: 'literal', value: match[7], datatype: numberType(match[7]) }
+      : { type: 'literal', value: unescape(match[2]), datatype: match[3], 'xml:lang': match[4] })
   }
-  return changes
+  return terms
+}
+
+export function readPatch(text) {
+  return text.split('\n').filter((line) => /^[AD] /.test(line)).map((line) => {
+    const [subject, property, value, graph] = readTerms(line, 2)
+    return { isAdded: line[0] === 'A', subject: subject.value, property: property.value, value, graph: graph?.value ?? '' }
+  })
 }
 
 // [impl->dsn~ui-commit~1]

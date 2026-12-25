@@ -29,7 +29,12 @@ export async function describeChanges(base, changes, before, after, classes, sig
 /** The changes of a branch since its newest common commit with a different branch. If there are too many, the list is null. */
 export async function changesSince(base, branch, since, signal) {
   const { text, commit, common } = await readPatchSince(`${base}/version/changes?${new URLSearchParams({ branch, since })}`, signal)
-  return { changes: text === null ? null : readPatch(text).filter(({ graph }) => /^cgmes:(model|boundary|common):/.test(graph)), commit, common }
+  if (text === null) return { changes: null, others: [], commit, common }
+  const all = readPatch(text)
+  const isModel = ({ graph }) => /^cgmes:(model|boundary|common):/.test(graph)
+  // Shapes and schemas are not objects of a model. The user must see all the same that they changed.
+  const others = [...new Set(all.filter((change) => !isModel(change) && !/^cgmes:\w+-info:/.test(change.graph)).map(({ graph }) => graph))].sort()
+  return { changes: all.filter(isModel), others, commit, common }
 }
 
 /** Links to objects that do not exist. */

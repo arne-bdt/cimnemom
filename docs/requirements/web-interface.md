@@ -253,3 +253,37 @@ Covers:
 - `feat~parallel-work~1`
 
 Needs: dsn
+
+### Sets of Shapes in the Browser
+`req~ui-shapes~1`
+
+Status: approved
+
+The web interface must let a user add files with shapes to a dataset and delete them. It must let the user select the sets and the shapes for a validation.
+
+Rationale: The published shapes for one standard are in many files, and not all of them apply to each model.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn
+
+### Validation in the Browser
+`req~ui-validation~1`
+
+Status: approved
+
+The web interface must validate the data of a context, also with changes that the user did not save. For each result, it must show the severity, the message and a link to the object.
+
+It must show which results the changes of the user cause.
+
+It must let the user save the report as a file.
+
+Rationale: A user can correct an error before other users see it.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn

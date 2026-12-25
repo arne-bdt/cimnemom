@@ -1,6 +1,6 @@
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
-const VIEWS = ['overview', 'objects', 'object', 'context', 'history', 'commit', 'files', 'edit', 'changes']
+const VIEWS = ['overview', 'objects', 'object', 'context', 'history', 'commit', 'files', 'edit', 'changes', 'validation']
 const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page']
 /** The parameters that belong to one page. A link to a different page does not keep them. */
 export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '' }

@@ -133,7 +133,7 @@ The [scenarios](requirements/scenarios.md) are the first part of M6. The module 
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
-Steps W1 and W2 are complete. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
+Steps W1, W2 and W3 are complete. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
 The web interface shows trees, tables and text, and later diagrams and maps. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
 
@@ -165,7 +165,7 @@ The sequence has three rules. A step first uses functions that the server alread
 
 Views for projects follow with M3. Views for frames follow with M4.
 
-W1 and W2 are complete. W1 includes the pages that existed before.
+W1, W2 and W3 are complete. W1 includes the pages that existed before. The server does not store the reports of W3.
 
 ## M8: Integration, extension and large models
 

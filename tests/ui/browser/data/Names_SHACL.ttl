@@ -1,0 +1,26 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix : <http://example.org/shapes#> .
+
+<http://example.org/shapes> a owl:Ontology ; dcterms:title "Rules for names"@en ; owl:versionInfo "1.0" .
+
+:BreakerName a sh:NodeShape ;
+  sh:targetClass cim:Breaker ;
+  sh:property :NameWithoutBrackets .
+
+:NameWithoutBrackets a sh:PropertyShape ;
+  sh:path cim:IdentifiedObject.name ;
+  sh:pattern "^[^<>]*$" ;
+  sh:message "The name contains a bracket." .
+
+:LineResistance a sh:NodeShape ;
+  sh:targetClass cim:ACLineSegment ;
+  sh:property :SmallResistance .
+
+:SmallResistance a sh:PropertyShape ;
+  sh:path cim:ACLineSegment.r ;
+  sh:maxInclusive 100 ;
+  sh:severity sh:Warning ;
+  sh:message "The resistance is very high." .

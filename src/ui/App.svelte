@@ -14,10 +14,11 @@
   import Files from './pages/Files.svelte'
   import Edit from './pages/Edit.svelte'
   import Changes from './pages/Changes.svelte'
+  import Validation from './pages/Validation.svelte'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes }
-  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation }
+  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['validation', 'Validation'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
   const AREA = { object: 'objects', commit: 'history', edit: 'objects' }
 
   let address = $state.raw(location.search)
@@ -147,7 +148,7 @@
     <p>There is no dataset. <a href="?view=files">Make the first dataset and import files</a>.</p>
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
-    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : ''}`}
+    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : selection.view === 'validation' ? selection.dataset : ''}`}
       <div aria-busy={isBusy}><Page selection={current} {data} {navigate} reload={() => reloads++} /></div>
     {/key}
   {/if}

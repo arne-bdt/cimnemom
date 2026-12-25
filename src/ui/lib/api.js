@@ -44,20 +44,34 @@ export async function change(path, { method = 'POST', body, type, author, messag
   return text ? JSON.parse(text) : null
 }
 
-const MAX_PATCH = 8 * 1024 * 1024
-/** Read the changes of a version. The text is null if it is too long for a page: this happens after an import of a large file. */
-export async function readPatchSince(path, signal) {
-  const response = await send(path, { signal })
-  const result = { commit: response.headers.get('ETag').replace(/^W\/|"/g, ''), common: response.headers.get('SPARQL-VC-Bases'), text: '' }
+const MAX_TEXT = 8 * 1024 * 1024
+/** Read a text. The result is null if it is too long for a page. */
+async function readLimited(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  const parts = []
+  let length = 0
   for (let part = await reader.read(); !part.done; part = await reader.read()) {
-    result.text += part.value
-    if (result.text.length > MAX_PATCH) {
+    parts.push(part.value)
+    length += part.value.length
+    if (length > MAX_TEXT) {
       await reader.cancel()
-      return { ...result, text: null }
+      return null
     }
   }
-  return result
+  return parts.join('')
+}
+
+/** Read the changes of a version. The text is null if it is too long, for example after an import of a large file. */
+export async function readPatchSince(path, signal) {
+  const response = await send(path, { signal })
+  return { commit: response.headers.get('ETag').replace(/^W\/|"/g, ''), common: response.headers.get('SPARQL-VC-Bases'), text: await readLimited(response) }
+}
+
+/** Validate data. The answer is a SHACL report in the format N-Triples. */
+export async function sendText(path, signal) {
+  const text = await readLimited(await send(path, { method: 'POST', headers: { Accept: 'application/n-triples' }, signal }))
+  if (text === null) throw new ServiceError('The report is too long for this page. Select less data, or do not use the shape with the most results.', 'too_large')
+  return text
 }
 
 /** Get a file. An error becomes a message and not a file with an error text. */
