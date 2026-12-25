@@ -33,8 +33,8 @@ LABEL org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
       org.opencontainers.image.licenses="Apache-2.0"
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
 WORKDIR /app
-# The volume for the map gets its owner from this directory.
-RUN install -d -o app -g app /map
+# The volumes for the map and for large graphs get their owner from these directories.
+RUN install -d -o app -g app /map /graphs
 # A number, because Kubernetes can then prove that the user is not root.
 USER 10001:10001
 # In a container, the platform controls the access to the port. The log goes to the standard output as JSON.

@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
+import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import java.time.Clock;
@@ -40,7 +41,14 @@ public class StoreApplication {
 
     @Bean
     EventLogs eventLogs(StoreSettings settings) {
-        return Database.open(settings.database(), "store").<EventLogs>map(PostgresEventLogs::new).orElseGet(MemoryEventLogs::new);
+        return Database.open(settings.database(), "store").<EventLogs>map(database -> new PostgresEventLogs(database, files(settings.files())))
+                .orElseGet(MemoryEventLogs::new);
+    }
+
+    /** The files for large graphs, or null if the operator did not select a directory. */
+    // [impl->dsn~graph-files~1]
+    private static GraphFiles files(StoreSettings.Files settings) {
+        return settings.directory() == null ? null : new GraphFiles(settings.directory(), settings.limit().toBytes(), settings.graphs());
     }
 
     @Bean

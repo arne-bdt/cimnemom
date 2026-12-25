@@ -1,0 +1,81 @@
+package io.github.arnebdt.cimnemom.version;
+
+import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
+import java.lang.ref.SoftReference;
+import java.util.Collection;
+import java.util.function.Supplier;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Triple;
+import org.apache.jena.graph.impl.GraphBase;
+import org.apache.jena.util.iterator.ExtendedIterator;
+
+/** A graph that opens its file at the first search. The size is known before. */
+// [impl->dsn~graph-files~1]
+final class LazyGraph extends GraphBase {
+
+    private final int size;
+    private final Supplier<Graph> source;
+    /** If there is no file, the graph uses the memory of the process. The process can then discard it. */
+    private volatile SoftReference<Graph> known = new SoftReference<>(null);
+    private volatile boolean isMissing;
+
+    LazyGraph(int size, Supplier<Graph> source) {
+        this.size = size;
+        this.source = source;
+    }
+
+    private Graph opened() {
+        var graph = known.get();
+        return graph instanceof PackedGraph packed && packed.isRetired() ? null : graph;
+    }
+
+    private Graph open() {
+        var graph = opened();
+        if (graph != null) {
+            return graph;
+        }
+        synchronized (this) {
+            graph = opened();
+            if (graph == null) {
+                try {
+                    graph = source.get();
+                } catch (MissingGraphException e) {
+                    isMissing = true;
+                    throw e;
+                }
+                known = new SoftReference<>(graph);
+            }
+            return graph;
+        }
+    }
+
+    /** Open more than one graph at the same time. */
+    static void open(Collection<Graph> graphs) {
+        GraphTasks.forEach(graphs.stream().map(graph -> graph instanceof FastDeltaGraph delta ? delta.getBase() : graph)
+                .filter(LazyGraph.class::isInstance).map(LazyGraph.class::cast).filter(graph -> graph.opened() == null).distinct().toList(), LazyGraph::open);
+    }
+
+    boolean isMissing() {
+        return isMissing;
+    }
+
+    @Override
+    protected int graphBaseSize() {
+        return size;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return size == 0;
+    }
+
+    @Override
+    protected ExtendedIterator<Triple> graphBaseFind(Triple pattern) {
+        return open().find(pattern);
+    }
+
+    @Override
+    protected boolean graphBaseContains(Triple pattern) {
+        return open().contains(pattern);
+    }
+}

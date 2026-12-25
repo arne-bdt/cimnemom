@@ -44,6 +44,9 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 | `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
 | `STORE_SNAPSHOT_RETENTION` | store | The time after which the store can delete an old snapshot | `7d` |
 | `STORE_TEMPORARY_BRANCH_TIMEOUT` | store | The time without use after which the store discards a temporary branch | `24h` |
+| `STORE_FILES_DIRECTORY` | store | A directory for large graphs that are not in the memory of the store. Each store needs its own directory. The data in it is a copy of the data in the database, thus protect it equally. | all graphs in memory, but `compose.yaml` sets it |
+| `STORE_FILES_LIMIT` | store | The maximum size of this directory. One SV graph with 180,000 triples needs approximately 8 MB. | `20GB` |
+| `STORE_FILES_GRAPHS` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |

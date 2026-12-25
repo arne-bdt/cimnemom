@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.GraphState;
 import java.sql.Connection;
@@ -37,8 +38,13 @@ public final class PostgresEventLogs implements EventLogs {
     private final Contents contents;
 
     public PostgresEventLogs(Database database) {
+        this(database, null);
+    }
+
+    /** @param files the files for large graphs, or null if all graphs are in memory */
+    public PostgresEventLogs(Database database, GraphFiles files) {
         this.database = database;
-        this.contents = new Contents(database);
+        this.contents = new Contents(database, files);
     }
 
     @Override
@@ -134,13 +140,16 @@ public final class PostgresEventLogs implements EventLogs {
         });
     }
 
-    // [impl->dsn~snapshots~2]
+    // [impl->dsn~snapshots~3]
     @Override
     public int deleteSnapshots(Instant before) {
         contents.clean();
         // The identifiers of the commits are in the sequence of their times.
-        return delete(connection -> deleteSnapshots(connection, "created < ? AND EXISTS (SELECT 1 FROM snapshot newer "
-                + "WHERE newer.dataset = snapshot.dataset AND newer.graph = snapshot.graph AND newer.commit > snapshot.commit)", before.atOffset(ZoneOffset.UTC)));
+        int number = delete(connection -> deleteSnapshots(connection, "created < ? AND content <> ALL (?) AND EXISTS (SELECT 1 FROM snapshot newer "
+                + "WHERE newer.dataset = snapshot.dataset AND newer.graph = snapshot.graph AND newer.commit > snapshot.commit)",
+                before.atOffset(ZoneOffset.UTC), connection.createArrayOf("bigint", contents.inFiles().toArray())));
+        contents.cleanFiles();
+        return number;
     }
 
     /**
@@ -222,6 +231,7 @@ public final class PostgresEventLogs implements EventLogs {
 
     @Override
     public void close() {
+        contents.close();
         database.close();
     }
 
@@ -362,7 +372,7 @@ public final class PostgresEventLogs implements EventLogs {
 
         private static Delta delta(ResultSet rows, int column) throws SQLException {
             var base = rows.getObject(column + 1, Long.class);
-            var relative = base == null ? null : new Contents.Reference(rows.getLong(column), base);
+            var relative = base == null ? null : new Contents.Reference(rows.getLong(column), base, null);
             return new Delta(new Encoded(relative == null ? rows.getBytes(column + 2) : null, rows.getBytes(column + 3)), relative);
         }
 
@@ -488,17 +498,18 @@ public final class PostgresEventLogs implements EventLogs {
             }
             var references = new HashMap<Node, Contents.Reference>();
             database.read(connection -> {
-                try (var statement = connection.prepareStatement("SELECT k.graph, c.id, c.base FROM unnest(?::text[], ?::uuid[], ?::boolean[]) AS k(graph, commit, snapshot) "
+                try (var statement = connection.prepareStatement("SELECT k.graph, c.id, c.base, encode(coalesce(b.hash, c.hash), 'hex'), coalesce(b.triples, c.triples) FROM unnest(?::text[], ?::uuid[], ?::boolean[]) AS k(graph, commit, snapshot) "
                         + "LEFT JOIN snapshot s ON k.snapshot AND s.dataset = ? AND s.commit = k.commit AND s.graph = k.graph "
                         + "LEFT JOIN delta d ON NOT k.snapshot AND d.dataset = ? AND d.commit = k.commit AND d.graph = k.graph "
-                        + "JOIN content c ON c.id = coalesce(s.content, d.additions)")) {
+                        + "JOIN content c ON c.id = coalesce(s.content, d.additions) LEFT JOIN content b ON b.id = c.base")) {
                     var entries = List.copyOf(stored.entrySet());
                     set(statement, connection.createArrayOf("text", entries.stream().map(entry -> name(entry.getKey())).toArray()),
                             connection.createArrayOf("uuid", entries.stream().map(entry -> entry.getValue().commit()).toArray()),
                             connection.createArrayOf("boolean", entries.stream().map(entry -> entry.getValue().isSnapshot()).toArray()), dataset, dataset);
                     try (var rows = statement.executeQuery()) {
                         while (rows.next()) {
-                            references.put(graph(rows.getString(1)), new Contents.Reference(rows.getLong(2), rows.getObject(3, Long.class)));
+                            references.put(graph(rows.getString(1)), new Contents.Reference(rows.getLong(2), rows.getObject(3, Long.class),
+                                    rows.getString(4) == null ? null : new Contents.Description(rows.getString(4), rows.getInt(5))));
                         }
                     }
                 }
@@ -509,7 +520,7 @@ public final class PostgresEventLogs implements EventLogs {
             return graphs;
         }
 
-        // [impl->dsn~snapshots~2]
+        // [impl->dsn~snapshots~3]
         @Override
         public void writeSnapshot(UUID commit, Node name, GraphState state) {
             contents.write(List.of(state.content()), true, (connection, ids) -> execute(connection,

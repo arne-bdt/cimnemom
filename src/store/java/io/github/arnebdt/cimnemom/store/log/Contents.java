@@ -4,9 +4,13 @@ import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.version.GraphContent;
+import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.version.GraphTasks;
+import io.github.arnebdt.cimnemom.version.MissingGraphException;
 import io.github.arnebdt.cimnemom.version.NodePool;
 import java.lang.ref.WeakReference;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -15,13 +19,16 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 
 /**
@@ -33,8 +40,22 @@ final class Contents {
 
     private static final int MAX_ATTEMPTS = 5;
 
-    /** @param base the identifier of the complete graph, or null if the content is complete */
-    record Reference(long id, Long base) {
+    /**
+     * @param base the identifier of the complete graph, or null if the content is complete
+     * @param file the description of the complete graph, or null if it is not known
+     */
+    record Reference(long id, Long base, Description file) {
+    }
+
+    /** @param hash the SHA-256 value of the data in the database */
+    record Description(String hash, int triples) {
+        static Description of(byte[] data, int triples) {
+            try {
+                return new Description(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data)), triples);
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
     }
 
     /** An action in the same transaction, after the server wrote the contents. */
@@ -43,17 +64,20 @@ final class Contents {
     }
 
     /** @param removed the removed triples of the base, or null if the content is complete */
-    private record Row(GraphContent content, byte[] data, byte[] removed) {
+    private record Row(GraphContent content, byte[] data, byte[] removed, Description description) {
     }
 
     private final Database database;
+    /** The files for large graphs, or null. */
+    private final GraphFiles files;
     /** The contents in memory. The map does not keep them there. */
     private final Map<Long, WeakReference<GraphContent>> known = new ConcurrentHashMap<>();
     /** Two threads must not read the same large graph at the same time. */
     private final Object[] locks = IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
 
-    Contents(Database database) {
+    Contents(Database database, GraphFiles files) {
         this.database = database;
+        this.files = files;
     }
 
     // Read
@@ -66,7 +90,7 @@ final class Contents {
             if (content != null) {
                 result.put(name, content);
             } else if (reference.base() == null) {
-                result.put(name, readComplete(name, reference.id(), false));
+                result.put(name, readComplete(name, reference.id(), reference.file(), false));
             } else {
                 relative.put(name, reference);
             }
@@ -74,7 +98,7 @@ final class Contents {
         var blobs = blobs(relative.values().stream().map(Reference::id).toList());
         relative.forEach((name, reference) -> {
             var blob = blobs.get(reference.id());
-            var base = readComplete(name, reference.base(), true);
+            var base = readComplete(name, reference.base(), reference.file(), true);
             result.put(name, remember(reference.id(), GraphContent.relative(base, Blobs.readTriples(blob.additions()), Blobs.readTriples(blob.deletions()))));
         });
         return result;
@@ -94,13 +118,20 @@ final class Contents {
     /**
      * Read a content without a base.
      *
+     * @param file   the description from the database, or null
      * @param asBase if false, the graph in memory can use a similar graph as its base
      */
-    private GraphContent readComplete(Node name, long id, boolean asBase) {
+    private GraphContent readComplete(Node name, long id, Description file, boolean asBase) {
         synchronized (locks[(int) (id % locks.length)]) {
             var content = inMemory(id);
             if (content != null && (content.isComplete() || !asBase)) {
                 return content;
+            }
+            if (files != null && files.accepts(name.toString())) {
+                var known = file != null ? file : describe(id);
+                if (files.accepts(name.toString(), known.triples())) {
+                    return remember(id, GraphContent.inFile(name, known.triples(), source(id, known.hash())));
+                }
             }
             var blob = blobs(List.of(id)).get(id);
             if (!asBase && GraphContent.hasSimilar(name)) {
@@ -108,6 +139,40 @@ final class Contents {
             }
             return remember(id, GraphContent.complete(name, target -> Blobs.read(blob.additions(), new NodePool(), target)));
         }
+    }
+
+    // [impl->dsn~graph-files~1]
+    private Supplier<Graph> source(long id, String hash) {
+        return () -> files.open(hash, () -> blobs(List.of(id)).get(id).additions());
+    }
+
+    /** Get the description of a content. An earlier version of the server did not write it. */
+    // [impl->dsn~graph-files~1]
+    private Description describe(long id) {
+        var known = database.read(connection -> {
+            try (var statement = connection.prepareStatement("SELECT encode(hash, 'hex'), triples FROM content WHERE id = ? AND hash IS NOT NULL")) {
+                statement.setLong(1, id);
+                try (var rows = statement.executeQuery()) {
+                    return rows.next() ? new Description(rows.getString(1), rows.getInt(2)) : null;
+                }
+            }
+        });
+        if (known != null) {
+            return known;
+        }
+        var data = blobs(List.of(id)).get(id).additions();
+        var triples = new int[1];
+        Blobs.read(data, NodePool.NONE, triple -> triples[0]++);
+        var description = Description.of(data, triples[0]);
+        database.write(connection -> {
+            try (var statement = connection.prepareStatement("UPDATE content SET hash = decode(?, 'hex'), triples = ? WHERE id = ?")) {
+                statement.setString(1, description.hash());
+                statement.setInt(2, description.triples());
+                statement.setLong(3, id);
+                return statement.executeUpdate();
+            }
+        });
+        return description;
     }
 
     private Map<Long, Encoded> blobs(Collection<Long> ids) {
@@ -125,7 +190,7 @@ final class Contents {
                 return null;
             });
             if (!blobs.keySet().containsAll(ids)) {
-                throw new IllegalStateException("A content is missing in the database: " + ids);
+                throw new MissingGraphException("A content is missing in the database: " + ids);
             }
         }
         return blobs;
@@ -134,6 +199,41 @@ final class Contents {
     /** Forget the contents that are not in memory now. */
     void clean() {
         known.values().removeIf(reference -> reference.refersTo(null));
+    }
+
+    /** The contents whose triples are not in the memory. The database must keep them while a state uses them. */
+    // [impl->dsn~graph-files~1]
+    List<Long> inFiles() {
+        return known.entrySet().stream().filter(entry -> {
+            var content = entry.getValue().get();
+            return content != null && content.usesFile();
+        }).map(Map.Entry::getKey).toList();
+    }
+
+    void close() {
+        if (files != null) {
+            files.close();
+        }
+    }
+
+    /** Delete the files of the contents that the database does not contain now. */
+    // [impl->dsn~graph-files~1]
+    void cleanFiles() {
+        if (files == null) {
+            return;
+        }
+        files.clean(hashes -> database.read(connection -> {
+            var found = new HashSet<String>();
+            try (var statement = connection.prepareStatement("SELECT encode(hash, 'hex') FROM content WHERE encode(hash, 'hex') = ANY (?)")) {
+                statement.setArray(1, connection.createArrayOf("text", hashes.toArray()));
+                try (var rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        found.add(rows.getString(1));
+                    }
+                }
+            }
+            return found;
+        }));
     }
 
     // Write
@@ -172,9 +272,10 @@ final class Contents {
         GraphTasks.forEach(added, content -> {
             var root = content.root();
             if (!content.isComplete() && (added.contains(root) || root.id(this) != null)) {
-                relative.add(new Row(content, Blobs.writeChecked(content.added()), Blobs.writeChecked(content.removed())));
+                relative.add(new Row(content, Blobs.writeChecked(content.added()), Blobs.writeChecked(content.removed()), null));
             } else {
-                complete.add(new Row(content, Blobs.writeChecked(new HashSet<>(content.view().find().toList())), null));
+                var data = Blobs.writeChecked(new HashSet<>(content.view().find().toList()));
+                complete.add(new Row(content, data, null, Description.of(data, content.size())));
             }
         });
         database.write(connection -> {
@@ -183,7 +284,8 @@ final class Contents {
             for (int i = 0; i < rows.size(); i++) {
                 ids.put(rows.get(i).content(), next.get(i));
             }
-            try (var statement = connection.prepareStatement("INSERT INTO content (id, base, data, removed) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?)")) {
+            try (var statement = connection.prepareStatement("INSERT INTO content (id, base, data, removed, hash, triples) "
+                    + "OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, decode(?, 'hex'), ?)")) {
                 for (var row : rows) {
                     statement.setLong(1, ids.get(row.content()));
                     if (row.removed() == null) {
@@ -194,6 +296,8 @@ final class Contents {
                     }
                     statement.setBytes(3, row.data());
                     statement.setBytes(4, row.removed());
+                    statement.setString(5, row.description() == null ? null : row.description().hash());
+                    statement.setObject(6, row.description() == null ? null : row.description().triples(), Types.INTEGER);
                     statement.addBatch();
                 }
                 statement.executeBatch();
@@ -202,6 +306,8 @@ final class Contents {
             return null;
         });
         added.forEach(content -> remember(ids.get(content), content));
+        complete.stream().filter(row -> row.content().isComplete() && files != null && files.accepts(row.content().series(), row.content().size()))
+                .forEach(row -> row.content().moveToFile(source(ids.get(row.content()), row.description().hash())));
     }
 
     private static List<Long> nextIds(Connection connection, int number) throws SQLException {

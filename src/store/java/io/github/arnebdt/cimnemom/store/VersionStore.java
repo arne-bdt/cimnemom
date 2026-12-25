@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -93,7 +94,13 @@ public final class VersionStore {
     /** The branches that a user wants in memory. */
     private volatile Set<String> loaded = Set.of();
     private final AtomicBoolean loadsBranches = new AtomicBoolean();
-    private final AtomicBoolean writesSnapshots = new AtomicBoolean();
+    /** A version of a graph that needs a snapshot. */
+    private record Pending(UUID commit, DatasetState state) {
+    }
+
+    /** The graphs that wait for a snapshot. Of each graph, only the newest version waits. */
+    private final Map<Node, Pending> waiting = new LinkedHashMap<>();
+    private boolean writesSnapshots;
     /** Only one thread at a time calculates a state. The other threads then find it in memory. */
     private final ReentrantLock loading = new ReentrantLock();
     private final States states = new States();
@@ -737,27 +744,51 @@ public final class VersionStore {
         store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective,
                 created(before, effective, state), Map.of(), state);
         var graphs = effective.graphs().keySet().stream().filter(state::needsSnapshot).toList();
-        if (!graphs.isEmpty() && writesSnapshots.compareAndSet(false, true)) {
+        if (!graphs.isEmpty()) {
             writeSnapshots(commit, state, graphs);
         }
         return Optional.of(commit);
     }
 
     /** Write the snapshots in a different thread. The commit is permanent without them. */
-    // [impl->dsn~snapshots~2]
+    // [impl->dsn~snapshots~3]
     private void writeSnapshots(Commit commit, DatasetState state, List<Node> graphs) {
-        Thread.ofVirtual().name("snapshot-" + commit.id()).start(() -> {
-            try {
-                for (var name : graphs) {
-                    log.writeSnapshot(commit.id(), name, state.state(name));
-                    state.hasSnapshotNow(name);
-                }
-            } catch (RuntimeException e) {
-                LOG.warn("The server did not write a snapshot of the commit {}", commit.id(), e);
-            } finally {
-                writesSnapshots.set(false);
+        synchronized (waiting) {
+            graphs.forEach(name -> waiting.put(name, new Pending(commit.id(), state)));
+            if (!writesSnapshots) {
+                writesSnapshots = true;
+                Thread.ofVirtual().name("snapshots").start(this::writeWaitingSnapshots);
             }
-        });
+        }
+    }
+
+    private void writeWaitingSnapshots() {
+        while (true) {
+            Map.Entry<Node, Pending> next;
+            synchronized (waiting) {
+                var first = waiting.entrySet().iterator();
+                if (!first.hasNext()) {
+                    writesSnapshots = false;
+                    return;
+                }
+                next = Map.entry(first.next().getKey(), waiting.values().iterator().next());
+                waiting.remove(next.getKey());
+            }
+            var commit = next.getValue().commit();
+            var state = next.getValue().state();
+            try {
+                log.writeSnapshot(commit, next.getKey(), state.state(next.getKey()));
+                state.hasSnapshotNow(next.getKey());
+            } catch (RuntimeException e) {
+                LOG.warn("The server did not write a snapshot of the commit {}", commit, e);
+            }
+        }
+    }
+
+    /** Forget the states that cannot get a graph from the database. The next request calculates them again. */
+    // [impl->dsn~graph-files~1]
+    void forgetMissing() {
+        states.removeMissing();
     }
 
     /** Times never go back, also when the clock of the computer goes back. */

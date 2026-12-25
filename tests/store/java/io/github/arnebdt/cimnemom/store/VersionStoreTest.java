@@ -623,7 +623,7 @@ class VersionStoreTest {
     }
 
     private static Datasets datasets(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), ""));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
     }
 
     // [utest->dsn~graph-copies~1]
@@ -691,7 +691,12 @@ class VersionStoreTest {
         assertCode(() -> GraphCopies.read(new java.io.ByteArrayInputStream(bytes.toByteArray(), 0, 20)), Code.INVALID);
     }
 
-    // [utest->dsn~snapshots~2]
+    /** A server that does not use the graphs of the test. */
+    EventLogs otherServer() {
+        return logs;
+    }
+
+    // [utest->dsn~snapshots~3]
     @Test
     void aSnapshotGivesTheSameStates() throws Exception {
         var log = logs.open("grid");
@@ -714,8 +719,10 @@ class VersionStoreTest {
         assertThat(log.snapshots().values()).allMatch(graphs -> graphs.equals(java.util.Set.of(G)));
         var expected = commits.stream().map(commit -> store.state(commit.id())).toList();
         assertStates(commits, expected);
+        // If the store uses files, it must read the graphs of the expected states before a different server deletes them.
+        expected.forEach(state -> state.graph(G).contains(Triple.ANY));
         // Without the old snapshots, the changes give the same states.
-        assertThat(logs.deleteSnapshots(Instant.now().plusSeconds(60))).isPositive();
+        assertThat(otherServer().deleteSnapshots(Instant.now().plusSeconds(60))).isPositive();
         assertThat(log.snapshots()).hasSize(1);
         assertStates(commits, expected);
         // A blank node keeps its identity. Otherwise, later changes would not find it.

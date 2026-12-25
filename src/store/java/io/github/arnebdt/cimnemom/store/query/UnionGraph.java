@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.store.query;
 
+import io.github.arnebdt.cimnemom.version.GraphContent;
+import java.util.ArrayList;
 import java.util.List;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -15,6 +17,7 @@ final class UnionGraph extends GraphBase {
     private final List<Graph> parts;
     /** The graph for new statements, or null if nobody can change this graph. */
     private final List<Graph> writable;
+    private volatile boolean isOpen;
 
     /** @param writable the graphs that an update can change, or null */
     UnionGraph(Node name, List<Graph> parts, List<Graph> writable) {
@@ -23,21 +26,50 @@ final class UnionGraph extends GraphBase {
         this.writable = writable;
     }
 
+    /** The first search opens all files at the same time. */
+    // [impl->dsn~graph-files~1]
+    private void open() {
+        if (!isOpen) {
+            GraphContent.open(parts);
+            isOpen = true;
+        }
+    }
+
     @Override
     protected ExtendedIterator<Triple> graphBaseFind(Triple pattern) {
-        ExtendedIterator<Triple> found = NullIterator.instance();
-        for (int i = 0; i < parts.size(); i++) {
-            var before = parts.subList(0, i);
-            var next = parts.get(i).find(pattern);
-            found = found.andThen(before.isEmpty() ? next
-                    : next.filterDrop(triple -> before.stream().anyMatch(part -> part.contains(triple))));
+        open();
+        ExtendedIterator<Triple> found = null;
+        // Only a part with a result for the pattern can contain the same triple. Usually, only one part knows a subject.
+        var before = new ArrayList<Graph>();
+        for (var part : parts) {
+            var next = part.find(pattern);
+            if (next.hasNext()) {
+                var others = before.toArray(Graph[]::new);
+                found = found == null ? next : found.andThen(next.filterDrop(triple -> isInOne(others, triple)));
+                before.add(part);
+            }
         }
-        return found;
+        return found == null ? NullIterator.instance() : found;
+    }
+
+    private static boolean isInOne(Graph[] graphs, Triple triple) {
+        for (var graph : graphs) {
+            if (graph.contains(triple)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
     protected boolean graphBaseContains(Triple pattern) {
+        open();
         return parts.stream().anyMatch(part -> part.contains(pattern));
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return parts.stream().allMatch(Graph::isEmpty);
     }
 
     @Override

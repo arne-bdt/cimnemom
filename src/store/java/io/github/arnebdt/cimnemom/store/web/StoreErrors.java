@@ -1,7 +1,9 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
+import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
+import io.github.arnebdt.cimnemom.version.MissingGraphException;
 import io.github.arnebdt.cimnemom.web.Errors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
@@ -18,6 +20,12 @@ class StoreErrors extends Errors {
 
     private static final Logger LOG = LoggerFactory.getLogger(StoreErrors.class);
 
+    private final Datasets datasets;
+
+    StoreErrors(Datasets datasets) {
+        this.datasets = datasets;
+    }
+
     @ExceptionHandler
     ResponseEntity<Object> violations(Validation.ViolationException e, HttpServletResponse response) {
         var problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, "violations", e.getMessage());
@@ -30,6 +38,15 @@ class StoreErrors extends Errors {
     ResponseEntity<Object> busy(OutdatedException e, HttpServletResponse response) {
         return send(problem(HttpStatus.SERVICE_UNAVAILABLE, "busy", "Too many clients change the dataset. The change has no effect. Try again."),
                 response, e);
+    }
+
+    /** For example, a different server deleted a snapshot that this server did not read. */
+    // [impl->dsn~graph-files~1]
+    @ExceptionHandler
+    ResponseEntity<Object> missing(MissingGraphException e, HttpServletResponse response) {
+        LOG.warn("The server calculates a graph again, because its complete copy is not in the database.", e);
+        datasets.forgetMissing();
+        return send(problem(HttpStatus.SERVICE_UNAVAILABLE, "busy", "The server must calculate a graph again. Try again."), response, e);
     }
 
     @ExceptionHandler

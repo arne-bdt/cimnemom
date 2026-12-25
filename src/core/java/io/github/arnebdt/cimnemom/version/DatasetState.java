@@ -74,6 +74,12 @@ public final class DatasetState implements State {
         BaseGraphs.clean();
     }
 
+    /** Tell if a search could not get a graph from the database. A new calculation of the state is then necessary. */
+    // [impl->dsn~graph-files~1]
+    public boolean isMissingGraph() {
+        return graphs.values().stream().anyMatch(graph -> graph.content().isMissing());
+    }
+
     /** Test if the database must get a complete copy of a graph. */
     public boolean needsSnapshot(Node name) {
         return state(name).needsSnapshot();

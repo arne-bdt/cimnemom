@@ -35,6 +35,9 @@ services:
       STORE_DATABASE_URL: jdbc:postgresql://database/cimnemom
       STORE_DATABASE_USER: cimnemom
       ACCESS_ALLOWED_HOSTS: store
+      STORE_FILES_DIRECTORY: /graphs
+    # Only a cache. The store makes the files again if you delete the volume.
+    volumes: ["graphs:/graphs"]
     secrets: [{source: database-password, target: store.database.password}]
     networks: [internal]
     depends_on: {database: {condition: service_healthy}}
@@ -77,6 +80,7 @@ networks:
 
 volumes:
   database: {}
+  graphs: {}
   map: {}
 
 secrets:

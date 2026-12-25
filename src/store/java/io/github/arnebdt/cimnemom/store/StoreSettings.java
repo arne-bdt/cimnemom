@@ -1,9 +1,12 @@
 package io.github.arnebdt.cimnemom.store;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.util.unit.DataSize;
 
 /**
  * The settings of the store.
@@ -14,6 +17,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param snapshotRetention the time after which the server can delete a snapshot from the database
  * @param temporaryBranchTimeout the time without a use, after which the server discards a temporary branch
  * @param vocabulary      the start of the names of the graphs with schemas
+ * @param files           the files for large graphs
  */
 @ConfigurationProperties("store")
 public record StoreSettings(
@@ -22,5 +26,16 @@ public record StoreSettings(
         @DefaultValue("1s") Duration refreshInterval,
         @DefaultValue("7d") Duration snapshotRetention,
         @DefaultValue("24h") Duration temporaryBranchTimeout,
-        @DefaultValue("cgmes:schema:") String vocabulary) {
+        @DefaultValue("cgmes:schema:") String vocabulary,
+        @DefaultValue Files files) {
+
+    /**
+     * The files for large graphs that are not in the memory of the server.
+     *
+     * @param directory the directory. If it is missing, all graphs are in the memory of the server.
+     * @param limit     the maximum size of all files
+     * @param graphs    the starts of the names of these graphs
+     */
+    public record Files(Path directory, @DefaultValue("20GB") DataSize limit, @DefaultValue("cgmes:model:SV:") List<String> graphs) {
+    }
 }

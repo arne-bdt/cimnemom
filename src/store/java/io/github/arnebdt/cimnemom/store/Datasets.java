@@ -139,12 +139,18 @@ public class Datasets {
         }
     }
 
-    // [impl->dsn~snapshots~2]
+    // [impl->dsn~snapshots~3]
     @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.HOURS)
     public void deleteOldSnapshots() {
         int number = logs.deleteSnapshots(clock.instant().minus(settings.snapshotRetention()));
         LOG.info("The server deleted {} old snapshots.", number);
         DatasetState.clean();
+    }
+
+    /** A search did not find a graph in the database. The next request calculates it from the changes. */
+    // [impl->dsn~graph-files~1]
+    public void forgetMissing() {
+        stores.values().forEach(open -> open.store.forgetMissing());
     }
 
     public List<String> names() {

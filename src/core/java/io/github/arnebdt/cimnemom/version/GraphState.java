@@ -61,7 +61,7 @@ public final class GraphState {
     }
 
     /** Test if a complete copy of this graph in the database saves sufficient time for a later replay. */
-    // [impl->dsn~snapshots~2]
+    // [impl->dsn~snapshots~3]
     boolean needsSnapshot() {
         return !hasSnapshot && (replay.versions() >= VERSIONS_FOR_SNAPSHOT
                 || replay.changes() > Math.max(BaseGraphs.MIN_TRIPLES, size() / MAX_DIFFERENCES_PART_OF_BASE));

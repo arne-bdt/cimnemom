@@ -40,7 +40,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
     private static final Node NAME = NodeFactory.createURI("http://example.org/g");
     private static final Triple OLD = Triple.create(NAME, NAME, NAME);
 
-    private Database database;
+    Database database;
 
     @Override
     EventLogs logs() {
@@ -48,7 +48,24 @@ class PostgresVersionStoreTest extends VersionStoreTest {
                 .orElseThrow();
         database.write(connection -> connection.createStatement()
                 .execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch"));
+        return newLogs();
+    }
+
+    /** Make the logs of one more server. */
+    PostgresEventLogs newLogs() {
         return new PostgresEventLogs(database);
+    }
+
+    static String url() {
+        return POSTGRES.getJdbcUrl();
+    }
+
+    static String user() {
+        return POSTGRES.getUsername();
+    }
+
+    static String password() {
+        return POSTGRES.getPassword();
     }
 
     @AfterEach
@@ -91,7 +108,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
     // [utest->dsn~content-base~1]
     @Test
     void storesOnlyTheDifferencesOfSimilarGraphs() {
-        var logs = new PostgresEventLogs(database);
+        var logs = newLogs();
         var one = new VersionStore(logs.create("one"), Clock.systemUTC());
         var info = new Commit.Info("Ada", "");
         one.commit("main", null, info, state -> hours(0, 5));
@@ -102,7 +119,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         assertThat(sizes().get(2)).isLessThan(2 * size);
 
         // Different servers read the same data. One server reads it only one time for all datasets.
-        for (var server : List.of(logs, new PostgresEventLogs(database))) {
+        for (var server : List.of(logs, newLogs())) {
             var store = new VersionStore(server.open("one"), Clock.systemUTC());
             var state = store.state(Selector.DEFAULT);
             hours(0, 10).graphs().forEach((name, change) -> assertThat(Set.copyOf(state.graph(name).find().toList())).isEqualTo(change.additions()));
@@ -112,20 +129,20 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         }
 
         // The base stays in the database while a different graph uses it.
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), ""));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
         datasets.create("two");
         var last = NodeFactory.createURI("urn:SSH:20260101T190000Z");
         datasets.copy("two", "main", null, null, info, new GraphCopies("one", Map.of(last, one.branches().get("main")), new Changes()));
         datasets.delete("one");
         assertThat(sizes().subList(0, 2)).containsExactly(1L, 1L);
-        var copy = new VersionStore(new PostgresEventLogs(database).open("two"), Clock.systemUTC()).state(Selector.DEFAULT);
+        var copy = new VersionStore(newLogs().open("two"), Clock.systemUTC()).state(Selector.DEFAULT);
         assertThat(copy.size(last)).isEqualTo(3000);
         // A server writes the base again if the database does not contain it.
         datasets.delete("two");
         assertThat(sizes().getFirst()).isZero();
         var three = new VersionStore(logs.create("three"), Clock.systemUTC());
         three.commit("main", null, info, state -> hours(3, 4));
-        var read = new VersionStore(new PostgresEventLogs(database).open("three"), Clock.systemUTC()).state(Selector.DEFAULT);
+        var read = new VersionStore(newLogs().open("three"), Clock.systemUTC()).state(Selector.DEFAULT);
         assertThat(Set.copyOf(read.graph(NodeFactory.createURI("urn:SSH:20260101T130000Z")).find().toList())).isEqualTo(hours(3, 4).graphs().values().iterator().next().additions());
         assertThat(one.state(Selector.DEFAULT).names()).hasSize(10);
     }

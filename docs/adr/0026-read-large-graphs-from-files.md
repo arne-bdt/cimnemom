@@ -61,3 +61,16 @@ We will use option 4. The project owner decided against QLever.
 - After a restart, the store can use the existing files.
 - An error in our code can give an incorrect result. Thus the tests compare it with the graph of Jena.
 - The implementation needs its requirements first.
+
+## Result
+
+The [design](../design/versions.md#packed-graphs) now operates for SV. We measured it with 280 SV graphs, which are 35 grids with 8 times, and PostgreSQL.
+
+| Measurement | Usual graphs | Files |
+|---|---|---|
+| Load the branch with 52 million triples | not complete after 90 s with 10 GB of memory | 0.2 s |
+| Java memory after the queries | – | 5 MB |
+| Make the file for one SV graph | – | 0.1 s, before 1.1 s |
+| Open all 280 files after a restart | – | 0.07 s |
+| Average of all power flows of 35 grids for one time | – | 4 s |
+| Highest voltage of all grids and times | – | 3 s |

@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -22,16 +23,20 @@ public final class GraphContent {
     }
 
     private static final Graph NOTHING = newGraph();
-    static final GraphContent EMPTY = new GraphContent(null, NOTHING, NOTHING, newGraph());
+    static final GraphContent EMPTY = new GraphContent(null, null, NOTHING, NOTHING, newGraph());
 
     /** The complete graph, or null if this content is complete. */
     private final GraphContent base;
     private final Graph additions;
     private final Graph deletions;
-    private final Graph view;
+    /** The process can move the triples of a complete graph to a file. */
+    private volatile Graph view;
+    /** The name without the time, or null if this content is not complete. */
+    private final String series;
     private volatile Key key;
 
-    private GraphContent(GraphContent base, Graph additions, Graph deletions, Graph view) {
+    private GraphContent(String series, GraphContent base, Graph additions, Graph deletions, Graph view) {
+        this.series = series;
         this.base = base;
         this.additions = additions;
         this.deletions = deletions;
@@ -45,7 +50,7 @@ public final class GraphContent {
 
     static GraphContent relative(GraphContent base, Graph additions, Graph deletions) {
         return additions.isEmpty() && deletions.isEmpty() ? base
-                : new GraphContent(base, additions, deletions, new FastDeltaGraph(base.view, additions, deletions));
+                : new GraphContent(null, base, additions, deletions, new FastDeltaGraph(base.view, additions, deletions));
     }
 
     /**
@@ -78,9 +83,40 @@ public final class GraphContent {
     }
 
     private static GraphContent complete(String series, Graph graph) {
-        var content = new GraphContent(null, NOTHING, NOTHING, graph);
+        var content = new GraphContent(series, null, NOTHING, NOTHING, graph);
         BaseGraphs.add(series, content);
         return content;
+    }
+
+    /**
+     * Make a complete content that opens its file only for a search.
+     *
+     * @param source opens the file
+     */
+    // [impl->dsn~graph-files~1]
+    public static GraphContent inFile(Node name, int triples, Supplier<Graph> source) {
+        return new GraphContent(BaseGraphs.series(name), null, NOTHING, NOTHING, new LazyGraph(triples, source));
+    }
+
+    /** Release the memory of a complete content. The next search opens the file. */
+    // [impl->dsn~graph-files~1]
+    public void moveToFile(Supplier<Graph> source) {
+        view = new LazyGraph(view.size(), source);
+    }
+
+    /** Tell if the triples, or the triples of the base, are in a file. */
+    public boolean usesFile() {
+        return root().view instanceof LazyGraph;
+    }
+
+    /** Tell if the database did not contain the triples when a search needed them. */
+    boolean isMissing() {
+        return root().view instanceof LazyGraph graph && graph.isMissing();
+    }
+
+    /** Open the files of graphs at the same time. Without this, the first search opens them one after the other. */
+    public static void open(Collection<Graph> views) {
+        LazyGraph.open(views);
     }
 
     /** Test if a graph in memory has a similar name. */
@@ -128,6 +164,11 @@ public final class GraphContent {
         return base == null ? this : base;
     }
 
+    /** The name of the graph without the time at its end, or null if this content is not complete. */
+    public String series() {
+        return series;
+    }
+
     public Graph view() {
         return view;
     }
@@ -150,7 +191,7 @@ public final class GraphContent {
         return new HashSet<>(deletions.find().toList());
     }
 
-    int size() {
+    public int size() {
         return base == null ? view.size() : base.view.size() + additions.size() - deletions.size();
     }
 

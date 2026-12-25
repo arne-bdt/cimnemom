@@ -113,11 +113,11 @@ Covers:
 Needs: impl, utest
 
 ### Snapshots
-`dsn~snapshots~2`
+`dsn~snapshots~3`
 
 Status: approved
 
-A snapshot is a complete copy of one graph at one commit. After the last snapshot of a graph, the server counts its new versions and its changed triples. It writes the next snapshot after 10 versions, or if the changes are larger than one third of the graph and than 1,000 triples. The first version of a graph needs no snapshot, because its changes contain all triples. A different thread writes the snapshot. If this fails, the commit stays permanent.
+A snapshot is a complete copy of one graph at one commit. After the last snapshot of a graph, the server counts its new versions and its changed triples. It writes the next snapshot after 10 versions, or if the changes are larger than one third of the graph and than 1,000 triples. The first version of a graph needs no snapshot, because its changes contain all triples. A different thread writes the snapshots. If a graph changes again before its snapshot, only the newest version gets one. If this fails, the commit stays permanent.
 
 Each hour, the server deletes the snapshots that are older than `store.snapshot-retention`, if the same graph has a newer one. The default is 7 days. The server never deletes the changes in this operation. Thus it can always calculate each version, but an old version needs more time.
 
@@ -164,6 +164,51 @@ The store then calculates the differences from the best base. If the differences
 
 Covers:
 - `req~memory~2`
+
+Needs: impl, utest
+
+### Packed Graphs
+`dsn~packed-graphs~1`
+
+Status: approved
+
+A packed graph is a read-only graph of Jena in one block of bytes. The decision is in [ADR 26](../adr/0026-read-large-graphs-from-files.md).
+
+- Each term has a number. A `urn:uuid` needs 16 bytes, and other terms are UTF-8 text. A table with hash values finds the number of a term.
+- The triples are lists of numbers in the sequence of subject, predicate and object. Two more lists contain the sequences by predicate and by object.
+- A search with a subject, an object or a predicate reads only its part of a list. The graph makes nodes only for the results.
+- A small filter shows for most unknown terms that the graph does not contain them. Thus a search in the graphs of many authorities is fast.
+- The first bytes contain the version of the format, the size and a checksum.
+
+The writer reads the triples one time and sorts by counting. It does not make a different graph first. If a graph contains a term that the format does not support, the store uses a usual graph. An example is a triple that contains a triple. The two graphs always give the same results.
+
+Covers:
+- `req~large-results~1`
+
+Needs: impl, utest
+
+### Graph Files
+`dsn~graph-files~1`
+
+Status: approved
+
+The store keeps [packed graphs](#packed-graphs) in the directory `store.files.directory`. Without this setting, all graphs are in the memory of the process. The setting `store.files.graphs` contains the starts of the names of the graphs that use files. The default is `cgmes:model:SV:`. Graphs with fewer than 1,000 triples do not use files.
+
+- The database contains the number of the triples of each complete content. Thus the store loads a branch without these graphs.
+- The first search in a graph opens its file. If there is no file, the store makes it from the database. If a search uses many graphs, the store opens them at the same time.
+- After the store writes a graph to the database, it releases the graph from the memory of the process.
+- The name of a file is the SHA-256 value of the data in the database. Thus a file is correct also after a restart or after the recovery of an old database.
+- The store writes a temporary file and then changes its name. It makes a damaged file again. If the disk is full, the graph stays in memory until the process needs the space.
+- The size of all files is never larger than `store.files.limit`. The store first deletes the files that nobody used for the longest time. One quarter of the limit is for deleted files that a query still reads.
+- Each hour, the store deletes the files of data that the database does not contain now.
+- Each server needs its own directory. A lock prevents that two servers use the same one.
+
+If a different server deletes a snapshot before this server reads it, the request fails with the status 503. The store then calculates the graph from the changes for the next request.
+
+A graph of a temporary branch stays in memory, because the database does not contain it.
+
+Covers:
+- `req~large-results~1`
 
 Needs: impl, utest
 

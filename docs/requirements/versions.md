@@ -199,6 +199,20 @@ Covers:
 
 Needs: dsn
 
+### Large Results
+`req~large-results~1`
+
+Status: approved
+
+The server must answer queries about large results, for example SV, without all their triples in the memory of the process. A setting must limit the disk space for this function.
+
+Rationale: One day of 35 grids has more than 600 million triples. As usual graphs, they need approximately 100 GB of memory.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Load and Unload Branches
 `req~loaded-branches~1`
 
@@ -206,7 +220,7 @@ Status: approved
 
 A user must decide which branches of a dataset are in memory. The server must keep this decision in the database and use it after a restart.
 
-Rationale: Most scenarios stay in the database for about 10 years, but only few of them are in use. Data in use must be fully in memory, because calculations read all hours at the same time.
+Rationale: Most scenarios stay in the database for about 10 years, but only few of them are in use. Data in use must be available immediately, because calculations read all hours at the same time.
 
 Covers:
 - `feat~versions~1`

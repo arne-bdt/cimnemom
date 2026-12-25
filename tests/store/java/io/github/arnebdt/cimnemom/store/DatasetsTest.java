@@ -26,7 +26,7 @@ class DatasetsTest {
     private final MemoryEventLogs logs = new MemoryEventLogs();
 
     private Datasets server(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), ""));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
     }
 
     // [utest->dsn~datasets~4]

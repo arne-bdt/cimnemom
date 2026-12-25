@@ -55,6 +55,10 @@ final class States {
         commits.forEach(states::remove);
     }
 
+    void removeMissing() {
+        states.values().removeIf(held -> held.state.isMissingGraph());
+    }
+
     /** Keep only the states of these commits. */
     void keepOnly(Collection<UUID> commits) {
         states.keySet().retainAll(commits);
