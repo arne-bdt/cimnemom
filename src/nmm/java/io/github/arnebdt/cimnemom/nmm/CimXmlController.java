@@ -136,6 +136,17 @@ class CimXmlController {
         };
     }
 
+    /** A temporary branch can disappear with its commits. The register must not refer to them, because a client can send the models again. */
+    // [impl->dsn~edit-session~1]
+    private void forgetDiscarded(String dataset, List<CimDatasetGraph> models) {
+        var ids = models.stream().map(model -> model.getModelHeader().getModel().toString()).toList();
+        var discarded = register.models(dataset, ids).values().stream().map(Register.Entry::revision).distinct()
+                .filter(revision -> !store.contains(dataset, revision, revision)).toList();
+        if (!discarded.isEmpty()) {
+            register.delete(dataset, discarded);
+        }
+    }
+
     private ModelChanges.Result load(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, List<CimDatasetGraph> models,
                                      Part.Target target, String shapes, List<String> disable) {
         // If the expected commit is not the newest commit, the store rejects the change.
@@ -144,6 +155,7 @@ class CimXmlController {
         if (!schemas.key(start).equals(schemasKey)) {
             throw new VersionException(Code.MODEL_CONFLICT, "A different client changed the schemas during the import. Send the files again.");
         }
+        forgetDiscarded(dataset, models);
         var plan = new Importer(start, workingData.of(dataset, head), cimXml, reader(dataset, head), target,
                 Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(models);
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
@@ -270,7 +282,7 @@ class CimXmlController {
     void export(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
                 @RequestParam(defaultValue = "false") boolean difference, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        var version = Version.of(request);
+        var version = Version.of(request).checkSaved();
         var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
         record(dataset, Type.EXPORT, version, record -> {
             export(dataset, context, graphs, difference, response, record);

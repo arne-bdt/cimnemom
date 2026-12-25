@@ -119,24 +119,30 @@ public final class MemoryEventLogs implements EventLogs {
         }
 
         @Override
-        public synchronized void append(long number, Event event, Changes changes, Collection<UUID> deleted) {
+        public synchronized void append(long number, List<Entry> entries, Collection<UUID> deleted) {
             if (number != events.size() + 1) {
                 throw new OutdatedException(null);
             }
-            if (event.commit() != null) {
-                var blobs = new LinkedHashMap<Node, Blob>();
-                changes.graphs().forEach((graph, change) -> blobs.put(graph,
-                        new Blob(Blobs.writeChecked(change.additions()), Blobs.writeChecked(change.deletions()))));
-                deltas.put(event.commit().id(), blobs);
+            var blobs = new HashMap<UUID, Map<Node, Blob>>();
+            for (var entry : entries) {
+                if (entry.event().commit() != null) {
+                    var graphs = new LinkedHashMap<Node, Blob>();
+                    entry.changes().graphs().forEach((graph, change) -> graphs.put(graph,
+                            new Blob(Blobs.writeChecked(change.additions()), Blobs.writeChecked(change.deletions()))));
+                    blobs.put(entry.event().commit().id(), graphs);
+                }
             }
+            deltas.putAll(blobs);
             deleted.forEach(deltas::remove);
             deleted.forEach(snapshots::remove);
-            if (event.namesBranch(number)) {
-                loaded.add(event.name());
-            } else if (event.deletesBranch()) {
-                loaded.remove(event.name());
+            for (var entry : entries) {
+                events.add(entry.event());
+                if (entry.event().namesBranch(events.size())) {
+                    loaded.add(entry.event().name());
+                } else if (entry.event().deletesBranch()) {
+                    loaded.remove(entry.event().name());
+                }
             }
-            events.add(event);
         }
 
         @Override

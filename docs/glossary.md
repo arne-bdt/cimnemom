@@ -22,6 +22,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | input | Working data that a person or a different system supplies, for example EQ and SSH | - |
 | link | The information that working data uses other working data at one commit | - |
 | loaded branch | A branch whose newest data must be in the memory of the server | - |
+| temporary branch | A branch that exists only in the memory of one server | - |
 | migration | A change of models and schemas to a new version of the schemas, in one commit | - |
 | module | A program that uses the network models for one task, for example a power flow calculation | - |
 | NMM service | The service for network models, their headers and their files | - |

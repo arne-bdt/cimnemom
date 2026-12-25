@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.store;
 
+import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.store.log.Event;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
@@ -13,11 +14,13 @@ import io.github.arnebdt.cimnemom.version.Vocabulary;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.Conflict;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +60,20 @@ public final class VersionStore {
     /** The database has an index of the graph names. */
     private static final int MAX_GRAPH_NAME = 600;
 
+    private static final class Temporary {
+        private volatile UUID head;
+        /** The time of the last use, from {@link System#nanoTime}. */
+        private volatile long lastUse = System.nanoTime();
+
+        private Temporary(UUID head) {
+            this.head = head;
+        }
+    }
+
+    /** @param number the position in the sequence of all unsaved commits. A parent has a smaller number. */
+    private record Unsaved(Changes changes, boolean beside, long number) {
+    }
+
     private final EventLog log;
     private final Clock clock;
     private final Map<UUID, Commit> commits = new ConcurrentHashMap<>();
@@ -76,6 +93,11 @@ public final class VersionStore {
     /** Only one thread at a time calculates a state. The other threads then find it in memory. */
     private final ReentrantLock loading = new ReentrantLock();
     private final States states = new States();
+    /** The branches that exist only in the memory of this server. */
+    private final Map<String, Temporary> temporary = new ConcurrentHashMap<>();
+    /** The commits that are not in the database. */
+    private final Map<UUID, Unsaved> unsaved = new ConcurrentHashMap<>();
+    private long unsavedNumber;
     private final Loader loader;
 
     public VersionStore(EventLog log, Clock clock) {
@@ -152,13 +174,140 @@ public final class VersionStore {
         }
     }
 
+    /** Store an event. If it uses commits that are only in memory, the same transaction stores them also. */
+    // [impl->dsn~temporary-branches~1]
     private void append(Event event, Changes changes, Collection<UUID> deleted) {
-        log.append(lastEvent + 1, event, changes, deleted);
-        lastEvent++;
-        publish(event);
+        var entries = new ArrayList<EventLog.Entry>();
+        for (var id : unsavedBefore(event)) {
+            var commit = commits.get(id);
+            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), unsaved.get(id).changes()));
+        }
+        entries.add(new EventLog.Entry(event, changes));
+        log.append(lastEvent + 1, entries, deleted);
+        for (var entry : entries) {
+            lastEvent++;
+            publish(entry.event());
+            unsaved.remove(entry.event().target() == null ? new UUID(0, 0) : entry.event().target());
+        }
         if (event.commit() == null) {
             readLoaded();
         }
+    }
+
+    private List<UUID> unsavedBefore(Event event) {
+        if (unsaved.isEmpty() || event.target() == null) {
+            return List.of();
+        }
+        var found = new HashSet<UUID>();
+        (event.commit() == null ? List.of(event.target()) : event.commit().parents()).forEach(id -> addAncestors(id, found));
+        found.retainAll(unsaved.keySet());
+        // The commits beside a branch belong to their parents.
+        unsaved.forEach((id, commit) -> {
+            if (commit.beside() && commits.get(id).parents().stream().anyMatch(found::contains)) {
+                found.add(id);
+            }
+        });
+        return found.stream().sorted(Comparator.comparingLong(id -> unsaved.get(id).number())).toList();
+    }
+
+    // Temporary branches
+
+    /**
+     * Make a branch that exists only in the memory of this server. Its commits are not in the database. A merge into a usual
+     * branch stores them.
+     *
+     * @return the name of the branch
+     */
+    // [impl->dsn~temporary-branches~1]
+    public String createTemporaryBranch(Selector from) {
+        return write(() -> {
+            var commit = resolve(from);
+            state(commit.id());
+            var name = Selector.TEMPORARY + Uuid7.create(clock.instant());
+            temporary.put(name, new Temporary(commit.id()));
+            return name;
+        });
+    }
+
+    public boolean isBranch(String name) {
+        return branches.containsKey(name) || temporary.containsKey(name);
+    }
+
+    public boolean hasTemporaryBranches() {
+        return !temporary.isEmpty();
+    }
+
+    /** Discard a temporary branch and its unsaved commits. */
+    private Set<UUID> discard(String name) {
+        var kept = new HashSet<UUID>();
+        temporary.forEach((other, branch) -> {
+            if (!other.equals(name)) {
+                addAncestors(branch.head, kept);
+            }
+        });
+        var discarded = ancestors(temporary.get(name).head);
+        discarded.retainAll(unsaved.keySet());
+        discarded.removeAll(kept);
+        unsaved.forEach((id, commit) -> {
+            if (commit.beside() && commits.get(id).parents().stream().anyMatch(discarded::contains)) {
+                discarded.add(id);
+            }
+        });
+        temporary.remove(name);
+        forget(discarded);
+        return discarded;
+    }
+
+    private void forget(Set<UUID> deleted) {
+        commits.keySet().removeAll(deleted);
+        unsaved.keySet().removeAll(deleted);
+        states.remove(deleted);
+        temporary.values().removeIf(branch -> deleted.contains(branch.head));
+    }
+
+    /** Discard the temporary branches that nobody used for this time. */
+    // [impl->dsn~temporary-branches~1]
+    void discardUnused(Duration limit) {
+        if (temporary.isEmpty() || !lock.tryLock()) {
+            return;
+        }
+        try {
+            temporary.entrySet().stream().filter(entry -> System.nanoTime() - entry.getValue().lastUse >= limit.toNanos())
+                    .map(Map.Entry::getKey).toList().forEach(this::discard);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Commit storeInMemory(String branch, Commit commit, Changes changes, DatasetState state, boolean beside) {
+        // Find an incorrect value now, and not at the end when the user saves the branch.
+        changes.graphs().values().forEach(change -> {
+            Blobs.writeChecked(change.additions());
+            Blobs.writeChecked(change.deletions());
+        });
+        unsaved.put(commit.id(), new Unsaved(changes, beside, ++unsavedNumber));
+        commits.put(commit.id(), commit);
+        if (!beside) {
+            temporary.get(branch).head = commit.id();
+        }
+        states.put(commit.id(), state, heads());
+        return commit;
+    }
+
+    /** The newest commits of all branches, also of the temporary branches. */
+    private Set<UUID> heads() {
+        var heads = new HashSet<>(branches.values());
+        temporary.values().forEach(branch -> heads.add(branch.head));
+        return heads;
+    }
+
+    private UUID branchHead(String name) {
+        var branch = temporary.get(name);
+        if (branch != null) {
+            branch.lastUse = System.nanoTime();
+            return branch.head;
+        }
+        return target(branches, "branch", name);
     }
 
     public static boolean isName(String name) {
@@ -198,7 +347,7 @@ public final class VersionStore {
     /** Find the commit that the selector points to. */
     // [impl->dsn~version-selection~2]
     public Commit resolve(Selector selector) {
-        if (selector.branch() != null && !branches.containsKey(selector.branch())
+        if (selector.branch() != null && !isBranch(selector.branch())
                 || selector.tag() != null && !tags.containsKey(selector.tag())) {
             refresh();
         }
@@ -208,9 +357,12 @@ public final class VersionStore {
         if (selector.tag() != null) {
             return commit(target(tags, "tag", selector.tag()));
         }
-        var head = commit(target(branches, "branch", selector.branch()));
+        var head = commit(branchHead(selector.branch()));
         if (selector.asOf() == null) {
             return head;
+        }
+        if (temporary.containsKey(selector.branch())) {
+            return lastBefore(head, selector.asOf());
         }
         var history = moves.get(selector.branch());
         if (history == null) {
@@ -222,8 +374,12 @@ public final class VersionStore {
         }
         // The branch did not exist at this time. Use the commits from before its start.
         var start = commit(history.firstEntry().getValue());
-        return firstParents(start, commit -> !commit.time().isAfter(selector.asOf()), 1).stream().findFirst()
-                .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "The branch has no commit at " + selector.asOf()));
+        return lastBefore(start, selector.asOf());
+    }
+
+    private Commit lastBefore(Commit start, Instant time) {
+        return firstParents(start, commit -> !commit.time().isAfter(time), 1).stream().findFirst()
+                .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "The branch has no commit at " + time));
     }
 
     private static UUID target(Map<String, UUID> names, String kind, String name) {
@@ -269,7 +425,7 @@ public final class VersionStore {
                 if (state == null) {
                     checkLoaded(id);
                     state = load(commit);
-                    states.put(id, state, branches.values());
+                    states.put(id, state, heads());
                 }
             } finally {
                 loading.unlock();
@@ -280,14 +436,27 @@ public final class VersionStore {
 
     private DatasetState load(Commit newest) {
         var path = new ArrayList<Commit>();
+        // The newest commits of a temporary branch are not in the database.
+        var last = new ArrayDeque<Changes>();
+        var start = DatasetState.EMPTY;
         for (var commit = newest; commit != null; commit = firstParent(commit)) {
             var known = states.get(commit.id());
             if (known != null) {
-                return loader.load(known, path);
+                start = known;
+                break;
             }
-            path.add(commit);
+            var inMemory = unsaved.get(commit.id());
+            if (inMemory != null && path.isEmpty()) {
+                last.push(inMemory.changes());
+            } else {
+                path.add(commit);
+            }
         }
-        return loader.load(DatasetState.EMPTY, path);
+        var state = path.isEmpty() ? start : loader.load(start, path);
+        for (var changes : last) {
+            state = state.apply(changes);
+        }
+        return state;
     }
 
     /**
@@ -324,7 +493,8 @@ public final class VersionStore {
     }
 
     private List<UUID> loadedHeads() {
-        return branches.entrySet().stream().filter(entry -> loaded.contains(entry.getKey())).map(Map.Entry::getValue).distinct().toList();
+        return Stream.concat(branches.entrySet().stream().filter(entry -> loaded.contains(entry.getKey())).map(Map.Entry::getValue),
+                temporary.values().stream().map(branch -> branch.head)).distinct().toList();
     }
 
     /** Use the decisions of a different server, and load all missing data in a different thread. */
@@ -375,7 +545,8 @@ public final class VersionStore {
 
     /** The changes of a commit relative to its first parent. */
     public Changes changes(UUID id) {
-        return log.changes(commit(id).id());
+        var inMemory = unsaved.get(commit(id).id());
+        return inMemory != null ? inMemory.changes() : log.changes(id);
     }
 
     // Write
@@ -442,7 +613,7 @@ public final class VersionStore {
     }
 
     private UUID head(String branch, UUID expected) {
-        var head = target(branches, "branch", branch);
+        var head = branchHead(branch);
         checkExpected(branch, expected, head);
         return head;
     }
@@ -463,8 +634,12 @@ public final class VersionStore {
         }
         var commit = newCommit(options.id(), parents, info, effective);
         var state = before.apply(effective);
-        store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective, state);
         effective.graphs().keySet().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
+        // A commit beside the branch has no name. The database can keep it if it contains the parent.
+        if (temporary.containsKey(branch) && (!options.beside() || unsaved.containsKey(parents.getFirst()))) {
+            return Optional.of(storeInMemory(branch, commit, effective, state, options.beside()));
+        }
+        store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective, state);
         var graphs = effective.graphs().keySet().stream().filter(state::needsSnapshot).toList();
         if (!graphs.isEmpty() && writesSnapshots.compareAndSet(false, true)) {
             writeSnapshots(commit, state, graphs);
@@ -504,7 +679,7 @@ public final class VersionStore {
 
     private void store(Event.Type type, String name, Commit commit, Changes changes, DatasetState state) {
         var event = new Event(type, name, commit.id(), commit, commit.time(), commit.author());
-        var heads = new HashSet<>(branches.values());
+        var heads = heads();
         heads.add(commit.id());
         states.put(commit.id(), state, heads);
         try {
@@ -522,13 +697,12 @@ public final class VersionStore {
         }
         lastTime = event.time().isAfter(lastTime) ? event.time() : lastTime;
         if (event.type() == Event.Type.COMMIT) {
-            states.keepHeads(branches.values());
+            states.keepHeads(heads());
             return;
         }
         if (event.type() == Event.Type.PURGE) {
             var deleted = commitsOnlyIn(event.name());
-            commits.keySet().removeAll(deleted);
-            states.remove(deleted);
+            forget(deleted);
         }
         if (event.type() != Event.Type.TAG && event.target() == null) {
             moves.remove(event.name());
@@ -546,7 +720,7 @@ public final class VersionStore {
             return;
         }
         branches = names;
-        states.keepHeads(branches.values());
+        states.keepHeads(heads());
     }
 
     /** The commits that a server can delete together with a branch, because no other branch and no tag contains them. */
@@ -567,6 +741,10 @@ public final class VersionStore {
     }
 
     private void setName(Event.Type type, String name, UUID target, String author) {
+        if (type == Event.Type.BRANCH && temporary.containsKey(name)) {
+            temporary.get(name).head = target;
+            return;
+        }
         var event = new Event(type, name, target, null, now(),
                 new Commit.Info(author, null).author());
         append(event, null, Set.of());
@@ -582,6 +760,9 @@ public final class VersionStore {
 
     private Commit createName(Event.Type type, Map<String, UUID> names, String name, Selector selector, String author) {
         checkName(name);
+        if (name.startsWith(Selector.TEMPORARY)) {
+            throw new VersionException(Code.INVALID, "Only the server can make a name that starts with " + Selector.TEMPORARY);
+        }
         if (names.containsKey(name)) {
             throw new VersionException(Code.EXISTS, "The name " + name + " exists.");
         }
@@ -591,7 +772,7 @@ public final class VersionStore {
     }
 
     /**
-     * Delete a branch.
+     * Delete a branch. A temporary branch always disappears with its data.
      *
      * @param withData if true, also delete all commits that no other branch and no tag contains. Nobody can read them again.
      * @return the deleted commits
@@ -599,6 +780,9 @@ public final class VersionStore {
     // [impl->dsn~delete-data~1]
     public Set<UUID> deleteBranch(String name, boolean withData, String author) {
         return write(() -> {
+            if (temporary.containsKey(name)) {
+                return discard(name);
+            }
             target(branches, "branch", name);
             if (name.equals(Selector.MAIN)) {
                 throw new VersionException(Code.INVALID, "You cannot delete the branch main.");
@@ -663,7 +847,9 @@ public final class VersionStore {
         var head = head(into, expected);
         var theirs = resolve(from);
         var bases = mergeBases(head, theirs.id());
-        if (bases.contains(theirs.id()) || bases.contains(head)) {
+        // A user saves a temporary branch as one step. Thus the history and a revert do not show each unsaved commit.
+        boolean saves = unsaved.containsKey(theirs.id()) && !temporary.containsKey(into);
+        if (bases.contains(theirs.id()) || bases.contains(head) && !saves) {
             var result = bases.contains(theirs.id()) ? MergeResult.NOTHING_TO_DO : MergeResult.MOVED_BRANCH;
             return new MergeTrial(result, commit(head), theirs, bases, new Changes());
         }

@@ -94,6 +94,9 @@ Add new rows at the end. Remove a row after the review.
 | R85 | 2026-12-25 | You decided: a user loads and unloads each branch, and the database keeps this decision. A request for an unloaded branch is an error. | A request that loads data automatically would make your decision ineffective. | `dsn~loaded-branches~1` |
 | R86 | 2026-12-25 | A dataset, or a branch with its data, can leave the database permanently. A commit in a different branch or tag stays. | A tag marks a version that you want to keep. | `dsn~delete-data~1` |
 | R87 | 2026-12-25 | A dataset can have a time zone. The service uses it only to add one day. | You decided this exception from UTC. | `dsn~time-slots~4` |
+| R88 | 2026-12-25 | You asked for temporary branches in memory. They are a function of the store, and a save is a merge. | The store has the merge, and it finds the conflicts. | `dsn~temporary-branches~1` |
+| R89 | 2026-12-25 | A save makes one new commit. The database also keeps the commits of the single steps, but the history of the branch does not show them. | One revert cancels one save, and an audit can find each step. | `dsn~temporary-branches~1` |
+| R90 | 2026-12-25 | The server discards a temporary branch after 24 hours without use. A restart also discards it. | Forgotten branches must not fill the memory. | `dsn~temporary-branches~1` |
 
 ## Questions
 

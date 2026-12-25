@@ -92,3 +92,17 @@ Covers:
 - `req~loaded-branches~1`
 
 Needs: impl, utest
+
+### Edit Models in a Temporary Branch
+`dsn~edit-session~1`
+
+Status: approved
+
+Clients of the NMM service can also use [temporary branches](versions.md#temporary-branches). The service calculates the headers of the models for each change and for the merge. An export and a new scenario need permanent data, thus the service rejects a temporary branch for them.
+
+An import into a temporary branch adds the models to the register. The commits of these models can disappear. Thus each import first deletes the register entries of its models whose commits do not exist. A client can then import these models again.
+
+Covers:
+- `req~temporary-branches~1`
+
+Needs: impl, utest

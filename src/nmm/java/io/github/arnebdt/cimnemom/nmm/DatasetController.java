@@ -64,13 +64,13 @@ class DatasetController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Delete a branch. With the parameter "data", also delete the commits that only this branch contains. */
+    /** Delete a branch. With the parameter "data", also delete the commits that only this branch contains. This always applies to a temporary branch. */
     @DeleteMapping("/{dataset}/version/branches/{name}")
     ResponseEntity<Deleted> deleteBranch(@PathVariable String dataset, @PathVariable String name,
                                          @RequestParam(defaultValue = "false") boolean data, HttpServletRequest request) {
         var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "?data=" + data);
         try (var answer = store.send(HttpMethod.DELETE, path, StoreController.headers(request), null)) {
-            if (!data) {
+            if (answer.status() == 204) {
                 return ResponseEntity.noContent().build();
             }
             var deleted = answer.json(Deleted.class);

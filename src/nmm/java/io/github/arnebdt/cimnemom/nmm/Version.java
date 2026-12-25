@@ -21,6 +21,15 @@ record Version(Selector selector, UUID expected, Commit.Info info) {
                         VersionHeaders.decode(request.getHeader(VersionHeaders.MESSAGE))));
     }
 
+    /** Others must not get data that can disappear. */
+    // [impl->dsn~edit-session~1]
+    Version checkSaved() {
+        if (selector.isTemporary()) {
+            throw new VersionException(Code.INVALID, "The branch is temporary. Merge it into a different branch first.");
+        }
+        return this;
+    }
+
     String branch() {
         if (selector.branch() == null || selector.asOf() != null) {
             throw new VersionException(Code.INVALID, "You can change only a branch. Use the parameter branch.");

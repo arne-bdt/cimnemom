@@ -493,6 +493,96 @@ class VersionStoreTest {
         assertThat(store.loaded()).containsExactly(MAIN);
     }
 
+    private long events() {
+        var log = logs.open("grid");
+        return logs.newest(List.of(log)).get(log);
+    }
+
+    // [utest->dsn~temporary-branches~1]
+    @Test
+    void savesATemporaryBranchAsOneStep() {
+        put(MAIN, ":a :p 1 . :b :p 1");
+        long events = events();
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var one = put(name, ":a :p 2 . :b :p 1").orElseThrow();
+        var two = put(name, ":a :p 3 . :b :p 1").orElseThrow();
+        assertThat(events()).isEqualTo(events);
+        assertContent(branch(name), ":a :p 3 . :b :p 1");
+        assertContent(at(one.id()), ":a :p 2 . :b :p 1");
+        assertContent(Selector.DEFAULT, ":a :p 1 . :b :p 1");
+        assertThat(store.changes(two.id()).additions()).isEqualTo(1);
+        assertThat(store.branches()).containsOnlyKeys(MAIN);
+
+        // The other branch did not change. The result is one new commit all the same.
+        var saved = store.merge(MAIN, branch(name), null, INFO);
+        assertThat(saved.result()).isEqualTo(MergeResult.NEW_COMMIT);
+        assertThat(store.history(Selector.DEFAULT, commit -> true, 9)).hasSize(3);
+        assertThat(events()).isEqualTo(events + 3);
+        // The user continues. A second save contains only the new changes.
+        put(MAIN, ":a :p 3 . :b :p 9");
+        put(name, ":a :p 4 . :b :p 1");
+        var last = store.merge(MAIN, branch(name), null, INFO).commit().id();
+        assertContent(Selector.DEFAULT, ":a :p 4 . :b :p 9");
+        assertThat(store.merge(MAIN, branch(name), null, INFO).result()).isEqualTo(MergeResult.NOTHING_TO_DO);
+        reopen();
+        assertContent(Selector.DEFAULT, ":a :p 4 . :b :p 9");
+        assertContent(at(two.id()), ":a :p 3 . :b :p 1");
+        assertCode(() -> store.resolve(branch(name)), Code.NOT_FOUND);
+        // One revert cancels all changes of one save.
+        store.revert(MAIN, last, null, INFO);
+        assertContent(Selector.DEFAULT, ":a :p 3 . :b :p 9");
+    }
+
+    // [utest->dsn~temporary-branches~1]
+    @Test
+    void aConflictSavesNothing() {
+        put(MAIN, ":a :p 1");
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        put(name, ":a :p 2");
+        put(MAIN, ":a :p 3");
+        long events = events();
+        assertCode(() -> store.merge(MAIN, branch(name), null, INFO), Code.MERGE_CONFLICT);
+        assertThat(events()).isEqualTo(events);
+        assertContent(branch(name), ":a :p 2");
+        // The user selects a value in the temporary branch, and saves again.
+        store.revert(name, store.resolve(branch(name)).id(), null, INFO);
+        assertThat(store.merge(name, branch(MAIN), null, INFO).result()).isEqualTo(MergeResult.NEW_COMMIT);
+        put(name, ":a :p 4");
+        store.merge(MAIN, branch(name), null, INFO);
+        assertContent(Selector.DEFAULT, ":a :p 4");
+    }
+
+    // [utest->dsn~temporary-branches~1]
+    @Test
+    void discardsATemporaryBranch() {
+        put(MAIN, ":a :p 1");
+        long events = events();
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var other = store.createTemporaryBranch(Selector.DEFAULT);
+        var commits = new ArrayList<UUID>();
+        for (int i = 0; i < 40; i++) {
+            commits.add(put(name, ":a :p " + i + " . :b :p 1").orElseThrow().id());
+        }
+        // An old state is not in memory. The store calculates it again without the database.
+        assertContent(at(commits.get(3)), ":a :p 3 . :b :p 1");
+        assertCode(() -> store.createBranch(Selector.TEMPORARY + "x", Selector.DEFAULT, "Ada"), Code.INVALID);
+        var incorrect = new Changes();
+        incorrect.in(G).add(Triple.create(G, G, NodeFactory.createLiteralLang("a", "e n")));
+        assertCode(() -> store.commit(name, null, INFO, state -> incorrect), Code.INVALID);
+        assertThat(store.deleteBranch(name, false, "Ada")).containsExactlyInAnyOrderElementsOf(commits);
+        assertCode(() -> store.commit(commits.get(3)), Code.NOT_FOUND);
+        assertContent(branch(other), ":a :p 1");
+        store.discardUnused(java.time.Duration.ZERO);
+        assertCode(() -> store.resolve(branch(other)), Code.NOT_FOUND);
+        assertThat(events()).isEqualTo(events);
+        // A tag also stores the commits before it.
+        var third = store.createTemporaryBranch(Selector.DEFAULT);
+        put(third, ":a :p 7");
+        store.createTag("t", branch(third), "Ada");
+        reopen();
+        assertContent(new Selector(null, null, "t", null), ":a :p 7");
+    }
+
     // [utest->dsn~snapshots~2]
     @Test
     void aSnapshotGivesTheSameStates() throws Exception {

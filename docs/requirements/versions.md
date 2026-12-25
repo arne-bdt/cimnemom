@@ -213,6 +213,20 @@ Covers:
 
 Needs: dsn
 
+### Use Temporary Branches
+`req~temporary-branches~1`
+
+Status: approved
+
+The server must let a client change data in a temporary branch. Only a merge into a usual branch must make the changes permanent and visible in that branch. If there is a conflict, the merge must change nothing.
+
+Rationale: A user edits data in many steps, and then saves all steps together. A process with many steps works in the same way. Nobody blocks the data for other users.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Delete Data
 `req~delete-data~1`
 

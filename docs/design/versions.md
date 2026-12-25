@@ -31,6 +31,29 @@ Covers:
 
 Needs: impl, utest
 
+### Temporary Branches
+`dsn~temporary-branches~1`
+
+Status: approved
+
+`POST /{dataset}/version/branches` with `{"from": "main", "temporary": true}` makes a temporary branch. The server selects its name, which starts with `temporary-`. All functions for data and versions can use this name. The list of the branches does not contain it.
+
+The branch and its commits exist only in the memory of one server. The branch is not a secret: a client that knows the name can use it. If the server stops, the branch and its commits disappear. The server also discards a branch that nobody used for the time `store.temporary-branch-timeout`. The default is 24 hours. A client can delete the branch at any time.
+
+To save the data, the client merges the temporary branch into a usual branch:
+
+- The merge always makes one new commit, also if the usual branch did not change. Thus one revert cancels all changes of one save.
+- One transaction stores the new commit and all commits of the temporary branch. The history of the usual branch shows only the new commit.
+- If there is a conflict, the server stores nothing. The temporary branch stays. The client can merge the usual branch into it, solve the conflict there, and save again.
+- After the merge, the client can continue to use the temporary branch.
+
+A new branch or a tag at a temporary commit also stores the commits.
+
+Covers:
+- `req~temporary-branches~1`
+
+Needs: impl, utest
+
 ### Delete Data
 `dsn~delete-data~1`
 

@@ -60,7 +60,7 @@ class VersionController {
     }
 
     /** A request for a new branch or a new tag. The start is the name of a branch or a tag, or a commit ID. */
-    record NewRef(String name, String from) {
+    record NewRef(String name, String from, Boolean temporary) {
     }
 
     record Contains(boolean contains) {
@@ -100,6 +100,13 @@ class VersionController {
     @PostMapping("/branches")
     ResponseEntity<Ref> createBranch(@PathVariable String dataset, @RequestBody NewRef body, HttpServletRequest request) {
         var store = datasets.get(dataset);
+        if (Boolean.TRUE.equals(body.temporary())) {
+            if (body.name() != null) {
+                throw new VersionException(Code.INVALID, "The server selects the name of a temporary branch.");
+            }
+            var name = store.createTemporaryBranch(find(store, body.from()));
+            return created(dataset, "branches", new Ref("branch", name, store.resolve(new Selector(name, null, null, null)).id(), true));
+        }
         var commit = store.createBranch(body.name(), find(store, body.from()), Version.of(dataset, request).info().author());
         return created(dataset, "branches", new Ref("branch", body.name(), commit.id(), true));
     }
@@ -118,7 +125,7 @@ class VersionController {
     @GetMapping("/branches/{name}")
     Ref branch(@PathVariable String dataset, @PathVariable String name) {
         var store = datasets.get(dataset);
-        return new Ref("branch", name, store.resolve(new Selector(name, null, null, null)).id(), store.loaded().contains(name));
+        return new Ref("branch", name, store.resolve(new Selector(name, null, null, null)).id(), store.loaded().contains(name) || !store.branches().containsKey(name));
     }
 
     @GetMapping("/tags/{name}")
@@ -130,7 +137,7 @@ class VersionController {
     ResponseEntity<Deleted> deleteBranch(@PathVariable String dataset, @PathVariable String name,
                                          @RequestParam(defaultValue = "false") boolean data, HttpServletRequest request) {
         var commits = datasets.get(dataset).deleteBranch(name, data, Version.of(dataset, request).info().author());
-        return data ? ResponseEntity.ok(new Deleted(commits)) : ResponseEntity.noContent().build();
+        return data || name.startsWith(Selector.TEMPORARY) ? ResponseEntity.ok(new Deleted(commits)) : ResponseEntity.noContent().build();
     }
 
     /** Find a version by the name of a branch, the name of a tag or a commit ID, in this sequence. */
@@ -138,10 +145,10 @@ class VersionController {
         if (name == null) {
             return Selector.DEFAULT;
         }
-        if (!store.branches().containsKey(name) && !store.tags().containsKey(name)) {
+        if (!store.isBranch(name) && !store.tags().containsKey(name)) {
             store.refresh();
         }
-        if (store.branches().containsKey(name)) {
+        if (store.isBranch(name)) {
             return new Selector(name, null, null, null);
         }
         if (store.tags().containsKey(name)) {

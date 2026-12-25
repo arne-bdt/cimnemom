@@ -111,7 +111,8 @@ public class Datasets {
                 open.store.refreshIfFree();
             }
             open.store.load(find(loaded, name));
-            if (open.store.loaded().isEmpty() && System.nanoTime() - open.lastUse >= TIME_BEFORE_CLOSE.toNanos()) {
+            open.store.discardUnused(settings.temporaryBranchTimeout());
+            if (open.store.loaded().isEmpty() && !open.store.hasTemporaryBranches() && System.nanoTime() - open.lastUse >= TIME_BEFORE_CLOSE.toNanos()) {
                 stores.remove(name, open);
             }
         }));

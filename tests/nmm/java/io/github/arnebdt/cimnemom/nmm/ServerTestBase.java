@@ -55,6 +55,13 @@ abstract class ServerTestBase {
                 HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Delete a branch in the store. The NMM service does not know this. */
+    void discardInStore(String branch) throws Exception {
+        int storePort = ((WebServerApplicationContext) store).getWebServer().getPort();
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort + "/" + dataset + "/version/branches/" + branch)).DELETE().build();
+        assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+    }
+
     HttpRequest request(String method, String path, byte[] body, String... headers) {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .method(method, HttpRequest.BodyPublishers.ofByteArray(body));

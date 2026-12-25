@@ -251,38 +251,19 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         @Override
-        public void append(long number, Event event, Changes changes, Collection<UUID> deleted) {
-            var deltas = new ArrayList<Delta>();
-            if (event.commit() != null) {
-                changes.graphs().forEach((graph, change) -> deltas.add(new Delta(name(graph),
-                        Blobs.writeChecked(change.additions()), Blobs.writeChecked(change.deletions()))));
+        public void append(long number, List<Entry> entries, Collection<UUID> deleted) {
+            var deltas = new HashMap<Event, List<Delta>>();
+            for (var entry : entries) {
+                if (entry.event().commit() != null) {
+                    deltas.put(entry.event(), entry.changes().graphs().entrySet().stream().map(graph -> new Delta(name(graph.getKey()),
+                            Blobs.writeChecked(graph.getValue().additions()), Blobs.writeChecked(graph.getValue().deletions()))).toList());
+                }
             }
             try {
                 database.write(connection -> {
-                    // The primary key stops a second event with the same number.
-                    try (var statement = connection.prepareStatement(
-                            "INSERT INTO event (dataset, number, time, content) VALUES (?, ?, ?, ?::jsonb)")) {
-                        statement.setLong(1, dataset);
-                        statement.setLong(2, number);
-                        statement.setObject(3, event.time().atOffset(ZoneOffset.UTC));
-                        statement.setString(4, JSON.writeValueAsString(event));
-                        statement.executeUpdate();
-                    }
-                    try (var statement = connection.prepareStatement(
-                            "INSERT INTO delta (dataset, commit, graph, additions, deletions) VALUES (?, ?, ?, ?, ?)")) {
-                        for (var delta : deltas) {
-                            statement.setLong(1, dataset);
-                            statement.setObject(2, event.commit().id());
-                            statement.setString(3, delta.graph());
-                            statement.setBytes(4, delta.additions());
-                            statement.setBytes(5, delta.deletions());
-                            statement.executeUpdate();
-                        }
-                    }
-                    if (event.namesBranch(number)) {
-                        execute(connection, LOAD, dataset, event.author(), new String[] {event.name()});
-                    } else if (event.deletesBranch()) {
-                        execute(connection, UNLOAD, dataset, new String[] {event.name()});
+                    long next = number;
+                    for (var entry : entries) {
+                        append(connection, next++, entry.event(), deltas.getOrDefault(entry.event(), List.of()));
                     }
                     if (!deleted.isEmpty()) {
                         // [impl->dsn~delete-data~1]
@@ -347,6 +328,21 @@ public final class PostgresEventLogs implements EventLogs {
                 return new GraphChange(Blobs.readTriples(delta.additions()), Blobs.readTriples(delta.deletions()));
             }).toList()));
             return changes;
+        }
+
+        private void append(Connection connection, long number, Event event, List<Delta> deltas) throws SQLException {
+            // The primary key stops a second event with the same number.
+            execute(connection, "INSERT INTO event (dataset, number, time, content) VALUES (?, ?, ?, ?::jsonb)",
+                    dataset, number, event.time().atOffset(ZoneOffset.UTC), JSON.writeValueAsString(event));
+            for (var delta : deltas) {
+                execute(connection, "INSERT INTO delta (dataset, commit, graph, additions, deletions) VALUES (?, ?, ?, ?, ?)",
+                        dataset, event.commit().id(), delta.graph(), delta.additions(), delta.deletions());
+            }
+            if (event.namesBranch(number)) {
+                execute(connection, LOAD, dataset, event.author(), new String[] {event.name()});
+            } else if (event.deletesBranch()) {
+                execute(connection, UNLOAD, dataset, new String[] {event.name()});
+            }
         }
 
         private void setKeys(Connection connection, PreparedStatement statement, List<Key> keys) throws SQLException {

@@ -9,6 +9,14 @@ import java.util.UUID;
 /** Selects one commit. Without values, it selects the newest commit of the branch "main". */
 public record Selector(String branch, UUID commit, String tag, Instant asOf) {
 
+    /** The start of the names of temporary branches. Only the store makes such names. */
+    public static final String TEMPORARY = "temporary-";
+
+    /** Test if the commits of the branch can disappear, because the database does not contain them. */
+    public boolean isTemporary() {
+        return branch != null && branch.startsWith(TEMPORARY);
+    }
+
     public static final String MAIN = "main";
     public static final Selector DEFAULT = new Selector(MAIN, null, null, null);
 

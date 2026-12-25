@@ -43,6 +43,7 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 | `STORE_DATABASE_URL` | store | The JDBC address of the database. `memory:` keeps no data. | none |
 | `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
 | `STORE_SNAPSHOT_RETENTION` | store | The time after which the store can delete an old snapshot | `7d` |
+| `STORE_TEMPORARY_BRANCH_TIMEOUT` | store | The time without use after which the store discards a temporary branch | `24h` |
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
@@ -119,6 +120,22 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
 
 To read an old version, add `?commit=`, `?tag=`, `?branch=` or `?asOf=` to a request. The [design](docs/design/versions.md) contains the details.
+
+To edit data in many steps, make a [temporary branch](docs/design/versions.md#temporary-branches). It exists only in memory. A merge saves all steps as one commit, or it changes nothing if there is a conflict:
+
+```sh
+curl -H "Content-Type: application/json" -d '{"from":"main","temporary":true}' http://localhost:8080/grid/version/branches
+curl -H "Content-Type: application/json" -d '{"into":"main","from":"temporary-..."}' http://localhost:8080/grid/version/merge
+```
+
+You decide which branches are in the memory of the server. To unload data deletes nothing:
+
+```sh
+curl -X POST http://localhost:8080/datasets/study/unload
+curl -X POST "http://localhost:8080/datasets/study/load?branch=main"
+```
+
+`curl -X DELETE http://localhost:8080/datasets/study` deletes the dataset permanently from the database.
 
 To use the examples of the book with your models, press **Use my endpoint** in the book and enter `http://localhost:8080/grid/sparql`.
 

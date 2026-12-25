@@ -25,13 +25,21 @@ public interface EventLog {
     List<Event> read(long after);
 
     /**
-     * Store an event. A new branch must be in memory, and a deleted branch not. When this method returns, the event is permanent. After an exception, nothing changed.
+     * An event and its data.
      *
      * @param changes the changes of a new commit relative to its first parent, or null
-     * @param deleted the commits whose changes and snapshots the event deletes
+     */
+    record Entry(Event event, Changes changes) {
+    }
+
+    /**
+     * Store events. A new branch must be in memory, and a deleted branch not. When this method returns, the events are permanent. After an exception, nothing changed.
+     *
+     * @param number  the number of the first event
+     * @param deleted the commits whose changes and snapshots the server deletes
      * @throws OutdatedException if an event with this number exists
      */
-    void append(long number, Event event, Changes changes, Collection<UUID> deleted);
+    void append(long number, List<Entry> entries, Collection<UUID> deleted);
 
     /** The branches that must be in memory. */
     // [impl->dsn~loaded-branches~1]

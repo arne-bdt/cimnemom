@@ -184,4 +184,60 @@ class ScenarioTest extends GridTestBase {
         load(ssh);
         assertThat(select("SSH", mas(NORTH) + "&scenarioTime=" + T2).body()).contains("ssh hour 2");
     }
+
+    private String temporaryBranch() throws Exception {
+        var answer = send("POST", "/" + dataset + "/version/branches", "{\"from\":\"main\",\"temporary\":true}", "Content-Type", "application/json");
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(201);
+        return JsonMapper.shared().readTree(answer.body()).get("name").asString();
+    }
+
+    private HttpResponse<String> edit(String branch, String from, String to) throws Exception {
+        var update = "DELETE { GRAPH <cgmes:model:EQ> { ?s ?p '" + from + "' } } INSERT { GRAPH <cgmes:model:EQ> { ?s ?p '" + to + "' } } "
+                + "WHERE { GRAPH <cgmes:model:EQ> { ?s ?p '" + from + "' } }";
+        return send("POST", "/" + dataset + "/update?branch=" + branch + "&scenarioTime=" + T1 + mas(NORTH), update, "Content-Type", "application/sparql-update");
+    }
+
+    private HttpResponse<String> save(String branch) throws Exception {
+        return send("POST", "/" + dataset + "/version/merge", "{\"into\":\"main\",\"from\":\"" + branch + "\"}", "Content-Type", "application/json");
+    }
+
+    // [utest->dsn~edit-session~1]
+    @Test
+    void aUserEditsAndSaves() throws Exception {
+        loadNorth();
+        var branch = temporaryBranch();
+        assertThat(edit(branch, "eq", "edit 1").statusCode()).isEqualTo(201);
+        assertThat(edit(branch, "edit 1", "edit 2").statusCode()).isEqualTo(201);
+        assertThat(select("EQ", "&branch=" + branch + "&scenarioTime=" + T1 + mas(NORTH)).body()).contains("edit 2");
+        assertThat(select("EQ", "&scenarioTime=" + T1 + mas(NORTH)).body()).doesNotContain("edit");
+        assertThat(send("GET", "/" + dataset + "/version/refs", null).body()).doesNotContain(branch);
+        assertProblem(send("GET", "/" + dataset + "/cimxml?branch=" + branch + mas(NORTH), null), 400, "invalid");
+        assertProblem(create(name(), period("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"), "?branch=" + branch), 400, "invalid");
+        var saved = save(branch);
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(saved.body()).contains("NEW_COMMIT");
+        assertThat(select("EQ", "&scenarioTime=" + T1 + mas(NORTH)).body()).contains("edit 2");
+        assertThat(context("scenarioTime=" + T1 + mas(NORTH)).get("missing").size()).isZero();
+
+        // A different user changed the same value. Nothing changes until the first user solves the conflict.
+        assertThat(edit(branch, "edit 2", "mine").statusCode()).isEqualTo(201);
+        assertThat(edit("main", "edit 2", "theirs").statusCode()).isEqualTo(201);
+        assertProblem(save(branch), 409, "merge_conflict");
+        assertThat(select("EQ", "&scenarioTime=" + T1 + mas(NORTH)).body()).contains("theirs");
+        assertThat(send("DELETE", "/" + dataset + "/version/branches/" + branch, null).body()).contains("commits");
+        assertProblem(edit(branch, "mine", "x"), 404, "not_found");
+    }
+
+    // [utest->dsn~edit-session~1]
+    @Test
+    void aDiscardedImportCanComeAgain() throws Exception {
+        loadNorth();
+        var ssh = model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh hour 2", EQ);
+        var branch = temporaryBranch();
+        assertThat(send("POST", "/" + dataset + "/cimxml?branch=" + branch, ssh, "Content-Type", "application/xml").statusCode()).isEqualTo(201);
+        // This request goes to the store and not to the NMM service. The same occurs after a restart of the store.
+        discardInStore(branch);
+        load(ssh);
+        assertThat(select("SSH", mas(NORTH) + "&scenarioTime=" + T2).body()).contains("ssh hour 2");
+    }
 }
