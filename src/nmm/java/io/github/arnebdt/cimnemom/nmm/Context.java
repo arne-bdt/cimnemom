@@ -80,10 +80,13 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
         }
         var readable = chosen.stream().filter(item -> access.canRead(item.data().part().model()))
                 .map(item -> new Chosen(item.data(), item.isNewest(), Users.visible(access, item.reason()), item.model(), item.links().visible(access))).toList();
+        // The answer must be the same for a hidden grid and for a grid that does not exist.
+        var known = missing.stream().filter(item -> !item.model().startsWith("cgmes:") || access.canRead(item.model())).toList();
         return new Context(commit, scenarioTime, readable,
                 leftOut.stream().filter(item -> access.canRead(item.data().part().model()))
                         .map(item -> new LeftOut(item.data(), Users.visible(access, item.reason()), item.isResult(), item.model(), item.links().visible(access))).toList(),
-                missing.stream().filter(item -> access.canRead(item.user().part().model())).toList(), readable.size() < chosen.size());
+                known.stream().filter(item -> access.canRead(item.user().part().model())).toList(),
+                readable.size() < chosen.size() || known.size() < missing.size());
     }
 
     /** The names for the store. */

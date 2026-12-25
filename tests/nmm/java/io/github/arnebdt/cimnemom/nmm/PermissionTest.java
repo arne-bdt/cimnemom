@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -886,5 +887,25 @@ class PermissionTest extends GridTestBase {
         var shared = "cgmes:common:DL:example.org_region";
         assertThat(as(ANNA, "GET", "/" + dataset + "/context", null).body()).contains(shared);
         assertThat(as(SAM, "GET", "/" + dataset + "/context", null).body()).doesNotContain(shared, "example.org_south", "example.org_north");
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aLinkDoesNotShowThatAHiddenGridExists() throws Exception {
+        grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("role:modeler", "*", "DL", ALL, false)));
+        token = BOSS;
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(id('6'), "DiagramLayout", SOUTH, T1, 1, "own"));
+        var main = head(BOSS, "main");
+        assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
+        var info = "cgmes:model-info:DL:example.org_south:20260101T003000Z";
+        var answers = new ArrayList<String>();
+        for (var grid : List.of("example.org_north:20260101T003000Z", "example.org_other:20260101T003000Z")) {
+            json(update(ANNA, "work", "PREFIX : <https://arne-bdt.github.io/cimnemom/ns#> DELETE { GRAPH <" + info + "> { ?s <http://purl.org/dc/terms/requires> ?o } } "
+                    + "INSERT { GRAPH <" + info + "> { ?s <" + WorkingData.USES.getURI() + "> <cgmes:model:EQ:" + grid + "#" + main + "> } } WHERE { GRAPH <" + info + "> { ?s a ?t OPTIONAL { ?s <http://purl.org/dc/terms/requires> ?o } } }"));
+            var report = json(as(ANNA, "GET", "/" + dataset + "/context?branch=work", null));
+            answers.add(report.get("missing") + " " + report.get("limited"));
+            assertThat(report.toString()).doesNotContain(grid);
+        }
+        assertThat(answers.get(0)).isEqualTo(answers.get(1)).contains("true");
     }
 }

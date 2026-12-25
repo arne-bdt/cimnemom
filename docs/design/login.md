@@ -139,7 +139,7 @@ Needs: impl, utest
 
 Status: approved
 
-The service first selects the context with all data. Then it leaves out the data that the user cannot read. Thus two users with the same parameters see the same versions. The report has the value `limited`, and its reasons contain no hidden names. This also applies to error messages.
+The service first selects the context with all data. Then it leaves out the data that the user cannot read. Thus two users with the same parameters see the same versions. The report has the value `limited`, and its reasons contain no hidden names. If a link goes to data that the user cannot read, the answer is the same with and without this data. This also applies to error messages.
 
 A request that names hidden data gets the status 403. The answer is the same if the data does not exist.
 
