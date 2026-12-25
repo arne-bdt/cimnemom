@@ -206,6 +206,9 @@ Add new rows at the end. Delete a row after the review.
 | R197 | 2026-12-25 | Keycloak 26.8 replaces 26.4. The images also load the security updates of Alpine. | The first scan found 4 critical vulnerabilities in Keycloak 26.4.7, and 14 in our two images. All known corrections are now installed there. | `dsn~vulnerability-check~1` |
 | R198 | 2026-12-25 | The test of the health of Keycloak uses the HTTP status. | The old test accepted the word `UP` of one part. Thus cimnemom started before Keycloak was ready. | `dsn~tls-proxy~1` |
 | R199 | 2026-12-25 | An attack test found no access to other data. It included XML entities, archives that become very large, deep queries and scripts. | An external XML entity becomes an empty value without a message. The data stays safe, but an operator can miss the lost value. | `dsn~no-remote-access~1` |
+| R200 | 2026-12-25 | Identical queries share one calculation only while it is in progress. There is no queue. | The other queries wait for the first one. A queue is not necessary for this, and queries without a relation do not wait. | `dsn~shared-results~1` |
+| R201 | 2026-12-25 | The permissions and the view are a part of the identity of a query. | Two users with different permissions can send the same text. They must never get the same bytes by accident. | `dsn~shared-results~1` |
+| R202 | 2026-12-25 | The services keep the parsed queries, but not the algebra. | A measurement showed that the algebra needs less than 0.1 ms. With parameters, it is different each time. | `dsn~query-cache~1` |
 
 ## Questions
 

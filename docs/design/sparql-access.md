@@ -51,6 +51,53 @@ Covers:
 
 Needs: impl, utest
 
+### Shared Results
+`dsn~shared-results~1`
+
+Status: approved
+
+The first of some identical queries calculates the result. The others wait for it, and then the store sends the same bytes to each client. If the first query has an error, the others get the same error. Nobody waits longer than the time limit for a query.
+
+Queries are identical only if they have the same dataset, commit, view and permissions. The text, the parameters and the format must also be the same. The commit can have more than one name, for example two branches.
+
+The first query does not send data until its result is complete. Thus a slow client does not stop the others. There are two limits:
+
+- **1 MB:** If nobody waits, the store sends the start of a larger result immediately. A later query calculates again.
+- **16 MB:** The store does not keep a larger result. Each waiting query then calculates its own result.
+
+A query with `NOW`, `RAND`, `UUID` or `STRUUID` always calculates its own result. If not, two clients could get the same new identifier.
+
+The measurement `cimnemom_queries_shared_total` counts the queries that did not need a calculation. After the calculation, the store does not keep the result.
+
+Covers:
+- `req~identical-queries~1`
+
+Needs: impl, utest
+
+### Recent Queries
+`dsn~query-cache~1`
+
+Status: approved
+
+The store keeps the queries that it read recently. The NMM service keeps the names of the graphs in these queries. If there are more than 2 million characters, the oldest query goes away. The services do not keep a text with more than 65,536 characters, because it usually contains data. Use [parameters](#parameters-for-queries-and-updates) for such data.
+
+Each request gets its own copy of the query, because parameters change it. The store reads a query again if it contains a function with an IRI, for example `xsd:integer(?x)`. Jena keeps data about this function in the query, and two threads must not use it.
+
+The store does not keep the algebra. The parameters are a part of it, and it needs little time:
+
+| Query | Read the text | Make the algebra |
+|---|---|---|
+| One pattern | 0.10 ms | 0.01 ms |
+| Four patterns with a group and a query inside | 0.27 ms | 0.09 ms |
+| 1,000 IRIs in a `VALUES` block | 9.2 ms | 0.05 ms |
+
+Without this, each of the two services reads the text for each request.
+
+Covers:
+- `req~repeated-queries~1`
+
+Needs: impl, utest
+
 ### SPARQL Update
 `dsn~sparql-update~1`
 

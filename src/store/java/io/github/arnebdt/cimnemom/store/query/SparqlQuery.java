@@ -1,10 +1,12 @@
 package io.github.arnebdt.cimnemom.store.query;
 
+import io.github.arnebdt.cimnemom.web.RecentTexts;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import org.apache.jena.query.Query;
 import org.apache.jena.query.QueryFactory;
 import org.apache.jena.query.ResultSet;
@@ -14,22 +16,57 @@ import org.apache.jena.riot.ResultSetMgr;
 import org.apache.jena.riot.resultset.ResultSetLang;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.exec.QueryExec;
+import org.apache.jena.shared.impl.PrefixMappingImpl;
 
 /** Executes a SPARQL query on one version of a dataset. */
 // [impl->dsn~sparql-query~1]
 public final class SparqlQuery {
 
+    /** The calls of these functions have different results. */
+    private static final Pattern CHANGING = Pattern.compile("(?i)\\b(NOW|RAND|UUID|STRUUID)\\s*\\(|ARQ/function");
+    /** The call of a function with an IRI. */
+    private static final Pattern FUNCTION = Pattern.compile(">\\s*\\(");
+    private static final RecentTexts<Parsed> RECENT = new RecentTexts<>(1 << 21);
+
+    /** A query that the server read. Nobody can change it, because more than one request can use it. */
+    // [impl->dsn~query-cache~1]
+    private record Parsed(Query query, boolean isRepeatable, boolean isReusable) {
+
+        static Parsed of(String text, String base) {
+            // An address contains no space.
+            var kept = RECENT.get(base + " " + text, key -> parse(text, base));
+            return kept.isReusable ? kept : parse(text, base);
+        }
+
+        private static Parsed parse(String text, String base) {
+            var query = QueryFactory.create(text, base);
+            var normal = query.cloneQuery();
+            normal.setPrefixMapping(new PrefixMappingImpl());
+            var full = normal.serialize();
+            // Jena keeps the implementation of such a function in the query. Thus two threads cannot use the query.
+            return new Parsed(query, !CHANGING.matcher(full).find(), !FUNCTION.matcher(full).find());
+        }
+    }
+
     private final Query query;
+    private final boolean isRepeatable;
 
     /** The graphs from the request replace the graphs in the query, as the SPARQL protocol tells. */
     public SparqlQuery(String text, String base, List<String> defaultGraphs, List<String> namedGraphs, Parameters parameters) {
-        query = parameters.apply(QueryFactory.create(text, base));
+        var parsed = Parsed.of(text, base);
+        isRepeatable = parsed.isRepeatable();
+        query = parameters.apply(parsed.query().cloneQuery());
         if (!defaultGraphs.isEmpty() || !namedGraphs.isEmpty()) {
             query.getGraphURIs().clear();
             query.getNamedGraphURIs().clear();
             defaultGraphs.forEach(query::addGraphURI);
             namedGraphs.forEach(query::addNamedGraphURI);
         }
+    }
+
+    /** Test if the query has the same result each time, for the same data. */
+    public boolean isRepeatable() {
+        return isRepeatable;
     }
 
     /** The formats for the result, with the preferred format first. */

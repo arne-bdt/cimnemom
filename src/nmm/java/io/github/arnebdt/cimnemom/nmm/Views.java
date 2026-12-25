@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
+import io.github.arnebdt.cimnemom.web.RecentTexts;
 import io.github.arnebdt.cimnemom.web.Terms;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
@@ -87,6 +88,21 @@ class Views {
         }
     }
 
+    /**
+     * The graphs in the text of a query.
+     *
+     * @param names       the names that start with cgmes:
+     * @param hasVariable true if the query can find more graphs
+     */
+    // [impl->dsn~query-cache~1]
+    private record Graphs(List<String> names, boolean hasVariable) {
+        static Graphs of(String sparql, boolean isUpdate) {
+            var normal = normal(sparql, isUpdate);
+            return new Graphs(IRI.matcher(normal).results().map(match -> match.group(1)).distinct().toList(), ANY_GRAPH.matcher(normal).find());
+        }
+    }
+
+    private final RecentTexts<Graphs> recent = new RecentTexts<>(1 << 21);
     private final Contexts contexts;
     private final Users users;
 
@@ -121,9 +137,8 @@ class Views {
         boolean isUpdate = request.getRequestURI().endsWith("/update");
         var sparql = parameters.containsKey("query") ? parameters.get("query").getFirst()
                 : parameters.containsKey("update") ? parameters.get("update").getFirst() : isForm ? "" : text;
-        var normal = normal(sparql, isUpdate);
-        var names = new LinkedHashSet<String>();
-        IRI.matcher(normal).results().forEach(match -> names.add(match.group(1)));
+        var graphs = recent.get((isUpdate ? "update " : "query ") + sparql, key -> Graphs.of(sparql, isUpdate));
+        var names = new LinkedHashSet<>(graphs.names());
         for (var name : List.of("default-graph-uri", "named-graph-uri", "using-graph-uri", "using-named-graph-uri")) {
             names.addAll(parameters.getOrDefault(name, List.of()));
         }
@@ -137,7 +152,7 @@ class Views {
         });
         requireRead(dataset, names);
         names.removeIf(name -> !Part.isContextName(name));
-        return of(dataset, parameters, names, ANY_GRAPH.matcher(normal).find(), "");
+        return of(dataset, parameters, names, graphs.hasVariable(), "");
     }
 
     /** Write a query without comments and prefixes. Then a simple search finds all names of graphs. */

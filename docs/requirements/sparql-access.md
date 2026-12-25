@@ -80,6 +80,34 @@ Covers:
 
 Needs: dsn
 
+### Identical Queries at the Same Time
+`req~identical-queries~1`
+
+Status: approved
+
+If identical queries for the same version operate at the same time, the server must calculate the result one time. A user must not get the result of a user with different permissions.
+
+Rationale: After a change, many clients can send the same query to show the new data.
+
+Covers:
+- `feat~sparql-access~1`
+
+Needs: dsn
+
+### Repeated Queries
+`req~repeated-queries~1`
+
+Status: approved
+
+The server must use its work for the text of a query again if a client sent the same text recently.
+
+Rationale: Programs send the same text with different parameters.
+
+Covers:
+- `feat~sparql-access~1`
+
+Needs: dsn
+
 ### Report Errors
 `req~errors~1`
 

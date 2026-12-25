@@ -70,6 +70,16 @@ abstract class ServerTestBase {
         assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
     }
 
+    /** Send a request to the store, without the NMM service. */
+    HttpResponse<String> sendToStore(String path, String... headers) throws Exception {
+        int storePort = ((WebServerApplicationContext) store).getWebServer().getPort();
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort + path));
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     HttpRequest request(String method, String path, byte[] body, String... headers) {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .method(method, HttpRequest.BodyPublishers.ofByteArray(body));

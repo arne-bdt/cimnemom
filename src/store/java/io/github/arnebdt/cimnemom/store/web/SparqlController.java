@@ -1,9 +1,15 @@
 package io.github.arnebdt.cimnemom.store.web;
 
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Formats;
+import io.github.arnebdt.cimnemom.web.ViewHeader;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
+import io.github.arnebdt.cimnemom.store.VersionStore;
 import io.github.arnebdt.cimnemom.store.query.Parameters;
+import io.github.arnebdt.cimnemom.store.query.SharedResults;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
 import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
 import io.github.arnebdt.cimnemom.store.query.View;
@@ -14,6 +20,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,8 +41,20 @@ class SparqlController {
 
     private final Datasets datasets;
     private final StoreSettings settings;
+    private final SharedResults results;
 
-    SparqlController(Datasets datasets, StoreSettings settings) {
+    /**
+     * All parts of a request that have an effect on its result. The view and the permissions are a part of it. Thus a user
+     * never gets the result of a user with different permissions.
+     */
+    // [impl->dsn~shared-results~1]
+    private record Identity(VersionStore store, UUID commit, String view, String access, String text, String base, List<String> defaultGraphs,
+                            List<String> namedGraphs, Parameters parameters, String accept) {
+    }
+
+    SparqlController(Datasets datasets, StoreSettings settings, MeterRegistry measurements) {
+        results = new SharedResults(Counter.builder("cimnemom.queries.shared")
+                .description("Queries that got the result of an identical query").register(measurements)::increment);
         this.datasets = datasets;
         this.settings = settings;
     }
@@ -62,11 +81,14 @@ class SparqlController {
             throws IOException, HttpMediaTypeNotAcceptableException {
         var store = datasets.get(dataset);
         var commit = store.resolve(Version.of(dataset, request).selector());
-        var query = new SparqlQuery(text, request.getRequestURL().toString(), graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"),
-                Parameters.of(request.getParameterMap()));
+        var identity = new Identity(store, commit.id(), request.getHeader(ViewHeader.NAME), request.getHeader(Access.HEADER), text,
+                request.getRequestURL().toString(), graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"),
+                Parameters.of(request.getParameterMap()), request.getHeader(HttpHeaders.ACCEPT));
+        var query = new SparqlQuery(text, identity.base(), identity.defaultGraphs(), identity.namedGraphs(), identity.parameters());
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), query.formats());
         var out = Responses.start(response, Formats.mediaType(format), commit);
-        query.execute(Version.view(request, store).dataset(store.state(commit.id())), format, settings.queryTimeout(), out);
+        results.write(query.isRepeatable() ? identity : null, settings.queryTimeout(), out,
+                to -> query.execute(Version.view(request, store).dataset(store.state(commit.id())), format, settings.queryTimeout(), to));
     }
 
     @PostMapping(path = "/{dataset}/update", consumes = FORM)

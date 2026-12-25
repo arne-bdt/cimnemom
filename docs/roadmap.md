@@ -186,13 +186,11 @@ Goal: cimnemom operates as the central model source for many systems and for Eur
 
 ### Events and faster queries
 
-The project owner wants these functions. They are not in the requirements list, and they have no requirements yet:
+The project owner wants this function. It is not in the requirements list, and it has no requirements yet:
 
 - **Events for a context:** A client subscribes to a context that does not name a version. When a graph of this context changes, the client gets a message with the names of the changed graphs. These are the names from the view.
-- **Memory for parsed queries:** The server keeps the queries that clients used most recently. Thus it does not read the same text again. This operates well with [parameters](design/sparql-access.md#parameters-for-queries-and-updates), because the text stays the same.
-- **One calculation for identical queries:** After an event, many clients can send the same query at the same time. The server then calculates the result one time and sends it to all of them. The version, the view and the parameters must also be identical.
 
-There is no queue for queries at this time. The server calculates each query immediately and separately.
+After an event, many clients can send the same query at the same time. The [shared results](design/sparql-access.md#shared-results) and the [recent queries](design/sparql-access.md#recent-queries) are ready for this.
 
 ## Probably out of scope or a task for a different tool
 

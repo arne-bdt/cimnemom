@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.arnebdt.cimnemom.web.Access;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -24,6 +25,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -202,6 +204,59 @@ class ServerTest extends ServerTestBase {
         update = "update=" + encode("PREFIX : <http://example.org/> INSERT { GRAPH :g { :new :name $new } } USING NAMED :g WHERE { GRAPH ?g { ?s :name 'new' } }") + "&%24new=" + encode("'named'");
         assertThat(send("POST", "/" + dataset + "/update", update, "Content-Type", "application/x-www-form-urlencoded").statusCode()).isEqualTo(201);
         assertThat(query("SELECT ?name { GRAPH ?g { ?s :name ?name } } ORDER BY ?name", "")).isEqualTo("name\nnamed\nnew\n");
+    }
+
+    // [utest->dsn~shared-results~1]
+    @Test
+    void identicalQueriesShareTheResultOnlyWithTheSamePermissions() throws Exception {
+        var numbers = new StringBuilder(":a :p 0");
+        for (int i = 1; i < 300; i++) {
+            numbers.append(", ").append(i);
+        }
+        put(numbers.toString());
+        var slow = "SELECT (COUNT(*) AS ?n) { GRAPH ?g { ?a :p ?b . ?c :p ?d FILTER (?b + ?d >= $min) } }";
+        double before = sharedQueries();
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            // On a fast computer, the first query can end before the others start.
+            for (int round = 0; round == 0 || round < 50 && sharedQueries() == before; round++) {
+                var all = new ArrayList<Future<String>>();
+                for (int i = 0; i < 24; i++) {
+                    int min = i % 2 * 5000;
+                    all.add(threads.submit(() -> query(slow, "&$min=" + min)));
+                }
+                for (int i = 0; i < 24; i++) {
+                    assertThat(all.get(i).get()).isEqualTo(i % 2 == 0 ? "n\n90000\n" : "n\n0\n");
+                }
+            }
+            assertThat(sharedQueries()).isGreaterThan(before);
+
+            // The store gets the permissions in a header.
+            var reader = new Access(List.of(new Access.Rule("**", List.of(), java.util.Set.of(Access.Operation.READ))));
+            var path = "/" + dataset + "/sparql?$min=0&query=" + encode("PREFIX : <http://example.org/> " + slow);
+            var none = new HashMap<Boolean, List<Future<String>>>(java.util.Map.of(true, new ArrayList<>(), false, new ArrayList<>()));
+            for (int i = 0; i < 16; i++) {
+                boolean isPermitted = i % 2 == 0;
+                none.get(isPermitted).add(threads.submit(() -> sendToStore(path, "Accept", "text/csv", Access.HEADER,
+                        isPermitted ? reader.encode() : Access.NONE.encode()).body()));
+            }
+            for (var answer : none.get(true)) {
+                assertThat(answer.get()).contains("90000");
+            }
+            for (var answer : none.get(false)) {
+                assertThat(answer.get()).doesNotContain("90000");
+            }
+        }
+        // After a change, the same text has a new result.
+        var text = "SELECT (COUNT(*) AS ?n) { GRAPH ?g { ?s :p ?o } }";
+        assertThat(query(text, "")).isEqualTo("n\n300\n");
+        put(":a :p 1");
+        assertThat(query(text, "")).isEqualTo("n\n1\n");
+        assertThat(query("SELECT (STRUUID() AS ?u) {}", "")).isNotEqualTo(query("SELECT (STRUUID() AS ?u) {}", ""));
+    }
+
+    private double sharedQueries() throws Exception {
+        return sendToStore("/actuator/prometheus").body().lines().filter(line -> line.startsWith("cimnemom_queries_shared_total"))
+                .mapToDouble(line -> Double.parseDouble(line.substring(line.lastIndexOf(' ')))).sum();
     }
 
     // [utest->dsn~no-remote-access~1]
