@@ -1,0 +1,9 @@
+cimnemom
+The license of this project is the Apache License 2.0. Refer to the file LICENSE.
+
+The web interface contains libraries of other projects. The build writes their licenses into the file "licenses.md"
+next to the program. The licenses of the parts for the map are in "src/ui/public/map-licenses.txt".
+The service supplies the two files at the addresses /licenses.md and /map-licenses.txt.
+
+An operator can add a map file. This repository and the images do not contain one. The data of the map is
+(c) OpenStreetMap contributors, with the Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright

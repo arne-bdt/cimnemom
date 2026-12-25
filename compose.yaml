@@ -47,18 +47,37 @@ services:
       NMM_STORE_URL: http://store:8081
       NMM_DATABASE_URL: jdbc:postgresql://database/cimnemom
       NMM_DATABASE_USER: cimnemom
+      NMM_MAP_DIRECTORY: /map
+    volumes: ["map:/map:ro"]
     secrets: [{source: database-password, target: nmm.database.password}]
     # There is no login. Thus only this computer can connect.
     ports: ["127.0.0.1:${CIMNEMOM_PORT:-8080}:8080"]
     networks: [internal, public]
     depends_on: {store: {condition: service_healthy}, database: {condition: service_healthy}}
 
+  # Gets the background of the map. It operates only when the operator starts it:
+  # docker compose run --build --rm -e MAP_AREA=2.5,49.4,6.4,51.6 map-update
+  map-update:
+    <<: *service
+    restart: "no"
+    profiles: [map]
+    build: {context: ., target: map-update}
+    image: cimnemom-map-update
+    environment:
+      MAP_AREA: ${MAP_AREA:-}
+      MAP_ZOOM: ${MAP_ZOOM:-10}
+    volumes: ["map:/map"]
+    networks: [download]
+
 networks:
   internal: {internal: true}
+  # This container cannot connect to the other containers.
+  download: {}
   public: {}
 
 volumes:
   database: {}
+  map: {}
 
 secrets:
   # A platform such as Kubernetes supplies the same file from its own storage for secrets.

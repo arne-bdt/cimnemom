@@ -5,4 +5,5 @@
 !src/store
 !src/nmm
 !src/ui
+!src/map
 src/ui/node_modules

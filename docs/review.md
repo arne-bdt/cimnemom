@@ -117,7 +117,7 @@ Add new rows at the end. Remove a row after the review.
 | R108 | 2026-12-25 | The browser compares two scenarios. It shows only the changes since their start. | The names of the objects are equal in all scenarios. The server needs no new function. | `dsn~ui-compare~1` |
 | R109 | 2026-12-25 | The agent wrote and approved the requirements of step W6, and did it before W5. An empty cell in a CSV file clears a value. | W5 needs the roles of M2. An export followed by an import must change nothing. | `dsn~ui-table~1`, `dsn~ui-csv~1` |
 | R110 | 2026-12-25 | The agent wrote and approved the requirements of step W7. The browser draws diagrams and maps without a library. | The page only shows the drawings. A library for editors is too large for this. | `dsn~ui-diagram~1`, `dsn~ui-map~1` |
-| R111 | 2026-12-25 | The map has no background. | A request for a background tells a different server the location of the grid. Refer to question Q30. | `dsn~ui-map~1` |
+| R111 | 2026-12-25 | The map has no background. | A request for a background tells a different server the location of the grid. R148 replaces this decision. | `dsn~ui-map~1` |
 | R140 | 2026-12-25 | You asked for symbols, colors for voltages, and more modes. The agent collected examples and selected four modes: voltage levels, loading, voltage and supply. | Each mode answers a different question, and other programs use the same modes. Arrows for the flow are an option in each mode. | [Research](research/grid-drawings.md) |
 | R141 | 2026-12-25 | The agent drew the symbols. It copied nothing from the standard IEC 60617. | The license of its database does not permit copies. | `dsn~ui-symbols~1` |
 | R142 | 2026-12-25 | The loading uses only permanent limits (PATL), and the lowest one if there are more. The steps are 50, 80 and 100 percent. | A permanent limit is the usual reference. You can give different steps. | `dsn~ui-results~1` |
@@ -126,6 +126,9 @@ Add new rows at the end. Remove a row after the review.
 | R145 | 2026-12-25 | You asked for diagrams from the data of the grid. The browser calculates them, and the result is unsaved data of the profile DL. The agent accepted ADR 22. | The server does not change, and the user sees the result before "Save". | [ADR 22](adr/0022-calculate-diagrams-in-the-browser.md) |
 | R146 | 2026-12-25 | The agent used your sequence. Compensation and lines are at the end, because you did not name them. Transformers are in the highest of their voltage levels. | Each object must have one place. | `dsn~diagram-order~1` |
 | R147 | 2026-12-25 | A diagram of several authorities belongs to one of them. The user can select a different one. | Each graph in the store has one authority. | `dsn~diagram-data~1` |
+| R148 | 2026-12-25 | You asked for a local map server with an easy update. One map file in the NMM service replaces a server. The agent accepted ADR 23. | No additional service is necessary, and one command updates the file. | [ADR 23](adr/0023-serve-the-map-from-one-local-file.md) |
+| R149 | 2026-12-25 | The map is optional and gray. Without a file, the map looks as before. | The colors of the grid must stay clear. | `dsn~map-background~1` |
+| R150 | 2026-12-25 | The build now writes the licenses of all libraries into a file next to the web interface. | The licenses require this for each copy of the program. | `NOTICE` |
 
 ## Questions
 
@@ -151,5 +154,4 @@ Add new rows at the end. Remove a row after the review.
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
 | Q28 | 2026-12-25 | Must a violation stop "Save"? | At this time, the web interface only shows the results. The server can already reject an import with violations. |
 | Q29 | 2026-12-25 | Must the settings for shapes apply to all users of a dataset? | At this time, each browser has its own settings. |
-| Q30 | 2026-12-25 | Is a background for the map necessary? If yes, which server supplies its images? | The map shows only lines for the degrees. A server in the network of the organization is the safe solution. |
 | Q50 | 2026-12-25 | Which authority must own a diagram that shows the grids of several authorities? | The proposal is the authority with the most substations. |

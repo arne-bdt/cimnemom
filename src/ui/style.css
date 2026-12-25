@@ -108,7 +108,14 @@ summary { cursor: pointer; }
 .colors .swatch { display: inline-block; width: 1.6rem; height: .35rem; margin-right: .4rem; vertical-align: middle; background: var(--tone); }
 .colors button { padding: .15rem .4rem; border: 1px solid transparent; background: none; color: inherit; font: inherit; cursor: pointer; }
 .colors button[aria-pressed='true'] { border-color: var(--cds-focus); }
-.stage { position: relative; }
+.stage { position: relative; isolation: isolate; }
+.background { position: absolute; inset: 1px; z-index: -1; }
+/* The style file of MapLibre contains only parts that this page does not use. */
+.background canvas { position: absolute; left: 0; top: 0; }
+.background.hidden { visibility: hidden; }
+.mapped .drawing { background: none; }
+.mapped .drawing .grid { opacity: .5; }
+.source { position: absolute; right: 1px; bottom: 1px; margin: 0; padding: .1rem .4rem; background: var(--cds-background); font-size: .75rem; }
 .tip { position: absolute; z-index: 5; max-width: 20rem; padding: .4rem .6rem; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); font-size: .85rem; pointer-events: none; }
 .tip p { margin: 0; font-size: inherit; }
 @media (max-width: 60rem) { .picture { grid-template-columns: minmax(0, 1fr); } }

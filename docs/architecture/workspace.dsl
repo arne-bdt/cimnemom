@@ -7,6 +7,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         engineer = person "Engineer" "Works with network models."
         reader = person "Reader" "Learns CIM and CGMES."
         tools = softwareSystem "SPARQL and CGMES tools" "Send queries, models and shapes." "External"
+        mapsource = softwareSystem "Protomaps" "Supplies map data of OpenStreetMap." "External"
 
         system = softwareSystem "cimnemom" "Manages CIM-based network models and explains them." {
             book = container "Book" "Explains CIM and CGMES with examples that operate in the browser." "VitePress, Comunica, shacl-engine"
@@ -28,6 +29,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 versions = component "VersionStore" "Commits, branches, tags, merges and states in memory." "Apache Jena, OpenCGMES"
                 log = component "log" "Reads and writes events, changes and snapshots." "JDBC, Jelly, Zstandard"
             }
+            mapupdate = container "Map update" "Gets the background of the map. It operates only when the operator starts it." "Shell, pmtiles"
             data = container "Database" "Contains the events, changes and snapshots of each dataset, the register and the exchange log." "PostgreSQL" "Store"
         }
 
@@ -62,6 +64,8 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         query -> versions "Reads states, calculates changes"
         versions -> log "Uses"
         log -> data "Reads and writes" "SQL"
+        mapupdate -> nmm "Writes the map file that this service supplies" "Volume"
+        mapupdate -> mapsource "Gets the map of one area" "HTTPS"
     }
 
     views {

@@ -16,6 +16,7 @@ import org.springframework.util.unit.DataSize;
  * @param storeTimeout      the time limit for the start of an answer of the store
  * @param database          the PostgreSQL database for the exchange log
  * @param schemasDirectory  the directory with the RDFS files for new datasets, or null if a new dataset has no schemas
+ * @param mapDirectory      the directory with the file map.pmtiles for the background of the map, or null
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
  * @param maxImportSize     the size limit for the content of one request after decompression
  */
@@ -25,6 +26,7 @@ record NmmSettings(
         @DefaultValue("5m") Duration storeTimeout,
         Database.Settings database,
         Path schemasDirectory,
+        Path mapDirectory,
         @DefaultValue List<String> resultProfiles,
         @DefaultValue("4GB") DataSize maxImportSize) {
 }

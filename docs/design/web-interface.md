@@ -430,10 +430,59 @@ The map uses the same drawing as the diagram. For the coordinate system EPSG:432
 
 For a different coordinate system, the page draws the coordinates without a projection and shows a message. If the data contains more than one system, the locations with longitude and latitude have priority. The page shows the number of the other locations.
 
-The map has no background. The images for a background come from a different server, and the requests would contain the visible area.
+Without a map file, the map shows only the lines for the degrees. With a map file, it has a [background](#background-of-the-map).
 
 Covers:
 - `req~ui-map~1`
+
+Needs: impl, utest
+
+### Background of the Map
+`dsn~map-background~1`
+
+Status: approved
+
+The decision is in [ADR 23](../adr/0023-serve-the-map-from-one-local-file.md). MapLibre draws the background below the SVG drawing. The drawing controls the position: for each change of the visible area, the page calculates the center and the zoom level of the background.
+
+- The page asks the service for the file. Without the file, it does not load MapLibre, which has 1.5 MB.
+- The colors are only gray, in a light and a dark form. Thus the colors of the grid stay clear.
+- The page uses the fonts of the computer and no images. A map style usually gets these files from a different server.
+- The page omits the layer with the land cover, because its data has a different license.
+- The map shows "© OpenStreetMap contributors" with a link.
+- A browser without WebGL shows the map without a background.
+
+Covers:
+- `req~map-background~1`
+
+Needs: impl, utest
+
+### Delivery of the Map File
+`dsn~map-delivery~1`
+
+Status: approved
+
+The setting `nmm.map-directory` is a directory with the file `map.pmtiles`. The NMM service supplies this file at `/map.pmtiles`. No other file of the directory is available.
+
+The browser reads only the necessary parts of the file, with the HTTP header `Range`. The `ETag` changes with the date and the size of the file. If the operator replaces the file, the browser reads its directory again.
+
+Covers:
+- `req~map-background~1`
+
+Needs: impl, utest
+
+### Update of the Map File
+`dsn~map-update~1`
+
+Status: approved
+
+The script `src/map/update.sh` finds the newest build of Protomaps. The program `pmtiles` then gets only the parts for the selected area and zoom levels. The script writes a temporary file and examines it. Only then, it replaces the old file in one step. Thus the services do not stop.
+
+The source of the map sees the selected area and the address of the computer. It sees no data of the grid. An operator who wants to hide the area can select a larger one, or copy a file into the volume.
+
+The image `cimnemom-map-update` contains the script. Its container has a network of its own.
+
+Covers:
+- `req~map-background~1`
 
 Needs: impl, utest
 

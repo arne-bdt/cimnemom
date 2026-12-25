@@ -1,5 +1,6 @@
 <script>
   import { Checkbox, InlineLoading, InlineNotification, Select, SelectItem } from 'carbon-components-svelte'
+  import { hasBackground } from '../lib/background.js'
   import * as electric from '../lib/electric.js'
   import * as model from '../lib/model.js'
   import * as paint from '../lib/paint.js'
@@ -22,14 +23,14 @@
       const context = await openContext(now, chosen, signal)
       const { report, classes, graphs, ask } = context
       const many = async (name, sparql) => (await Promise.all(picture.sourcesOf(classes, graphs, name).map((source) => ask(sparql(source, chosen.object))))).flat()
-      const [structureRows, itemRows, pointRows, diagrams] = await Promise.all([ask(electric.structureQuery(classes, graphs)), ...map ? [many('Location', picture.locationsQuery), many('PositionPoint', picture.positionsQuery), []]
+      const [background, structureRows, itemRows, pointRows, diagrams] = await Promise.all([map && hasBackground(), ask(electric.structureQuery(classes, graphs)), ...map ? [many('Location', picture.locationsQuery), many('PositionPoint', picture.positionsQuery), []]
         : [many('Diagram', picture.diagramItemsQuery), many('Diagram', picture.diagramPointsQuery), many('Diagram', picture.diagramsQuery)]])
       if (pointRows.length > picture.MAX_POINTS) return { report, isTooLarge: true }
       const drawing = map ? picture.readMap(itemRows, pointRows) : picture.readDiagram(itemRows, pointRows)
       const structure = electric.readStructure(structureRows)
       const objects = [...new Set(drawing.items.map((item) => item.object).filter(Boolean))]
       const found = await readNames(context, [...new Set(objects.flatMap((object) => [object, structure.detailOf(object).unitId]).filter(Boolean))])
-      return { report, ...drawing, classes, structure, context, title: map ? 'Map' : diagrams.find((row) => row.diagram?.value === chosen.object)?.name?.value ?? 'Diagram',
+      return { report, ...drawing, background: background && drawing.hasDegrees, classes, structure, context, title: map ? 'Map' : diagrams.find((row) => row.diagram?.value === chosen.object)?.name?.value ?? 'Diagram',
         colors: paint.voltageColors(structure.voltages), items: picture.describe(drawing.items, found, classes, structure).map((item) => ({ ...item, isWire: structure.terminals.has(item.object) })) }
     }
   })
@@ -121,9 +122,9 @@
         <div class="colors" role="group" aria-label="Colors in this drawing">
           {#each legendOf(result, drawn.items) as [tone, text] (text)}<button type="button" class={tone} aria-pressed={chosenColors.has(tone)} onclick={() => toggle(tone)}><span class="swatch"></span>{text}</button>{/each}
         </div>
-        <Picture items={drawn.items} arrows={drawn.arrows} image={drawn.image} wanted={chosenColors} top={drawn.top} topTitle={TOP[mode] ?? ''} label={result.title} {selection} hasDegrees={isMap && result.hasDegrees} />
+        <Picture items={drawn.items} arrows={drawn.arrows} image={drawn.image} wanted={chosenColors} top={drawn.top} topTitle={TOP[mode] ?? ''} label={result.title} {selection} hasDegrees={isMap && result.hasDegrees} hasBackground={result.background} />
       {:catch error}<Problem {error} />{/await}
-      <p class="quiet">Select colors in the list to see only these parts.{isMap ? ' The map has no background, because a request for one would tell a different server which area you look at.' : ' A full square is a closed breaker, and an empty square is an open breaker.'}</p>
+      <p class="quiet">Select colors in the list to see only these parts.{isMap ? result.background || !result.hasDegrees ? '' : ' This service has no background for the map. An operator can add it.' : ' A full square is a closed breaker, and an empty square is an open breaker.'}</p>
     {/if}
   {/snippet}
 </Loader>

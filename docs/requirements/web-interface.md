@@ -396,6 +396,23 @@ Covers:
 
 Needs: dsn
 
+### Background of the Map
+`req~map-background~1`
+
+Status: approved
+
+The web interface must show a map of the area behind the locations, if the operator supplied this map. The browser must get the map only from the service itself. The map must show the source of its data.
+
+One command of the operator must update the map. If an update fails, the old map must stay.
+
+Rationale: A user knows the area from its rivers, roads and towns. The license of OpenStreetMap requires the name of the source.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~operation~1`
+
+Needs: dsn
+
 ### Symbols of the Equipment
 `req~ui-symbols~1`
 

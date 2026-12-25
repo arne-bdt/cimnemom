@@ -10,8 +10,11 @@
     "dev": "vite"
   },
   "devDependencies": {
+    "@protomaps/basemaps": "5.7.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "carbon-components-svelte": "0.114.15",
+    "maplibre-gl": "6.23.1",
+    "pmtiles": "4.5.0",
     "svelte": "^5.63.0",
     "vite": "^8.4.5"
   }

@@ -47,10 +47,23 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
+| `NMM_MAP_DIRECTORY` | NMM service | A directory with the file `map.pmtiles` for the [background of the map](#add-a-background-for-the-map) | no background |
 | `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
+
+### Add a background for the map
+
+The map of the web interface can show rivers, roads and towns from OpenStreetMap. The images contain no map data. This command gets the map for one area. The same command updates it, and the services do not stop:
+
+```text
+docker compose run --build --rm -e MAP_AREA=2.5,49.4,6.4,51.6 map-update
+```
+
+`MAP_AREA` contains the west, south, east and north limit in degrees. `MAP_ZOOM` is the level of detail from 0 to 15, and its default is 10. This example has 26 MB, or 144 MB with the level 12. Germany has 157 MB with the level 10.
+
+This command connects to `protomaps.com`. That server sees the selected area, but no data of your grid. Later, the browser gets the map only from your own service. The map data has the [license of OpenStreetMap](https://www.openstreetmap.org/copyright), and the map shows this source.
 
 To start the services without containers, you need Java 25 and Maven. This example keeps no data:
 

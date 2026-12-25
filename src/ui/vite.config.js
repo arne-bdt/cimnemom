@@ -16,6 +16,9 @@ const knownColors = { name: 'known-colors', enforce: 'pre', transform(code, id) 
 
 const SERVICE = process.env.NMM ?? 'http://localhost:8080'
 
+// An address with two parts is a function of a dataset. Thus all files are at the first level.
+const output = { entryFileNames: '[name]-[hash].js', chunkFileNames: '[name]-[hash].js', assetFileNames: '[name]-[hash][extname]' }
+
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // The components of Carbon send events in the form of Svelte 4.
@@ -25,9 +28,13 @@ export default defineConfig({
     emptyOutDir: true,
     modulePreload: { polyfill: false },
     assetsInlineLimit: 0,
-    // An address with two parts is a function of a dataset. Thus all files are at the first level.
-    rollupOptions: { output: { entryFileNames: '[name]-[hash].js', chunkFileNames: '[name]-[hash].js', assetFileNames: '[name]-[hash][extname]' } },
+    rollupOptions: { output },
+    // The licenses of the libraries require their text next to the program.
+    license: { fileName: 'licenses.md' },
+    // The library for the map has 1 MB. It loads only if there is a map.
+    chunkSizeWarningLimit: 1200,
   },
+  worker: { format: 'es', rollupOptions: { output } },
   // While you write the pages, the requests for data go to a service that already operates.
-  server: { proxy: { '^/(datasets($|[/?])|[^/@.]+/(version|sparql|models|context|cimxml|schemas|scenarios?|time-resolutions|shacl|update|data)($|[/?]))': { target: SERVICE, changeOrigin: true, headers: { Origin: SERVICE } } } },
+  server: { proxy: { '^/(map\\.pmtiles|datasets($|[/?])|[^/@.]+/(version|sparql|models|context|cimxml|schemas|scenarios?|time-resolutions|shacl|update|data)($|[/?]))': { target: SERVICE, changeOrigin: true, headers: { Origin: SERVICE } } } },
 })

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { supplyMap } from './map.js'
 
 const data = (name) => fileURLToPath(new URL(`data/${name}`, import.meta.url))
 const schema = (name) => fileURLToPath(new URL(`../../nmm/resources/schemas/cgmes-3.0/61970-600-2_${name}-AP-Voc-RDFS2020.rdf`, import.meta.url))
@@ -421,6 +422,21 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
     await page.getByRole('button', { name: 'Line 1 (ACLineSegment)' }).click()
     await expect(page.getByText('ACLineSegment', { exact: true })).toBeVisible()
     await expect(drawing.locator('.chosen path.ring')).toHaveCount(1)
+  })
+  await test.step('see a background that comes from the service', async () => {
+    const hosts = new Set()
+    page.on('request', (request) => { if (/^https?:/.test(request.url())) hosts.add(new URL(request.url()).host) })
+    await supplyMap(page)
+    await page.reload()
+    // The computer for the test can have no WebGL. Then the map operates without a background.
+    const hasWebGL = await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))
+    test.info().annotations.push({ type: 'WebGL', description: `${hasWebGL}` })
+    if (hasWebGL) {
+      await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible()
+      await expect(page.locator('.background canvas')).toBeVisible()
+    }
+    await expect(drawing).toContainText('50.0° N')
+    expect([...hosts]).toEqual([new URL(page.url()).host])
   })
   expect(problems).toEqual([])
 })

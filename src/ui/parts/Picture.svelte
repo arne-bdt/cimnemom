@@ -3,12 +3,14 @@
   import { around, boxOf, degreeLines, isVisible, labelsOf, sizeOf, zoom } from '../lib/picture.js'
   import { localName } from '../lib/schema.js'
   import { partsOf } from '../lib/symbols.js'
+  import Background from './Background.svelte'
   import ObjectLink from './ObjectLink.svelte'
   /**
-   * @type {{ items: object[], arrows?: object[], image?: object | null, wanted?: Set<string>, top?: object[], topTitle?: string }}
+   * @type {{ items: object[], arrows?: object[], image?: object | null, wanted?: Set<string>, top?: object[], topTitle?: string, hasBackground?: boolean }}
    * "wanted" contains the colors that the user selected in the legend. "top" is a list of objects below the search.
    */
-  let { items, arrows = [], image = null, wanted = new Set(), top = [], topTitle = '', label, selection, hasDegrees = false } = $props()
+  let { items, arrows = [], image = null, wanted = new Set(), top = [], topTitle = '', label, selection, hasDegrees = false, hasBackground = false } = $props()
+  let isReady = $state(false)
   const MAX_ARROWS = 1500
   /** An arrow on a shorter line would hide the line. The value is in points of the screen. */
   const MIN_LENGTH = 24
@@ -96,7 +98,8 @@
       <Button size="small" kind="ghost" on:click={() => { changed = null }}>Show all</Button>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="stage">
+    <div class={['stage', isReady && 'mapped']}>
+    {#if hasBackground}<Background {seen} {unit} onready={() => { isReady = true }} />{/if}
     <svg class="drawing" bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} role="application" tabindex="0"
       aria-label={`${label}. Use the arrow keys to move, the keys + and - to change the size, and 0 to show all.`}
       onkeydown={press} onpointerdown={down} onpointermove={(event) => { drag(event); hover(event) }} onpointerleave={() => { tip = null }} onpointerup={() => { pointer = null }} onpointercancel={() => { pointer = null }} onclick={pick}>
@@ -117,6 +120,7 @@
       {#if shownArrows.length <= MAX_ARROWS}{#each shownArrows as arrow (arrow.id)}<path class="arrow" d="M-.6-.55L.7 0L-.6 .55L-.25 0Z" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${8 * unit})`} />{/each}{/if}
       {#each labels as label (label.id)}<text class={['name', label.isTitle && 'title']} x={label.x} y={label.y} font-size={11 * unit}>{label.text}</text>{/each}
     </svg>
+    {#if hasBackground && isReady}<p class="source"><a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© OpenStreetMap contributors</a>, <a href="https://protomaps.com" rel="noreferrer">Protomaps</a></p>{/if}
     {#if tip?.item.name || tip?.item.lines.length}<div class="tip" style:left={tip.isRight ? 'auto' : `${tip.x + 14}px`} style:right={tip.isRight ? `${width - tip.x + 14}px` : 'auto'} style:top={tip.isLow ? 'auto' : `${tip.y + 14}px`} style:bottom={tip.isLow ? `${height - tip.y + 14}px` : 'auto'}>
       <p><strong>{tip.item.name || 'No name'}</strong> {tip.item.type ? localName(tip.item.type) : ''}</p>{#each tip.item.lines as line}<p>{line}</p>{/each}</div>{/if}
     </div>

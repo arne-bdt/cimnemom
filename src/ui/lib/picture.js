@@ -90,7 +90,7 @@ export function readDiagram(itemRows, pointRows) {
 const LIMIT = 85
 /** Longitude and latitude in the Mercator projection, with the longitude as the unit. */
 export const project = ([longitude, latitude]) => [longitude, -Math.log(Math.tan(Math.PI / 4 + Math.min(LIMIT, Math.max(-LIMIT, latitude)) * Math.PI / 360)) * 180 / Math.PI]
-const latitudeOf = (y) => (Math.atan(Math.exp(-y * Math.PI / 180)) - Math.PI / 4) * 360 / Math.PI
+export const latitudeOf = (y) => (Math.atan(Math.exp(-y * Math.PI / 180)) - Math.PI / 4) * 360 / Math.PI
 const isDegrees = (system) => /EPSG:[^:]*:4326$|CRS84$|EPSG:4326$/i.test(system)
 
 // [impl->dsn~ui-map~1]

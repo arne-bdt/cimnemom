@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Two images from one file: docker build --target store . and docker build --target nmm .
+# Three images from one file, for example: docker build --target store .
 
 FROM node:24-alpine AS ui
 WORKDIR /build/src/ui
@@ -32,6 +32,8 @@ LABEL org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
       org.opencontainers.image.licenses="Apache-2.0"
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
 WORKDIR /app
+# The volume for the map gets its owner from this directory.
+RUN install -d -o app -g app /map
 # A number, because Kubernetes can then prove that the user is not root.
 USER 10001:10001
 # In a container, the platform controls the access to the port. The log goes to the standard output as JSON.
@@ -47,6 +49,19 @@ COPY --from=build /app/store/application/ ./
 EXPOSE 8081
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/actuator/health/readiness"]
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+
+# This image only gets the map. The operator starts it.
+FROM alpine:3.22 AS map-update
+LABEL org.opencontainers.image.title="cimnemom-map-update" \
+      org.opencontainers.image.description="Gets the background of the map from OpenStreetMap data" \
+      org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
+      org.opencontainers.image.licenses="Apache-2.0 AND BSD-3-Clause"
+RUN apk add --no-cache ca-certificates && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app && install -d -o app -g app /map
+COPY --from=protomaps/go-pmtiles:v1.31.2 /go-pmtiles /usr/local/bin/pmtiles
+COPY src/ui/public/map-licenses.txt /licenses/
+COPY src/map/update.sh /usr/local/bin/map-update
+USER 10001:10001
+ENTRYPOINT ["sh", "/usr/local/bin/map-update"]
 
 FROM base AS nmm
 LABEL org.opencontainers.image.title="cimnemom-nmm" \

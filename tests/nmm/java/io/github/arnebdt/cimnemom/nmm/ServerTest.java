@@ -33,7 +33,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Tests all interfaces of the server with HTTP requests. */
@@ -42,6 +45,13 @@ import tools.jackson.databind.json.JsonMapper;
 class ServerTest extends ServerTestBase {
 
     private static final String BOOK = "https://arne-bdt.github.io";
+    @TempDir
+    static Path maps;
+
+    @DynamicPropertySource
+    static void mapDirectory(DynamicPropertyRegistry registry) {
+        registry.add("nmm.map-directory", () -> maps);
+    }
 
     // [utest->dsn~datasets~4]
     @Test
@@ -52,6 +62,23 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("PUT", "/datasets/a%20b", null), 400, "invalid");
         assertProblem(send("GET", "/none/sparql?query=ASK%7B%7D", null), 404, "not_found");
         assertProblem(send("GET", "/a/b/c", null), 404, "invalid");
+    }
+
+    // [utest->dsn~map-delivery~1]
+    @Test
+    void sendsPartsOfTheMap() throws Exception {
+        assertThat(send("GET", "/map.pmtiles", null).statusCode()).isEqualTo(404);
+        Files.writeString(maps.resolve("map.pmtiles"), "0123456789");
+        Files.writeString(maps.resolve("other.pmtiles"), "secret");
+        var part = send("GET", "/map.pmtiles", null, "Range", "bytes=2-4");
+        assertThat(part.statusCode()).isEqualTo(206);
+        assertThat(part.body()).isEqualTo("234");
+        assertThat(send("GET", "/other.pmtiles", null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/map.pmtiles", null, "Origin", "http://example.org").statusCode()).isEqualTo(403);
+        // A new file has a new tag. Then the browser does not mix the parts of two files.
+        Files.writeString(maps.resolve("map.pmtiles"), "01234567890");
+        assertThat(send("GET", "/map.pmtiles", null).headers().firstValue("ETag")).isPresent()
+                .isNotEqualTo(part.headers().firstValue("ETag"));
     }
 
     // [utest->dsn~sparql-interface~1]
