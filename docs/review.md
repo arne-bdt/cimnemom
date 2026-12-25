@@ -154,6 +154,10 @@ Add new rows at the end. Delete a row after the review.
 | R148 | 2026-12-25 | You asked for a local map server with an easy update. One map file in the NMM service replaces a server. The agent accepted ADR 23. | No additional service is necessary, and one command updates the file. | [ADR 23](adr/0023-serve-the-map-from-one-local-file.md) |
 | R149 | 2026-12-25 | The map is optional and gray. Without a file, the map looks as before. | The colors of the grid must stay clear. | `dsn~map-background~1` |
 | R150 | 2026-12-25 | The build now writes the licenses of all libraries into a file next to the web interface. | The licenses require this for each copy of the program. | `NOTICE` |
+| R151 | 2026-12-25 | The general code for DX-PROF is now in OpenCGMES. The rule sets, the versions and the execution stay in the NMM service. The agent accepted ADR 24. | You asked where this code is. Other CIM tools can now use it. | [ADR 24](adr/0024-move-dx-prof-to-opencgmes.md) |
+| R152 | 2026-12-25 | The new branch `dx-prof` is on your fork, and `lib` contains the build `1.5.0-cimnemom.3`. The text for a pull request is in your local folder. | The same procedure as for the other branches. | [Libraries](../lib/README.md) |
+| R153 | 2026-12-25 | The catalog and the plan are in `cimvocabcheck-core`, not in `cimxml` as in your proposal. | Without a description, they need the analysis of the shapes. | `dsn~profile-analysis~1` |
+| R154 | 2026-12-25 | A new description now also contains a profile that is necessary only for its subclasses. Before, this dependency was missing, for example EQ for DL. | The move showed this error. | `dsn~profile-analysis~1` |
 
 ## Questions
 
@@ -163,7 +167,7 @@ Add new rows at the end. Delete a row after the review.
 | Q3 | 2026-12-23 | Power flow and graphical editing are mandatory in the NMM list. Can cimnemom leave them to other tools? | The roadmap contains them as tasks for other tools. |
 | Q6 | 2026-12-23 | Which statuses must a change set have? The NMM list gives examples, and the guide uses different ones. | Commits have no status. |
 | Q7 | 2026-12-23 | Must the server store an effective time in addition to the commit time? | The scenario time is a part of the key of working data. The parameter `asOf` selects the time of the commit. There is no third time. |
-| Q9 | 2026-12-23 | Can you examine the five prepared branches for OpenCGMES and make the pull requests? They contain Jena 6.4, the header `dcat:Dataset`, functions for headers, and two corrections. | The branches are on your fork. The texts are in your local folder `resources/external_repositories/`. cimnemom uses its own build until there is a release. |
+| Q9 | 2026-12-23 | Can you examine the six prepared branches for OpenCGMES and make the pull requests? They contain Jena 6.4, the header `dcat:Dataset`, functions for headers, DX-PROF, and two corrections. | The branches are on your fork. The texts are in your local folder `resources/external_repositories/`. cimnemom uses its own build until there is a release. |
 | Q10 | 2026-12-23 | The ENTSO-E documents disagree about the sign of `ControlArea.netInterchange`. Which sign must the book explain? | The book does not contain this property. |
 | Q11 | 2026-12-23 | Can the agent report two errors to Comunica and one to shacl-engine? Comunica repeats rows with `FROM` and `CONSTRUCT`. shacl-engine ignores subclasses that are only in the data. | The examples avoid these cases. |
 | Q13 | 2026-12-24 | Is a separate dataset sufficient to keep test data apart from official data, or must the server know the type of a dataset? | Each dataset is separate, and the server does not know its type. |

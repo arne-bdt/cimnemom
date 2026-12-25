@@ -73,7 +73,7 @@ Needs: impl, utest
 
 Status: approved
 
-Each description is in the graph `cgmes:profile:NAME`, for example `cgmes:profile:SSH`. Thus it has versions, the same as the schemas. The class `ProfileDescription` reads one `prof:Profile` with its resources. `prof:hasRole` tells if a resource contains the vocabulary, constraints or validation rules. `prof:isProfileOf` contains the necessary profiles without a version. The server finds the applicable version in the dataset.
+Each description is in the graph `cgmes:profile:NAME`, for example `cgmes:profile:SSH`. Thus it has versions, the same as the schemas. OpenCGMES reads one `prof:Profile` with its resources ([ADR 24](../adr/0024-move-dx-prof-to-opencgmes.md)). `prof:hasRole` tells if a resource contains the vocabulary, constraints or validation rules. `prof:isProfileOf` contains the necessary profiles without a version. The server finds the applicable version in the dataset.
 
 The identifier of a resource is the `owl:versionIRI` of the file with the shapes. If this is not equal, the name of the file is sufficient.
 
@@ -87,7 +87,7 @@ Needs: impl, utest
 
 Status: approved
 
-The class `ProfileCatalog` reads the names of the classes and properties in the shapes, also in their SPARQL queries. It compares them with the schemas:
+The class `ProfCatalog` of OpenCGMES reads the names of the classes and properties in the shapes, also in their SPARQL queries. It compares them with the schemas:
 
 - A set belongs to the profile whose schema contains all names. If two profiles contain them, the IRI of the shapes can select one of them. Otherwise, the set belongs to the two.
 - If three or more profiles contain all names, the set belongs to all data together.

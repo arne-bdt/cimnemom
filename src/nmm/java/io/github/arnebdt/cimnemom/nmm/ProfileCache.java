@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimxml.prof.ProfProfile;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,16 +49,16 @@ class ProfileCache {
                 return known;
             }
         }
-        var descriptions = new TreeMap<String, ProfileDescription>();
+        var descriptions = new TreeMap<String, ProfProfile>();
         var shapes = new TreeMap<String, Graph>();
         store.graphsWith(state.dataset(), state.commit(), starts).forEach((name, graph) -> {
             if (name.toString().startsWith(ProfileCatalog.SHAPES)) {
                 shapes.put(name.toString(), graph);
             } else {
-                ProfileDescription.read(graph).forEach(item -> descriptions.put(item.name(), item));
+                ProfileDescription.read(graph).forEach(item -> descriptions.put(item.token(), item));
             }
         });
-        var catalog = new ProfileCatalog(schemas.of(state).schemas(), descriptions, shapes);
+        var catalog = new ProfileCatalog(schemas.of(state).schemas(), descriptions.values(), shapes);
         synchronized (catalogs) {
             catalogs.put(key, catalog);
         }
