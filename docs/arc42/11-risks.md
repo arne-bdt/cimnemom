@@ -8,9 +8,10 @@ The open questions for the project owner are in the [review list](../review.md#q
 
 | Risk | Effect | Action |
 |---|---|---|
-| The data of all datasets in use must fit in the memory of the server. | Too much data stops the server. | Measure models of 10 million triples. If necessary, write an ADR for a store on disk. |
+| The data of all datasets in use must fit in the memory of the server. | Too much data stops the server. | 20 grids with 19 million triples needed 3 GB, thus 35 grids need approximately 5.5 GB. Load results only when necessary, see [ADR 26](../adr/0026-load-results-only-when-necessary.md). |
 | The start of the store reads all events, but not all changes. | The start becomes slower after very many commits. | Measure a dataset with 100,000 commits. |
-| An import transfers full graphs between the store and the NMM service. | An import of a very large model is slow. | Measure models of 10 million triples. |
+| An import transfers full graphs between the store and the NMM service. | An import of a very large model is slow. | A grid with 0.95 million triples needed 8 s to 9 s, also as number 20. Measure one model of 10 million triples. |
+| A query that reads all statements of all grids must find repeated statements. | The count of 19 million triples needed 17 s. A search by name needed 0.04 s. | Do not search for repeated statements if the graphs have different authorities. |
 | The database contains only binary graphs. | A person cannot repair or read them with SQL. | The library Jelly has command line tools. |
 | The SPARQL parser of Jena is slow for a value of more than one megabyte. | An update with a value of 3 megabytes needs 6 seconds. | Send large values through the Graph Store Protocol. |
 | The time limit of a SHACL validation operates only when Jena reads data. | A calculation without data access, for example a difficult regular expression, can continue after the limit. | Execute the validation in a different process with a limit. |

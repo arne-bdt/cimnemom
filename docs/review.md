@@ -169,6 +169,9 @@ Add new rows at the end. Delete a row after the review.
 | R157 | 2026-12-25 | A context contains common data with links to grids only together with all of these grids. | Before, such data added a grid of a different time, and the complete context was an error. | `dsn~shared-data~1` |
 | R158 | 2026-12-25 | Diagrams, the map, the drawing and the functions for CIM are four packages. The agent approved both new requirements, because you asked for them. | The diagrams and the map use the same drawing. Fewer packages would connect them. | `dsn~view-packages~1` |
 | R159 | 2026-12-25 | A contract names classes and properties, not versions of profiles. A mode without the necessary data is now disabled, and the page tells the reason. The agent added three terms to the glossary. | The server is generic, and a different profile can contain the same classes. | `dsn~package-contracts~1` |
+| R163 | 2026-12-25 | You answered Q6: a change set has the status draft, in review, approved or rejected. | You agreed to the proposal. The requirements for this status follow. | [Roadmap](roadmap.md), M2 |
+| R164 | 2026-12-25 | The agent measured 20 grids with 19 million triples. The memory grows linearly. After a restart, the data was available after approximately 30 s. | The risk list asked for this. | [Risks](arc42/11-risks.md) |
+| R165 | 2026-12-25 | The agent examined your idea about QLever and accepted ADR 26. First, the store loads SV when necessary. QLever is the second step, for questions about many times. | Loading 35 grids for one time needs only 1.2 s. `SERVICE` is slow in most positions, and QLever does not know our permissions. | [ADR 26](adr/0026-load-results-only-when-necessary.md) |
 
 ## Questions
 
@@ -176,7 +179,6 @@ Add new rows at the end. Delete a row after the review.
 |---|---|---|---|
 | Q2 | 2026-12-23 | Can the GitHub token get write permission for pull requests and Actions? | The agent merges branches after CI passes. |
 | Q3 | 2026-12-23 | Power flow and graphical editing are mandatory in the NMM list. Can cimnemom leave them to other tools? | The roadmap contains them as tasks for other tools. |
-| Q6 | 2026-12-23 | Which statuses must a change set have? The NMM list gives examples, and the guide uses different ones. | Commits have no status. |
 | Q7 | 2026-12-23 | Must the server store an effective time in addition to the commit time? | The scenario time is a part of the key of working data. The parameter `asOf` selects the time of the commit. There is no third time. |
 | Q9 | 2026-12-23 | Can you examine the six prepared branches for OpenCGMES and make the pull requests? They contain Jena 6.4, the header `dcat:Dataset`, functions for headers, DX-PROF, and two corrections. | The branches are on your fork. The texts are in your local folder `resources/external_repositories/`. cimnemom uses its own build until there is a release. |
 | Q10 | 2026-12-23 | The ENTSO-E documents disagree about the sign of `ControlArea.netInterchange`. Which sign must the book explain? | The book does not contain this property. |
