@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
+import io.github.arnebdt.cimnemom.web.Terms;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
 import jakarta.servlet.http.HttpServletRequest;
@@ -126,6 +127,14 @@ class Views {
         for (var name : List.of("default-graph-uri", "named-graph-uri", "using-graph-uri", "using-named-graph-uri")) {
             names.addAll(parameters.getOrDefault(name, List.of()));
         }
+        // A value for a variable can also be the name of a graph.
+        parameters.forEach((name, values) -> {
+            if (name.startsWith("$")) {
+                // The store reports a value that is not correct.
+                values.stream().flatMap(value -> Terms.parse(value).stream()).filter(node -> node.isURI() && node.getURI().startsWith("cgmes:"))
+                        .forEach(node -> names.add(node.getURI()));
+            }
+        });
         requireRead(dataset, names);
         names.removeIf(name -> !Part.isContextName(name));
         return of(dataset, parameters, names, ANY_GRAPH.matcher(normal).find(), "");

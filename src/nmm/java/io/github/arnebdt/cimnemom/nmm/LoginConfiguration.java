@@ -58,6 +58,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -110,8 +111,11 @@ class LoginConfiguration implements WebMvcConfigurer {
     SecurityFilterChain security(HttpSecurity http, @Qualifier("tokens") JwtDecoder tokens) throws Exception {
         // The access filter rejects the requests of other web pages. It also applies to the logout.
         http.csrf(AbstractHttpConfigurer::disable);
+        // Together with the default headers: no frames, no guess of the content type, and no copy in the cache of the browser.
+        // [impl->dsn~response-headers~1]
+        http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
         if (!settings.isEnabled()) {
-            return http.authorizeHttpRequests(all -> all.anyRequest().permitAll()).headers(AbstractHttpConfigurer::disable)
+            return http.authorizeHttpRequests(all -> all.anyRequest().permitAll())
                     .logout(AbstractHttpConfigurer::disable).requestCache(AbstractHttpConfigurer::disable)
                     .sessionManagement(all -> all.sessionCreationPolicy(SessionCreationPolicy.STATELESS)).build();
         }

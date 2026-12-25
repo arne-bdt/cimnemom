@@ -195,6 +195,17 @@ Add new rows at the end. Delete a row after the review.
 | R186 | 2026-12-25 | The ending for JSON-LD is `.jsonld.gz`, and not `.json-ld.gz`. | Apache Jena selects the reader with the ending, and `.jsonld` is the registered one. | `dsn~view-export~1` |
 | R187 | 2026-12-25 | In a scenario archive with differences, the models of the later times get new identifiers. | Their headers must refer to the time before. The header of an exchanged model must not change. | `dsn~scenario-export~1` |
 | R188 | 2026-12-25 | A scenario archive does not contain results that do not agree with their inputs. The user sees their number. | This is the same rule as for a context and for a new scenario. | `dsn~scenario-export~1` |
+| R189 | 2026-12-25 | A value of a query is a separate parameter with the name `$` and the variable. The server puts it into the query after it read the query. | The query cannot change its structure, whatever the value contains. The method operates with each HTTP client. | `dsn~sparql-parameters~1` |
+| R190 | 2026-12-25 | Many values become the rows of an empty block `VALUES`. Without values, the block stays empty. | The query stays correct SPARQL. A missing value then finds nothing. The opposite, all data, is dangerous for an update. | `dsn~sparql-parameters~1` |
+| R191 | 2026-12-25 | The server puts back the parts `WITH` and `USING` after Jena changes an update. | A test found that Jena 6.4.0 loses them. The update then changed a different graph. | `dsn~sparql-parameters~1` |
+| R192 | 2026-12-25 | Functions with names that start with `java:` are not available. | Jena loads a Java class for them. `SERVICE`, `LOAD` and `FROM` were already without remote access. | `dsn~no-remote-access~1` |
+| R193 | 2026-12-25 | Caddy is the proxy for encrypted connections. It is a separate file for Compose. | It needs only some lines of configuration, and it makes certificates for a test. Without a network, nobody needs it. | `dsn~tls-proxy~1` |
+| R194 | 2026-12-25 | The administration of Keycloak and the measurements are not available through the proxy. | Users do not need them, and an attacker can use them. | `dsn~tls-proxy~1` |
+| R195 | 2026-12-25 | The parts lists use CycloneDX. The programs `syft` and `osv-scanner` make and examine them. | The similar program of OWASP is slow without an account key for its database. OSV needs no key, and it also knows the packages of Alpine. | `dsn~vulnerability-check~1` |
+| R196 | 2026-12-25 | A vulnerability in our programs or images stops the merge. For the images of others, there is only a warning. | The project cannot correct the images of others. A test that always fails helps nobody. | `dsn~vulnerability-check~1` |
+| R197 | 2026-12-25 | Keycloak 26.8 replaces 26.4. The images also load the security updates of Alpine. | The first scan found 4 critical vulnerabilities in Keycloak 26.4.7, and 14 in our two images. All known corrections are now installed there. | `dsn~vulnerability-check~1` |
+| R198 | 2026-12-25 | The test of the health of Keycloak uses the HTTP status. | The old test accepted the word `UP` of one part. Thus cimnemom started before Keycloak was ready. | `dsn~tls-proxy~1` |
+| R199 | 2026-12-25 | An attack test found no access to other data. It included XML entities, archives that become very large, deep queries and scripts. | An external XML entity becomes an empty value without a message. The data stays safe, but an operator can miss the lost value. | `dsn~no-remote-access~1` |
 
 ## Questions
 

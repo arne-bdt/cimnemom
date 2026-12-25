@@ -27,11 +27,11 @@ public final class SparqlUpdate {
 
     private final UpdateRequest request;
 
-    public SparqlUpdate(String text, String base, List<String> usingGraphs, List<String> usingNamedGraphs) {
+    public SparqlUpdate(String text, String base, List<String> usingGraphs, List<String> usingNamedGraphs, Parameters parameters) {
         var using = new UsingList();
         usingGraphs.forEach(graph -> using.addUsing(NodeFactory.createURI(graph)));
         usingNamedGraphs.forEach(graph -> using.addUsingNamed(NodeFactory.createURI(graph)));
-        request = UpdateFactory.read(using, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), base);
+        request = parameters.apply(UpdateFactory.read(using, new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), base));
         // [impl->dsn~no-remote-access~1]
         if (request.getOperations().stream().anyMatch(UpdateLoad.class::isInstance)) {
             throw new VersionException(Code.INVALID, "The server does not support LOAD. Send the data to the graph store.");

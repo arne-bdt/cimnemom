@@ -31,7 +31,9 @@ RUN for m in store nmm; do \
 FROM eclipse-temurin:25-jre-alpine AS base
 LABEL org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
       org.opencontainers.image.licenses="Apache-2.0"
-RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
+# The base image can be some weeks old. Thus get the security updates of the operating system.
+# [impl->dsn~vulnerability-check~1]
+RUN apk upgrade --no-cache && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
 WORKDIR /app
 # The volumes for the map and for large graphs get their owner from these directories.
 RUN install -d -o app -g app /map /graphs
@@ -57,7 +59,7 @@ LABEL org.opencontainers.image.title="cimnemom-map-update" \
       org.opencontainers.image.description="Gets the background of the map from OpenStreetMap data" \
       org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
       org.opencontainers.image.licenses="Apache-2.0 AND BSD-3-Clause"
-RUN apk add --no-cache ca-certificates && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app && install -d -o app -g app /map
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app && install -d -o app -g app /map
 COPY --from=protomaps/go-pmtiles:v1.31.2 /go-pmtiles /usr/local/bin/pmtiles
 COPY src/ui/public/map-licenses.txt /licenses/
 COPY src/map/update.sh /usr/local/bin/map-update

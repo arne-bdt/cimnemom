@@ -132,6 +132,89 @@ class ServerTest extends ServerTestBase {
         assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH :g { ?s ?p ?o } }", "")).isEqualTo("n\n400\n");
     }
 
+    // [utest->dsn~sparql-parameters~1]
+    @Test
+    void aValueCannotChangeTheStructureOfAQuery() throws Exception {
+        put(":a :name 'x' ; :size 5 . :b :name 'y'@de . :c :name 'secret'");
+        var byName = "SELECT ?s { GRAPH :g { ?s :name $name } }";
+        assertThat(query(byName, "&$name=" + encode("\"x\""))).isEqualTo("s\nhttp://example.org/a\n");
+        assertThat(query(byName, "&$name=" + encode("'y'@de"))).isEqualTo("s\nhttp://example.org/b\n");
+        assertThat(query("SELECT ?o { GRAPH ?g { $s :name ?o } }", "&$s=" + encode("<http://example.org/a>") + "&$g=" + encode("<http://example.org/g>"))).isEqualTo("o\nx\n");
+        assertThat(query("SELECT ?s { GRAPH :g { ?s :size ?n FILTER(?n > ?min) } }", "&$min=4")).isEqualTo("s\nhttp://example.org/a\n");
+        assertThat(query("SELECT ?s ?o { GRAPH :g { ?s :name ?o } }", "&$s=" + encode("<http://example.org/a>"))).isEqualTo("s,o\nhttp://example.org/a,x\n");
+        assertThat(query("SELECT * { GRAPH :g { ?s :name ?o } }", "&$s=" + encode("<http://example.org/a>"))).isEqualTo("o\nx\n");
+        // A value that looks like SPARQL is only a text. Text that is not one term is an error.
+        var attack = "x\" } } UNION { GRAPH ?g { ?s ?p ?o } } #";
+        assertThat(query(byName, "&$name=" + encode("\"" + attack.replace("\"", "\\\"") + "\""))).isEqualTo("s\n");
+        for (var value : List.of("\"" + attack, "<http://example.org/a> ?p", "<urn:a> . ?s ?p ?o", "?other", "_:b", "[]", "", ":a", "<urn:a b>", "\"x\" \"y\"")) {
+            assertProblem(send("GET", "/" + dataset + "/sparql?query=" + encode("PREFIX : <http://example.org/> " + byName) + "&$name=" + encode(value), null), 400, "invalid");
+        }
+        for (var parameter : List.of("$other=1", "$=1", encode("$a b") + "=1")) {
+            assertProblem(send("GET", "/" + dataset + "/sparql?query=" + encode("PREFIX : <http://example.org/> " + byName) + "&" + parameter, null), 400, "invalid");
+        }
+        // The same rules apply to a form and to an update.
+        var form = "update=" + encode("PREFIX : <http://example.org/> DELETE { GRAPH :g { $s :name ?old } } INSERT { GRAPH :g { $s :name $new } } WHERE { GRAPH :g { $s :name ?old } }")
+                + "&" + encode("$s") + "=" + encode("<http://example.org/a>") + "&" + encode("$new") + "=" + encode("\"'; DROP ALL #\"");
+        var changed = send("POST", "/" + dataset + "/update", form, "Content-Type", "application/x-www-form-urlencoded");
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
+        assertThat(query("SELECT ?n { GRAPH :g { ?s :name ?n } } ORDER BY ?n", "")).contains("DROP ALL", "secret").doesNotContain("x\n");
+    }
+
+    // [utest->dsn~sparql-parameters~1]
+    @Test
+    void manyValuesBecomeTheRowsOfAnEmptyBlock() throws Exception {
+        put(":a :name 'x' ; :size 5 . :b :name 'y' ; :size 5 . :c :name 'z' ; :size 7");
+        var two = "&$name=" + encode("\"x\"") + "&$name=" + encode("\"z\"");
+        var select = "SELECT ?name { VALUES ?name { } GRAPH :g { ?s :name ?name } } ORDER BY ?name";
+        assertThat(query(select, two)).isEqualTo("name\nx\nz\n");
+        assertThat(query(select, "&$name=" + encode("\"y\""))).isEqualTo("name\ny\n");
+        // A missing parameter finds nothing.
+        assertThat(query(select, "")).isEqualTo("name\n");
+        assertThat(query(select, "&$name=" + encode("\"x\") } #\"".replace("\"x\"", "\"x\\\"")))).isEqualTo("name\n");
+        // More than one variable: the first values are one row, and so on.
+        assertThat(query("SELECT ?name { VALUES (?name ?size) { } GRAPH :g { ?s :name ?name ; :size ?size } }", two + "&$size=5&$size=5")).isEqualTo("name\nx\n");
+        // A block at the end, in a query inside a query, in EXISTS, and with a usual parameter.
+        assertThat(query("SELECT ?name { GRAPH :g { ?s :name ?name } } ORDER BY ?name VALUES ?name { }", two)).isEqualTo("name\nx\nz\n");
+        assertThat(query("SELECT * { { SELECT (COUNT(*) AS ?n) { VALUES ?name { } GRAPH :g { ?s :name ?name } } } }", two)).isEqualTo("n\n2\n");
+        assertThat(query("SELECT ?size { GRAPH :g { ?s :size ?size ; :name ?name } FILTER EXISTS { VALUES ?name { } GRAPH :g { ?s :name ?name } } FILTER(?size > $min) }",
+                two + "&$min=5")).isEqualTo("size\n7\n");
+        var path = "/" + dataset + "/sparql?query=" + encode("PREFIX : <http://example.org/> ");
+        assertProblem(send("GET", path + encode("SELECT * { GRAPH :g { ?s :name ?name } }") + two, null), 400, "invalid");
+        assertProblem(send("GET", path + encode("SELECT * { VALUES (?name ?size) { } }") + two, null), 400, "invalid");
+        assertProblem(send("GET", path + encode("SELECT * { VALUES (?name ?size) { } }") + two + "&$size=1", null), 400, "invalid");
+        // Many values are possible in a form.
+        var form = new StringBuilder("query=" + encode("SELECT (COUNT(*) AS ?n) { VALUES ?v { } }"));
+        for (int i = 0; i < 5000; i++) {
+            form.append("&%24v=").append(i);
+        }
+        assertThat(send("POST", "/" + dataset + "/sparql", form.toString(), "Content-Type", "application/x-www-form-urlencoded", "Accept", "text/csv").body()).contains("5000");
+        var most = send("POST", "/" + dataset + "/sparql", form.append("&%24v=1".repeat(6000)).toString(), "Content-Type", "application/x-www-form-urlencoded");
+        assertThat(most.statusCode()).as("Too many values must not disappear without an error").isBetween(400, 499);
+
+        // An update without its parameter changes nothing. The graph from the request stays the same.
+        var delete = "update=" + encode("PREFIX : <http://example.org/> DELETE { GRAPH :g { ?s :name ?name } } WHERE { VALUES ?name { } ?s :name ?name }")
+                + "&using-graph-uri=" + encode("http://example.org/g");
+        assertThat(send("POST", "/" + dataset + "/update", delete, "Content-Type", "application/x-www-form-urlencoded").statusCode()).isEqualTo(204);
+        assertThat(send("POST", "/" + dataset + "/update", delete + two.replace("$", "%24"), "Content-Type", "application/x-www-form-urlencoded").statusCode()).isEqualTo(201);
+        assertThat(query("SELECT ?name { GRAPH :g { ?s :name ?name } }", "")).isEqualTo("name\ny\n");
+        var update = "update=" + encode("PREFIX : <http://example.org/> WITH :g DELETE { ?s :name ?name } INSERT { ?s :name $new } WHERE { ?s :name ?name }") + "&%24new=" + encode("'new'");
+        assertThat(send("POST", "/" + dataset + "/update", update, "Content-Type", "application/x-www-form-urlencoded").statusCode()).isEqualTo(201);
+        update = "update=" + encode("PREFIX : <http://example.org/> INSERT { GRAPH :g { :new :name $new } } USING NAMED :g WHERE { GRAPH ?g { ?s :name 'new' } }") + "&%24new=" + encode("'named'");
+        assertThat(send("POST", "/" + dataset + "/update", update, "Content-Type", "application/x-www-form-urlencoded").statusCode()).isEqualTo(201);
+        assertThat(query("SELECT ?name { GRAPH ?g { ?s :name ?name } } ORDER BY ?name", "")).isEqualTo("name\nnamed\nnew\n");
+    }
+
+    // [utest->dsn~no-remote-access~1]
+    @Test
+    void aQueryCannotLoadAJavaClass() throws Exception {
+        put(":a :name 'x'");
+        assertThat(query("SELECT (<java:org.apache.jena.sparql.function.library.now>() AS ?x) {}", "").strip()).isEqualTo("x");
+        assertThat(query("SELECT * { GRAPH :g { ?s <java:org.apache.jena.sparql.pfunction.library.splitIRI> (?a ?b) } }", "").strip()).doesNotContain("example");
+        // The usual functions of Jena operate.
+        assertThat(query("SELECT (<http://jena.apache.org/ARQ/function#sha1sum>('x') AS ?x) {}", "")).contains("11f6ad8ec52a2984abaafd7c3b516503785c2072");
+        assertThat(query("SELECT (<http://www.w3.org/2005/xpath-functions#upper-case>('x') AS ?x) {}", "")).isEqualTo("x\nX\n");
+    }
+
     // [utest->dsn~no-remote-access~1]
     @Test
     void sendsNoRequestsToOtherServers() throws Exception {
@@ -829,6 +912,18 @@ class ServerTest extends ServerTestBase {
         assertThat(send("GET", "/actuator/health/readiness", null).body()).contains("UP");
         assertThat(send("GET", "/actuator/prometheus", null).body()).contains("http_server_requests");
         assertThat(send("GET", "/actuator/env", null).statusCode()).isEqualTo(404);
+    }
+
+    // [utest->dsn~response-headers~1]
+    @Test
+    void theAnswersHaveHeadersThatProtectTheBrowser() throws Exception {
+        for (var path : List.of("/", "/datasets", "/" + dataset + "/sparql?query=ASK%7B%7D", "/nothing")) {
+            var headers = send("GET", path, null).headers();
+            assertThat(headers.firstValue("X-Content-Type-Options")).as(path).contains("nosniff");
+            assertThat(headers.firstValue("X-Frame-Options")).as(path).contains("DENY");
+            assertThat(headers.firstValue("Referrer-Policy")).as(path).contains("no-referrer");
+            assertThat(headers.firstValue("Cache-Control").orElse("")).as(path).contains("no-");
+        }
     }
 
     // [utest->dsn~managed-change~2]

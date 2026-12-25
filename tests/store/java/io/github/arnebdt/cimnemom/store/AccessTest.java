@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.arnebdt.cimnemom.store.query.Parameters;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
 import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
 import io.github.arnebdt.cimnemom.store.query.View;
@@ -48,14 +49,14 @@ class AccessTest {
     }
 
     private static Changes changes(DatasetState state, Access access, String update) {
-        var changes = new SparqlUpdate(update, "urn:base:", List.of(), List.of()).changes(state, View.of(null, access, id -> state), LIMIT);
+        var changes = new SparqlUpdate(update, "urn:base:", List.of(), List.of(), Parameters.NONE).changes(state, View.of(null, access, id -> state), LIMIT);
         access.check(state, changes);
         return changes;
     }
 
     private String select(Access access, String query) throws Exception {
         var out = new ByteArrayOutputStream();
-        new SparqlQuery(query, "urn:base:", List.of(), List.of()).execute(View.of(null, access, id -> state).dataset(state), ResultSetLang.RS_CSV, LIMIT, out);
+        new SparqlQuery(query, "urn:base:", List.of(), List.of(), Parameters.NONE).execute(View.of(null, access, id -> state).dataset(state), ResultSetLang.RS_CSV, LIMIT, out);
         return out.toString(StandardCharsets.UTF_8).replace("\r\n", " ").strip();
     }
 

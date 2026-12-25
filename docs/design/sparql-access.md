@@ -77,6 +77,30 @@ Covers:
 
 Needs: impl, utest
 
+### Parameters for Queries and Updates
+`dsn~sparql-parameters~1`
+
+Status: approved
+
+A request can contain values for the variables of the query or the update. The name of the HTTP parameter is `$` and the name of the variable. The value is one RDF term in the syntax of SPARQL, for example `<urn:uuid:1>`, `"text"@en` or `1.5`.
+
+- **One value:** The server replaces the variable with the value everywhere.
+- **Many values:** The query contains an empty block, for example `VALUES ?s { }`. The client repeats the parameter `$s`, and each value becomes one row. This also operates with one value.
+- **Many variables:** For `VALUES (?s ?p) { }`, the first values of the two parameters make the first row, and so on. The number of values must be the same.
+
+An empty block without a parameter stays empty. Thus the query finds nothing, and an update changes nothing.
+
+The server first reads the query, and then puts the values into the result. Thus a value is always data, and text such as `} DELETE` has no effect. The server rejects a value that is not exactly one IRI or literal. It also rejects a parameter that the query does not use. In a view, the name of a graph can also be a value.
+
+A request can have 10,000 parameters. If there are more, the server rejects the request.
+
+Jena 6.4.0 loses `WITH` and `USING` when it changes an update. The server puts them back.
+
+Covers:
+- `req~sparql-parameters~1`
+
+Needs: impl, utest
+
 ### Graph Store Interface
 `dsn~graph-store-interface~3`
 

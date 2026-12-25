@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store.web;
 import io.github.arnebdt.cimnemom.web.Formats;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
+import io.github.arnebdt.cimnemom.store.query.Parameters;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
 import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
 import io.github.arnebdt.cimnemom.store.query.View;
@@ -61,7 +62,8 @@ class SparqlController {
             throws IOException, HttpMediaTypeNotAcceptableException {
         var store = datasets.get(dataset);
         var commit = store.resolve(Version.of(dataset, request).selector());
-        var query = new SparqlQuery(text, request.getRequestURL().toString(), graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"));
+        var query = new SparqlQuery(text, request.getRequestURL().toString(), graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"),
+                Parameters.of(request.getParameterMap()));
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), query.formats());
         var out = Responses.start(response, Formats.mediaType(format), commit);
         query.execute(Version.view(request, store).dataset(store.state(commit.id())), format, settings.queryTimeout(), out);
@@ -82,7 +84,8 @@ class SparqlController {
     private void update(String dataset, String text, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
-        var update = new SparqlUpdate(text, request.getRequestURL().toString(), graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"));
+        var update = new SparqlUpdate(text, request.getRequestURL().toString(), graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"),
+                Parameters.of(request.getParameterMap()));
         var view = Version.view(request, store);
         version.change(store, "SPARQL update", state -> update.changes(state, view, settings.queryTimeout()), request, response);
     }

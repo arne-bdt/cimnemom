@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.arnebdt.cimnemom.store.query.Parameters;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
 import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
 import io.github.arnebdt.cimnemom.store.query.View;
@@ -40,12 +41,12 @@ class ViewTest {
             List.of("urn:b:"), "<urn:s> <urn:p> \"7\" <urn:context> .\n")), Access.ALL, id -> id.equals(EARLIER) ? old : null);
 
     private static DatasetState change(DatasetState state, View view, String update) {
-        return state.with(new SparqlUpdate(update, "urn:base:", List.of(), List.of()).changes(state, view, LIMIT));
+        return state.with(new SparqlUpdate(update, "urn:base:", List.of(), List.of(), Parameters.NONE).changes(state, view, LIMIT));
     }
 
     private String select(String query, String... defaultGraphs) throws IOException {
         var out = new ByteArrayOutputStream();
-        new SparqlQuery(query, "urn:base:", List.of(defaultGraphs), List.of()).execute(view.dataset(state), ResultSetLang.RS_CSV, LIMIT, out);
+        new SparqlQuery(query, "urn:base:", List.of(defaultGraphs), List.of(), Parameters.NONE).execute(view.dataset(state), ResultSetLang.RS_CSV, LIMIT, out);
         return out.toString(StandardCharsets.UTF_8).replace("\r\n", " ").strip();
     }
 

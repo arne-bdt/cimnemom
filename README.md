@@ -89,9 +89,51 @@ The realm contains connections for other accounts. They are not active until you
 
 Keycloak shows the redirect address that Google and Microsoft need. At the first login with Google or Microsoft, a user gets the role `model-user`. With the initial permissions, this role reads all data. A new user from LDAP has no role. To give one to many users, assign the role to a group.
 
-In a network, put a proxy with TLS before the two services. Set `CIMNEMOM_ADDRESS` and `CIMNEMOM_LOGIN_ADDRESS` to the addresses with `https`, and add the host name of cimnemom to `ACCESS_ALLOWED_HOSTS`. The proxy must send the headers `X-Forwarded-Proto` and `X-Forwarded-Host`. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` and `KC_PROXY_HEADERS=xforwarded`, thus the services accept these headers.
+For access from the network, [encrypt the connections](#encrypt-the-connections).
 
 A program gets a token from Keycloak and sends it in the header `Authorization: Bearer`. For this, make a client with "Service accounts roles" in Keycloak, and assign a role to it.
+
+### Encrypt the connections
+
+With the file `compose.tls.yaml`, other computers can use cimnemom through port 443. All connections to this port are encrypted. First, [add the login](#add-the-login). Then write the two host names of your server into a file with the name `.env`:
+
+```text
+COMPOSE_FILE=compose.yaml:compose.login.yaml:compose.tls.yaml
+COMPOSE_PATH_SEPARATOR=:
+CIMNEMOM_HOST=cimnemom.example.org
+CIMNEMOM_LOGIN_HOST=login.example.org
+CIMNEMOM_TLS=/certs/server.pem /certs/server.key
+```
+
+Put the certificate and its key into the directory `secrets/tls`, with the names from the last line. The certificate must contain the two host names. Then start the system with `docker compose up --build --detach --wait`.
+
+Without the last line, the proxy makes its own certificates. For a test on one computer, you can also omit the host names, and open `https://cimnemom.localhost`. The browser then shows a warning. To prevent it, add this file to the trusted authorities of the computer:
+
+```text
+docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt .
+```
+
+The administration of Keycloak stays at `http://localhost:8180/admin/`, only on the computer of the server. If you used the login before, Keycloak keeps the old address of cimnemom. Change it there in "Clients", "cimnemom".
+
+For a different port, set `CIMNEMOM_TLS_PORT=8443` and `CIMNEMOM_TLS_SUFFIX=:8443`.
+
+### Keep the system safe
+
+Get new versions regularly, because most vulnerabilities become known after a release. These commands load the current images and security updates:
+
+```text
+docker compose pull --ignore-buildable
+docker compose build --pull --no-cache
+docker compose up --detach --wait
+```
+
+The workflow [security](https://github.com/arne-bdt/cimnemom/actions/workflows/security.yml) compares all parts with the known vulnerabilities each week. Each run has the parts lists (SBOM) in the format CycloneDX as the file `sbom`. To do the same on a Linux computer:
+
+```text
+mvn package -DskipTests && docker compose build
+sh src/security/sbom.sh
+sh src/security/vulnerabilities.sh
+```
 
 ### Save and restore the data
 
@@ -231,6 +273,22 @@ curl -X POST "http://localhost:8080/datasets/study/load?branch=main"
 `curl -X DELETE http://localhost:8080/datasets/study` deletes the dataset permanently from the database.
 
 To use the examples of the book with your models, press **Use my endpoint** in the book and enter `http://localhost:8080/grid/sparql`.
+
+### Send values with a query
+
+Do not put values from a user into the text of a query. Send them as parameters. The name is `$` and the variable, and the value is one RDF term:
+
+```text
+curl http://localhost:8080/grid/sparql --data-urlencode 'query=SELECT ?name { GRAPH ?g { $object <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?name } }' --data-urlencode '$object=<urn:uuid:f1769b90-9aeb-11e5-91da-b8763fd99c5f>'
+```
+
+For many values, write an empty block `VALUES` and repeat the parameter:
+
+```text
+curl http://localhost:8080/grid/sparql --data-urlencode 'query=SELECT ?s ?name { VALUES ?name { } GRAPH ?g { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?name } }' --data-urlencode '$name="North"' --data-urlencode '$name="South"'
+```
+
+A value cannot change the structure of the query. The [design](docs/design/sparql-access.md#parameters-for-queries-and-updates) contains the rules.
 
 ### Use the data in a different database
 

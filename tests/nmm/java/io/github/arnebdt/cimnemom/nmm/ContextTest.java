@@ -282,4 +282,15 @@ class ContextTest extends GridTestBase {
         assertThat(old.body()).contains("\"true\"").doesNotContain("ssh 2");
         assertThat(send("POST", "/" + dataset + "/shacl", shapes, "Content-Type", TURTLE).statusCode()).isEqualTo(200);
     }
+
+    // [utest->dsn~sparql-parameters~1]
+    @Test
+    void aParameterCanNameAGraphOfTheContext() throws Exception {
+        loadNorth();
+        var query = "/" + dataset + "/sparql?query=" + encode("SELECT ?n { GRAPH $g { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }") + "&$g=";
+        assertThat(send("GET", query + encode("<cgmes:model:EQ>"), null, "Accept", "text/csv").body()).isEqualTo("n\r\neq\r\n");
+        // This name has no data, and the context tells the reason.
+        loadSecondSsh();
+        assertProblem(send("GET", query + encode("<cgmes:model:SV>"), null), 409, "model_conflict");
+    }
 }

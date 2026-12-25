@@ -25,9 +25,21 @@ Needs: impl, utest
 
 Status: approved
 
-The server disables `SERVICE` in Jena for all queries and shapes, and rejects `LOAD`.
+The server disables `SERVICE` in Jena for all queries and shapes, and rejects `LOAD`. It also disables functions whose names start with `java:`, because Jena loads a Java class for them.
 
 Covers:
 - `req~no-remote~1`
+
+Needs: impl, utest
+
+### Headers of the Answers
+`dsn~response-headers~1`
+
+Status: approved
+
+The NMM service sends the headers `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` with each answer. It does this with and without the login.
+
+Covers:
+- `req~response-headers~1`
 
 Needs: impl, utest

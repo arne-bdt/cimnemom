@@ -18,6 +18,14 @@ The file `compose.login.yaml` adds two containers for the [login](../design/logi
 | `login` | Keycloak | Port 8180, only from the same computer |
 | `login-database` | PostgreSQL with the accounts and settings of Keycloak | Only from `login` |
 
+The file `compose.tls.yaml` adds the [encrypted access](../design/operation.md#encrypted-access) from the network:
+
+| Container | Task | Access |
+|---|---|---|
+| `proxy` | TLS for `nmm` and `login` | Port 443, from the network |
+
+With this file, `nmm` has no port on the computer. All other ports stay as they are.
+
 Two more containers operate only when the operator starts them. They [save and restore](../design/operation.md#backup) the databases. All other PostgreSQL tools also operate.
 More than one container of `store` and `nmm` can use the same database. If one computer fails, containers on a different computer continue with this database. For a second copy of the database itself, use the replication of PostgreSQL.
 

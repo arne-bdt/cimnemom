@@ -61,7 +61,7 @@ M1 is in progress. These functions are not complete:
 
 Goal: An organization can operate cimnemom safely, and only authorized persons can change official data.
 
-[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate.
+[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate. The [encrypted access](design/operation.md#encrypted-access), the parts lists and the [weekly test for vulnerabilities](design/operation.md#known-vulnerabilities) also operate.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -183,6 +183,16 @@ Goal: cimnemom operates as the central model source for many systems and for Eur
 | Operation | It supplies measurements for operators. Maintenance has a small effect on users. | B3: NF-39, NF-40, NF-41, NF-42, NF-44 |
 | Upgrades | A new release keeps the data, the settings and the interfaces. A migration script converts the models and the schemas of a dataset to a new CIM version. See [ADR 12](adr/0012-keep-the-schemas-in-the-datasets.md). | S: NF-61, NF-71, NF-79, NF-80, NF-90. B5: IF-47 |
 | Conformity | It passes the ENTSO-E conformity tests that apply to its functions. | S: MV-25 |
+
+### Events and faster queries
+
+The project owner wants these functions. They are not in the requirements list, and they have no requirements yet:
+
+- **Events for a context:** A client subscribes to a context that does not name a version. When a graph of this context changes, the client gets a message with the names of the changed graphs. These are the names from the view.
+- **Memory for parsed queries:** The server keeps the queries that clients used most recently. Thus it does not read the same text again. This operates well with [parameters](design/sparql-access.md#parameters-for-queries-and-updates), because the text stays the same.
+- **One calculation for identical queries:** After an event, many clients can send the same query at the same time. The server then calculates the result one time and sends it to all of them. The version, the view and the parameters must also be identical.
+
+There is no queue for queries at this time. The server calculates each query immediately and separately.
 
 ## Probably out of scope or a task for a different tool
 

@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
 import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
+import io.github.arnebdt.cimnemom.store.query.Functions;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import java.time.Clock;
@@ -31,6 +32,7 @@ public class StoreApplication {
         // [impl->dsn~no-remote-access~1]
         ARQ.init();
         ARQ.globalServiceAllowed = false;
+        Functions.restrict();
     }
 
     /** The settings are in store.properties. Thus a test can start more than one service in one process. */

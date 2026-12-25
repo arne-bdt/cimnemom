@@ -47,6 +47,11 @@
           <mainClass>io.github.arnebdt.cimnemom.store.StoreApplication</mainClass>
         </configuration>
       </plugin>
+      <plugin>
+        <!-- The parent configures it: the parts list is in the program, in META-INF/sbom/application.cdx.json. -->
+        <groupId>org.cyclonedx</groupId>
+        <artifactId>cyclonedx-maven-plugin</artifactId>
+      </plugin>
     </plugins>
   </build>
 </project>

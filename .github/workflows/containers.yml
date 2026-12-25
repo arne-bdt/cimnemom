@@ -8,12 +8,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
       - run: docker compose up --build --detach --wait
       - run: sh tests/containers/smoke-test.sh
       - run: sh tests/containers/backup-test.sh
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
           cache: npm
@@ -29,5 +31,11 @@ jobs:
       - run: sh tests/containers/backup-test.sh
         env:
           COMPOSE_FILE: compose.yaml:compose.login.yaml
+      # The encrypted access with a new installation. The other one uses the same port for the administration.
+      - run: docker compose -f compose.yaml -f compose.login.yaml down
+      - run: docker compose up --detach --wait && sh tests/containers/tls-test.sh
+        env:
+          COMPOSE_PROJECT_NAME: tls
+          COMPOSE_FILE: compose.yaml:compose.login.yaml:compose.tls.yaml
       - if: failure()
         run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs

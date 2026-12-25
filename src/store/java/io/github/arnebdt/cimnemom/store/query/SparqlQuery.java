@@ -22,8 +22,8 @@ public final class SparqlQuery {
     private final Query query;
 
     /** The graphs from the request replace the graphs in the query, as the SPARQL protocol tells. */
-    public SparqlQuery(String text, String base, List<String> defaultGraphs, List<String> namedGraphs) {
-        query = QueryFactory.create(text, base);
+    public SparqlQuery(String text, String base, List<String> defaultGraphs, List<String> namedGraphs, Parameters parameters) {
+        query = parameters.apply(QueryFactory.create(text, base));
         if (!defaultGraphs.isEmpty() || !namedGraphs.isEmpty()) {
             query.getGraphURIs().clear();
             query.getNamedGraphURIs().clear();

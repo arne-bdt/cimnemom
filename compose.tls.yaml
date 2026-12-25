@@ -1,0 +1,47 @@
+# Encrypted access from the network. Use it together with the two other files:
+#   docker compose -f compose.yaml -f compose.login.yaml -f compose.tls.yaml up --build --detach --wait
+# [impl->dsn~tls-proxy~1]
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    # The second one lets the proxy read a key file that only its owner can read.
+    cap_add: [NET_BIND_SERVICE, DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CIMNEMOM_HOST: ${CIMNEMOM_HOST:-cimnemom.localhost}
+      CIMNEMOM_LOGIN_HOST: ${CIMNEMOM_LOGIN_HOST:-login.localhost}
+      CIMNEMOM_TLS_PORT: ${CIMNEMOM_TLS_PORT:-443}
+      # "internal" makes certificates with an own authority. For other certificates: /certs/server.pem /certs/server.key
+      CIMNEMOM_TLS: ${CIMNEMOM_TLS:-internal}
+    volumes: ["./src/proxy/caddy.conf:/etc/caddy/Caddyfile:ro", "./secrets/tls:/certs:ro", "certificates:/data"]
+    tmpfs: [/config]
+    # The only port that is open for other computers.
+    ports: ["${CIMNEMOM_TLS_PORT:-443}:443"]
+    networks: [public]
+    depends_on: {nmm: {condition: service_healthy}, login: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s
+
+  nmm:
+    ports: !override []
+    environment:
+      NMM_LOGIN_ISSUER: https://${CIMNEMOM_LOGIN_HOST:-login.localhost}${CIMNEMOM_TLS_SUFFIX:-}/realms/cimnemom
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      ACCESS_ALLOWED_HOSTS: ${CIMNEMOM_HOST:-cimnemom.localhost}
+
+  login:
+    environment:
+      KC_HOSTNAME: https://${CIMNEMOM_LOGIN_HOST:-login.localhost}${CIMNEMOM_TLS_SUFFIX:-}
+      # The administration stays on the port for this computer.
+      KC_HOSTNAME_ADMIN: http://localhost:${CIMNEMOM_LOGIN_PORT:-8180}
+      KC_PROXY_HEADERS: xforwarded
+      CIMNEMOM_ADDRESS: https://${CIMNEMOM_HOST:-cimnemom.localhost}${CIMNEMOM_TLS_SUFFIX:-}
+
+volumes:
+  certificates: {}

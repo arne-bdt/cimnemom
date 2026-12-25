@@ -77,3 +77,61 @@ Covers:
 - `req~restore~1`
 
 Needs: impl, utest
+
+### Encrypted Access
+`dsn~tls-proxy~1`
+
+Status: approved
+
+The file `compose.tls.yaml` adds the web server Caddy as a proxy. It is the only container with a port for other computers. It accepts TLS 1.2 and 1.3.
+
+There are two host names, one for cimnemom and one for the login. The proxy answers with 404 for the measurements, the health and the administration of Keycloak. An administrator uses the port 8180 on the computer of the server.
+
+Without a certificate from the operator, Caddy makes its own authority. Browsers show a warning until they know this authority. The connections between the containers are not encrypted, because they do not leave the computer.
+
+Covers:
+- `req~encrypted-access~1`
+
+Needs: impl, utest
+
+### Lists of All Parts
+`dsn~parts-lists~1`
+
+Status: approved
+
+The script `src/security/sbom.sh` writes the lists in the format CycloneDX into `dist/sbom`:
+
+- `store` and `nmm`: the Java libraries. Maven also puts these lists into the programs.
+- `ui` and `book`: the JavaScript libraries, also the tools that make and test them.
+- `image-store` and `image-nmm`: the content of the images, with the operating system and Java.
+
+GitHub Actions attaches the lists to each run of the workflow `security`.
+
+Covers:
+- `req~parts-lists~1`
+
+Needs: impl
+
+### Known Vulnerabilities
+`dsn~vulnerability-check~1`
+
+Status: approved
+
+The script `src/security/vulnerabilities.sh` compares the lists with the database [OSV](https://osv.dev). This database includes the reports of GitHub, Alpine and other sources. The script fails if it finds a vulnerability of any severity. It must first find a famous vulnerability in a test list. Thus a defective scanner cannot look like a good result.
+
+An exception is possible in `src/security/vulnerabilities.toml`, with a reason and an end date.
+
+For the images of others, such as PostgreSQL, Keycloak and Caddy, the script only shows a warning. The project cannot correct them, but it can use a newer version.
+
+An attack can also come through the tools of the test. Thus these rules apply:
+
+- The workflow has no secrets and can only read the repository.
+- Each action has the number of a commit, not a tag that its owner can move.
+- Each program that the scripts load has a SHA-256 value in `src/security/tools.sh`.
+
+Our images load the security updates of the operating system each time that the operator builds them without the cache.
+
+Covers:
+- `req~known-vulnerabilities~1`
+
+Needs: impl

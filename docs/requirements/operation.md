@@ -102,3 +102,47 @@ Covers:
 - `feat~operation~1`
 
 Needs: dsn
+
+### Encrypted Access
+`req~encrypted-access~1`
+
+Status: approved
+
+The project must supply a configuration with encrypted connections for access from the network. Only the necessary port can be open. The administration of the accounts must not be available from the network.
+
+Rationale: Without encryption, a person in the network can read data and sessions.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Lists of All Parts
+`req~parts-lists~1`
+
+Status: approved
+
+The project must supply a list of all parts for each program and each image. The format must be a standard for a software bill of materials (SBOM).
+
+Rationale: An operator can then find out if a new vulnerability has an effect on the installation.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Known Vulnerabilities
+`req~known-vulnerabilities~1`
+
+Status: approved
+
+The project must compare all parts with a public database of known vulnerabilities. It must do this for each change and each week.
+
+If a part of our own programs or images has a known vulnerability, the test must fail.
+
+Rationale: Most vulnerabilities become known after a release.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn

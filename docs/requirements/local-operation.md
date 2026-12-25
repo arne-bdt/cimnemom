@@ -58,3 +58,17 @@ Covers:
 - `feat~local-operation~1`
 
 Needs: dsn
+
+### Protection in the Browser
+`req~response-headers~1`
+
+Status: approved
+
+Each answer must tell the browser to reject scripts from other sources and the display in a different web page.
+
+Rationale: This limits the damage if an attacker finds an error in the web interface.
+
+Covers:
+- `feat~local-operation~1`
+
+Needs: dsn

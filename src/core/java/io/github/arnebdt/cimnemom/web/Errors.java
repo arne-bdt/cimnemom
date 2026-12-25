@@ -10,6 +10,7 @@ import org.apache.jena.riot.RiotException;
 import org.apache.jena.update.UpdateException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -51,6 +52,12 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
     @ExceptionHandler({QueryException.class, RiotException.class, PatchException.class, UpdateException.class})
     ResponseEntity<Object> syntax(RuntimeException e, HttpServletResponse response) {
         return send(problem(HttpStatus.BAD_REQUEST, "invalid", e.getMessage()), response, e);
+    }
+
+    /** For example, the request has more parameters than the limit. */
+    @ExceptionHandler
+    ResponseEntity<Object> parameters(InvalidParameterException e, HttpServletResponse response) {
+        return send(problem(HttpStatus.valueOf(e.getErrorCode()), "invalid", "The server cannot read the parameters. Possibly, there are too many."), response, e);
     }
 
     @ExceptionHandler

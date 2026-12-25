@@ -52,6 +52,20 @@ Covers:
 
 Needs: dsn
 
+### Parameters for Queries and Updates
+`req~sparql-parameters~1`
+
+Status: approved
+
+The server must accept values separately from the text of a query or an update. One parameter can have many values. A value must not change the structure of the query.
+
+Rationale: A program that puts a value into the text can open the way for an injection attack.
+
+Covers:
+- `feat~sparql-access~1`
+
+Needs: dsn
+
 ### Limit the Query Time
 `req~query-time~1`
 
