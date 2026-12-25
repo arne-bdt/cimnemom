@@ -37,5 +37,8 @@ jobs:
         env:
           COMPOSE_PROJECT_NAME: tls
           COMPOSE_FILE: compose.yaml:compose.login.yaml:compose.tls.yaml
+          # A different program of the computer can use the port 443.
+          CIMNEMOM_TLS_PORT: "18443"
+          CIMNEMOM_TLS_SUFFIX: ":18443"
       - if: failure()
         run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs
