@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
 
 /** Event logs for tests and for a first look at the server. The data is lost at the end of the process. */
 public final class MemoryEventLogs implements EventLogs {
@@ -80,17 +80,11 @@ public final class MemoryEventLogs implements EventLogs {
     /** The log of one dataset. It keeps the same bytes as the database. */
     private static final class Log implements EventLog {
 
-        private record Blob(byte[] additions, byte[] deletions) {
-            private GraphChange read() {
-                return new GraphChange(Blobs.readTriples(additions), Blobs.readTriples(deletions));
-            }
-        }
-
         private record Snapshot(byte[] data, Instant created) {
         }
 
         private final List<Event> events = new ArrayList<>();
-        private final Map<UUID, Map<Node, Blob>> deltas = new ConcurrentHashMap<>();
+        private final Map<UUID, Map<Node, Encoded>> deltas = new ConcurrentHashMap<>();
         private final Map<UUID, Map<Node, Snapshot>> snapshots = new ConcurrentHashMap<>();
 
         private final Set<String> loaded = ConcurrentHashMap.newKeySet();
@@ -123,13 +117,10 @@ public final class MemoryEventLogs implements EventLogs {
             if (number != events.size() + 1) {
                 throw new OutdatedException(null);
             }
-            var blobs = new HashMap<UUID, Map<Node, Blob>>();
+            var blobs = new HashMap<UUID, Map<Node, Encoded>>();
             for (var entry : entries) {
                 if (entry.event().commit() != null) {
-                    var graphs = new LinkedHashMap<Node, Blob>();
-                    entry.changes().graphs().forEach((graph, change) -> graphs.put(graph,
-                            new Blob(Blobs.writeChecked(change.additions()), Blobs.writeChecked(change.deletions()))));
-                    blobs.put(entry.event().commit().id(), graphs);
+                    blobs.put(entry.event().commit().id(), Encoded.of(entry.changes()));
                 }
             }
             deltas.putAll(blobs);
@@ -167,12 +158,12 @@ public final class MemoryEventLogs implements EventLogs {
         }
 
         @Override
-        public Map<Node, Graph> snapshots(Map<Node, UUID> commits) {
-            var graphs = new HashMap<Node, Graph>();
+        public Map<Node, Set<Triple>> snapshots(Map<Node, UUID> commits) {
+            var graphs = new HashMap<Node, Set<Triple>>();
             commits.forEach((graph, commit) -> {
                 var snapshot = snapshots.getOrDefault(commit, Map.of()).get(graph);
                 if (snapshot != null) {
-                    graphs.put(graph, Blobs.readGraph(snapshot.data(), new NodePool()));
+                    graphs.put(graph, Blobs.readTriples(snapshot.data(), new NodePool()));
                 }
             });
             return graphs;

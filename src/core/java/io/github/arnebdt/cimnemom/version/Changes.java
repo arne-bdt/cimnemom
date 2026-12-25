@@ -27,6 +27,11 @@ public final class Changes {
         return graphs.computeIfAbsent(key(graph), name -> new GraphChange());
     }
 
+    /** Test if it is useful to work on the graphs in many threads. */
+    public boolean isLarge() {
+        return graphs.size() > 1 && graphs.values().stream().mapToLong(GraphChange::size).sum() > 10_000;
+    }
+
     public boolean isEmpty() {
         return graphs.values().stream().allMatch(GraphChange::isEmpty);
     }

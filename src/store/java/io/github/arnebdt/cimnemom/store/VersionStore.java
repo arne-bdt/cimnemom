@@ -1,6 +1,6 @@
 package io.github.arnebdt.cimnemom.store;
 
-import io.github.arnebdt.cimnemom.data.Blobs;
+import io.github.arnebdt.cimnemom.store.log.Encoded;
 import io.github.arnebdt.cimnemom.store.log.Event;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
@@ -281,10 +281,7 @@ public final class VersionStore {
 
     private Commit storeInMemory(String branch, Commit commit, Changes changes, DatasetState state, boolean beside) {
         // Find an incorrect value now, and not at the end when the user saves the branch.
-        changes.graphs().values().forEach(change -> {
-            Blobs.writeChecked(change.additions());
-            Blobs.writeChecked(change.deletions());
-        });
+        Encoded.of(changes);
         unsaved.put(commit.id(), new Unsaved(changes, beside, ++unsavedNumber));
         commits.put(commit.id(), commit);
         if (!beside) {

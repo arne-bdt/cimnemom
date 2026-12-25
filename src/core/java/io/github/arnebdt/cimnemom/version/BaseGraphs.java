@@ -2,13 +2,16 @@ package io.github.arnebdt.cimnemom.version;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
 
 /**
  * The base graphs in the memory of the process. Only graphs of the same series can share a base graph. The names of these graphs
@@ -46,7 +49,7 @@ final class BaseGraphs {
         if (graph.size() < MIN_TRIPLES) {
             return;
         }
-        var entry = new Entry(new WeakReference<>(graph), graph.size(), sketch(graph));
+        var entry = new Entry(new WeakReference<>(graph), graph.size(), sketch(graph.find()));
         SERIES.compute(series, (name, entries) -> {
             var next = new ArrayList<Entry>();
             if (entries != null) {
@@ -67,12 +70,12 @@ final class BaseGraphs {
      * Find the graph of the series with the smallest number of differences. The number is an estimate. If it is much too large for
      * each graph, the result is empty. This is usual for calculated values such as SV.
      */
-    static Optional<Graph> find(String series, Graph content) {
+    static Optional<Graph> find(String series, Set<Triple> content) {
         var entries = SERIES.getOrDefault(series, List.of());
         if (content.size() < MIN_TRIPLES || entries.isEmpty()) {
             return Optional.empty();
         }
-        var sketch = sketch(content);
+        var sketch = sketch(content.iterator());
         Graph best = null;
         double smallest = Double.MAX_VALUE;
         for (var entry : entries) {
@@ -88,9 +91,9 @@ final class BaseGraphs {
     }
 
     /** The smallest different hash values of the triples, from small to large. */
-    private static int[] sketch(Graph graph) {
+    private static int[] sketch(Iterator<Triple> triples) {
         var largestFirst = new PriorityQueue<Integer>(SKETCH_SIZE, (a, b) -> Integer.compare(b, a));
-        graph.find().forEachRemaining(triple -> {
+        triples.forEachRemaining(triple -> {
             int hash = mix(triple.hashCode());
             if (largestFirst.size() < SKETCH_SIZE) {
                 if (!largestFirst.contains(hash)) {

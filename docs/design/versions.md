@@ -173,11 +173,24 @@ The newest state of each loaded branch and the 16 last used other states stay in
 
 For each graph, the store reads the newest applicable snapshot and only the changes after it. It applies all changes to one graph and makes the immutable state only one time. Thus a long history needs no chain of graphs. It reads a long history in parts of 50 commits. If a snapshot is missing or damaged, the store uses all changes from the start.
 
-Up to eight threads load different series. One thread loads all graphs of a series, because they share their base. Only one request at a time loads a state of a dataset. The other requests wait and then use the result.
+Only one request at a time loads a state of a dataset. The other requests wait and then use the result.
 
 Covers:
 - `req~read-version~1`
 - `req~keep-versions~1`
+
+Needs: impl, utest
+
+### Work on Many Graphs
+`dsn~graph-tasks~1`
+
+Status: approved
+
+When the store loads data, or when a large commit changes many graphs, up to eight threads work on different graphs. All datasets share these threads. The first graph of each series comes before the other graphs, because it can become their base. If one graph causes an error, the operation fails as a unit.
+
+Covers:
+- `req~read-version~1`
+- `req~memory~2`
 
 Needs: impl, utest
 

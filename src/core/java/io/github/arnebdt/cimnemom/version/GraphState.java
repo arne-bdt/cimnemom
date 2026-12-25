@@ -1,8 +1,11 @@
 package io.github.arnebdt.cimnemom.version;
 
 import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
+import java.util.HashSet;
+import java.util.Set;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
+import org.apache.jena.graph.Triple;
 
 /**
  * One version of one graph. It never changes after its construction, thus many threads can read it.
@@ -38,18 +41,23 @@ public final class GraphState {
         this.view = additions.isEmpty() && deletions.isEmpty() ? base : new FastDeltaGraph(base, additions, deletions);
     }
 
-    /** Make a state with the content of the graph. The caller must not change the graph later. */
+    /**
+     * Make a state with this content. If there is a similar base graph, the method does not make a complete graph. This is much
+     * faster.
+     */
     // [impl->dsn~similar-graphs~2]
-    private static GraphState of(String series, Graph graph, Replay replay) {
-        var similar = BaseGraphs.find(series, graph).map(base -> relativeTo(base, graph, replay));
+    private static GraphState of(String series, Set<Triple> content, Replay replay, NodePool pool) {
+        var similar = BaseGraphs.find(series, content).map(base -> relativeTo(base, content, replay));
         if (similar.isPresent() && !needsNewBase(similar.get().base, similar.get().differences())) {
             return similar.get();
         }
+        var graph = newGraph();
+        content.forEach(triple -> graph.add(pool.share(triple)));
         BaseGraphs.add(series, graph);
         return new GraphState(graph, newGraph(), newGraph(), replay);
     }
 
-    private static GraphState relativeTo(Graph base, Graph content, Replay replay) {
+    private static GraphState relativeTo(Graph base, Set<Triple> content, Replay replay) {
         // The added triples use the nodes of the base graph if possible. Thus they need less memory.
         var pool = new NodePool();
         var deletions = newGraph();
@@ -57,7 +65,7 @@ public final class GraphState {
             deletions.add(pool.share(triple));
         });
         var additions = newGraph();
-        content.find().filterDrop(base::contains).forEachRemaining(triple -> additions.add(pool.share(triple)));
+        content.stream().filter(triple -> !base.contains(triple)).forEach(triple -> additions.add(pool.share(triple)));
         return new GraphState(base, additions, deletions, replay);
     }
 
@@ -72,17 +80,17 @@ public final class GraphState {
     /**
      * Calculate a state from a complete graph and all changes after it. This makes only one graph, also for thousands of changes.
      *
-     * @param graph a complete graph, or an empty graph if the changes start with the first triples. The method changes it.
+     * @param content a complete graph, or an empty set if the changes start with the first triples. The method changes it.
      */
     // [impl->dsn~old-states~3]
-    static GraphState replay(String series, Graph graph, Iterable<GraphChange> changes, NodePool pool) {
+    static GraphState replay(String series, Set<Triple> content, Iterable<GraphChange> changes, NodePool pool) {
         var replay = Replay.NONE;
         for (var change : changes) {
-            replay = graph.isEmpty() ? Replay.NONE : new Replay(replay.versions() + 1, replay.changes() + change.size());
-            change.deletions().forEach(graph::delete);
-            change.additions().forEach(triple -> graph.add(pool.share(triple)));
+            replay = content.isEmpty() ? Replay.NONE : new Replay(replay.versions() + 1, replay.changes() + change.size());
+            change.deletions().forEach(content::remove);
+            content.addAll(change.additions());
         }
-        return of(series, graph, replay);
+        return of(series, content, replay, pool);
     }
 
     /** The changes after this state, as one step. */
@@ -142,10 +150,13 @@ public final class GraphState {
 
     private GraphState apply(String series, GraphChange change, Replay next, NodePool pool) {
         if (needsNewBase(base, differences() + change.additions().size() + change.deletions().size())) {
-            var content = newGraph();
+            if (size() == 0) {
+                return of(series, change.additions(), next, pool);
+            }
+            var content = new HashSet<Triple>();
             view.find().filterDrop(change.deletions()::contains).forEachRemaining(content::add);
-            change.additions().forEach(triple -> content.add(pool.share(triple)));
-            return of(series, content, next);
+            content.addAll(change.additions());
+            return of(series, content, next, pool);
         }
         var newAdditions = copy(additions);
         var newDeletions = copy(deletions);

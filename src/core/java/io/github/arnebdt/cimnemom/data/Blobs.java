@@ -4,7 +4,6 @@ import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.Changes;
-import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.NodePool;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -19,6 +18,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
@@ -36,6 +35,9 @@ import org.apache.jena.riot.system.StreamRDFWriter;
 /** Triples as bytes: the RDF format Jelly, compressed with Zstandard. */
 // [impl->dsn~jelly-blobs~1]
 public final class Blobs {
+
+    /** Shows for each ASCII character if an IRI must not contain it. */
+    private static final boolean[] NOT_IN_IRI = notInIri();
 
     private static final int LEVEL = 3;
     /** The first bytes of changes: "CNC1". */
@@ -76,12 +78,6 @@ public final class Blobs {
         var triples = new HashSet<Triple>();
         read(blob, pool, triples::add);
         return triples;
-    }
-
-    public static Graph readGraph(byte[] blob, NodePool pool) {
-        var graph = GraphState.newGraph();
-        read(blob, pool, graph::add);
-        return graph;
     }
 
     /** Write all changes for the transfer to a different service. */
@@ -157,10 +153,27 @@ public final class Blobs {
         return isCorrect(triple.getSubject()) && isCorrect(triple.getPredicate()) && isCorrect(triple.getObject());
     }
 
+    private static boolean hasOnlyIriCharacters(String iri) {
+        for (int i = 0; i < iri.length(); i++) {
+            char c = iri.charAt(i);
+            if (c < NOT_IN_IRI.length && NOT_IN_IRI[c]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean[] notInIri() {
+        var characters = new boolean[128];
+        Arrays.fill(characters, 0, ' ' + 1, true);
+        "<>\"{}|\\^`".chars().forEach(c -> characters[c] = true);
+        return characters;
+    }
+
     private static boolean isCorrect(Node node) {
         if (node.isURI()) {
             // Jena uses this form for the label of a blank node.
-            return !node.getURI().startsWith("_:") && node.getURI().chars().noneMatch(c -> c <= ' ' || "<>\"{}|\\^`".indexOf(c) >= 0);
+            return !node.getURI().startsWith("_:") && hasOnlyIriCharacters(node.getURI());
         }
         return !node.isLiteral() || node.getLiteralLanguage().isEmpty()
                 || node.getLiteralLanguage().matches("[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*");

@@ -22,6 +22,7 @@ import java.util.UUID;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
 import org.apache.jena.sparql.core.Quad;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -252,18 +253,17 @@ public final class PostgresEventLogs implements EventLogs {
 
         @Override
         public void append(long number, List<Entry> entries, Collection<UUID> deleted) {
-            var deltas = new HashMap<Event, List<Delta>>();
+            var deltas = new HashMap<Event, Map<Node, Encoded>>();
             for (var entry : entries) {
                 if (entry.event().commit() != null) {
-                    deltas.put(entry.event(), entry.changes().graphs().entrySet().stream().map(graph -> new Delta(name(graph.getKey()),
-                            Blobs.writeChecked(graph.getValue().additions()), Blobs.writeChecked(graph.getValue().deletions()))).toList());
+                    deltas.put(entry.event(), Encoded.of(entry.changes()));
                 }
             }
             try {
                 database.write(connection -> {
                     long next = number;
                     for (var entry : entries) {
-                        append(connection, next++, entry.event(), deltas.getOrDefault(entry.event(), List.of()));
+                        append(connection, next++, entry.event(), deltas.getOrDefault(entry.event(), Map.of()));
                     }
                     if (!deleted.isEmpty()) {
                         // [impl->dsn~delete-data~1]
@@ -330,13 +330,13 @@ public final class PostgresEventLogs implements EventLogs {
             return changes;
         }
 
-        private void append(Connection connection, long number, Event event, List<Delta> deltas) throws SQLException {
+        private void append(Connection connection, long number, Event event, Map<Node, Encoded> deltas) throws SQLException {
             // The primary key stops a second event with the same number.
             execute(connection, "INSERT INTO event (dataset, number, time, content) VALUES (?, ?, ?, ?::jsonb)",
                     dataset, number, event.time().atOffset(ZoneOffset.UTC), JSON.writeValueAsString(event));
-            for (var delta : deltas) {
+            for (var delta : deltas.entrySet()) {
                 execute(connection, "INSERT INTO delta (dataset, commit, graph, additions, deletions) VALUES (?, ?, ?, ?, ?)",
-                        dataset, event.commit().id(), delta.graph(), delta.additions(), delta.deletions());
+                        dataset, event.commit().id(), name(delta.getKey()), delta.getValue().additions(), delta.getValue().deletions());
             }
             if (event.namesBranch(number)) {
                 execute(connection, LOAD, dataset, event.author(), new String[] {event.name()});
@@ -367,7 +367,7 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         @Override
-        public Map<Node, Graph> snapshots(Map<Node, UUID> commits) {
+        public Map<Node, Set<Triple>> snapshots(Map<Node, UUID> commits) {
             if (commits.isEmpty()) {
                 return Map.of();
             }
@@ -384,8 +384,8 @@ public final class PostgresEventLogs implements EventLogs {
                 }
                 return found;
             });
-            var graphs = new HashMap<Node, Graph>();
-            blobs.forEach((name, blob) -> graphs.put(name, Blobs.readGraph(blob, new NodePool())));
+            var graphs = new HashMap<Node, Set<Triple>>();
+            blobs.forEach((name, blob) -> graphs.put(name, Blobs.readTriples(blob, new NodePool())));
             return graphs;
         }
 

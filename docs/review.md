@@ -97,6 +97,7 @@ Add new rows at the end. Remove a row after the review.
 | R88 | 2026-12-25 | You asked for temporary branches in memory. They are a function of the store, and a save is a merge. | The store has the merge, and it finds the conflicts. | `dsn~temporary-branches~1` |
 | R89 | 2026-12-25 | A save makes one new commit. The database also keeps the commits of the single steps, but the history of the branch does not show them. | One revert cancels one save, and an audit can find each step. | `dsn~temporary-branches~1` |
 | R90 | 2026-12-25 | The server discards a temporary branch after 24 hours without use. A restart also discards it. | Forgotten branches must not fill the memory. | `dsn~temporary-branches~1` |
+| R91 | 2026-12-25 | Up to eight threads calculate the graphs of a large commit and of a load operation. | For one large grid with 96 SSH, the commit now needs 16 seconds and the load operation 8 seconds. Before, they needed approximately 88 and 19 seconds. | `dsn~graph-tasks~1` |
 
 ## Questions
 

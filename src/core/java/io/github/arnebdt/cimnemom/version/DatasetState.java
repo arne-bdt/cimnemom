@@ -2,13 +2,16 @@ package io.github.arnebdt.cimnemom.version;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphMapLink;
 import org.apache.jena.sparql.core.DatasetGraphReadOnly;
@@ -42,12 +45,12 @@ public final class DatasetState implements State {
          * @param snapshot a complete graph that replaces the graph of the earlier state, or null
          * @param changes  the changes after the snapshot or after the earlier state
          */
-        public void add(Node name, Graph snapshot, Iterable<GraphChange> changes) {
+        public void add(Node name, Set<Triple> snapshot, Iterable<GraphChange> changes) {
             var key = Changes.key(name);
             var start = graphs.get(key);
             var pool = new NodePool();
             var state = snapshot == null && start != null ? start.replay(BaseGraphs.series(key), changes, pool)
-                    : GraphState.replay(BaseGraphs.series(key), snapshot == null ? GraphState.newGraph() : snapshot, changes, pool);
+                    : GraphState.replay(BaseGraphs.series(key), snapshot == null ? new HashSet<>() : snapshot, changes, pool);
             if (state.size() == 0) {
                 graphs.remove(key);
             } else {
@@ -134,17 +137,21 @@ public final class DatasetState implements State {
 
     /** Make the state after the changes. The changes must be effective. */
     public DatasetState apply(Changes changes) {
-        var next = new HashMap<>(graphs);
-        var pool = new NodePool();
-        changes.graphs().forEach((name, change) -> {
-            var graph = state(name).apply(BaseGraphs.series(name), change, pool);
+        var next = new ConcurrentHashMap<>(graphs);
+        Consumer<Node> work = name -> {
+            var graph = state(name).apply(BaseGraphs.series(name), changes.graphs().get(name), new NodePool());
             if (graph.size() == 0) {
                 next.remove(name);
             } else {
                 next.put(name, graph);
             }
-        });
-        return new DatasetState(next);
+        };
+        if (changes.isLarge()) {
+            GraphTasks.forEachSeries(changes.graphs().keySet(), 1, names -> work.accept(names.getFirst()));
+        } else {
+            changes.graphs().keySet().forEach(work);
+        }
+        return new DatasetState(new HashMap<>(next));
     }
 
     /** Find the changes that make this state equal to the other state. */

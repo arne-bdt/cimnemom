@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
 
 /** The permanent storage of one dataset. The first event has the number 1. */
 // [impl->dsn~event-log~2]
@@ -58,7 +59,7 @@ public interface EventLog {
     Map<UUID, Set<Node>> snapshots();
 
     /** Read the snapshot of each graph at one commit. The result does not contain a graph without a snapshot. The caller can change the graphs. */
-    Map<Node, Graph> snapshots(Map<Node, UUID> commits);
+    Map<Node, Set<Triple>> snapshots(Map<Node, UUID> commits);
 
     /** Store a complete graph. A snapshot only saves time. */
     void writeSnapshot(UUID commit, Node name, Graph graph);

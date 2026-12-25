@@ -68,7 +68,7 @@ class GraphStateTest {
         var first = imported("a", model("a", 1000, 0));
         for (int hour = 1; hour < 24; hour++) {
             var expected = model("a", 1000, hour);
-            var next = hour % 2 == 0 ? imported("a", expected) : GraphState.replay("a", model("a", 1000, hour), List.of(), new NodePool());
+            var next = hour % 2 == 0 ? imported("a", expected) : GraphState.replay("a", model("a", 1000, hour).find().toSet(), List.of(), new NodePool());
             assertThat(next.sharesBaseWith(first)).isTrue();
             assertThat(next.view().isIsomorphicWith(expected)).isTrue();
             assertThat(next.size()).isEqualTo(expected.size());
