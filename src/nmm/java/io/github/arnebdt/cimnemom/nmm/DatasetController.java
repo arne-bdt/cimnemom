@@ -31,9 +31,11 @@ class DatasetController {
     private final Register register;
     private final ExchangeLog exchanges;
     private final ValidationLog validations;
+    private final ChangeSets sets;
 
     DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, Users users,
-                      DatasetSources sources) {
+                      DatasetSources sources, ChangeSets sets) {
+        this.sets = sets;
         this.sources = sources;
         this.users = users;
         this.validations = validations;
@@ -70,6 +72,7 @@ class DatasetController {
         register.delete(name);
         exchanges.delete(name);
         validations.delete(name);
+        sets.delete(name);
         sources.delete(name);
     }
 
@@ -100,6 +103,9 @@ class DatasetController {
         }
         var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "?data=" + data);
         try (var answer = store.send(HttpMethod.DELETE, path, StoreController.headers(request), null)) {
+            if (!new Selector(name, null, null, null).isTemporary()) {
+                sets.branchDeleted(dataset, name, Version.of(request).info().author());
+            }
             if (answer.status() == 204) {
                 return ResponseEntity.noContent().build();
             }

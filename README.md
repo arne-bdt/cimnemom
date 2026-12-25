@@ -146,7 +146,7 @@ curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels
 curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
 ```
 
-The start page `http://localhost:8080/` is the web interface. On the page "Files", you can make a dataset, add schemas, and import and export models. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Scenarios", you make and compare copies for studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
+The start page `http://localhost:8080/` is the web interface. On the page "Files", you can make a dataset, add schemas, and import and export models. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Scenarios", you make and compare copies for studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 
@@ -169,6 +169,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/cimxml/log` | List the imports and exports |
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
 | `/{dataset}/shacl` | Validate with SHACL |
+| `/{dataset}/change-sets` | Propose, comment, approve and reject the changes of a branch ([reviews](docs/design/reviews.md)) |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
 
 To read an old version, add `?commit=`, `?tag=`, `?branch=` or `?asOf=` to a request. The [design](docs/design/versions.md) contains the details.

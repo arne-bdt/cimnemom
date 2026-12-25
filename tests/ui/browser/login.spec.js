@@ -36,7 +36,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
 
 // [utest->dsn~ui-session~1]
 // [utest->dsn~ui-permissions~3]
-// [utest->dsn~ui-review~1]
+// [utest->dsn~ui-review~2]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
   const id = `${browserName}-${Date.now()}`
@@ -120,13 +120,43 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await anna.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(anna.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible()
     await expect(anna.locator('main')).toContainText('Only a model manager can merge this branch')
-    await expect(anna.getByRole('button', { name: 'Merge into main' })).toHaveCount(0)
+    await expect(anna.getByRole('button', { name: /^Merge into main/ })).toHaveCount(0)
   })
-  await test.step('a manager reviews and merges it', async () => {
-    await max.goto(`/?view=review&dataset=${dataset}&at=branch%3Dwork`)
+  const history = (page) => page.getByRole('region', { name: 'Change set', exact: true })
+  await test.step('the modeler asks for a review', async () => {
+    await anna.getByLabel('Title').fill('Correct the name of a breaker')
+    await anna.getByLabel('Comment').fill('The name was <b>incorrect</b>.')
+    await anna.getByRole('button', { name: 'Ask for a review' }).click()
+    await expect(history(anna)).toContainText('Status: in review')
+    await expect(anna.getByRole('button', { name: 'Approve and merge' })).toHaveCount(0)
+    await expect(anna.getByRole('button', { name: 'Reject' })).toHaveCount(0)
+  })
+  await test.step('a manager finds the change set and rejects it', async () => {
+    await max.goto(`/?view=review&dataset=${dataset}`)
+    await expect(max.getByRole('region', { name: 'Change sets' })).toContainText('in review')
+    await max.getByRole('link', { name: 'Correct the name of a breaker' }).click()
     await expect(max.locator('main')).toContainText('Breaker of Anna')
-    await max.getByRole('button', { name: 'Merge into main' }).click()
+    await expect(history(max)).toContainText('The name was <b>incorrect</b>.')
+    await expect(max.getByRole('button', { name: 'Reject' })).toBeDisabled()
+    await max.getByLabel('Comment').fill('Please add the reason.')
+    await max.getByRole('button', { name: 'Reject' }).click()
+    await expect(history(max)).toContainText('Status: rejected')
+    await expect(max.getByLabel('Comment')).toHaveValue('')
+  })
+  await test.step('the modeler asks again', async () => {
+    await anna.reload()
+    await expect(history(anna)).toContainText('Please add the reason.')
+    await anna.getByLabel('Comment').fill('The sign on site is different.')
+    await anna.getByRole('button', { name: 'Ask for a review' }).click()
+    await expect(history(anna)).toContainText('Status: in review')
+  })
+  await test.step('the manager approves it', async () => {
+    await max.reload()
+    await expect(history(max)).toContainText('The sign on site is different.')
+    await max.getByRole('button', { name: 'Approve and merge' }).click()
     await expect(max.locator('main')).toContainText(names.anna)
+    await max.goto(`/?view=review&dataset=${dataset}`)
+    await expect(max.getByRole('region', { name: 'Change sets' })).toContainText('approved')
     await anna.goto(`/?view=objects&dataset=${dataset}&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#Breaker')}`)
     await expect(anna.locator('main')).toContainText('Breaker of Anna')
   })

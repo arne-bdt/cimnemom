@@ -8,6 +8,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 |---|---|---|
 | boundary | A small model with the common points of two or more grids | - |
 | branch | A name for a commit that moves to each new commit | - |
+| change set | The changes of a branch that a user proposes for a different branch, with a title and a status | - |
 | client | A program that connects to the server | consumer |
 | commit | One version of a dataset, with its author, time and message | changeset |
 | common data | The objects that all grids use and that no single grid owns, for example base voltages | - |

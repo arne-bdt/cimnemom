@@ -575,11 +575,13 @@ Covers:
 Needs: dsn
 
 ### Review of a Branch
-`req~ui-review~1`
+`req~ui-review~2`
 
 Status: approved
 
 The web interface must show all changes of a branch before a model manager merges it into the branch `main`.
+
+It must show all change sets with their status. It must let a user do all steps of a review in the browser: propose, comment, approve and reject.
 
 If a user cannot change the original branch, "Save" must put the changes into a new branch.
 

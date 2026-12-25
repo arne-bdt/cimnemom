@@ -76,6 +76,11 @@ public class NmmApplication {
         return storage.database().<AutomaticMerges>map(AutomaticMerges.Postgres::new).orElseGet(AutomaticMerges.Memory::new);
     }
 
+    @Bean
+    ChangeSetLog changeSetLog(Storage storage) {
+        return storage.database().<ChangeSetLog>map(ChangeSetLog.Postgres::new).orElseGet(ChangeSetLog.Memory::new);
+    }
+
     /** The schemas for new datasets. */
     @Bean
     Schemas newSchemas(NmmSettings settings) throws IOException {

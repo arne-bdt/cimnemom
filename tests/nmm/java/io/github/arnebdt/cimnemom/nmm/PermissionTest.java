@@ -234,6 +234,7 @@ class PermissionTest extends GridTestBase {
         assertThat(branch(BOSS, "work").statusCode()).isEqualTo(201);
         var changed = json(update(BOSS, "work", insert(SECRET, "2"))).get("id").asString();
         json(as(BOSS, "POST", "/" + dataset + "/validations?rules=profiles&mas=" + encode(NORTH), ""));
+        var set = json(as(BOSS, "POST", "/" + dataset + "/change-sets", "{\"branch\":\"work\",\"title\":\"x\",\"status\":\"IN_REVIEW\"}", "Content-Type", JSON)).get("id").asString();
         var all = "SELECT%20*%20%7B%7B%3Fs%20%3Fp%20%3Fo%7D%20UNION%20%7BGRAPH%20%3Fg%20%7B%3Fs%20%3Fp%20%3Fo%7D%7D%7D";
         var paths = new LinkedHashMap<String, List<String>>();
         paths.put("/{dataset}/sparql", List.of("sparql?query=" + all, "sparql?mas=" + encode(NORTH) + "&query=" + all, "sparql?branch=work&query=" + all));
@@ -245,6 +246,8 @@ class PermissionTest extends GridTestBase {
         paths.put("/{dataset}/cimxml", List.of("cimxml?mas=" + encode(NORTH)));
         paths.put("/{dataset}/cimxml/log", List.of("cimxml/log"));
         paths.put("/{dataset}/validations", List.of("validations", "validations?commit=" + changed));
+        paths.put("/{dataset}/change-sets", List.of("change-sets"));
+        paths.put("/{dataset}/change-sets/{id}", List.of("change-sets/" + set));
         paths.put("/{dataset}/schemas", List.of());
         paths.put("/{dataset}/profiles", List.of());
         paths.put("/{dataset}/profiles/{name}", List.of());
@@ -656,7 +659,7 @@ class PermissionTest extends GridTestBase {
         assertThat(as(ANNA, "GET", "/datasets", null).body()).contains(dataset);
         assertThat(as(ADMIN, "GET", "/datasets", null).body()).contains(dataset);
         assertThat(as(READER, "GET", "/datasets", null).body()).doesNotContain(dataset);
-        for (var path : List.of("/version/history", "/version/refs", "/context", "/models", "/sparql?query=ASK%7B%7D", "/data", "/validations", "/cimxml", "/schemas", "/scenario", "/version/commits?since=main")) {
+        for (var path : List.of("/version/history", "/version/refs", "/context", "/models", "/sparql?query=ASK%7B%7D", "/data", "/validations", "/cimxml", "/schemas", "/scenario", "/change-sets", "/version/commits?since=main")) {
             var hidden = as(READER, "GET", "/" + dataset + path, null);
             assertProblem(hidden, 404, "not_found");
             assertThat(hidden.body()).as(path).contains("There is no dataset " + dataset);

@@ -143,3 +143,12 @@ Status: approved
 An administrator can select who reads and changes the data of each authority and each profile.
 
 Needs: req
+
+### Reviews
+`feat~reviews~1`
+
+Status: approved
+
+A user can propose changes, and a different person can approve or reject them.
+
+Needs: req

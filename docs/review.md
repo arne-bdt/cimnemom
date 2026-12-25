@@ -177,6 +177,11 @@ Add new rows at the end. Delete a row after the review.
 | R168 | 2026-12-25 | Each changed graph now gets its snapshot. Before, the store ignored a graph if it wrote a different snapshot at the same time. `dsn~snapshots~3` is approved. | Without a snapshot, a replaced SV graph stayed in memory. | `docs/design/versions.md` |
 | R169 | 2026-12-25 | A search in many graphs examines only the graphs with a result for equal triples. | A query on 35 SV graphs needed 15 s. Together with the filter in the files, it now needs 4 s. | `UnionGraph.java` |
 | R170 | 2026-12-25 | A separate agent examined the graph files. The author agent corrected all 11 errors that it found, and added tests. | In some conditions, a graph was not readable until a restart, or a dataset got no more snapshots. | `GraphFiles.java`, `Contents.java`, `VersionStore.java` |
+| R171 | 2026-12-25 | You permitted the work on reviews. The agent wrote and approved the requirements and the design. A change set is the proposal of one branch for one target. | You agreed to the four statuses. | [Reviews](design/reviews.md) |
+| R172 | 2026-12-25 | The approval and the merge are one step. | With two steps, a change set can be approved but not be in the branch. Then a fifth status is necessary. | `dsn~change-set-approval~1` |
+| R173 | 2026-12-25 | A merge without a change set stays possible for a model manager. | Programs and small installations use it. The right "Approve" is necessary in all cases. | `dsn~change-set-approval~1` |
+| R174 | 2026-12-25 | Each user with the right "Edit" can propose the changes of each branch, not only the author. | Many users can work in one branch, and a branch has no owner. | `dsn~change-set-status~1` |
+| R175 | 2026-12-25 | If somebody deletes a branch, its open change set becomes rejected. Nobody can delete a change set. | The history must stay complete, and no fifth status is necessary. | `dsn~change-set-status~1` |
 
 ## Questions
 

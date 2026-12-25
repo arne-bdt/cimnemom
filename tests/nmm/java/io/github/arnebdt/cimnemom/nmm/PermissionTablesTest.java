@@ -1,9 +1,17 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -62,5 +70,70 @@ class PermissionTablesTest {
             assertThat(merges.contains(id)).isTrue();
             assertThat(merges.contains(UUID.randomUUID())).isFalse();
         }
+    }
+
+    private static ChangeSet changeSet(UUID id, String branch, ChangeSet.Status status) {
+        return ChangeSet.of(id, branch, "main", new ChangeSet.Entry(Instant.parse("2026-01-01T00:00:00.123456Z"), "anna", "Änderung \\u0000", status, null, null));
+    }
+
+    private static ChangeSet.Entry entry(ChangeSet.Status status) {
+        return new ChangeSet.Entry(Instant.parse("2026-01-02T00:00:00Z"), "max", null, status, null, "text");
+    }
+
+    // [utest->dsn~change-sets~1]
+    // [utest->dsn~change-set-status~1]
+    @Test
+    void keepsTheChangeSets() throws Exception {
+        for (var isMemory : new boolean[] {true, false}) {
+            var ids = Stream.generate(UUID::randomUUID).limit(3).sorted(Comparator.comparing(UUID::toString)).toList();
+            List<ChangeSet> before;
+            try (var database = open()) {
+                var log = isMemory ? new ChangeSetLog.Memory() : new ChangeSetLog.Postgres(database);
+                changeSets(log, ids);
+                before = log.list("grid", null, null, 10);
+                assertThat(before).extracting(ChangeSet::id).containsExactly(ids.get(2), ids.get(1), ids.get(0));
+            }
+            if (!isMemory) {
+                try (var database = open()) {
+                    var log = new ChangeSetLog.Postgres(database);
+                    assertThat(log.list("grid", null, null, 10)).isEqualTo(before);
+                    log.delete("GRID");
+                    assertThat(log.list("grid", null, null, 10)).isEmpty();
+                }
+            }
+        }
+    }
+
+    private static void changeSets(ChangeSetLog log, List<UUID> ids) throws Exception {
+        var set = changeSet(ids.get(0), "a", ChangeSet.Status.IN_REVIEW);
+        log.add("Grid", set);
+        assertThat(log.get("grid", set.id())).contains(set);
+        assertThat(log.get("other", set.id())).isEmpty();
+        assertThatThrownBy(() -> log.add("GRID", changeSet(ids.get(1), "a", ChangeSet.Status.DRAFT))).isInstanceOf(VersionException.class).hasMessageContaining("open change set");
+        log.add("grid", changeSet(ids.get(1), "b", ChangeSet.Status.DRAFT));
+
+        // Two users decide at the same time. Only one of them succeeds.
+        var successes = new AtomicInteger();
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 2; i++) {
+                threads.submit(() -> log.update("grid", set.id(), current -> {
+                    if (current.status() != ChangeSet.Status.IN_REVIEW) {
+                        throw new VersionException(VersionException.Code.PRECONDITION_FAILED, "late");
+                    }
+                    successes.incrementAndGet();
+                    return current.with(entry(ChangeSet.Status.REJECTED));
+                }));
+            }
+        }
+        assertThat(successes).hasValue(1);
+        assertThat(log.get("grid", set.id()).orElseThrow().history()).hasSize(2);
+
+        // The rejected change set permits a new one. Then it cannot open again.
+        log.add("grid", changeSet(ids.get(2), "a", ChangeSet.Status.DRAFT));
+        assertThatThrownBy(() -> log.update("grid", set.id(), current -> current.with(entry(ChangeSet.Status.DRAFT)))).hasMessageContaining("open change set");
+        assertThat(log.list("grid", "a", null, 10)).hasSize(2);
+        assertThat(log.list("grid", null, ChangeSet.Status.DRAFT, 10)).hasSize(2);
+        assertThat(log.list("grid", null, null, 1)).hasSize(1);
+        assertThatThrownBy(() -> log.update("grid", UUID.randomUUID(), current -> current)).hasMessageContaining("There is no change set");
     }
 }

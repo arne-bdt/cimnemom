@@ -798,15 +798,17 @@ Covers:
 Needs: impl, utest
 
 ### Review Page
-`dsn~ui-review~1`
+`dsn~ui-review~2`
 
 Status: approved
 
-The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The button "Merge into main" needs the right "Approve". The server examines if the user can approve the own changes.
+The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The server examines if the user can approve the own changes.
+
+Without a branch, the page lists the [change sets](reviews.md) and the branches that have none. With a branch, it shows the status, the comments and the possible steps. The button "Approve and merge" sends the commit that the page shows. If the branch changed after the start of the review, the page tells this. A user with the right "Approve" can also merge a branch without a change set.
 
 The user sometimes cannot change the original branch, or the server rejects the direct change. Then the page "Changes" asks for the name of a new branch. After "Save", the review page of this branch opens. If "Save" has an error, the application deletes the new branch.
 
 Covers:
-- `req~ui-review~1`
+- `req~ui-review~2`
 
 Needs: impl, utest

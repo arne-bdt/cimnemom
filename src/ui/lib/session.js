@@ -61,7 +61,7 @@ export async function discardEdit(dataset, branch) {
   forgetEdit(dataset, branch)
 }
 
-// [impl->dsn~ui-review~1]
+// [impl->dsn~ui-review~2]
 /** Save the changes into a new branch. The user needs this if only a manager can change the original branch. */
 export async function createBranch(dataset, name, from) {
   return change(branches(dataset), { type: 'application/json', body: JSON.stringify({ name, from }) })

@@ -24,7 +24,7 @@ test('the login supplies the author and the rights', () => {
   expect(access.mayChange('work')).toBe(false)
 })
 
-// [utest->dsn~ui-review~1]
+// [utest->dsn~ui-review~2]
 test('the name of a new branch is free and simple', () => {
   const refs = [{ type: 'branch', name: 'main' }]
   expect(problemOfBranch('', refs)).toMatch(/Enter/)

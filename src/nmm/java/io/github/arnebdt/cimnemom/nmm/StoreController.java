@@ -45,12 +45,14 @@ class StoreController {
     private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
+    private final ChangeSets sets;
     private final Validations validations;
     private final Views views;
     private final JsonMapper json;
     private final long maxBytes;
 
-    StoreController(StoreClient store, ModelChanges changes, Validations validations, Views views, JsonMapper json, NmmSettings settings, Users users) {
+    StoreController(StoreClient store, ModelChanges changes, ChangeSets sets, Validations validations, Views views, JsonMapper json, NmmSettings settings, Users users) {
+        this.sets = sets;
         this.users = users;
         this.store = store;
         this.changes = changes;
@@ -214,7 +216,7 @@ class StoreController {
     @PostMapping("/{dataset}/version/merge")
     ResponseEntity<Merged> merge(@PathVariable String dataset, @RequestBody MergeRequest body, HttpServletRequest request) {
         rejectTrial(request);
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(changes.merge(dataset, body, userHeaders(request), json::writeValueAsBytes));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(sets.merge(dataset, body, userHeaders(request), json::writeValueAsBytes));
     }
 
     @Needs({Right.EDIT, Right.CONFIGURE})

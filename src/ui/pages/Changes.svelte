@@ -179,7 +179,7 @@
       {#if content.isTooMuch || content.result.count || content.others.length}
         <section>
           <h2>{isDirect ? `Save into the branch ${selection.into}` : 'Save into a new branch'}</h2>
-          {#if !isDirect}<p>{whoChanges(selection.into)} Save your changes into a new branch. Then a manager can review and merge it.</p>{/if}
+          {#if !isDirect}<p>{whoChanges(selection.into)} Save your changes into a new branch. Then you can ask for a review.</p>{/if}
           <div class="row">
             {#if !data.session.login}<TextInput size="sm" labelText="Your name" bind:value={author} />{/if}
             {#if !isDirect}<TextInput size="sm" labelText="Name of the new branch" helperText={newBranch ? branchProblem : ''} bind:value={newBranch} />{/if}
