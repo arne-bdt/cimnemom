@@ -1,9 +1,10 @@
 /** An error with the message and the code of the service. */
 export class ServiceError extends Error {
-  constructor(message, code, conflicts = []) {
+  constructor(message, code, conflicts = [], reports = []) {
     super(message)
     this.code = code
     this.conflicts = conflicts
+    this.reports = reports
   }
 }
 
@@ -17,7 +18,7 @@ async function send(path, options) {
   }
   if (response.ok) return response
   const problem = await response.json().catch(() => ({}))
-  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts)
+  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations)
 }
 
 /** Read JSON from the service. */
@@ -44,7 +45,7 @@ export async function change(path, { method = 'POST', body, type, author, messag
   return text ? JSON.parse(text) : null
 }
 
-const MAX_TEXT = 8 * 1024 * 1024
+const MAX_TEXT = 16 * 1024 * 1024
 /** Read a text. The result is null if it is too long for a page. */
 async function readLimited(response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -67,10 +68,10 @@ export async function readPatchSince(path, signal) {
   return { commit: response.headers.get('ETag').replace(/^W\/|"/g, ''), common: response.headers.get('SPARQL-VC-Bases'), text: await readLimited(response) }
 }
 
-/** Validate data. The answer is a SHACL report in the format N-Triples. */
-export async function sendText(path, signal) {
-  const text = await readLimited(await send(path, { method: 'POST', headers: { Accept: 'application/n-triples' }, signal }))
-  if (text === null) throw new ServiceError('The report is too long for this page. Select less data, or do not use the shape with the most results.', 'too_large')
+/** Read the results of a validation in the format N-Triples. */
+export async function readResults(path, signal) {
+  const text = await readLimited(await send(path, { signal }))
+  if (text === null) throw new ServiceError('The report is too long for this page. Save it as a file, or disable the shape with the most results.', 'too_large')
   return text
 }
 

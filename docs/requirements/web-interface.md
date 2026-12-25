@@ -270,7 +270,7 @@ Covers:
 Needs: dsn
 
 ### Validation in the Browser
-`req~ui-validation~1`
+`req~ui-validation~2`
 
 Status: approved
 
@@ -278,9 +278,22 @@ The web interface must validate the data of a context, also with changes that th
 
 It must show which results the changes of the user cause.
 
-It must let the user save the report as a file.
+It must let the user save the report as a file, and open the reports that the server keeps.
 
 Rationale: A user can correct an error before other users see it.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn
+
+### Rules in the Browser
+`req~ui-rules~1`
+
+Status: approved
+
+The web interface must let a user make, change and delete rule sets. It must show the profiles of each set of shapes, the source of this information and the errors in it.
 
 Covers:
 - `feat~web-interface~1`

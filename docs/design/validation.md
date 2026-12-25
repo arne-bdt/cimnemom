@@ -67,3 +67,177 @@ Covers:
 - `req~vocabulary-check~1`
 
 Needs: impl, utest
+
+### Descriptions of Profiles
+`dsn~profile-descriptions~1`
+
+Status: approved
+
+Each description is in the graph `cgmes:profile:NAME`, for example `cgmes:profile:SSH`. Thus it has versions, the same as the schemas. The class `ProfileDescription` reads one `prof:Profile` with its resources. `prof:hasRole` tells if a resource contains the vocabulary, constraints or validation rules. `prof:isProfileOf` contains the necessary profiles without a version. The server finds the applicable version in the dataset.
+
+The identifier of a resource is the `owl:versionIRI` of the file with the shapes. If this is not equal, the name of the file is sufficient.
+
+Covers:
+- `req~profile-descriptions~1`
+
+Needs: impl, utest
+
+### Analysis of Shapes
+`dsn~profile-analysis~1`
+
+Status: approved
+
+The class `ProfileCatalog` reads the names of the classes and properties in the shapes, also in their SPARQL queries. It compares them with the schemas:
+
+- A set belongs to the profile whose schema contains all names. If two profiles contain them, the IRI of the shapes can select one of them. Otherwise, the set belongs to the two.
+- If three or more profiles contain all names, the set belongs to all data together.
+- If only some schemas together contain the names, the set belongs to the profile that needs the others.
+- A profile also needs the schema with the subclasses of the classes that the shapes select.
+
+A description has priority over this analysis. The service keeps the result of the last 8 versions in memory.
+
+Covers:
+- `req~profile-shapes~1`
+- `req~profile-generation~1`
+
+Needs: impl, utest
+
+### Findings about Descriptions
+`dsn~profile-findings~1`
+
+Status: approved
+
+Each finding has a code:
+
+| Code | Meaning |
+|---|---|
+| `PROF-001` | The description and the schema have different versions. |
+| `PROF-002` | The dataset does not contain shapes of the description. |
+| `PROF-004` | The dataset has no schema for a necessary profile. |
+| `PROF-010` | The shapes use names of a profile that the description does not contain. |
+| `PROF-011` | A different profile supplies necessary subclasses. |
+| `PROF-012` | No shape uses a name of a necessary profile. |
+| `PROF-013` | Two profiles need each other. |
+| `PROF-014` | Shapes in the description belong to a different profile. |
+
+For each set of shapes, the list also contains the names that no schema contains.
+
+Covers:
+- `req~profile-findings~1`
+
+Needs: impl, utest
+
+### Interface for Profiles
+`dsn~profile-interface~1`
+
+Status: approved
+
+`GET /{dataset}/profiles` returns all profiles and all sets of shapes with these facts. `POST` adds a description or a ZIP archive with descriptions. `GET /{dataset}/profiles/{name}` returns one description as RDF/XML. If it does not exist, or with `generate=true`, the service makes it. A client can change the result and send it with `POST`.
+
+Covers:
+- `req~profile-descriptions~1`
+- `req~profile-generation~1`
+- `req~profile-findings~1`
+
+Needs: impl, utest
+
+### Plan of a Validation
+`dsn~validation-plan~1`
+
+Status: approved
+
+For each set of shapes, the service selects the graphs of the [context](contexts.md):
+
+- the graphs of its own profile, the boundaries and the common data
+- the graphs of the profiles whose names the shapes use
+- for the role `validation`, also all profiles that the own profile needs
+- the headers, if the shapes use them
+
+Sets for all data get all graphs. The service adds only the statements `rdfs:subClassOf` of the schemas. Thus a rule for `cim:Switch` also applies to a breaker. The report names each set that did not operate, and the cause. The names `NotSolvedMAS` and `SolvedMAS` select if a set is for data with the result of a power flow. The setting `NMM_SOLUTION_PROFILE` contains the profile with this result.
+
+Covers:
+- `req~profile-shapes~1`
+
+Needs: impl, utest
+
+### Rule Sets
+`dsn~rule-sets~1`
+
+Status: approved
+
+The graph `cgmes:rule-sets` contains the rule sets of a dataset. `GET` and `PUT /{dataset}/rule-sets` read and replace them as JSON. Each rule set has these members:
+
+| Member | Meaning |
+|---|---|
+| `name`, `title` | The names for a program and for a person |
+| `profiles` | Use all sets of shapes that apply to the profiles of the data |
+| `shapes` | The names of more sets of shapes |
+| `disabled` | The IRIs of shapes that the validation ignores |
+| `edit`, `commit`, `branch`, `merge` | `OFF`, `BACKGROUND` or `REQUIRED` |
+| `onlyNew` | Only new results stop an action. This is the default. |
+| `severity` | The lowest severity that stops an action |
+
+`edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit in the background with all sets that apply. A scenario gets a copy. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
+
+Covers:
+- `req~rule-sets~1`
+- `req~rule-triggers~1`
+
+Needs: impl, utest
+
+### Queue of Validations
+`dsn~validation-queue~1`
+
+Status: approved
+
+The setting `NMM_VALIDATION_THREADS` contains the number of validations at the same time. After a change, the service finds the authorities and scenario times that the change has an effect on. It starts one validation for each of them. A changed EQ applies to the newest scenario time of its authority. A changed boundary applies to all authorities.
+
+In an edit, a new change replaces the validations that did not start. After a restart, the service continues the open validations. An error in the validation has no effect on the change.
+
+Covers:
+- `req~background-validation~1`
+- `req~rule-triggers~1`
+
+Needs: impl, utest
+
+### Validation before an Action
+`dsn~validation-gate~1`
+
+Status: approved
+
+The service makes the new commit beside the branch and validates it. If the rules permit the change, it moves the branch to this commit. If a different client changed the branch, the service does all steps again. For a new branch, it validates the start of the branch.
+
+If the rules do not permit the action, the answer has the status 422 and the code `rules`. It contains the commit and the identifiers of the reports. The action also stops if a set of shapes gave an error. It continues if no set applies to the data.
+
+With `onlyNew`, the service compares the results with the report about the version before. Two results are equal if they have the same object, path, value, shape and message.
+
+Covers:
+- `req~validation-gate~1`
+- `req~old-violations~1`
+
+Needs: impl, utest
+
+### Reports
+`dsn~validation-reports~1`
+
+Status: approved
+
+The table `validation` contains the reports with their commits. The results are N-Triples with gzip. Each result refers to its set of shapes. If a client deletes commits, the service deletes their reports. The statuses are `QUEUED`, `RUNNING`, `CONFORMS`, `VIOLATIONS`, `INCOMPLETE`, `FAILED`, `NOTHING` and `REPLACED`. `INCOMPLETE` means that a set of shapes gave an error. `NOTHING` means that no set applies.
+
+Covers:
+- `req~validation-reports~1`
+
+Needs: impl, utest
+
+### Interface for Validations
+`dsn~validation-interface~1`
+
+Status: approved
+
+`POST /{dataset}/validations?rules=NAME` starts a validation and immediately returns its identifier. The version parameters, `mas` and `scenarioTime` select the data. `GET /{dataset}/validations` lists the reports from new to old, and `commit` selects one commit. `GET /{dataset}/validations/{id}` returns one of them, and `/report` returns the results as RDF.
+
+Covers:
+- `req~validation-reports~1`
+- `req~background-validation~1`
+
+Needs: impl, utest

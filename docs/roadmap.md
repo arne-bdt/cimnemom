@@ -157,7 +157,7 @@ The sequence has three rules. A step first uses functions that the server alread
 |---|---|---|
 | W1: Find data | Import and export files. Load and unload branches. Find an object by its name, type or identifier. Read its values with names, units and descriptions from the schema. Follow its links in the two directions, also in an old version. | Search in many large grids at the same time |
 | W2: Edit and save | Change, create and delete objects in forms that the schema supplies. See all changes before "Save", and undo them. See a warning if a change breaks a link. Solve conflicts. | The values of the two sides in the report of a conflict |
-| W3: Check | Start a check before "Save" or at any time. Go from a result to the object. Select rules and export the report. | Names for sets of rules, and stored reports |
+| W3: Check | Start a check before "Save" or at any time. Go from a result to the object. Select rules and export the report. | – |
 | W4: Scenarios and administration | Make, compare and delete scenarios. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
 | W5: Review and approval | Send changes for approval. Compare the old values with the new values. Approve or reject changes. | Login, roles and the status of changes (M2) |
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
@@ -165,7 +165,7 @@ The sequence has three rules. A step first uses functions that the server alread
 
 Views for projects follow with M3. Views for frames follow with M4.
 
-W1 to W4, W6 and W7 are complete. W1 includes the pages that existed before. The server does not store the reports of W3, and it does not show the progress of long tasks.
+W1 to W4, W6 and W7 are complete. W1 includes the pages that existed before. The server does not show the progress of long tasks.
 
 ## M8: Integration, extension and large models
 

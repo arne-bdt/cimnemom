@@ -25,8 +25,10 @@ class DatasetController {
     private final StoreClient store;
     private final Register register;
     private final ExchangeLog exchanges;
+    private final ValidationLog validations;
 
-    DatasetController(StoreClient store, Register register, ExchangeLog exchanges) {
+    DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations) {
+        this.validations = validations;
         this.store = store;
         this.register = register;
         this.exchanges = exchanges;
@@ -49,6 +51,7 @@ class DatasetController {
     private void forget(String name) {
         register.delete(name);
         exchanges.delete(name);
+        validations.delete(name);
     }
 
     private static String path(String name) {
@@ -75,6 +78,7 @@ class DatasetController {
             }
             var deleted = answer.json(Deleted.class);
             register.delete(dataset, deleted.commits());
+            validations.delete(dataset, deleted.commits());
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(deleted);
         }
     }

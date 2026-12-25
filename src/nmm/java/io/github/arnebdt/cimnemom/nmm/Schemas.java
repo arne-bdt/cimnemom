@@ -224,6 +224,11 @@ final class Schemas {
         return parser;
     }
 
+    /** The statements of each schema, by its short name. */
+    SortedMap<String, Graph> graphs() {
+        return new TreeMap<>(profiles);
+    }
+
     /** The rules for the vocabulary of queries. Only few requests need them, and the preparation needs some time. */
     synchronized SparqlValidationApi vocabulary() {
         if (vocabulary == null) {

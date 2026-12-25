@@ -17,6 +17,8 @@ import org.springframework.util.unit.DataSize;
  * @param database          the PostgreSQL database for the exchange log
  * @param schemasDirectory  the directory with the RDFS files for new datasets, or null if a new dataset has no schemas
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
+ * @param solutionProfile   the short name of the profile that contains the result of a power flow
+ * @param validationThreads the number of validations at the same time
  * @param maxImportSize     the size limit for the content of one request after decompression
  */
 @ConfigurationProperties("nmm")
@@ -26,5 +28,7 @@ record NmmSettings(
         Database.Settings database,
         Path schemasDirectory,
         @DefaultValue List<String> resultProfiles,
+        @DefaultValue("SV") String solutionProfile,
+        @DefaultValue("2") int validationThreads,
         @DefaultValue("4GB") DataSize maxImportSize) {
 }

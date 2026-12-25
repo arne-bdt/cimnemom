@@ -68,6 +68,11 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
 
     /** The names for the store. */
     String view() {
+        return view(DatasetGraphFactory.empty());
+    }
+
+    /** @param others more graphs, which only this request contains */
+    String view(DatasetGraph others) {
         var graphs = new LinkedHashMap<String, List<ViewHeader.Part>>();
         for (var item : chosen) {
             var part = item.data().part();
@@ -81,6 +86,7 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
             }
         }
         describe(more);
+        others.find().forEachRemaining(more::add);
         var data = new ByteArrayOutputStream();
         RDFWriter.source(more).lang(Lang.NQUADS).output(data);
         return ViewHeader.encode(new ViewHeader.Content(graphs, Part.STARTS, data.toString(StandardCharsets.UTF_8)));

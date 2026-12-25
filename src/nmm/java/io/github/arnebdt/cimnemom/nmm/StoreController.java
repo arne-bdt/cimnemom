@@ -42,13 +42,15 @@ class StoreController {
 
     private final StoreClient store;
     private final ModelChanges changes;
+    private final Validations validations;
     private final Views views;
     private final JsonMapper json;
     private final long maxBytes;
 
-    StoreController(StoreClient store, ModelChanges changes, Views views, JsonMapper json, NmmSettings settings) {
+    StoreController(StoreClient store, ModelChanges changes, Validations validations, Views views, JsonMapper json, NmmSettings settings) {
         this.store = store;
         this.changes = changes;
+        this.validations = validations;
         this.views = views;
         this.json = json;
         this.maxBytes = settings.maxImportSize().toBytes();
@@ -105,9 +107,22 @@ class StoreController {
         forward(view.path(request), view.headers(headers(request)), view.body(request, body), request, response);
     }
 
-    @PostMapping({"/{dataset}/version/branches", "/{dataset}/version/tags"})
-    void post(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    @PostMapping("/{dataset}/version/tags")
+    void createTag(HttpServletRequest request, HttpServletResponse response) throws IOException {
         forward(path(request), request, response);
+    }
+
+    /** Make a branch. An edit starts with a temporary branch, and this needs no validation. */
+    @PostMapping("/{dataset}/version/branches")
+    ResponseEntity<StoreClient.Ref> createBranch(@PathVariable String dataset, HttpServletRequest request) throws IOException {
+        var headers = headers(request);
+        var author = Version.of(request).info().author();
+        var body = changes.prepareBranch(dataset, body(request), author);
+        try (var answer = store.send(HttpMethod.POST, path(request), headers, body)) {
+            var ref = answer.json(StoreClient.Ref.class);
+            validations.branched(dataset, ref.name(), ref.commit(), author);
+            return ResponseEntity.created(URI.create(answer.header(HttpHeaders.LOCATION))).contentType(MediaType.APPLICATION_JSON).body(ref);
+        }
     }
 
     private void forward(String path, HttpServletRequest request, HttpServletResponse response) throws IOException {

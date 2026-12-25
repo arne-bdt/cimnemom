@@ -1,9 +1,11 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import io.github.arnebdt.cimnemom.nmm.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.StoreClient.Answer;
 import io.github.arnebdt.cimnemom.nmm.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -21,7 +23,10 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Changes the data of a dataset and keeps the headers of its models correct.
@@ -33,6 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 class ModelChanges {
 
+    private static final JsonMapper JSON = JsonMapper.shared();
     private static final int ATTEMPTS_WITHOUT_LOCK = 2;
     private static final int MAX_ATTEMPTS = 25;
 
@@ -57,8 +63,11 @@ class ModelChanges {
 
     private final StoreClient store;
 
-    ModelChanges(StoreClient store) {
+    private final Validations validations;
+
+    ModelChanges(StoreClient store, Validations validations) {
         this.store = store;
+        this.validations = validations;
     }
 
     /** After some attempts, only one client at a time can try. Otherwise many clients stop each other. */
@@ -139,9 +148,43 @@ class ModelChanges {
         return commit(dataset, trial.header(VersionHeaders.BRANCH), trial.commit(), info, changes, "&id=" + id + parameters);
     }
 
+    private static List<Trigger> triggers(String branch, boolean isMerge) {
+        return new Selector(branch, null, null, null).isTemporary() ? List.of(Trigger.EDIT)
+                : isMerge ? List.of(Trigger.MERGE, Trigger.COMMIT) : List.of(Trigger.COMMIT);
+    }
+
+    /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
+    // [impl->dsn~validation-gate~1]
     Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, String parameters) {
-        try (var answer = store.commit(dataset, branch, head, info, changes, parameters)) {
-            return new Result(answer.commit(), answer.status() == 201 ? answer.json(Commit.class) : null);
+        var isBeside = parameters.contains("&beside=true");
+        var triggers = triggers(branch, parameters.contains("&merged="));
+        var required = isBeside ? List.<RuleSets.RuleSet>of() : validations.required(dataset, head, triggers);
+        Result result;
+        try (var answer = store.commit(dataset, branch, head, info, changes, required.isEmpty() ? parameters : parameters + "&beside=true")) {
+            result = new Result(answer.commit(), answer.status() == 201 ? answer.json(Commit.class) : null);
+        }
+        if (result.commit() == null || isBeside) {
+            return result;
+        }
+        var id = result.commit().id();
+        if (!required.isEmpty()) {
+            validations.require(dataset, branch, head, id, required, triggers, info.author());
+            move(dataset, branch, head, id, info.author());
+            result = new Result(id, result.commit());
+        }
+        validations.changed(dataset, branch, head, id, triggers, info.author());
+        return result;
+    }
+
+    /** Move a branch to a later commit. If the branch has a new commit now, the store returns an error. */
+    private Merged move(String dataset, String branch, UUID head, UUID commit, String author) {
+        var headers = new HttpHeaders();
+        headers.setIfMatch("\"" + head + "\"");
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set(VersionHeaders.AUTHOR, VersionHeaders.encode(author));
+        var body = JSON.writeValueAsBytes(new MergeRequest(branch, commit.toString(), null));
+        try (var answer = store.send(HttpMethod.POST, StoreClient.path(dataset, "/version/merge"), headers, body)) {
+            return answer.json(Merged.class);
         }
     }
 
@@ -164,12 +207,16 @@ class ModelChanges {
                 }
                 if (!result.equals("NEW_COMMIT")) {
                     // The branch only moves. Use the exact commit, because its branch can have a new commit now.
-                    var expected = new HttpHeaders(headers);
-                    expected.setIfMatch("\"" + trial.commit() + "\"");
-                    var exact = new MergeRequest(request.into(), trial.header(VersionHeaders.FROM), null);
-                    try (var answer = store.send(HttpMethod.POST, path, expected, json.apply(exact))) {
-                        return answer.json(Merged.class);
+                    var from = UUID.fromString(trial.header(VersionHeaders.FROM));
+                    var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
+                    var triggers = triggers(request.into(), true);
+                    var required = validations.required(dataset, trial.commit(), triggers);
+                    if (!required.isEmpty()) {
+                        validations.require(dataset, request.into(), trial.commit(), from, required, triggers, author);
                     }
+                    var moved = move(dataset, request.into(), trial.commit(), from, author);
+                    validations.changed(dataset, request.into(), trial.commit(), from, triggers, author);
+                    return moved;
                 }
                 var changes = StoreClient.changes(trial);
                 var unchanged = mergeInfos(dataset, trial, changes);
@@ -177,6 +224,32 @@ class ModelChanges {
                 return new Merged(result, merged.commit());
             }
         });
+    }
+
+    private record NewBranch(String name, String from, Boolean temporary) {
+    }
+
+    /** Validate the start of a new branch, if a rule set needs this. The result is the exact start. */
+    // [impl->dsn~validation-gate~1]
+    byte[] prepareBranch(String dataset, byte[] body, String author) {
+        NewBranch branch;
+        try {
+            branch = JSON.readValue(body, NewBranch.class);
+        } catch (JacksonException e) {
+            // The store reports the error.
+            return body;
+        }
+        if (Boolean.TRUE.equals(branch.temporary()) || branch.name() == null) {
+            return body;
+        }
+        var from = store.find(dataset, branch.from());
+        var triggers = List.of(Trigger.BRANCH);
+        var required = validations.required(dataset, from, triggers);
+        if (!required.isEmpty()) {
+            validations.require(dataset, branch.name(), null, from, required, triggers, author);
+        }
+        // The start can have a new commit after the validation.
+        return JSON.writeValueAsBytes(new NewBranch(branch.name(), from.toString(), false));
     }
 
     Result revert(String dataset, RevertRequest request, HttpHeaders headers, Function<Object, byte[]> json) {

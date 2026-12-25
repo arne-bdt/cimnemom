@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -92,6 +93,15 @@ class StoreClient {
             return status;
         }
 
+        /** The description of the error for a person. */
+        String detail() {
+            try {
+                return JSON.readTree(body).path("detail").asString(getMessage());
+            } catch (tools.jackson.core.JacksonException e) {
+                return getMessage();
+            }
+        }
+
         MediaType type() {
             return type;
         }
@@ -112,7 +122,8 @@ class StoreClient {
     private record GraphSize(String name, long size) {
     }
 
-    private record Ref(String type, String name, UUID commit) {
+    /** A branch or a tag. */
+    record Ref(String type, String name, UUID commit, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean loaded) {
     }
 
     private final URI address;
@@ -182,6 +193,27 @@ class StoreClient {
             parameters += "&asOf=" + encode(selector.asOf().toString());
         }
         return get(path(dataset, "/version/history?limit=1&" + parameters), Commit[].class)[0].id();
+    }
+
+    /** Find a commit in the same way as the store: the name of a branch or a tag, or an identifier. */
+    UUID find(String dataset, String name) {
+        if (name == null) {
+            return head(dataset, Selector.MAIN);
+        }
+        for (var ref : get(path(dataset, "/version/refs"), Ref[].class)) {
+            if (ref.name().equals(name)) {
+                return ref.commit();
+            }
+        }
+        // The list does not contain temporary branches.
+        if (new Selector(name, null, null, null).isTemporary()) {
+            return head(dataset, name);
+        }
+        try {
+            return UUID.fromString(name);
+        } catch (IllegalArgumentException e) {
+            throw new VersionException(VersionException.Code.NOT_FOUND, "There is no branch, no tag and no commit " + name);
+        }
     }
 
     /** The newest commit, up to a commit, that changed one of the graphs. */

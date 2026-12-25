@@ -31,6 +31,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .edited { color: var(--edited); }
 .outdated { color: var(--outdated); }
 .missing { color: var(--missing); }
+.good { color: var(--edited); }
 .legend { margin-top: 1.5rem; font-size: .9rem; color: var(--cds-text-secondary); }
 form.context { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: end; margin-bottom: 1rem; }
 form.context fieldset { flex: 1 0 100%; min-width: 0; }

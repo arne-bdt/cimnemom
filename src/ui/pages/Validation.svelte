@@ -1,174 +1,162 @@
 <script>
-  import { Button, Checkbox, InlineLoading, InlineNotification, Search } from 'carbon-components-svelte'
-  import { change, query, sendText } from '../lib/api.js'
-  import { runSteps, save } from '../lib/files.js'
+  import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem } from 'carbon-components-svelte'
+  import { readResults, download } from '../lib/api.js'
+  import { save } from '../lib/files.js'
   import * as model from '../lib/model.js'
+  import * as rules from '../lib/rules.js'
   import { localName } from '../lib/schema.js'
-  import { isEdit, readAuthor } from '../lib/session.js'
+  import { branchOf, isEdit, readAuthor } from '../lib/session.js'
   import * as shapes from '../lib/shapes.js'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
+  import Problem from '../parts/Problem.svelte'
+  import Reports from '../parts/Reports.svelte'
   import Table from '../parts/Table.svelte'
   let { selection, data, navigate, reload } = $props()
   const SHOWN = 50
-
-  // svelte-ignore state_referenced_locally (a different dataset makes a new page)
-  let settings = $state.raw(shapes.readSettings(data.dataset))
-  const store = (next) => { settings = next; shapes.writeSettings(data.dataset, next) }
-  const branch = $derived(!selection.at ? 'main' : selection.at.startsWith('branch=') ? selection.at.slice(7) : '')
-  let task = $state('')
-  let steps = $state.raw([])
-  let report = $state.raw(null)
+  let wanted = $state('')
+  let isStarting = $state(false)
+  let problem = $state.raw(null)
   let isOnlyNew = $state(true)
-  let filter = $state('')
-  let running = null
-  $effect(() => () => running?.abort())
-  // A report belongs to one context. After a change of the selection, the old report is not correct.
-  const context = $derived(`${selection.at} ${selection.scenarioTime} ${selection.mas.join()}`)
-  $effect(() => { void context; running?.abort(); report = null; task = '' })
+  const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
 
-  const loadContext = $derived.by(() => {
-    const [now, wanted] = [data, selection]
-    return (signal) => openContext(now, wanted, signal)
-  })
-  const loadShapes = $derived.by(() => {
-    const [{ base }, at] = [data, selection.at]
-    return async (signal) => shapes.readShapes(await query(base, new URLSearchParams(model.versionParameters(at)), shapes.SHAPES, signal))
-  })
-
-  async function validate(sets) {
-    running?.abort()
-    const request = running = new AbortController()
-    const parameters = (at) => model.contextParameters(model.withTime({ ...selection, at }, data.entries))
-    const jobs = [...sets.map((set) => ({ set, at: selection.at })), ...isEdit(selection) ? sets.map((set) => ({ set, at: `branch=${selection.into}`, isOld: true })) : []]
-    task = `Validation: 0 of ${jobs.length}`
-    report = null
-    try {
-      const answers = await shapes.inParallel(jobs.map(({ set, at }) => () => sendText(shapes.validationPath(data.base, parameters(at), set.graph, settings.off), request.signal)),
-        (count) => { task = `Validation: ${count} of ${jobs.length}` })
-      const texts = answers.filter((answer, i) => answer.value && !jobs[i].isOld).map((answer) => answer.value)
-      const read = (isOld) => answers.flatMap((answer, i) => Boolean(jobs[i].isOld) === isOld && answer.value ? shapes.readReport(answer.value, jobs[i].set.graph) : [])
-      const results = shapes.markNew(read(false), isEdit(selection) ? read(true) : [])
-      const groups = shapes.groupResults(results)
-      const shown = [...new Set(groups.flatMap((group) => [...group.results.filter((item) => item.isNew).slice(0, SHOWN), ...group.results.slice(0, SHOWN)]).flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))]
-      const opened = await openContext(data, selection, request.signal)
-      const names = await readNames(opened, shown)
-      if (request.signal.aborted) return
-      const failed = answers.flatMap((answer, i) => answer.error ? [{ name: jobs[i].set.name + (jobs[i].isOld ? ` (branch ${selection.into})` : ''), message: answer.error.message }] : [])
-      report = { groups, results, names, failed, texts, count: sets.length, opened }
-    } catch (error) {
-      if (request.signal.aborted) return
-      report = { groups: [], results: [], names: new Map(), failed: [{ name: 'Validation', message: error.message }], texts: [], count: 0 }
+  const load = $derived.by(() => {
+    const [now, current] = [data, { ...selection }]
+    return async (signal) => {
+      const [opened, list] = await Promise.all([openContext(now, current, signal), rules.readRules(now.base, current.at, signal)])
+      return { opened, list }
     }
-    task = ''
+  })
+  const start = async (list) => {
+    isStarting = true
+    problem = null
+    try {
+      const name = list.some((rule) => rule.name === wanted) ? wanted : list[0].name
+      const [report, old] = await Promise.all([selection.at, ...isEdit(selection) ? [`branch=${selection.into}`] : []].map((at) => rules.startValidation(data.base, { ...selection, at }, data.entries, name, readAuthor())))
+      navigate({ report: report.id, with: old?.id ?? '' })
+    } catch (error) {
+      problem = error
+    }
+    isStarting = false
   }
 
-  async function run(list) {
-    await runSteps(list, (text, results) => { task = text; steps = [...results] })
-    reload()
-  }
-  function add(event) {
-    const files = [...event.target.files]
-    event.target.value = ''
-    if (files.length) run(files.map((file) => [file.name, async () => {
-      const graph = shapes.shapesGraph(file.name)
-      if (!graph) throw new Error('The name of the file has no letters and no numbers.')
-      const commit = await change(shapes.shapesPath(data.base, branch, graph), { method: 'PUT', body: file, type: shapes.shapesType(file.name), author: readAuthor(), message: `Add the shapes ${shapes.shapesName(graph)}` })
-      return commit ? 'The shapes are ready.' : 'There was nothing to change.'
-    }]))
-  }
-  const remove = (set) => run([[`Delete ${set.name}`, async () => {
-    await change(shapes.shapesPath(data.base, branch, set.graph), { method: 'DELETE', author: readAuthor(), message: `Delete the shapes ${set.name}` })
-    return 'The set does not exist now. Old versions still contain it.'
-  }]])
-  const toggle = (graph, isUsed) => store({ ...settings, without: isUsed ? settings.without.filter((other) => other !== graph) : [...settings.without, graph] })
-  /** Use or do not use all sets that the filter shows. */
-  const toggleAll = (list, isUsed) => store({ ...settings, without: [...settings.without.filter((graph) => !list.some((set) => set.graph === graph)), ...isUsed ? [] : list.map((set) => set.graph)] })
-  const setOff = (item) => { store({ ...settings, off: [...settings.off, { graph: item.graph, shape: item.shape }] }); report = { ...report, groups: report.groups.filter((group) => group.graph !== item.graph || group.shape !== item.shape), results: report.results.filter((result) => result.graph !== item.graph || result.shape !== item.shape) } }
-  const setOn = (item) => store({ ...settings, off: settings.off.filter((other) => other !== item) })
+  const reportId = $derived(selection.report)
+  const oldId = $derived(selection.with)
+  const loadReport = $derived.by(() => {
+    const [{ base }, now, id, old] = [data, data, reportId, oldId]
+    return async (signal) => {
+      const [report, before] = await Promise.all([id, old].map((item) => item ? rules.waitForReport(base, item, signal) : null))
+      const read = async (item) => item ? shapes.readReport(await readResults(`${base}/validations/${item.id}/report`, signal)) : []
+      // The page shows the names of the objects in the version of the report.
+      const at = `commit=${report.commit}`
+      const place = { ...model.readSelection(''), dataset: now.dataset, at, mas: report.mas, scenarioTime: report.scenarioTime ?? '' }
+      try {
+        const results = shapes.markNew(await read(report), await read(before))
+        const groups = shapes.groupResults(results)
+        const shown = [...new Set(groups.flatMap((group) => [...group.results.filter((item) => item.isNew).slice(0, SHOWN), ...group.results.slice(0, SHOWN)]).flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))]
+        const opened = await openContext({ ...now, at }, place, signal)
+        return { report, hasOld: Boolean(before), results, groups, opened, names: await readNames(opened, shown), place }
+      } catch (error) {
+        if (signal.aborted) throw error
+        return { report, hasOld: false, results: [], groups: [], names: new Map(), place, error }
+      }
+    }
+  })
 
   /** The table contains the names of all objects, and not only of the objects on the page. */
-  async function saveTable() {
-    const names = await readNames(report.opened, [...new Set(report.results.flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))])
-    save('validation.csv', shapes.reportTable(report.results, names), 'text/csv')
+  async function saveTable({ opened, results }) {
+    const names = await readNames(opened, [...new Set(results.flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))])
+    save('validation.csv', shapes.reportTable(results, names), 'text/csv')
+  }
+  const saveReport = async (report) => save('validation.nt', (await download(`${data.base}/validations/${report.id}/report`)).content)
+  const setOff = async (report, shape) => {
+    problem = null
+    try {
+      const list = await rules.readRules(data.base, `branch=${branchOf(selection)}`)
+      await rules.writeRules(data.base, branchOf(selection), list.map((rule) => rule.name === report.ruleSet ? { ...rule, disabled: [...rule.disabled, shape] } : rule), readAuthor(), `Disable the shape ${localName(shape)} in ${report.ruleSet}`)
+      reload()
+      navigate({ report: '', with: '' })
+    } catch (error) {
+      problem = error
+    }
   }
   const showValue = (value) => !value || value.type === 'bnode' ? '' : value.type === 'uri' ? localName(value.value) : value.value
-  const visible = (group) => isEdit(selection) && isOnlyNew ? group.results.filter((item) => item.isNew) : group.results
   const KINDS = { Violation: 'missing', Warning: 'outdated', Info: 'edited' }
 </script>
 
 <svelte:head><title>Validation – {selection.dataset} – cimnemom</title></svelte:head>
 
-<h1>Validation</h1>
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
-<Loader load={loadContext}>{#snippet children(opened)}<Gaps report={opened.report} {selection} />{/snippet}</Loader>
-<Loader load={loadShapes}>
-  {#snippet children(sets)}
-    {const used = $derived(sets.filter((set) => !settings.without.includes(set.graph)))}
-    {const listed = $derived(sets.filter((set) => `${set.name} ${set.title}`.toLowerCase().includes(filter.trim().toLowerCase())))}
-    {#if sets.length}
-      <p><Button size="small" disabled={Boolean(task) || !used.length} on:click={() => validate(used)}>Validate the data</Button> <span class="quiet">with {used.length} of {sets.length} sets of shapes</span></p>
-    {:else}
-      <p>This dataset has no shapes. ENTSO-E publishes the shapes for CGMES in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">Application Profiles Library</a>. You can also write your own.</p>
-    {/if}
-    <div aria-live="polite">
-      {#if task}<InlineLoading description={`${task} …`} />{/if}
-      {#each steps as { isDone, text, detail }}<InlineNotification kind={isDone ? 'success' : 'error'} lowContrast hideCloseButton focusOnOpen={false} title={text} subtitle={detail} />{/each}
-      {#if report}
-        {#each report.failed as { name, message }}<InlineNotification kind="error" lowContrast hideCloseButton focusOnOpen={false} title={name} subtitle={message} />{/each}
-        <p role="status"><strong>{report.results.length ? `${report.results.length.toLocaleString('en')} results` : report.failed.length ? 'No result' : 'The data conforms to the shapes'}</strong>
-          from {report.count} sets of shapes{isEdit(selection) ? `. Your changes cause ${report.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
-      {/if}
-    </div>
-    {#if report?.results.length}
-      <div class="row">
-        <Button size="small" kind="tertiary" on:click={saveTable}>Save as a table (CSV)</Button>
-        <Button size="small" kind="tertiary" on:click={() => save('validation.nt', report.texts.join('\n'), 'application/n-triples')}>Save the SHACL report</Button>
-        {#if isEdit(selection)}<Checkbox labelText="Only the results of your changes" bind:checked={isOnlyNew} />{/if}
-      </div>
-      {#each report.groups.filter((group) => visible(group).length) as group (group.key)}
-        {const list = $derived(visible(group))}
-        <details class="result" open={report.groups.length <= 3}>
-          <summary><span class={KINDS[group.severity] ?? 'quiet'}>{group.severity}</span> <strong>{group.message || localName(group.shape)}</strong> <span class="quiet">{localName(group.shape)} – {list.length.toLocaleString('en')}</span></summary>
-          <p class="quiet">{shapes.shapesName(group.graph)} {#if group.shape}<code>{group.shape}</code> <Button size="small" kind="ghost" on:click={() => setOff(group)}>Do not use this shape</Button>{/if}</p>
-          <Table label={`Results of ${localName(group.shape) || group.message}`} columns={['Object', 'Type', 'Property', 'Value']}>
-            {#each list.slice(0, SHOWN) as item}
-              <tr><th scope="row">{#if item.object?.type === 'uri'}<ObjectLink {selection} object={report.names.get(item.object.value) ?? { iri: item.object.value, name: '' }} />{:else}{item.object?.value ?? ''}{/if}</th>
-                <td>{localName(report.names.get(item.object?.value)?.type ?? '')}</td><td>{item.path.map((step) => step.startsWith('^') ? `^${localName(step)}` : localName(step)).join(' / ')}</td><td class="text">{showValue(item.value)}</td></tr>
-            {/each}
-          </Table>
-          {#if list.length > SHOWN}<p class="quiet">and {(list.length - SHOWN).toLocaleString('en')} more</p>{/if}
-        </details>
-      {/each}
-    {/if}
-
-    <section>
-      <h2>Sets of shapes</h2>
-      {#if sets.length}
-        <p>Use only the sets for the profiles in this context. Other sets report necessary data that does not exist here.</p>
+{#if problem}<Problem error={problem} />{/if}
+{#if selection.report}
+  <h1>Report</h1>
+  <p><a href={link({ view: 'validation' })}>Back to the validation</a></p>
+  <Loader load={loadReport}>
+    {#snippet children(content)}
+      {const report = $derived(content.report)}
+      {const steps = $derived(rules.splitSteps(report.steps))}
+      {const visible = $derived((group) => content.hasOld && isOnlyNew ? group.results.filter((item) => item.isNew) : group.results)}
+      {#if report.id !== reportId}<InlineLoading description="Validation …" />{/if}
+      <p role="status"><strong class={rules.statusKind(report)}>The data {rules.statusText(report)}</strong>: {rules.countText(report)} from {steps.used.length} sets of shapes{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
+      <dl>
+        <dt>Rule set</dt><dd>{report.ruleSet}</dd>
+        <dt>Commit</dt><dd><a href={link({ view: 'commit', commit: report.commit })}><code>{report.commit.slice(-8)}</code></a></dd>
+        <dt>Data</dt><dd>{report.mas.map(model.showAuthority).join(', ') || 'all authorities'}{report.scenarioTime ? `, ${model.showTime(report.scenarioTime)}` : ''}</dd>
+        <dt>Cause</dt><dd>{rules.triggerText(report)}, {report.author}, {model.showTime(report.created)}</dd>
+      </dl>
+      {#if report.message}<p>{report.message}</p>{/if}
+      {#each steps.failed as step (step.shapes)}<InlineNotification kind="error" lowContrast hideCloseButton focusOnOpen={false} title={step.shapes} subtitle={step.message} />{/each}
+      {#if content.error}<Problem error={content.error} />{/if}
+      {#if report.violations + report.warnings + report.infos}
         <div class="row">
-          <Search size="sm" bind:value={filter} labelText="Filter the sets" placeholder="Filter the sets, for example Equipment" />
-          <Button size="small" kind="ghost" on:click={() => toggleAll(listed, true)}>Use {listed.length} sets</Button>
-          <Button size="small" kind="ghost" on:click={() => toggleAll(listed, false)}>Do not use {listed.length} sets</Button>
+          {#if content.opened}<Button size="small" kind="tertiary" on:click={() => saveTable(content)}>Save as a table (CSV)</Button>{/if}
+          <Button size="small" kind="tertiary" on:click={() => saveReport(report)}>Save the SHACL report</Button>
+          {#if content.hasOld}<Checkbox labelText="Only the results of your changes" bind:checked={isOnlyNew} />{/if}
         </div>
-        <Table label="Sets of shapes" columns={['Use', 'Title', 'Version', 'Shapes', 'Action']}>
-          {#each listed as set (set.graph)}
-            <tr><th scope="row"><Checkbox labelText={set.name} checked={!settings.without.includes(set.graph)} on:check={(event) => event.detail === settings.without.includes(set.graph) && toggle(set.graph, event.detail)} /></th><td class="text">{set.title}</td><td>{set.version}</td><td class="number">{set.count.toLocaleString('en')}</td>
-              <td>{#if branch}<Button kind="ghost" size="small" aria-label={`Delete ${set.name}`} disabled={Boolean(task)} on:click={() => remove(set)}>Delete</Button>{/if}</td></tr>
+        {#each content.groups.filter((group) => visible(group).length) as group (group.key)}
+          {const list = $derived(visible(group))}
+          <details class="result" open={content.groups.length <= 3}>
+            <summary><span class={KINDS[group.severity] ?? 'quiet'}>{group.severity}</span> <strong>{group.message || localName(group.shape)}</strong> <span class="quiet">{localName(group.shape)} – {list.length.toLocaleString('en')}</span></summary>
+            <p class="quiet">{shapes.shapesName(group.graph)} {#if group.shape}<code>{group.shape}</code> {#if branchOf(selection)}<Button size="small" kind="ghost" on:click={() => setOff(report, group.shape)}>Disable this shape in the rule set</Button>{/if}{/if}</p>
+            <Table label={`Results of ${localName(group.shape) || group.message}`} columns={['Object', 'Type', 'Property', 'Value']}>
+              {#each list.slice(0, SHOWN) as item}
+                <tr><th scope="row">{#if item.object?.type === 'uri'}<ObjectLink selection={isEdit(selection) ? selection : content.place} object={content.names.get(item.object.value) ?? { iri: item.object.value, name: '' }} />{:else}{item.object?.value ?? ''}{/if}</th>
+                  <td>{localName(content.names.get(item.object?.value)?.type ?? '')}</td><td>{item.path.map((step) => step.startsWith('^') ? `^${localName(step)}` : localName(step)).join(' / ')}</td><td class="text">{showValue(item.value)}</td></tr>
+              {/each}
+            </Table>
+            {#if list.length > SHOWN}<p class="quiet">and {(list.length - SHOWN).toLocaleString('en')} more</p>{/if}
+          </details>
+        {/each}
+      {/if}
+      <details>
+        <summary>{steps.used.length} sets of shapes used, {steps.skipped.length} not used</summary>
+        <Table label="Sets of shapes of this report" columns={['Set', 'Profiles', 'Results', 'Data', 'Remark']}>
+          {#each [...steps.used, ...steps.failed, ...steps.skipped] as step (step.shapes)}
+            <tr><th scope="row">{step.shapes}</th><td>{step.profiles.join(', ') || 'all'}</td><td class="number">{step.results?.toLocaleString('en') ?? ''}</td><td class="text">{step.graphs.join(' ')}</td>
+              <td class="text">{step.message ?? ''}{step.missing.length ? `The data of ${step.missing.join(', ')} does not exist here.` : ''}</td></tr>
           {/each}
         </Table>
-      {/if}
-      {#if branch}
-        <p><label class="bx--btn bx--btn--{sets.length ? 'tertiary' : 'primary'} bx--btn--sm picker" for="shapes" aria-disabled={Boolean(task)}>Add shapes</label>
-          <input class="hidden" id="shapes" type="file" multiple accept=".ttl,.rdf" disabled={Boolean(task)} onchange={add} /></p>
-      {/if}
-      {#if settings.off.length}
-        <h3>Shapes that this browser does not use</h3>
-        <ul>{#each settings.off as item}<li><span title={item.shape}>{localName(item.shape)}</span> <span class="quiet">{shapes.shapesName(item.graph)}</span> <Button size="small" kind="ghost" on:click={() => setOn(item)}>Use {localName(item.shape)} again</Button></li>{/each}</ul>
-      {/if}
-    </section>
-  {/snippet}
-</Loader>
+      </details>
+    {/snippet}
+  </Loader>
+{:else}
+  <h1>Validation</h1>
+  <ContextForm entries={data.entries} {selection} {navigate} isShort />
+  <Loader {load}>
+    {#snippet children({ opened, list })}
+      <Gaps report={opened.report} {selection} />
+      {#if list.length}
+        <div class="row">
+          <Select size="sm" labelText="Rule set" selected={list.some((rule) => rule.name === wanted) ? wanted : list[0].name} on:update={(event) => { wanted = event.detail }}>
+            {#each list as rule (rule.name)}<SelectItem value={rule.name} text={rule.title || rule.name} />{/each}
+          </Select>
+          <Button size="small" disabled={isStarting} on:click={() => start(list)}>Validate the data</Button>
+        </div>
+      {:else}<p>This dataset has no rule set.</p>{/if}
+      <p><a href={link({ view: 'rules' })}>Rule sets, shapes and profiles of this dataset</a></p>
+      <Reports {selection} {data} commit={opened.report.commit} />
+    {/snippet}
+  </Loader>
+{/if}

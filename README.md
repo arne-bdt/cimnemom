@@ -48,6 +48,8 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
 | `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
+| `NMM_SOLUTION_PROFILE` | NMM service | The short name of the profile with the result of a power flow | `SV` |
+| `NMM_VALIDATION_THREADS` | NMM service | The number of validations at the same time | `2` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
@@ -179,5 +181,6 @@ java -jar tools/.cache/structurizr.war local docs/architecture
 
 - `.claude/skills/asd-ste100/` is a copy of [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill), version 0.4.1, commit `d0840dc`, MIT license.
 - `tests/nmm/resources/schemas/` contains RDFS files for the tests, from the [application-profiles-library](https://github.com/entsoe/application-profiles-library) of ENTSO-E, Apache License 2.0. These are CGMES 3.0 and the network codes, release 2.5.0. The license and the notice are in the same directories.
+- `tests/nmm/resources/profiles/` and `tests/nmm/resources/shapes/` contain descriptions of profiles and SHACL files for the tests, from the [CGMES-AP](https://github.com/entsoe/CGMES-AP) of ENTSO-E, Apache License 2.0. The license and the notice are in the same directories.
 - `lib/` contains a changed build of [OpenCGMES](https://github.com/SOPTIM/OpenCGMES), Apache License 2.0. [Its README](lib/README.md) contains the source and the changes.
 - `setup` downloads [OpenFastTrace](https://github.com/itsallcode/openfasttrace), GPL-3.0 license, and [Structurizr](https://structurizr.com/). They are not part of this repository.
