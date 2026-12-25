@@ -97,6 +97,13 @@ class PackedGraphTest {
         var packer = new GraphPacker();
         packer.accept(Triple.create(name, name, NodeFactory.createTripleTerm(name, name, name)));
         assertThat(packer.pack()).isNull();
+        var half = NodeFactory.createLiteralString("\ud800");
+        packer = new GraphPacker();
+        packer.accept(Triple.create(name, name, half));
+        assertThat(packer.pack()).isNull();
+        packer = new GraphPacker();
+        packer.accept(Triple.create(name, name, NodeFactory.createLiteralString("?")));
+        assertThat(PackedGraph.of(packer.pack()).contains(null, null, half)).isFalse();
         var many = new GraphPacker();
         for (int i = 0; i <= 1 << 16; i++) {
             many.accept(Triple.create(name, NodeFactory.createURI("urn:p" + i), name));

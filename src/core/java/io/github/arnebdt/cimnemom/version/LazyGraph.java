@@ -1,7 +1,9 @@
 package io.github.arnebdt.cimnemom.version;
 
 import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
+import java.lang.ref.Reference;
 import java.lang.ref.SoftReference;
+import java.lang.ref.WeakReference;
 import java.util.Collection;
 import java.util.function.Supplier;
 import org.apache.jena.graph.Graph;
@@ -15,8 +17,8 @@ final class LazyGraph extends GraphBase {
 
     private final int size;
     private final Supplier<Graph> source;
-    /** If there is no file, the graph uses the memory of the process. The process can then discard it. */
-    private volatile SoftReference<Graph> known = new SoftReference<>(null);
+    /** {@link GraphFiles} keeps the graphs with a file. A graph without a file stays until the process needs the memory. */
+    private volatile Reference<Graph> known = new SoftReference<>(null);
     private volatile boolean isMissing;
 
     LazyGraph(int size, Supplier<Graph> source) {
@@ -43,7 +45,7 @@ final class LazyGraph extends GraphBase {
                     isMissing = true;
                     throw e;
                 }
-                known = new SoftReference<>(graph);
+                known = graph instanceof PackedGraph packed && packed.hasFile() ? new WeakReference<>(graph) : new SoftReference<>(graph);
             }
             return graph;
         }

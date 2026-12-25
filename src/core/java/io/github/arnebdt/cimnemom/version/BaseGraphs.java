@@ -85,7 +85,7 @@ final class BaseGraphs {
             var graph = entry.graph().get();
             double similarity = similarity(sketch, entry.sketch());
             double differences = (1 - similarity) / (1 + similarity) * ((double) content.size() + entry.size());
-            if (graph != null && differences < smallest && !GraphContent.needsNewBase(graph, (int) (differences / TOLERANCE))) {
+            if (graph != null && !graph.isMissing() && differences < smallest && !GraphContent.needsNewBase(graph, (int) (differences / TOLERANCE))) {
                 smallest = differences;
                 best = graph;
             }

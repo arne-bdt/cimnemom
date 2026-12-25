@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -46,7 +47,7 @@ class FileVersionStoreTest extends PostgresVersionStoreTest {
     }
 
     private PostgresEventLogs newLogs(List<String> names, int minTriples) {
-        var next = new GraphFiles(directory.resolve("" + files.size()), 1L << 30, names, minTriples);
+        var next = new GraphFiles(directory.resolve("" + files.size()), 1L << 30, names, minTriples, Duration.ZERO);
         files.add(next);
         return new PostgresEventLogs(database, next);
     }
@@ -191,6 +192,86 @@ class FileVersionStoreTest extends PostgresVersionStoreTest {
         assertContent(datasets.get("one").state(old), 1);
         datasets.refresh();
         assertContent(datasets.get("one").state(Selector.DEFAULT), 2);
+    }
+
+    /** The register of the similar graphs still contains the missing graph. The calculation must not use it. */
+    @Test
+    void aMissingGraphIsNoBaseForItsOwnCalculation() throws Exception {
+        var logs = (PostgresEventLogs) logs();
+        logs.create("one");
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
+        var store = datasets.get("one");
+        store.commit("main", null, INFO, state -> values(state, 0));
+        store.commit("main", null, INFO, state -> values(state, 1));
+        waitForSnapshots(1);
+        var state = store.state(Selector.DEFAULT);
+        for (int i = 0; i < 100 && !state.state(SV).content().usesFile(); i++) {
+            Thread.sleep(20);
+        }
+        database.write(connection -> connection.createStatement().executeUpdate("DELETE FROM snapshot"));
+        database.write(connection -> connection.createStatement().executeUpdate(
+                "DELETE FROM content WHERE NOT EXISTS (SELECT 1 FROM delta WHERE additions = content.id OR deletions = content.id)"));
+        assertThatThrownBy(() -> state.graph(SV).find()).isInstanceOf(MissingGraphException.class);
+        datasets.forgetMissing();
+        assertContent(store.state(Selector.DEFAULT), 1);
+        assertThat(state.state(SV).content().isMissing()).isTrue();
+    }
+
+    @Test
+    void aDamagedSnapshotIsNotUsed() throws Exception {
+        var logs = (PostgresEventLogs) logs();
+        logs.create("one");
+        var store = open(logs);
+        store.commit("main", null, INFO, state -> values(state, 0));
+        store.commit("main", null, INFO, state -> values(state, 1));
+        waitForSnapshots(1);
+        database.write(connection -> connection.createStatement().executeUpdate(
+                "UPDATE content SET data = substring(data FROM 1 FOR 500) WHERE id IN (SELECT content FROM snapshot)"));
+        var datasets = new Datasets(newLogs(), Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
+        var state = datasets.get("one").state(Selector.DEFAULT);
+        assertThatThrownBy(() -> state.graph(SV).find()).isInstanceOf(MissingGraphException.class);
+        datasets.forgetMissing();
+        assertContent(datasets.get("one").state(Selector.DEFAULT), 1);
+    }
+
+    @Test
+    void eachBranchGetsItsSnapshots() throws Exception {
+        var logs = (PostgresEventLogs) logs();
+        logs.create("one");
+        var store = open(logs);
+        store.commit("main", null, INFO, state -> values(state, 0));
+        store.createBranch("b", Selector.DEFAULT, "Ada");
+        // The first snapshot waits for the lock. Thus the other graphs wait for the first snapshot.
+        try (var connection = java.sql.DriverManager.getConnection(url(), user(), password())) {
+            connection.setAutoCommit(false);
+            connection.createStatement().execute("LOCK TABLE store.snapshot IN SHARE MODE");
+            store.commit("main", null, INFO, state -> values(state, 1));
+            Thread.sleep(500);
+            store.commit("main", null, INFO, state -> values(state, 2));
+            store.commit("b", null, INFO, state -> values(state, 3));
+            connection.rollback();
+        }
+        waitForSnapshots(3);
+    }
+
+    @Test
+    void anErrorDoesNotStopTheNextSnapshots() throws Exception {
+        var log = logs().create("one");
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var failing = (EventLog) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLog.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("writeSnapshot") && calls.incrementAndGet() == 1) {
+                throw new OutOfMemoryError("test");
+            }
+            return method.invoke(log, arguments);
+        });
+        var store = new VersionStore(failing, Clock.systemUTC());
+        store.commit("main", null, INFO, state -> values(state, 0));
+        store.commit("main", null, INFO, state -> values(state, 1));
+        for (int i = 0; i < 100 && calls.get() == 0; i++) {
+            Thread.sleep(20);
+        }
+        store.commit("main", null, INFO, state -> values(state, 2));
+        waitForSnapshots(1);
     }
 
     @Test

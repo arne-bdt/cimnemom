@@ -79,7 +79,7 @@ public final class PackedGraph extends GraphBase {
     /** The IRIs that are not a urn:uuid are usually classes and enumeration values. Two threads can make the same node, and this is correct. */
     private final Node[] iris;
 
-    /** Not the real time, but a number that increases with each new file. Thus most searches only read it. */
+    /** The time of the last new file, and not the exact time. Thus most searches only read it. */
     private volatile AtomicLong clock = new AtomicLong();
     private volatile long lastUse;
     private volatile boolean isRetired;
@@ -144,6 +144,10 @@ public final class PackedGraph extends GraphBase {
 
     long lastUse() {
         return lastUse;
+    }
+
+    boolean hasFile() {
+        return bytes.isDirect();
     }
 
     void useClock(AtomicLong newClock) {
@@ -279,7 +283,24 @@ public final class PackedGraph extends GraphBase {
         return number == null ? null : text((byte) (TYPED + number), node.getLiteralLexicalForm());
     }
 
+    /** A half of a character pair is possible in Java, but not in UTF-8. */
+    private static boolean isCorrect(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isSurrogate(c)) {
+                if (!Character.isHighSurrogate(c) || i + 1 == text.length() || !Character.isLowSurrogate(text.charAt(i + 1))) {
+                    return false;
+                }
+                i++;
+            }
+        }
+        return true;
+    }
+
     private static byte[] text(byte form, String text) {
+        if (!isCorrect(text)) {
+            return null;
+        }
         var encoded = text.getBytes(StandardCharsets.UTF_8);
         var result = new byte[encoded.length + 1];
         result[0] = form;
@@ -292,8 +313,9 @@ public final class PackedGraph extends GraphBase {
             return NodeFactory.createURI(uuid(bytes.getLong(uuidAt + term * 16), bytes.getLong(uuidAt + term * 16 + 8)));
         }
         int number = term - uuids;
-        if (number < iris.length && iris[number] != null) {
-            return iris[number];
+        var kept = number < iris.length ? iris[number] : null;
+        if (kept != null) {
+            return kept;
         }
         int start = heapAt + bytes.getInt(textAt + number * 4);
         var text = new byte[heapAt + bytes.getInt(textAt + number * 4 + 4) - start - 1];

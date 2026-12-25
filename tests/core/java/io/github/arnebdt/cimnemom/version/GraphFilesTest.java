@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.data.Blobs;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -95,9 +96,10 @@ class GraphFilesTest {
             one = size();
         }
         long limit = 8 * one;
-        try (var files = new GraphFiles(directory, limit, NAMES)) {
+        try (var files = new GraphFiles(directory, limit, NAMES, 1000, Duration.ZERO)) {
             var first = open(files, 0);
-            for (int i = 1; i <= 5; i++) {
+            var second = open(files, 1);
+            for (int i = 2; i <= 5; i++) {
                 open(files, i);
             }
             // The graph 0 is in use, thus it stays. The graph 1 is the least recently used one.
@@ -109,10 +111,10 @@ class GraphFilesTest {
                 assertThat(size()).isLessThanOrEqualTo(limit);
             }
             // A thread can read a graph after the server deleted its file.
-            assertThat(directory.resolve("k0.graph")).doesNotExist();
-            assertContent(first, 0);
+            assertThat(directory.resolve("k1.graph")).doesNotExist();
+            assertContent(second, 1);
         }
-        try (var files = new GraphFiles(directory, 2 * one, NAMES)) {
+        try (var files = new GraphFiles(directory, 2 * one, NAMES, 1000, Duration.ZERO)) {
             assertThat(size()).isLessThanOrEqualTo(2 * one);
             assertContent(open(files, 70), 70);
         }
@@ -128,6 +130,83 @@ class GraphFilesTest {
             Files.createDirectory(directory.resolve("k1.tmp"));
             assertContent(open(files, 1), 1);
             assertThat(files.sizes()).isEmpty();
+            assertThat(directory.resolve("k1.tmp")).doesNotExist();
+        }
+    }
+
+    @Test
+    void parallelThreadsRespectTheLimit() {
+        for (int round = 0; round < 10; round++) {
+            long limit = 400_000;
+            try (var files = new GraphFiles(directory.resolve("" + round), limit, NAMES, 1000, Duration.ZERO)) {
+                var root = directory.resolve("" + round);
+                IntStream.range(0, 60).parallel().forEach(i -> {
+                    assertContent(open(files, i), i);
+                    try (var found = Files.list(root)) {
+                        assertThat(found.mapToLong(file -> file.toFile().length()).sum()).isLessThanOrEqualTo(limit);
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
+    void aQueryDoesNotMakeItsFilesAgain() {
+        try (var files = new GraphFiles(directory, 400_000, NAMES)) {
+            var graphs = IntStream.range(0, 20).mapToObj(i -> (Graph) new LazyGraph(2000, () -> open(files, i))).toList();
+            for (int k = 0; k < 50; k++) {
+                graphs.forEach(graph -> assertThat(graph.contains(Triple.ANY)).isTrue());
+            }
+            assertThat(reads).hasValueLessThan(40);
+        }
+    }
+
+    @Test
+    void aGraphThatIsTooLargeDoesNotDeleteOtherFiles() {
+        try (var files = new GraphFiles(directory, 400_000, NAMES, 1000, Duration.ZERO)) {
+            open(files, 1);
+            open(files, 2);
+            var large = files.open("large", () -> Blobs.write(IntStream.range(0, 9000)
+                    .mapToObj(i -> Triple.create(NodeFactory.createURI("urn:s" + i), NodeFactory.createURI("urn:p"), NodeFactory.createLiteralString("" + i)))));
+            assertThat(large.size()).isEqualTo(9000);
+            assertThat(files.sizes()).containsOnlyKeys("k1", "k2");
+        }
+    }
+
+    @Test
+    void searchesDoNotDisturbTheSelectionOfOldFiles() throws Exception {
+        try (var files = new GraphFiles(directory, 8_000_000, NAMES, 1000, Duration.ZERO)) {
+            var graphs = IntStream.range(0, 60).mapToObj(i -> open(files, i)).toList();
+            var stop = new java.util.concurrent.atomic.AtomicBoolean();
+            var readers = IntStream.range(0, 3).mapToObj(t -> Thread.ofPlatform().start(() -> {
+                for (int i = t; !stop.get(); i = (i + 7) % 60) {
+                    graphs.get(i).contains(Triple.ANY);
+                }
+            })).toList();
+            try {
+                for (int i = 60; i < 300; i++) {
+                    assertThat(open(files, i).size()).isEqualTo(2000);
+                }
+            } finally {
+                stop.set(true);
+                for (var reader : readers) {
+                    reader.join();
+                }
+            }
+        }
+    }
+
+    @Test
+    void differencesUseTheFileOfTheirBase() {
+        try (var files = new GraphFiles(directory, NO_LIMIT, NAMES)) {
+            var name = NodeFactory.createURI("urn:SV:20260101T000000Z");
+            var base = GraphContent.complete(name, target -> triples(1).forEach(target));
+            var next = GraphContent.relative(base, List.of(Triple.create(name, name, name)), List.of());
+            base.moveToFile(() -> open(files, 1));
+            assertThat(((de.soptim.opencgmes.cimxml.graph.FastDeltaGraph) next.view()).getBase()).isInstanceOf(LazyGraph.class);
+            assertThat(next.view().find().toList()).hasSize(2001);
         }
     }
 

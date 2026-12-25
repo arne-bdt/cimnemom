@@ -98,8 +98,12 @@ public final class VersionStore {
     private record Pending(UUID commit, DatasetState state) {
     }
 
-    /** The graphs that wait for a snapshot. Of each graph, only the newest version waits. */
-    private final Map<Node, Pending> waiting = new LinkedHashMap<>();
+    /** Two branches can contain different versions of the same graph. */
+    private record Waiting(String branch, Node graph) {
+    }
+
+    /** The graphs that wait for a snapshot. Of each graph and branch, only the newest version waits. */
+    private final Map<Waiting, Pending> waiting = new LinkedHashMap<>();
     private boolean writesSnapshots;
     /** Only one thread at a time calculates a state. The other threads then find it in memory. */
     private final ReentrantLock loading = new ReentrantLock();
@@ -745,16 +749,16 @@ public final class VersionStore {
                 created(before, effective, state), Map.of(), state);
         var graphs = effective.graphs().keySet().stream().filter(state::needsSnapshot).toList();
         if (!graphs.isEmpty()) {
-            writeSnapshots(commit, state, graphs);
+            writeSnapshots(branch, commit, state, graphs);
         }
         return Optional.of(commit);
     }
 
     /** Write the snapshots in a different thread. The commit is permanent without them. */
     // [impl->dsn~snapshots~3]
-    private void writeSnapshots(Commit commit, DatasetState state, List<Node> graphs) {
+    private void writeSnapshots(String branch, Commit commit, DatasetState state, List<Node> graphs) {
         synchronized (waiting) {
-            graphs.forEach(name -> waiting.put(name, new Pending(commit.id(), state)));
+            graphs.forEach(name -> waiting.put(new Waiting(branch, name), new Pending(commit.id(), state)));
             if (!writesSnapshots) {
                 writesSnapshots = true;
                 Thread.ofVirtual().name("snapshots").start(this::writeWaitingSnapshots);
@@ -764,7 +768,7 @@ public final class VersionStore {
 
     private void writeWaitingSnapshots() {
         while (true) {
-            Map.Entry<Node, Pending> next;
+            Map.Entry<Waiting, Pending> next;
             synchronized (waiting) {
                 var first = waiting.entrySet().iterator();
                 if (!first.hasNext()) {
@@ -777,9 +781,10 @@ public final class VersionStore {
             var commit = next.getValue().commit();
             var state = next.getValue().state();
             try {
-                log.writeSnapshot(commit, next.getKey(), state.state(next.getKey()));
-                state.hasSnapshotNow(next.getKey());
-            } catch (RuntimeException e) {
+                log.writeSnapshot(commit, next.getKey().graph(), state.state(next.getKey().graph()));
+                state.hasSnapshotNow(next.getKey().graph());
+            } catch (RuntimeException | Error e) {
+                // The other graphs must get their snapshots, for example also after a lack of memory.
                 LOG.warn("The server did not write a snapshot of the commit {}", commit, e);
             }
         }

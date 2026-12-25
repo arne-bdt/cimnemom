@@ -117,7 +117,7 @@ Needs: impl, utest
 
 Status: approved
 
-A snapshot is a complete copy of one graph at one commit. After the last snapshot of a graph, the server counts its new versions and its changed triples. It writes the next snapshot after 10 versions, or if the changes are larger than one third of the graph and than 1,000 triples. The first version of a graph needs no snapshot, because its changes contain all triples. A different thread writes the snapshots. If a graph changes again before its snapshot, only the newest version gets one. If this fails, the commit stays permanent.
+A snapshot is a complete copy of one graph at one commit. After the last snapshot of a graph, the server counts its new versions and its changed triples. It writes the next snapshot after 10 versions, or if the changes are larger than one third of the graph and than 1,000 triples. The first version of a graph needs no snapshot, because its changes contain all triples. A different thread writes the snapshots. If a graph changes again on the same branch before its snapshot, only the newest version gets one. If this fails, the commit stays permanent.
 
 Each hour, the server deletes the snapshots that are older than `store.snapshot-retention`, if the same graph has a newer one. The default is 7 days. The server never deletes the changes in this operation. Thus it can always calculate each version, but an old version needs more time.
 
@@ -199,11 +199,11 @@ The store keeps [packed graphs](#packed-graphs) in the directory `store.files.di
 - After the store writes a graph to the database, it releases the graph from the memory of the process.
 - The name of a file is the SHA-256 value of the data in the database. Thus a file is correct also after a restart or after the recovery of an old database.
 - The store writes a temporary file and then changes its name. It makes a damaged file again. If the disk is full, the graph stays in memory until the process needs the space.
-- The size of all files is never larger than `store.files.limit`. The store first deletes the files that nobody used for the longest time. One quarter of the limit is for deleted files that a query still reads.
+- The size of all files is never larger than `store.files.limit`. The store first deletes the files that nobody used for the longest time. It does not delete a file that a query used in the last 10 seconds. If there is no space, a graph stays in memory until the process needs the memory, or until the next cleanup. One quarter of the limit is for deleted files that a query still reads.
 - Each hour, the store deletes the files of data that the database does not contain now.
 - Each server needs its own directory. A lock prevents that two servers use the same one.
 
-If a different server deletes a snapshot before this server reads it, the request fails with the status 503. The store then calculates the graph from the changes for the next request.
+A different server can delete a snapshot before this server reads it. The data in the database can also be damaged, and then its hash value is different. In these cases, the request fails with the status 503. The store then calculates the graph from the changes for the next request.
 
 A graph of a temporary branch stays in memory, because the database does not contain it.
 

@@ -176,6 +176,7 @@ Add new rows at the end. Delete a row after the review.
 | R167 | 2026-12-25 | Without a directory for files, the store operates as before. `compose.yaml` sets a volume with a limit of 20 GB. | The files need space on the disk, and an operator must know this. | [README](../README.md) |
 | R168 | 2026-12-25 | Each changed graph now gets its snapshot. Before, the store ignored a graph if it wrote a different snapshot at the same time. `dsn~snapshots~3` is approved. | Without a snapshot, a replaced SV graph stayed in memory. | `docs/design/versions.md` |
 | R169 | 2026-12-25 | A search in many graphs examines only the graphs with a result for equal triples. | A query on 35 SV graphs needed 15 s. Together with the filter in the files, it now needs 4 s. | `UnionGraph.java` |
+| R170 | 2026-12-25 | A separate agent examined the graph files. The author agent corrected all 11 errors that it found, and added tests. | In some conditions, a graph was not readable until a restart, or a dataset got no more snapshots. | `GraphFiles.java`, `Contents.java`, `VersionStore.java` |
 
 ## Questions
 

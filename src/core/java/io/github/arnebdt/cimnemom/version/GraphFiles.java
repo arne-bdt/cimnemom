@@ -12,15 +12,18 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -41,12 +44,18 @@ public final class GraphFiles implements AutoCloseable {
     private static final String TEMPORARY = ".tmp";
     /** The operating system can release the space of a deleted file only when nobody reads it. This part of the limit is for such files. */
     private static final int RESERVED_PART = 4;
+    /** A query can use many graphs. If the server deletes their files during the query, it must make them again and again. */
+    private static final Duration PROTECTED = Duration.ofSeconds(10);
     private static final Cleaner CLEANER = Cleaner.create();
 
     private static final class Entry {
         private final long size;
         /** The graph, or null if this process did not open the file. */
         private PackedGraph graph;
+        /** A thread writes this file now. */
+        private boolean isReserved;
+        /** The operating system did not permit the deletion. */
+        private boolean isUnwanted;
 
         private Entry(long size) {
             this.size = size;
@@ -57,6 +66,7 @@ public final class GraphFiles implements AutoCloseable {
     private final long limit;
     private final List<String> names;
     private final int minTriples;
+    private final long protection;
     private final FileChannel lock;
     private final Object[] locks = IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
     /** The files, from the least recently opened one. Use it only with the lock of this object. */
@@ -64,8 +74,10 @@ public final class GraphFiles implements AutoCloseable {
     private long total;
     /** The size of the deleted files that a thread possibly reads. */
     private final AtomicLong unreleased = new AtomicLong();
-    /** Increases with each new file. It is the time for the selection of the least recently used file. */
-    private final AtomicLong clock = new AtomicLong();
+    /** The time of the last new file, from {@link System#nanoTime}. */
+    private final AtomicLong clock = new AtomicLong(System.nanoTime());
+    /** The graphs in memory that found no space. Use it only with the lock of this object. */
+    private final Set<PackedGraph> withoutFile = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * Use a directory. Only one server at a time can use it.
@@ -74,12 +86,16 @@ public final class GraphFiles implements AutoCloseable {
      * @param names the starts of the names of the graphs that use files
      */
     public GraphFiles(Path directory, long limit, List<String> names) {
-        this(directory, limit, names, BaseGraphs.MIN_TRIPLES);
+        this(directory, limit, names, BaseGraphs.MIN_TRIPLES, PROTECTED);
     }
 
-    /** @param minTriples smaller graphs do not use files */
-    public GraphFiles(Path directory, long limit, List<String> names, int minTriples) {
+    /**
+     * @param minTriples smaller graphs do not use files
+     * @param protection the time after a search, in which the file of the graph stays
+     */
+    public GraphFiles(Path directory, long limit, List<String> names, int minTriples, Duration protection) {
         this.minTriples = minTriples;
+        this.protection = protection.toNanos();
         this.directory = directory;
         this.limit = limit;
         this.names = List.copyOf(names);
@@ -172,16 +188,22 @@ public final class GraphFiles implements AutoCloseable {
             return graph;
         }
         synchronized (this) {
-            makeSpace(bytes.limit());
-            if (total + unreleased.get() + bytes.limit() > limit) {
-                return PackedGraph.of(bytes);
+            if (bytes.limit() <= limit - limit / RESERVED_PART) {
+                makeSpace(bytes.limit());
+            }
+            if (bytes.limit() > limit - limit / RESERVED_PART || total + unreleased.get() + bytes.limit() > limit) {
+                var graph = PackedGraph.of(bytes);
+                withoutFile.add(graph);
+                return graph;
             }
             // Other threads must not use the same space.
-            entries.put(key, new Entry(bytes.limit()));
+            var reserved = new Entry(bytes.limit());
+            reserved.isReserved = true;
+            entries.put(key, reserved);
             total += bytes.limit();
         }
+        var temporary = directory.resolve(key + TEMPORARY);
         try {
-            var temporary = directory.resolve(key + TEMPORARY);
             try (var channel = FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
                 for (var rest = bytes.duplicate(); rest.hasRemaining(); ) {
                     channel.write(rest);
@@ -194,9 +216,21 @@ public final class GraphFiles implements AutoCloseable {
             }
         } catch (IOException e) {
             LOG.warn("The server cannot write the file {}. It keeps the graph in memory.", file, e);
+            deleteTemporary(temporary);
         }
-        forget(key);
+        synchronized (this) {
+            entries.get(key).isReserved = false;
+            forget(key);
+        }
         return PackedGraph.of(bytes);
+    }
+
+    private static void deleteTemporary(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            LOG.debug("The server cannot delete the file {}.", file, e);
+        }
     }
 
     /** Read a file. The result is null if the file does not exist or if it is damaged. */
@@ -228,35 +262,49 @@ public final class GraphFiles implements AutoCloseable {
         total += graph.bytes() - (old == null ? 0 : old.size);
         var entry = new Entry(graph.bytes());
         entry.graph = graph;
-        clock.incrementAndGet();
+        clock.set(System.nanoTime());
         graph.useClock(clock);
         entries.put(key, entry);
         return graph;
     }
 
-    /** Delete the least recently used files until there is sufficient space. */
-    private void makeSpace(long size) {
-        long target = limit - limit / RESERVED_PART - size;
-        if (total <= target) {
-            return;
+    /** Delete the least recently used files until there is sufficient space. The files in use stay, thus the space can be too small. */
+    private synchronized void makeSpace(long size) {
+        record Candidate(String key, long size, boolean isOpen, long idle) {
         }
-        // The sort keeps the sequence of the files with an equal time.
-        var oldest = entries.entrySet().stream().sorted(Comparator.comparingLong(entry -> entry.getValue().graph == null ? -1 : entry.getValue().graph.lastUse()))
-                .map(Map.Entry::getKey).toList();
-        for (var key : oldest) {
-            if (total <= target) {
+        long target = limit - limit / RESERVED_PART - size;
+        // The result of a deletion can come later. Without this number, the server would delete too many files.
+        long rest = total;
+        long now = System.nanoTime();
+        var candidates = new ArrayList<Candidate>();
+        for (var file : List.copyOf(entries.entrySet())) {
+            var entry = file.getValue();
+            if (entry.isUnwanted) {
+                rest -= entry.size;
+                forget(file.getKey());
+            } else if (!entry.isReserved) {
+                // Other threads change the time. The sort needs one constant value.
+                candidates.add(new Candidate(file.getKey(), entry.size, entry.graph != null, entry.graph == null ? 0 : now - entry.graph.lastUse()));
+            }
+        }
+        // The sort keeps the sequence of the files that this process did not open.
+        candidates.sort(Comparator.comparing(Candidate::isOpen).thenComparing(Comparator.comparingLong(Candidate::idle).reversed()));
+        for (var candidate : candidates) {
+            if (rest <= target || candidate.isOpen() && candidate.idle() < protection) {
                 return;
             }
-            forget(key);
+            forget(candidate.key());
+            rest -= candidate.size();
         }
     }
 
     /** Delete a file. A thread that reads it can continue. */
     private synchronized void forget(String key) {
         var entry = entries.get(key);
-        if (entry == null) {
+        if (entry == null || entry.isReserved) {
             return;
         }
+        entry.isUnwanted = true;
         if (entry.graph != null) {
             var graph = entry.graph;
             graph.retire();
@@ -297,6 +345,11 @@ public final class GraphFiles implements AutoCloseable {
         }
         var kept = existing.apply(keys);
         keys.stream().filter(key -> !kept.contains(key)).forEach(this::forget);
+        // The next search in these graphs tries to make a file again.
+        synchronized (this) {
+            withoutFile.forEach(PackedGraph::retire);
+            withoutFile.clear();
+        }
     }
 
     synchronized Map<String, Long> sizes() {

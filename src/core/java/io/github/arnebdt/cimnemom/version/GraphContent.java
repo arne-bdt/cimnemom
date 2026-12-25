@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.version;
 import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -29,7 +30,7 @@ public final class GraphContent {
     private final GraphContent base;
     private final Graph additions;
     private final Graph deletions;
-    /** The process can move the triples of a complete graph to a file. */
+    /** The complete graph, or null if this content has a base. The process can move the triples to a file. */
     private volatile Graph view;
     /** The name without the time, or null if this content is not complete. */
     private final String series;
@@ -50,7 +51,7 @@ public final class GraphContent {
 
     static GraphContent relative(GraphContent base, Graph additions, Graph deletions) {
         return additions.isEmpty() && deletions.isEmpty() ? base
-                : new GraphContent(null, base, additions, deletions, new FastDeltaGraph(base.view, additions, deletions));
+                : new GraphContent(null, base, additions, deletions, null);
     }
 
     /**
@@ -110,7 +111,7 @@ public final class GraphContent {
     }
 
     /** Tell if the database did not contain the triples when a search needed them. */
-    boolean isMissing() {
+    public boolean isMissing() {
         return root().view instanceof LazyGraph graph && graph.isMissing();
     }
 
@@ -132,13 +133,22 @@ public final class GraphContent {
     /** If there is a similar base graph, the method does not make a complete graph. This is much faster. */
     // [impl->dsn~similar-graphs~2]
     static GraphContent of(String series, Set<Triple> triples, NodePool pool) {
-        var similar = BaseGraphs.find(series, triples).map(base -> differences(base, triples));
+        var similar = BaseGraphs.find(series, triples).flatMap(base -> differencesIfPossible(base, triples));
         if (similar.isPresent() && !needsNewBase(similar.get().root(), similar.get().differences())) {
             return similar.get();
         }
         var graph = newGraph();
         triples.forEach(triple -> graph.add(pool.share(triple)));
         return complete(series, graph);
+    }
+
+    /** A base only saves memory. If the process cannot read it now, the graph becomes a complete content. */
+    private static Optional<GraphContent> differencesIfPossible(GraphContent base, Set<Triple> triples) {
+        try {
+            return Optional.of(differences(base, triples));
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
     }
 
     private static GraphContent differences(GraphContent base, Set<Triple> triples) {
@@ -169,8 +179,9 @@ public final class GraphContent {
         return series;
     }
 
+    /** The graph for searches. Do not keep it: the process can move the triples of the base to a file. */
     public Graph view() {
-        return view;
+        return base == null ? view : new FastDeltaGraph(base.view, additions, deletions);
     }
 
     Graph additions() {

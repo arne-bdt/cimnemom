@@ -72,6 +72,8 @@ final class Contents {
     private final GraphFiles files;
     /** The contents in memory. The map does not keep them there. */
     private final Map<Long, WeakReference<GraphContent>> known = new ConcurrentHashMap<>();
+    /** The contents whose data does not have the correct hash value. */
+    private final Set<Long> damaged = ConcurrentHashMap.newKeySet();
     /** Two threads must not read the same large graph at the same time. */
     private final Object[] locks = IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
 
@@ -83,6 +85,11 @@ final class Contents {
     // Read
 
     Map<Node, GraphContent> read(Map<Node, Reference> references) {
+        references.values().forEach(reference -> {
+            if (damaged.contains(reference.id()) || reference.base() != null && damaged.contains(reference.base())) {
+                throw new MissingGraphException("The content " + reference.id() + " is damaged.");
+            }
+        });
         var result = new ConcurrentHashMap<Node, GraphContent>();
         var relative = new HashMap<Node, Reference>();
         references.forEach((name, reference) -> {
@@ -106,7 +113,8 @@ final class Contents {
 
     private GraphContent inMemory(long id) {
         var reference = known.get(id);
-        return reference == null ? null : reference.get();
+        var content = reference == null ? null : reference.get();
+        return content == null || content.isMissing() ? null : content;
     }
 
     private GraphContent remember(long id, GraphContent content) {
@@ -143,7 +151,15 @@ final class Contents {
 
     // [impl->dsn~graph-files~1]
     private Supplier<Graph> source(long id, String hash) {
-        return () -> files.open(hash, () -> blobs(List.of(id)).get(id).additions());
+        return () -> files.open(hash, () -> {
+            var data = blobs(List.of(id)).get(id).additions();
+            if (!Description.of(data, 0).hash().equals(hash)) {
+                // The next calculation of the state must not use this content again.
+                damaged.add(id);
+                throw new MissingGraphException("The content " + id + " is damaged.");
+            }
+            return data;
+        });
     }
 
     /** Get the description of a content. An earlier version of the server did not write it. */
