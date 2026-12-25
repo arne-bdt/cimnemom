@@ -15,6 +15,27 @@ export function exportPath(base, context, isDifference) {
   return `${base}/cimxml?${parameters}`
 }
 
+// [impl->dsn~ui-export~1]
+export const FORMATS = [['cimxml', 'CIMXML models (.cimxml.zip)'], ['jsonld', 'JSON-LD for other RDF databases (.jsonld.gz)'], ['jelly', 'Jelly for other RDF databases (.jelly.gz)']]
+
+export function viewPath(base, context, format) {
+  const parameters = new URLSearchParams(context)
+  parameters.set('format', format)
+  return `${base}/context/data?${parameters}`
+}
+
+export function scenarioPath(dataset, version, isDifference) {
+  const parameters = new URLSearchParams(version)
+  if (isDifference) parameters.set('difference', 'true')
+  return `/${encodeURIComponent(dataset)}/scenario/cimxml?${parameters}`
+}
+
+/** Describe a downloaded file for the user. */
+export function describeFile({ name, content, leftOut = 0 }) {
+  const size = `${name}, ${Math.ceil(content.size / 1024).toLocaleString('en')} kB`
+  return leftOut ? `${size}. ${leftOut} ${leftOut === 1 ? 'model is' : 'models are'} not in the file: outside the period, or not in agreement with the other data.` : size
+}
+
 // [impl->dsn~ui-load-branches~1]
 export const loadPath = (dataset, branch, isLoaded) =>
   `/datasets/${encodeURIComponent(dataset)}/${isLoaded ? 'unload' : 'load'}?${new URLSearchParams({ branch })}`

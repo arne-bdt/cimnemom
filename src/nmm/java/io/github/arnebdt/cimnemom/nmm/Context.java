@@ -102,17 +102,23 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
             graphs.computeIfAbsent(part.modelInContext().getURI(), name -> new ArrayList<>())
                     .add(new ViewHeader.Part(part.model().getURI(), item.isNewest() ? null : item.data().revision()));
         }
-        var more = DatasetGraphFactory.create();
-        for (var item : chosen) {
-            if (item.model() != null) {
-                item.model().headerGraph().find().forEach(t -> more.add(item.data().part().headerInContext(), t.getSubject(), t.getPredicate(), t.getObject()));
-            }
-        }
-        describe(more);
+        var more = information();
         others.find().forEachRemaining(more::add);
         var data = new ByteArrayOutputStream();
         RDFWriter.source(more).lang(Lang.NQUADS).output(data);
         return ViewHeader.encode(new ViewHeader.Content(graphs, Part.STARTS, data.toString(StandardCharsets.UTF_8)));
+    }
+
+    /** The headers of the exchanged models, and the report. */
+    DatasetGraph information() {
+        var information = DatasetGraphFactory.create();
+        for (var item : chosen) {
+            if (item.model() != null) {
+                item.model().headerGraph().find().forEach(t -> information.add(item.data().part().headerInContext(), t.getSubject(), t.getPredicate(), t.getObject()));
+            }
+        }
+        describe(information);
+        return information;
     }
 
     /** The names of the graphs with objects. */

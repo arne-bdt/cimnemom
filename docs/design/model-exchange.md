@@ -275,3 +275,26 @@ Covers:
 - `req~atomic~1`
 
 Needs: impl, utest
+
+### File for Other Databases
+`dsn~view-export~1`
+
+Status: approved
+
+`GET /{dataset}/context/data` returns the graphs of the [context](contexts.md#parameters-of-a-context) in one compressed file:
+
+| Parameter `format` | File | Content |
+|---|---|---|
+| `jsonld` | `.jsonld.gz` | JSON-LD in the expanded form |
+| `jelly` | `.jelly.gz` | Jelly with quads |
+
+The file has the graphs with the objects, the headers and the [report](contexts.md#report). Their names are those of the context, for example `cgmes:model:EQ`. Thus a query for cimnemom also operates in the other database. The file does not contain the schemas.
+
+The service writes one graph after the other. Our own JSON-LD writer writes one object after the other, because the writer of Jena makes the full document in memory first. The compression is a part of the file, thus the response has no `Content-Encoding`. After an error, the end of the compressed data is missing.
+
+This is not an exchange of models. The service makes no identifiers and no row in the register or in the exchange log. Thus it also accepts a temporary branch.
+
+Covers:
+- `req~export-view~1`
+
+Needs: impl, utest

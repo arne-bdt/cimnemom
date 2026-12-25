@@ -200,9 +200,11 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
 | `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
 | `/{dataset}/context` | The report about a context |
+| `/{dataset}/context/data` | All graphs of a context as a file for [other RDF databases](#use-the-data-in-a-different-database) |
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
 | `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
 | `/{dataset}/scenarios` | Make a scenario. `GET /{dataset}/scenario` shows the origin of a scenario. |
+| `/{dataset}/scenario/cimxml` | Export all models of a scenario. With `difference=true`, only the first time has full models |
 | `/{dataset}/models` | List all working data with its exchanged models |
 | `/{dataset}/cimxml/log` | List the imports and exports |
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
@@ -229,6 +231,18 @@ curl -X POST "http://localhost:8080/datasets/study/load?branch=main"
 `curl -X DELETE http://localhost:8080/datasets/study` deletes the dataset permanently from the database.
 
 To use the examples of the book with your models, press **Use my endpoint** in the book and enter `http://localhost:8080/grid/sparql`.
+
+### Use the data in a different database
+
+On the page "Files", select the format JSON-LD or Jelly and export the context. With `curl`:
+
+```text
+curl -OJ "http://localhost:8080/grid/context/data?format=jsonld&scenarioTime=2026-01-01T00:30:00Z"
+```
+
+You can upload the file `grid.jsonld.gz` to Apache Jena Fuseki without a change. For large grids, use `format=jelly`. Fuseki reads a full JSON-LD file into its memory, and 2 GB were not sufficient for a grid with 1.4 million statements. The same grid in Jelly needed 18 seconds. For Jelly, Fuseki needs the [Jelly plugin](https://w3id.org/jelly/jelly-jvm/).
+
+Each profile is one named graph, for example `cgmes:model:EQ`. Thus a query needs `GRAPH`, `FROM` or a database that shows all named graphs as the default graph.
 
 ## Documentation
 

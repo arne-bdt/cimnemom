@@ -263,3 +263,18 @@ Covers:
 - `feat~model-exchange~1`
 
 Needs: dsn
+
+### Export of a View for Other Databases
+`req~export-view~1`
+
+Status: approved
+
+The server must export all graphs of a context as one file that other RDF databases can load. The names of the graphs must be the same as in a query. The export must not make a new version of a model.
+
+Rationale: Users can analyze the data in a different tool, for example Apache Jena Fuseki.
+
+Covers:
+- `feat~model-exchange~1`
+- `feat~contexts~1`
+
+Needs: dsn

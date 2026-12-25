@@ -2,7 +2,7 @@
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { may, mayChange, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
-  import { exportPath, importPath, loadPath, runSteps, save, typeOf } from '../lib/files.js'
+  import { describeFile, exportPath, FORMATS, importPath, loadPath, runSteps, save, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { createBranch, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -21,6 +21,7 @@
   let message = $state('')
   let kind = $state('')
   let isDifference = $state(false)
+  let format = $state('cimxml')
   let task = $state('')
   let results = $state.raw([])
   let changes = $state(0)
@@ -42,10 +43,9 @@
     if (steps.length) run(steps)
   }
   const exportFiles = () => run([['Export', async () => {
-    const file = await download(exportPath(data.base, parameters, isDifference))
-    const name = file.name ?? (file.type.includes('zip') ? 'models.zip' : 'model.xml')
-    save(name, file.content)
-    return `${name}, ${Math.ceil(file.content.size / 1024).toLocaleString('en')} kB`
+    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference) : viewPath(data.base, parameters, format))
+    save(file.name, file.content)
+    return describeFile(file)
   }]])
   const createDataset = (event) => {
     event.preventDefault()
@@ -125,9 +125,13 @@
   {#if data.entries.length && isLoaded}
     <section>
       <h2>Export</h2>
-      <p>The export contains all models of the context. Changed data gets a new version and a new model identifier.</p>
+      <p>The export contains all models of the context.
+        {format === 'cimxml' ? 'Changed data gets a new version and a new model identifier.' : 'Each profile is one named graph, with the same names as in the queries here.'}</p>
       <ContextForm entries={data.entries} {selection} {navigate} />
-      <Checkbox labelText="Only the differences from the last exchanged version" bind:checked={isDifference} />
+      <Select size="sm" labelText="Format" bind:selected={format}>
+        {#each FORMATS as [value, text] (value)}<SelectItem {value} {text} />{/each}
+      </Select>
+      {#if format === 'cimxml'}<Checkbox labelText="Only the differences from the last exchanged version" bind:checked={isDifference} />{/if}
       <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
     </section>
   {/if}

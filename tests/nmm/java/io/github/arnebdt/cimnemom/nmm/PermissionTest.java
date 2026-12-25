@@ -336,6 +336,7 @@ class PermissionTest extends GridTestBase {
         paths.put("/{dataset}/models", List.of("models", "models?branch=work"));
         paths.put("/{dataset}/cimxml", List.of("cimxml?mas=" + encode(NORTH)));
         paths.put("/{dataset}/cimxml/log", List.of("cimxml/log"));
+        paths.put("/{dataset}/context/data", List.of("context/data?format=jsonld&mas=" + encode(NORTH)));
         paths.put("/{dataset}/validations", List.of("validations", "validations?commit=" + changed));
         paths.put("/{dataset}/change-sets", List.of("change-sets"));
         paths.put("/{dataset}/change-sets/{id}", List.of("change-sets/" + set));
@@ -348,6 +349,7 @@ class PermissionTest extends GridTestBase {
         paths.put("/{dataset}/validations/{id}", List.of());
         paths.put("/{dataset}/validations/{id}/report", List.of());
         paths.put("/{dataset}/scenario", List.of());
+        paths.put("/{dataset}/scenario/cimxml", List.of());
         paths.put("/datasets", List.of());
         paths.put("/session", List.of());
         paths.put("/permissions", List.of());
@@ -374,11 +376,46 @@ class PermissionTest extends GridTestBase {
                 }
             }
         }
+        // This answer is compressed. Thus the comparison above finds nothing.
+        assertThat(view(BOSS)).contains(OPEN, "top secret");
+        assertThat(view(ANNA)).contains(OPEN).doesNotContain("top secret", "SSH:example", "urn:uuid:" + SSH1);
         // The other data is visible, and the report tells that there is more data.
         assertThat(as(ANNA, "GET", "/" + dataset + "/" + paths.get("/{dataset}/sparql").getFirst(), null).body()).contains(OPEN);
         assertThat(as(ANNA, "GET", "/" + dataset + "/context?mas=" + encode(NORTH), null).body()).contains("\"limited\":true");
         assertThat(as(BOSS, "GET", "/" + dataset + "/context?mas=" + encode(NORTH), null).body()).contains("\"limited\":false");
         assertThat(as(BOSS, "GET", "/" + dataset + "/" + paths.get("/{dataset}/sparql").getFirst(), null).body()).contains("top secret");
+    }
+
+    private byte[] bytes(String user, String path) throws Exception {
+        token = user;
+        var response = client.send(request("GET", path, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).as(new String(response.body(), java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(200);
+        return response.body();
+    }
+
+    private String view(String user) throws Exception {
+        var file = bytes(user, "/" + dataset + "/context/data?format=jsonld&mas=" + encode(NORTH));
+        return new String(new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(file)).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    // [utest->dsn~scenario-export~1]
+    @Test
+    void theArchiveOfAScenarioContainsOnlyReadableData() throws Exception {
+        loadSecret();
+        var name = dataset + "-export";
+        json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON));
+        for (var user : List.of(BOSS, ANNA)) {
+            var text = new StringBuilder();
+            try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes(user, "/" + name + "/scenario/cimxml?difference=true")))) {
+                while (zip.getNextEntry() != null) {
+                    text.append(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            assertThat(text.toString()).contains(">eq<");
+            assertThat(text.toString().contains("top secret")).isEqualTo(user.equals(BOSS));
+        }
+        assertThat(as(ANNA, "GET", "/" + name + "/cimxml/log", null).body()).doesNotContain("does not contain", SSH1);
     }
 
     // [utest->dsn~permission-enforcement~1]

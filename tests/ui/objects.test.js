@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
-import { exportPath, importPath, loadPath, runSteps, typeOf } from '../../src/ui/lib/files.js'
+import { exportPath, importPath, loadPath, runSteps, typeOf, describeFile, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
 import * as objects from '../../src/ui/lib/objects.js'
 import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
 import { iri, commonProperties, homes, rank, readClasses } from '@cimnemom/cim'
@@ -137,6 +137,13 @@ describe('the files', () => {
     expect([typeOf('a.ZIP'), typeOf('a.xml'), typeOf('a.rdf')]).toEqual(['application/zip', 'application/xml', 'application/xml'])
     expect(importPath('/g', 'my branch', 'common')).toBe('/g/cimxml?branch=my+branch&kind=common')
     expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true)).toBe('/g/cimxml?mas=a&difference=true')
+  })
+  // [utest->dsn~ui-export~1]
+  it('have an address for each type of export', () => {
+    expect(viewPath('/g', new URLSearchParams({ mas: 'a' }), 'jelly')).toBe('/g/context/data?mas=a&format=jelly')
+    expect(scenarioPath('a b', { branch: 'x' }, true)).toBe('/a%20b/scenario/cimxml?branch=x&difference=true')
+    expect(describeFile({ name: 'a.zip', content: { size: 1500 } })).toBe('a.zip, 2 kB')
+    expect(describeFile({ name: 'a.zip', content: { size: 1 }, leftOut: 1 })).toContain('1 model is not in the file')
   })
   it('stop after an error, and tell which files did not start', async () => {
     const results = await runSteps([['a', async () => 'done'], ['b', async () => { throw new Error('incorrect') }], ['c', async () => 'done']], () => {})

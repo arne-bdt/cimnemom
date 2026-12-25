@@ -812,3 +812,15 @@ Covers:
 - `req~ui-review~2`
 
 Needs: impl, utest
+
+### Exports in the Web Interface
+`dsn~ui-export~1`
+
+Status: approved
+
+On the files page, the user selects the format of the export. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
+
+Covers:
+- `req~ui-export~1`
+
+Needs: impl, utest

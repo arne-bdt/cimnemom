@@ -84,5 +84,6 @@ export async function readResults(path, signal) {
 export async function download(path) {
   const response = await send(path, {})
   const name = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
-  return { content: await response.blob(), name, type: response.headers.get('Content-Type') ?? '' }
+  return { content: await response.blob(), name, type: response.headers.get('Content-Type') ?? '',
+    leftOut: Number(response.headers.get('Cimnemom-Left-Out') ?? 0) }
 }

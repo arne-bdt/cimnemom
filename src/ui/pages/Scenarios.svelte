@@ -1,8 +1,8 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Modal, TextInput } from 'carbon-components-svelte'
   import { may } from '../lib/access.js'
-  import { change, read } from '../lib/api.js'
-  import { runSteps } from '../lib/files.js'
+  import { change, download, read } from '../lib/api.js'
+  import { describeFile, runSteps, save, scenarioPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { defaultPeriod, problemOf, requestOf, toLocal, toUtc } from '../lib/scenarios.js'
   import { isEdit, readAuthor } from '../lib/session.js'
@@ -20,6 +20,8 @@
   let steps = $state.raw([])
   let deleted = $state('')
   let typed = $state('')
+  let exported = $state('')
+  let isDifference = $state(false)
   const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.mas).filter(Boolean))].sort())
   const profiles = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.profile))].sort())
   const times = $derived(period ?? defaultPeriod(model.scenarioTimes(data.entries)))
@@ -53,6 +55,15 @@
     if (await run([[`Delete ${dataset}`, async () => { await change(`/datasets/${encodeURIComponent(dataset)}`, { method: 'DELETE', author: readAuthor() }); return 'The dataset and all of its versions do not exist now.' }]])
       && dataset === data.dataset) navigate(open('', { view: 'scenarios' }))
   }
+  const exportScenario = (dataset) => {
+    exported = ''
+    const version = dataset === data.dataset ? model.versionParameters(selection.at) : {}
+    return run([[`Export ${dataset}`, async () => {
+      const file = await download(scenarioPath(dataset, version, isDifference))
+      save(file.name, file.content)
+      return describeFile(file)
+    }]])
+  }
   const toggle = (list, item, isSelected) => isSelected ? [...new Set([...list, item])] : list.filter((other) => other !== item)
 </script>
 
@@ -72,12 +83,20 @@
           <td>{#if scenario}{scenario.source}, commit {scenario.sourceCommit.slice(-8)}{:else if !isLoaded}<span class="quiet">not loaded</span>{:else}<span class="quiet">not a scenario</span>{/if}</td>
           <td>{#if scenario}<Time time={scenario.start} /> to <Time time={scenario.end} />{/if}</td>
           <td class="text">{scenario ? scenario.mas.map(model.showAuthority).join(', ') || 'all' : ''}</td>
-          <td>{#if scenario}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>{/if}
+          <td>{#if scenario}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>
+              <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { exported = dataset }}>Export …</Button>{/if}
             {#if may('CONFIGURE') || scenario && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
       {/each}
     </Table>
   {/snippet}
 </Loader>
+
+<Modal size="sm" open={Boolean(exported)} modalHeading={`Export ${exported}`} primaryButtonText="Export the scenario" secondaryButtonText="Cancel"
+  on:click:button--secondary={() => { exported = '' }} on:close={() => { exported = '' }} on:submit={() => exported && exportScenario(exported)}>
+  <p>The archive contains the CIMXML models of all times{exported === data.dataset ? `, from the version ${(selection.at || 'branch=main').replace('=', ' ')}` : ', from the branch main'}. Results that do not agree with their inputs are not in it.</p>
+  <Checkbox labelText="Only the first time as full models, then the difference from each time to the next one" bind:checked={isDifference} />
+  {#if isDifference}<p>The receiver must import the complete archive. The models of the later times get new identifiers.</p>{/if}
+</Modal>
 
 <Modal danger size="sm" open={Boolean(deleted)} modalHeading={`Delete ${deleted}?`} primaryButtonText="Delete the dataset" secondaryButtonText="Keep it" primaryButtonDisabled={typed !== deleted}
   on:click:button--secondary={() => { deleted = '' }} on:close={() => { deleted = '' }} on:submit={() => typed === deleted && remove(deleted)}>

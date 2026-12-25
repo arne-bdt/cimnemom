@@ -590,3 +590,15 @@ Covers:
 - `feat~permissions~1`
 
 Needs: dsn
+
+### Exports in the Browser
+`req~ui-export~1`
+
+Status: approved
+
+The web interface must let a user export the context as models or as a file for other RDF databases, and export a complete scenario. If a file does not contain all models of the scenario, the web interface must tell the user.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

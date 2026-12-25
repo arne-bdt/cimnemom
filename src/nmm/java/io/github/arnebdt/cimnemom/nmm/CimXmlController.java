@@ -53,6 +53,8 @@ class CimXmlController {
 
     private static final Logger LOG = LoggerFactory.getLogger(CimXmlController.class);
     private static final String ZIP = "application/zip";
+    /** The number of models that the archive of a scenario does not contain. */
+    private static final String LEFT_OUT = "Cimnemom-Left-Out";
     private static final int MAX_ENTRIES = 1000;
     private static final int BYTES_BEFORE_SENDING = 1 << 20;
 
@@ -311,8 +313,48 @@ class CimXmlController {
         });
     }
 
-    /** One file of an export. The previous model is null for a full model. */
-    private record File(Exporter.Exported model, Register.Entry previous) {
+    /**
+     * Export all models of the period of a scenario.
+     *
+     * @param difference if true, the archive contains a full model for the first time, and difference models from each time to the next one
+     */
+    // [impl->dsn~scenario-export~1]
+    @Needs(Right.READ)
+    @GetMapping("/{dataset}/scenario/cimxml")
+    void exportScenario(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference,
+                        HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var version = Version.of(request).checkSaved();
+        record(dataset, Type.EXPORT, version, record -> {
+            var commit = store.resolve(dataset, version.selector());
+            record.commit = commit;
+            var scenario = Scenarios.Scenario.of(dataset, store.graphOrEmpty(dataset, commit, Scenarios.GRAPH));
+            var context = contexts.period(dataset, version.selector(), commit, scenario.start(), scenario.end());
+            var access = users.forReading(dataset);
+            long others = workingData.of(dataset, commit).keySet().stream().filter(access::canRead).count() - context.chosen().size();
+            if (others > 0) {
+                record.detail = "The archive does not contain " + others + " models of the dataset. They are outside the period, or they do not agree with the other data.";
+            }
+            response.setHeader(LEFT_OUT, String.valueOf(others));
+            var cimXml = schemas.of(new RemoteState(store, dataset, commit));
+            var files = exporter.export(dataset, context, cimXml.schemas(), null, difference, model -> check(dataset, context, model)).stream()
+                    .map(model -> new File(model, model.before() == null ? null : model.before().entry(),
+                            model.before() == null ? null : model.before().item().source(commit))).toList();
+            files.forEach(file -> record.models.add(file.model().entry().model()));
+            writeArchive(dataset, context, cimXml, files, response);
+            return null;
+        });
+    }
+
+    /**
+     * One file of an export. The previous model is null for a full model.
+     *
+     * @param source the commit from which the service can read the content of the previous model
+     */
+    private record File(Exporter.Exported model, Register.Entry previous, UUID source) {
+    }
+
+    private void check(String dataset, Context context, Exporter.Exported model) {
+        CimXml.checkFull(model.entry().headerGraph(), content(dataset, context, model));
     }
 
     private void export(String dataset, ContextRequest request, List<String> graphs, boolean difference,
@@ -333,22 +375,30 @@ class CimXmlController {
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
         // Find a problem before the register changes and before the client gets the first model.
         var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
-                model -> CimXml.checkFull(model.entry().headerGraph(), content(dataset, context, model)));
-        var files = models.stream().map(model -> new File(model, difference ? exporter.previous(dataset, model.entry()) : null)).toList();
+                false, model -> check(dataset, context, model));
+        var files = models.stream().map(model -> {
+            var previous = difference ? exporter.previous(dataset, model.entry()) : null;
+            return new File(model, previous, previous == null ? null : previous.revision());
+        }).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
-        response.setHeader(HttpHeaders.ETAG, "\"" + context.commit() + "\"");
         if (graphs != null && files.size() == 1) {
             // Write the document first. Then an error message is still possible.
             var document = new ByteArrayOutputStream();
+            response.setHeader(HttpHeaders.ETAG, "\"" + context.commit() + "\"");
             write(dataset, context, cimXml, files.getFirst(), document);
             response.setContentType(MediaType.APPLICATION_XML_VALUE);
             attachment(response, fileName(files.getFirst()));
             document.writeTo(response.getOutputStream());
             return;
         }
+        writeArchive(dataset, context, cimXml, files, response);
+    }
+
+    private void writeArchive(String dataset, Context context, CimXml cimXml, List<File> files, HttpServletResponse response) throws IOException {
+        response.setHeader(HttpHeaders.ETAG, "\"" + context.commit() + "\"");
         response.setBufferSize(BYTES_BEFORE_SENDING);
         response.setContentType(ZIP);
-        attachment(response, dataset + ".zip");
+        attachment(response, dataset + ".cimxml.zip");
         try (var zip = new ZipOutputStream(new ContentOutputStream(response.getOutputStream()))) {
             for (var file : files) {
                 zip.putNextEntry(new ZipEntry(fileName(file)));
@@ -359,7 +409,7 @@ class CimXmlController {
     }
 
     private Graph content(String dataset, Context context, Exporter.Exported model) {
-        return store.graph(dataset, model.item().source(context.commit()), model.item().data().part().model());
+        return store.graphOrEmpty(dataset, model.item().source(context.commit()), model.item().data().part().model());
     }
 
     private void write(String dataset, Context context, CimXml cimXml, File file, OutputStream out) {
@@ -368,9 +418,18 @@ class CimXmlController {
         if (previous == null) {
             cimXml.writeFull(file.model().entry().headerGraph(), content, out);
         } else {
-            cimXml.writeDifference(previous.headerGraph(), store.graph(dataset, previous.revision(), NodeFactory.createURI(previous.graph())),
-                    file.model().entry().headerGraph(), content, out);
+            var from = store.graphOrEmpty(dataset, file.source(), NodeFactory.createURI(previous.graph()));
+            if (file.model().before() != null && (hasBlankNode(from) || hasBlankNode(content))) {
+                // A difference model cannot contain a blank node.
+                cimXml.writeFull(file.model().entry().headerGraph(), content, out);
+            } else {
+                cimXml.writeDifference(previous.headerGraph(), from, file.model().entry().headerGraph(), content, out);
+            }
         }
+    }
+
+    private static boolean hasBlankNode(Graph graph) {
+        return graph.stream().anyMatch(triple -> triple.getSubject().isBlank() || triple.getObject().isBlank());
     }
 
     private static String fileName(File file) {

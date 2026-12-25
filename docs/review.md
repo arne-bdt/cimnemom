@@ -190,6 +190,11 @@ Add new rows at the end. Delete a row after the review.
 | R181 | 2026-12-25 | A restore loads a new database and then exchanges the names. The old data stays until the next restore. | An error or a wrong selection must not destroy the only copy. The disadvantage is the space for a second copy. | `dsn~restore~1` |
 | R182 | 2026-12-25 | The command does not delete old backups, has no encryption and has no schedule. | Each organization has its own rules and tools for this. | [README](../README.md) |
 | R183 | 2026-12-25 | For a second instance (SEC-16), the documents refer to the replication of PostgreSQL. The agent did not test this. | The services keep no permanent data themselves. | [Deployment](arc42/07-deployment.md) |
+| R184 | 2026-12-25 | You requested exports of a view and of a scenario. The agent wrote and approved the requirements and the design. | You described the formats and the two forms of the scenario archive. | `dsn~view-export~1`, `dsn~scenario-export~1`, `dsn~ui-export~1` |
+| R185 | 2026-12-25 | The file of a view uses the graph names of the context, and not the names with authority and time. | The same queries then operate in the other database. The disadvantage is that the data of all authorities is in one graph for each profile. | `dsn~view-export~1` |
+| R186 | 2026-12-25 | The ending for JSON-LD is `.jsonld.gz`, and not `.json-ld.gz`. | Apache Jena selects the reader with the ending, and `.jsonld` is the registered one. | `dsn~view-export~1` |
+| R187 | 2026-12-25 | In a scenario archive with differences, the models of the later times get new identifiers. | Their headers must refer to the time before. The header of an exchanged model must not change. | `dsn~scenario-export~1` |
+| R188 | 2026-12-25 | A scenario archive does not contain results that do not agree with their inputs. The user sees their number. | This is the same rule as for a context and for a new scenario. | `dsn~scenario-export~1` |
 
 ## Questions
 

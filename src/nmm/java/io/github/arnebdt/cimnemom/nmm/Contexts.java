@@ -124,6 +124,14 @@ class Contexts {
         return selection;
     }
 
+    /** All data of a period as one context. It can contain the same data for more than one time. */
+    // [impl->dsn~scenario-export~1]
+    Context period(String dataset, Selector selector, UUID commit, Instant start, Instant end) {
+        var selection = between(dataset, selector, commit, List.of(), start, end);
+        return new Context(commit, null, selection.data().values().stream()
+                .map(data -> new Chosen(data, selection.isNewest(data), "a part of the period", null, null)).toList(), List.of(), List.of(), false);
+    }
+
     private Dependencies dependencies(String dataset, Selector selector) {
         // Without the parameter asOf, the register contains the complete knowledge.
         return new Dependencies(ids -> {

@@ -108,3 +108,23 @@ Covers:
 - `req~temporary-branches~1`
 
 Needs: impl, utest
+
+### Archive of a Scenario
+`dsn~scenario-export~1`
+
+Status: approved
+
+`GET /{dataset}/scenario/cimxml` returns an archive with the models of all [contexts](contexts.md#resolution-of-a-context) in the period of the scenario. Thus results that do not agree with their inputs are not in it. The response header `Cimnemom-Left-Out` and the exchange log contain the number of the other models in the dataset that the user can read.
+
+Without a parameter, the identifiers follow the [usual rules](model-exchange.md#identifiers-of-an-export). With `difference=true`, the models with the same purpose, profile and authority are a series in the sequence of their times:
+
+- The first model is a full model.
+- Each later model is a difference model. It supersedes the model of the time before.
+- If a model of the series contains a blank node, the archive contains a full model, because a difference model cannot contain it.
+
+The receiver finds the base of a difference only through the superseded model. Thus a later model needs a new identifier if its header has a different predecessor. Models that depend on it then also get new identifiers. A repeated request gives the same models. Only this export uses them again. All other exports keep the usual identifiers.
+
+Covers:
+- `req~export-scenario~1`
+
+Needs: impl, utest
