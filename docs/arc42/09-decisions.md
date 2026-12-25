@@ -29,4 +29,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0023](../adr/0023-serve-the-map-from-one-local-file.md) | Accepted | The NMM service supplies the map from one file. MapLibre draws it. |
 | [0024](../adr/0024-move-dx-prof-to-opencgmes.md) | Accepted | OpenCGMES reads, derives and examines descriptions of profiles. The NMM service keeps the rule sets and executes the validations. |
 | [0025](../adr/0025-separate-the-views-and-share-diagrams.md) | Accepted | Diagrams and the map are packages with a contract. A diagram of more than one authority is common data. |
-| [0026](../adr/0026-load-results-only-when-necessary.md) | Accepted | The store loads SV only when a query needs it. QLever is an optional helper for questions about many times. |
+| [0026](../adr/0026-read-large-graphs-from-files.md) | Accepted | The store reads large graphs, first SV, from compact temporary files. PostgreSQL stays the only permanent store. |

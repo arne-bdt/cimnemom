@@ -171,7 +171,7 @@ Add new rows at the end. Delete a row after the review.
 | R159 | 2026-12-25 | A contract names classes and properties, not versions of profiles. A mode without the necessary data is now disabled, and the page tells the reason. The agent added three terms to the glossary. | The server is generic, and a different profile can contain the same classes. | `dsn~package-contracts~1` |
 | R163 | 2026-12-25 | You answered Q6: a change set has the status draft, in review, approved or rejected. | You agreed to the proposal. The requirements for this status follow. | [Roadmap](roadmap.md), M2 |
 | R164 | 2026-12-25 | The agent measured 20 grids with 19 million triples. The memory grows linearly. After a restart, the data was available after approximately 30 s. | The risk list asked for this. | [Risks](arc42/11-risks.md) |
-| R165 | 2026-12-25 | The agent examined your idea about QLever and accepted ADR 26. First, the store loads SV when necessary. QLever is the second step, for questions about many times. | Loading 35 grids for one time needs only 1.2 s. `SERVICE` is slow in most positions, and QLever does not know our permissions. | [ADR 26](adr/0026-load-results-only-when-necessary.md) |
+| R165 | 2026-12-25 | You decided against QLever, and asked for a test of temporary files. The agent accepted ADR 26: large graphs come from compact files, first for SV. | A usual file saves almost no time. A compact file needs almost no Java memory, and the queries have a similar speed. | [ADR 26](adr/0026-read-large-graphs-from-files.md) |
 
 ## Questions
 

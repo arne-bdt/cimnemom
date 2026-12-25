@@ -8,7 +8,7 @@ The open questions for the project owner are in the [review list](../review.md#q
 
 | Risk | Effect | Action |
 |---|---|---|
-| The data of all datasets in use must fit in the memory of the server. | Too much data stops the server. | 20 grids with 19 million triples needed 3 GB, thus 35 grids need approximately 5.5 GB. Load results only when necessary, see [ADR 26](../adr/0026-load-results-only-when-necessary.md). |
+| The data of all datasets in use must fit in the memory of the server. | Too much data stops the server. | 20 grids with 19 million triples needed 3 GB, thus 35 grids need approximately 5.5 GB. Read large graphs from files, see [ADR 26](../adr/0026-read-large-graphs-from-files.md). |
 | The start of the store reads all events, but not all changes. | The start becomes slower after very many commits. | Measure a dataset with 100,000 commits. |
 | An import transfers full graphs between the store and the NMM service. | An import of a very large model is slow. | A grid with 0.95 million triples needed 8 s to 9 s, also as number 20. Measure one model of 10 million triples. |
 | A query that reads all statements of all grids must find repeated statements. | The count of 19 million triples needed 17 s. A search by name needed 0.04 s. | Do not search for repeated statements if the graphs have different authorities. |
