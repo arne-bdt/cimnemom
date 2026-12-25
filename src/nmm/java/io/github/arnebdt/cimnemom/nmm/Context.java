@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -29,9 +30,10 @@ import org.apache.jena.vocabulary.RDF;
  * @param chosen  the selected working data. The data that others use comes first.
  * @param leftOut working data for the same authorities and time that the context does not contain
  * @param missing models that the selected data needs and that the server does not know
+ * @param isLimited true if there is more data that the user cannot read
  */
 // [impl->dsn~context-report~1]
-record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing) {
+record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing, boolean isLimited) {
 
     /**
      * Selected working data.
@@ -61,9 +63,27 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
         static Links of(Dependencies register, WorkingData data, Register.Entry model, Map<Node, WorkingData> current) {
             return new Links(register.uses(data, model, current), register.isOutdated(data, model, current));
         }
+
+        Links visible(Access access) {
+            return access.isAll() ? this : new Links(uses.stream().filter(use -> access.canRead(use.graph())).toList(), isOutdated);
+        }
     }
 
     record Missing(WorkingData user, String model) {
+    }
+
+    /** The context without the data that the user cannot read. */
+    // [impl->dsn~permission-enforcement~1]
+    Context visible(Access access) {
+        if (access.isAll()) {
+            return this;
+        }
+        var readable = chosen.stream().filter(item -> access.canRead(item.data().part().model()))
+                .map(item -> new Chosen(item.data(), item.isNewest(), Users.visible(access, item.reason()), item.model(), item.links().visible(access))).toList();
+        return new Context(commit, scenarioTime, readable,
+                leftOut.stream().filter(item -> access.canRead(item.data().part().model()))
+                        .map(item -> new LeftOut(item.data(), Users.visible(access, item.reason()), item.isResult(), item.model(), item.links().visible(access))).toList(),
+                missing.stream().filter(item -> access.canRead(item.user().part().model())).toList(), readable.size() < chosen.size());
     }
 
     /** The names for the store. */
@@ -157,8 +177,12 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
         return data.part().modelInContext().getURI().equals(name) || data.part().headerInContext().getURI().equals(name);
     }
 
-    /** The report for a client. */
-    record Report(UUID commit, Instant scenarioTime, List<Item> models, List<Item> leftOut, List<MissingItem> missing) {
+    /**
+     * The report for a client.
+     *
+     * @param limited true if the context has more data that the user cannot read
+     */
+    record Report(UUID commit, Instant scenarioTime, List<Item> models, List<Item> leftOut, List<MissingItem> missing, boolean limited) {
     }
 
     /**
@@ -186,7 +210,7 @@ record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<Left
         return new Report(commit, scenarioTime,
                 chosen.stream().map(item -> item(item.data(), item.reason(), item.model(), item.links())).toList(),
                 leftOut.stream().map(item -> item(item.data(), item.reason(), item.model(), item.links())).toList(),
-                missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList());
+                missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList(), isLimited);
     }
 
     static Item item(WorkingData data, String reason, Register.Entry model, Links links) {

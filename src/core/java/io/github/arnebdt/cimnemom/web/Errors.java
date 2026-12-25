@@ -32,6 +32,7 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
             case INVALID -> HttpStatus.BAD_REQUEST;
             case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED -> HttpStatus.CONFLICT;
             case PRECONDITION_FAILED -> HttpStatus.PRECONDITION_FAILED;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
         };
         var problem = problem(status, e.code().name().toLowerCase(), e.getMessage());
@@ -64,8 +65,16 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    protected static ResponseEntity<Object> send(ProblemDetail problem, HttpServletResponse response, Exception cause) {
+    /** Remove data from a message that the user must not see. */
+    protected String visible(String detail) {
+        return detail;
+    }
+
+    protected ResponseEntity<Object> send(ProblemDetail problem, HttpServletResponse response, Exception cause) {
         reset(response, cause);
+        if (problem.getStatus() != HttpStatus.FORBIDDEN.value()) {
+            problem.setDetail(visible(problem.getDetail()));
+        }
         return ResponseEntity.status(problem.getStatus()).body(problem);
     }
 

@@ -55,6 +55,7 @@ class CimXmlController {
     private static final int MAX_ENTRIES = 1000;
     private static final int BYTES_BEFORE_SENDING = 1 << 20;
 
+    private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
     private final SchemaCache schemas;
@@ -66,7 +67,8 @@ class CimXmlController {
     private final long maxImportBytes;
 
     CimXmlController(StoreClient store, ModelChanges changes, SchemaCache schemas, ExchangeLog exchangeLog,
-                     Register register, WorkingDataCache workingData, Contexts contexts, Exporter exporter, NmmSettings settings) {
+                     Register register, WorkingDataCache workingData, Contexts contexts, Exporter exporter, NmmSettings settings, Users users) {
+        this.users = users;
         this.store = store;
         this.changes = changes;
         this.schemas = schemas;
@@ -86,6 +88,7 @@ class CimXmlController {
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore
      */
+    @Needs(Right.EDIT)
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", ZIP})
     ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String mas,
                                 @RequestParam(required = false) String kind,
@@ -158,6 +161,7 @@ class CimXmlController {
         forgetDiscarded(dataset, models);
         var plan = new Importer(start, workingData.of(dataset, head), cimXml, reader(dataset, head), target,
                 Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(models);
+        users.requireAnyChange(dataset, version.branch(), plan.sent());
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
             var newest = store.head(dataset, version.branch());
             if (!newest.equals(head)) {
@@ -217,6 +221,7 @@ class CimXmlController {
     }
 
     /** The imports and exports from new to old. */
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/cimxml/log")
     List<ExchangeLog.Entry> log(@PathVariable String dataset, @RequestParam(defaultValue = "100") int limit) {
         if (limit < 1 || limit > MAX_ENTRIES) {
@@ -224,7 +229,16 @@ class CimXmlController {
         }
         // An unknown dataset gives an error.
         store.head(dataset, Selector.MAIN);
-        return exchangeLog.entries(dataset, limit);
+        var entries = exchangeLog.entries(dataset, limit);
+        var access = users.forReading();
+        if (access.isAll()) {
+            return entries;
+        }
+        // An import that failed has models without data. Only its author can see it.
+        var graphs = register.models(dataset, entries.stream().flatMap(entry -> entry.models().stream()).distinct().toList());
+        var user = users.current().name();
+        return entries.stream().filter(entry -> entry.author().equals(user) || !entry.models().isEmpty() && entry.models().stream()
+                .allMatch(model -> graphs.containsKey(model) && access.canRead(graphs.get(model).graph()))).toList();
     }
 
     private List<CimDatasetGraph> readArchive(InputStream in, CimXml cimXml) throws IOException {
@@ -278,6 +292,7 @@ class CimXmlController {
      * @param graphs     the names of the graphs in the context, or null for all
      * @param difference if true, a model whose previous version is known becomes a difference model
      */
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/cimxml")
     void export(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
                 @RequestParam(defaultValue = "false") boolean difference, HttpServletRequest request, HttpServletResponse response)

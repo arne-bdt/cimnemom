@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.query.QueryException;
 import org.apache.jena.query.QueryFactory;
 import org.apache.jena.update.UpdateFactory;
@@ -85,9 +87,24 @@ class Views {
     }
 
     private final Contexts contexts;
+    private final Users users;
 
-    Views(Contexts contexts) {
+    Views(Contexts contexts, Users users) {
         this.contexts = contexts;
+        this.users = users;
+    }
+
+    /** A request that names data without permission gets an error. An empty result could look like a fact. */
+    // [impl->dsn~permission-enforcement~1]
+    private void requireRead(Collection<String> names) {
+        var access = users.forReading();
+        for (var name : names) {
+            boolean isHidden = Part.isContextName(name) ? !name.equals(Part.CONTEXT.getURI()) && !access.canReadSome(name)
+                    : name.startsWith("cgmes:") && Part.of(NodeFactory.createURI(name)).isPresent() && !access.canRead(name);
+            if (isHidden) {
+                throw Access.denied(NodeFactory.createURI(name));
+            }
+        }
     }
 
     private static boolean isForm(HttpServletRequest request, byte[] body) {
@@ -109,6 +126,7 @@ class Views {
         for (var name : List.of("default-graph-uri", "named-graph-uri", "using-graph-uri", "using-named-graph-uri")) {
             names.addAll(parameters.getOrDefault(name, List.of()));
         }
+        requireRead(names);
         names.removeIf(name -> !Part.isContextName(name));
         return of(dataset, parameters, names, ANY_GRAPH.matcher(normal).find(), "");
     }
@@ -136,6 +154,7 @@ class Views {
     View ofGraphs(String dataset, HttpServletRequest request, String parameter) {
         var parameters = ContextRequest.parameters(request.getQueryString());
         var names = new LinkedHashSet<>(parameters.getOrDefault(parameter, List.of()));
+        requireRead(names);
         names.removeIf(name -> !Part.isContextName(name));
         return names.isEmpty() ? View.NONE : of(dataset, parameters, names, false, "");
     }

@@ -1,7 +1,6 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.web.Formats;
-import io.github.arnebdt.cimnemom.web.ViewHeader;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
@@ -65,7 +64,7 @@ class SparqlController {
         var query = new SparqlQuery(text, request.getRequestURL().toString(), graphs(request, "default-graph-uri"), graphs(request, "named-graph-uri"));
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), query.formats());
         var out = Responses.start(response, Formats.mediaType(format), commit);
-        query.execute(View.of(request.getHeader(ViewHeader.NAME), store::state).dataset(store.state(commit.id())), format, settings.queryTimeout(), out);
+        query.execute(Version.view(request, store).dataset(store.state(commit.id())), format, settings.queryTimeout(), out);
     }
 
     @PostMapping(path = "/{dataset}/update", consumes = FORM)
@@ -84,7 +83,7 @@ class SparqlController {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
         var update = new SparqlUpdate(text, request.getRequestURL().toString(), graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"));
-        var view = View.of(request.getHeader(ViewHeader.NAME), store::state);
+        var view = Version.view(request, store);
         version.change(store, "SPARQL update", state -> update.changes(state, view, settings.queryTimeout()), request, response);
     }
 

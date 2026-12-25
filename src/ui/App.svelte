@@ -1,5 +1,5 @@
 <script>
-  import { Content, Header, HeaderNav, HeaderNavItem, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
+  import { Content, Header, HeaderNav, HeaderNavItem, HeaderUtilities, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
   import { read } from './lib/api.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from './lib/schema.js'
@@ -22,12 +22,15 @@
   import Generate from './pages/Generate.svelte'
   import Validation from './pages/Validation.svelte'
   import Rules from './pages/Rules.svelte'
+  import Permissions from './pages/Permissions.svelte'
+  import Review from './pages/Review.svelte'
   import { APPEARANCES } from './lib/theme.js'
+  import { logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, rules: Rules, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing, draw: Generate }
-  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['diagrams', 'Diagrams'], ['validation', 'Validation'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
-  const AREA = { rules: 'validation', object: 'objects', commit: 'history', edit: 'objects', table: 'objects', diagram: 'diagrams', map: 'diagrams', draw: 'diagrams', compare: 'scenarios' }
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, rules: Rules, permissions: Permissions, review: Review, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing, draw: Generate }
+  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['diagrams', 'Diagrams'], ['validation', 'Validation'], ['review', 'Review'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
+  const AREA = { rules: 'validation', object: 'objects', commit: 'history', edit: 'objects', changes: 'review', table: 'objects', diagram: 'diagrams', map: 'diagrams', draw: 'diagrams', compare: 'scenarios' }
 
   /** @type {{ appearance: string, setAppearance: (value: string) => void }} */
   let { appearance, setAppearance } = $props()
@@ -35,6 +38,8 @@
   let reloads = $state(0)
   let data = $state.raw(null)
   let problem = $state.raw(null)
+  /** A user without a role has no data, but can log out. */
+  let session = $state.raw(null)
   let isBusy = $state(true)
   const selection = $derived(model.readSelection(address))
 
@@ -66,10 +71,18 @@
 
   async function load(dataset, at, signal) {
     isBusy = true
-    const next = { datasets: [], dataset, at, base: '', refs: [], entries: [], schema: null, problem: null }
+    const next = { datasets: [], dataset, at, base: '', refs: [], entries: [], schema: null, problem: null, session: null }
     try {
+      next.session = await readSession(dataset, signal)
+      setSession(next.session)
+      session = next.session
       next.datasets = await read('/datasets', signal)
-      next.dataset ||= next.datasets[0] ?? ''
+      if (!next.dataset && next.datasets.length) {
+        next.dataset = next.datasets[0]
+        // The first dataset can be a scenario, and its branches are not protected.
+        next.session = await readSession(next.dataset, signal)
+        setSession(next.session)
+      }
       if (next.dataset) {
         next.base = `/${encodeURIComponent(next.dataset)}`
         const version = new URLSearchParams(model.versionParameters(at))
@@ -94,7 +107,7 @@
   }
 
   /** The history and the list of the branches are always available. */
-  const needsData = $derived(!['files', 'history', 'commit'].includes(selection.view))
+  const needsData = $derived(!['files', 'history', 'commit', 'permissions'].includes(selection.view))
   const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
   const isGone = $derived(data?.problem?.code === 'not_found' && isEdit(selection))
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
@@ -119,6 +132,10 @@
       <HeaderNavItem href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view })} {text} isSelected={(AREA[selection.view] ?? selection.view) === view} />
     {/each}
   </HeaderNav>
+  <HeaderUtilities>
+    <a class="user" href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'permissions' })}>{session?.login ? session.name : 'Permissions'}</a>
+    {#if session?.login}<button class="user" type="button" onclick={() => logout().catch((error) => { problem = error })}>Log out</button>{/if}
+  </HeaderUtilities>
 </Header>
 
 <Content>
@@ -156,12 +173,12 @@
     <p>Its data is in the database, but not in the memory of the server. <a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a></p>
   {:else if needsData && data.problem}
     <Problem error={data.problem} />
-  {:else if !data.datasets.length && selection.view !== 'files'}
+  {:else if !data.datasets.length && !['files', 'permissions'].includes(selection.view)}
     <h1>Welcome</h1>
-    <p>There is no dataset. <a href="?view=files">Make the first dataset and import files</a>.</p>
+    <p>There is no dataset. {#if session?.rights.includes('CONFIGURE')}<a href="?view=files">Make the first dataset and import files</a>.{:else}A model administrator can make the first dataset.{/if}</p>
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
-    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : selection.view === 'validation' ? selection.dataset : selection.view === 'table' ? selection.type + selection.at : ''}`}
+    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : ['validation', 'review'].includes(selection.view) ? selection.dataset + (selection.view === 'review' ? selection.at : '') : selection.view === 'table' ? selection.type + selection.at : ''}`}
       <div aria-busy={isBusy}><Page selection={current} {data} {navigate} reload={() => reloads++} /></div>
     {/key}
   {/if}

@@ -62,6 +62,8 @@ M1 is in progress. These functions are not complete:
 
 Goal: An organization can operate cimnemom safely, and only authorized persons can change official data.
 
+[Login, sessions, roles and permissions](design/login.md) operate. The approval is a merge into a protected branch, without configurable steps.
+
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
 | Roles | It gives each role only the necessary permissions. It applies the same permissions to the user interface, SPARQL and all other interfaces. | S: MV-7, IF-50, SEC-1, SEC-3, SEC-4, SEC-26. B5: MV-8, NP-5 |
@@ -133,7 +135,7 @@ The [scenarios](requirements/scenarios.md) are the first part of M6. The module 
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
-Steps W1 to W4, W6 and W7 are complete. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
+Steps W1 to W7 are complete, with the limits in the table. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
 The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
 
@@ -160,7 +162,7 @@ The sequence has three rules. A step first uses functions that the server alread
 | W2: Edit and save | Change, create and delete objects in forms that the schema supplies. See all changes before "Save", and undo them. See a warning if a change breaks a link. Solve conflicts. | The values of the two sides in the report of a conflict |
 | W3: Check | Start a check before "Save" or at any time. Go from a result to the object. Select rules and export the report. | – |
 | W4: Scenarios and administration | Make, compare and delete scenarios. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
-| W5: Review and approval | Send changes for approval. Compare the old values with the new values. Approve or reject changes. | Login, roles and the status of changes (M2) |
+| W5: Review and approval | Save changes into a branch. Compare the old values with the new values. Merge the branch after the review. | A status and comments for a review (M2) |
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
 | W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. Make diagrams from the grid, and see voltages, loadings and flows. Add a local background to the map. | – |
 

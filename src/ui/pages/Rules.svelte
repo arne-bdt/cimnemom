@@ -2,6 +2,7 @@
   import { Button, Checkbox, InlineLoading, InlineNotification, Search, Select, SelectItem, TextArea, TextInput } from 'carbon-components-svelte'
   import { change, download, query } from '../lib/api.js'
   import { runSteps, save } from '../lib/files.js'
+  import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import * as rules from '../lib/rules.js'
   import { localName } from '../lib/schema.js'
@@ -10,7 +11,7 @@
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   let { selection, data, reload } = $props()
-  const branch = $derived(branchOf(selection))
+  const branch = $derived(may('CONFIGURE') ? branchOf(selection) : null)
   let task = $state('')
   let steps = $state.raw([])
   let filter = $state('')
@@ -60,7 +61,7 @@
 
 <h1>Rules</h1>
 <p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation' })}>Back to the validation</a></p>
-{#if !branch}<p role="status">Select a branch to change the rules. A tag, an old commit or your unsaved changes do not permit this.</p>{/if}
+{#if !may('CONFIGURE')}<p role="status">Only a model administrator can change the rules.</p>{:else if !branch}<p role="status">Select a branch to change the rules. A tag, an old commit or your unsaved changes do not permit this.</p>{/if}
 <div aria-live="polite">
   {#if task}<InlineLoading description={`${task} …`} />{/if}
   {#each steps as { isDone, text, detail }}<InlineNotification kind={isDone ? 'success' : 'error'} lowContrast hideCloseButton focusOnOpen={false} title={text} subtitle={detail} />{/each}

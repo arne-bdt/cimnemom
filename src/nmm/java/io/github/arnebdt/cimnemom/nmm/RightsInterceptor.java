@@ -1,0 +1,43 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.Arrays;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+/** Examines the rights of the user before each request. */
+// [impl->dsn~roles~1]
+@Component
+class RightsInterceptor implements HandlerInterceptor {
+
+    private final Users users;
+
+    RightsInterceptor(Users users) {
+        this.users = users;
+    }
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (!(handler instanceof HandlerMethod method) || !method.getBeanType().getPackage().equals(RightsInterceptor.class.getPackage())) {
+            return true;
+        }
+        var needs = method.getMethodAnnotation(Needs.class);
+        if (needs == null) {
+            // This is also an error without a login. Then each test finds it.
+            throw new IllegalStateException("The method " + method + " does not tell which right it needs.");
+        }
+        var rights = users.current().rights();
+        if (needs.value().length > 0 && Stream.of(needs.value()).noneMatch(rights::contains)) {
+            throw new VersionException(Code.FORBIDDEN, rights.isEmpty()
+                    ? "You have no role in cimnemom. An administrator of the login server must give you one."
+                    : "You do not have the necessary right. The request needs " + Arrays.stream(needs.value()).map(Enum::name).collect(Collectors.joining(" or ")) + ".");
+        }
+        return true;
+    }
+}

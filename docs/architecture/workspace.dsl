@@ -9,6 +9,8 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         tools = softwareSystem "SPARQL and CGMES tools" "Send queries, models and shapes." "External"
         mapsource = softwareSystem "Protomaps" "Supplies map data of OpenStreetMap." "External"
 
+        accounts = softwareSystem "Sources of accounts" "Google, Microsoft, or a directory with LDAP." "External"
+
         system = softwareSystem "cimnemom" "Manages CIM-based network models and explains them." {
             book = container "Book" "Explains CIM and CGMES with examples that operate in the browser." "VitePress, Comunica, shacl-engine"
             nmm = container "NMM service" "Manages models, headers and files. It is the address for all clients." "Java, Spring Boot, OpenCGMES" {
@@ -20,6 +22,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 register = component "Register" "Connects the exchanged models with the commits." "JDBC"
                 cimxml = component "CimXml" "Reads and writes CIMXML with the schemas of the dataset." "OpenCGMES"
                 schemas = component "Schemas" "Reads the schemas of a dataset, and gives names and datatypes to its models." "OpenCGMES"
+                users = component "Users" "Finds the user, the roles and the permissions of each request." "Spring Security"
                 exchangelog = component "ExchangeLog" "Records each import and export." "JDBC"
                 storeclient = component "StoreClient" "Reads graphs and sends commits." "Spring RestClient"
             }
@@ -30,6 +33,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 log = component "log" "Reads and writes events, changes and snapshots." "JDBC, Jelly, Zstandard"
             }
             mapupdate = container "Map update" "Gets the background of the map. It operates only when the operator starts it." "Shell, pmtiles"
+            login = container "Login service" "Identifies users and programs, and gives them roles. It is optional." "Keycloak"
             data = container "Database" "Contains the events, changes and snapshots of each dataset, the register and the exchange log." "PostgreSQL" "Store"
         }
 
@@ -46,6 +50,11 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         schemas -> storeclient "Uses"
         controllers -> exchangelog "Uses"
         controllers -> storeclient "Uses"
+        controllers -> users "Uses"
+        users -> login "Gets the user and the roles" "OpenID Connect"
+        users -> data "Reads and writes permissions" "SQL"
+        engineer -> login "Logs in"
+        login -> accounts "Asks for the user" "OpenID Connect, LDAP"
         changes -> storeclient "Uses"
         controllers -> contexts "Uses"
         controllers -> register "Uses"

@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store.query;
 
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.web.Access;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,8 +26,9 @@ final class ViewDataset extends DatasetGraphMapLink {
 
     /** @param copy makes the graph of the dataset from the graph of the state */
     static ViewDataset of(View view, DatasetState state, UnaryOperator<Graph> copy) {
-        var dataset = new ViewDataset(view, state, copy.apply(state.graph(Quad.defaultGraphIRI)));
-        state.graphNames().forEach(name -> dataset.store(name, copy.apply(state.graph(name))));
+        var dataset = new ViewDataset(view, state,
+                view.canRead(Quad.defaultGraphIRI) ? copy.apply(state.graph(Quad.defaultGraphIRI)) : new DeniedGraph(Quad.defaultGraphIRI));
+        state.graphNames().stream().filter(view::canRead).forEach(name -> dataset.store(name, copy.apply(state.graph(name))));
         return dataset;
     }
 
@@ -69,7 +71,7 @@ final class ViewDataset extends DatasetGraphMapLink {
     @Override
     public Graph getGraph(Node name) {
         if (Quad.isDefaultGraph(name) || !view.isName(name)) {
-            return super.getGraph(name);
+            return Quad.isDefaultGraph(name) || Quad.isUnionGraph(name) || view.canRead(name) ? super.getGraph(name) : new DeniedGraph(name);
         }
         var parts = view.parts(name);
         if (parts.isEmpty()) {
@@ -83,11 +85,18 @@ final class ViewDataset extends DatasetGraphMapLink {
 
     @Override
     public void addGraph(Node name, Graph graph) {
-        super.addGraph(view.target(name), graph);
+        super.addGraph(permitted(view.target(name)), graph);
     }
 
     @Override
     public void removeGraph(Node name) {
-        view.targets(name).forEach(super::removeGraph);
+        view.targets(name).forEach(graph -> super.removeGraph(permitted(graph)));
+    }
+
+    private Node permitted(Node graph) {
+        if (!view.canRead(graph)) {
+            throw Access.denied(graph);
+        }
+        return graph;
     }
 }

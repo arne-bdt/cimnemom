@@ -2,6 +2,7 @@
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem } from 'carbon-components-svelte'
   import { readResults, download } from '../lib/api.js'
   import { save } from '../lib/files.js'
+  import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import * as rules from '../lib/rules.js'
   import { localName } from '../lib/schema.js'
@@ -119,7 +120,7 @@
           {const list = $derived(visible(group))}
           <details class="result" open={content.groups.length <= 3}>
             <summary><span class={KINDS[group.severity] ?? 'quiet'}>{group.severity}</span> <strong>{group.message || localName(group.shape)}</strong> <span class="quiet">{localName(group.shape)} – {list.length.toLocaleString('en')}</span></summary>
-            <p class="quiet">{shapes.shapesName(group.graph)} {#if group.shape}<code>{group.shape}</code> {#if branchOf(selection)}<Button size="small" kind="ghost" on:click={() => setOff(report, group.shape)}>Disable this shape in the rule set</Button>{/if}{/if}</p>
+            <p class="quiet">{shapes.shapesName(group.graph)} {#if group.shape}<code>{group.shape}</code> {#if may('CONFIGURE') && branchOf(selection)}<Button size="small" kind="ghost" on:click={() => setOff(report, group.shape)}>Disable this shape in the rule set</Button>{/if}{/if}</p>
             <Table label={`Results of ${localName(group.shape) || group.message}`} columns={['Object', 'Type', 'Property', 'Value']}>
               {#each list.slice(0, SHOWN) as item}
                 <tr><th scope="row">{#if item.object?.type === 'uri'}<ObjectLink selection={isEdit(selection) ? selection : content.place} object={content.names.get(item.object.value) ?? { iri: item.object.value, name: '' }} />{:else}{item.object?.value ?? ''}{/if}</th>

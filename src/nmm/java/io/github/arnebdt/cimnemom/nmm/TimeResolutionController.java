@@ -37,6 +37,7 @@ class TimeResolutionController {
         this.schemas = schemas;
     }
 
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/time-resolutions")
     ResponseEntity<Settings> get(@PathVariable String dataset, HttpServletRequest request) {
         var commit = store.resolve(dataset, Version.of(request).selector());
@@ -46,6 +47,7 @@ class TimeResolutionController {
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(new Settings(slots.zone().equals(ZoneOffset.UTC) ? "UTC" : slots.zone().getId(), profiles));
     }
 
+    @Needs(Right.CONFIGURE)
     @PutMapping("/{dataset}/time-resolutions")
     ResponseEntity<Commit> put(@PathVariable String dataset, @RequestBody Settings settings, HttpServletRequest request) {
         if (settings.profiles() == null || settings.profiles().containsValue(null)) {

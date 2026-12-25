@@ -14,7 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Protects the server from web pages in the browser of a user.
  *
- * <p>There is no login. Without this filter, each web page that the user opens could change the data.
+ * <p>Without this filter, each web page that the user opens could change the data, with or without a login.
  */
 // [impl->dsn~browser-protection~4]
 public class AccessFilter extends OncePerRequestFilter {
@@ -66,9 +66,15 @@ public class AccessFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** A user can follow a link to the start page. This page contains no data. */
+    /**
+     * A user can follow a link to the start page, which contains no data. The login server sends the browser back in the same way
+     * after a login and after a logout. After a logout, the start page immediately leads to the start of the next login.
+     */
     private static boolean isLinkToStartPage(HttpServletRequest request) {
-        return HttpMethod.GET.matches(request.getMethod()) && request.getRequestURI().equals("/") && "document".equals(request.getHeader("Sec-Fetch-Dest"));
+        var path = request.getRequestURI();
+        return HttpMethod.GET.matches(request.getMethod())
+                && (path.equals("/") || path.startsWith("/login/oauth2/code/") || path.startsWith("/oauth2/authorization/"))
+                && "document".equals(request.getHeader("Sec-Fetch-Dest"));
     }
 
     private static boolean isSameOrigin(String origin, HttpServletRequest request) {

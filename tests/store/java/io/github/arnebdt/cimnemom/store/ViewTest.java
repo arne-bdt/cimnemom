@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
 import io.github.arnebdt.cimnemom.store.query.View;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
 import io.github.arnebdt.cimnemom.web.ViewHeader.Part;
 import java.io.ByteArrayOutputStream;
@@ -36,7 +37,7 @@ class ViewTest {
     private final View view = View.of(ViewHeader.encode(new ViewHeader.Content(
             Map.of("urn:b:EQ", List.of(new Part("urn:b:EQ:1", null), new Part("urn:b:EQ:2", null)), "urn:b:TP", List.of(new Part("urn:b:TP:1", null)),
                     "urn:b:OLD", List.of(new Part("urn:b:EQ:1", EARLIER))),
-            List.of("urn:b:"), "<urn:s> <urn:p> \"7\" <urn:context> .\n")), id -> id.equals(EARLIER) ? old : null);
+            List.of("urn:b:"), "<urn:s> <urn:p> \"7\" <urn:context> .\n")), Access.ALL, id -> id.equals(EARLIER) ? old : null);
 
     private static DatasetState change(DatasetState state, View view, String update) {
         return state.with(new SparqlUpdate(update, "urn:base:", List.of(), List.of()).changes(state, view, LIMIT));
@@ -108,8 +109,8 @@ class ViewTest {
     @Test
     void rejectsAnIncorrectHeader() {
         for (var header : List.of("x", "eA==", ViewHeader.encode(new ViewHeader.Content(null, null, "no quads")))) {
-            assertThatThrownBy(() -> View.of(header, id -> old)).isInstanceOf(VersionException.class);
+            assertThatThrownBy(() -> View.of(header, Access.ALL, id -> old)).isInstanceOf(VersionException.class);
         }
-        assertThat(View.of(null, id -> old)).isSameAs(View.NONE);
+        assertThat(View.of(null, Access.ALL, id -> old)).isSameAs(View.NONE);
     }
 }

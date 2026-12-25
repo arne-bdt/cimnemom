@@ -1,3 +1,4 @@
+import { getSession } from './access.js'
 import { change, read } from './api.js'
 
 /**
@@ -7,7 +8,8 @@ import { change, read } from './api.js'
 
 const EDITS = 'cimnemom.edits'
 const AUTHOR = 'cimnemom.author'
-export const readAuthor = (storage = localStorage) => storage.getItem(AUTHOR) ?? ''
+/** With a login, the server ignores the name from the browser. */
+export const readAuthor = (storage = localStorage) => getSession().user ?? storage.getItem(AUTHOR) ?? ''
 export const writeAuthor = (author, storage = localStorage) => storage.setItem(AUTHOR, author)
 
 const TEMPORARY = 'branch=temporary-'
@@ -58,6 +60,15 @@ export async function discardEdit(dataset, branch) {
   await change(`${branches(dataset)}/${encodeURIComponent(branch)}`, { method: 'DELETE' })
   forgetEdit(dataset, branch)
 }
+
+// [impl->dsn~ui-review~1]
+/** Save the changes into a new branch. The user needs this if only a manager can change the original branch. */
+export async function createBranch(dataset, name, from) {
+  return change(branches(dataset), { type: 'application/json', body: JSON.stringify({ name, from }) })
+}
+export const deleteBranch = (dataset, name) => change(`${branches(dataset)}/${encodeURIComponent(name)}`, { method: 'DELETE' })
+export const problemOfBranch = (name, refs) => !name ? 'Enter a name for the branch.' : !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.startsWith('temporary-') ? 'Use letters, numbers, dots, hyphens and underscores.'
+  : refs.some((ref) => ref.name === name) ? 'This name exists.' : ''
 
 /** A new identifier. The function randomUUID of the browser does not operate on a page without HTTPS. */
 export function newIdentifier() {

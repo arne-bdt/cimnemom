@@ -1,7 +1,7 @@
 # Review List
 
 This list contains decisions that an agent made without a person. A person can examine and change each of them.
-Add new rows at the end. Remove a row after the review.
+Add new rows at the end. Delete a row after the review.
 
 ## Decisions
 
@@ -125,6 +125,23 @@ Add new rows at the end. Remove a row after the review.
 | R116 | 2026-12-25 | If a set of shapes gives an error, a mandatory rule set stops the action. If no set applies to the data, the action continues. | An error can hide violations. Data without applicable rules has none. | `dsn~validation-gate~1` |
 | R117 | 2026-12-25 | The settings for shapes are now rule sets for all users of a dataset. The settings in the browser do not exist now. This answers Q29. | You wrote that an administrator configures them. | `dsn~ui-rules~1` |
 | R118 | 2026-12-25 | If the IRI of the shapes contains the name of one profile, the shapes apply only to this profile, also if other descriptions contain them. | The description of EQ by ENTSO-E contains the shapes of the boundary. With them, each usual terminal had a violation. | `dsn~profile-analysis~1` |
+| R119 | 2026-12-25 | You asked for a recommendation for the login. cimnemom only uses OpenID Connect, and Keycloak connects Google, Microsoft and LDAP or Active Directory. The agent accepted ADR 19. | cimnemom never sees a password, and a new source of accounts needs no code. | [ADR 19](adr/0019-log-in-with-keycloak.md) |
+| R120 | 2026-12-25 | The login is optional. Without it, the system operates as before, only on one computer. | One person can test it without Keycloak. | `dsn~login~1` |
+| R121 | 2026-12-25 | There are four roles: model user, modeler, model manager and model administrator. | They come from the persons in the NMM requirements. | `dsn~roles~1` |
+| R122 | 2026-12-25 | An administrator cannot change models, and a modeler cannot give permissions. One person can have the two roles. | This is a usual separation of duties. | `dsn~roles~1` |
+| R123 | 2026-12-25 | Permissions apply to an authority, a profile and the operations create, read, change and delete. The store applies them to each view. The agent accepted ADR 20. | You asked for permissions for each authority and profile, also in the views. | [ADR 20](adr/0020-give-permissions-for-authorities-and-profiles.md) |
+| R124 | 2026-12-25 | An administrator marks secret profiles as restricted. A permission for all profiles does not include them. | A new permission must not open secret data by accident. | `dsn~grants~1` |
+| R125 | 2026-12-25 | Each permission contains the operation to read. No entry forbids something. | The result is easy to understand, because the sequence of the entries has no effect. | `dsn~grants~1` |
+| R126 | 2026-12-25 | The permissions apply to all datasets. | A scenario contains the same data as its source. | `dsn~grants~1` |
+| R127 | 2026-12-25 | At the start, each role has its operations for all data, and no profile is restricted. | The system is usable immediately. An administrator then reduces the permissions. | `dsn~grants~1` |
+| R128 | 2026-12-25 | The branch `main` is protected. A modeler saves into a new branch, and a model manager merges it. | This is the smallest form of an approval. | `dsn~protected-branches~1` |
+| R129 | 2026-12-25 | The context first selects the versions and then leaves out hidden data. The report tells that it is limited. | Two users must not get different versions for the same request. | `dsn~permission-enforcement~1` |
+| R130 | 2026-12-25 | A user cannot see if hidden data exists. The error is the same in the two cases. | The name of a secret profile can be a secret. | `dsn~permission-enforcement~1` |
+| R131 | 2026-12-25 | A report of a validation is visible only if the user can read all of its data. | A result contains values of the data. | `dsn~permission-enforcement~1` |
+| R132 | 2026-12-25 | The tokens stay in the service, and the browser gets a cookie. A change of a role applies after 5 minutes or less. | A script in the browser cannot read the tokens. | `dsn~login-session~1` |
+| R133 | 2026-12-25 | The creator of a scenario can delete it. All other datasets need an administrator. | A scenario is the work of one person. | `dsn~scenario-permissions~1` |
+| R134 | 2026-12-25 | With a login, the server uses the login name as the author. This answers Q4. | A client could write a different name. | `dsn~login-author~1` |
+| R135 | 2026-12-25 | The agent added the terms permission, role, protected branch and restricted profile to the glossary. | The documents need them. | [Glossary](glossary.md) |
 | R140 | 2026-12-25 | You asked for symbols, colors for voltages, and more modes. The agent collected examples and selected four modes: voltage levels, loading, voltage and supply. | Each mode answers a different question, and other programs use the same modes. Arrows for the flow are an option in each mode. | [Research](research/grid-drawings.md) |
 | R141 | 2026-12-25 | The agent drew the symbols. It copied nothing from the standard IEC 60617. | The license of its database does not permit copies. | `dsn~ui-symbols~1` |
 | R142 | 2026-12-25 | The loading uses only permanent limits (PATL), and the lowest one if there are more. The steps are 50, 80 and 100 percent. | A permanent limit is the usual reference. You can give different steps. | `dsn~ui-results~1` |
@@ -143,7 +160,6 @@ Add new rows at the end. Remove a row after the review.
 |---|---|---|---|
 | Q2 | 2026-12-23 | Can the GitHub token get write permission for pull requests and Actions? | The agent merges branches after CI passes. |
 | Q3 | 2026-12-23 | Power flow and graphical editing are mandatory in the NMM list. Can cimnemom leave them to other tools? | The roadmap contains them as tasks for other tools. |
-| Q4 | 2026-12-23 | Is an author name from the client sufficient until there is a login? | The server records the name and does not examine it. |
 | Q6 | 2026-12-23 | Which statuses must a change set have? The NMM list gives examples, and the guide uses different ones. | Commits have no status. |
 | Q7 | 2026-12-23 | Must the server store an effective time in addition to the commit time? | The scenario time is a part of the key of working data. The parameter `asOf` selects the time of the commit. There is no third time. |
 | Q9 | 2026-12-23 | Can you examine the five prepared branches for OpenCGMES and make the pull requests? They contain Jena 6.4, the header `dcat:Dataset`, functions for headers, and two corrections. | The branches are on your fork. The texts are in your local folder `resources/external_repositories/`. cimnemom uses its own build until there is a release. |
@@ -159,4 +175,7 @@ Add new rows at the end. Remove a row after the review.
 | Q24 | 2026-12-24 | In which form does the master data contain the headers of time series: a profile of its own, or properties in EQ? Which database supplies the values, and with which interface? | The server can omit a profile in a scenario. A client can replace each header with an update. There is no module for time series. |
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
 | Q31 | 2026-12-25 | Do you want to report the errors in the SHACL files and descriptions to ENTSO-E? For example, `SvVoltage.ToplogicalNode` does not exist, and the description of EQ contains the shapes of the boundary. | The service shows these findings on the page "Rules". |
+| Q32 | 2026-12-25 | Must a person who logs in with Google or Microsoft get a role automatically? | At this time, an administrator gives the role. An automatic role lets each person with such an account read the data. |
+| Q33 | 2026-12-25 | Must an administrator limit permissions to some datasets? | At this time, they apply to all datasets. |
+| Q34 | 2026-12-25 | Must an approval need a second person? | At this time, a model manager can also merge the own changes. |
 | Q50 | 2026-12-25 | Which authority must own a diagram that shows the grids of several authorities? | The proposal is the authority with the most substations. |

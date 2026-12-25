@@ -27,9 +27,13 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | module | A program that uses the network models for one task, for example a power flow calculation | - |
 | NMM service | The service for network models, their headers and their files | - |
 | operator | The person who installs and configures the server | - |
+| permission | An entry that lets a role, a group or a user do operations on the data of an authority and a profile | - |
 | profile | A selection of CIM classes and properties for one purpose | - |
+| protected branch | A branch that only a model manager can change | - |
 | register | The list that connects each exchanged model with its working data and its commit | - |
+| restricted profile | A profile with secret data that needs a permission with its name | - |
 | result | Working data that a calculation supplies, for example TP and SV | - |
+| role | A set of rights for a type of user, for example a modeler | - |
 | rule set | Sets of shapes for one task, together with the actions that start their validation | - |
 | scenario | A dataset with its own copy of the data for a period, for example for one study | - |
 | schema | One version of the vocabulary of a profile, as an RDFS file or in a dataset | - |

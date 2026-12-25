@@ -5,17 +5,20 @@ import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import java.io.IOException;
 import java.util.Optional;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
 
 /** The NMM service: CIM models, their headers and their files, on top of the store. */
 @SpringBootApplication
-@EnableConfigurationProperties({NmmSettings.class, AccessSettings.class})
+@EnableConfigurationProperties({NmmSettings.class, AccessSettings.class, LoginSettings.class})
 public class NmmApplication {
 
     /** The database of this service, if there is one. */
@@ -55,6 +58,14 @@ public class NmmApplication {
         return storage.database().<ValidationLog>map(ValidationLog.Postgres::new).orElseGet(ValidationLog.Memory::new);
     }
 
+    @Bean
+    GrantLog grantLog(Storage storage, LoginSettings login) {
+        if (login.isEnabled() && storage.database().isEmpty()) {
+            LoggerFactory.getLogger(NmmApplication.class).warn("The service has no database. At the end of the process, it forgets all permissions and restricted profiles.");
+        }
+        return storage.database().<GrantLog>map(GrantLog.Postgres::new).orElseGet(GrantLog.Memory::new);
+    }
+
     /** The schemas for new datasets. */
     @Bean
     Schemas newSchemas(NmmSettings settings) throws IOException {
@@ -62,8 +73,11 @@ public class NmmApplication {
     }
 
     @Bean
-    AccessFilter accessFilter(AccessSettings settings) {
-        return new AccessFilter(settings);
+    FilterRegistrationBean<AccessFilter> accessFilter(AccessSettings settings) {
+        var filter = new FilterRegistrationBean<>(new AccessFilter(settings));
+        // It must reject a request before the login reads it.
+        filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+        return filter;
     }
 
     // [impl->dsn~health~1]

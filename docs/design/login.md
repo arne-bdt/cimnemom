@@ -1,0 +1,175 @@
+# Design: Login and Permissions
+
+The requirements are in [login.md](../requirements/login.md).
+
+### Login with OpenID Connect
+`dsn~login~1`
+
+Status: approved
+
+The NMM service uses only OpenID Connect ([ADR 19](../adr/0019-log-in-with-keycloak.md)). The setting `NMM_LOGIN_ISSUER` starts the login. The file `compose.login.yaml` adds Keycloak with the realm `cimnemom` from the directory `login`. Google, Microsoft and directories are connections in Keycloak, and cimnemom does not know them.
+
+A browser uses the authorization code flow with PKCE. A program sends a token in the header `Authorization`. The service examines the signature, the issuer, the audience `cimnemom` and the time of the token. The roles are in the claim `roles`, and the groups are in the claim `groups`.
+
+Only the health, the metrics and the return from the login server operate without a login. If a browser opens a page, the service sends it to the login server. All other requests get the status 401.
+
+Without the setting, all requests have all rights. The store has no login. Only the NMM service can connect to it.
+
+Covers:
+- `req~single-login~1`
+- `req~program-login~1`
+- `req~no-login~1`
+
+Needs: impl, utest
+
+### Sessions of a Browser
+`dsn~login-session~1`
+
+Status: approved
+
+The tokens stay in the memory of the service. The browser only gets a session cookie with `HttpOnly` and `SameSite=Lax`. A script in the page cannot read it, and a different web page cannot use it for a change ([browser protection](local-operation.md)).
+
+An access token is valid for 5 minutes. Then the service gets a new one, and its roles apply immediately. If the login server closed the session, the user must log in again. `POST /logout` ends the session in the two services and returns the next address as JSON.
+
+A session exists in one instance of the NMM service. With more than one instance, the platform must send all requests of a session to the same instance.
+
+Covers:
+- `req~session-end~1`
+
+Needs: impl, utest
+
+### Author of a Change
+`dsn~login-author~1`
+
+Status: approved
+
+The service replaces the header `SPARQL-VC-Author` in each request with the login name. Background tasks keep the name of the user who started them.
+
+Covers:
+- `req~login-author~1`
+
+Needs: impl, utest
+
+### Rights of the Roles
+`dsn~roles~1`
+
+Status: approved
+
+Each function of an interface names the right that it needs. If a function names none, the service rejects all requests to it, also without a login. Thus a test finds the error.
+
+| Role | Read | Edit | Approve | Configure | Grant |
+|---|---|---|---|---|---|
+| `model-user` | yes | | | | |
+| `modeler` | yes | yes | | | |
+| `model-manager` | yes | yes | yes | | |
+| `model-administrator` | yes | | | yes | yes |
+
+"Configure" applies to schemas, time resolutions, shapes, rule sets and datasets. "Grant" applies to the permissions. An administrator who also changes models gets a second role.
+
+Covers:
+- `req~roles~1`
+
+Needs: impl, utest
+
+### Permissions
+`dsn~grants~1`
+
+Status: approved
+
+A permission has a subject (`role:modeler`, `group:/Planning` or `user:anna`), an authority, a profile and operations. The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something.
+
+A restricted profile is in a list of its own. For its data, the service ignores permissions with the profile `*`. This applies to each authority.
+
+The permissions apply to all datasets, because a scenario contains a copy of the same data. Before the first change, each role has the operations of its name for all data.
+
+A client reads the permissions with `GET /permissions`, and replaces them with `PUT /permissions` and the header `If-Match`.
+
+Covers:
+- `req~data-permissions~1`
+- `req~secret-profiles~1`
+
+Needs: impl, utest
+
+### Versions of the Permissions
+`dsn~grant-history~1`
+
+Status: approved
+
+Each change adds a row to the table `grant_version`. The service never changes a row. `GET /permissions/history` returns the newest versions.
+
+Covers:
+- `req~permission-history~1`
+
+Needs: impl, utest
+
+### Permissions for Graphs
+`dsn~graph-permissions~1`
+
+Status: approved
+
+The store knows no users. The NMM service sends the header `SPARQL-VC-Access` with patterns for the names of graphs and their operations. The most specific pattern does not win: a graph is available if one rule permits it. An exception in a rule excludes graphs, and the service uses it for restricted profiles. The same rules apply to the graphs for headers and for information.
+
+A graph that the user cannot read does not exist in the view. Thus a query, a validation, a history and a list of changes show nothing of it. For a change, the store compares the objects before and after it. Each new object needs the operation to create, each deleted object the operation to delete, and all others the operation to change. One incorrect object rejects the complete commit with the status 403.
+
+Covers:
+- `req~data-permissions~1`
+- `req~secret-profiles~1`
+
+Needs: impl, utest
+
+### Permissions in all Interfaces
+`dsn~permission-enforcement~1`
+
+Status: approved
+
+The service first selects the context with all data. Then it leaves out the data that the user cannot read. Thus two users with the same parameters see the same versions. The report has the value `limited`, and its reasons contain no hidden names. This also applies to error messages.
+
+A request that names hidden data gets the status 403. The answer is the same if the data does not exist.
+
+An import needs the permission for each model in the file. An export contains only data of the filtered context. The service shows the report of a validation only if the user can read all data that it used.
+
+Covers:
+- `req~secret-profiles~1`
+- `req~context-permissions~1`
+
+Needs: impl, utest
+
+### Protected Branches
+`dsn~protected-branches~1`
+
+Status: approved
+
+The setting `NMM_LOGIN_PROTECTED_BRANCHES` contains the names. The default is `main`. A commit, a merge, a revert, a deletion and a move of such a branch need the right "Approve". A merge also needs the permissions for all data that it changes.
+
+A modeler can merge the branch `main` into the own branch without permission for all of its data, because a manager approved that data. A scenario has no protected branch.
+
+Covers:
+- `req~change-approval~1`
+
+Needs: impl, utest
+
+### Permissions for Scenarios
+`dsn~scenario-permissions~1`
+
+Status: approved
+
+A scenario contains only the data that its creator can read. Its creator can delete it. All other permissions apply as in the master data.
+
+Covers:
+- `req~secret-profiles~1`
+- `req~data-permissions~1`
+
+Needs: impl, utest
+
+### Data about the Session
+`dsn~session-interface~1`
+
+Status: approved
+
+`GET /session` returns the user, the roles, the rights, the permissions and the protected branches of a dataset. The web interface uses them to hide functions. The service always examines the permissions itself.
+
+Covers:
+- `req~roles~1`
+- `req~context-permissions~1`
+
+Needs: impl

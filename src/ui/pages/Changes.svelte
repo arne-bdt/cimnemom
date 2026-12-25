@@ -1,11 +1,12 @@
 <script>
   import { Button, InlineLoading, RadioButton, RadioButtonGroup, TextInput } from 'carbon-components-svelte'
+  import { mayChange } from '../lib/access.js'
   import { brokenLinksQuery, changesSince, describeChanges, merge, sendChanges } from '../lib/changes.js'
   import { questions, readConflicts, resolution } from '../lib/conflict.js'
   import { inverse } from '../lib/edit.js'
   import * as model from '../lib/model.js'
   import { localName } from '../lib/schema.js'
-  import { discardEdit, forgetEdit, isEdit, readAuthor, writeAuthor } from '../lib/session.js'
+  import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
   import ChangeList from '../parts/ChangeList.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -18,6 +19,10 @@
   const branch = $derived(selection.at.slice('branch='.length))
   let author = $state(readAuthor())
   let message = $state('')
+  let newBranch = $state('')
+  /** If only a manager can change the branch, the user saves into a new branch, and the manager reviews it. */
+  const isDirect = $derived(mayChange(selection.into))
+  const branchProblem = $derived(isDirect ? '' : problemOfBranch(newBranch.trim(), data.refs))
   let task = $state('')
   let problem = $state.raw(null)
   let conflicts = $state.raw(null)
@@ -66,12 +71,18 @@
     navigate({ ...model.NO_DETAILS, view: 'overview', at: `branch=${selection.into}`, into: '' })
   })
   const save = () => run('Save', async () => {
-    writeAuthor(author)
+    if (!data.session.login) writeAuthor(author)
+    const into = isDirect ? selection.into : newBranch.trim()
     try {
-      const { commit } = await merge(data.base, selection.into, branch, options())
+      if (!isDirect) await createBranch(selection.dataset, into, selection.into)
+      const { commit } = await merge(data.base, into, branch, options()).catch(async (error) => {
+        // After the user solves the problem, the name must be free again.
+        if (!isDirect) await deleteBranch(selection.dataset, into).catch(() => {})
+        throw error
+      })
       // The data is safe now. The temporary branch disappears later if this request fails.
       await discardEdit(selection.dataset, branch).catch(() => forgetEdit(selection.dataset, branch))
-      navigate({ ...model.NO_DETAILS, view: 'commit', commit: commit.id, at: `branch=${selection.into}`, into: '' })
+      navigate({ ...model.NO_DETAILS, ...isDirect ? { view: 'commit', commit: commit.id } : { view: 'review' }, at: `branch=${into}`, into: '' })
       reload()
     } catch (error) {
       if (error.code !== 'merge_conflict') throw error
@@ -162,11 +173,13 @@
       {/if}
       {#if content.isTooMuch || content.result.count || content.others.length}
         <section>
-          <h2>Save into the branch {selection.into}</h2>
+          <h2>{isDirect ? `Save into the branch ${selection.into}` : 'Save into a new branch'}</h2>
+          {#if !isDirect}<p>Only a model manager can change the branch {selection.into}. Save your changes into a new branch. Then a manager can review and merge it.</p>{/if}
           <div class="row">
-            <TextInput size="sm" labelText="Your name" bind:value={author} />
+            {#if !data.session.login}<TextInput size="sm" labelText="Your name" bind:value={author} />{/if}
+            {#if !isDirect}<TextInput size="sm" labelText="Name of the new branch" helperText={newBranch ? branchProblem : ''} bind:value={newBranch} />{/if}
             <TextInput size="sm" labelText="Message" placeholder="What did you change, and why?" bind:value={message} />
-            <Button size="small" disabled={Boolean(task) || Boolean(conflicts)} on:click={save}>Save</Button>
+            <Button size="small" disabled={Boolean(task) || Boolean(conflicts) || Boolean(branchProblem)} on:click={save}>Save</Button>
           </div>
         </section>
       {/if}

@@ -1,0 +1,152 @@
+# Requirements: Login and Permissions
+
+### Login with the Service of the Organization
+`req~single-login~1`
+
+Status: approved
+
+A user must log in with an account of the organization, of Google or of Microsoft. A user must also log in with an account from a directory (LDAP, Active Directory). cimnemom must not see or keep passwords.
+
+Rationale: Each organization already has a service for its accounts.
+
+Covers:
+- `feat~login~1`
+
+Needs: dsn
+
+### Login of Programs
+`req~program-login~1`
+
+Status: approved
+
+A program must log in without a browser, with the same roles and permissions as a user.
+
+Rationale: The permissions must be the same for all interfaces.
+
+Covers:
+- `feat~login~1`
+
+Needs: dsn
+
+### End of a Session
+`req~session-end~1`
+
+Status: approved
+
+The session of a user must end after a logout, after 30 minutes without activity, or when an administrator ends it.
+
+After an administrator changes the roles of a user, the change must have an effect in 5 minutes or less.
+
+Covers:
+- `feat~login~1`
+
+Needs: dsn
+
+### Author from the Login
+`req~login-author~1`
+
+Status: approved
+
+If the user has a login, the server must record this user as the author of each change. It must not accept a different name from the client.
+
+Covers:
+- `feat~login~1`
+
+Needs: dsn
+
+### Operation without a Login
+`req~no-login~1`
+
+Status: approved
+
+Without a login service, the server must give all permissions to each user, and accept connections only from the same computer by default.
+
+Rationale: One person can then use and test cimnemom without more services.
+
+Covers:
+- `feat~login~1`
+
+Needs: dsn
+
+### Roles
+`req~roles~1`
+
+Status: approved
+
+The system must have the roles model user, modeler, model manager and model administrator:
+
+- A model user can read data.
+- A modeler can also change data in branches.
+- A model manager can also approve changes, thus put them into a protected branch.
+- A model administrator can configure schemas, rules, datasets and permissions, but cannot change network models.
+
+A user can have more than one role.
+
+Covers:
+- `feat~permissions~1`
+
+Needs: dsn
+
+### Permissions for Authorities and Profiles
+`req~data-permissions~1`
+
+Status: approved
+
+An administrator must give permissions to a role, a group or a user. Each permission applies to one authority or to all, and to one profile or to all. It permits to read, create, change or delete objects.
+
+Covers:
+- `feat~permissions~1`
+
+Needs: dsn
+
+### Secret Profiles
+`req~secret-profiles~1`
+
+Status: approved
+
+An administrator must mark a profile as restricted. Then only a permission with the name of this profile gives access to its data.
+
+The server must not disclose the data, the names or the number of statements of data that the user cannot read. This applies to all interfaces, to old versions and to error messages.
+
+Covers:
+- `feat~permissions~1`
+
+Needs: dsn
+
+### Permissions in the Context
+`req~context-permissions~1`
+
+Status: approved
+
+The context must contain only data that the user can read. The report must tell the user that the permissions limit the context.
+
+Rationale: Otherwise, a user makes conclusions from incomplete data.
+
+Covers:
+- `feat~permissions~1`
+
+Needs: dsn
+
+### Approval of Changes
+`req~change-approval~1`
+
+Status: approved
+
+The operator must select protected branches. Only a model manager can change a protected branch or approve changes for it.
+
+Covers:
+- `feat~permissions~1`
+
+Needs: dsn
+
+### History of Permissions
+`req~permission-history~1`
+
+Status: approved
+
+The server must keep all versions of the permissions, with their author and time.
+
+Covers:
+- `feat~permissions~1`
+
+Needs: dsn

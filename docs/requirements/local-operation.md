@@ -1,6 +1,6 @@
 # Requirements: Local Operation
 
-At this time, the server has no login. These requirements make this safe for one user on one computer.
+Without a [login](login.md), these requirements make the server safe for one user on one computer. With a login, they protect the browser of each user.
 
 ### Local Connections Only
 `req~local-only~1`
@@ -9,7 +9,7 @@ Status: approved
 
 The server must accept only connections from the same computer until the operator changes this setting.
 
-Rationale: There is no login.
+Rationale: The login is optional.
 
 Covers:
 - `feat~local-operation~1`

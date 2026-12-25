@@ -99,9 +99,9 @@ final class Validation {
     /** Stop the change if the new state has violations. Warnings and information have no effect. */
     // [impl->dsn~import-validation~3]
     static void requireNoViolation(DatasetState state, Changes changes, String shapes, List<String> graphs, List<String> disabled,
-                                   Duration limit) {
+                                   View view, Duration limit) {
         var next = state.with(changes);
-        var violations = validate(named(next, List.of(shapes), View.NONE), disabled, named(next, graphs, View.NONE), limit).getEntries().stream()
+        var violations = validate(named(next, List.of(shapes), view), disabled, named(next, graphs, view), limit).getEntries().stream()
                 .filter(entry -> entry.severity().equals(Severity.Violation)).toList();
         if (!violations.isEmpty()) {
             throw new ViolationException(List.copyOf(violations));

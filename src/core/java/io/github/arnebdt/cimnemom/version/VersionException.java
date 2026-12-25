@@ -9,7 +9,9 @@ public class VersionException extends RuntimeException {
     public enum Code {
         NOT_FOUND, INVALID, EXISTS, PRECONDITION_FAILED, MERGE_CONFLICT, MODEL_CONFLICT, TOO_LARGE,
         /** A user must load the branch first. */
-        NOT_LOADED
+        NOT_LOADED,
+        /** The user does not have the permission. */
+        FORBIDDEN
     }
 
     /** One property that two sides changed in different ways. Without a subject, one side deleted the full graph. */

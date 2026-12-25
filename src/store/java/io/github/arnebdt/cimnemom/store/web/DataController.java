@@ -1,7 +1,7 @@
 package io.github.arnebdt.cimnemom.store.web;
 
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Formats;
-import io.github.arnebdt.cimnemom.web.ViewHeader;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -58,7 +59,8 @@ class DataController {
         if (request.getParameter("graph") == null && request.getParameter("default") == null) {
             var format = Formats.accept(accept, List.of(Lang.TRIG, Lang.NQUADS, Lang.JSONLD, JellyLanguage.JELLY));
             var prefixes = request.getParameterValues("prefix");
-            var data = prefixes == null ? state.asDataset() : withPrefix(state, List.of(prefixes));
+            var access = Version.access(request);
+            var data = prefixes == null && access.isAll() ? state.asDataset() : select(state, prefixes, access);
             var out = Responses.start(response, Formats.mediaType(format), commit);
             RDFWriter.source(data).lang(format).output(out);
             return;
@@ -67,7 +69,7 @@ class DataController {
             throw new VersionException(Code.INVALID, "Do not use the parameter prefix with graph or default.");
         }
         var graph = graphName(request);
-        var parts = View.of(request.getHeader(ViewHeader.NAME), store::state).graphs(state, graph);
+        var parts = Version.view(request, store).graphs(state, graph);
         if (parts.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "There is no graph " + graph);
         }
@@ -76,9 +78,9 @@ class DataController {
         RDFWriter.source(View.union(parts)).lang(format).output(out);
     }
 
-    private static DatasetGraph withPrefix(DatasetState state, List<String> prefixes) {
-        var selected = new DatasetGraphMapLink(GraphMemFactory.empty());
-        state.graphNames().stream().filter(name -> prefixes.stream().anyMatch(name.toString()::startsWith))
+    private static DatasetGraph select(DatasetState state, String[] prefixes, Access access) {
+        var selected = new DatasetGraphMapLink(prefixes == null && access.canRead(Quad.defaultGraphIRI) ? state.graph(Quad.defaultGraphIRI) : GraphMemFactory.empty());
+        state.graphNames().stream().filter(name -> prefixes == null || Stream.of(prefixes).anyMatch(name.toString()::startsWith)).filter(access::canRead)
                 .forEach(name -> selected.addGraph(name, state.graph(name)));
         return selected;
     }
@@ -117,7 +119,7 @@ class DataController {
     private void change(String dataset, HttpServletRequest request, HttpServletResponse response, String message,
                         BiFunction<DatasetState, View, Changes> edit) throws IOException {
         var store = datasets.get(dataset);
-        var view = View.of(request.getHeader(ViewHeader.NAME), store::state);
+        var view = Version.view(request, store);
         Version.of(dataset, request).change(store, message, state -> edit.apply(state, view), request, response);
     }
 

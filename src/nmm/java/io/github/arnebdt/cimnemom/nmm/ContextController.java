@@ -20,17 +20,20 @@ import org.springframework.web.bind.annotation.RestController;
 class ContextController {
 
     private final Contexts contexts;
+    private final Users users;
     private final StoreClient store;
     private final WorkingDataCache workingData;
     private final Register register;
 
-    ContextController(Contexts contexts, StoreClient store, WorkingDataCache workingData, Register register) {
+    ContextController(Contexts contexts, StoreClient store, WorkingDataCache workingData, Register register, Users users) {
+        this.users = users;
         this.contexts = contexts;
         this.store = store;
         this.workingData = workingData;
         this.register = register;
     }
 
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/context")
     ResponseEntity<Context.Report> context(@PathVariable String dataset, HttpServletRequest request) {
         var context = contexts.resolve(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())));
@@ -53,6 +56,7 @@ class ContextController {
     record Entry(Context.Item data, String kind, boolean result, boolean period, Instant end, List<String> missing, List<Exchanged> exchanged) {
     }
 
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/models")
     ResponseEntity<List<Entry>> models(@PathVariable String dataset, HttpServletRequest request) {
         var parameters = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
@@ -73,10 +77,14 @@ class ContextController {
                 entries.values().stream().map(List::getFirst).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
                         .flatMap(entry -> entry.values(form -> form.dependency()).stream())).toList());
         var result = new ArrayList<Entry>();
+        var access = users.forReading();
         all.forEach((graph, data) -> {
+            if (!access.canRead(graph)) {
+                return;
+            }
             var exchanged = entries.getOrDefault(graph.toString(), List.of());
             var model = exchanged.stream().filter(entry -> entry.revision().equals(data.revision())).findFirst().orElse(null);
-            result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all)), data.part().kind().name().toLowerCase(Locale.ROOT),
+            result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all).visible(access)), data.part().kind().name().toLowerCase(Locale.ROOT),
                     contexts.isResult(data), data.hasPeriod() || slots.isGlobal(data), data.end(), data.missing(), exchanged.stream()
                             .map(entry -> new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision())).toList()));
         });

@@ -17,6 +17,11 @@ async function send(path, options) {
     throw new ServiceError('The service does not answer. Make sure that it operates, and try again.', 'no_answer')
   }
   if (response.ok) return response
+  if (response.status === 401 && globalThis.location) {
+    // The session ended. The browser goes to the login and then opens the same address again.
+    location.reload()
+    throw new ServiceError('Your session ended. The page opens the login.', 'login')
+  }
   const problem = await response.json().catch(() => ({}))
   throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations)
 }

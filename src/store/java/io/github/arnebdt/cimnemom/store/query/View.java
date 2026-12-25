@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,12 +29,12 @@ import org.apache.jena.sparql.core.Quad;
  * Names for graphs, for one request. A name can show more than one stored graph, also from different commits.
  *
  * <p>A list of all graphs contains the names of the view. It does not contain the stored graphs that the view hides. A client
- * that knows the name of such a graph can use it nevertheless.
+ * that knows the name of such a graph can use it nevertheless. This is not true for a graph that the {@link Access} hides.
  */
 // [impl->dsn~views~1]
 public final class View {
 
-    public static final View NONE = new View(Map.of(), List.of(), DatasetGraphFactory.empty(), id -> DatasetState.EMPTY);
+    public static final View NONE = new View(Map.of(), List.of(), DatasetGraphFactory.empty(), id -> DatasetState.EMPTY, Access.ALL);
 
     /** One stored graph. The commit is null if the graph comes from the commit of the request. */
     record Part(Node graph, UUID commit) {
@@ -44,23 +45,26 @@ public final class View {
     /** Graphs that only the view contains. */
     private final DatasetGraph more;
     private final Function<UUID, DatasetState> states;
+    private final Access access;
 
-    private View(Map<Node, List<Part>> names, List<String> hidden, DatasetGraph more, Function<UUID, DatasetState> states) {
+    private View(Map<Node, List<Part>> names, List<String> hidden, DatasetGraph more, Function<UUID, DatasetState> states, Access access) {
         this.names = names;
         this.hidden = hidden;
         this.more = more;
         this.states = states;
+        this.access = access;
     }
 
     /**
      * Read the view of a request.
      *
      * @param header the value of the HTTP header, or null
+     * @param access what the user can do
      * @param states finds the state of a commit
      */
-    public static View of(String header, Function<UUID, DatasetState> states) {
+    public static View of(String header, Access access, Function<UUID, DatasetState> states) {
         if (header == null) {
-            return NONE;
+            return access.isAll() ? NONE : new View(Map.of(), List.of(), DatasetGraphFactory.empty(), states, access);
         }
         var content = ViewHeader.decode(header);
         var names = new LinkedHashMap<Node, List<Part>>();
@@ -73,11 +77,11 @@ public final class View {
             throw new VersionException(Code.INVALID, "The data of the view is not correct: " + e.getMessage());
         }
         var loaded = new HashMap<UUID, DatasetState>();
-        return new View(names, content.hidden(), more, id -> loaded.computeIfAbsent(id, states));
+        return new View(names, content.hidden(), more, id -> loaded.computeIfAbsent(id, states), access);
     }
 
     boolean isEmpty() {
-        return names.isEmpty() && hidden.isEmpty() && more.isEmpty();
+        return names.isEmpty() && hidden.isEmpty() && more.isEmpty() && access.isAll();
     }
 
     boolean isName(Node graph) {
@@ -89,6 +93,10 @@ public final class View {
         var all = new ArrayList<>(names.keySet());
         more.listGraphNodes().forEachRemaining(all::add);
         return all;
+    }
+
+    boolean canRead(Node graph) {
+        return access.canRead(graph);
     }
 
     boolean isHidden(Node graph) {
@@ -104,6 +112,7 @@ public final class View {
     }
 
     Graph graph(DatasetState state, Part part) {
+        access.requireRead(part.graph());
         return part.commit() == null ? state.graph(part.graph()) : states.apply(part.commit()).graph(part.graph());
     }
 
@@ -115,6 +124,7 @@ public final class View {
         if (!Quad.isDefaultGraph(name) && more.containsGraph(name)) {
             return List.of(more.getGraph(name));
         }
+        access.requireRead(name);
         return Quad.isDefaultGraph(name) || state.contains(name) ? List.of(state.graph(name)) : List.of();
     }
 

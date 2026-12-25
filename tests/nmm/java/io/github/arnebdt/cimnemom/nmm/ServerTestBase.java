@@ -13,6 +13,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,11 +36,17 @@ abstract class ServerTestBase {
     int port;
     final HttpClient client = HttpClient.newHttpClient();
     String dataset;
+    /** The access token of the user, or null. */
+    String token;
 
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) {
         // All test classes use the same store. It stops together with the process.
-        store = store != null ? store : StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", "--store.query-timeout=1s");
+        store = store != null ? store : StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", "--store.query-timeout=1s",
+                // The store has no login. Only this process contains the libraries for the login of the other service.
+                "--spring.autoconfigure.exclude=" + Stream.of("SecurityAutoConfiguration", "UserDetailsServiceAutoConfiguration",
+                        "actuate.web.servlet.ManagementWebSecurityAutoConfiguration", "web.servlet.SecurityFilterAutoConfiguration",
+                        "web.servlet.ServletWebSecurityAutoConfiguration").map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(",")));
         registry.add("nmm.store-url", () -> "http://localhost:" + ((WebServerApplicationContext) store).getWebServer().getPort());
         registry.add("nmm.database.url", () -> "memory:");
         registry.add("nmm.max-import-size", () -> "4MB");
@@ -67,6 +75,9 @@ abstract class ServerTestBase {
                 .method(method, HttpRequest.BodyPublishers.ofByteArray(body));
         if (headers.length > 0) {
             request.headers(headers);
+        }
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
         }
         return request.build();
     }

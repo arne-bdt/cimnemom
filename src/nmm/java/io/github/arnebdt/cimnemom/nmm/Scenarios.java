@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Makes scenarios. A scenario is a new dataset with a copy of the data for a period. */
 // [impl->dsn~scenario-copy~3]
+// [impl->dsn~scenario-permissions~1]
 @RestController
 class Scenarios {
 
@@ -67,13 +68,15 @@ class Scenarios {
 
     /** The shapes and their settings. */
     private static final List<String> COPIED = List.of(ProfileCatalog.SHAPES, ProfileDescription.START, RuleSets.GRAPH.getURI());
-    private static final Node GRAPH = NodeFactory.createURI("cgmes:scenario");
+    static final Node GRAPH = NodeFactory.createURI("cgmes:scenario");
+    private static final Node CREATOR = WorkingData.property("creator");
     private static final Node SOURCE = WorkingData.property("source");
     private static final Node SOURCE_COMMIT = WorkingData.property("sourceCommit");
     private static final Node START = WorkingData.property("start");
     private static final Node END = WorkingData.property("end");
     private static final Node AUTHORITY = WorkingData.property("authority");
 
+    private final Users users;
     private final StoreClient store;
     private final Contexts contexts;
     private final Register register;
@@ -81,7 +84,8 @@ class Scenarios {
     private final DatasetController datasets;
 
     Scenarios(StoreClient store, Contexts contexts, Register register, SchemaCache schemas,
-              DatasetController datasets) {
+              DatasetController datasets, Users users) {
+        this.users = users;
         this.datasets = datasets;
         this.store = store;
         this.contexts = contexts;
@@ -89,6 +93,7 @@ class Scenarios {
         this.schemas = schemas;
     }
 
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/scenario")
     ResponseEntity<Scenario> get(@PathVariable String dataset, HttpServletRequest request) {
         var commit = store.resolve(dataset, Version.of(request).selector());
@@ -96,6 +101,7 @@ class Scenarios {
     }
 
     /** Make a scenario from the data of the selected version. */
+    @Needs(Right.EDIT)
     @PostMapping("/{dataset}/scenarios")
     ResponseEntity<Scenario> create(@PathVariable String dataset, @RequestBody Request body, HttpServletRequest request) {
         if (body.name() == null || body.start() == null || body.end() == null) {
@@ -118,7 +124,9 @@ class Scenarios {
         var selected = contexts.between(dataset, version.selector(), commit, scenario.mas(), scenario.start(), scenario.end());
         selected.data().values().removeIf(data -> omit.contains(data.part().profile()));
         var content = copy(dataset, commit, selected, id);
-        put(content.changes(), GRAPH, scenario.graph());
+        var origin = scenario.graph();
+        origin.add(GRAPH, CREATOR, NodeFactory.createLiteralString(version.info().author()));
+        put(content.changes(), GRAPH, origin);
         var graphs = selected.data().keySet().stream().map(Node::getURI).toList();
         var models = register.graphs(dataset, graphs).stream()
                 .filter(entry -> entry.revision().equals(selected.data().get(Dependencies.link(entry).graph()).revision()))
@@ -132,6 +140,11 @@ class Scenarios {
         store.copy(scenario.name(), Selector.MAIN, store.head(scenario.name(), Selector.MAIN), id, info, content);
         register.add(scenario.name(), models);
         return ResponseEntity.created(URI.create(StoreClient.path(scenario.name(), "/scenario"))).body(scenario);
+    }
+
+    /** Tell if a user made this dataset as a scenario. */
+    static boolean isCreator(Graph graph, String user) {
+        return !graph.isEmpty() && user.equals(WorkingData.value(graph, GRAPH, CREATOR));
     }
 
     /** The store copies the data. This service makes only the information about the data. */

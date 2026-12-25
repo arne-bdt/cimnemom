@@ -11,6 +11,13 @@ The [README](../../README.md) contains the commands. The file `compose.yaml` sta
 
 The volume `map` contains the map file. `nmm` can only read it.
 
+The file `compose.login.yaml` adds two containers for the [login](../design/login.md):
+
+| Container | Task | Access |
+|---|---|---|
+| `login` | Keycloak | Port 8180, only from the same computer |
+| `login-database` | PostgreSQL with the accounts and settings of Keycloak | Only from `login` |
+
 To make a backup, use the usual PostgreSQL tools, for example `pg_dump`.
 More than one container of `store` and `nmm` can use the same database.
 

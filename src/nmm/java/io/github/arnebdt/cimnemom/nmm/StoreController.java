@@ -40,6 +40,7 @@ class StoreController {
     private static final List<String> ANSWER_HEADERS = List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.CONTENT_LENGTH, HttpHeaders.ETAG,
             HttpHeaders.LOCATION, VersionHeaders.BRANCH, VersionHeaders.MESSAGE, VersionHeaders.RESULT, VersionHeaders.FROM, VersionHeaders.BASES);
 
+    private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
     private final Validations validations;
@@ -47,7 +48,8 @@ class StoreController {
     private final JsonMapper json;
     private final long maxBytes;
 
-    StoreController(StoreClient store, ModelChanges changes, Validations validations, Views views, JsonMapper json, NmmSettings settings) {
+    StoreController(StoreClient store, ModelChanges changes, Validations validations, Views views, JsonMapper json, NmmSettings settings, Users users) {
+        this.users = users;
         this.store = store;
         this.changes = changes;
         this.validations = validations;
@@ -72,6 +74,14 @@ class StoreController {
         return headers;
     }
 
+    /** The headers for a request that the store does with the permissions of the user. */
+    // [impl->dsn~permission-enforcement~1]
+    private HttpHeaders userHeaders(HttpServletRequest request) {
+        var headers = headers(request);
+        StoreClient.limit(headers, users.forReading());
+        return headers;
+    }
+
     private byte[] body(HttpServletRequest request) throws IOException {
         return new LimitedInputStream(request.getInputStream(), maxBytes).readAllBytes();
     }
@@ -81,6 +91,7 @@ class StoreController {
     }
 
     /** Send the request to the store, and its answer to the client. */
+    @Needs(Right.READ)
     @RequestMapping(path = {"/datasets", "/{dataset}/{function}/**"}, method = {RequestMethod.GET, RequestMethod.HEAD})
     void read(HttpServletRequest request, HttpServletResponse response) throws IOException {
         forward(path(request), request, response);
@@ -88,6 +99,7 @@ class StoreController {
 
     /** A query uses the names of a context, for example cgmes:model:EQ. */
     // [impl->dsn~context-queries~1]
+    @Needs(Right.READ)
     @RequestMapping(path = "/{dataset}/sparql", method = {RequestMethod.GET, RequestMethod.HEAD, RequestMethod.POST})
     void query(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var body = body(request);
@@ -95,6 +107,7 @@ class StoreController {
     }
 
     /** Without the parameter "graph", the answer contains the stored graphs, and not the names of a context. */
+    @Needs(Right.READ)
     @RequestMapping(path = "/{dataset}/data", method = {RequestMethod.GET, RequestMethod.HEAD})
     void readGraph(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
         forwardInView(views.ofGraphs(dataset, request, "graph"), new byte[0], request, response);
@@ -104,15 +117,17 @@ class StoreController {
         if (view.link() != null) {
             response.setHeader(HttpHeaders.LINK, view.link());
         }
-        forward(view.path(request), view.headers(headers(request)), view.body(request, body), request, response);
+        forward(view.path(request), view.headers(userHeaders(request)), view.body(request, body), request, response);
     }
 
+    @Needs(Right.APPROVE)
     @PostMapping("/{dataset}/version/tags")
     void createTag(HttpServletRequest request, HttpServletResponse response) throws IOException {
         forward(path(request), request, response);
     }
 
     /** Make a branch. An edit starts with a temporary branch, and this needs no validation. */
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @PostMapping("/{dataset}/version/branches")
     ResponseEntity<StoreClient.Ref> createBranch(@PathVariable String dataset, HttpServletRequest request) throws IOException {
         var headers = headers(request);
@@ -127,7 +142,7 @@ class StoreController {
 
     private void forward(String path, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var method = HttpMethod.valueOf(request.getMethod());
-        forward(path, headers(request), HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method) ? body(request) : null, request, response);
+        forward(path, userHeaders(request), HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method) ? body(request) : null, request, response);
     }
 
     private void forward(String path, HttpHeaders headers, byte[] body, HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -151,6 +166,7 @@ class StoreController {
     }
 
     /** All requests that change data. */
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @RequestMapping(path = {"/{dataset}/update", "/{dataset}/version/commits"}, method = RequestMethod.POST)
     ResponseEntity<Commit> change(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
@@ -167,26 +183,29 @@ class StoreController {
         var isGraph = request.getRequestURI().endsWith("/data");
         var isPatch = request.getRequestURI().endsWith("/version/commits");
         return response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(), request.getQueryString(),
-                merged(request), headers(request), body,
+                merged(request), userHeaders(request), body,
                 () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, body)));
     }
 
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @RequestMapping(path = "/{dataset}/data", method = {RequestMethod.PUT, RequestMethod.POST, RequestMethod.DELETE})
     ResponseEntity<Commit> changeGraph(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         return change(dataset, request, response);
     }
 
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @PostMapping("/{dataset}/version/merge")
     ResponseEntity<Merged> merge(@PathVariable String dataset, @RequestBody MergeRequest body, HttpServletRequest request) {
         rejectTrial(request);
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(changes.merge(dataset, body, headers(request), json::writeValueAsBytes));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(changes.merge(dataset, body, userHeaders(request), json::writeValueAsBytes));
     }
 
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @PostMapping("/{dataset}/version/revert")
     ResponseEntity<Commit> revert(@PathVariable String dataset, @RequestBody RevertRequest body, HttpServletRequest request) {
         rejectTrial(request);
-        return response(dataset, changes.revert(dataset, body, headers(request), json::writeValueAsBytes));
+        return response(dataset, changes.revert(dataset, body, userHeaders(request), json::writeValueAsBytes));
     }
 
     /** The commit that the client merged itself. Only RDF Patch supports this, thus the body is not a form. */
@@ -209,6 +228,7 @@ class StoreController {
 
     /** Validate data. Without the parameter "graph", the store validates all models and all headers of the context. */
     // [impl->dsn~shacl-interface~3]
+    @Needs(Right.READ)
     @PostMapping("/{dataset}/shacl")
     void validate(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response) throws IOException {
         forwardInView(views.ofValidation(dataset, request), body(request), request, response);

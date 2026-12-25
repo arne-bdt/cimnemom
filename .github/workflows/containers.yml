@@ -1,4 +1,4 @@
-# Build the two images, start the system and send some requests.
+# Build the images, start the system without and with the login, and test it.
 name: containers
 on:
   push:
@@ -19,5 +19,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:ui
+      # The same system with the login. The dataset of the first part stays.
+      - run: for name in login-database-password login-admin-password login-client-secret; do openssl rand -hex 16 | tr -d '\n' > secrets/$name; done
+      - run: docker compose -f compose.yaml -f compose.login.yaml up --detach --wait
+      - run: npm run test:ui -- login
+        env:
+          CIMNEMOM_LOGIN: http://localhost:8180
       - if: failure()
-        run: docker compose logs
+        run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs

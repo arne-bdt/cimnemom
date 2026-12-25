@@ -50,6 +50,7 @@ class SchemaController {
     }
 
     /** Make a dataset. It contains the schemas from the directory of the operator, if there is one. */
+    @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}")
     ResponseEntity<Void> create(@PathVariable String name, HttpServletRequest request) {
         datasets.create(name);
@@ -60,6 +61,7 @@ class SchemaController {
     }
 
     /** The schemas of one version. A module compares them with the schemas that it needs. */
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/schemas")
     ResponseEntity<List<Schemas.Info>> list(@PathVariable String dataset, HttpServletRequest request) {
         var state = new RemoteState(store, dataset, store.resolve(dataset, Version.of(request).selector()));
@@ -68,6 +70,7 @@ class SchemaController {
     }
 
     /** Add one RDFS file or an archive with RDFS files. A new schema replaces the schema with the same short name. */
+    @Needs(Right.CONFIGURE)
     @PostMapping(path = "/{dataset}/schemas", consumes = {"application/rdf+xml", "application/xml", "text/xml", ZIP})
     ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
         var version = Version.of(request);

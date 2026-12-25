@@ -42,11 +42,14 @@ public final class SparqlUpdate {
         var after = ViewDataset.of(view, state, FastDeltaGraph::new);
         UpdateExec.dataset(after).update(request).timeout(timeout.toMillis(), TimeUnit.MILLISECONDS).execute();
         var changes = new Changes();
-        collect(state, Quad.defaultGraphIRI, after.getDefaultGraph(), changes);
+        if (view.canRead(Quad.defaultGraphIRI)) {
+            collect(state, Quad.defaultGraphIRI, after.getDefaultGraph(), changes);
+        }
         var names = after.storedNames();
         names.forEach(name -> collect(state, name, after.storedGraph(name), changes));
         for (var name : state.graphNames()) {
-            if (!names.contains(name)) {
+            // The dataset does not contain the graphs that the user cannot read.
+            if (!names.contains(name) && view.canRead(name)) {
                 changes.graphs().put(name, Changes.replace(state, name, GraphMemFactory.empty()).in(name));
             }
         }

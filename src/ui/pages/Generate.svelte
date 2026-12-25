@@ -1,4 +1,5 @@
 <script>
+  import { may } from '../lib/access.js'
   import { Button, Checkbox, InlineLoading, RadioButton, RadioButtonGroup, Search, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { sendChanges } from '../lib/changes.js'
   import { query } from '../lib/api.js'
@@ -96,7 +97,8 @@
 <Loader {load}>
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
-    {#if !isEdit(selection) && !branchOf(selection)}<p>You see an old version. Select a branch to make a diagram.</p>
+    {#if !may('EDIT')}<p role="status">Your role does not permit this.</p>
+    {:else if !isEdit(selection) && !branchOf(selection)}<p>You see an old version. Select a branch to make a diagram.</p>
     {:else if !result.target}<p>This dataset contains no schema with the class Diagram. Import the schema of the profile DL first.</p>
     {:else if !result.substations?.length || !result.grids.length}<p>This context contains no substations.</p>
     {:else}

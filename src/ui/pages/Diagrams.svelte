@@ -1,4 +1,5 @@
 <script>
+  import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import { diagramsQuery, locationsQuery, sourcesOf } from '../lib/picture.js'
   import { openContext } from '../lib/view.js'
@@ -28,7 +29,7 @@
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
     {#if result.locations}<p><a href={link({ view: 'map' })}>Show the map</a> with {result.locations.toLocaleString('en')} objects.</p>{:else}<p>This context contains no locations. Import data of the profile GL to see a map.</p>{/if}
-    {#if isEdit(selection) || branchOf(selection)}<p><a href={link({ view: 'draw' })}>Make a diagram</a> from the data of the grid.</p>{/if}
+    {#if may('EDIT') && (isEdit(selection) || branchOf(selection))}<p><a href={link({ view: 'draw' })}>Make a diagram</a> from the data of the grid.</p>{/if}
     {#if result.diagrams.length}
       <Table label="Diagrams" columns={['Diagram', 'Parts']}>
         {#each result.diagrams as diagram (diagram.id)}<tr><th scope="row"><a href={link({ view: 'diagram', object: diagram.id })}>{diagram.name}</a></th><td class="number">{diagram.count.toLocaleString('en')}</td></tr>{/each}

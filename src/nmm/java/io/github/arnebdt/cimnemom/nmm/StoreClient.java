@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -169,6 +170,14 @@ class StoreClient {
         }, false);
     }
 
+    /** Send the permissions of a user to the store. Without them, the store does the request without a limit. */
+    // [impl->dsn~permission-enforcement~1]
+    static void limit(HttpHeaders headers, Access access) {
+        if (!access.isAll()) {
+            headers.set(Access.HEADER, access.encode());
+        }
+    }
+
     private <T> T get(String path, Class<T> type) {
         try (var answer = send(HttpMethod.GET, path, new HttpHeaders(), null)) {
             return answer.json(type);
@@ -285,9 +294,11 @@ class StoreClient {
      *
      * @param expected   the commit that the changes apply to. If it is not the newest commit, the store rejects the request.
      * @param parameters more parameters, for example "&merged=ID", or an empty text
+     * @param access     the permissions of the user
      */
-    Answer commit(String dataset, String branch, UUID expected, Commit.Info info, Changes changes, String parameters) {
+    Answer commit(String dataset, String branch, UUID expected, Commit.Info info, Changes changes, String parameters, Access access) {
         var headers = headers(VersionHeaders.CHANGES, expected, info);
+        limit(headers, access);
         var patch = new ByteArrayOutputStream();
         Blobs.writeChanges(changes, patch);
         return send(HttpMethod.POST, path(dataset, "/version/commits?branch=" + encode(branch) + parameters), headers, patch.toByteArray());

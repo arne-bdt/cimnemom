@@ -35,12 +35,14 @@ class Contexts {
 
     private static final int TIMES_IN_MESSAGE = 10;
 
+    private final Users users;
     private final StoreClient store;
     private final WorkingDataCache cache;
     private final Register register;
     private final Set<String> results;
 
-    Contexts(StoreClient store, WorkingDataCache cache, Register register, NmmSettings settings) {
+    Contexts(StoreClient store, WorkingDataCache cache, Register register, NmmSettings settings, Users users) {
+        this.users = users;
         this.store = store;
         this.cache = cache;
         this.register = register;
@@ -52,7 +54,14 @@ class Contexts {
         return data.part().kind() == Kind.GRID && results.contains(data.part().profile());
     }
 
+    /** The context for the user of the request. It contains only data that the user can read. */
+    // [impl->dsn~permission-enforcement~1]
     Context resolve(String dataset, ContextRequest request) {
+        return resolveAll(dataset, request).visible(users.forReading());
+    }
+
+    /** The context with all data, for work in the background. */
+    Context resolveAll(String dataset, ContextRequest request) {
         return resolve(dataset, request, store.resolve(dataset, request.selector()));
     }
 
@@ -83,6 +92,7 @@ class Contexts {
      */
     // [impl->dsn~scenario-copy~3]
     Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
+        var access = users.forReading();
         var newest = cache.of(dataset, commit);
         var slots = cache.slots(dataset, commit);
         var times = new TreeSet<Instant>(List.of(start));
@@ -104,6 +114,8 @@ class Contexts {
                 throw new VersionException(Code.NOT_FOUND, "The authority " + authority + " has no data from " + start + " to " + end + ".");
             }
         }
+        selection.data().values().removeIf(data -> !access.canRead(data.part().model()));
+        found = selection.data().values().stream().filter(data -> data.part().kind() == Kind.GRID).toList();
         if (found.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "The dataset has no grid data from " + start + " to " + end + ".");
         }
@@ -157,7 +169,7 @@ class Contexts {
 
         private Context resolve() {
             select();
-            return new Context(commit, time, chosen(), List.copyOf(leftOut.values()), List.copyOf(missing));
+            return new Context(commit, time, chosen(), List.copyOf(leftOut.values()), List.copyOf(missing), false);
         }
 
         /** Select the data, without the information about the exchanged models. */

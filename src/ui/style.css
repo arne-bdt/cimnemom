@@ -120,3 +120,8 @@ summary { cursor: pointer; }
 .tip { position: absolute; z-index: 5; max-width: 20rem; padding: .4rem .6rem; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); font-size: .85rem; pointer-events: none; }
 .tip p { margin: 0; font-size: inherit; }
 @media (max-width: 60rem) { .picture { grid-template-columns: minmax(0, 1fr); } }
+
+/* The user in the header. */
+.user { display: flex; align-items: center; height: 3rem; padding: 0 1rem; border: 0; background: none; color: var(--cds-text-secondary); font: inherit; text-decoration: none; cursor: pointer; }
+.user:hover { background: var(--cds-layer-01); color: var(--cds-text-primary); }
+.user:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }

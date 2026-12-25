@@ -1,5 +1,6 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Modal, TextInput } from 'carbon-components-svelte'
+  import { may } from '../lib/access.js'
   import { change, read } from '../lib/api.js'
   import { runSteps } from '../lib/files.js'
   import * as model from '../lib/model.js'
@@ -72,7 +73,7 @@
           <td>{#if scenario}<Time time={scenario.start} /> to <Time time={scenario.end} />{/if}</td>
           <td class="text">{scenario ? scenario.mas.map(model.showAuthority).join(', ') || 'all' : ''}</td>
           <td>{#if scenario}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>{/if}
-            <Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button></td></tr>
+            {#if may('CONFIGURE') || scenario && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
       {/each}
     </Table>
   {/snippet}
@@ -86,7 +87,9 @@
 
 <section>
   <h2>New scenario from {data.dataset}</h2>
-  {#if isEdit(selection)}
+  {#if !may('EDIT')}
+    <p>Your role does not permit this.</p>
+  {:else if isEdit(selection)}
     <p>Save your changes first. A scenario needs a saved version.</p>
   {:else if !data.entries.length}
     <p>This dataset contains no models.</p>

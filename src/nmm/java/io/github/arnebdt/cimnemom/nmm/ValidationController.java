@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.EOFException;
@@ -46,6 +47,7 @@ class ValidationController {
     record Overview(List<ProfileCatalog.Profile> profiles, Collection<ProfileCatalog.ShapesSet> shapes) {
     }
 
+    private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
     private final ProfileCache profiles;
@@ -53,7 +55,8 @@ class ValidationController {
     private final ValidationLog log;
     private final long maxBytes;
 
-    ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, NmmSettings settings) {
+    ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, NmmSettings settings, Users users) {
+        this.users = users;
         this.store = store;
         this.changes = changes;
         this.profiles = profiles;
@@ -69,6 +72,7 @@ class ValidationController {
     // Profiles
     // [impl->dsn~profile-interface~1]
 
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/profiles")
     ResponseEntity<Overview> profiles(@PathVariable String dataset, HttpServletRequest request) {
         var state = state(dataset, request);
@@ -77,6 +81,7 @@ class ValidationController {
     }
 
     /** One description as RDF/XML. If there is none, or with the parameter "generate", the service makes a new one. */
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/profiles/{name}")
     ResponseEntity<byte[]> profile(@PathVariable String dataset, @PathVariable String name, @RequestParam(defaultValue = "false") boolean generate,
                                    HttpServletRequest request) {
@@ -86,6 +91,7 @@ class ValidationController {
     }
 
     /** Add one description or an archive with descriptions. A new description replaces the description with the same short name. */
+    @Needs(Right.CONFIGURE)
     @PostMapping(path = "/{dataset}/profiles", consumes = {"application/rdf+xml", "application/xml", "text/xml", "text/turtle", ZIP})
     ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
         var version = Version.of(request);
@@ -148,6 +154,7 @@ class ValidationController {
 
     // Rule sets
 
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/rule-sets")
     ResponseEntity<RuleSets> rules(@PathVariable String dataset, HttpServletRequest request) {
         var commit = store.resolve(dataset, Version.of(request).selector());
@@ -156,6 +163,7 @@ class ValidationController {
 
     /** Replace all rule sets. */
     // [impl->dsn~rule-sets~1]
+    @Needs(Right.CONFIGURE)
     @PutMapping("/{dataset}/rule-sets")
     ResponseEntity<Commit> rules(@PathVariable String dataset, @RequestBody RuleSets rules, HttpServletRequest request) {
         return commit(dataset, Version.of(request).checkSaved(), "Set the rule sets", state -> {
@@ -174,6 +182,7 @@ class ValidationController {
     // [impl->dsn~validation-interface~1]
 
     /** Start a validation in the background. The parameters select the context. */
+    @Needs(Right.READ)
     @PostMapping("/{dataset}/validations")
     ResponseEntity<Report> start(@PathVariable String dataset, @RequestParam String rules, HttpServletRequest request) {
         var version = Version.of(request);
@@ -188,25 +197,39 @@ class ValidationController {
     }
 
     /** The validations from new to old. */
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/validations")
     List<Report> list(@PathVariable String dataset, @RequestParam(required = false) UUID commit, @RequestParam(defaultValue = "100") int limit) {
         if (limit < 1 || limit > MAX_REPORTS) {
             throw new VersionException(Code.INVALID, "The limit must be from 1 to " + MAX_REPORTS + ".");
         }
         store.head(dataset, io.github.arnebdt.cimnemom.version.Selector.MAIN);
-        return log.list(dataset, commit, limit);
+        var access = users.forReading();
+        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(access, report)).toList();
+    }
+
+    /** The results contain names and values of the data. Thus the user needs the permission to read all of it. */
+    // [impl->dsn~permission-enforcement~1]
+    private static boolean isVisible(Access access, Report report) {
+        return report.data() == null || report.data().stream().allMatch(access::canRead);
     }
 
     private Report find(String dataset, UUID id) {
-        return log.get(dataset, id).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no validation " + id + "."));
+        var report = log.get(dataset, id).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no validation " + id + "."));
+        if (!isVisible(users.forReading(), report)) {
+            throw new VersionException(Code.FORBIDDEN, "The report contains data that you do not have the permission for.");
+        }
+        return report;
     }
 
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/validations/{id}")
     Report get(@PathVariable String dataset, @PathVariable UUID id) {
         return find(dataset, id);
     }
 
     /** The results as a SHACL report. Each result also tells its set of shapes. */
+    @Needs(Right.READ)
     @GetMapping("/{dataset}/validations/{id}/report")
     ResponseEntity<byte[]> report(@PathVariable String dataset, @PathVariable UUID id) {
         var report = find(dataset, id);

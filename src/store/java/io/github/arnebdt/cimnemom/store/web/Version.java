@@ -7,10 +7,13 @@ import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.store.VersionStore;
+import io.github.arnebdt.cimnemom.store.query.View;
 import io.github.arnebdt.cimnemom.store.VersionStore.MergeTrial;
 import io.github.arnebdt.cimnemom.store.VersionStore.Trial;
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
+import io.github.arnebdt.cimnemom.web.ViewHeader;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -35,6 +38,26 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         var info = new Commit.Info(VersionHeaders.decode(request.getHeader(VersionHeaders.AUTHOR)),
                 VersionHeaders.decode(request.getHeader(VersionHeaders.MESSAGE)));
         return new Version(dataset, selector, expected(request.getHeader(HttpHeaders.IF_MATCH)), info);
+    }
+
+    /** What the user of the service in front of the store can do. */
+    // [impl->dsn~graph-permissions~1]
+    static Access access(HttpServletRequest request) {
+        return Access.decode(request.getHeader(Access.HEADER));
+    }
+
+    static View view(HttpServletRequest request, VersionStore store) {
+        return View.of(request.getHeader(ViewHeader.NAME), access(request), store::state);
+    }
+
+    /** Make sure that the user is permitted to make the changes. */
+    static Function<DatasetState, Changes> checked(HttpServletRequest request, Function<DatasetState, Changes> edit) {
+        var access = access(request);
+        return access.isAll() ? edit : state -> {
+            var changes = edit.apply(state);
+            access.check(state, changes);
+            return changes;
+        };
     }
 
     private static UUID expected(String ifMatch) {
@@ -95,12 +118,12 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         if (VersionHeaders.isTrial(request)) {
             write(response, branch(), info(defaultMessage), store.attempt(branch(), expected, edit));
         } else {
-            send(response, store, store.commit(branch(), expected, info(defaultMessage), edit));
+            send(request, response, store, store.commit(branch(), expected, info(defaultMessage), checked(request, edit)));
         }
     }
 
     /** Send the new commit, or no content if the change had no effect. */
-    void send(HttpServletResponse response, VersionStore store, Optional<Commit> commit) throws IOException {
+    void send(HttpServletRequest request, HttpServletResponse response, VersionStore store, Optional<Commit> commit) throws IOException {
         response.setHeader(HttpHeaders.ETAG, etag(commit.orElseGet(() -> store.resolve(selector))));
         if (commit.isEmpty()) {
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
@@ -109,6 +132,6 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         response.setStatus(HttpServletResponse.SC_CREATED);
         response.setHeader(HttpHeaders.LOCATION, uri(dataset, commit.get()).toString());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getOutputStream().write(JSON.writeValueAsBytes(commit.get()));
+        response.getOutputStream().write(JSON.writeValueAsBytes(access(request).visible(commit.get())));
     }
 }

@@ -125,3 +125,21 @@ Status: approved
 A user without SPARQL knowledge can see the models, their versions and their dependencies in a browser.
 
 Needs: req
+
+### Login
+`feat~login~1`
+
+Status: approved
+
+Users and programs can log in with an account that they already have.
+
+Needs: req
+
+### Permissions
+`feat~permissions~1`
+
+Status: approved
+
+An administrator can select who reads and changes the data of each authority and each profile.
+
+Needs: req

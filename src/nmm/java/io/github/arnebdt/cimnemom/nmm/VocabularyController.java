@@ -42,6 +42,7 @@ class VocabularyController {
     }
 
     /** Examine a query or an update. The service does not execute it. */
+    @Needs(Right.READ)
     @PostMapping(path = "/{dataset}/vocabulary-check", consumes = {"application/sparql-query", "application/sparql-update"})
     ResponseEntity<Report> check(@PathVariable String dataset, @RequestBody String sparql, HttpServletRequest request) {
         var state = new RemoteState(store, dataset, store.resolve(dataset, Version.of(request).selector()));

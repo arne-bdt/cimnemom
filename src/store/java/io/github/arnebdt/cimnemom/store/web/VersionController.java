@@ -24,7 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.Quad;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -171,9 +173,13 @@ class VersionController {
         if (limit < 1 || limit > MAX_COMMITS) {
             throw new VersionException(Code.INVALID, "The limit must be from 1 to " + MAX_COMMITS + ".");
         }
+        var access = Version.access(request);
+        if (graphs != null) {
+            graphs.stream().filter(name -> !access.canRead(name)).findFirst().ifPresent(name -> access.requireRead(NodeFactory.createURI(name)));
+        }
         return datasets.get(dataset).history(Version.of(dataset, request).selector(),
                 commit -> (author == null || commit.author().equals(author))
-                        && (graphs == null || graphs.stream().anyMatch(commit.graphs()::contains)), limit);
+                        && (graphs == null || graphs.stream().anyMatch(commit.graphs()::contains)), limit).stream().map(access::visible).toList();
     }
 
     /** Test if the history of the selected version contains a commit. */
@@ -183,25 +189,26 @@ class VersionController {
     }
 
     @GetMapping("/commits/{id}")
-    ResponseEntity<Commit> commit(@PathVariable String dataset, @PathVariable UUID id) {
+    ResponseEntity<Commit> commit(@PathVariable String dataset, @PathVariable UUID id, HttpServletRequest request) {
         var commit = datasets.get(dataset).commit(id);
-        return ResponseEntity.ok().eTag(Version.etag(commit)).body(commit);
+        return ResponseEntity.ok().eTag(Version.etag(commit)).body(Version.access(request).visible(commit));
     }
 
     /** The graphs of a commit and the number of their triples. The default graph has the name "default". */
     @GetMapping("/commits/{id}/graphs")
-    List<GraphSize> graphs(@PathVariable String dataset, @PathVariable UUID id) {
+    List<GraphSize> graphs(@PathVariable String dataset, @PathVariable UUID id, HttpServletRequest request) {
+        var access = Version.access(request);
         var state = datasets.get(dataset).state(id);
-        return state.names().stream()
+        return state.names().stream().filter(access::canRead)
                 .map(name -> new GraphSize(Quad.isDefaultGraph(name) ? "default" : name.toString(), state.size(name)))
                 .sorted(Comparator.comparing(GraphSize::name)).toList();
     }
 
     /** The changes of a commit relative to its first parent. */
     @GetMapping("/commits/{id}/changes")
-    void changes(@PathVariable String dataset, @PathVariable UUID id, HttpServletResponse response) throws IOException {
+    void changes(@PathVariable String dataset, @PathVariable UUID id, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var store = datasets.get(dataset);
-        var changes = store.changes(id);
+        var changes = Version.access(request).visible(store.changes(id));
         var out = Responses.start(response, MediaType.parseMediaType(VersionHeaders.PATCH + ";charset=utf-8"), store.commit(id));
         changes.write(out);
     }
@@ -218,7 +225,7 @@ class VersionController {
         var store = datasets.get(dataset);
         var found = store.changesSince(Version.of(dataset, request).selector(), find(store, since));
         response.setHeader(VersionHeaders.BASES, found.base().id().toString());
-        found.changes().write(Responses.start(response, MediaType.parseMediaType(VersionHeaders.PATCH + ";charset=utf-8"), found.version()));
+        Version.access(request).visible(found.changes()).write(Responses.start(response, MediaType.parseMediaType(VersionHeaders.PATCH + ";charset=utf-8"), found.version()));
     }
 
     /**
@@ -246,15 +253,15 @@ class VersionController {
         Changes changes = binary ? Blobs.readChanges(request.getInputStream()) : Changes.read(request.getInputStream());
         Function<DatasetState, Changes> edit = state -> {
             if (shapes != null) {
-                Validation.requireNoViolation(state, changes, shapes, graphs, disable, settings.queryTimeout());
+                Validation.requireNoViolation(state, changes, shapes, graphs, disable, Version.view(request, store), settings.queryTimeout());
             }
             return changes;
         };
         if (VersionHeaders.isTrial(request)) {
             version.change(store, merged == null ? "RDF Patch" : "Merge " + merged, edit, request, response);
         } else {
-            version.send(response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside),
-                    version.info(merged == null ? "RDF Patch" : "Merge " + merged), edit));
+            version.send(request, response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside),
+                    version.info(merged == null ? "RDF Patch" : "Merge " + merged), Version.checked(request, edit)));
         }
     }
 
@@ -279,11 +286,22 @@ class VersionController {
         var from = find(store, body.from());
         var info = version.info("Merge " + body.from() + " into " + body.into());
         if (VersionHeaders.isTrial(request)) {
-            Version.write(response, body.into(), info, store.attemptMerge(body.into(), from, version.expected(), ours(body.ours())));
+            Version.write(response, body.into(), info, visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), ours(body.ours()))));
             return null;
         }
         rejectOurs(body.ours());
-        return store.merge(body.into(), from, version.expected(), info);
+        if (Version.access(request).isAll()) {
+            return store.merge(body.into(), from, version.expected(), info);
+        }
+        // The branch must not move between the test and the merge.
+        var trial = visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), List.of()));
+        if (trial.result() == VersionStore.MergeResult.NEW_COMMIT) {
+            Version.access(request).check(store.state(trial.head().id()), trial.changes());
+        } else if (trial.result() == VersionStore.MergeResult.MOVED_BRANCH) {
+            var head = store.state(trial.head().id());
+            Version.access(request).check(head, head.changesTo(store.state(trial.from().id())));
+        }
+        return store.merge(body.into(), new Selector(null, trial.from().id(), null, null), trial.head().id(), info);
     }
 
     @PostMapping("/revert")
@@ -297,12 +315,26 @@ class VersionController {
         var version = Version.of(dataset, request);
         var info = version.info("Revert the commit " + body.commit());
         if (VersionHeaders.isTrial(request)) {
-            Version.write(response, branch, info, store.attemptRevert(branch, body.commit(), version.expected(), ours(body.ours())));
+            Version.write(response, branch, info, visibleConflicts(request, () -> store.attemptRevert(branch, body.commit(), version.expected(), ours(body.ours()))));
             return;
         }
         rejectOurs(body.ours());
-        var result = store.revert(branch, body.commit(), version.expected(), info);
-        new Version(dataset, new Selector(branch, null, null, null), null, null).send(response, store, result);
+        var expected = version.expected();
+        if (!Version.access(request).isAll()) {
+            var trial = visibleConflicts(request, () -> store.attemptRevert(branch, body.commit(), version.expected(), List.of()));
+            Version.access(request).check(store.state(trial.head().id()), trial.changes());
+            expected = trial.head().id();
+        }
+        var result = store.revert(branch, body.commit(), expected, info);
+        new Version(dataset, new Selector(branch, null, null, null), null, null).send(request, response, store, result);
+    }
+
+    private static <T> T visibleConflicts(HttpServletRequest request, Supplier<T> action) {
+        try {
+            return action.get();
+        } catch (VersionException e) {
+            throw Version.access(request).visible(e);
+        }
     }
 
     private static List<String> ours(List<String> ours) {

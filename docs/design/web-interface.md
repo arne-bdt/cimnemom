@@ -169,7 +169,7 @@ Status: approved
 
 The page sends one file after the other, and each file or archive becomes one commit. After an error, it does not send the files after it, because they can need the file with the error. The page shows the result for each file.
 
-The user enters a name on this page. The browser keeps it and sends it as the author. It is not a login.
+Without a login, the user enters a name on this page. The browser keeps it and sends it as the author.
 
 An export uses the parameters of the context.
 
@@ -693,5 +693,49 @@ Diagrams with more than 60,000 points are not possible, because the page cannot 
 
 Covers:
 - `req~generated-diagrams~1`
+
+Needs: impl, utest
+
+### User in the Header
+`dsn~ui-session~1`
+
+Status: approved
+
+The application reads [`/session`](login.md) before all other data, and again after a change. The header contains the name of the user and "Log out". A user without a role sees an explanation and can also log out.
+
+If a request gets the status 401, the application loads the page again. The service then opens the login, and the browser returns to the same address.
+
+With a login, the pages have no field for the name of the user.
+
+Covers:
+- `req~ui-user~1`
+
+Needs: impl, utest
+
+### Permissions Page
+`dsn~ui-permissions~1`
+
+Status: approved
+
+Each user sees the own roles and permissions. A user with the right "Grant" also sees all permissions, the restricted profiles and the history.
+
+Each change sends the complete list with the version that the user read. If a different administrator made a change before, the page shows the newest version and keeps the input.
+
+Covers:
+- `req~ui-permissions~1`
+
+Needs: impl, utest
+
+### Review Page
+`dsn~ui-review~1`
+
+Status: approved
+
+The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The button "Merge into main" needs the right "Approve".
+
+If the user cannot change the original branch, the page "Changes" asks for the name of a new branch. After "Save", the review page of this branch opens. If "Save" has an error, the application deletes the new branch.
+
+Covers:
+- `req~ui-review~1`
 
 Needs: impl, utest

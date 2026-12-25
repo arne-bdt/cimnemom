@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.nmm.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.web.Errors;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -18,11 +19,18 @@ class NmmErrors extends Errors {
 
     private static final Logger LOG = LoggerFactory.getLogger(NmmErrors.class);
 
+    private final Users users;
+
+    NmmErrors(Users users) {
+        this.users = users;
+    }
+
     /** The client gets the message of the store. */
     @ExceptionHandler
     ResponseEntity<byte[]> store(StoreException e, HttpServletResponse response) {
         reset(response, e);
-        return ResponseEntity.status(e.status()).contentType(e.type()).body(e.body());
+        var body = e.status() == HttpStatus.FORBIDDEN.value() ? e.body() : users.visible(new String(e.body(), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.status(e.status()).contentType(e.type()).body(body);
     }
 
     /** The commit exists beside the branch. Thus the user can read the data together with the reports. */
@@ -39,5 +47,12 @@ class NmmErrors extends Errors {
         LOG.error("The store does not answer", e);
         return send(problem(HttpStatus.BAD_GATEWAY, "store", "The store does not answer. After a change, read the history before you try again."),
                 response, e);
+    }
+
+    /** A message must not contain the names of data that the user cannot read. */
+    // [impl->dsn~permission-enforcement~1]
+    @Override
+    protected String visible(String detail) {
+        return users.visible(detail);
     }
 }

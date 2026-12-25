@@ -365,7 +365,7 @@ class Validations implements DisposableBean {
         log.put(dataset, report.with(Status.RUNNING, null, null), null);
         try {
             var state = new RemoteState(store, dataset, report.commit());
-            var context = contexts.resolve(dataset, new Scope(report.mas(), report.scenarioTime()).request(report.commit()));
+            var context = contexts.resolveAll(dataset, new Scope(report.mas(), report.scenarioTime()).request(report.commit()));
             var catalog = profiles.of(state);
             var unknown = rules.shapes().stream().filter(name -> catalog.sets().stream().noneMatch(set -> set.name().equals(name))).toList();
             var plan = catalog.plan(data(context, state), rules::contains);

@@ -1,7 +1,6 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.web.Formats;
-import io.github.arnebdt.cimnemom.web.ViewHeader;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.store.query.View;
@@ -48,7 +47,7 @@ class ShaclController {
         var store = datasets.get(dataset);
         var commit = store.resolve(Version.of(dataset, request).selector());
         var state = store.state(commit.id());
-        var view = View.of(request.getHeader(ViewHeader.NAME), store::state);
+        var view = Version.view(request, store);
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD));
         Graph rules;
         if (shapes == null) {

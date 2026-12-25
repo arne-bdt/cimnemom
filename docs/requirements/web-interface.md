@@ -515,3 +515,46 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### User in the Browser
+`req~ui-user~1`
+
+Status: approved
+
+The web interface must show the name of the user and let the user log out. It must not offer a function that the roles of the user do not permit.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~login~1`
+
+Needs: dsn
+
+### Permissions in the Browser
+`req~ui-permissions~1`
+
+Status: approved
+
+An administrator must see and change the permissions and the restricted profiles in the web interface, and see their history.
+
+If no user can read a restricted profile, the web interface must tell this.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~permissions~1`
+
+Needs: dsn
+
+### Review of a Branch
+`req~ui-review~1`
+
+Status: approved
+
+The web interface must show all changes of a branch before a model manager merges it into the branch `main`.
+
+If a user cannot change the original branch, "Save" must put the changes into a new branch.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~permissions~1`
+
+Needs: dsn

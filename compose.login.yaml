@@ -1,0 +1,79 @@
+# The login with Keycloak. Use it together with the usual file:
+#   docker compose -f compose.yaml -f compose.login.yaml up --build --wait
+# Before the first start, write three passwords into the files that are in the list "secrets" below.
+services:
+  login-database:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_DB: keycloak
+      POSTGRES_PASSWORD_FILE: /run/secrets/login-database-password
+    secrets: [login-database-password]
+    volumes: ["login-database:/var/lib/postgresql"]
+    networks: [login]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keycloak", "-h", "127.0.0.1"]
+      interval: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  login:
+    image: quay.io/keycloak/keycloak:26.4
+    restart: unless-stopped
+    # Keycloak cannot read a password from a file. Thus the shell does this.
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        export KC_DB_PASSWORD="$$(< /run/secrets/login-database-password)"
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(< /run/secrets/login-admin-password)"
+        export CIMNEMOM_CLIENT_SECRET="$$(< /run/secrets/login-client-secret)"
+        exec /opt/keycloak/bin/kc.sh start --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://login-database/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      # The address for the browsers. In a network, a proxy must add TLS, and this is an address with https.
+      KC_HOSTNAME: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      # Necessary with a proxy: xforwarded
+      KC_PROXY_HEADERS:
+      KC_HEALTH_ENABLED: "true"
+      CIMNEMOM_ADDRESS: ${CIMNEMOM_ADDRESS:-http://localhost:8080}
+    secrets: [login-database-password, login-admin-password, login-client-secret]
+    volumes: ["./login:/opt/keycloak/data/import:ro"]
+    ports: ["127.0.0.1:${CIMNEMOM_LOGIN_PORT:-8180}:8080"]
+    networks: [login, public]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: {login-database: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      start_period: 180s
+      start_interval: 3s
+
+  nmm:
+    environment:
+      NMM_LOGIN_ISSUER: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:8180}/realms/cimnemom
+      NMM_LOGIN_INTERNAL_ISSUER: http://login:8080/realms/cimnemom
+      # Necessary with a proxy: native, and the host name of the proxy
+      SERVER_FORWARD_HEADERS_STRATEGY:
+      ACCESS_ALLOWED_HOSTS:
+    secrets:
+      - {source: database-password, target: nmm.database.password}
+      - {source: login-client-secret, target: nmm.login.client-secret}
+    networks: [login]
+    depends_on: {login: {condition: service_healthy}}
+
+networks:
+  login: {internal: true}
+
+volumes:
+  login-database: {}
+
+secrets:
+  login-database-password: {file: ./secrets/login-database-password}
+  login-admin-password: {file: ./secrets/login-admin-password}
+  login-client-secret: {file: ./secrets/login-client-secret}

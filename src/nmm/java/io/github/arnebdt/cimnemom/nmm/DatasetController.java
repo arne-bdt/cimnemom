@@ -1,5 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.UUID;
@@ -22,12 +25,14 @@ class DatasetController {
     record Deleted(List<UUID> commits) {
     }
 
+    private final Users users;
     private final StoreClient store;
     private final Register register;
     private final ExchangeLog exchanges;
     private final ValidationLog validations;
 
-    DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations) {
+    DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, Users users) {
+        this.users = users;
         this.validations = validations;
         this.store = store;
         this.register = register;
@@ -41,8 +46,13 @@ class DatasetController {
         forget(name);
     }
 
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @DeleteMapping("/datasets/{name}")
     ResponseEntity<Void> delete(@PathVariable String name, HttpServletRequest request) {
+        var user = users.current();
+        if (!user.has(Right.CONFIGURE) && !Scenarios.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Scenarios.GRAPH), user.name())) {
+            throw new VersionException(Code.FORBIDDEN, "You can delete only the scenarios that you made. A model administrator can delete each dataset.");
+        }
         store.send(HttpMethod.DELETE, path(name), StoreController.headers(request), null).close();
         forget(name);
         return ResponseEntity.noContent().build();
@@ -59,6 +69,7 @@ class DatasetController {
     }
 
     /** Load or unload one branch or all branches. The store records this decision. */
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @PostMapping({"/datasets/{name}/load", "/datasets/{name}/unload"})
     ResponseEntity<Void> load(@PathVariable String name, @RequestParam(required = false) String branch, HttpServletRequest request) {
         var function = request.getRequestURI().endsWith("/unload") ? "/unload" : "/load";
@@ -68,9 +79,16 @@ class DatasetController {
     }
 
     /** Delete a branch. With the parameter "data", also delete the commits that only this branch contains. This always applies to a temporary branch. */
+    @Needs({Right.EDIT, Right.CONFIGURE})
     @DeleteMapping("/{dataset}/version/branches/{name}")
     ResponseEntity<Deleted> deleteBranch(@PathVariable String dataset, @PathVariable String name,
                                          @RequestParam(defaultValue = "false") boolean data, HttpServletRequest request) {
+        if (users.isProtected(name)) {
+            users.require(Right.APPROVE, "delete a protected branch");
+        }
+        if (data && !new Selector(name, null, null, null).isTemporary()) {
+            users.require(Right.APPROVE, "delete commits");
+        }
         var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "?data=" + data);
         try (var answer = store.send(HttpMethod.DELETE, path, StoreController.headers(request), null)) {
             if (answer.status() == 204) {

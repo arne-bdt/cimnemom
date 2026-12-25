@@ -50,7 +50,7 @@ services:
       NMM_MAP_DIRECTORY: /map
     volumes: ["map:/map:ro"]
     secrets: [{source: database-password, target: nmm.database.password}]
-    # There is no login. Thus only this computer can connect.
+    # Without the file compose.login.yaml, there is no login. Thus only this computer can connect.
     ports: ["127.0.0.1:${CIMNEMOM_PORT:-8080}:8080"]
     networks: [internal, public]
     depends_on: {store: {condition: service_healthy}, database: {condition: service_healthy}}

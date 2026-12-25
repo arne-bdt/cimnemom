@@ -1,5 +1,6 @@
 <script>
   import { Button } from 'carbon-components-svelte'
+  import { may } from '../lib/access.js'
   import { branchOf, isEdit, startEdit } from '../lib/session.js'
   import Problem from './Problem.svelte'
   /** A button that opens a form. If necessary, it first makes a temporary branch. */
@@ -23,5 +24,5 @@
   }
 </script>
 
-{#if isEdit(selection) || into}<Button size="small" {kind} disabled={isBusy} on:click={start}>{@render children()}</Button>{/if}
+{#if may('EDIT') && (isEdit(selection) || into)}<Button size="small" {kind} disabled={isBusy} on:click={start}>{@render children()}</Button>{/if}
 {#if problem}<Problem error={problem} />{/if}

@@ -1,0 +1,476 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The login, the roles, and the permissions for authorities and profiles. */
+@SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class PermissionTest extends GridTestBase {
+
+    private static final LoginServer LOGIN = new LoginServer();
+    private static final String JSON = "application/json";
+    private static final String SECRET = "cgmes:model:SSH:example.org_north:20260101T003000Z";
+    private static final String OPEN = "cgmes:model:EQ:example.org_north:20260101T003000Z";
+    /** The administrator restricts SSH. Only one user gets it. */
+    private static final String GRANTS = """
+            {"restricted":["SSH"],"grants":[
+              {"subject":"role:model-user","mas":"*","profile":"*","operations":["READ"]},
+              {"subject":"role:model-administrator","mas":"*","profile":"*","operations":["READ"]},
+              {"subject":"role:modeler","mas":"*","profile":"*","operations":["CREATE","READ","UPDATE","DELETE"]},
+              {"subject":"role:model-manager","mas":"*","profile":"*","operations":["CREATE","READ","UPDATE","DELETE"]},
+              {"subject":"user:boss","mas":"*","profile":"SSH","operations":["CREATE","READ","UPDATE","DELETE"]},
+              {"subject":"user:reader","mas":"*","profile":"*","operations":["READ"]},
+              {"subject":"group:/south","mas":"http://example.org/south","profile":"*","operations":["CREATE","READ","UPDATE"]}]}""";
+
+    private static final String ADMIN = LOGIN.token("admin", List.of("model-administrator"));
+    private static final String BOSS = LOGIN.token("boss", List.of("model-manager"));
+    private static final String ANNA = LOGIN.token("anna", List.of("modeler"));
+    private static final String MANAGER = LOGIN.token("max", List.of("model-manager"));
+    private static final String READER = LOGIN.token("rita", List.of("model-user"));
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
+
+    @DynamicPropertySource
+    static void login(DynamicPropertyRegistry registry) {
+        registry.add("nmm.login.issuer", LOGIN::issuer);
+        registry.add("nmm.login.client-secret", () -> "secret");
+    }
+
+    @Override
+    @BeforeEach
+    void createDataset() throws Exception {
+        token = ADMIN;
+        super.createDataset();
+        grant(GRANTS);
+    }
+
+    private JsonNode json(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
+        return JsonMapper.shared().readTree(response.body());
+    }
+
+    private void grant(String grants) throws Exception {
+        var version = id(as(ADMIN, "GET", "/permissions", null));
+        json(as(ADMIN, "PUT", "/permissions", grants, "Content-Type", JSON, "If-Match", "\"" + version + "\""));
+    }
+
+    private HttpResponse<String> as(String user, String method, String path, String body, String... headers) throws Exception {
+        token = user;
+        return send(method, path, body, headers);
+    }
+
+    private HttpResponse<String> update(String user, String branch, String update) throws Exception {
+        return as(user, "POST", "/" + dataset + "/update?branch=" + encode(branch), update, "Content-Type", "application/sparql-update");
+    }
+
+    private HttpResponse<String> branch(String user, String name) throws Exception {
+        return as(user, "POST", "/" + dataset + "/version/branches", "{\"name\":\"" + name + "\"}", "Content-Type", JSON);
+    }
+
+    private HttpResponse<String> merge(String user, String from, String into) throws Exception {
+        return as(user, "POST", "/" + dataset + "/version/merge", "{\"into\":\"" + into + "\",\"from\":\"" + from + "\"}", "Content-Type", JSON);
+    }
+
+    private static String insert(String graph, String object) {
+        return "INSERT DATA { GRAPH <" + graph + "> { <urn:uuid:" + object + "> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> \"new\" } }";
+    }
+
+    private static void assertDenied(HttpResponse<String> response) {
+        assertProblem(response, 403, "forbidden");
+    }
+
+    private void loadSecret() throws Exception {
+        token = BOSS;
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "top secret", EQ));
+    }
+
+    // Login
+
+    // [utest->dsn~login~1]
+    @Test
+    void aRequestNeedsAValidToken() throws Exception {
+        var later = Instant.now().plusSeconds(300);
+        for (var bad : new String[] {null, "x", LOGIN.token("boss", List.of("model-manager"), List.of(), LOGIN.issuer(), "other", later),
+                LOGIN.token("boss", List.of("model-manager"), List.of(), "http://example.org", LoginServer.CLIENT, later),
+                LOGIN.token("boss", List.of("model-manager"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, Instant.now().minusSeconds(120)),
+                new LoginServer().token("boss", List.of("model-manager"))}) {
+            for (var path : List.of("/datasets", "/session", "/permissions", "/" + dataset + "/sparql?query=ASK%7B%7D", "/index.html", "/actuator/env")) {
+                assertThat(as(bad, "GET", path, null).statusCode()).as(path).isEqualTo(401);
+            }
+        }
+        assertThat(as(null, "GET", "/actuator/health", null).statusCode()).isEqualTo(200);
+        var session = json(as(ANNA, "GET", "/session", null));
+        assertThat(session.get("user").asString()).isEqualTo("anna");
+        assertThat(session.get("rights").toString()).isEqualTo("[\"READ\",\"EDIT\"]");
+        assertThat(session.toString()).contains("role:modeler").doesNotContain("SSH");
+    }
+
+    // [utest->dsn~roles~1]
+    @Test
+    void aUserWithoutARoleCanDoNothing() throws Exception {
+        var guest = LOGIN.token("guest", List.of("offline_access"));
+        assertThat(json(as(guest, "GET", "/session", null)).get("rights")).isEmpty();
+        assertDenied(as(guest, "GET", "/datasets", null));
+        assertThat(as(guest, "GET", "/" + dataset + "/data", null).body()).contains("You have no role");
+    }
+
+    // [utest->dsn~login~1]
+    // [utest->dsn~login-session~1]
+    @Test
+    void aBrowserGetsASession() throws Exception {
+        var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        LOGIN.user = "anna";
+        LOGIN.roles = List.of("modeler");
+        LOGIN.seconds = 5;
+        LOGIN.isClosed = false;
+        var start = get(browser, "/?dataset=a", "Accept", "text/html");
+        assertThat(start.headers().firstValue("Location").orElseThrow()).endsWith("/oauth2/authorization/keycloak");
+        var login = get(browser, "/oauth2/authorization/keycloak").headers().firstValue("Location").orElseThrow();
+        assertThat(login).startsWith(LOGIN.issuer() + "/protocol/openid-connect/auth").contains("code_challenge=");
+        LOGIN.nonce = parameter(login, "nonce");
+        // After a logout, the browser comes from the login server to the start of the next login. A different page cannot load it as an image.
+        assertThat(get(browser, "/oauth2/authorization/keycloak", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "image").statusCode()).isEqualTo(403);
+        login = get(browser, "/oauth2/authorization/keycloak", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document").headers().firstValue("Location").orElseThrow();
+        LOGIN.nonce = parameter(login, "nonce");
+        // A browser marks the return from a different site.
+        var done = get(browser, "/login/oauth2/code/keycloak?code=c&state=" + encode(parameter(login, "state")), "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document");
+        assertThat(done.statusCode()).as(done.body()).isEqualTo(302);
+        assertThat(done.headers().firstValue("Location").orElseThrow()).contains("/?dataset=a");
+        assertThat(done.headers().firstValue("Set-Cookie").orElseThrow()).contains("HttpOnly", "SameSite=Lax");
+        assertThat(get(browser, "/session").body()).contains("\"user\":\"anna\"", "EDIT").doesNotContain("eyJ");
+        // The token is always almost at its end. Thus the new role has an effect immediately.
+        var before = LOGIN.refreshes.get();
+        LOGIN.roles = List.of("model-user");
+        assertThat(get(browser, "/session").body()).contains("READ").doesNotContain("EDIT");
+        assertThat(LOGIN.refreshes.get()).isGreaterThan(before);
+        // A different web page cannot use the session.
+        assertThat(browser.send(HttpRequest.newBuilder(uri("/logout")).header("Origin", "http://example.org").POST(HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+        // The login server closed the session.
+        LOGIN.isClosed = true;
+        assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
+        LOGIN.isClosed = false;
+        assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
+        LOGIN.nonce = null;
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private HttpResponse<String> get(HttpClient browser, String path, String... headers) throws Exception {
+        var request = HttpRequest.newBuilder(uri(path));
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return browser.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String parameter(String address, String name) {
+        for (var item : URI.create(address).getRawQuery().split("&")) {
+            if (item.startsWith(name + "=")) {
+                return URLDecoder.decode(item.substring(name.length() + 1), StandardCharsets.UTF_8);
+            }
+        }
+        throw new AssertionError(address);
+    }
+
+    // [utest->dsn~login-author~1]
+    @Test
+    void theAuthorIsTheUser() throws Exception {
+        var response = as(BOSS, "POST", "/" + dataset + "/update", insert("http://example.org/g", "1"), "Content-Type", "application/sparql-update",
+                "SPARQL-VC-Author", "somebody");
+        assertThat(json(response).get("author").asString()).isEqualTo("boss");
+        assertThat(as(BOSS, "GET", "/" + dataset + "/version/history", null).body()).doesNotContain("somebody");
+    }
+
+    // Reading
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void noAnswerContainsSecretData() throws Exception {
+        loadSecret();
+        var head = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
+        assertThat(branch(BOSS, "work").statusCode()).isEqualTo(201);
+        var changed = json(update(BOSS, "work", insert(SECRET, "2"))).get("id").asString();
+        json(as(BOSS, "POST", "/" + dataset + "/validations?rules=profiles&mas=" + encode(NORTH), ""));
+        var all = "SELECT%20*%20%7B%7B%3Fs%20%3Fp%20%3Fo%7D%20UNION%20%7BGRAPH%20%3Fg%20%7B%3Fs%20%3Fp%20%3Fo%7D%7D%7D";
+        var paths = new LinkedHashMap<String, List<String>>();
+        paths.put("/{dataset}/sparql", List.of("sparql?query=" + all, "sparql?mas=" + encode(NORTH) + "&query=" + all, "sparql?branch=work&query=" + all));
+        paths.put("/{dataset}/data", List.of("data", "data?prefix=cgmes:model", "data?commit=" + changed));
+        paths.put("/{dataset}/{function}/**", List.of("version/history", "version/history?branch=work", "version/commits/" + changed, "version/commits/" + changed + "/graphs",
+                "version/commits/" + changed + "/changes", "version/commits/" + head + "/changes", "version/changes?since=main&branch=work", "version/refs"));
+        paths.put("/{dataset}/context", List.of("context?mas=" + encode(NORTH), "context?branch=work&mas=" + encode(NORTH)));
+        paths.put("/{dataset}/models", List.of("models", "models?branch=work"));
+        paths.put("/{dataset}/cimxml", List.of("cimxml?mas=" + encode(NORTH)));
+        paths.put("/{dataset}/cimxml/log", List.of("cimxml/log"));
+        paths.put("/{dataset}/validations", List.of("validations", "validations?commit=" + changed));
+        paths.put("/{dataset}/schemas", List.of());
+        paths.put("/{dataset}/profiles", List.of());
+        paths.put("/{dataset}/profiles/{name}", List.of());
+        paths.put("/{dataset}/rule-sets", List.of("rule-sets"));
+        paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
+        // Other tests examine these paths.
+        paths.put("/{dataset}/validations/{id}", List.of());
+        paths.put("/{dataset}/validations/{id}/report", List.of());
+        paths.put("/{dataset}/scenario", List.of());
+        paths.put("/datasets", List.of());
+        paths.put("/session", List.of());
+        paths.put("/permissions", List.of());
+        paths.put("/permissions/history", List.of());
+
+        // A new path must also be in this list.
+        var known = new TreeSet<String>();
+        mappings.getHandlerMethods().forEach((mapping, method) -> {
+            if (method.getBeanType().getPackage().equals(PermissionTest.class.getPackage())
+                    && (mapping.getMethodsCondition().getMethods().isEmpty() || mapping.getMethodsCondition().getMethods().stream().anyMatch(item -> item.name().equals("GET")))) {
+                known.addAll(mapping.getPatternValues());
+            }
+        });
+        assertThat(paths.keySet()).containsAll(known);
+
+        for (var list : paths.values()) {
+            for (var path : list) {
+                var secret = as(BOSS, "GET", "/" + dataset + "/" + path, null);
+                assertThat(secret.statusCode()).as(path + secret.body()).isEqualTo(200);
+                for (var user : List.of(ANNA, READER, ADMIN)) {
+                    var response = as(user, "GET", "/" + dataset + "/" + path, null);
+                    assertThat(response.statusCode()).as(path + response.body()).isEqualTo(200);
+                    assertThat(response.body()).as(path).doesNotContain("top secret", "SSH:example", "urn:uuid:" + SSH1);
+                }
+            }
+        }
+        // The other data is visible, and the report tells that there is more data.
+        assertThat(as(ANNA, "GET", "/" + dataset + "/" + paths.get("/{dataset}/sparql").getFirst(), null).body()).contains(OPEN);
+        assertThat(as(ANNA, "GET", "/" + dataset + "/context?mas=" + encode(NORTH), null).body()).contains("\"limited\":true");
+        assertThat(as(BOSS, "GET", "/" + dataset + "/context?mas=" + encode(NORTH), null).body()).contains("\"limited\":false");
+        assertThat(as(BOSS, "GET", "/" + dataset + "/" + paths.get("/{dataset}/sparql").getFirst(), null).body()).contains("top secret");
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aRequestForSecretDataGetsAnError() throws Exception {
+        loadSecret();
+        for (var name : List.of("cgmes:model:SSH", SECRET, "cgmes:model-info:SSH:example.org_north:20260101T003000Z", "cgmes:model:SSH:does.not:20260101T003000Z")) {
+            assertDenied(as(ANNA, "GET", "/" + dataset + "/data?mas=" + encode(NORTH) + "&graph=" + encode(name), null));
+            assertDenied(as(ANNA, "GET", "/" + dataset + "/sparql?mas=" + encode(NORTH) + "&query=" + encode("SELECT * { GRAPH <" + name + "> { ?s ?p ?o } }"), null));
+            assertDenied(as(ANNA, "GET", "/" + dataset + "/sparql?query=" + encode("PREFIX x: <" + name.substring(0, 10) + "> SELECT * FROM x:" + name.substring(10) + " { ?s ?p ?o }"), null));
+            assertDenied(as(ANNA, "POST", "/" + dataset + "/shacl?mas=" + encode(NORTH) + "&graph=" + encode(name), "", "Content-Type", TURTLE));
+        }
+        assertDenied(as(ANNA, "GET", "/" + dataset + "/version/history?graph=" + encode(SECRET), null));
+        // A name that the query calculates finds nothing.
+        assertThat(as(ANNA, "GET", "/" + dataset + "/sparql?query=" + encode("SELECT ?o { BIND(IRI(CONCAT('cgmes:model:', 'SSH:example.org_north:20260101T003000Z')) AS ?g) GRAPH ?g { ?s ?p ?o } }"),
+                null, "Accept", "text/csv").body().strip()).isEqualTo("o");
+        // The client cannot give itself permissions.
+        assertThat(as(ANNA, "GET", "/" + dataset + "/data", null, "SPARQL-VC-Access", "x", "SPARQL-VC-View", "x").body()).doesNotContain("top secret");
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aReportIsVisibleOnlyWithAllItsData() throws Exception {
+        loadSecret();
+        token = BOSS;
+        assertThat(as(ADMIN, "PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), """
+                @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> .
+                <urn:shape> a sh:NodeShape ; sh:targetSubjectsOf cim:IdentifiedObject.name ; sh:property [ sh:path cim:IdentifiedObject.name ; sh:maxCount 0 ; sh:message "bad" ] .
+                """, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
+        var id = json(as(BOSS, "POST", "/" + dataset + "/validations?rules=profiles&mas=" + encode(NORTH), "")).get("id").asString();
+        var path = "/" + dataset + "/validations/" + id;
+        for (int i = 0; json(as(BOSS, "GET", path, null)).get("status").asString().matches("QUEUED|RUNNING"); i++) {
+            assertThat(i).isLessThan(200);
+            Thread.sleep(50);
+        }
+        var report = as(BOSS, "GET", path + "/report", null);
+        assertThat(report.body()).contains("bad");
+        assertDenied(as(ANNA, "GET", path, null));
+        assertDenied(as(ANNA, "GET", path + "/report", null));
+        assertThat(as(ANNA, "GET", "/" + dataset + "/validations", null).body()).doesNotContain(id);
+    }
+
+    // Changes
+
+    // [utest->dsn~grants~1]
+    @Test
+    void aGrantIsForOneAuthority() throws Exception {
+        loadSecret();
+        var south = LOGIN.token("sam", List.of("modeler"), "/south");
+        // Without the permission of the role, only the group counts.
+        grant(GRANTS.replace("role:modeler", "user:nobody"));
+        assertThat(branch(south, "south").statusCode()).isEqualTo(201);
+        var mine = "cgmes:model:EQ:example.org_south:20260101T003000Z";
+        assertThat(load(zip(model(id('d'), "CoreEquipment", SOUTH, T1, 1, "south")), "application/zip", "branch=south").statusCode()).isEqualTo(201);
+        assertThat(update(south, "south", insert(mine, "1")).statusCode()).isEqualTo(201);
+        assertThat(as(south, "GET", "/" + dataset + "/data?branch=south", null).body()).contains(mine).doesNotContain(OPEN);
+        assertDenied(update(south, "south", insert(OPEN, "1")));
+        assertDenied(update(south, "south", insert(SECRET, "1")));
+        assertDenied(update(south, "south", insert("http://example.org/g", "1")));
+        // The group has no permission to delete.
+        var change = "DELETE WHERE { GRAPH <" + mine + "> { <urn:uuid:1> ?p ?o } }";
+        assertDenied(update(south, "south", change));
+        assertThat(update(south, "south", change + " ; " + insert(mine, "1").replace("new", "newer")).statusCode()).isEqualTo(201);
+        assertDenied(as(south, "DELETE", "/" + dataset + "/data?branch=south&graph=" + encode(mine.replace("model:", "model-info:")), null));
+    }
+
+    // [utest->dsn~protected-branches~1]
+    // [utest->dsn~roles~1]
+    @Test
+    void onlyAManagerChangesTheOfficialData() throws Exception {
+        loadSecret();
+        var change = insert(OPEN, "1");
+        assertDenied(update(ANNA, "main", change));
+        assertDenied(update(READER, "main", change));
+        assertDenied(update(ADMIN, "main", change));
+        assertDenied(branch(READER, "mine"));
+        assertThat(branch(ANNA, "anna").statusCode()).isEqualTo(201);
+        assertThat(update(ANNA, "anna", change).statusCode()).isEqualTo(201);
+        // The user of the read role has no right to edit, although a grant would permit it.
+        assertDenied(update(READER, "anna", change));
+        assertDenied(merge(ANNA, "anna", "main"));
+        assertDenied(as(ANNA, "POST", "/" + dataset + "/version/tags", "{\"name\":\"v1\"}", "Content-Type", JSON));
+        assertDenied(as(ANNA, "DELETE", "/" + dataset + "/version/branches/anna?data=true", null));
+        assertThat(json(merge(MANAGER, "anna", "main")).get("result").asString()).isEqualTo("MOVED_BRANCH");
+        // The branch does not only move now.
+        assertThat(update(ANNA, "anna", insert(OPEN, "2")).statusCode()).isEqualTo(201);
+        assertThat(update(MANAGER, "main", insert(OPEN, "3")).statusCode()).isEqualTo(201);
+        assertDenied(merge(ANNA, "anna", "main"));
+        assertThat(json(merge(MANAGER, "anna", "main")).get("result").asString()).isEqualTo("NEW_COMMIT");
+    }
+
+    // [utest->dsn~protected-branches~1]
+    @Test
+    void aMergeNeedsThePermissionForAllItsData() throws Exception {
+        loadSecret();
+        assertThat(branch(ANNA, "anna").statusCode()).isEqualTo(201);
+        assertThat(branch(BOSS, "boss").statusCode()).isEqualTo(201);
+        assertThat(update(BOSS, "boss", insert(SECRET, "1")).statusCode()).isEqualTo(201);
+        for (var into : List.of("main", "anna")) {
+            var denied = merge(MANAGER, "boss", into);
+            assertDenied(denied);
+            assertThat(denied.body()).doesNotContain("SSH");
+        }
+        var commit = json(as(BOSS, "GET", "/" + dataset + "/version/branches/boss", null)).get("commit").asString();
+        var revert = as(ANNA, "POST", "/" + dataset + "/version/revert", "{\"branch\":\"boss\",\"commit\":\"" + commit + "\"}", "Content-Type", JSON);
+        assertDenied(revert);
+        json(merge(BOSS, "boss", "main"));
+        // This data is approved. Thus each user can continue the work with it, but the answer does not show it.
+        assertThat(update(ANNA, "anna", insert(OPEN, "2")).statusCode()).isEqualTo(201);
+        var merged = merge(ANNA, "main", "anna");
+        assertThat(json(merged).get("result").asString()).isEqualTo("NEW_COMMIT");
+        assertThat(merged.body()).doesNotContain("SSH");
+        assertThat(as(BOSS, "GET", "/" + dataset + "/data?branch=anna&graph=" + encode(SECRET), null).body()).contains("urn:uuid:1");
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void conflictsInSecretDataHaveNoNames() throws Exception {
+        loadSecret();
+        assertThat(branch(BOSS, "a").statusCode()).isEqualTo(201);
+        assertThat(branch(BOSS, "b").statusCode()).isEqualTo(201);
+        for (var branch : List.of("a", "b")) {
+            assertThat(update(BOSS, branch, "DELETE { GRAPH <" + SECRET + "> { ?s ?p \"top secret\" } } INSERT { GRAPH <" + SECRET + "> { ?s ?p \"" + branch
+                    + "\" } } WHERE { GRAPH <" + SECRET + "> { ?s ?p \"top secret\" } }").statusCode()).isEqualTo(201);
+        }
+        assertThat(merge(BOSS, "a", "b").body()).contains(SECRET);
+        var hidden = merge(MANAGER, "a", "b");
+        assertThat(hidden.statusCode()).isEqualTo(409);
+        assertThat(hidden.body()).doesNotContain("SSH");
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void anImportNeedsPermissions() throws Exception {
+        var ssh = model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ);
+        var eq = model(EQ, "CoreEquipment", NORTH, T1, 1, "eq");
+        assertThat(branch(ANNA, "anna").statusCode()).isEqualTo(201);
+        assertDenied(load(zip(eq, ssh), "application/zip", "branch=anna"));
+        token = ANNA;
+        assertDenied(load(zip(eq), "application/zip"));
+        assertThat(load(zip(eq), "application/zip", "branch=anna").statusCode()).isEqualTo(201);
+        // An import without an effect could otherwise tell that the data is equal.
+        token = BOSS;
+        assertThat(load(zip(ssh), "application/zip", "branch=anna").statusCode()).isEqualTo(201);
+        token = ANNA;
+        assertDenied(load(zip(ssh), "application/zip", "branch=anna"));
+        token = READER;
+        assertDenied(load(zip(eq), "application/zip", "branch=anna"));
+    }
+
+    // [utest->dsn~roles~1]
+    @Test
+    void onlyAnAdministratorChangesTheSettings() throws Exception {
+        var shapes = "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names");
+        var requests = Map.of("/" + dataset + "/rule-sets", "{\"rules\":[]}", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"quarter-hourly\"}}", shapes, "<urn:a> <urn:b> 1 .",
+                "/datasets/x" + UUID.randomUUID(), "");
+        for (var request : requests.entrySet()) {
+            var type = request.getKey().equals(shapes) ? TURTLE : JSON;
+            for (var user : List.of(BOSS, ANNA, READER)) {
+                assertDenied(as(user, "PUT", request.getKey(), request.getValue(), "Content-Type", type));
+            }
+            assertThat(as(ADMIN, "PUT", request.getKey(), request.getValue(), "Content-Type", type).statusCode()).as(request.getKey()).isBetween(200, 299);
+        }
+        assertThat(as(ANNA, "GET", shapes, null).statusCode()).isEqualTo(200);
+        assertDenied(as(BOSS, "DELETE", "/datasets/" + dataset, null));
+        assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
+    }
+
+    // [utest->dsn~scenario-permissions~1]
+    @Test
+    void aScenarioBelongsToItsUser() throws Exception {
+        loadSecret();
+        var name = "s" + UUID.randomUUID();
+        var body = "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}";
+        assertDenied(as(READER, "POST", "/" + dataset + "/scenarios", body, "Content-Type", JSON));
+        json(as(ANNA, "POST", "/" + dataset + "/scenarios", body, "Content-Type", JSON));
+        // It contains only the data that the user can read, and it needs no approval.
+        assertThat(as(BOSS, "GET", "/" + name + "/data", null).body()).contains(OPEN).doesNotContain("top secret");
+        assertThat(as(ANNA, "POST", "/" + name + "/update", insert(OPEN, "1"), "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
+        assertDenied(as(LOGIN.token("otto", List.of("modeler")), "DELETE", "/datasets/" + name, null));
+        assertThat(as(ANNA, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
+    }
+
+    // [utest->dsn~grant-history~1]
+    // [utest->dsn~grants~1]
+    @Test
+    void eachChangeOfThePermissionsHasAVersion() throws Exception {
+        for (var user : List.of(BOSS, ANNA, READER)) {
+            assertDenied(as(user, "GET", "/permissions", null));
+            assertDenied(as(user, "GET", "/permissions/history", null));
+            assertDenied(as(user, "PUT", "/permissions", GRANTS, "Content-Type", JSON, "If-Match", "\"1\""));
+        }
+        assertProblem(as(ADMIN, "PUT", "/permissions", GRANTS, "Content-Type", JSON, "If-Match", "\"0\""), 412, "precondition_failed");
+        assertProblem(as(ADMIN, "PUT", "/permissions", GRANTS, "Content-Type", JSON), 400, "invalid");
+        var version = "\"" + id(as(ADMIN, "GET", "/permissions", null)) + "\"";
+        for (var bad : List.of("role:king", "anna", "user:")) {
+            assertThat(as(ADMIN, "PUT", "/permissions", GRANTS.replace("role:modeler", bad), "Content-Type", JSON, "If-Match", version).statusCode()).as(bad).isEqualTo(400);
+        }
+        assertThat(as(ADMIN, "PUT", "/permissions", GRANTS.replace("[\"READ\"]", "[\"DELETE\"]"), "Content-Type", JSON, "If-Match", version).statusCode()).isEqualTo(400);
+        var history = json(as(ADMIN, "GET", "/permissions/history", null));
+        assertThat(history.get(0).get("author").asString()).isEqualTo("admin");
+    }
+}

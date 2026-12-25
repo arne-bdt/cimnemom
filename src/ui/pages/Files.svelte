@@ -1,9 +1,10 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { may, mayChange } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { exportPath, importPath, loadPath, runSteps, save, typeOf } from '../lib/files.js'
   import * as model from '../lib/model.js'
-  import { readAuthor, writeAuthor } from '../lib/session.js'
+  import { createBranch, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
@@ -12,7 +13,10 @@
   let { selection, data, navigate, reload } = $props()
 
   let author = $state(readAuthor())
-  $effect(() => { writeAuthor(author) })
+  const hasLogin = $derived(data.session.login)
+  $effect(() => { if (!hasLogin) writeAuthor(author) })
+  let newBranch = $state('')
+  const branchProblem = $derived(problemOfBranch(newBranch.trim(), data.refs))
   let newDataset = $state('')
   let message = $state('')
   let kind = $state('')
@@ -53,6 +57,16 @@
       return 'The dataset is ready.'
     }]])
   }
+  const makeBranch = (event) => {
+    event.preventDefault()
+    const name = newBranch.trim()
+    if (!branchProblem) run([[`Make the branch ${name}`, async () => {
+      await createBranch(data.dataset, name, selection.at.replace(/^[a-z]+=/i, '') || 'main')
+      newBranch = ''
+      navigate({ at: `branch=${name}`, into: '' })
+      return 'The branch is ready.'
+    }]])
+  }
   const setLoaded = (ref, isLoaded) => run([[`${isLoaded ? 'Unload' : 'Load'} the branch ${ref.name}`, async () => {
     await change(loadPath(data.dataset, ref.name, isLoaded), { author })
     return isLoaded ? 'The branch is not in the memory. Its data stays in the database.' : 'The branch is ready.'
@@ -85,12 +99,14 @@
   {/each}
 </div>
 
-<section>
+{#if !hasLogin}<section>
   <TextInput size="sm" labelText="Your name" helperText="The server records it with each change. This browser keeps it." bind:value={author} />
-</section>
+</section>{/if}
 
 {#if data.dataset}
-  {#if isBranch}
+  {#if isBranch && !mayChange(branch)}
+    <section><h2>Import</h2><p role="status">{may('EDIT') ? `Only a model manager can change the branch ${branch}. Select or make a different branch.` : 'Your role does not permit an import.'}</p></section>
+  {:else if isBranch}
     <section>
       <h2>Import into the branch {branch}</h2>
       <p>Select CIMXML files or ZIP archives. Each file or archive becomes one commit.</p>
@@ -122,16 +138,22 @@
     <Table label="Branches" columns={['Name', 'State', 'Action']}>
       {#each data.refs.filter((ref) => ref.type === 'branch') as ref (ref.name)}
         <tr><th scope="row">{ref.name}</th><td>{ref.loaded ? 'loaded' : 'not loaded'}</td>
-          <td><Button kind="ghost" size="small" disabled={Boolean(task)} on:click={() => setLoaded(ref, ref.loaded)}>{ref.loaded ? 'Unload' : 'Load'}</Button></td></tr>
+          <td>{#if may('EDIT') || may('CONFIGURE')}<Button kind="ghost" size="small" disabled={Boolean(task)} on:click={() => setLoaded(ref, ref.loaded)}>{ref.loaded ? 'Unload' : 'Load'}</Button>{/if}</td></tr>
       {/each}
     </Table>
+    {#if may('EDIT') && !isEdit(selection)}
+      <form class="row" onsubmit={makeBranch}>
+        <TextInput size="sm" labelText="Name of the new branch" helperText={`It starts with the version that you see now: ${(selection.at || 'branch=main').replace('=', ' ')}.`} bind:value={newBranch} />
+        <Button type="submit" size="small" kind="tertiary" disabled={Boolean(task) || Boolean(branchProblem)}>Make a branch</Button>
+      </form>
+    {/if}
   </section>
 
   {#if !data.problem && isLoaded}
     <section>
       <h2>Schemas</h2>
       <p>The RDFS files tell the server how to read the models. Add them before the first import. You find them in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">ENTSO-E Application Profiles Library</a>.</p>
-      {#if isBranch}{@render picker('schemas', 'Add schemas', '.rdf,.zip', `${data.base}/schemas?${new URLSearchParams({ branch })}`)}{/if}
+      {#if isBranch && may('CONFIGURE')}{@render picker('schemas', 'Add schemas', '.rdf,.zip', `${data.base}/schemas?${new URLSearchParams({ branch })}`)}{/if}
       <Loader load={loadSchemas}>
         {#snippet children(schemas)}
           {#if schemas.length}
@@ -140,7 +162,7 @@
             </Table>
             <h2>Time resolutions</h2>
             <p>A model is valid for a period around its scenario time. Select one period for each profile.</p>
-            <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} {schemas} canEdit={isBranch} isBusy={Boolean(task)} {run} {author} />
+            <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} {schemas} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(task)} {run} {author} />
           {:else}<p>This dataset has no schemas.</p>{/if}
         {/snippet}
       </Loader>
@@ -163,10 +185,10 @@
   </section>
 {/if}
 
-<section>
+{#if may('CONFIGURE')}<section>
   <h2>New dataset</h2>
   <form class="row" onsubmit={createDataset}>
     <TextInput size="sm" labelText="Name of the new dataset" bind:value={newDataset} />
     <Button type="submit" size="small" disabled={Boolean(task) || !newDataset.trim()}>Make a dataset</Button>
   </form>
-</section>
+</section>{/if}

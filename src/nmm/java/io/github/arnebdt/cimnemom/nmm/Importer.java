@@ -65,8 +65,9 @@ final class Importer {
      * @param main    the commit on the branch. Its changes can be empty.
      * @param entries the new entries of the register
      * @param data    the working data that the client sent, for a validation
+     * @param sent    the names of the graphs of all models in the request, also without a change
      */
-    record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data) {
+    record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data, List<String> sent) {
     }
 
     /** A model of the request. The entry is null if the server does not know it. Then the plan selects a commit. */
@@ -152,7 +153,8 @@ final class Importer {
         add(main, changes);
         var entries = candidates.values().stream().filter(Candidate::isNew).map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
                 ExchangeLog.Type.IMPORT, item.model.header())).toList();
-        return new Plan(steps, new Step(main, changes), entries, dataWithLinks(changes));
+        return new Plan(steps, new Step(main, changes), entries, dataWithLinks(changes),
+                candidates.values().stream().map(item -> item.model.part().model().getURI()).distinct().toList());
     }
 
     // Read

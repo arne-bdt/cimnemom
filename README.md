@@ -5,7 +5,7 @@ This repository contains two projects about CIM (Common Information Model) and C
 1. **Semantic Guide for CIM/CGMES**: an interactive book that operates fully in the browser. The reader can run and change each SPARQL and SHACL example.
 2. **cimnemom** (CIM-based NEtwork MOdel Management): services that keep network models with all their versions. Their interfaces are SPARQL, SHACL and CIMXML.
 
-The services have no login at this time. Use them only on your own computer, and only for tests. The [roadmap](docs/roadmap.md) shows the plan.
+Without the optional [login](#add-the-login), use the services only on your own computer. The project is not ready for productive use. The [roadmap](docs/roadmap.md) shows the plan.
 
 ## Read the book
 
@@ -52,8 +52,41 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 | `NMM_SOLUTION_PROFILE` | NMM service | The short name of the profile with the result of a power flow | `SV` |
 | `NMM_VALIDATION_THREADS` | NMM service | The number of validations at the same time | `2` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
+| `NMM_LOGIN_ISSUER` | NMM service | The address of the login server and its realm. It starts the login. | no login |
+| `NMM_LOGIN_INTERNAL_ISSUER` | NMM service | The same realm at an address that only the service uses | `NMM_LOGIN_ISSUER` |
+| `NMM_LOGIN_CLIENT_ID` | NMM service | The name of cimnemom in the login server | `cimnemom` |
+| `NMM_LOGIN_CLIENT_SECRET` | NMM service | The password of cimnemom in the login server | none |
+| `NMM_LOGIN_PROTECTED_BRANCHES` | NMM service | The branches that only a model manager can change | `main` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
+
+### Add the login
+
+[Keycloak](https://www.keycloak.org/) supplies the login. First, write three more passwords into the directory `secrets`: `login-database-password`, `login-admin-password` and `login-client-secret`. Then start the system with the two files:
+
+```text
+docker compose -f compose.yaml -f compose.login.yaml up --build --detach --wait
+```
+
+Open `http://localhost:8180/admin/` and log in as `admin` with the password from `login-admin-password`. Select the realm `cimnemom`. The next steps give a person access:
+
+1. In "Users", make a user. In "Credentials", set a password. In "Role mapping", assign one or more of the [roles](docs/design/login.md) `model-user`, `modeler`, `model-manager` and `model-administrator`.
+2. Log in at `http://localhost:8080` as a model administrator. The page with your name shows the permissions for each authority and each profile.
+3. If a profile contains secret data, add its name to the restricted profiles. Then give permissions for this profile.
+
+The realm contains connections for other accounts. They are not active until you complete them:
+
+| Accounts | What you do |
+|---|---|
+| Google | Make an OAuth client in the [Google Cloud console](https://console.cloud.google.com/apis/credentials). Copy its identifier and secret into "Identity providers", "google", and enable it. |
+| Microsoft | Register an application in the [Entra admin center](https://entra.microsoft.com/). Copy its identifier, secret and tenant into "microsoft", and enable it. |
+| LDAP, Active Directory | In "User federation", "active-directory", enter the address, the account for the search and the start of the search. Then enable it. |
+
+Keycloak shows the redirect address that Google and Microsoft need. A new user from these sources has no role. To give one to many users, assign the role to a group.
+
+In a network, put a proxy with TLS before the two services. Set `CIMNEMOM_ADDRESS` and `CIMNEMOM_LOGIN_ADDRESS` to the addresses with `https`, and add the host name of cimnemom to `ACCESS_ALLOWED_HOSTS`. The proxy must send the headers `X-Forwarded-Proto` and `X-Forwarded-Host`. Set `SERVER_FORWARD_HEADERS_STRATEGY=native` and `KC_PROXY_HEADERS=xforwarded`, thus the services accept these headers.
+
+A program gets a token from Keycloak and sends it in the header `Authorization: Bearer`. For this, make a client with "Service accounts roles" in Keycloak, and assign a role to it.
 
 ### Add a background for the map
 
