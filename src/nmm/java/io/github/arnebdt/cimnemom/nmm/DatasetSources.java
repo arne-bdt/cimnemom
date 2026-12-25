@@ -1,18 +1,24 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Remembers from which dataset a scenario comes. The answer must not depend on data in the store, because an operator can unload it,
- * and because somebody can delete the source and use its name again.
+ * and because somebody can delete the source and use its name again. The store does not distinguish the case of a name. Thus all names
+ * here are in lower case.
  */
 // [impl->dsn~dataset-permissions~1]
 interface DatasetSources {
 
     Optional<String> get(String dataset);
+
+    private static String key(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
 
     /** Replace the source of a new dataset. */
     void put(String dataset, String source);
@@ -28,22 +34,22 @@ interface DatasetSources {
 
         @Override
         public Optional<String> get(String dataset) {
-            return Optional.ofNullable(sources.get(dataset));
+            return Optional.ofNullable(sources.get(key(dataset)));
         }
 
         @Override
         public void put(String dataset, String source) {
-            sources.put(dataset, source);
+            sources.put(key(dataset), key(source));
         }
 
         @Override
         public void add(String dataset, String source) {
-            sources.putIfAbsent(dataset, source);
+            sources.putIfAbsent(key(dataset), key(source));
         }
 
         @Override
         public void delete(String dataset) {
-            sources.remove(dataset);
+            sources.remove(key(dataset));
         }
     }
 
@@ -59,7 +65,7 @@ interface DatasetSources {
         public Optional<String> get(String dataset) {
             return database.read(connection -> {
                 try (var statement = connection.prepareStatement("SELECT source FROM dataset_source WHERE dataset = ?")) {
-                    statement.setString(1, dataset);
+                    statement.setString(1, key(dataset));
                     try (var rows = statement.executeQuery()) {
                         return rows.next() ? Optional.of(rows.getString(1)) : Optional.empty();
                     }
@@ -70,8 +76,8 @@ interface DatasetSources {
         private void insert(String dataset, String source, String conflict) {
             database.write(connection -> {
                 try (var statement = connection.prepareStatement("INSERT INTO dataset_source (dataset, source) VALUES (?, ?) ON CONFLICT (dataset) DO " + conflict)) {
-                    statement.setString(1, dataset);
-                    statement.setString(2, source);
+                    statement.setString(1, key(dataset));
+                    statement.setString(2, key(source));
                     return statement.executeUpdate();
                 }
             });
@@ -91,7 +97,7 @@ interface DatasetSources {
         public void delete(String dataset) {
             database.write(connection -> {
                 try (var statement = connection.prepareStatement("DELETE FROM dataset_source WHERE dataset = ?")) {
-                    statement.setString(1, dataset);
+                    statement.setString(1, key(dataset));
                     return statement.executeUpdate();
                 }
             });

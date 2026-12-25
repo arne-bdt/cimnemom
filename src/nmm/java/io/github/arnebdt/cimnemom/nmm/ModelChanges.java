@@ -63,11 +63,13 @@ class ModelChanges {
     }
 
     private final Users users;
+    private final AutomaticMerges merges;
     private final StoreClient store;
 
     private final Validations validations;
 
-    ModelChanges(StoreClient store, Validations validations, Users users) {
+    ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges) {
+        this.merges = merges;
         this.users = users;
         this.store = store;
         this.validations = validations;
@@ -250,6 +252,7 @@ class ModelChanges {
                 var changes = StoreClient.changes(trial);
                 var unchanged = mergeInfos(dataset, trial, changes);
                 var merged = complete(dataset, trial, headers, changes, unchanged, "&merged=" + trial.header(VersionHeaders.FROM), access);
+                merges.add(merged.commit().id());
                 return new Merged(result, users.forReading(dataset).visible(merged.commit()));
             }
         });

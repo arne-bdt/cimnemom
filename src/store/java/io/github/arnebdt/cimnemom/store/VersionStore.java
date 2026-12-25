@@ -578,37 +578,14 @@ public final class VersionStore {
 
     /**
      * All commits that a version contains and a different version does not contain, from new to old. This includes the commits
-     * of merged branches. For a merge, the names of the graphs are those that its author could have changed. The numbers of
-     * the statements are then not known.
+     * of merged branches.
      */
     // [impl->dsn~commits-since~1]
     public List<Commit> commitsSince(Selector version, Selector other, Predicate<Commit> filter) {
         refresh();
         var found = ancestors(resolve(version).id());
         found.removeAll(ancestors(resolve(other).id()));
-        return found.stream().map(this::commit).filter(filter).sorted(Comparator.comparing(Commit::id).reversed()).map(this::withOwnGraphs).toList();
-    }
-
-    /**
-     * If only one side changed a graph, the merge must contain this side. All other graphs are changes of the author. This also
-     * finds a merge that leaves out the changes of one side.
-     */
-    private Commit withOwnGraphs(Commit commit) {
-        if (commit.parents().size() < 2) {
-            return commit;
-        }
-        var result = state(commit.id());
-        var ours = state(commit.parents().getFirst());
-        var theirs = state(commit.parents().getLast());
-        var base = state(mergeBases(commit.parents().getFirst(), commit.parents().getLast()).getLast());
-        var ourChanges = base.changesTo(ours).graphs().keySet();
-        var theirChanges = base.changesTo(theirs).graphs().keySet();
-        var own = new HashSet<Node>(ours.changesTo(result).graphs().keySet());
-        own.removeAll(theirChanges);
-        theirs.changesTo(result).graphs().keySet().stream().filter(name -> !ourChanges.contains(name)).forEach(own::add);
-        ourChanges.stream().filter(theirChanges::contains).forEach(own::add);
-        return new Commit(commit.id(), commit.parents(), commit.time(), commit.author(), commit.message(),
-                own.stream().map(name -> Quad.isDefaultGraph(name) ? Commit.DEFAULT_GRAPH : name.toString()).sorted().toList(), null, null);
+        return found.stream().map(this::commit).filter(filter).sorted(Comparator.comparing(Commit::id).reversed()).toList();
     }
 
     // Write

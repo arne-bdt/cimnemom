@@ -29,8 +29,10 @@ class Users {
     private final GrantLog grants;
     private final StoreClient store;
     private final DatasetSources sources;
+    private final AutomaticMerges merges;
 
-    Users(LoginSettings settings, GrantLog grants, StoreClient store, DatasetSources sources) {
+    Users(LoginSettings settings, GrantLog grants, StoreClient store, DatasetSources sources, AutomaticMerges merges) {
+        this.merges = merges;
         this.sources = sources;
         this.settings = settings;
         this.grants = grants;
@@ -70,7 +72,7 @@ class Users {
         // An earlier version of this service made the dataset.
         try {
             var next = Scenarios.source(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Scenarios.GRAPH));
-            var source = next == null ? dataset : next.equals(dataset) ? null : source(next);
+            var source = next == null ? dataset : next.equalsIgnoreCase(dataset) ? null : source(next);
             if (source != null) {
                 sources.add(dataset, source);
             }
@@ -155,6 +157,13 @@ class Users {
         }
         var access = forChange(dataset, true, true);
         for (var commit : store.commitsSince(dataset, from, into, user.name())) {
+            if (commit.parents().size() > 1) {
+                if (!merges.contains(commit.id())) {
+                    // The user calculated this merge. It can leave out changes, and no graph shows this.
+                    requireAllApproval(dataset, "approve your own merge " + commit.id());
+                }
+                continue;
+            }
             // The commit tells no operations. Thus the user needs all of them.
             if (commit.graphs().stream().anyMatch(graph -> access.operations(graph).size() < Operation.values().length)) {
                 throw new VersionException(Code.FORBIDDEN, "The change contains your own commit " + commit.id()

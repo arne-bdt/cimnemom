@@ -149,7 +149,7 @@ Needs: impl, utest
 
 Status: approved
 
-Common data can have links to grids, for example a [diagram of more than one authority](web-interface.md#shared-diagrams). A context contains it only if it contains exactly the linked grids, with or without the parameter `mas`. Thus it does not add a grid of a different time. If a linked grid is absent, the report does not name the common data.
+Common data can have links to grids, for example a [diagram of more than one authority](web-interface.md#shared-diagrams). A context contains it only if it contains exactly the linked grids, with or without the parameter `mas`. Thus it does not add a grid of a different time. If a linked grid is absent, or if the user cannot read it, the report does not name the common data.
 
 The header `md:FullModel` does not tell that a model is common data. If the server knows the model or a model that it supersedes, an import uses the same purpose. A different server needs the parameter `kind=common`. A `dcat:Dataset` has the keyword `CD`.
 

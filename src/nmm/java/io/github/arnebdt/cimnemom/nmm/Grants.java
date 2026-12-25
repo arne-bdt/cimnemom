@@ -100,7 +100,7 @@ record Grants(List<Grant> grants) {
         var own = grants.stream().filter(grant -> grant.appliesTo(user)).toList();
         // The search for the source of a scenario needs a request to the store. Most users do not need it.
         var name = own.stream().allMatch(grant -> grant.dataset().equals(ANY)) ? null : dataset.get();
-        return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equals(name)).toList());
+        return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equalsIgnoreCase(name)).toList());
     }
 
     /**

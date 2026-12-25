@@ -100,7 +100,7 @@ Status: approved
 
 If a user has no permission for a dataset, it does not exist for this user. The list of datasets does not contain it, and all requests get the status 404. A user with the right "Configure" sees all datasets.
 
-A scenario has the permissions of its first source, also if a scenario comes from a scenario. The table `dataset_source` keeps this name. Thus the answer stays the same if somebody deletes the source or unloads the data. The name of a scenario gives no permission, because its creator selects the name. A new dataset with the name of a hidden one gets an error. Thus a user who can make datasets can find such a name.
+A scenario has the permissions of its first source, also if a scenario comes from a scenario. The table `dataset_source` keeps this name. Thus the answer stays the same if somebody deletes the source or unloads the data. The names of datasets do not distinguish upper case and lower case. The name of a scenario gives no permission, because its creator selects the name. A new dataset with the name of a hidden one gets an error. Thus a user who can make datasets can find such a name.
 
 Covers:
 - `req~data-permissions~2`
@@ -176,9 +176,9 @@ A permission with `approveOwn` lets a model manager approve the own changes of i
 
 Before a merge into a protected branch, the service reads the [new commits](versions.md#commits-since-a-version) of this user in the store. This includes the commits of merged branches. If one of them changed data without `approveOwn`, the merge gets the status 403. The permission must contain all operations for this data.
 
-A direct commit, an import or a revert in a protected branch is also an own change. If a user brings approved data into a branch with a merge, this is not an own change. If the two sides changed the same graph, the merge is an own change of this graph.
+A direct commit, an import or a revert in a protected branch is also an own change. A merge that the service calculates is not an own change. The table `automatic_merge` contains these merges. The commits on the two sides stay in the history, and the service examines each of them.
 
-A new protected branch needs `approveOwn` for all data. The same applies if a client merges itself and sends its result into a protected branch. Such a client can leave out changes, and no graph shows this. An administrator can still change schemas and rules directly.
+A new protected branch needs `approveOwn` for all data. The same applies if a client merges itself, and this merge comes into a protected branch. Such a client can leave out changes, and no graph shows this. An administrator can still change schemas and rules directly.
 
 One person with two accounts is two users for the service.
 

@@ -727,7 +727,10 @@ class PermissionTest extends GridTestBase {
         json(update(BOSS, "main", insert(SECRET, "3")));
         // The manager only brings approved data into the branch.
         json(merge(MANAGER, "main", "work"));
-        assertThat(json(as(MANAGER, "GET", "/" + dataset + "/version/commits?branch=work&since=main&author=max", null)).get(0).get("graphs").toString()).doesNotContain("SSH");
+        // The only own commit is this merge.
+        var own = json(as(MANAGER, "GET", "/" + dataset + "/version/commits?branch=work&since=main&author=max", null));
+        assertThat(own).hasSize(1);
+        assertThat(own.get(0).get("parents")).hasSize(2);
         json(merge(MANAGER, "work", "main"));
     }
 
@@ -819,10 +822,22 @@ class PermissionTest extends GridTestBase {
         json(as(BOSS, "POST", "/" + dataset + "/scenarios", body.formatted(dataset + "-a"), "Content-Type", JSON));
         json(as(BOSS, "POST", "/" + dataset + "-a/scenarios", body.formatted(dataset + "-b"), "Content-Type", JSON));
         assertThat(as(BOSS, "DELETE", "/datasets/" + dataset + "-a", null).statusCode()).isEqualTo(204);
+        // A request with a different case must not keep the old source.
+        json(as(SAM, "POST", "/" + dataset + "-open/scenarios", body.formatted(dataset + "-c"), "Content-Type", JSON));
+        assertThat(as(SAM, "GET", "/" + dataset + "-C/context", null).statusCode()).isEqualTo(200);
+        assertThat(as(BOSS, "DELETE", "/datasets/" + dataset + "-c", null).statusCode()).isIn(204, 403);
+        token = ADMIN;
+        send("DELETE", "/datasets/" + dataset + "-c", null);
+        json(as(BOSS, "POST", "/" + dataset + "/scenarios", body.formatted(dataset + "-c"), "Content-Type", JSON));
+        for (var name : List.of("-c", "-C")) {
+            assertProblem(as(SAM, "GET", "/" + dataset + name + "/context", null), 404, "not_found");
+        }
         // Sam uses the free name for a scenario of data that Sam can read.
         json(as(SAM, "POST", "/" + dataset + "-open/scenarios", body.formatted(dataset + "-a"), "Content-Type", JSON));
         assertThat(as(SAM, "GET", "/" + dataset + "-a/context", null).statusCode()).isEqualTo(200);
         assertProblem(as(SAM, "GET", "/" + dataset + "-b/context", null), 404, "not_found");
+        assertProblem(as(SAM, "GET", "/" + dataset + "-B/context", null), 404, "not_found");
+        assertThat(as(ANNA, "GET", "/" + dataset + "-B/context", null).statusCode()).isEqualTo(200);
         assertThat(as(ANNA, "GET", "/" + dataset + "-b/context", null).body()).contains("cgmes:model:EQ");
     }
 
@@ -839,5 +854,37 @@ class PermissionTest extends GridTestBase {
         assertThat(as(ANNA, "GET", "/datasets", null).body()).contains(dataset);
         assertThat(as(ANNA, "POST", "/datasets/" + dataset + "/load", "").statusCode()).isEqualTo(204);
         assertThat(as(ANNA, "GET", "/" + dataset + "/context", null).statusCode()).isEqualTo(200);
+    }
+
+    // [utest->dsn~own-approval~1]
+    // [utest->dsn~commits-since~1]
+    @Test
+    void mergesInTwoDirectionsAreNoOwnChange() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-manager", "*", "*", ALL, false), entry("role:modeler", "*", "*", ALL, false)));
+        for (var name : List.of("one", "two")) {
+            assertThat(branch(ANNA, name).statusCode()).isEqualTo(201);
+        }
+        json(update(ANNA, "one", insert(OPEN, "7")));
+        json(update(ANNA, "two", insert(OPEN, "8")));
+        var first = head(ANNA, "one");
+        json(merge(MANAGER, head(ANNA, "two"), "one"));
+        json(merge(MANAGER, first, "two"));
+        json(merge(MANAGER, "one", "two"));
+        json(merge(MANAGER, "two", "main"));
+    }
+
+    // [utest->dsn~shared-data~1]
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void sharedDataDoesNotShowThatAHiddenGridExists() throws Exception {
+        grant(entries(entry("role:model-manager", "*", "*", ALL, true)));
+        token = BOSS;
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(id('5'), "CoreEquipment", SOUTH, T1, 1, "south"));
+        assertThat(load(zip(model(id('6'), "DiagramLayout", "http://example.org/region", T1, 1, "shared", EQ, id('5'))), "application/zip", "kind=common").statusCode()).isEqualTo(201);
+        grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("user:anna", "*", "*", ALL, false), entry("user:sam", "*", "DL", ALL, false)));
+        var shared = "cgmes:common:DL:example.org_region";
+        assertThat(as(ANNA, "GET", "/" + dataset + "/context", null).body()).contains(shared);
+        assertThat(as(SAM, "GET", "/" + dataset + "/context", null).body()).doesNotContain(shared, "example.org_south", "example.org_north");
     }
 }

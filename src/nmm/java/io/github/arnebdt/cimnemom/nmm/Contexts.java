@@ -569,6 +569,11 @@ class Contexts {
             return data.part().kind() == Kind.COMMON && dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID);
         }
 
+        /** If the user cannot read a linked grid, the context must not show if this grid exists. */
+        private boolean isReadable(WorkingData shared) {
+            return dependencies.links(shared).stream().allMatch(link -> access.canRead(link.part().model()));
+        }
+
         private boolean hasAllLinks(WorkingData data) {
             return dependencies.links(data).stream().allMatch(link -> {
                 var target = chosen.get(link.part().series());
@@ -583,7 +588,7 @@ class Contexts {
             while (progress) {
                 progress = false;
                 var found = new LinkedHashMap<String, WorkingData>();
-                newest.values().stream().filter(data -> isShared(data)
+                newest.values().stream().filter(data -> isShared(data) && isReadable(data)
                                 || data.part().kind() == Kind.GRID && data.hasPeriod() && slots.covers(data, time) && !isResult(data))
                         .filter(data -> !chosen.containsKey(data.part().series()) && !leftOut.containsKey(data.part().model()))
                         .filter(data -> dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID))
@@ -601,7 +606,7 @@ class Contexts {
         private void addOtherKinds() {
             var found = new LinkedHashMap<String, WorkingData>();
             newest.values().stream().filter(data -> data.part().kind() != Kind.GRID && !chosen.containsKey(data.part().series()))
-                    .filter(data -> !isShared(data) || hasAllLinks(data))
+                    .filter(data -> !isShared(data) || isReadable(data) && hasAllLinks(data))
                     .sorted(TimeSlots.best(time))
                     .forEach(data -> found.put(data.part().series(), data));
             found.values().forEach(data -> {

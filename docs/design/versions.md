@@ -283,8 +283,6 @@ Status: approved
 
 `GET /{dataset}/version/commits?branch=work&since=main` returns the commits of a version that a different version does not contain. The result also contains the commits of merged branches. The parameter `author` selects the commits of one user.
 
-A merge names only the graphs that its author could have changed. If one side changed a graph, the result must contain this side. Otherwise, the merge names the graph. If the two sides changed a graph, the merge always names it.
-
 The name of a branch or a tag cannot have the form of a commit identifier. Thus a request never confuses them.
 
 Covers:
