@@ -45,7 +45,7 @@ public class StoreApplication {
 
     @Bean
     Datasets datasets(EventLogs logs, StoreSettings settings) {
-        return new Datasets(logs, Clock.systemUTC(), settings.unloadAfter());
+        return new Datasets(logs, Clock.systemUTC(), settings);
     }
 
     @Bean

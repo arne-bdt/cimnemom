@@ -16,6 +16,10 @@ public record GraphChange(Set<Triple> additions, Set<Triple> deletions) {
         return additions.isEmpty() && deletions.isEmpty();
     }
 
+    public int size() {
+        return additions.size() + deletions.size();
+    }
+
     /** Record an addition. An earlier deletion of the same triple has no effect after this. */
     public void add(Triple triple) {
         deletions.remove(triple);

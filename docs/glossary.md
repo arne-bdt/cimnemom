@@ -21,6 +21,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | header | The data about a model, for example its identifier, profiles and time | - |
 | input | Working data that a person or a different system supplies, for example EQ and SSH | - |
 | link | The information that working data uses other working data at one commit | - |
+| loaded branch | A branch whose newest data must be in the memory of the server | - |
 | migration | A change of models and schemas to a new version of the schemas, in one commit | - |
 | module | A program that uses the network models for one task, for example a power flow calculation | - |
 | NMM service | The service for network models, their headers and their files | - |
@@ -32,7 +33,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | schema | One version of the vocabulary of a profile, as an RDFS file or in a dataset | - |
 | server | A program that supplies a service: the store or the NMM service | backend |
 | shapes | The SHACL rules for a validation | - |
-| snapshot | The full state of one commit in the database | - |
+| snapshot | A complete copy of one graph at one commit in the database | - |
 | state | All data of a dataset at one commit | - |
 | store | The service that keeps all versions of RDF datasets | - |
 | tag | A name for a commit that never moves | - |

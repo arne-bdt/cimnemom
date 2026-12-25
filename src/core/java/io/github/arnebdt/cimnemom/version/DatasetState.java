@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -25,14 +26,33 @@ public final class DatasetState implements State {
         this.graphs = graphs;
     }
 
-    /** Makes a state from complete graphs, one after the other. Thus similar graphs are not all in memory at the same time. */
-    public static final class Builder {
+    /** Makes a state from an earlier state and the changes after it. Many threads can use it at the same time. */
+    // [impl->dsn~old-states~3]
+    public static final class Replay {
 
-        private final Map<Node, GraphState> graphs = new HashMap<>();
+        private final ConcurrentHashMap<Node, GraphState> graphs;
 
-        /** Add a graph. The caller must not change it later. */
-        public void add(Node name, Graph graph) {
-            graphs.put(Changes.key(name), GraphState.of(graph));
+        public Replay(DatasetState start) {
+            graphs = new ConcurrentHashMap<>(start.graphs);
+        }
+
+        /**
+         * Calculate one graph.
+         *
+         * @param snapshot a complete graph that replaces the graph of the earlier state, or null
+         * @param changes  the changes after the snapshot or after the earlier state
+         */
+        public void add(Node name, Graph snapshot, Iterable<GraphChange> changes) {
+            var key = Changes.key(name);
+            var start = graphs.get(key);
+            var pool = new NodePool();
+            var state = snapshot == null && start != null ? start.replay(BaseGraphs.series(key), changes, pool)
+                    : GraphState.replay(BaseGraphs.series(key), snapshot == null ? GraphState.newGraph() : snapshot, changes, pool);
+            if (state.size() == 0) {
+                graphs.remove(key);
+            } else {
+                graphs.put(key, state);
+            }
         }
 
         public DatasetState build() {
@@ -40,12 +60,29 @@ public final class DatasetState implements State {
         }
     }
 
-    /**
-     * All graphs, also the default graph. The keys are the names. States with the same content object for a name
-     * have the same triples in this graph.
-     */
-    public Map<Node, Object> contents() {
-        return Map.copyOf(graphs);
+    /** Graphs with the same series are often similar. Their names are different only in the time at the end. */
+    public static String series(Node name) {
+        return BaseGraphs.series(name);
+    }
+
+    /** Forget information about graphs that are not in memory now. */
+    public static void clean() {
+        BaseGraphs.clean();
+    }
+
+    /** Test if the database must get a complete copy of a graph. */
+    public boolean needsSnapshot(Node name) {
+        return state(name).needsSnapshot();
+    }
+
+    /** Record that the database has a complete copy of a graph. */
+    public void hasSnapshotNow(Node name) {
+        state(name).hasSnapshotNow();
+    }
+
+    /** The names of all graphs, also of the default graph. */
+    public Set<Node> names() {
+        return Set.copyOf(graphs.keySet());
     }
 
     @Override
@@ -100,7 +137,7 @@ public final class DatasetState implements State {
         var next = new HashMap<>(graphs);
         var pool = new NodePool();
         changes.graphs().forEach((name, change) -> {
-            var graph = state(name).apply(change, pool);
+            var graph = state(name).apply(BaseGraphs.series(name), change, pool);
             if (graph.size() == 0) {
                 next.remove(name);
             } else {

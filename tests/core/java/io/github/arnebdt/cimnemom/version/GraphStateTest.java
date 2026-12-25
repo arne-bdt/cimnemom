@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -29,7 +30,7 @@ class GraphStateTest {
                 }
             }
             var previous = state;
-            state = state.apply(change.effectiveOn(state.view()), new NodePool());
+            state = state.apply("g", change.effectiveOn(state.view()), new NodePool());
             expected.addAll(change.additions());
             expected.removeAll(change.deletions());
             assertThat(state.view().stream().toList()).hasSameSizeAs(expected).allMatch(expected::contains);
@@ -55,19 +56,19 @@ class GraphStateTest {
         return graph;
     }
 
-    private static GraphState imported(Graph graph) {
+    private static GraphState imported(String series, Graph graph) {
         var change = new GraphChange();
         graph.find().forEachRemaining(change::add);
-        return GraphState.EMPTY.apply(change, new NodePool());
+        return GraphState.EMPTY.apply(series, change, new NodePool());
     }
 
-    // [utest->dsn~similar-graphs~1]
+    // [utest->dsn~similar-graphs~2]
     @Test
     void similarGraphsShareOneBase() {
-        var first = imported(model("a", 1000, 0));
+        var first = imported("a", model("a", 1000, 0));
         for (int hour = 1; hour < 24; hour++) {
             var expected = model("a", 1000, hour);
-            var next = hour % 2 == 0 ? imported(expected) : GraphState.of(model("a", 1000, hour));
+            var next = hour % 2 == 0 ? imported("a", expected) : GraphState.replay("a", model("a", 1000, hour), List.of(), new NodePool());
             assertThat(next.sharesBaseWith(first)).isTrue();
             assertThat(next.view().isIsomorphicWith(expected)).isTrue();
             assertThat(next.size()).isEqualTo(expected.size());
@@ -75,20 +76,20 @@ class GraphStateTest {
         // A change of one version has no effect on the versions with the same base.
         var change = new GraphChange();
         first.view().find(null, NodeFactory.createURI("urn:name"), null).forEachRemaining(change::delete);
-        assertThat(imported(model("a", 1000, 0)).apply(change, new NodePool()).size()).isEqualTo(3500);
+        assertThat(imported("a", model("a", 1000, 0)).apply("a", change, new NodePool()).size()).isEqualTo(3500);
         assertThat(first.view().isIsomorphicWith(model("a", 1000, 0))).isTrue();
     }
 
-    // [utest->dsn~similar-graphs~1]
+    // [utest->dsn~similar-graphs~2]
     @Test
     void differentGraphsDoNotShareABase() {
-        var one = imported(model("b", 1000, 0));
-        assertThat(imported(model("c", 1000, 0)).sharesBaseWith(one)).isFalse();
+        var one = imported("b", model("b", 1000, 0));
+        assertThat(imported("c", model("c", 1000, 0)).sharesBaseWith(one)).isFalse();
         // Most triples of the larger graph are not in the smaller graph.
-        assertThat(imported(model("b", 3000, 0)).sharesBaseWith(one)).isFalse();
+        assertThat(imported("b", model("b", 3000, 0)).sharesBaseWith(one)).isFalse();
     }
 
-    // [utest->dsn~node-pool~1]
+    // [utest->dsn~node-pool~2]
     @Test
     void equalNodesBecomeOneObject() {
         var pool = new NodePool();

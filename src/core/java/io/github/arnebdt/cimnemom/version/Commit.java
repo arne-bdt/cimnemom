@@ -13,6 +13,9 @@ import java.util.UUID;
 public record Commit(UUID id, List<UUID> parents, Instant time, String author, String message,
                      List<String> graphs, long additions, long deletions) {
 
+    /** The name of the default graph in the list of the graphs. */
+    public static final String DEFAULT_GRAPH = "default";
+
     /** Who makes a commit, and why. */
     public record Info(String author, String message) {
         public Info {

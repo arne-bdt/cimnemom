@@ -4,7 +4,7 @@ The requirements are in [scenarios.md](../requirements/scenarios.md). The decisi
 The code is in the module `nmm`.
 
 ### Time Slots
-`dsn~time-slots~3`
+`dsn~time-slots~4`
 
 Status: approved
 
@@ -13,11 +13,11 @@ The time resolution and the scenario time of a model give its time slot:
 | Time resolution | Start of the time slot | Length |
 |---|---|---|
 | `global` | None | No limit |
-| `daily` | The scenario time | `P1D`, 24 hours |
+| `daily` | The scenario time | `P1D` in the time zone of the dataset |
 | `hourly` | The start of the hour that contains the scenario time | `PT1H` |
 | `quarter-hourly` | The start of the quarter of an hour that contains the scenario time | `PT15M` |
 
-The service uses only UTC. A day in Brussels thus starts at 22:00 or 23:00 UTC. The last day of summer time has 25 hours. For the last hour of this day, use a `dcat:Dataset` with an end.
+All times in the service are in UTC. There is one exception: the service adds `P1D` to the start in the time zone of the dataset, and converts the result to UTC again. Thus a day in Brussels has 23, 24 or 25 hours, and no model needs an end.
 
 A model applies to all times in its time slot. If more than one model of a series is possible, the last one that is not after the requested time applies. If all of them are later, the first one applies. Thus a request for 00:00 finds an hourly model for 00:30.
 
@@ -33,17 +33,17 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Time Resolutions
-`dsn~time-resolution-interface~2`
+`dsn~time-resolution-interface~3`
 
 Status: approved
 
 `GET` and `PUT` for `/{dataset}/time-resolutions` use this JSON object:
 
 ```json
-{"profiles": {"EQ": "global", "SSH": "hourly"}}
+{"timeZone": "Europe/Brussels", "profiles": {"EQ": "global", "SSH": "hourly"}}
 ```
 
-`PUT` replaces all settings with one commit. Each profile must have a schema in the dataset. The graph `cgmes:time-resolutions` contains the settings, thus each version of the dataset has its own.
+Without `timeZone`, the time zone is UTC. `PUT` replaces all settings with one commit. Each profile must have a schema in the dataset. The graph `cgmes:time-resolutions` contains the settings, thus each version of the dataset has its own.
 
 Covers:
 - `req~time-resolution~1`
@@ -77,5 +77,18 @@ Covers:
 - `req~scenario-isolation~1`
 - `req~scenario-omit~1`
 - `req~scenario-origin~1`
+
+Needs: impl, utest
+
+### Delete and Load Models
+`dsn~delete-models~1`
+
+Status: approved
+
+The NMM service has the same functions as the store to [delete](versions.md#delete-data) and to [load](versions.md#loaded-branches) datasets and branches. A scenario is a dataset, thus these functions also apply to it. When a client deletes a dataset, the service also deletes its entries in the register and in the list of the exchanges. When a client deletes the data of a branch, the service deletes the register entries of the deleted commits. A client can then import these models again.
+
+Covers:
+- `req~delete-data~1`
+- `req~loaded-branches~1`
 
 Needs: impl, utest

@@ -73,6 +73,12 @@ interface Register {
      */
     void add(String dataset, List<Entry> entries);
 
+    /** Delete all entries of a dataset. */
+    void delete(String dataset);
+
+    /** Delete the entries whose content was in one of these commits. */
+    void delete(String dataset, Collection<UUID> commits);
+
     /** Find exchanged models with their identifiers. */
     Map<String, Entry> models(String dataset, Collection<String> models);
 
@@ -83,6 +89,16 @@ interface Register {
     final class Memory implements Register {
 
         private final Map<String, Map<String, Entry>> datasets = new LinkedHashMap<>();
+
+        @Override
+        public synchronized void delete(String dataset) {
+            dataset(dataset).clear();
+        }
+
+        @Override
+        public synchronized void delete(String dataset, Collection<UUID> commits) {
+            dataset(dataset).values().removeIf(entry -> commits.contains(entry.revision()));
+        }
 
         private Map<String, Entry> dataset(String name) {
             return datasets.computeIfAbsent(name.toLowerCase(Locale.ROOT), key -> new LinkedHashMap<>());
@@ -116,6 +132,27 @@ interface Register {
 
     /** The register in PostgreSQL. */
     record Postgres(Database database) implements Register {
+
+        @Override
+        public void delete(String dataset) {
+            database.write(connection -> {
+                try (var statement = connection.prepareStatement("DELETE FROM model WHERE dataset = ?")) {
+                    statement.setString(1, dataset.toLowerCase(Locale.ROOT));
+                    return statement.executeUpdate();
+                }
+            });
+        }
+
+        @Override
+        public void delete(String dataset, Collection<UUID> commits) {
+            database.write(connection -> {
+                try (var statement = connection.prepareStatement("DELETE FROM model WHERE dataset = ? AND revision = ANY(?)")) {
+                    statement.setString(1, dataset.toLowerCase(Locale.ROOT));
+                    statement.setArray(2, connection.createArrayOf("uuid", commits.toArray()));
+                    return statement.executeUpdate();
+                }
+            });
+        }
 
         @Override
         public void add(String dataset, List<Entry> entries) {

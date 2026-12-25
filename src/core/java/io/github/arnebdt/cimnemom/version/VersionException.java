@@ -7,7 +7,9 @@ public class VersionException extends RuntimeException {
 
     /** The cause. */
     public enum Code {
-        NOT_FOUND, INVALID, EXISTS, PRECONDITION_FAILED, MERGE_CONFLICT, MODEL_CONFLICT, TOO_LARGE
+        NOT_FOUND, INVALID, EXISTS, PRECONDITION_FAILED, MERGE_CONFLICT, MODEL_CONFLICT, TOO_LARGE,
+        /** A user must load the branch first. */
+        NOT_LOADED
     }
 
     /** One property that two sides changed in different ways. Without a subject, one side deleted the full graph. */

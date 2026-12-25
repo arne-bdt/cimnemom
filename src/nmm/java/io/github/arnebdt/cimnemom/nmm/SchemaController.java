@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipException;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,8 +37,11 @@ class SchemaController {
     private final SchemaCache cache;
     private final Schemas newSchemas;
     private final long maxBytes;
+    private final DatasetController datasets;
 
-    SchemaController(StoreClient store, ModelChanges changes, SchemaCache cache, Schemas newSchemas, NmmSettings settings) {
+    SchemaController(StoreClient store, ModelChanges changes, SchemaCache cache, Schemas newSchemas, NmmSettings settings,
+                     DatasetController datasets) {
+        this.datasets = datasets;
         this.store = store;
         this.changes = changes;
         this.cache = cache;
@@ -50,7 +52,7 @@ class SchemaController {
     /** Make a dataset. It contains the schemas from the directory of the operator, if there is one. */
     @PutMapping("/datasets/{name}")
     ResponseEntity<Void> create(@PathVariable String name, HttpServletRequest request) {
-        store.send(HttpMethod.PUT, request.getRequestURI(), StoreController.headers(request), new byte[0]).close();
+        datasets.create(name);
         if (!newSchemas.isEmpty()) {
             add(name, Selector.MAIN, null, new Commit.Info("cimnemom", "Load the schemas"), newSchemas.profiles(), request);
         }

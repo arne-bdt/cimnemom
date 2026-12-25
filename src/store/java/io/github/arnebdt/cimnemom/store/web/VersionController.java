@@ -14,6 +14,7 @@ import io.github.arnebdt.cimnemom.store.VersionStore;
 import io.github.arnebdt.cimnemom.store.VersionStore.Merged;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Collection;
@@ -36,15 +37,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Branches, tags, commits and merges. */
-// [impl->dsn~version-interface~4]
+// [impl->dsn~version-interface~5]
 @RestController
 @RequestMapping("/{dataset}/version")
 class VersionController {
 
     private static final int MAX_COMMITS = 1000;
 
-    /** A branch or a tag. */
-    record Ref(String type, String name, UUID commit) {
+    /**
+     * A branch or a tag.
+     *
+     * @param loaded tells if the branch must be in memory, or null for a tag
+     */
+    record Ref(String type, String name, UUID commit, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean loaded) {
+    }
+
+    /** The commits that a client deleted together with a branch. */
+    record Deleted(Collection<UUID> commits) {
     }
 
     record GraphSize(String name, long size) {
@@ -78,30 +87,28 @@ class VersionController {
 
     @GetMapping("/branches")
     List<Ref> branches(@PathVariable String dataset) {
-        return refs("branch", datasets.get(dataset).branches());
+        var store = datasets.get(dataset);
+        var loaded = store.loaded();
+        return store.branches().entrySet().stream().map(e -> new Ref("branch", e.getKey(), e.getValue(), loaded.contains(e.getKey()))).toList();
     }
 
     @GetMapping("/tags")
     List<Ref> tags(@PathVariable String dataset) {
-        return refs("tag", datasets.get(dataset).tags());
-    }
-
-    private static List<Ref> refs(String type, Map<String, UUID> names) {
-        return names.entrySet().stream().map(e -> new Ref(type, e.getKey(), e.getValue())).toList();
+        return datasets.get(dataset).tags().entrySet().stream().map(e -> new Ref("tag", e.getKey(), e.getValue(), null)).toList();
     }
 
     @PostMapping("/branches")
     ResponseEntity<Ref> createBranch(@PathVariable String dataset, @RequestBody NewRef body, HttpServletRequest request) {
         var store = datasets.get(dataset);
         var commit = store.createBranch(body.name(), find(store, body.from()), Version.of(dataset, request).info().author());
-        return created(dataset, "branches", new Ref("branch", body.name(), commit.id()));
+        return created(dataset, "branches", new Ref("branch", body.name(), commit.id(), true));
     }
 
     @PostMapping("/tags")
     ResponseEntity<Ref> createTag(@PathVariable String dataset, @RequestBody NewRef body, HttpServletRequest request) {
         var store = datasets.get(dataset);
         var commit = store.createTag(body.name(), find(store, body.from()), Version.of(dataset, request).info().author());
-        return created(dataset, "tags", new Ref("tag", body.name(), commit.id()));
+        return created(dataset, "tags", new Ref("tag", body.name(), commit.id(), null));
     }
 
     private static ResponseEntity<Ref> created(String dataset, String type, Ref ref) {
@@ -110,18 +117,20 @@ class VersionController {
 
     @GetMapping("/branches/{name}")
     Ref branch(@PathVariable String dataset, @PathVariable String name) {
-        return new Ref("branch", name, datasets.get(dataset).resolve(new Selector(name, null, null, null)).id());
+        var store = datasets.get(dataset);
+        return new Ref("branch", name, store.resolve(new Selector(name, null, null, null)).id(), store.loaded().contains(name));
     }
 
     @GetMapping("/tags/{name}")
     Ref tag(@PathVariable String dataset, @PathVariable String name) {
-        return new Ref("tag", name, datasets.get(dataset).resolve(new Selector(null, null, name, null)).id());
+        return new Ref("tag", name, datasets.get(dataset).resolve(new Selector(null, null, name, null)).id(), null);
     }
 
     @DeleteMapping("/branches/{name}")
-    ResponseEntity<Void> deleteBranch(@PathVariable String dataset, @PathVariable String name, HttpServletRequest request) {
-        datasets.get(dataset).deleteBranch(name, Version.of(dataset, request).info().author());
-        return ResponseEntity.noContent().build();
+    ResponseEntity<Deleted> deleteBranch(@PathVariable String dataset, @PathVariable String name,
+                                         @RequestParam(defaultValue = "false") boolean data, HttpServletRequest request) {
+        var commits = datasets.get(dataset).deleteBranch(name, data, Version.of(dataset, request).info().author());
+        return data ? ResponseEntity.ok(new Deleted(commits)) : ResponseEntity.noContent().build();
     }
 
     /** Find a version by the name of a branch, the name of a tag or a commit ID, in this sequence. */
@@ -175,7 +184,7 @@ class VersionController {
     @GetMapping("/commits/{id}/graphs")
     List<GraphSize> graphs(@PathVariable String dataset, @PathVariable UUID id) {
         var state = datasets.get(dataset).state(id);
-        return state.contents().keySet().stream()
+        return state.names().stream()
                 .map(name -> new GraphSize(Quad.isDefaultGraph(name) ? "default" : name.toString(), state.size(name)))
                 .sorted(Comparator.comparing(GraphSize::name)).toList();
     }

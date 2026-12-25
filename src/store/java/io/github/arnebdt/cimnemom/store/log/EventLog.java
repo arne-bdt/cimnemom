@@ -1,13 +1,17 @@
 package io.github.arnebdt.cimnemom.store.log;
 
 import io.github.arnebdt.cimnemom.version.Changes;
-import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.GraphChange;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 
-/** The permanent storage of one dataset. It only grows. The first event has the number 1. */
-// [impl->dsn~event-log~1]
+/** The permanent storage of one dataset. The first event has the number 1. */
+// [impl->dsn~event-log~2]
 public interface EventLog {
 
     /** A different server wrote an event with this number. */
@@ -21,21 +25,33 @@ public interface EventLog {
     List<Event> read(long after);
 
     /**
-     * Store an event. When this method returns, the event is permanent. After an exception, nothing changed.
+     * Store an event. A new branch must be in memory, and a deleted branch not. When this method returns, the event is permanent. After an exception, nothing changed.
      *
      * @param changes the changes of a new commit relative to its first parent, or null
+     * @param deleted the commits whose changes and snapshots the event deletes
      * @throws OutdatedException if an event with this number exists
      */
-    void append(long number, Event event, Changes changes);
+    void append(long number, Event event, Changes changes, Collection<UUID> deleted);
 
-    /** The changes of each commit, in the same sequence. */
-    List<Changes> changes(List<UUID> commits);
+    /** The branches that must be in memory. */
+    // [impl->dsn~loaded-branches~1]
+    Set<String> loaded();
 
-    /** The commits with a snapshot. */
-    Set<UUID> snapshots();
+    /** Record the decision of a user to load or to unload branches. */
+    void setLoaded(Collection<String> branches, boolean loaded, String author);
 
-    DatasetState snapshot(UUID commit);
+    /** The changes of one commit in all its graphs. */
+    Changes changes(UUID commit);
 
-    /** Store the full state of a commit. A snapshot only saves time. */
-    void writeSnapshot(UUID commit, DatasetState state);
+    /** The changes of some graphs. For each graph, the changes have the same sequence as its commits. */
+    Map<Node, List<GraphChange>> changes(Map<Node, List<UUID>> commits);
+
+    /** The commits with a snapshot, and the graphs that these snapshots contain. */
+    Map<UUID, Set<Node>> snapshots();
+
+    /** Read the snapshot of each graph at one commit. The result does not contain a graph without a snapshot. The caller can change the graphs. */
+    Map<Node, Graph> snapshots(Map<Node, UUID> commits);
+
+    /** Store a complete graph. A snapshot only saves time. */
+    void writeSnapshot(UUID commit, Node name, Graph graph);
 }

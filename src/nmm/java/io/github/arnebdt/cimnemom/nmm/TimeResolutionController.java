@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.http.ResponseEntity;
@@ -15,12 +16,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The time resolutions of a dataset. They have versions, the same as its models. */
-// [impl->dsn~time-resolution-interface~2]
+// [impl->dsn~time-resolution-interface~3]
 @RestController
 class TimeResolutionController {
 
-    /** @param profiles the resolutions, by the short names of the profiles */
-    record Settings(Map<String, String> profiles) {
+    /**
+     * @param timeZone the time zone for the length of a day, or null for UTC
+     * @param profiles the resolutions, by the short names of the profiles
+     */
+    record Settings(String timeZone, Map<String, String> profiles) {
     }
 
     private final StoreClient store;
@@ -39,7 +43,7 @@ class TimeResolutionController {
         var slots = TimeSlots.of(store.graphOrEmpty(dataset, commit, TimeSlots.GRAPH));
         var profiles = new TreeMap<String, String>();
         slots.profiles().forEach((profile, resolution) -> profiles.put(profile, resolution.toString()));
-        return ResponseEntity.ok().eTag("\"" + commit + "\"").body(new Settings(profiles));
+        return ResponseEntity.ok().eTag("\"" + commit + "\"").body(new Settings(slots.zone().equals(ZoneOffset.UTC) ? "UTC" : slots.zone().getId(), profiles));
     }
 
     @PutMapping("/{dataset}/time-resolutions")
@@ -47,7 +51,7 @@ class TimeResolutionController {
         if (settings.profiles() == null || settings.profiles().containsValue(null)) {
             throw new VersionException(Code.INVALID, "The member profiles with the resolutions is missing.");
         }
-        var slots = TimeSlots.of(settings.profiles());
+        var slots = TimeSlots.of("UTC".equals(settings.timeZone()) ? null : settings.timeZone(), settings.profiles());
         var version = Version.of(request);
         var info = version.info().message().isEmpty() ? new Commit.Info(version.info().author(), "Set the time resolutions") : version.info();
         return StoreController.response(dataset, ModelChanges.repeat(dataset, StoreController.headers(request), () -> {

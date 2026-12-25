@@ -24,16 +24,14 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
-import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
-import org.apache.jena.riot.system.StreamRDFBase;
 import org.apache.jena.riot.system.StreamRDFWriter;
-import org.apache.jena.riot.system.StreamRDF;
 
 /** Triples as bytes: the RDF format Jelly, compressed with Zstandard. */
 // [impl->dsn~jelly-blobs~1]
@@ -62,34 +60,27 @@ public final class Blobs {
         return bytes.toByteArray();
     }
 
-    private static void read(byte[] blob, StreamRDF target) {
+    private static void read(byte[] blob, NodePool pool, Consumer<Triple> target) {
         try (var in = new ZstdInputStream(new ByteArrayInputStream(blob))) {
-            RDFParser.source(in).forceLang(JellyLanguage.JELLY).parse(target);
+            JellyTriples.read(in, pool, target);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     public static Set<Triple> readTriples(byte[] blob) {
+        return readTriples(blob, new NodePool());
+    }
+
+    public static Set<Triple> readTriples(byte[] blob, NodePool pool) {
         var triples = new HashSet<Triple>();
-        read(blob, new StreamRDFBase() {
-            @Override
-            public void triple(Triple triple) {
-                triples.add(triple);
-            }
-        });
+        read(blob, pool, triples::add);
         return triples;
     }
 
-    /** Read a graph. Graphs with the same pool share their nodes. */
     public static Graph readGraph(byte[] blob, NodePool pool) {
         var graph = GraphState.newGraph();
-        read(blob, new StreamRDFBase() {
-            @Override
-            public void triple(Triple triple) {
-                graph.add(pool.share(triple));
-            }
-        });
+        read(blob, pool, graph::add);
         return graph;
     }
 

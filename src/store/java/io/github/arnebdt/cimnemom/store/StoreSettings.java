@@ -11,12 +11,14 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param database        the PostgreSQL database with the event logs
  * @param queryTimeout    the time limit for a query, an update or a validation
  * @param refreshInterval the time between two searches for changes of other servers
- * @param unloadAfter     the time without a use, after which the data of a dataset leaves the memory
+ * @param snapshotRetention the time after which the server can delete a snapshot from the database
+ * @param vocabulary      the start of the names of the graphs with schemas
  */
 @ConfigurationProperties("store")
 public record StoreSettings(
         Database.Settings database,
         @DefaultValue("60s") Duration queryTimeout,
         @DefaultValue("1s") Duration refreshInterval,
-        @DefaultValue("30m") Duration unloadAfter) {
+        @DefaultValue("7d") Duration snapshotRetention,
+        @DefaultValue("cgmes:schema:") String vocabulary) {
 }

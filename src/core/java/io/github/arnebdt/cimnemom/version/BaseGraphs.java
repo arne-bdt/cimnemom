@@ -1,61 +1,85 @@
 package io.github.arnebdt.cimnemom.version;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.PriorityQueue;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 
 /**
- * Finds a graph in the memory of the process that contains almost the same triples. The graphs can be in different datasets.
+ * The base graphs in the memory of the process. Only graphs of the same series can share a base graph. The names of these graphs
+ * are different only in the time at their end, for example the data of one authority and one profile. The datasets can be different.
  *
- * <p>Each graph has a sketch: the smallest hash values of its triples. Two graphs with many equal triples also have
- * many equal values in their sketches. The register does not keep a graph in memory.
+ * <p>A series can have more than one base graph. A sketch then shows the best one: it contains the smallest hash values of the
+ * triples. Two graphs with many equal triples also have many equal values in their sketches. The register does not keep a graph
+ * in memory.
  */
-// [impl->dsn~similar-graphs~1]
-final class SimilarGraphs {
+// [impl->dsn~similar-graphs~2]
+final class BaseGraphs {
 
     static final int MIN_TRIPLES = 1_000;
     private static final int SKETCH_SIZE = 256;
     /** The estimate can be larger than the correct number. */
     private static final double TOLERANCE = 1.5;
+    private static final Pattern TIME = Pattern.compile(":\\d{8}T\\d{6}(?:\\.\\d+)?Z$");
 
     private record Entry(WeakReference<Graph> graph, int size, int[] sketch) {
     }
 
-    private static final ConcurrentLinkedQueue<Entry> ENTRIES = new ConcurrentLinkedQueue<>();
+    /** The lists never change. A change makes a new list. */
+    private static final ConcurrentHashMap<String, List<Entry>> SERIES = new ConcurrentHashMap<>();
 
-    private SimilarGraphs() {
+    private BaseGraphs() {
+    }
+
+    /** The name of a graph without the time at its end. */
+    static String series(Node name) {
+        return TIME.matcher(name.toString()).replaceFirst("");
     }
 
     /** Register a graph. Nobody can change it later. */
-    static void add(Graph graph) {
-        if (graph.size() >= MIN_TRIPLES) {
-            ENTRIES.add(new Entry(new WeakReference<>(graph), graph.size(), sketch(graph)));
+    static void add(String series, Graph graph) {
+        if (graph.size() < MIN_TRIPLES) {
+            return;
         }
+        var entry = new Entry(new WeakReference<>(graph), graph.size(), sketch(graph));
+        SERIES.compute(series, (name, entries) -> {
+            var next = new ArrayList<Entry>();
+            if (entries != null) {
+                entries.stream().filter(known -> !known.graph().refersTo(null)).forEach(next::add);
+            }
+            next.add(entry);
+            return List.copyOf(next);
+        });
+    }
+
+    /** Forget the series without a graph in memory. */
+    static void clean() {
+        SERIES.keySet().forEach(series -> SERIES.computeIfPresent(series, (name, entries) ->
+                entries.stream().allMatch(entry -> entry.graph().refersTo(null)) ? null : entries));
     }
 
     /**
-     * Find the graph with the smallest number of differences. The number is an estimate. If it is much too large for each graph,
-     * the result is empty. This is usual for calculated values such as SV.
+     * Find the graph of the series with the smallest number of differences. The number is an estimate. If it is much too large for
+     * each graph, the result is empty. This is usual for calculated values such as SV.
      */
-    static Optional<Graph> find(Graph content) {
-        if (content.size() < MIN_TRIPLES) {
+    static Optional<Graph> find(String series, Graph content) {
+        var entries = SERIES.getOrDefault(series, List.of());
+        if (content.size() < MIN_TRIPLES || entries.isEmpty()) {
             return Optional.empty();
         }
         var sketch = sketch(content);
         Graph best = null;
         double smallest = Double.MAX_VALUE;
-        for (var entries = ENTRIES.iterator(); entries.hasNext(); ) {
-            var entry = entries.next();
+        for (var entry : entries) {
             var graph = entry.graph().get();
-            if (graph == null) {
-                entries.remove();
-                continue;
-            }
             double similarity = similarity(sketch, entry.sketch());
             double differences = (1 - similarity) / (1 + similarity) * ((double) content.size() + entry.size());
-            if (differences < smallest && !GraphState.needsNewBase(graph, (int) (differences / TOLERANCE))) {
+            if (graph != null && differences < smallest && !GraphState.needsNewBase(graph, (int) (differences / TOLERANCE))) {
                 smallest = differences;
                 best = graph;
             }

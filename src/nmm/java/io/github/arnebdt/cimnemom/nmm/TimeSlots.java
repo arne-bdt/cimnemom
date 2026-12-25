@@ -2,8 +2,14 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.Period;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAmount;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.TreeMap;
@@ -16,21 +22,23 @@ import org.apache.jena.sparql.graph.GraphFactory;
 
 /**
  * The time resolutions of the profiles. The data of a profile applies to the complete time slot that contains its scenario time.
- * All times are in UTC. A day starts at the scenario time of the data, because a day in local time does not start at 00:00 UTC.
+ * All times are in UTC. Only the end of a day needs a time zone, because a day can have 23 or 25 hours. A day starts at the
+ * scenario time of its data.
  *
+ * @param zone     the time zone for the length of a day
  * @param profiles the resolutions, by the short names of the profiles
  */
-// [impl->dsn~time-slots~3]
-record TimeSlots(Map<String, Resolution> profiles) {
+// [impl->dsn~time-slots~4]
+record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
 
     /** The length of a time slot. */
     enum Resolution {
-        GLOBAL(null), DAILY(Duration.ofDays(1)), HOURLY(Duration.ofHours(1)), QUARTER_HOURLY(Duration.ofMinutes(15));
+        GLOBAL(null), DAILY(Period.ofDays(1)), HOURLY(Duration.ofHours(1)), QUARTER_HOURLY(Duration.ofMinutes(15));
 
         /** The length of a slot, or null if there is only one slot. */
-        private final Duration length;
+        private final TemporalAmount length;
 
-        Resolution(Duration length) {
+        Resolution(TemporalAmount length) {
             this.length = length;
         }
 
@@ -46,13 +54,19 @@ record TimeSlots(Map<String, Resolution> profiles) {
     }
 
     static final Node GRAPH = NodeFactory.createURI("cgmes:time-resolutions");
-    static final TimeSlots NONE = new TimeSlots(Map.of());
+    static final TimeSlots NONE = new TimeSlots(ZoneOffset.UTC, Map.of());
+    private static final Node ZONE = WorkingData.property("timeZone");
     private static final Node RESOLUTION = WorkingData.property("timeResolution");
 
-    static TimeSlots of(Map<String, String> profiles) {
+    /** @param zone the name of a time zone, or null for UTC */
+    static TimeSlots of(String zone, Map<String, String> profiles) {
         var resolutions = new TreeMap<String, Resolution>();
         profiles.forEach((profile, text) -> resolutions.put(profile, Resolution.of(text)));
-        return new TimeSlots(resolutions);
+        try {
+            return new TimeSlots(zone == null ? ZoneOffset.UTC : ZoneId.of(zone), resolutions);
+        } catch (DateTimeException e) {
+            throw new VersionException(Code.INVALID, "This is not a time zone, for example Europe/Brussels: " + zone);
+        }
     }
 
     /** Read the graph with the resolutions. */
@@ -60,11 +74,14 @@ record TimeSlots(Map<String, Resolution> profiles) {
         var profiles = new TreeMap<String, String>();
         graph.find(Node.ANY, RESOLUTION, Node.ANY).forEach(t ->
                 profiles.put(t.getSubject().toString().replaceFirst("^" + Schemas.START, ""), WorkingData.text(t.getObject())));
-        return of(profiles);
+        return of(WorkingData.value(graph, GRAPH, ZONE), profiles);
     }
 
     Graph graph() {
         var graph = GraphFactory.createDefaultGraph();
+        if (!zone.equals(ZoneOffset.UTC)) {
+            graph.add(GRAPH, ZONE, NodeFactory.createLiteralString(zone.getId()));
+        }
         profiles.forEach((profile, resolution) ->
                 graph.add(NodeFactory.createURI(Schemas.START + profile), RESOLUTION, NodeFactory.createLiteralString(resolution.toString())));
         return graph;
@@ -91,12 +108,17 @@ record TimeSlots(Map<String, Resolution> profiles) {
         return resolution == null ? data.start().equals(time) : isInSlot(resolution, data.start(), time);
     }
 
-    private static boolean isInSlot(Resolution resolution, Instant dataStart, Instant time) {
+    private boolean isInSlot(Resolution resolution, Instant dataStart, Instant time) {
         if (resolution.length == null) {
             return true;
         }
         var start = start(resolution, dataStart);
-        return !time.isBefore(start) && time.isBefore(start.plus(resolution.length));
+        return !time.isBefore(start) && time.isBefore(end(resolution, start));
+    }
+
+    /** A period of one day needs the time zone. The result is in UTC again. */
+    private Instant end(Resolution resolution, Instant start) {
+        return start.atZone(zone).plus(resolution.length).toInstant();
     }
 
     /** The start of the slot of some data. A scenario time is often in the middle of an hour, but a day starts at its scenario time. */
@@ -104,7 +126,7 @@ record TimeSlots(Map<String, Resolution> profiles) {
         if (resolution == Resolution.DAILY) {
             return dataStart;
         }
-        long seconds = resolution.length.toSeconds();
+        long seconds = resolution.length.get(ChronoUnit.SECONDS);
         return Instant.ofEpochSecond(Math.floorDiv(dataStart.getEpochSecond(), seconds) * seconds);
     }
 
@@ -119,7 +141,7 @@ record TimeSlots(Map<String, Resolution> profiles) {
             times = Stream.concat(times, Stream.of(data.end()));
         }
         return resolution == null || resolution.length == null ? times
-                : Stream.concat(times, Stream.of(start(resolution, data.start()), start(resolution, data.start()).plus(resolution.length)));
+                : Stream.concat(times, Stream.of(start(resolution, data.start()), end(resolution, start(resolution, data.start()))));
     }
 
     /**

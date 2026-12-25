@@ -17,8 +17,6 @@ import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.graph.GraphFactory;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -77,8 +75,11 @@ class Scenarios {
     private final Register register;
     private final ModelChanges changes;
     private final SchemaCache schemas;
+    private final DatasetController datasets;
 
-    Scenarios(StoreClient store, Contexts contexts, Register register, ModelChanges changes, SchemaCache schemas) {
+    Scenarios(StoreClient store, Contexts contexts, Register register, ModelChanges changes, SchemaCache schemas,
+              DatasetController datasets) {
+        this.datasets = datasets;
         this.store = store;
         this.contexts = contexts;
         this.register = register;
@@ -123,7 +124,7 @@ class Scenarios {
                 .toList().reversed();
 
         // All data is ready now. An error in the request thus leaves no empty dataset.
-        store.send(HttpMethod.PUT, "/datasets/" + StoreClient.encode(scenario.name()), new HttpHeaders(), new byte[0]).close();
+        datasets.create(scenario.name());
         var info = version.info().message().isEmpty()
                 ? new Commit.Info(version.info().author(), "Make a scenario from " + dataset + " at the commit " + commit) : version.info();
         changes.commit(scenario.name(), Selector.MAIN, store.head(scenario.name(), Selector.MAIN), info, content, "&id=" + id);

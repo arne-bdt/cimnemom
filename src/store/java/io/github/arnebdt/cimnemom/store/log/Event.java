@@ -12,9 +12,20 @@ import java.util.UUID;
  */
 public record Event(Type type, String name, UUID target, Commit commit, Instant time, String author) {
 
+    /** Test if the event makes a branch, or moves it to a commit that exists. */
+    boolean namesBranch(long number) {
+        return type == Type.BRANCH && target != null && (commit == null || number == 1);
+    }
+
+    boolean deletesBranch() {
+        return type != Type.TAG && type != Type.COMMIT && target == null;
+    }
+
     public enum Type {
         BRANCH, TAG,
         /** A new commit beside the branches. No name points to it. */
-        COMMIT
+        COMMIT,
+        /** A client deleted a branch and all commits that only this branch contains. */
+        PURGE
     }
 }

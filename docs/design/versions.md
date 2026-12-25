@@ -4,23 +4,53 @@ The requirements are in [versions.md](../requirements/versions.md). The decision
 The code is in the module `store`. The module `core` contains the states and the changes.
 
 ### Datasets
-`dsn~datasets~3`
+`dsn~datasets~4`
 
 Status: approved
 
-Each dataset has its own list of events, and one `VersionStore` operates on it. `PUT /datasets/{name}` makes a dataset. Names that are different only in upper case and lower case are the same name. The server has no function to delete a dataset. If the server cannot read one dataset at the start, it writes the error to the log and continues with the other datasets. It tries the dataset again after 30 seconds.
+Each dataset has its own list of events, and one `VersionStore` operates on it. `PUT /datasets/{name}` makes a dataset. Names that are different only in upper case and lower case are the same name. The server opens a dataset at the first request, or if the dataset has a [loaded branch](#loaded-branches). A dataset without a loaded branch closes 10 minutes after the last request. Thus the number of the stored datasets has no effect on the memory. If the server cannot read a dataset, it writes the error to the log and tries again after 30 seconds. Other datasets continue.
 
 Covers:
 - `req~dataset~1`
 
 Needs: impl, utest
 
-### Events
-`dsn~event-log~1`
+### Loaded Branches
+`dsn~loaded-branches~1`
 
 Status: approved
 
-An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. The server never changes or deletes an event. Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
+`POST /datasets/{name}/load` loads all branches of a dataset, and `/unload` releases them. The parameter `branch` selects one branch. The answer to `load` comes when the data is in memory. The table `loaded_branch` records each loaded branch with the time and the author. A new branch and a new dataset are loaded.
+
+Each second, a server compares its memory with this table. Thus all servers follow the decision, also after a start. No server unloads a branch automatically.
+
+If only unloaded branches contain a commit, a request for its data returns the status 409 and the code `not_loaded`. The history, the branches and the tags are always available. The list of the branches contains the member `loaded`.
+
+Covers:
+- `req~loaded-branches~1`
+
+Needs: impl, utest
+
+### Delete Data
+`dsn~delete-data~1`
+
+Status: approved
+
+`DELETE /datasets/{name}` deletes a dataset with all its versions from the database. `DELETE /{dataset}/version/branches/{name}` deletes only the name of a branch. With the parameter `data=true`, it also deletes the changes and the snapshots of all commits that no other branch and no tag contains. The answer lists these commits. An event records the deletion of a branch. The event and the deletion are one transaction.
+
+If a commit without a name follows a deleted commit, the server deletes it also. A client cannot delete the branch `main` alone.
+
+Covers:
+- `req~delete-data~1`
+
+Needs: impl, utest
+
+### Events
+`dsn~event-log~2`
+
+Status: approved
+
+An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. The server never changes an event, and it deletes events only together with their dataset. Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
 
 Covers:
 - `req~keep-versions~1`
@@ -43,11 +73,13 @@ Covers:
 Needs: impl, utest
 
 ### Snapshots
-`dsn~snapshots~1`
+`dsn~snapshots~2`
 
 Status: approved
 
-A snapshot contains the full state of one commit. The server writes a snapshot of the newest commit after many changes. The limit is two times the size of the state plus 50,000 triples. It also writes one after 500 commits. Equal graphs in different snapshots use the same blob. A different thread writes the snapshot. If this fails, the commit stays permanent.
+A snapshot is a complete copy of one graph at one commit. After the last snapshot of a graph, the server counts its new versions and its changed triples. It writes the next snapshot after 10 versions, or if the changes are larger than one third of the graph and than 1,000 triples. The first version of a graph needs no snapshot, because its changes contain all triples. A different thread writes the snapshot. If this fails, the commit stays permanent.
+
+Each hour, the server deletes the snapshots that are older than `store.snapshot-retention`, if the same graph has a newer one. The default is 7 days. The server never deletes the changes in this operation. Thus it can always calculate each version, but an old version needs more time.
 
 Covers:
 - `req~keep-versions~1`
@@ -55,11 +87,11 @@ Covers:
 Needs: impl, utest
 
 ### More Than One Server
-`dsn~more-servers~1`
+`dsn~more-servers~2`
 
 Status: approved
 
-The database accepts each event number only one time. Before a change, the server reads the new events of the other servers. If a different server writes the same number first, the server reads the new events and does the full change again. If a commit, a name or a dataset is unknown, the server also reads the new events first. Each second, it also looks for changes and new datasets of other servers. Thus a query can miss a change of a different server from the last second.
+The database accepts each event number only one time. Before a change, the server reads the new events of the other servers. If a different server writes the same number first, the server reads the new events and does the full change again. If a commit, a name or a dataset is unknown, the server also reads the new events first. Each second, it also looks for the changes of other servers in its open datasets. Thus a query can miss a change of a different server from the last second.
 
 Covers:
 - `req~more-servers~1`
@@ -80,51 +112,49 @@ Covers:
 Needs: impl, utest
 
 ### Similar Graphs
-`dsn~similar-graphs~1`
+`dsn~similar-graphs~2`
 
 Status: approved
 
-Before a graph with 1,000 or more triples gets its own base, the store searches for a similar base graph. The search includes all graphs and all datasets in the process. The store calculates a hash value for each triple. The 256 smallest values of a graph are its sketch. Two sketches with many equal values show that the graphs have many equal triples. If the estimate is too high for all base graphs, the graph becomes its own base. This is usual for SV, because all its values change. In other cases, the store calculates the differences from the best base. If they are larger than the limit for a base, the graph becomes its own base. The register of the sketches does not keep a graph in memory.
+Two graphs are in the same series if their names are different only in the time at the end. An example of such a time is `:20260101T003000Z`. In the NMM service, a series thus contains the data of one authority and one profile. The store needs no other information about CIM.
+
+Before a graph with 1,000 or more triples gets its own base, the store searches for a base graph of the same series. The search includes all datasets in the process. If a series has more than one base, the store estimates the differences. For this, it calculates a hash value for each triple. The 256 smallest values of a graph are its sketch. Two sketches with many equal values show that the graphs have many equal triples.
+
+The store then calculates the differences from the best base. If the differences are too large, the graph becomes its own base. This is usual for SV, because all its values change. The register of the bases does not keep a graph in memory.
 
 Covers:
-- `req~memory~1`
+- `req~memory~2`
 
 Needs: impl, utest
 
 ### Shared Nodes
-`dsn~node-pool~1`
+`dsn~node-pool~2`
 
 Status: approved
 
-The names of properties, classes, enumerations and devices occur in many triples. When the store reads a snapshot or adds the triples of a change, equal nodes become one object. The store does not need the schemas for this. It releases the register of the nodes after the operation.
+The process has one vocabulary with the nodes of all classes, properties and enumeration values. They come from the graphs whose names start with `store.vocabulary`. The default is `cgmes:schema:`. The store loads these graphs before the other graphs. The nodes never change, and the register permits access from many threads. Thus all graphs in all datasets use the same nodes, also if many threads load them.
+
+The Jelly reader asks the vocabulary for each IRI before it makes a node. For all other nodes, for example the identifiers of the devices, each graph has its own register. The store releases it when the graph is complete.
 
 Covers:
-- `req~memory~1`
+- `req~memory~2`
 
 Needs: impl, utest
 
 ### Old States
-`dsn~old-states~2`
+`dsn~old-states~3`
 
 Status: approved
 
-While a dataset is in use, the newest state of each branch and the 16 last used other states stay in memory. The first request for a state loads it. The store calculates it from the nearest state in memory or the nearest snapshot, and the changes after it. Only one thread at a time does this for each dataset.
+The newest state of each loaded branch and the 16 last used other states stay in memory. The store calculates other states from the nearest state in memory, or from the database.
+
+For each graph, the store reads the newest applicable snapshot and only the changes after it. It applies all changes to one graph and makes the immutable state only one time. Thus a long history needs no chain of graphs. It reads a long history in parts of 50 commits. If a snapshot is missing or damaged, the store uses all changes from the start.
+
+Up to eight threads load different series. One thread loads all graphs of a series, because they share their base. Only one request at a time loads a state of a dataset. The other requests wait and then use the result.
 
 Covers:
 - `req~read-version~1`
 - `req~keep-versions~1`
-
-Needs: impl, utest
-
-### Unused Datasets
-`dsn~unload~1`
-
-Status: approved
-
-If no request used the data of a dataset for the time in `store.unload-after`, the store releases all its states. The default is 30 minutes. The list of commits stays in memory. The next request loads the data again. If the database is not available, the store releases nothing.
-
-Covers:
-- `req~memory~1`
 
 Needs: impl, utest
 
@@ -201,7 +231,7 @@ Status: approved
 
 The parameter `id` of a new commit contains its identifier, which must be a UUID of version 7. Thus a client can write this identifier into the data of the commit. An identifier that exists is an error.
 
-With the parameter `beside=true`, the branch does not move. The new commit has the newest commit of the branch as its parent. A client can read it only with its identifier. The store never deletes it.
+With the parameter `beside=true`, the branch does not move. The new commit has the newest commit of the branch as its parent. A client can read it only with its identifier. The store deletes it only together with a commit before it.
 
 Covers:
 - `req~standalone-store~1`
@@ -224,7 +254,7 @@ Covers:
 Needs: impl, utest
 
 ### Version Interface
-`dsn~version-interface~4`
+`dsn~version-interface~5`
 
 Status: approved
 

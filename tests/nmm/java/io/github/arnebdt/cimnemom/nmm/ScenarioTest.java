@@ -39,7 +39,7 @@ class ScenarioTest extends GridTestBase {
         return "scenario-" + UUID.randomUUID();
     }
 
-    // [utest->dsn~time-slots~3]
+    // [utest->dsn~time-slots~4]
     // [utest->dsn~context-resolution~3]
     @Test
     void findsDataForItsTimeSlot() throws Exception {
@@ -56,18 +56,19 @@ class ScenarioTest extends GridTestBase {
         assertThat(before).contains("\"period\":true");
     }
 
-    // [utest->dsn~time-resolution-interface~2]
+    // [utest->dsn~time-resolution-interface~3]
     @Test
     void keepsTheResolutionsWithTheVersions() throws Exception {
-        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"profiles\":{}}");
+        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"timeZone\":\"UTC\",\"profiles\":{}}");
         var first = setResolutions(RESOLUTIONS);
         assertThat(setResolutions(RESOLUTIONS).statusCode()).isEqualTo(204);
         assertThat(setResolutions("{\"profiles\":{\"EQ\":\"daily\"}}").statusCode()).isEqualTo(201);
-        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"profiles\":{\"EQ\":\"daily\"}}");
-        assertThat(send("GET", "/" + dataset + "/time-resolutions?commit=" + id(first), null).body()).isEqualTo(RESOLUTIONS);
+        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"timeZone\":\"UTC\",\"profiles\":{\"EQ\":\"daily\"}}");
+        assertThat(send("GET", "/" + dataset + "/time-resolutions?commit=" + id(first), null).body()).isEqualTo(RESOLUTIONS.replaceFirst("\\{", "{\"timeZone\":\"UTC\","));
         assertProblem(setResolutions("{\"profiles\":{\"EQ\":\"weekly\"}}"), 400, "invalid");
-        // The service uses only UTC.
-        assertProblem(setResolutions("{\"timeZone\":\"Europe/Brussels\",\"profiles\":{}}"), 400, "invalid");
+        assertProblem(setResolutions("{\"timeZone\":\"Mars\",\"profiles\":{}}"), 400, "invalid");
+        assertThat(setResolutions("{\"timeZone\":\"Europe/Brussels\",\"profiles\":{\"EQ\":\"daily\"}}").statusCode()).isEqualTo(201);
+        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).contains("Europe/Brussels");
         assertProblem(setResolutions("{\"profiles\":{\"NONE\":\"daily\"}}"), 409, "model_conflict");
         assertProblem(setResolutions("{}"), 400, "invalid");
     }
@@ -144,5 +145,43 @@ class ScenarioTest extends GridTestBase {
         assertProblem(create(dataset, day, ""), 409, "exists");
         // No request before this one made a dataset.
         assertThat(create(name, day, "").statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~delete-models~1]
+    // [utest->dsn~delete-data~1]
+    // [utest->dsn~loaded-branches~1]
+    @Test
+    void deletesAScenarioAndABranchWithTheirData() throws Exception {
+        loadNorth();
+        var source = dataset;
+        var name = name();
+        var day = period("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z");
+        assertThat(create(name, day, "").statusCode()).isEqualTo(201);
+
+        // Only the user decides which data is in memory.
+        dataset = name;
+        assertThat(send("POST", "/datasets/" + name + "/unload?branch=main", "").statusCode()).isEqualTo(204);
+        assertProblem(select("EQ", mas(NORTH)), 409, "not_loaded");
+        assertThat(send("GET", "/" + name + "/version/refs", null).body()).contains("\"loaded\":false");
+        assertThat(send("GET", "/" + name + "/version/history", null).statusCode()).isEqualTo(200);
+        assertThat(send("POST", "/datasets/" + name + "/load", "").statusCode()).isEqualTo(204);
+        assertThat(select("EQ", mas(NORTH)).body()).contains("eq");
+
+        assertThat(send("DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
+        assertProblem(send("DELETE", "/datasets/" + name, null), 404, "not_found");
+        assertProblem(send("GET", "/" + name + "/models", null), 404, "not_found");
+        dataset = source;
+        assertThat(create(name, day, "").statusCode()).isEqualTo(201);
+
+        // A model that was only on the deleted branch can come again.
+        assertThat(send("POST", "/" + source + "/version/branches", "{\"name\":\"study\"}", "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        var ssh = model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh hour 2", EQ);
+        var first = send("POST", "/" + source + "/cimxml?branch=study", ssh, "Content-Type", "application/xml");
+        assertThat(first.statusCode()).as(first.body()).isEqualTo(201);
+        var deleted = send("DELETE", "/" + source + "/version/branches/study?data=true", null);
+        assertThat(deleted.body()).isEqualTo("{\"commits\":[\"" + id(first) + "\"]}");
+        assertProblem(send("GET", "/" + source + "/models?commit=" + id(first), null), 404, "not_found");
+        load(ssh);
+        assertThat(select("SSH", mas(NORTH) + "&scenarioTime=" + T2).body()).contains("ssh hour 2");
     }
 }

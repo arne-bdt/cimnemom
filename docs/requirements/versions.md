@@ -186,13 +186,41 @@ Covers:
 Needs: dsn
 
 ### Use Less Memory
-`req~memory~1`
+`req~memory~2`
 
 Status: approved
 
-The server must keep equal data of different hours and datasets only one time in memory. It must release the memory of a dataset that nobody uses.
+The server must keep equal data of different hours and datasets only one time in memory.
 
 Rationale: Many scenarios with many hours must fit in one server.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
+### Load and Unload Branches
+`req~loaded-branches~1`
+
+Status: approved
+
+A user must decide which branches of a dataset are in memory. The server must keep this decision in the database and use it after a restart.
+
+Rationale: Most scenarios stay in the database for about 10 years, but only few of them are in use. Data in use must be fully in memory, because calculations read all hours at the same time.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
+### Delete Data
+`req~delete-data~1`
+
+Status: approved
+
+The server must let a client delete a dataset or a branch permanently from the database.
+
+Rationale: The data increases each day. To unload data is a different operation and deletes nothing.
 
 Covers:
 - `feat~versions~1`

@@ -4,28 +4,29 @@ import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.version.Changes;
-import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.NodePool;
-import java.lang.ref.WeakReference;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
+import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.Quad;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Event logs in PostgreSQL. The tables are in the file V1__events.sql. */
-// [impl->dsn~event-log~1]
+// [impl->dsn~event-log~2]
 public final class PostgresEventLogs implements EventLogs {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -37,17 +38,49 @@ public final class PostgresEventLogs implements EventLogs {
     }
 
     @Override
-    public Map<String, Long> names() {
+    public List<String> names() {
         return database.read(connection -> {
-            var names = new TreeMap<String, Long>();
-            try (var statement = connection.prepareStatement(
-                    "SELECT name, coalesce((SELECT max(number) FROM event WHERE dataset = id), 0) FROM dataset");
+            var names = new ArrayList<String>();
+            try (var statement = connection.prepareStatement("SELECT name FROM dataset ORDER BY lower(name)");
                  var rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    names.put(rows.getString(1), rows.getLong(2));
+                    names.add(rows.getString(1));
                 }
             }
             return names;
+        });
+    }
+
+    @Override
+    public Map<EventLog, Long> newest(Collection<EventLog> logs) {
+        var ids = new HashMap<Long, EventLog>();
+        logs.forEach(log -> ids.put(((Log) log).dataset, log));
+        return database.read(connection -> {
+            var newest = new HashMap<EventLog, Long>();
+            try (var statement = connection.prepareStatement(
+                    "SELECT id, (SELECT coalesce(max(number), 0) FROM event WHERE dataset = id) FROM dataset WHERE id = ANY (?)")) {
+                statement.setArray(1, connection.createArrayOf("bigint", ids.keySet().toArray()));
+                try (var rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        newest.put(ids.get(rows.getLong(1)), rows.getLong(2));
+                    }
+                }
+            }
+            return newest;
+        });
+    }
+
+    @Override
+    public Map<String, Set<String>> loaded() {
+        return database.read(connection -> {
+            var loaded = new HashMap<String, Set<String>>();
+            try (var statement = connection.prepareStatement("SELECT d.name, l.branch FROM loaded_branch l JOIN dataset d ON d.id = l.dataset");
+                 var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    loaded.computeIfAbsent(rows.getString(1), name -> new HashSet<>()).add(rows.getString(2));
+                }
+            }
+            return loaded;
         });
     }
 
@@ -65,14 +98,73 @@ public final class PostgresEventLogs implements EventLogs {
 
     @Override
     public EventLog create(String name) {
-        database.write(connection -> {
-            // A different server can make the same dataset at the same time. The two then share it.
+        int rows = database.write(connection -> {
             try (var statement = connection.prepareStatement("INSERT INTO dataset (name) VALUES (?) ON CONFLICT DO NOTHING")) {
                 statement.setString(1, name);
                 return statement.executeUpdate();
             }
         });
-        return open(name);
+        return rows == 0 ? null : open(name);
+    }
+
+    // [impl->dsn~delete-data~1]
+    @Override
+    public boolean delete(String name) {
+        return database.write(connection -> {
+            long dataset;
+            // The lock stops new events of other servers.
+            try (var statement = connection.prepareStatement("SELECT id FROM dataset WHERE lower(name) = lower(?) FOR UPDATE")) {
+                statement.setString(1, name);
+                try (var rows = statement.executeQuery()) {
+                    if (!rows.next()) {
+                        return false;
+                    }
+                    dataset = rows.getLong(1);
+                }
+            }
+            deleteSnapshots(connection, "dataset = ?", dataset);
+            for (var table : List.of("loaded_branch WHERE dataset", "delta WHERE dataset", "event WHERE dataset", "dataset WHERE id")) {
+                execute(connection, "DELETE FROM " + table + " = ?", dataset);
+            }
+            return true;
+        });
+    }
+
+    // [impl->dsn~snapshots~2]
+    @Override
+    public int deleteSnapshots(Instant before) {
+        // The identifiers of the commits are in the sequence of their times.
+        return database.write(connection -> deleteSnapshots(connection, "created < ? AND EXISTS (SELECT 1 FROM snapshot newer "
+                + "WHERE newer.dataset = snapshot.dataset AND newer.graph = snapshot.graph AND newer.commit > snapshot.commit)", before.atOffset(ZoneOffset.UTC)));
+    }
+
+    /** Delete snapshots and their contents. More than one snapshot can use the same content. */
+    private static int deleteSnapshots(Connection connection, String condition, Object... parameters) throws SQLException {
+        var contents = new ArrayList<Long>();
+        try (var statement = connection.prepareStatement("DELETE FROM snapshot WHERE " + condition + " RETURNING content")) {
+            set(statement, parameters);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    contents.add(rows.getLong(1));
+                }
+            }
+        }
+        execute(connection, "DELETE FROM content WHERE id = ANY (?) AND NOT EXISTS (SELECT 1 FROM snapshot WHERE content = content.id)",
+                connection.createArrayOf("bigint", contents.toArray()));
+        return contents.size();
+    }
+
+    private static void execute(Connection connection, String sql, Object... parameters) throws SQLException {
+        try (var statement = connection.prepareStatement(sql)) {
+            set(statement, parameters);
+            statement.executeUpdate();
+        }
+    }
+
+    private static void set(PreparedStatement statement, Object... parameters) throws SQLException {
+        for (int i = 0; i < parameters.length; i++) {
+            statement.setObject(i + 1, parameters[i]);
+        }
     }
 
     @Override
@@ -99,12 +191,39 @@ public final class PostgresEventLogs implements EventLogs {
         private record Delta(String graph, byte[] additions, byte[] deletions) {
         }
 
-        /** The content of a graph in the newest snapshot. A graph without a change does not need a second copy in the database. */
-        private record Saved(WeakReference<Object> content, long id) {
+        private static final String LOAD = "INSERT INTO loaded_branch (dataset, author, branch) SELECT ?, ?, unnest(?::text[]) ON CONFLICT DO NOTHING";
+        private static final String UNLOAD = "DELETE FROM loaded_branch WHERE dataset = ? AND branch = ANY (?::text[])";
+
+        @Override
+        public Set<String> loaded() {
+            return database.read(connection -> {
+                var branches = new HashSet<String>();
+                try (var statement = connection.prepareStatement("SELECT branch FROM loaded_branch WHERE dataset = ?")) {
+                    statement.setLong(1, dataset);
+                    try (var rows = statement.executeQuery()) {
+                        while (rows.next()) {
+                            branches.add(rows.getString(1));
+                        }
+                    }
+                }
+                return branches;
+            });
+        }
+
+        @Override
+        public void setLoaded(Collection<String> branches, boolean loaded, String author) {
+            var names = branches.toArray(String[]::new);
+            database.write(connection -> {
+                if (loaded) {
+                    execute(connection, LOAD, dataset, author, names);
+                } else {
+                    execute(connection, UNLOAD, dataset, names);
+                }
+                return null;
+            });
         }
 
         private final long dataset;
-        private Map<Node, Saved> saved = Map.of();
 
         private Log(long dataset) {
             this.dataset = dataset;
@@ -132,7 +251,7 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         @Override
-        public void append(long number, Event event, Changes changes) {
+        public void append(long number, Event event, Changes changes, Collection<UUID> deleted) {
             var deltas = new ArrayList<Delta>();
             if (event.commit() != null) {
                 changes.graphs().forEach((graph, change) -> deltas.add(new Delta(name(graph),
@@ -160,6 +279,17 @@ public final class PostgresEventLogs implements EventLogs {
                             statement.executeUpdate();
                         }
                     }
+                    if (event.namesBranch(number)) {
+                        execute(connection, LOAD, dataset, event.author(), new String[] {event.name()});
+                    } else if (event.deletesBranch()) {
+                        execute(connection, UNLOAD, dataset, new String[] {event.name()});
+                    }
+                    if (!deleted.isEmpty()) {
+                        // [impl->dsn~delete-data~1]
+                        var ids = connection.createArrayOf("uuid", deleted.toArray());
+                        deleteSnapshots(connection, "dataset = ? AND commit = ANY (?)", dataset, ids);
+                        execute(connection, "DELETE FROM delta WHERE dataset = ? AND commit = ANY (?)", dataset, ids);
+                    }
                     return null;
                 });
             } catch (DatabaseException e) {
@@ -168,103 +298,110 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         @Override
-        public List<Changes> changes(List<UUID> commits) {
-            var found = database.read(connection -> {
-                var changes = new HashMap<UUID, Changes>();
-                try (var statement = connection.prepareStatement(
-                        "SELECT commit, graph, additions, deletions FROM delta WHERE dataset = ? AND commit = ANY (?)")) {
-                    statement.setLong(1, dataset);
-                    statement.setArray(2, connection.createArrayOf("uuid", commits.toArray()));
-                    statement.setFetchSize(100);
+        public Changes changes(UUID commit) {
+            return database.read(connection -> {
+                var changes = new Changes();
+                try (var statement = connection.prepareStatement("SELECT graph, additions, deletions FROM delta WHERE dataset = ? AND commit = ?")) {
+                    set(statement, dataset, commit);
                     try (var rows = statement.executeQuery()) {
                         while (rows.next()) {
-                            changes.computeIfAbsent(rows.getObject(1, UUID.class), id -> new Changes()).graphs().put(graph(rows.getString(2)),
-                                    new GraphChange(Blobs.readTriples(rows.getBytes(3)), Blobs.readTriples(rows.getBytes(4))));
+                            changes.graphs().put(graph(rows.getString(1)),
+                                    new GraphChange(Blobs.readTriples(rows.getBytes(2)), Blobs.readTriples(rows.getBytes(3))));
                         }
                     }
                 }
                 return changes;
             });
-            return commits.stream().map(id -> found.getOrDefault(id, new Changes())).toList();
+        }
+
+        private record Key(String graph, UUID commit) {
         }
 
         @Override
-        public Set<UUID> snapshots() {
-            return database.read(connection -> {
-                var commits = new HashSet<UUID>();
-                try (var statement = connection.prepareStatement("SELECT DISTINCT commit FROM snapshot WHERE dataset = ?")) {
-                    statement.setLong(1, dataset);
-                    try (var rows = statement.executeQuery()) {
-                        while (rows.next()) {
-                            commits.add(rows.getObject(1, UUID.class));
+        public Map<Node, List<GraphChange>> changes(Map<Node, List<UUID>> commits) {
+            var keys = new ArrayList<Key>();
+            commits.forEach((graph, ids) -> ids.forEach(id -> keys.add(new Key(name(graph), id))));
+            var found = new HashMap<Key, Delta>();
+            if (!keys.isEmpty()) {
+                database.read(connection -> {
+                    try (var statement = connection.prepareStatement("SELECT d.graph, d.commit, d.additions, d.deletions "
+                            + "FROM unnest(?::text[], ?::uuid[]) AS k(graph, commit) JOIN delta d ON d.dataset = ? AND d.commit = k.commit AND d.graph = k.graph")) {
+                        setKeys(connection, statement, keys);
+                        try (var rows = statement.executeQuery()) {
+                            while (rows.next()) {
+                                var key = new Key(rows.getString(1), rows.getObject(2, UUID.class));
+                                found.put(key, new Delta(key.graph(), rows.getBytes(3), rows.getBytes(4)));
+                            }
                         }
                     }
-                }
-                return commits;
-            });
-        }
-
-        @Override
-        public DatasetState snapshot(UUID commit) {
-            return database.read(connection -> {
-                var state = new DatasetState.Builder();
-                var pool = new NodePool();
-                try (var statement = connection.prepareStatement(
-                        "SELECT s.graph, c.data FROM snapshot s JOIN content c ON c.id = s.content WHERE s.dataset = ? AND s.commit = ?")) {
-                    statement.setLong(1, dataset);
-                    statement.setObject(2, commit);
-                    try (var rows = statement.executeQuery()) {
-                        while (rows.next()) {
-                            state.add(graph(rows.getString(1)), Blobs.readGraph(rows.getBytes(2), pool));
-                        }
-                    }
-                }
-                return state.build();
-            });
-        }
-
-        // [impl->dsn~snapshots~1]
-        @Override
-        public synchronized void writeSnapshot(UUID commit, DatasetState state) {
-            var contents = state.contents();
-            var blobs = new HashMap<Node, byte[]>();
-            contents.forEach((graph, content) -> {
-                if (!isSaved(graph, content)) {
-                    blobs.put(graph, Blobs.write(state.graph(graph).stream()));
-                }
-            });
-            saved = database.write(connection -> {
-                var next = new HashMap<Node, Saved>();
-                for (var entry : contents.entrySet()) {
-                    var graph = entry.getKey();
-                    var blob = blobs.get(graph);
-                    long id = blob == null ? saved.get(graph).id() : insert(connection, blob);
-                    next.put(graph, new Saved(new WeakReference<>(entry.getValue()), id));
-                    try (var statement = connection.prepareStatement(
-                            "INSERT INTO snapshot (dataset, commit, graph, content) VALUES (?, ?, ?, ?)")) {
-                        statement.setLong(1, dataset);
-                        statement.setObject(2, commit);
-                        statement.setString(3, name(graph));
-                        statement.setLong(4, id);
-                        statement.executeUpdate();
-                    }
-                }
-                return next;
-            });
-        }
-
-        private boolean isSaved(Node graph, Object content) {
-            return saved.containsKey(graph) && saved.get(graph).content().refersTo(content);
-        }
-
-        private static long insert(Connection connection, byte[] blob) throws SQLException {
-            try (var statement = connection.prepareStatement("INSERT INTO content (data) VALUES (?) RETURNING id")) {
-                statement.setBytes(1, blob);
-                try (var rows = statement.executeQuery()) {
-                    rows.next();
-                    return rows.getLong(1);
-                }
+                    return null;
+                });
             }
+            // The connection is free again before the server reads the blobs.
+            var changes = new HashMap<Node, List<GraphChange>>();
+            commits.forEach((graph, ids) -> changes.put(graph, ids.stream().map(id -> {
+                var delta = found.remove(new Key(name(graph), id));
+                if (delta == null) {
+                    throw new IllegalStateException("The changes of the commit " + id + " in the graph " + graph + " are missing.");
+                }
+                return new GraphChange(Blobs.readTriples(delta.additions()), Blobs.readTriples(delta.deletions()));
+            }).toList()));
+            return changes;
+        }
+
+        private void setKeys(Connection connection, PreparedStatement statement, List<Key> keys) throws SQLException {
+            set(statement, connection.createArrayOf("text", keys.stream().map(Key::graph).toArray()),
+                    connection.createArrayOf("uuid", keys.stream().map(Key::commit).toArray()), dataset);
+        }
+
+        @Override
+        public Map<UUID, Set<Node>> snapshots() {
+            return database.read(connection -> {
+                var snapshots = new HashMap<UUID, Set<Node>>();
+                try (var statement = connection.prepareStatement("SELECT commit, graph FROM snapshot WHERE dataset = ?")) {
+                    statement.setLong(1, dataset);
+                    try (var rows = statement.executeQuery()) {
+                        while (rows.next()) {
+                            snapshots.computeIfAbsent(rows.getObject(1, UUID.class), id -> new HashSet<>()).add(graph(rows.getString(2)));
+                        }
+                    }
+                }
+                return snapshots;
+            });
+        }
+
+        @Override
+        public Map<Node, Graph> snapshots(Map<Node, UUID> commits) {
+            if (commits.isEmpty()) {
+                return Map.of();
+            }
+            var blobs = database.read(connection -> {
+                var found = new HashMap<Node, byte[]>();
+                try (var statement = connection.prepareStatement("SELECT s.graph, c.data FROM unnest(?::text[], ?::uuid[]) AS k(graph, commit) "
+                        + "JOIN snapshot s ON s.dataset = ? AND s.commit = k.commit AND s.graph = k.graph JOIN content c ON c.id = s.content")) {
+                    setKeys(connection, statement, commits.entrySet().stream().map(entry -> new Key(name(entry.getKey()), entry.getValue())).toList());
+                    try (var rows = statement.executeQuery()) {
+                        while (rows.next()) {
+                            found.put(graph(rows.getString(1)), rows.getBytes(2));
+                        }
+                    }
+                }
+                return found;
+            });
+            var graphs = new HashMap<Node, Graph>();
+            blobs.forEach((name, blob) -> graphs.put(name, Blobs.readGraph(blob, new NodePool())));
+            return graphs;
+        }
+
+        // [impl->dsn~snapshots~2]
+        @Override
+        public void writeSnapshot(UUID commit, Node name, Graph graph) {
+            var blob = Blobs.write(graph.stream());
+            database.write(connection -> {
+                execute(connection, "WITH new AS (INSERT INTO content (data) VALUES (?) RETURNING id) "
+                        + "INSERT INTO snapshot (content, dataset, commit, graph) SELECT id, ?, ?, ? FROM new", blob, dataset, commit, name(name));
+                return null;
+            });
         }
     }
 }

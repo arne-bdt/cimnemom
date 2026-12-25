@@ -42,7 +42,7 @@ The program contains no CIM schemas. [Load them](#use-cimnemom) before the first
 |---|---|---|---|
 | `STORE_DATABASE_URL` | store | The JDBC address of the database. `memory:` keeps no data. | none |
 | `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
-| `STORE_UNLOAD_AFTER` | store | The time without use, after which the data of a dataset leaves the memory | `30m` |
+| `STORE_SNAPSHOT_RETENTION` | store | The time after which the store can delete an old snapshot | `7d` |
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
@@ -89,7 +89,7 @@ A dataset can contain many grids and many hours. The query stays the same, and t
 With a [time resolution](docs/design/scenarios.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A scenario is a new dataset with a copy of the data for a period:
 
 ```sh
-curl -X PUT -H "Content-Type: application/json" -d '{"profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
+curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
 curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
 ```
 

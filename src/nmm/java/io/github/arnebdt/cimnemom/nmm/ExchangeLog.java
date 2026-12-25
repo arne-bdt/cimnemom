@@ -32,6 +32,8 @@ interface ExchangeLog {
     /** The entries of a dataset from new to old. */
     List<Entry> entries(String dataset, int limit);
 
+    void delete(String dataset);
+
     /** A list for tests. The data is lost at the end of the process. */
     final class Memory implements ExchangeLog {
 
@@ -46,6 +48,11 @@ interface ExchangeLog {
         }
 
         @Override
+        public void delete(String dataset) {
+            rows.removeIf(row -> row.dataset().equalsIgnoreCase(dataset));
+        }
+
+        @Override
         public List<Entry> entries(String dataset, int limit) {
             return rows.stream().filter(row -> row.dataset().equalsIgnoreCase(dataset)).map(Row::entry).limit(limit).toList();
         }
@@ -53,6 +60,16 @@ interface ExchangeLog {
 
     /** The list in PostgreSQL. */
     record Postgres(Database database) implements ExchangeLog {
+
+        @Override
+        public void delete(String dataset) {
+            database.write(connection -> {
+                try (var statement = connection.prepareStatement("DELETE FROM exchange WHERE lower(dataset) = lower(?)")) {
+                    statement.setString(1, dataset);
+                    return statement.executeUpdate();
+                }
+            });
+        }
 
         @Override
         public void add(String dataset, Entry entry) {

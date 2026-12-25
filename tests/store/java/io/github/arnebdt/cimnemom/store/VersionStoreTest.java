@@ -183,8 +183,8 @@ class VersionStoreTest {
         assertThatThrownBy(() -> before.asDataset().getGraph(G).add(Triple.create(G, G, G))).isInstanceOf(RuntimeException.class);
     }
 
-    // [utest->dsn~event-log~1]
-    // [utest->dsn~old-states~2]
+    // [utest->dsn~event-log~2]
+    // [utest->dsn~old-states~3]
     @Test
     void allVersionsExistAfterARestart() {
         var commits = new java.util.ArrayList<Commit>();
@@ -193,7 +193,7 @@ class VersionStoreTest {
         }
         store.createBranch("other", at(commits.get(5).id()), "Ada");
         store.createBranch("gone", Selector.DEFAULT, "Ada");
-        store.deleteBranch("gone", "Ada");
+        store.deleteBranch("gone", false, "Ada");
         store.createTag("t", at(commits.get(7).id()), "Ada");
         reopen();
         assertThat(store.branches()).containsOnlyKeys(MAIN, "other").containsEntry("other", commits.get(5).id());
@@ -211,7 +211,7 @@ class VersionStoreTest {
         }
         store.createBranch("a.b-c_1", Selector.DEFAULT, null);
         assertCode(() -> store.createBranch("a.b-c_1", Selector.DEFAULT, null), Code.EXISTS);
-        assertCode(() -> store.deleteBranch(MAIN, null), Code.INVALID);
+        assertCode(() -> store.deleteBranch(MAIN, false, null), Code.INVALID);
     }
 
     // [utest->dsn~three-way-merge~3]
@@ -285,7 +285,7 @@ class VersionStoreTest {
         assertThat(put(MAIN, ":a :p 2").orElseThrow().time()).isEqualTo(first.time());
     }
 
-    // [utest->dsn~event-log~1]
+    // [utest->dsn~event-log~2]
     @Test
     void rejectsAChangeThatWouldBeDifferentAfterARestart() {
         for (var object : new Node[] {NodeFactory.createLiteralLang("a", "e n"), NodeFactory.createURI("_:zz")}) {
@@ -413,7 +413,7 @@ class VersionStoreTest {
         assertThat(put(MAIN, ":a :p 3").orElseThrow().parents()).containsExactly(head.id());
     }
 
-    // [utest->dsn~more-servers~1]
+    // [utest->dsn~more-servers~2]
     @Test
     void twoServersCanUseTheSameLog() throws Exception {
         put(MAIN, ":a :p 0");
@@ -441,7 +441,59 @@ class VersionStoreTest {
         assertCode(() -> other.commit(MAIN, old, INFO, state -> new Changes()), Code.PRECONDITION_FAILED);
     }
 
-    // [utest->dsn~snapshots~1]
+    private void assertStates(List<Commit> commits, List<io.github.arnebdt.cimnemom.version.DatasetState> expected) {
+        reopen();
+        for (int i = 0; i < commits.size(); i++) {
+            assertThat(store.state(commits.get(i).id()).changesTo(expected.get(i)).isEmpty()).isTrue();
+            store.setLoaded(null, false, null);
+            store.setLoaded(null, true, null);
+        }
+    }
+
+    // [utest->dsn~old-states~3]
+    @Test
+    void aLongHistoryNeedsNoLongChain() {
+        var name = NodeFactory.createURI("http://example.org/long");
+        for (int i = 0; i < 700; i++) {
+            var next = graph(":a :p " + i + " . :b :p " + i / 100);
+            store.commit(MAIN, null, INFO, state -> Changes.replace(state, name, next));
+        }
+        while (logs.deleteSnapshots(Instant.now().plusSeconds(60)) > 0) {
+            // Only the newest snapshot stays.
+        }
+        var before = store.history(Selector.DEFAULT, commit -> true, 9).getLast();
+        reopen();
+        assertThat(store.state(Selector.DEFAULT).graph(name).isIsomorphicWith(graph(":a :p 699 . :b :p 6"))).isTrue();
+        store.setLoaded(null, false, null);
+        store.setLoaded(null, true, null);
+        assertThat(store.state(before.id()).graph(name).isIsomorphicWith(graph(":a :p 691 . :b :p 6"))).isTrue();
+    }
+
+    // [utest->dsn~delete-data~1]
+    @Test
+    void deletesABranchWithItsData() {
+        var first = put(MAIN, ":a :p 1").orElseThrow();
+        store.createBranch("study", Selector.DEFAULT, "Ada");
+        var shared = put("study", ":a :p 2").orElseThrow();
+        store.createTag("kept", at(shared.id()), "Ada");
+        var one = put("study", ":a :p 3").orElseThrow();
+        var two = put("study", ":a :p 4").orElseThrow();
+        assertCode(() -> store.deleteBranch(MAIN, true, "Ada"), Code.INVALID);
+        assertThat(store.deleteBranch("study", true, "Ada")).containsExactlyInAnyOrder(one.id(), two.id());
+        for (int i = 0; i < 2; i++) {
+            assertThat(store.branches()).containsOnlyKeys(MAIN);
+            assertCode(() -> store.state(two.id()), Code.NOT_FOUND);
+            assertContent(at(shared.id()), ":a :p 2");
+            assertContent(at(first.id()), ":a :p 1");
+            reopen();
+        }
+        assertThatThrownBy(() -> logs.open("grid").changes(java.util.Map.of(G, List.of(two.id())))).isInstanceOf(RuntimeException.class);
+        put(MAIN, ":a :p 5");
+        assertContent(Selector.DEFAULT, ":a :p 5");
+        assertThat(store.loaded()).containsExactly(MAIN);
+    }
+
+    // [utest->dsn~snapshots~2]
     @Test
     void aSnapshotGivesTheSameStates() throws Exception {
         var log = logs.open("grid");
@@ -456,15 +508,18 @@ class VersionStoreTest {
             }
             commits.add(put(MAIN, data.toString()).orElseThrow());
         }
-        for (int i = 0; i < 100 && log.snapshots().isEmpty(); i++) {
+        for (int i = 0; i < 100 && log.snapshots().size() < 2; i++) {
             Thread.sleep(50);
         }
-        assertThat(log.snapshots()).isNotEmpty();
+        assertThat(log.snapshots()).hasSizeGreaterThan(1);
+        // Only a graph with many changes gets snapshots.
+        assertThat(log.snapshots().values()).allMatch(graphs -> graphs.equals(java.util.Set.of(G)));
         var expected = commits.stream().map(commit -> store.state(commit.id())).toList();
-        reopen();
-        for (int i = 0; i < 30; i++) {
-            assertThat(store.state(commits.get(i).id()).changesTo(expected.get(i)).isEmpty()).isTrue();
-        }
+        assertStates(commits, expected);
+        // Without the old snapshots, the changes give the same states.
+        assertThat(logs.deleteSnapshots(Instant.now().plusSeconds(60))).isPositive();
+        assertThat(log.snapshots()).hasSize(1);
+        assertStates(commits, expected);
         // A blank node keeps its identity. Otherwise, later changes would not find it.
         var state = store.state(Selector.DEFAULT);
         store.commit(MAIN, null, INFO, s -> Changes.replace(state, stable, graph("")));

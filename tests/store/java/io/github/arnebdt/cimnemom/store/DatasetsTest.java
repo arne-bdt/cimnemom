@@ -12,6 +12,9 @@ import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import org.apache.jena.graph.NodeFactory;
@@ -23,10 +26,10 @@ class DatasetsTest {
     private final MemoryEventLogs logs = new MemoryEventLogs();
 
     private Datasets server(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), Duration.ofHours(1));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, ""));
     }
 
-    // [utest->dsn~datasets~3]
+    // [utest->dsn~datasets~4]
     @Test
     void aDamagedDatasetDoesNotStopTheOthers() {
         var first = server(logs);
@@ -34,8 +37,28 @@ class DatasetsTest {
         first.create("bad");
         var datasets = server(new EventLogs() {
             @Override
-            public Map<String, Long> names() {
+            public List<String> names() {
                 return logs.names();
+            }
+
+            @Override
+            public Map<EventLog, Long> newest(Collection<EventLog> open) {
+                return logs.newest(open);
+            }
+
+            @Override
+            public Map<String, java.util.Set<String>> loaded() {
+                return logs.loaded();
+            }
+
+            @Override
+            public boolean delete(String name) {
+                return logs.delete(name);
+            }
+
+            @Override
+            public int deleteSnapshots(Instant before) {
+                return 0;
             }
 
             @Override
@@ -48,7 +71,7 @@ class DatasetsTest {
 
             @Override
             public EventLog create(String name) {
-                throw new AssertionError();
+                return logs.create(name);
             }
 
             @Override
@@ -62,33 +85,77 @@ class DatasetsTest {
             }
         });
         datasets.refresh();
-        assertThat(datasets.names()).containsExactly("good");
         assertThatThrownBy(() -> datasets.get("bad")).isInstanceOf(IllegalStateException.class);
+        assertThat(datasets.get("good").branches()).containsKey("main");
+        assertThat(datasets.names()).containsExactly("bad", "good");
         assertThatThrownBy(() -> datasets.create("bad")).hasMessageContaining("exists");
     }
 
-    // [utest->dsn~unload~1]
-    @Test
-    void anUnusedDatasetLeavesTheMemoryAndComesBack() {
-        var datasets = new Datasets(logs, Clock.systemUTC(), Duration.ZERO);
-        datasets.create("grid");
-        var grid = datasets.get("grid");
-        grid.commit(Selector.MAIN, null, new Commit.Info("Ada", ""), state -> change());
-        assertThat(grid.isLoaded()).isTrue();
-        datasets.refresh();
-        assertThat(grid.isLoaded()).isFalse();
-        assertThat(grid.state(Selector.DEFAULT).size()).isEqualTo(1);
-        assertThat(grid.isLoaded()).isTrue();
-
-        // A dataset in use stays in memory. After a start, the first request loads the data.
-        var server = server(logs);
-        assertThat(server.get("grid").isLoaded()).isFalse();
-        server.get("grid").state(Selector.DEFAULT);
-        server.refresh();
-        assertThat(server.get("grid").isLoaded()).isTrue();
+    private static void waitUntil(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        for (int i = 0; i < 200 && !condition.getAsBoolean(); i++) {
+            Thread.sleep(20);
+        }
+        assertThat(condition.getAsBoolean()).isTrue();
     }
 
-    // [utest->dsn~more-servers~1]
+    // [utest->dsn~loaded-branches~1]
+    @Test
+    void aUserDecidesWhichBranchesAreInMemory() throws Exception {
+        var one = server(logs);
+        var two = server(logs);
+        one.create("grid");
+        var grid = one.get("grid");
+        var info = new Commit.Info("Ada", "");
+        grid.createBranch("study", Selector.DEFAULT, "Ada");
+        var main = grid.commit(Selector.MAIN, null, info, state -> change()).orElseThrow();
+        var study = new Selector("study", null, null, null);
+        assertThat(grid.loaded()).containsExactlyInAnyOrder("main", "study");
+
+        grid.setLoaded("main", false, "Ada");
+        assertThatThrownBy(() -> grid.state(Selector.DEFAULT)).hasMessageContaining("The branch main is not in memory");
+        assertThatThrownBy(() -> grid.state(main.id())).hasMessageContaining("not in memory");
+        assertThatThrownBy(() -> grid.commit(Selector.MAIN, null, info, state -> change())).hasMessageContaining("not in memory");
+        assertThat(grid.history(Selector.DEFAULT, c -> true, 9)).hasSize(2);
+        // The branch contains only the first commit. This commit is also in the branch that is not in memory.
+        assertThat(grid.state(study).size()).isZero();
+
+        // A different server and a server after a restart follow the decision without a request.
+        two.refresh();
+        waitUntil(() -> two.get("grid").isLoaded());
+        assertThatThrownBy(() -> two.get("grid").state(Selector.DEFAULT)).hasMessageContaining("not in memory");
+        grid.setLoaded(null, false, "Ada");
+        assertThat(grid.isLoaded()).isFalse();
+        two.refresh();
+        assertThat(two.get("grid").isLoaded()).isFalse();
+        two.get("grid").setLoaded("main", true, "Ada");
+        assertThat(two.get("grid").isLoaded()).isTrue();
+        assertThat(grid.state(Selector.DEFAULT).size()).isEqualTo(1);
+        var restarted = server(logs);
+        restarted.refresh();
+        waitUntil(() -> restarted.get("grid").isLoaded());
+        assertThat(restarted.get("grid").loaded()).containsExactly("main");
+    }
+
+    // [utest->dsn~delete-data~1]
+    @Test
+    void aDeletedDatasetDisappearsOnAllServers() {
+        var one = server(logs);
+        var two = server(logs);
+        one.create("grid");
+        one.get("grid").commit(Selector.MAIN, null, new Commit.Info("Ada", ""), state -> change());
+        assertThat(two.get("grid").state(Selector.DEFAULT).size()).isEqualTo(1);
+        one.delete("GRID");
+        two.refresh();
+        for (var server : List.of(one, two)) {
+            assertThat(server.names()).isEmpty();
+            assertThatThrownBy(() -> server.get("grid")).hasMessageContaining("no dataset");
+        }
+        assertThatThrownBy(() -> one.delete("grid")).hasMessageContaining("no dataset");
+        two.create("grid");
+        assertThat(one.get("grid").state(Selector.DEFAULT).size()).isZero();
+    }
+
+    // [utest->dsn~more-servers~2]
     @Test
     void aServerFindsTheChangesOfADifferentServer() {
         var one = server(logs);
@@ -111,7 +178,7 @@ class DatasetsTest {
         return changes;
     }
 
-    // [utest->dsn~more-servers~1]
+    // [utest->dsn~more-servers~2]
     @Test
     void aLongChangeDoesNotStopTheRefreshOfOtherDatasets() throws Exception {
         var one = server(logs);

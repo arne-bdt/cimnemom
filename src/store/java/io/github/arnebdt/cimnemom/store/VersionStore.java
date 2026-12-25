@@ -9,16 +9,16 @@ import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.Vocabulary;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.Conflict;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,6 +36,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.Quad;
@@ -52,13 +53,9 @@ public final class VersionStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(VersionStore.class);
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,254}");
-    private static final int OLD_STATES_IN_MEMORY = 16;
     private static final int MAX_ATTEMPTS = 20;
     /** The database has an index of the graph names. */
     private static final int MAX_GRAPH_NAME = 600;
-    private static final int COMMITS_IN_ONE_READ = 50;
-    private static final int COMMITS_FOR_SNAPSHOT = 500;
-    private static final long CHANGES_FOR_SNAPSHOT = 50_000;
 
     private final EventLog log;
     private final Clock clock;
@@ -72,24 +69,24 @@ public final class VersionStore {
     private volatile long lastEvent;
     /** Only the owner can publish events. */
     private final ReentrantLock lock = new ReentrantLock();
-    private final Set<UUID> snapshots = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean writesSnapshot = new AtomicBoolean();
+    /** The branches that a user wants in memory. */
+    private volatile Set<String> loaded = Set.of();
+    private final AtomicBoolean loadsBranches = new AtomicBoolean();
+    private final AtomicBoolean writesSnapshots = new AtomicBoolean();
     /** Only one thread at a time calculates a state. The other threads then find it in memory. */
     private final ReentrantLock loading = new ReentrantLock();
-    /** The time of the last use of a state, from {@link System#nanoTime}. */
-    private volatile long lastUse = System.nanoTime();
-    private final Map<UUID, DatasetState> headStates = new ConcurrentHashMap<>();
-    private final Map<UUID, DatasetState> oldStates = new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<UUID, DatasetState> eldest) {
-            return size() > OLD_STATES_IN_MEMORY;
-        }
-    };
+    private final States states = new States();
+    private final Loader loader;
 
     public VersionStore(EventLog log, Clock clock) {
+        this(log, clock, "");
+    }
+
+    /** @param vocabulary the start of the names of the graphs with schemas, or an empty text */
+    public VersionStore(EventLog log, Clock clock, String vocabulary) {
         this.clock = clock;
         this.log = log;
-        snapshots.addAll(log.snapshots());
+        this.loader = new Loader(log, vocabulary);
         write(() -> {
             if (commits.isEmpty()) {
                 var first = newCommit(null, List.of(), new Commit.Info("cimnemom", "Create the dataset"), new Changes());
@@ -97,10 +94,11 @@ public final class VersionStore {
             }
             return null;
         });
+        loaded = log.loaded();
     }
 
     /** Get the events that other servers wrote. */
-    // [impl->dsn~more-servers~1]
+    // [impl->dsn~more-servers~2]
     public void refresh() {
         lock.lock();
         try {
@@ -129,7 +127,7 @@ public final class VersionStore {
     }
 
     /** Do a change on the newest events. If a different server is faster, do it again. */
-    // [impl->dsn~more-servers~1]
+    // [impl->dsn~more-servers~2]
     private <T> T write(Supplier<T> change) {
         lock.lock();
         try {
@@ -154,10 +152,13 @@ public final class VersionStore {
         }
     }
 
-    private void append(Event event, Changes changes) {
-        log.append(lastEvent + 1, event, changes);
+    private void append(Event event, Changes changes, Collection<UUID> deleted) {
+        log.append(lastEvent + 1, event, changes, deleted);
         lastEvent++;
         publish(event);
+        if (event.commit() == null) {
+            readLoaded();
+        }
     }
 
     public static boolean isName(String name) {
@@ -256,100 +257,125 @@ public final class VersionStore {
         return state(resolve(selector).id());
     }
 
-    /** Get the state of a commit. An old state that is not in memory comes from the patches. */
-    // [impl->dsn~old-states~2]
+    /** Get the state of a commit. A state that is not in memory comes from the database. */
+    // [impl->dsn~old-states~3]
     public DatasetState state(UUID id) {
         var commit = commit(id);
-        lastUse = System.nanoTime();
-        var state = cached(id);
+        var state = states.get(id);
         if (state == null) {
             loading.lock();
             try {
-                state = cached(id);
+                state = states.get(id);
                 if (state == null) {
+                    checkLoaded(id);
                     state = load(commit);
+                    states.put(id, state, branches.values());
                 }
             } finally {
                 loading.unlock();
-                lastUse = System.nanoTime();
             }
         }
         return state;
-    }
-
-    /** Release the states in memory if nobody used them for this time. The database contains all data. */
-    // [impl->dsn~unload~1]
-    public void unloadIfUnused(Duration limit) {
-        if (System.nanoTime() - lastUse >= limit.toNanos()) {
-            headStates.clear();
-            synchronized (oldStates) {
-                oldStates.clear();
-            }
-        }
-    }
-
-    public boolean isLoaded() {
-        synchronized (oldStates) {
-            return !headStates.isEmpty() || !oldStates.isEmpty();
-        }
     }
 
     private DatasetState load(Commit newest) {
-        var id = newest.id();
-        var patches = new ArrayDeque<UUID>();
-        DatasetState state = null;
-        for (var commit = newest; commit != null && state == null; commit = firstParent(commit)) {
-            state = cached(commit.id());
-            if (state == null && snapshots.contains(commit.id())) {
-                state = log.snapshot(commit.id());
-                if (commit.id().equals(id)) {
-                    cache(id, state);
+        var path = new ArrayList<Commit>();
+        for (var commit = newest; commit != null; commit = firstParent(commit)) {
+            var known = states.get(commit.id());
+            if (known != null) {
+                return loader.load(known, path);
+            }
+            path.add(commit);
+        }
+        return loader.load(DatasetState.EMPTY, path);
+    }
+
+    /**
+     * Load branches into the memory, or release them. The database keeps this decision and all data.
+     *
+     * @param branch the name of the branch, or null for all branches
+     */
+    // [impl->dsn~loaded-branches~1]
+    public void setLoaded(String branch, boolean isLoaded, String author) {
+        refresh();
+        if (branch != null) {
+            target(branches, "branch", branch);
+        }
+        log.setLoaded(branch == null ? branches.keySet() : List.of(branch), isLoaded, new Commit.Info(author, null).author());
+        readLoaded();
+        if (isLoaded) {
+            loadedHeads().forEach(this::state);
+        }
+    }
+
+    /** The branches that must be in memory. */
+    public Set<String> loaded() {
+        return loaded;
+    }
+
+    private void readLoaded() {
+        loaded = log.loaded();
+        if (!loaded.containsAll(branches.keySet())) {
+            // Commits of a branch that a user unloaded must not stay in memory.
+            var allowed = new HashSet<UUID>();
+            loadedHeads().forEach(id -> addAncestors(id, allowed));
+            states.keepOnly(allowed);
+        }
+    }
+
+    private List<UUID> loadedHeads() {
+        return branches.entrySet().stream().filter(entry -> loaded.contains(entry.getKey())).map(Map.Entry::getValue).distinct().toList();
+    }
+
+    /** Use the decisions of a different server, and load all missing data in a different thread. */
+    // [impl->dsn~loaded-branches~1]
+    void load(Set<String> expected) {
+        if (!loaded.equals(expected)) {
+            readLoaded();
+        }
+        if (!loadedHeads().stream().allMatch(states::contains) && loadsBranches.compareAndSet(false, true)) {
+            Thread.ofVirtual().name("load-branches").start(() -> {
+                try {
+                    loadedHeads().forEach(this::state);
+                } catch (RuntimeException e) {
+                    LOG.error("The server could not load a branch. It tries again.", e);
+                } finally {
+                    loadsBranches.set(false);
                 }
-            }
-            if (state == null) {
-                patches.push(commit.id());
-            }
-        }
-        if (patches.isEmpty()) {
-            return state;
-        }
-        state = state == null ? DatasetState.EMPTY : state;
-        while (!patches.isEmpty()) {
-            var next = new ArrayList<UUID>();
-            while (!patches.isEmpty() && next.size() < COMMITS_IN_ONE_READ) {
-                next.add(patches.pop());
-            }
-            for (var changes : log.changes(next)) {
-                state = state.apply(changes);
-            }
-        }
-        cache(id, state);
-        return state;
-    }
-
-    private DatasetState cached(UUID id) {
-        var state = headStates.get(id);
-        if (state != null) {
-            return state;
-        }
-        synchronized (oldStates) {
-            return oldStates.get(id);
+            });
         }
     }
 
-    private void cache(UUID id, DatasetState state) {
-        if (branches.containsValue(id)) {
-            headStates.put(id, state);
-        } else {
-            synchronized (oldStates) {
-                oldStates.put(id, state);
-            }
+    /** Reject a commit that only unloaded branches contain. */
+    private void checkLoaded(UUID commit) {
+        if (isUnloaded(commit).isPresent()) {
+            // Possibly a different server loaded the branch a moment ago.
+            readLoaded();
+            isUnloaded(commit).ifPresent(branch -> {
+                throw new VersionException(Code.NOT_LOADED, "The branch " + branch + " is not in memory. Load it before you use its data.");
+            });
         }
+    }
+
+    private Optional<String> isUnloaded(UUID commit) {
+        if (loaded.containsAll(branches.keySet()) || loadedHeads().stream().anyMatch(head -> ancestors(head).contains(commit))) {
+            return Optional.empty();
+        }
+        return branches.entrySet().stream().filter(entry -> !loaded.contains(entry.getKey()) && ancestors(entry.getValue()).contains(commit))
+                .map(Map.Entry::getKey).findFirst();
+    }
+
+    public boolean isLoaded() {
+        return !states.isEmpty();
+    }
+
+    EventLog log() {
+        return log;
     }
 
     /** The changes of a commit relative to its first parent. */
     public Changes changes(UUID id) {
-        return log.changes(List.of(commit(id).id())).getFirst();
+        return log.changes(commit(id).id());
     }
 
     // Write
@@ -438,36 +464,27 @@ public final class VersionStore {
         var commit = newCommit(options.id(), parents, info, effective);
         var state = before.apply(effective);
         store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective, state);
-        if (needsSnapshot(commit, state) && writesSnapshot.compareAndSet(false, true)) {
-            writeSnapshot(commit, state);
+        effective.graphs().keySet().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
+        var graphs = effective.graphs().keySet().stream().filter(state::needsSnapshot).toList();
+        if (!graphs.isEmpty() && writesSnapshots.compareAndSet(false, true)) {
+            writeSnapshots(commit, state, graphs);
         }
         return Optional.of(commit);
     }
 
-    /** Tell if the changes since the last snapshot are larger than two copies of the data. */
-    // [impl->dsn~snapshots~1]
-    private boolean needsSnapshot(Commit newest, DatasetState state) {
-        long changes = 0;
-        int number = 0;
-        for (var commit = newest; commit != null && !snapshots.contains(commit.id()); commit = firstParent(commit)) {
-            changes += commit.additions() + commit.deletions();
-            if (++number > COMMITS_FOR_SNAPSHOT || changes > CHANGES_FOR_SNAPSHOT + 2 * state.size()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Write the snapshot in a different thread. The commit is permanent without it. */
-    private void writeSnapshot(Commit commit, DatasetState state) {
+    /** Write the snapshots in a different thread. The commit is permanent without them. */
+    // [impl->dsn~snapshots~2]
+    private void writeSnapshots(Commit commit, DatasetState state, List<Node> graphs) {
         Thread.ofVirtual().name("snapshot-" + commit.id()).start(() -> {
             try {
-                log.writeSnapshot(commit.id(), state);
-                snapshots.add(commit.id());
+                for (var name : graphs) {
+                    log.writeSnapshot(commit.id(), name, state.graph(name));
+                    state.hasSnapshotNow(name);
+                }
             } catch (RuntimeException e) {
-                LOG.warn("The server did not write the snapshot of the commit {}", commit.id(), e);
+                LOG.warn("The server did not write a snapshot of the commit {}", commit.id(), e);
             } finally {
-                writesSnapshot.set(false);
+                writesSnapshots.set(false);
             }
         });
     }
@@ -480,18 +497,20 @@ public final class VersionStore {
 
     private Commit newCommit(UUID id, List<UUID> parents, Commit.Info info, Changes changes) {
         var time = now();
-        var graphs = changes.graphs().keySet().stream().map(node -> Quad.isDefaultGraph(node) ? "default" : node.toString()).toList();
+        var graphs = changes.graphs().keySet().stream().map(node -> Quad.isDefaultGraph(node) ? Commit.DEFAULT_GRAPH : node.toString()).toList();
         return new Commit(id == null ? Uuid7.create(time) : id, parents, time, info.author(), info.message(), graphs,
                 changes.additions(), changes.deletions());
     }
 
     private void store(Event.Type type, String name, Commit commit, Changes changes, DatasetState state) {
         var event = new Event(type, name, commit.id(), commit, commit.time(), commit.author());
-        headStates.put(commit.id(), state);
+        var heads = new HashSet<>(branches.values());
+        heads.add(commit.id());
+        states.put(commit.id(), state, heads);
         try {
-            append(event, changes);
+            append(event, changes, Set.of());
         } catch (RuntimeException e) {
-            headStates.remove(commit.id());
+            states.remove(List.of(commit.id()));
             throw e;
         }
     }
@@ -503,15 +522,20 @@ public final class VersionStore {
         }
         lastTime = event.time().isAfter(lastTime) ? event.time() : lastTime;
         if (event.type() == Event.Type.COMMIT) {
-            forgetOldStates();
+            states.keepHeads(branches.values());
             return;
         }
-        if (event.type() == Event.Type.BRANCH && event.target() == null) {
+        if (event.type() == Event.Type.PURGE) {
+            var deleted = commitsOnlyIn(event.name());
+            commits.keySet().removeAll(deleted);
+            states.remove(deleted);
+        }
+        if (event.type() != Event.Type.TAG && event.target() == null) {
             moves.remove(event.name());
         } else if (event.type() == Event.Type.BRANCH) {
             moves.computeIfAbsent(event.name(), name -> new ConcurrentSkipListMap<>()).put(event.time(), event.target());
         }
-        var names = new TreeMap<>(event.type() == Event.Type.BRANCH ? branches : tags);
+        var names = new TreeMap<>(event.type() == Event.Type.TAG ? tags : branches);
         if (event.target() == null) {
             names.remove(event.name());
         } else {
@@ -522,28 +546,30 @@ public final class VersionStore {
             return;
         }
         branches = names;
-        forgetOldStates();
+        states.keepHeads(branches.values());
     }
 
-    /** The states of all branches stay in memory. The other states can go. */
-    private void forgetOldStates() {
-        headStates.forEach((id, state) -> {
-            if (!branches.containsValue(id)) {
-                synchronized (oldStates) {
-                    oldStates.put(id, state);
-                }
-                headStates.remove(id);
-            }
-        });
+    /** The commits that a server can delete together with a branch, because no other branch and no tag contains them. */
+    // [impl->dsn~delete-data~1]
+    private Set<UUID> commitsOnlyIn(String branch) {
+        var kept = new HashSet<UUID>();
+        Stream.concat(branches.entrySet().stream().filter(entry -> !entry.getKey().equals(branch)), tags.entrySet().stream())
+                .forEach(entry -> addAncestors(entry.getValue(), kept));
+        var deleted = ancestors(branches.get(branch));
+        deleted.removeAll(kept);
+        // A commit without a name can have a deleted parent. The server cannot calculate its data later.
+        var others = new ArrayList<>(commits.values());
+        others.removeIf(commit -> kept.contains(commit.id()));
+        while (others.removeIf(commit -> deleted.contains(commit.id()) || commit.parents().stream().anyMatch(deleted::contains) && deleted.add(commit.id()))) {
+            // Repeat until there is no such commit.
+        }
+        return deleted;
     }
 
     private void setName(Event.Type type, String name, UUID target, String author) {
         var event = new Event(type, name, target, null, now(),
                 new Commit.Info(author, null).author());
-        append(event, null);
-        if (type == Event.Type.BRANCH && target != null) {
-            headStates.put(target, state(target));
-        }
+        append(event, null, Set.of());
     }
 
     public Commit createBranch(String name, Selector from, String author) {
@@ -564,14 +590,26 @@ public final class VersionStore {
         return commit;
     }
 
-    public void deleteBranch(String name, String author) {
-        write(() -> {
+    /**
+     * Delete a branch.
+     *
+     * @param withData if true, also delete all commits that no other branch and no tag contains. Nobody can read them again.
+     * @return the deleted commits
+     */
+    // [impl->dsn~delete-data~1]
+    public Set<UUID> deleteBranch(String name, boolean withData, String author) {
+        return write(() -> {
             target(branches, "branch", name);
             if (name.equals(Selector.MAIN)) {
                 throw new VersionException(Code.INVALID, "You cannot delete the branch main.");
             }
-            setName(Event.Type.BRANCH, name, null, author);
-            return null;
+            if (!withData) {
+                setName(Event.Type.BRANCH, name, null, author);
+                return Set.of();
+            }
+            var deleted = commitsOnlyIn(name);
+            append(new Event(Event.Type.PURGE, name, null, null, now(), new Commit.Info(author, null).author()), null, deleted);
+            return deleted;
         });
     }
 
@@ -666,6 +704,11 @@ public final class VersionStore {
 
     private HashSet<UUID> ancestors(UUID start) {
         var found = new HashSet<UUID>();
+        addAncestors(start, found);
+        return found;
+    }
+
+    private void addAncestors(UUID start, Set<UUID> found) {
         var next = new ArrayDeque<UUID>(List.of(start));
         while (!next.isEmpty()) {
             var id = next.pop();
@@ -673,7 +716,6 @@ public final class VersionStore {
                 next.addAll(commit(id).parents());
             }
         }
-        return found;
     }
 
     /** Undo the changes of one commit with a new commit. */
