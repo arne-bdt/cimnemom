@@ -61,12 +61,15 @@
       }
       const rows = await readRows(objects.slice(pageNow * ROWS, (pageNow + 1) * ROWS))
       const columns = table.columnsOf(rows)
-      const enumerations = [...new Set(columns.filter((column) => column.kind === 'choice').map((column) => column.range))]
+      const readChoices = async (list) => {
+        const enumerations = [...new Set(list.filter((column) => column.kind === 'choice').map((column) => column.range))]
+        const found = enumerations.length ? await query(now.base, version, edit.choicesQuery(enumerations), signal) : []
+        return new Map(enumerations.map((name) => [name, found.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
+      }
       const links = [...new Set(rows.flatMap((row) => [...row.cells.values()].filter(({ field }) => field.kind === 'link').flatMap(({ field }) => field.before.map((value) => value.value))))]
-      const [choiceRows, propertyRows, names] = await Promise.all([enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
+      const [choices, propertyRows, names] = await Promise.all([readChoices(columns),
         columns.length ? query(now.base, version, propertiesQuery(columns.map((column) => column.property)), signal) : [], readNames(context, links)])
-      const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
-      return { context, objects, isComplete: all.length <= table.MAX_ROWS, rows, columns, choices, names, info: readProperties(propertyRows), readRows }
+      return { context, objects, isComplete: all.length <= table.MAX_ROWS, rows, columns, choices, names, info: readProperties(propertyRows), readRows, readChoices }
     }
   })
 
@@ -114,12 +117,16 @@
     event.target.value = ''
     if (file) run('Read the file', async () => {
       pending = null
-      const { problems, objects, texts: values } = table.readCsv(await file.text(), result.columns)
+      notes = []
+      const text = table.decode(await file.arrayBuffer())
+      // An object that is not on this page can have more columns.
+      const rows = await result.readRows(table.readCsv(text, []).objects.slice(0, table.MAX_ROWS))
+      const columns = table.columnsOf([...result.rows, ...rows])
+      const { problems, objects, texts: values } = table.readCsv(text, columns)
       notes = problems
       if (problems.length) return
-      const rows = await result.readRows(objects)
       const known = new Set(rows.map((row) => row.object))
-      const found = table.tableChanges(rows, values, result.choices)
+      const found = table.tableChanges(rows, values, await result.readChoices(columns))
       notes = [...objects.filter((object) => !known.has(object)).map((object) => `This context has no ${localName(selection.type)} with the identifier ${object}.`),
         ...[...found.problems].map(([cell, text]) => `${localName(cell.slice(cell.indexOf(' ') + 1))} of ${cell.slice(0, cell.indexOf(' '))}: ${text}`)].slice(0, 20)
       if (!notes.length) pending = { name: file.name, changes: found.changes, count: new Set(found.changes.map((change) => change.subject)).size }

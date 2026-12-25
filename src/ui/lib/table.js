@@ -121,6 +121,15 @@ export const writeTable = (rows, columns) => `\ufeff${[['Identifier', ...columns
   ...rows.map((row) => [row.object, ...columns.map(({ property }) => row.cells.has(property) ? textOf(row.cells.get(property).field) : '')])]
   .map((row) => row.map(writeCell).join(',')).join('\r\n')}\r\n`
 
+/** The text of a file. Many spreadsheets write a different encoding, and then names with special characters would become incorrect. */
+export function decode(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw new Error('The file does not use the encoding UTF-8. In Excel, select the file type "CSV UTF-8" to save it.')
+  }
+}
+
 /** The objects and the new texts of a CSV file. The first column has the identifiers, and the first line has the names of the properties. */
 export function readCsv(text, columns) {
   const [head = [], ...lines] = readTable(text)

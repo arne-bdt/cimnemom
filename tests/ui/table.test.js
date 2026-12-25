@@ -66,6 +66,10 @@ describe('a CSV file', () => {
     expect(texts.get(cell(B, 'IdentifiedObject.name'))).toBe('=two')
     expect(table.tableChanges(rows, texts, choices)).toEqual({ changes: [], problems: new Map() })
   })
+  it('must use UTF-8', () => {
+    expect(table.decode(new TextEncoder().encode('Umspannwerk Süd'))).toBe('Umspannwerk Süd')
+    expect(() => table.decode(new Uint8Array([0x53, 0xfc, 0x64]))).toThrow('CSV UTF-8')
+  })
   it('deletes a value with an empty cell, but not with an absent cell', () => {
     const { texts } = table.readCsv(`Identifier,Breaker.current,IdentifiedObject.name\n${A},\n`, columns)
     expect(short(table.tableChanges(rows, texts, choices).changes)).toEqual(['D EQ current 1.0'])

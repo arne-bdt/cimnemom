@@ -394,7 +394,7 @@ Status: approved
 
 The first column has the name `Identifier`. The other columns have the names of the properties. The export contains the columns that the user selected, or all columns with values.
 
-The import accepts a comma, a semicolon or a tab as the separator. An empty cell deletes the value. A column or a cell that is absent changes nothing. The import makes no new objects. If the context does not contain an object, this is an error.
+The import accepts a comma, a semicolon or a tab as the separator. An empty cell deletes the value. A column or a cell that is absent changes nothing. The import makes no new objects. It rejects a file that does not use UTF-8, because the names could become incorrect. If the context does not contain an object, this is an error.
 
 A spreadsheet can execute a text that starts with characters such as `=`. The export puts an apostrophe before these texts, and the import deletes it again.
 
