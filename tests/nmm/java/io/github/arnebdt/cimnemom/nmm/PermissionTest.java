@@ -180,12 +180,45 @@ class PermissionTest extends GridTestBase {
         // A different web page cannot use the session.
         assertThat(browser.send(HttpRequest.newBuilder(uri("/logout")).header("Origin", "http://example.org").POST(HttpRequest.BodyPublishers.noBody()).build(),
                 HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
+        // The messages for a page end together with the session.
+        var events = new EventStream(browser, HttpRequest.newBuilder(uri("/" + dataset + "/context/events")).build());
+        assertThat(events.next()).contains("event:start");
         // The login server closed the session.
         LOGIN.isClosed = true;
         assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
+        assertThat(events.next()).isEqualTo(EventStream.CLOSED);
         LOGIN.isClosed = false;
         assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
         LOGIN.nonce = null;
+    }
+
+    // [utest->dsn~context-events~1]
+    @Test
+    void aMessageDoesNotTellSecretChanges() throws Exception {
+        loadSecret();
+        var path = "/" + dataset + "/context/events?branch=work&mas=" + encode(NORTH);
+        assertThat(branch(BOSS, "work").statusCode()).isEqualTo(201);
+        assertThat(as(null, "GET", path, null).statusCode()).isEqualTo(401);
+        token = READER;
+        try (var reader = new EventStream(client, request("GET", path, new byte[0]))) {
+            token = BOSS;
+            try (var boss = new EventStream(client, request("GET", path, new byte[0]))) {
+                reader.next();
+                boss.next();
+                json(update(BOSS, "work", insert(SECRET, "2")));
+                assertThat(boss.next()).contains("event:change", "cgmes:model:SSH");
+                reader.assertSilent();
+                json(update(BOSS, "work", insert(OPEN, "3")));
+                assertThat(boss.next()).contains("cgmes:model:EQ");
+                assertThat(reader.next()).contains("cgmes:model:EQ").doesNotContain("SSH");
+            }
+        }
+        // The subscription ends together with the token.
+        token = LOGIN.token("rita", List.of("model-user"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, Instant.now().plusSeconds(2));
+        try (var reader = new EventStream(client, request("GET", path, new byte[0]))) {
+            reader.next();
+            assertThat(reader.next()).isEqualTo(EventStream.CLOSED);
+        }
     }
 
     // Security log
@@ -346,6 +379,7 @@ class PermissionTest extends GridTestBase {
         paths.put("/{dataset}/rule-sets", List.of("rule-sets"));
         paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
         // Other tests examine these paths.
+        paths.put("/{dataset}/context/events", List.of());
         paths.put("/{dataset}/validations/{id}", List.of());
         paths.put("/{dataset}/validations/{id}/report", List.of());
         paths.put("/{dataset}/scenario", List.of());

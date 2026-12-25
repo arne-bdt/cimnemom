@@ -186,11 +186,9 @@ Goal: cimnemom operates as the central model source for many systems and for Eur
 
 ### Events and faster queries
 
-The project owner wants this function. It is not in the requirements list, and it has no requirements yet:
+The project owner added these functions. They are not in the requirements list. Clients get [messages about changes](design/contexts.md#messages-about-changes) of a context. After a message, many clients can send the same query. Then the store [shares the result](design/sparql-access.md#shared-results) and uses [recent queries](design/sparql-access.md#recent-queries) again.
 
-- **Events for a context:** A client subscribes to a context that does not name a version. When a graph of this context changes, the client gets a message with the names of the changed graphs. These are the names from the view.
-
-After an event, many clients can send the same query at the same time. The [shared results](design/sparql-access.md#shared-results) and the [recent queries](design/sparql-access.md#recent-queries) are ready for this.
+The web interface does not use the messages yet.
 
 ## Probably out of scope or a task for a different tool
 

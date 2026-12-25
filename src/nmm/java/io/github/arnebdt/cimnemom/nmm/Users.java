@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -52,7 +53,16 @@ class Users {
 
     /** The permissions of the user for one dataset. */
     Grants grants(String dataset) {
-        return grants.newest().grants().of(current(), () -> source(dataset));
+        return grants(current(), dataset);
+    }
+
+    private Grants grants(User user, String dataset) {
+        return grants.newest().grants().of(user, () -> source(dataset));
+    }
+
+    /** The end of the token in the request, or null if there is no token. */
+    Instant end() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof User.Token token ? token.end() : null;
     }
 
     /**
@@ -95,8 +105,12 @@ class Users {
 
     /** What the user can read. It contains no permission for a change. */
     Access forReading(String dataset) {
-        var user = current();
-        return user.isLocal() ? Access.ALL : grants(dataset).access(user, grant -> false);
+        return forReading(current(), dataset);
+    }
+
+    /** The same for a user without a request in this thread. */
+    Access forReading(User user, String dataset) {
+        return user.isLocal() ? Access.ALL : grants(user, dataset).access(user, grant -> false);
     }
 
     /** What the user can change in a branch. A change that goes directly into a protected branch is also an approval of this change. */

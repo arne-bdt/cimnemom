@@ -209,6 +209,9 @@ Add new rows at the end. Delete a row after the review.
 | R200 | 2026-12-25 | Identical queries share one calculation only while it is in progress. There is no queue. | The other queries wait for the first one. A queue is not necessary for this, and queries without a relation do not wait. | `dsn~shared-results~1` |
 | R201 | 2026-12-25 | The permissions and the view are a part of the identity of a query. | Two users with different permissions can send the same text. They must never get the same bytes by accident. | `dsn~shared-results~1` |
 | R202 | 2026-12-25 | The services keep the parsed queries, but not the algebra. | A measurement showed that the algebra needs less than 0.1 ms. With parameters, it is different each time. | `dsn~query-cache~1` |
+| R203 | 2026-12-25 | The messages about changes use Server-Sent Events, and not WebSockets. | The messages go in one direction only. Browsers connect again automatically and tell their last message. | `dsn~context-events~1` |
+| R204 | 2026-12-25 | A message contains the names of the graphs, and not the data. | The client decides what it reads. The shared results then prevent repeated work. | `dsn~context-events~1` |
+| R205 | 2026-12-25 | The NMM service examines the branches each second. The store does not send messages. | This also finds the changes of other servers, and it needs no more parts. A message can come one second late. | `dsn~context-events~1` |
 
 ## Questions
 

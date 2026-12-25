@@ -38,6 +38,65 @@ class ContextTest extends GridTestBase {
         assertThat(checkVocabulary(report, "query").body()).contains("\"isValid\":true");
     }
 
+    private EventStream events(String parameters, String... headers) throws Exception {
+        return new EventStream(client, request("GET", "/" + dataset + "/context/events?" + parameters, new byte[0], headers));
+    }
+
+    // [utest->dsn~context-events~1]
+    @Test
+    void aClientGetsTheNamesOfTheChangedGraphs() throws Exception {
+        loadNorth();
+        load(model(java.util.UUID.randomUUID().toString(), "CoreEquipment", SOUTH, T1, 1, "south"));
+        var before = id(send("GET", "/" + dataset + "/context?" + mas(NORTH), null));
+        try (var north = events(mas(NORTH)); var south = events("mas=" + encode(SOUTH) + "&scenarioTime=" + T1)) {
+            assertThat(north.next()).contains("event:start", "id:" + before, "\"graphs\":[]");
+            south.next();
+            loadSecondSsh();
+            var change = north.next();
+            var commit = id(send("GET", "/" + dataset + "/context?" + mas(NORTH), null));
+            // The results do not agree with the new input, thus they are not in the context any more.
+            assertThat(change).contains("event:change", "id:" + commit, "\"cgmes:model:SSH\"", "\"cgmes:header:SSH\"", "\"cgmes:model:SV\"", "\"cgmes:model:TP\"")
+                    .doesNotContain("cgmes:model:EQ", "example.org");
+            // A change of other data has no message.
+            put("<urn:a> <urn:b> 1");
+            north.assertSilent();
+            south.assertSilent();
+
+            // A browser that connects again, or a client with older data, does not miss a change.
+            for (var stream : List.of(events(mas(NORTH), "Last-Event-ID", before), events("since=" + before + mas(NORTH)),
+                    events("since=" + commit + mas(NORTH), "Last-Event-ID", before))) {
+                try (stream) {
+                    assertThat(stream.next()).contains("event:change", "cgmes:model:SSH").doesNotContain("cgmes:model:EQ");
+                }
+            }
+            try (var unknown = events("since=" + java.util.UUID.randomUUID() + mas(NORTH)); var same = events("since=" + commit + mas(NORTH))) {
+                assertThat(unknown.next()).contains("event:change", "cgmes:model:SSH", "cgmes:model:EQ");
+                assertThat(same.next()).contains("event:start");
+            }
+        }
+    }
+
+    // [utest->dsn~context-events~1]
+    @Test
+    void aSubscriptionNeedsAContextThatCanChange() throws Exception {
+        loadNorth();
+        var path = "/" + dataset + "/context/events?" + mas(NORTH);
+        var commit = id(send("GET", "/" + dataset + "/context?" + mas(NORTH), null));
+        for (var fixed : List.of("&commit=" + commit, "&tag=x", "&asOf=2026-01-01T00:00:00Z", "&since=x")) {
+            assertProblem(send("GET", path + fixed, null), 400, "invalid");
+        }
+        assertThat(send("GET", path + "&branch=none", null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/none/context/events", null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", path, null, "Origin", "http://example.org").statusCode()).isEqualTo(403);
+        var branch = tools.jackson.databind.json.JsonMapper.shared().readTree(send("POST", "/" + dataset + "/version/branches", "{\"temporary\":true}", "Content-Type", "application/json").body()).get("name").asString();
+        try (var stream = events("branch=" + branch + mas(NORTH))) {
+            assertThat(stream.next()).contains("event:start");
+            assertThat(send("DELETE", "/" + dataset + "/version/branches/" + branch, null).statusCode()).isBetween(200, 204);
+            assertThat(stream.next()).contains("event:end", "not available");
+            assertThat(stream.next()).isEqualTo(EventStream.CLOSED);
+        }
+    }
+
     // [utest->dsn~context-resolution~3]
     // [utest->dsn~context-report~1]
     @Test

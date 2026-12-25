@@ -143,7 +143,7 @@ class LoginConfiguration implements WebMvcConfigurer {
                             problem(response, HttpServletResponse.SC_FORBIDDEN, "login", "The login failed. Open the start page to try again.");
                         }))
                 .oauth2ResourceServer(server -> server.authenticationEntryPoint(entryPoint())
-                        .jwt(jwt -> jwt.decoder(tokens).jwtAuthenticationConverter(token -> new User.Token(User.of(token.getClaims())))))
+                        .jwt(jwt -> jwt.decoder(tokens).jwtAuthenticationConverter(token -> new User.Token(User.of(token.getClaims()), token.getExpiresAt()))))
                 .logout(all -> all.logoutRequestMatcher(request -> HttpMethod.POST.matches(request.getMethod()) && request.getRequestURI().equals("/logout")).logoutSuccessHandler((request, response, authentication) -> {
                     if (authentication != null) {
                         request.setAttribute(SecurityEvents.USER, SecurityEvents.nameOf(authentication));
@@ -228,7 +228,7 @@ class LoginConfiguration implements WebMvcConfigurer {
                 try {
                     var token = tokens.decode(client(login, request, response).getAccessToken().getTokenValue());
                     // The session keeps the login. This context is only for the request.
-                    SecurityContextHolder.setContext(new SecurityContextImpl(new User.Token(User.of(token.getClaims()))));
+                    SecurityContextHolder.setContext(new SecurityContextImpl(new User.Token(User.of(token.getClaims()), null)));
                 } catch (OAuth2AuthorizationException | JwtException e) {
                     SecurityEvents.set(request, "session-end", e.getMessage());
                     SecurityContextHolder.clearContext();

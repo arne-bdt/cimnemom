@@ -290,6 +290,16 @@ curl http://localhost:8080/grid/sparql --data-urlencode 'query=SELECT ?s ?name {
 
 A value cannot change the structure of the query. The [design](docs/design/sparql-access.md#parameters-for-queries-and-updates) contains the rules.
 
+### Get a message after a change
+
+A client can subscribe to a context. It then gets the names of the graphs that changed:
+
+```text
+curl -N "http://localhost:8080/grid/context/events?mas=http://example.org/north"
+```
+
+In a browser, use `new EventSource(address)`. The [design](docs/design/contexts.md#messages-about-changes) explains the messages.
+
 ### Use the data in a different database
 
 On the page "Files", select the format JSON-LD or Jelly and export the context. With `curl`:

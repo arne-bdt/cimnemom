@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
@@ -54,11 +55,18 @@ record User(String name, String displayName, Set<Role> roles, List<String> group
     /** The user in the security context of a request. */
     static final class Token extends AbstractAuthenticationToken {
         private final transient User user;
+        private final Instant end;
 
-        Token(User user) {
+        /** @param end the end of the token, or null if a session can get a new token */
+        Token(User user, Instant end) {
             super(List.of());
             this.user = user;
+            this.end = end;
             setAuthenticated(true);
+        }
+
+        Instant end() {
+            return end;
         }
 
         @Override

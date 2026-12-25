@@ -21,6 +21,7 @@ import org.springframework.util.unit.DataSize;
  * @param solutionProfile   the short name of the profile that contains the result of a power flow
  * @param validationThreads the number of validations at the same time
  * @param maxImportSize     the size limit for the content of one request after decompression
+ * @param eventInterval     the time between two examinations of the branches for the clients that subscribed to a context
  */
 @ConfigurationProperties("nmm")
 record NmmSettings(
@@ -32,5 +33,6 @@ record NmmSettings(
         @DefaultValue List<String> resultProfiles,
         @DefaultValue("SV") String solutionProfile,
         @DefaultValue("2") int validationThreads,
-        @DefaultValue("4GB") DataSize maxImportSize) {
+        @DefaultValue("4GB") DataSize maxImportSize,
+        @DefaultValue("1s") Duration eventInterval) {
 }

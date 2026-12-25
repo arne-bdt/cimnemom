@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -186,6 +187,12 @@ class StoreClient {
 
     UUID head(String dataset, String branch) {
         return get(path(dataset, "/version/branches/" + encode(branch)), Ref.class).commit();
+    }
+
+    /** All branches with their newest commits. This is not a use of a temporary branch. */
+    Map<String, Ref> branches(String dataset) {
+        return Stream.of(get(path(dataset, "/version/refs"), Ref[].class)).filter(ref -> ref.type().equals("branch"))
+                .collect(Collectors.toMap(Ref::name, ref -> ref));
     }
 
     Commit commit(String dataset, UUID id) {

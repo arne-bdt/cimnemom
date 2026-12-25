@@ -146,3 +146,19 @@ Covers:
 - `feat~sparql-access~1`
 
 Needs: dsn
+
+### Messages about Changes
+`req~context-events~1`
+
+Status: approved
+
+The server must let a client subscribe to a context that does not name a version. When the data of this context changes, the server must send the names of the changed graphs. These are the names in the context.
+
+After an interruption, the client must get the changes that it missed. The server must not tell a user about data that the user cannot read.
+
+Rationale: A user interface can then show which parts are possibly not current, or read them again.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn

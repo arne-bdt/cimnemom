@@ -50,6 +50,7 @@ abstract class ServerTestBase {
         registry.add("nmm.store-url", () -> "http://localhost:" + ((WebServerApplicationContext) store).getWebServer().getPort());
         registry.add("nmm.database.url", () -> "memory:");
         registry.add("nmm.max-import-size", () -> "4MB");
+        registry.add("nmm.event-interval", () -> "100ms");
     }
 
     @BeforeEach

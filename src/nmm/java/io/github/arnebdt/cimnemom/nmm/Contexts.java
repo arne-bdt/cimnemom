@@ -63,6 +63,12 @@ class Contexts {
         return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false, access).resolve().visible(access);
     }
 
+    /** The context at a commit of the selected branch, for a user with these permissions. */
+    // [impl->dsn~permission-enforcement~1]
+    Context resolve(String dataset, ContextRequest request, UUID commit, Access access) {
+        return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false, access).resolve().visible(access);
+    }
+
     /** The context with all data, for work in the background. */
     Context resolveAll(String dataset, ContextRequest request) {
         return resolve(dataset, request, store.resolve(dataset, request.selector()));
