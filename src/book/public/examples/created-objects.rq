@@ -5,13 +5,13 @@ PREFIX cims: <http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#>
 SELECT ?data ?role (SUM(?number) AS ?objects)
 WHERE {
   {
-    SELECT ?data ?class (COUNT(?object) AS ?number)
+    SELECT ?data ?class (COUNT(*) AS ?number)
     WHERE {
       GRAPH ?data { ?object a ?class }
-      FILTER(STRSTARTS(STR(?data), "cgmes:model:"))
     }
     GROUP BY ?data ?class
   }
+  FILTER(STRSTARTS(STR(?data), "cgmes:model:"))
   BIND(IRI(REPLACE(STR(?data), ":model:", ":schema:")) AS ?dictionary)
   BIND(EXISTS {
     GRAPH ?dictionary { ?class cims:stereotype "Description" }
