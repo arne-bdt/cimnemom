@@ -116,7 +116,13 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
             throw new VersionException(Code.INVALID, "The parameter trial must be in the address, and not in the form.");
         }
         if (VersionHeaders.isTrial(request)) {
-            write(response, branch(), info(defaultMessage), store.attempt(branch(), expected, edit));
+            var access = access(request);
+            write(response, branch(), info(defaultMessage), store.attempt(branch(), expected, state -> {
+                var changes = edit.apply(state);
+                // The answer contains the statements. Thus it must not contain a graph that the user cannot read.
+                access.requireRead(changes);
+                return changes;
+            }));
         } else {
             send(request, response, store, store.commit(branch(), expected, info(defaultMessage), checked(request, edit)));
         }

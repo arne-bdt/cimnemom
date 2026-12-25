@@ -100,11 +100,11 @@ Covers:
 Needs: dsn
 
 ### Secret Profiles
-`req~secret-profiles~1`
+`req~secret-profiles~2`
 
 Status: approved
 
-An administrator must mark a profile as restricted. Then only a permission with the name of this profile gives access to its data.
+Without a permission for a profile, a user must not get access to its data.
 
 The server must not disclose the data, the names or the number of statements of data that the user cannot read. This applies to all interfaces, to old versions and to error messages.
 

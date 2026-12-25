@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.WorkingData.Link;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,7 +58,9 @@ class Contexts {
     /** The context for the user of the request. It contains only data that the user can read. */
     // [impl->dsn~permission-enforcement~1]
     Context resolve(String dataset, ContextRequest request) {
-        return resolveAll(dataset, request).visible(users.forReading());
+        var access = users.forReading();
+        var commit = store.resolve(dataset, request.selector());
+        return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false, access).resolve().visible(access);
     }
 
     /** The context with all data, for work in the background. */
@@ -66,7 +69,7 @@ class Contexts {
     }
 
     Context resolve(String dataset, ContextRequest request, UUID commit) {
-        return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false).resolve();
+        return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false, Access.ALL).resolve();
     }
 
     /**
@@ -100,7 +103,7 @@ class Contexts {
         var selection = new Selection(new LinkedHashMap<>(), newest, dependencies(dataset, selector));
         for (var time : times) {
             var request = new ContextRequest(selector, authorities, time, null, null, List.of());
-            for (var data : new Resolution(dataset, request, commit, selection.dependencies(), true).select()) {
+            for (var data : new Resolution(dataset, request, commit, selection.dependencies(), true, access).select()) {
                 var other = selection.data().putIfAbsent(data.part().model(), data);
                 if (other != null && !other.revision().equals(data.revision())) {
                     throw new VersionException(Code.MODEL_CONFLICT, "The scenario needs two versions of the same data: " + data.part().model()
@@ -108,14 +111,13 @@ class Contexts {
                 }
             }
         }
+        selection.data().values().removeIf(data -> !access.canRead(data.part().model()));
         var found = selection.data().values().stream().filter(data -> data.part().kind() == Kind.GRID).toList();
         for (var authority : authorities) {
             if (found.stream().noneMatch(data -> authority.equals(data.authority()))) {
                 throw new VersionException(Code.NOT_FOUND, "The authority " + authority + " has no data from " + start + " to " + end + ".");
             }
         }
-        selection.data().values().removeIf(data -> !access.canRead(data.part().model()));
-        found = selection.data().values().stream().filter(data -> data.part().kind() == Kind.GRID).toList();
         if (found.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "The dataset has no grid data from " + start + " to " + end + ".");
         }
@@ -147,6 +149,8 @@ class Contexts {
         private final Dependencies dependencies;
         /** If true, the context is a part of a longer period. An authority can then have no data. */
         private final boolean isPart;
+        /** The messages of errors contain only data that the user can read. */
+        private final Access access;
         /** Results that inputs use. They must agree with the context also. */
         private final Map<Node, WorkingData> usedResults = new LinkedHashMap<>();
         /** The selected data, by purpose, profile and authority. */
@@ -157,7 +161,7 @@ class Contexts {
         private final Set<Node> open = new HashSet<>();
         private Instant time;
 
-        private Resolution(String dataset, ContextRequest request, UUID commit, Dependencies dependencies, boolean isPart) {
+        private Resolution(String dataset, ContextRequest request, UUID commit, Dependencies dependencies, boolean isPart, Access access) {
             this.dataset = dataset;
             this.request = request;
             this.commit = commit;
@@ -165,6 +169,11 @@ class Contexts {
             this.slots = cache.slots(dataset, commit);
             this.dependencies = dependencies;
             this.isPart = isPart;
+            this.access = access;
+        }
+
+        private boolean canRead(WorkingData data) {
+            return access.canRead(data.part().model());
         }
 
         private Context resolve() {
@@ -197,7 +206,7 @@ class Contexts {
             if (request.scenarioTime() != null) {
                 return request.scenarioTime();
             }
-            var grids = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && isRequested(data)).toList();
+            var grids = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && isRequested(data) && canRead(data)).toList();
             // Data that applies to many times does not tell which time the client wants.
             var changing = grids.stream().filter(data -> !slots.isGlobal(data)).toList();
             var exact = times(changing.stream().filter(data -> !data.hasPeriod()));
@@ -232,10 +241,10 @@ class Contexts {
                     .sorted(TimeSlots.best(time))
                     .forEach(data -> candidates.put(data.part().series(), data));
             for (var authority : request.authorities()) {
-                if (!isPart && candidates.values().stream().noneMatch(data -> authority.equals(data.authority()))) {
-                    var times = times(newest.values().stream().filter(data -> authority.equals(data.authority())));
+                if (!isPart && candidates.values().stream().filter(this::canRead).noneMatch(data -> authority.equals(data.authority()))) {
+                    var times = times(newest.values().stream().filter(this::canRead).filter(data -> authority.equals(data.authority())));
                     throw new VersionException(Code.NOT_FOUND, "The authority " + authority + " has no data"
-                            + (times.isEmpty() ? ". The authorities are " + newest.values().stream().map(WorkingData::authority)
+                            + (times.isEmpty() ? ". The authorities are " + newest.values().stream().filter(this::canRead).map(WorkingData::authority)
                                     .filter(Objects::nonNull).distinct().sorted().toList() + "." : " at " + time + ". " + text(times)));
                 }
             }
@@ -266,7 +275,7 @@ class Contexts {
                 addResults(results());
                 if (chosen.isEmpty() && !isPart) {
                     // The authority has only results, for example a coordinator that merges the grids.
-                    results().stream().filter(data -> leftOut.containsKey(data.part().model())).findFirst().ifPresent(this::requireResult);
+                    results().stream().filter(data -> leftOut.containsKey(data.part().model()) && canRead(data)).findFirst().ifPresent(this::requireResult);
                 }
                 addNeighbours();
             } else {
@@ -351,7 +360,7 @@ class Contexts {
 
         /** Take the newest data of one profile and exactly the commits that it used. */
         private void startFrom(String profile, List<WorkingData> candidates) {
-            var starts = candidates.stream().filter(data -> data.part().profile().equals(profile)).toList();
+            var starts = candidates.stream().filter(data -> data.part().profile().equals(profile) && canRead(data)).toList();
             if (starts.isEmpty()) {
                 throw new VersionException(Code.NOT_FOUND, "The authorities have no data with the profile " + profile + " at " + time + ".");
             }
@@ -368,7 +377,7 @@ class Contexts {
         }
 
         private void exchangedVersion(List<WorkingData> candidates) {
-            var graphs = candidates.stream().map(data -> data.part().model().getURI()).toList();
+            var graphs = candidates.stream().filter(this::canRead).map(data -> data.part().model().getURI()).toList();
             var entries = new LinkedHashMap<String, Register.Entry>();
             register.graphs(dataset, graphs).stream().filter(entry -> request.version().equals(entry.version())).filter(this::isKnown)
                     .forEach(entry -> entries.putIfAbsent(entry.graph(), entry));
@@ -381,7 +390,7 @@ class Contexts {
         private void exchangedModels() {
             var entries = dependencies.models(request.models());
             for (var id : request.models()) {
-                if (!entries.containsKey(id)) {
+                if (!entries.containsKey(id) || !access.canRead(entries.get(id).graph())) {
                     throw new VersionException(Code.NOT_FOUND, "The server does not know the model " + id + ".");
                 }
             }
@@ -451,7 +460,10 @@ class Contexts {
             dependencies.unknown(data).forEach(id -> missing.add(new Missing(data, id)));
         }
 
-        private static String text(WorkingData data) {
+        private String text(WorkingData data) {
+            if (!canRead(data)) {
+                return "data that you do not have the permission for";
+            }
             var version = data.receivedHeader().isEmpty() ? "" : data.importedVersion() == null ? "" : ", version " + data.importedVersion();
             return data.part().profile() + " of " + (data.authority() == null ? data.part().owner() : data.authority()) + version
                     + " (commit " + data.revision() + ")";
@@ -519,7 +531,7 @@ class Contexts {
                 return "It uses " + text(data) + ", and the context contains " + text(known.data()) + ".";
             }
             if (known == null && !isNewest(data)) {
-                return "It uses " + text(data) + (newest.containsKey(data.part().model()) ? ", and there is newer data." : ", and the dataset does not contain this data now.");
+                return "It uses " + text(data) + (!canRead(data) ? ", and this data does not agree." : newest.containsKey(data.part().model()) ? ", and there is newer data." : ", and the dataset does not contain this data now.");
             }
             var other = addition.get(data.part().series());
             if (other != null && !other.part().equals(data.part())) {

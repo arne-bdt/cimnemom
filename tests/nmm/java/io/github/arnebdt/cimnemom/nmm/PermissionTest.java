@@ -35,16 +35,16 @@ class PermissionTest extends GridTestBase {
     private static final String JSON = "application/json";
     private static final String SECRET = "cgmes:model:SSH:example.org_north:20260101T003000Z";
     private static final String OPEN = "cgmes:model:EQ:example.org_north:20260101T003000Z";
-    /** The administrator restricts SSH. Only one user gets it. */
+    /** Only one user gets SSH. No other entry contains it. */
     private static final String GRANTS = """
-            {"restricted":["SSH"],"grants":[
-              {"subject":"role:model-user","mas":"*","profile":"*","operations":["READ"]},
-              {"subject":"role:model-administrator","mas":"*","profile":"*","operations":["READ"]},
-              {"subject":"role:modeler","mas":"*","profile":"*","operations":["CREATE","READ","UPDATE","DELETE"]},
-              {"subject":"role:model-manager","mas":"*","profile":"*","operations":["CREATE","READ","UPDATE","DELETE"]},
+            {"grants":[
+              {"subject":"role:model-user","mas":"*","profile":"EQ","operations":["READ"]},
+              {"subject":"role:model-administrator","mas":"*","profile":"EQ","operations":["READ"]},
+              {"subject":"role:modeler","mas":"*","profile":"EQ","operations":["CREATE","READ","UPDATE","DELETE"]},
+              {"subject":"role:model-manager","mas":"*","profile":"EQ","operations":["CREATE","READ","UPDATE","DELETE"]},
               {"subject":"user:boss","mas":"*","profile":"SSH","operations":["CREATE","READ","UPDATE","DELETE"]},
-              {"subject":"user:reader","mas":"*","profile":"*","operations":["READ"]},
-              {"subject":"group:/south","mas":"http://example.org/south","profile":"*","operations":["CREATE","READ","UPDATE"]}]}""";
+              {"subject":"user:reader","mas":"*","profile":"EQ","operations":["READ"]},
+              {"subject":"group:/south","mas":"http://example.org/south","profile":"EQ","operations":["CREATE","READ","UPDATE"]}]}""";
 
     private static final String ADMIN = LOGIN.token("admin", List.of("model-administrator"));
     private static final String BOSS = LOGIN.token("boss", List.of("model-manager"));
@@ -204,13 +204,25 @@ class PermissionTest extends GridTestBase {
     // [utest->dsn~login-author~1]
     @Test
     void theAuthorIsTheUser() throws Exception {
-        var response = as(BOSS, "POST", "/" + dataset + "/update", insert("http://example.org/g", "1"), "Content-Type", "application/sparql-update",
+        loadSecret();
+        var response = as(BOSS, "POST", "/" + dataset + "/update", insert(OPEN, "1"), "Content-Type", "application/sparql-update",
                 "SPARQL-VC-Author", "somebody");
         assertThat(json(response).get("author").asString()).isEqualTo("boss");
         assertThat(as(BOSS, "GET", "/" + dataset + "/version/history", null).body()).doesNotContain("somebody");
     }
 
     // Reading
+
+    // [utest->dsn~grants~2]
+    @Test
+    void onlyAnEntryForTheProfileOrForAllProfilesShowsIt() throws Exception {
+        loadSecret();
+        var path = "/" + dataset + "/models";
+        assertThat(as(READER, "GET", path, null).body()).contains(OPEN).doesNotContain("SSH");
+        grant(GRANTS.replace("\"user:reader\",\"mas\":\"*\",\"profile\":\"EQ\"", "\"user:rita\",\"mas\":\"*\",\"profile\":\"*\""));
+        assertThat(as(READER, "GET", path, null).body()).contains(OPEN, SECRET);
+        assertThat(as(ANNA, "GET", path, null).body()).contains(OPEN).doesNotContain("SSH");
+    }
 
     // [utest->dsn~permission-enforcement~1]
     @Test
@@ -315,7 +327,7 @@ class PermissionTest extends GridTestBase {
 
     // Changes
 
-    // [utest->dsn~grants~1]
+    // [utest->dsn~grants~2]
     @Test
     void aGrantIsForOneAuthority() throws Exception {
         loadSecret();
@@ -455,7 +467,7 @@ class PermissionTest extends GridTestBase {
     }
 
     // [utest->dsn~grant-history~1]
-    // [utest->dsn~grants~1]
+    // [utest->dsn~grants~2]
     @Test
     void eachChangeOfThePermissionsHasAVersion() throws Exception {
         for (var user : List.of(BOSS, ANNA, READER)) {
@@ -472,5 +484,152 @@ class PermissionTest extends GridTestBase {
         assertThat(as(ADMIN, "PUT", "/permissions", GRANTS.replace("[\"READ\"]", "[\"DELETE\"]"), "Content-Type", JSON, "If-Match", version).statusCode()).isEqualTo(400);
         var history = json(as(ADMIN, "GET", "/permissions/history", null));
         assertThat(history.get(0).get("author").asString()).isEqualTo("admin");
+    }
+
+    // The review of the permissions. SAM only knows the authority south.
+
+    private static final String SAM = LOGIN.token("sam", List.of("modeler"), "/south");
+    private static final String PATCH = "text/rdf-patch";
+    private static final String HIDDEN = OPEN;
+    private static final String OWN = HIDDEN.replace("north", "south");
+
+    private void loadForSam() throws Exception {
+        grant(GRANTS.replace("role:modeler", "user:anna"));
+        loadSecret();
+        load(model(id('d'), "CoreEquipment", SOUTH, T1, 1, "south"));
+        assertThat(branch(SAM, "sam").statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aDifferenceModelDoesNotCopyHiddenData() throws Exception {
+        loadForSam();
+        for (var base : List.of(EQ, id('7'))) {
+            var file = CimXmlTest.difference(id('9'), base, "x", "y").replace("http://example.org/TestEquipment/1.0", "http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0")
+                    .replaceAll("(?s)<dm:reverseDifferences.*?</dm:reverseDifferences>", "")
+                    .replace("<md:Model.Supersedes", "<md:Model.modelingAuthoritySet>" + SOUTH + "</md:Model.modelingAuthoritySet><md:Model.version>5</md:Model.version><md:Model.Supersedes");
+            token = SAM;
+            var response = load(file.getBytes(StandardCharsets.UTF_8), "application/xml", "branch=sam");
+            assertProblem(response, 409, "model_conflict");
+            assertThat(response.body()).contains("The server does not know the model");
+        }
+        assertThat(as(SAM, "GET", "/" + dataset + "/data?branch=sam&graph=" + encode(OWN), null).body()).contains("south").doesNotContain("\"eq\"");
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aTrialAndAPatchTellNothing() throws Exception {
+        loadForSam();
+        var graph = encode(HIDDEN);
+        for (var method : List.of("PUT", "POST", "DELETE")) {
+            for (var trial : List.of("&trial=true", "")) {
+                assertDenied(as(SAM, method, "/" + dataset + "/data?branch=sam" + trial + "&graph=" + graph, "", "Content-Type", TURTLE));
+            }
+        }
+        var statement = as(BOSS, "GET", "/" + dataset + "/data?graph=" + graph, null, "Accept", "application/n-triples").body().lines().findFirst().orElseThrow();
+        for (var triple : List.of(statement.substring(0, statement.lastIndexOf('.')), "<urn:a> <urn:b> <urn:c>")) {
+            for (var trial : List.of("&trial=true", "")) {
+                assertDenied(as(SAM, "POST", "/" + dataset + "/version/commits?branch=sam" + trial, "D " + triple + " <" + HIDDEN + "> .\n", "Content-Type", PATCH));
+            }
+        }
+    }
+
+    // [utest->dsn~protected-branches~1]
+    @Test
+    void aModelerCannotHideAChangeInAProtectedBranch() throws Exception {
+        loadForSam();
+        assertThat(branch(BOSS, "fix").statusCode()).isEqualTo(201);
+        var commit = json(update(BOSS, "fix", insert(HIDDEN, "5"))).get("id").asString();
+        for (var branch : List.of("", "&branch=main")) {
+            assertDenied(as(SAM, "POST", "/" + dataset + "/version/commits?merged=" + commit + branch, "TX .\nTC .\n", "Content-Type", PATCH));
+        }
+        assertDenied(merge(SAM, "fix", "main"));
+        assertThat(json(merge(BOSS, "fix", "main")).get("result").asString()).isNotEqualTo("NOTHING_TO_DO");
+        assertThat(as(SAM, "GET", "/" + dataset + "/version/commits/" + commit, null).body()).contains("\"graphs\":[]").doesNotContain("additions", "deletions");
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void anErrorDoesNotTellHiddenAuthoritiesTimesAndModels() throws Exception {
+        loadForSam();
+        var unknown = as(SAM, "GET", "/" + dataset + "/context?mas=http://nobody", null);
+        assertProblem(unknown, 404, "not_found");
+        assertThat(unknown.body()).contains(SOUTH).doesNotContain(NORTH);
+        for (var time : List.of("", "&scenarioTime=1999-01-01T00:00:00Z")) {
+            var hidden = as(SAM, "GET", "/" + dataset + "/context?mas=" + encode(NORTH) + time, null);
+            assertProblem(hidden, 404, "not_found");
+            assertThat(hidden.body()).isEqualTo(as(SAM, "GET", "/" + dataset + "/context?mas=http://nobody" + time, null).body().replace("http://nobody", NORTH));
+        }
+        for (var model : List.of(EQ, id('7'))) {
+            assertProblem(as(SAM, "GET", "/" + dataset + "/context?model=urn:uuid:" + model, null), 404, "not_found");
+        }
+        // The answer for the correct content is the same as for a guess.
+        for (var name : List.of("guess", "eq")) {
+            token = SAM;
+            assertDenied(load(zip(model(EQ, "CoreEquipment", NORTH, T1, 1, name)), "application/zip", "branch=sam"));
+        }
+        assertProblem(as(SAM, "GET", "/" + dataset + "/cimxml?mas=" + encode(NORTH), null), 404, "not_found");
+        assertThat(as(SAM, "GET", "/" + dataset + "/cimxml/log", null).body()).doesNotContain(HIDDEN);
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aReportWithoutDataIsOnlyForItsAuthor() throws Exception {
+        loadForSam();
+        json(as(BOSS, "PUT", "/" + dataset + "/data?graph=cgmes:model:EQ:example.org_north:20260101T003000Z", "<urn:uuid:1> a <http://iec.ch/TC57/CIM100#Breaker> .", "Content-Type", TURTLE));
+        var path = "/" + dataset + "/validations";
+        assertProblem(as(SAM, "POST", path + "?rules=profiles&mas=" + encode(NORTH), ""), 404, "not_found");
+        json(as(BOSS, "POST", path + "?rules=profiles&mas=" + encode(NORTH), ""));
+        for (int i = 0; i < 40; i++) {
+            assertThat(as(SAM, "GET", path, null).body()).doesNotContain(NORTH);
+            Thread.sleep(50);
+        }
+    }
+
+    // [utest->dsn~protected-branches~1]
+    @Test
+    void aStrangeRequestDoesNotMakeAProtectedBranch() throws Exception {
+        loadForSam();
+        token = SAM;
+        var body = "{\"from\":\"\u00e4\",\"name\":\"release\",\"from\":\"sam\"}".getBytes(StandardCharsets.ISO_8859_1);
+        assertProblem(client.send(request("POST", "/" + dataset + "/version/branches", body, "Content-Type", "application/json;charset=ISO-8859-1"),
+                HttpResponse.BodyHandlers.ofString()), 400, "invalid");
+        assertThat(as(null, "GET", "/logout", null).statusCode()).isNotIn(200, 302);
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aMergeARevertAndANewBranchDoNotNameHiddenData() throws Exception {
+        loadForSam();
+        json(as(ADMIN, "PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"all\",\"profiles\":true,\"branch\":\"BACKGROUND\"}]}", "Content-Type", JSON));
+        assertThat(branch(BOSS, "fix").statusCode()).isEqualTo(201);
+        var commit = json(update(BOSS, "fix", insert(HIDDEN, "5"))).get("id").asString();
+        json(update(SAM, "sam", insert(OWN, "6")));
+        var merge = merge(SAM, "fix", "sam");
+        assertDenied(merge);
+        var revert = as(SAM, "POST", "/" + dataset + "/version/revert", "{\"branch\":\"sam\",\"commit\":\"" + commit + "\"}", "Content-Type", JSON);
+        assertThat(revert.statusCode()).isBetween(400, 499);
+        assertThat(merge.body() + revert.body()).doesNotContain("north");
+        assertThat(branch(SAM, "other").statusCode()).isEqualTo(201);
+        for (int i = 0; i < 20; i++) {
+            assertThat(as(SAM, "GET", "/" + dataset + "/validations", null).body()).doesNotContain("north");
+            Thread.sleep(50);
+        }
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    @Test
+    void aReasonDoesNotTellAboutHiddenData() throws Exception {
+        loadForSam();
+        grant(GRANTS.replace("\"profile\":\"EQ\"", "\"profile\":\"*\"").replace("role:modeler", "user:anna"));
+        token = BOSS;
+        load(model(id('8'), "StateVariables", SOUTH, T1, 1, "result", SSH1));
+        load(model(id('a'), "SteadyStateHypothesis", NORTH, T1, 2, "newer", EQ));
+        var path = "/" + dataset + "/context?mas=" + encode(SOUTH);
+        // The complete reason names the other authority.
+        assertThat(json(as(BOSS, "GET", path, null)).get("leftOut").toString()).contains("It uses SSH of " + NORTH);
+        var hidden = json(as(SAM, "GET", path, null)).get("leftOut").toString();
+        assertThat(hidden).contains("It uses data that you do not have the permission for").doesNotContain("north", "newer");
+        assertThat(as(SAM, "GET", "/" + dataset + "/cimxml?mas=" + encode(SOUTH) + "&start=SV", null).body()).doesNotContain(NORTH);
     }
 }

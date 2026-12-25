@@ -24,7 +24,7 @@ export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'C
 export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, rules and datasets', GRANT: 'change permissions' }
 export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User']]
 
-// [impl->dsn~ui-permissions~1]
+// [impl->dsn~ui-permissions~2]
 export function subjectText(subject) {
   const [type, ...rest] = subject.split(':')
   const name = rest.join(':')
@@ -45,14 +45,9 @@ export function problemOfGrant(form, grants) {
   return grants.some((other) => ['subject', 'mas', 'profile'].every((key) => other[key] === grant[key])) ? 'There is an entry for the same user and the same data. Delete it first.' : ''
 }
 
-export const readRestricted = (text) => [...new Set(text.split(/[\s,;]+/).filter(Boolean))].sort()
-
-/** Warn before an administrator hides data from all users. */
-export const withoutReader = (grants, restricted) => restricted.filter((profile) => !grants.some((grant) => grant.profile === profile))
-
 export async function readPermissions(signal) {
   const [version, history] = await Promise.all([read('/permissions', signal), read('/permissions/history?limit=20', signal)])
   return { ...version, history }
 }
-export const writePermissions = (version, grants, restricted) =>
-  change('/permissions', { method: 'PUT', type: 'application/json', expected: String(version.number), body: JSON.stringify({ grants, restricted }) })
+export const writePermissions = (version, grants) =>
+  change('/permissions', { method: 'PUT', type: 'application/json', expected: String(version.number), body: JSON.stringify({ grants }) })

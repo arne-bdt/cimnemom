@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -48,6 +49,11 @@ final class Importer {
 
         /** Test if the history of the branch contains a commit. */
         boolean contains(UUID commit);
+
+        /** What the user can do in the branch. */
+        default Access access() {
+            return Access.ALL;
+        }
     }
 
     /**
@@ -189,6 +195,10 @@ final class Importer {
     }
 
     private void add(Model model) {
+        // This comes before each comparison. Thus the answer does not tell if the server has the same content.
+        if (reader.access().operations(model.part().model().getURI()).size() < 2) {
+            throw Access.denied(model.part().model());
+        }
         var other = models.putIfAbsent(model.model().toString(), model);
         if (other != null && !(CimXml.isEqualHeader(other.header(), model.header()) && CimXml.isEqual(other.content(), model.content()))) {
             throw differentContent(model.model());
@@ -207,7 +217,8 @@ final class Importer {
                 return models.get(id);
             }
             var entry = register.model(id);
-            if (entry != null) {
+            // The result contains the content of the base. For hidden data, the answer is the same as for an unknown model.
+            if (entry != null && reader.access().canRead(entry.graph())) {
                 var graph = NodeFactory.createURI(entry.graph());
                 var header = entry.headerGraph();
                 return new Model(Part.of(graph).orElseThrow(), entry.node(), CimHeaderForm.of(header, entry.node()).orElseThrow(), header, content(entry));
@@ -241,7 +252,7 @@ final class Importer {
 
     // [impl->dsn~model-register~2]
     private void requireSame(Model model, Register.Entry entry) {
-        if (!CimXml.isEqualHeader(model.header(), entry.headerGraph()) || !CimXml.isEqual(model.content(), content(entry))) {
+        if (!reader.access().canRead(entry.graph()) || !CimXml.isEqualHeader(model.header(), entry.headerGraph()) || !CimXml.isEqual(model.content(), content(entry))) {
             throw differentContent(model.model());
         }
     }

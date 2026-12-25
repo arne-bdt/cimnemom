@@ -72,6 +72,21 @@ class Users {
         return isProtected(branch) && store.graphOrEmpty(dataset, store.head(dataset, branch), Scenarios.GRAPH).isEmpty();
     }
 
+    /** A merge can also hide a change that somebody approves later. Thus the changes in the commit are not important here. */
+    // [impl->dsn~protected-branches~1]
+    void requireMerge(String dataset, String branch) {
+        if (!current().has(Right.APPROVE) && isProtected(dataset, branch)) {
+            throw new VersionException(Code.FORBIDDEN, "Only a model manager can merge into the protected branch " + branch + ".");
+        }
+    }
+
+    /** The user can read each graph of the grid. */
+    boolean canReadAll() {
+        // No permission for a single authority or a single profile agrees with these names.
+        var access = forReading();
+        return Part.STARTS.stream().allMatch(start -> access.canRead(start + "?:?"));
+    }
+
     void require(Right right, String action) {
         if (!current().has(right)) {
             throw new VersionException(Code.FORBIDDEN, "You do not have the right " + right + ", which is necessary to " + action + ".");

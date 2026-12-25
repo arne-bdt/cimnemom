@@ -713,16 +713,16 @@ Covers:
 Needs: impl, utest
 
 ### Permissions Page
-`dsn~ui-permissions~1`
+`dsn~ui-permissions~2`
 
 Status: approved
 
-Each user sees the own roles and permissions. A user with the right "Grant" also sees all permissions, the restricted profiles and the history.
+Each user sees the own roles and permissions. A user with the right "Grant" also sees all permissions and the history.
 
 Each change sends the complete list with the version that the user read. If a different administrator made a change before, the page shows the newest version and keeps the input.
 
 Covers:
-- `req~ui-permissions~1`
+- `req~ui-permissions~2`
 
 Needs: impl, utest
 

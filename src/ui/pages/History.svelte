@@ -50,7 +50,7 @@
           {#if event.type === 'commit'}
             <li class="commit"><span class="when"><Time time={event.time} /></span><strong>Commit</strong> {@render commitLink(event.commit.id)} by {event.commit.author}
               <div>{event.commit.message}</div>
-              <div class="quiet">The commit adds {event.commit.additions} and deletes {event.commit.deletions} statements in {event.commit.graphs.length} graphs.</div></li>
+              <div class="quiet">{event.commit.additions === undefined ? 'The commit also contains changes that you cannot see.' : `The commit adds ${event.commit.additions} and deletes ${event.commit.deletions} statements in ${event.commit.graphs.length} graphs.`}</div></li>
           {:else}
             <li class={event.type}><span class="when"><Time time={event.time} /></span><strong>{event.type === 'import' ? 'Import' : 'Export'}</strong> version {event.model.version ?? 'unknown'} <code>{event.model.model}</code>
               <div class="quiet">Content of the commit {@render commitLink(event.model.revision)}.{event.beside ? ' This commit is not in the history of the selected branch.' : ''}</div></li>

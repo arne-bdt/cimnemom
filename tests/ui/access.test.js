@@ -34,7 +34,7 @@ test('the name of a new branch is free and simple', () => {
   expect(problemOfBranch('work-1', refs)).toBe('')
 })
 
-// [utest->dsn~ui-permissions~1]
+// [utest->dsn~ui-permissions~2]
 test('a permission always contains the operation Read', () => {
   const form = { type: 'group', name: ' /Planning ', mas: '', profile: 'SSH', operations: ['DELETE'] }
   expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'] })
@@ -45,18 +45,16 @@ test('a permission always contains the operation Read', () => {
   expect(access.problemOfGrant({ ...form, profile: 'http://a' }, [])).toMatch(/short name/)
 })
 
-test('the texts and the lists of the page', () => {
+test('the names of the users', () => {
   expect(access.subjectText('role:model-manager')).toBe('role Model manager')
   expect(access.subjectText('group:/A:B')).toBe('group /A:B')
-  expect(access.readRestricted('SSH, EQ;SSH\n')).toEqual(['EQ', 'SSH'])
-  expect(access.withoutReader([{ profile: '*' }, { profile: 'EQ' }], ['EQ', 'SSH'])).toEqual(['SSH'])
 })
 
 test('the change contains the version that the user read', async () => {
   const fetch = vi.fn(async () => new Response('{"number":4}', { headers: { 'Content-Type': 'application/json' } }))
   vi.stubGlobal('fetch', fetch)
-  await access.writePermissions({ number: 3 }, [], ['SSH'])
+  await access.writePermissions({ number: 3 }, [])
   const [, options] = fetch.mock.calls[0]
   expect(new Headers(options.headers).get('If-Match')).toBe('"3"')
-  expect(JSON.parse(options.body)).toEqual({ grants: [], restricted: ['SSH'] })
+  expect(JSON.parse(options.body)).toEqual({ grants: [] })
 })

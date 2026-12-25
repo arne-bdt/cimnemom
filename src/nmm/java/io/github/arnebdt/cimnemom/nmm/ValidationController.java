@@ -48,6 +48,7 @@ class ValidationController {
     }
 
     private final Users users;
+    private final Contexts contexts;
     private final StoreClient store;
     private final ModelChanges changes;
     private final ProfileCache profiles;
@@ -55,8 +56,10 @@ class ValidationController {
     private final ValidationLog log;
     private final long maxBytes;
 
-    ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, NmmSettings settings, Users users) {
+    ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, NmmSettings settings, Users users,
+                         Contexts contexts) {
         this.users = users;
+        this.contexts = contexts;
         this.store = store;
         this.changes = changes;
         this.profiles = profiles;
@@ -191,6 +194,8 @@ class ValidationController {
             throw new VersionException(Code.INVALID, "A validation supports only the parameters mas and scenarioTime.");
         }
         var commit = store.resolve(dataset, version.selector());
+        // The background knows no user. Thus examine here if the user can read data of this context.
+        contexts.resolve(dataset, context);
         var report = validations.start(dataset, commit, version.selector().branch(), new Validations.Scope(context.authorities(), context.scenarioTime()),
                 validations.rules(dataset, commit).get(rules), Trigger.MANUAL, version.info().author());
         return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/validations/" + report.id()))).body(report);
@@ -205,13 +210,27 @@ class ValidationController {
         }
         store.head(dataset, io.github.arnebdt.cimnemom.version.Selector.MAIN);
         var access = users.forReading();
-        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(access, report)).toList();
+        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(access, report)).map(this::withoutSecrets).toList();
     }
 
     /** The results contain names and values of the data. Thus the user needs the permission to read all of it. */
     // [impl->dsn~permission-enforcement~1]
-    private static boolean isVisible(Access access, Report report) {
-        return report.data() == null || report.data().stream().allMatch(access::canRead);
+    private boolean isVisible(Access access, Report report) {
+        if (report.data() == null || report.data().isEmpty()) {
+            // The report does not tell its data, for example before its start or after an error.
+            return users.canReadAll() || report.author().equals(users.current().name());
+        }
+        return report.data().stream().allMatch(access::canRead);
+    }
+
+    /** The validation knows all data. Thus its message can name authorities and times that the user does not know. */
+    private Report withoutSecrets(Report report) {
+        if (users.canReadAll()) {
+            return report;
+        }
+        var message = report.message() == null ? null : "There is a message. It can contain data that you do not have the permission for.";
+        // A new branch starts validations for all authorities, thus also the author must not see their names.
+        return report.data() == null || report.data().isEmpty() ? report.withoutScope(message) : report.with(report.status(), message, report.finished());
     }
 
     private Report find(String dataset, UUID id) {
@@ -219,7 +238,7 @@ class ValidationController {
         if (!isVisible(users.forReading(), report)) {
             throw new VersionException(Code.FORBIDDEN, "The report contains data that you do not have the permission for.");
         }
-        return report;
+        return withoutSecrets(report);
     }
 
     @Needs(Right.READ)

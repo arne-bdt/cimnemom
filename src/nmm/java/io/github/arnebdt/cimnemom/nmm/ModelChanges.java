@@ -122,6 +122,9 @@ class ModelChanges {
                   Supplier<Views.View> view) {
         var parameters = VersionHeaders.without(query, VersionHeaders.TRIAL);
         var address = trial(parameters.isEmpty() ? path : path + "?" + parameters);
+        if (merged != null) {
+            users.requireMerge(dataset, ContextRequest.parameters(query).getOrDefault("branch", List.of(Selector.MAIN)).getFirst());
+        }
         return repeat(dataset, headers, () -> {
             // The names of the context are different after each commit.
             try (var trial = store.send(method, address, view.get().headersForChange(headers), body)) {
@@ -215,6 +218,7 @@ class ModelChanges {
         if (request.into() == null || request.from() == null) {
             throw new VersionException(Code.INVALID, "The request needs the members into and from.");
         }
+        users.requireMerge(dataset, request.into());
         // Somebody approved the data of a protected branch before. Thus each user can bring it into a different branch.
         // [impl->dsn~protected-branches~1]
         var access = users.isProtected(request.from()) && !users.isProtected(request.into()) ? Access.ALL : users.forChange(dataset, request.into());
@@ -257,11 +261,14 @@ class ModelChanges {
         try {
             branch = JSON.readValue(body, NewBranch.class);
         } catch (JacksonException e) {
-            // The store reports the error.
-            return body;
+            // The store could read a request that this service cannot read. Then no rule applies to it.
+            throw new VersionException(Code.INVALID, "The request is not correct JSON with the members name, from and temporary.");
+        }
+        if (branch == null) {
+            throw new VersionException(Code.INVALID, "The request needs the member name or temporary.");
         }
         if (Boolean.TRUE.equals(branch.temporary()) || branch.name() == null) {
-            return body;
+            return JSON.writeValueAsBytes(branch);
         }
         if (users.isProtected(branch.name())) {
             users.require(Right.APPROVE, "make the protected branch " + branch.name());

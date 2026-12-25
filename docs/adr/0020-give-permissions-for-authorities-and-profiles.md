@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-The operations to create, read, change and delete depend on the authority and the profile (`req~data-permissions~1`). Secret data is in its own profile, and only some users can see it (`req~secret-profiles~1`). Each graph contains the data of one authority and one profile ([ADR 13](0013-separate-working-data-from-exchanged-models.md)).
+The operations to create, read, change and delete depend on the authority and the profile (`req~data-permissions~1`). Secret data is in its own profile, and only some users can see it (`req~secret-profiles~2`). Each graph contains the data of one authority and one profile ([ADR 13](0013-separate-working-data-from-exchanged-models.md)).
 
 ## Options
 

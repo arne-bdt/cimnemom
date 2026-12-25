@@ -129,7 +129,7 @@ class LoginConfiguration implements WebMvcConfigurer {
                         }))
                 .oauth2ResourceServer(server -> server.authenticationEntryPoint(entryPoint())
                         .jwt(jwt -> jwt.decoder(tokens).jwtAuthenticationConverter(token -> new User.Token(User.of(token.getClaims())))))
-                .logout(all -> all.logoutUrl("/logout").logoutSuccessHandler(logout))
+                .logout(all -> all.logoutRequestMatcher(request -> HttpMethod.POST.matches(request.getMethod()) && request.getRequestURI().equals("/logout")).logoutSuccessHandler(logout))
                 .exceptionHandling(all -> all.authenticationEntryPoint(entryPoint()))
                 .addFilterBefore(new SessionUser(clients, manager, tokens), AuthorizationFilter.class)
                 .addFilterAfter(new Author(), AuthorizationFilter.class)

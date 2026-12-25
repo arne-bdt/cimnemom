@@ -57,6 +57,11 @@ interface ValidationLog {
                   String author, Instant created, Instant finished, int violations, int warnings, int infos, String message,
                   List<String> data, List<Step> steps) {
 
+        /** The report without the authorities and the scenario time. */
+        Report withoutScope(String message) {
+            return new Report(id, commit, branch, ruleSet, trigger, status, List.of(), null, author, created, finished, violations, warnings, infos, message, data, steps);
+        }
+
         Report with(Status status, String message, Instant finished) {
             return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps);
         }

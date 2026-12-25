@@ -14,11 +14,10 @@ import java.util.regex.Pattern;
 /**
  * The permissions for the data of authorities and profiles. They apply to all datasets.
  *
- * @param grants     each entry adds a permission. Without an entry, there is no permission.
- * @param restricted the short names of profiles that "all profiles" does not include
+ * @param grants each entry adds a permission. Without an entry, there is no permission.
  */
-// [impl->dsn~grants~1]
-record Grants(List<Grant> grants, List<String> restricted) {
+// [impl->dsn~grants~2]
+record Grants(List<Grant> grants) {
 
     static final String ANY = "*";
     private static final Pattern PROFILE = Pattern.compile("[A-Za-z0-9._-]+");
@@ -32,14 +31,14 @@ record Grants(List<Grant> grants, List<String> restricted) {
     /** These grants apply until an administrator changes them. The roles limit the operations also. */
     static final Grants DEFAULT = new Grants(List.of(new Grant("role:" + Role.MODEL_USER.id(), ANY, ANY, ONLY_READ),
             new Grant("role:" + Role.MODELER.id(), ANY, ANY, EVERYTHING), new Grant("role:" + Role.MODEL_MANAGER.id(), ANY, ANY, EVERYTHING),
-            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ONLY_READ)), List.of());
+            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ONLY_READ)));
 
     /**
      * One permission.
      *
      * @param subject role:NAME, group:PATH or user:NAME
      * @param mas     the authority, or a star for all
-     * @param profile the short name of the profile, or a star for all profiles that are not restricted
+     * @param profile the short name of the profile, or a star for all
      */
     record Grant(String subject, String mas, String profile, Set<Operation> operations) {
 
@@ -75,10 +74,6 @@ record Grants(List<Grant> grants, List<String> restricted) {
 
     Grants {
         grants = grants == null ? List.of() : List.copyOf(grants);
-        restricted = restricted == null ? List.of() : restricted.stream().distinct().sorted().toList();
-        restricted.stream().filter(name -> !PROFILE.matcher(name).matches()).findFirst().ifPresent(name -> {
-            throw invalid("This is not the short name of a profile: " + name);
-        });
     }
 
     private static VersionException invalid(String message) {
@@ -119,10 +114,9 @@ record Grants(List<Grant> grants, List<String> restricted) {
         return new Access(rules);
     }
 
-    private void add(List<Rule> rules, String start, Grant grant, Set<Operation> operations) {
-        var except = grant.profile().equals(ANY) ? restricted.stream().map(name -> start + name + ":**").toList() : List.<String>of();
+    private static void add(List<Rule> rules, String start, Grant grant, Set<Operation> operations) {
         var name = start + grant.profile() + ":" + (grant.mas().equals(ANY) ? ANY : Part.owner(grant.mas()));
-        rules.add(new Rule(name, except, operations));
-        rules.add(new Rule(name + ":*", except, operations));
+        rules.add(new Rule(name, List.of(), operations));
+        rules.add(new Rule(name + ":*", List.of(), operations));
     }
 }

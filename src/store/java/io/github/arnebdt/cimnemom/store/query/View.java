@@ -141,22 +141,26 @@ public final class View {
     /** The stored graph that a change of a name applies to. */
     public Node target(Node name) {
         if (!isName(name)) {
+            access.requireRead(name);
             return name;
         }
         if (parts(name).size() != 1 || parts(name).getFirst().commit() != null) {
             throw notWritable(name);
         }
+        access.requireRead(parts(name).getFirst().graph());
         return parts(name).getFirst().graph();
     }
 
     /** The stored graphs that a client can delete with a name. */
     public List<Node> targets(Node name) {
         if (!isName(name)) {
+            access.requireRead(name);
             return List.of(name);
         }
         if (parts(name).isEmpty() || parts(name).stream().anyMatch(part -> part.commit() != null)) {
             throw notWritable(name);
         }
+        parts(name).forEach(part -> access.requireRead(part.graph()));
         return parts(name).stream().map(Part::graph).toList();
     }
 

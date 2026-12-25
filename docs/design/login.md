@@ -72,13 +72,13 @@ Covers:
 Needs: impl, utest
 
 ### Permissions
-`dsn~grants~1`
+`dsn~grants~2`
 
 Status: approved
 
 A permission has a subject (`role:modeler`, `group:/Planning` or `user:anna`), an authority, a profile and operations. The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something.
 
-A restricted profile is in a list of its own. For its data, the service ignores permissions with the profile `*`. This applies to each authority.
+A secret profile needs no special setting. A user without a permission for it cannot see it. An entry with the profile `*` also includes secret and future profiles. Thus an administrator who has secret data gives each role only the profiles that it needs.
 
 The permissions apply to all datasets, because a scenario contains a copy of the same data. Before the first change, each role has the operations of its name for all data.
 
@@ -86,7 +86,7 @@ A client reads the permissions with `GET /permissions`, and replaces them with `
 
 Covers:
 - `req~data-permissions~1`
-- `req~secret-profiles~1`
+- `req~secret-profiles~2`
 
 Needs: impl, utest
 
@@ -107,13 +107,13 @@ Needs: impl, utest
 
 Status: approved
 
-The store knows no users. The NMM service sends the header `SPARQL-VC-Access` with patterns for the names of graphs and their operations. The most specific pattern does not win: a graph is available if one rule permits it. An exception in a rule excludes graphs, and the service uses it for restricted profiles. The same rules apply to the graphs for headers and for information.
+The store knows no users. The NMM service sends the header `SPARQL-VC-Access` with patterns for the names of graphs and their operations. The most specific pattern does not win: a graph is available if one rule permits it. An exception in a rule excludes graphs, for example those with names of CIM data in the rule for all other graphs. The same rules apply to the graphs for headers and for information.
 
-A graph that the user cannot read does not exist in the view. Thus a query, a validation, a history and a list of changes show nothing of it. For a change, the store compares the objects before and after it. Each new object needs the operation to create, each deleted object the operation to delete, and all others the operation to change. One incorrect object rejects the complete commit with the status 403.
+A graph that the user cannot read does not exist in the view. Thus a query, a validation, a history and a list of changes show nothing of it. For a change, the store compares the objects before and after it. Each new object needs the operation to create, each deleted object the operation to delete, and all others the operation to change. One incorrect object rejects the complete commit with the status 403. The same applies to a trial and to a statement without an effect.
 
 Covers:
 - `req~data-permissions~1`
-- `req~secret-profiles~1`
+- `req~secret-profiles~2`
 
 Needs: impl, utest
 
@@ -126,10 +126,12 @@ The service first selects the context with all data. Then it leaves out the data
 
 A request that names hidden data gets the status 403. The answer is the same if the data does not exist.
 
-An import needs the permission for each model in the file. An export contains only data of the filtered context. The service shows the report of a validation only if the user can read all data that it used.
+An import needs the permission for each model in the file. The service examines it before it compares the model with its own content. A difference model for a hidden model gets the same answer as for an unknown model. An export contains only data of the filtered context. The service shows the report of a validation only if the user can read all data that it used. If a report does not tell its data, only its author and users with access to all data see it.
+
+Errors about a context name only authorities, times and models that the user can read. If a user cannot read one of the changed graphs of a commit, the commit has no numbers of statements.
 
 Covers:
-- `req~secret-profiles~1`
+- `req~secret-profiles~2`
 - `req~context-permissions~1`
 
 Needs: impl, utest
@@ -139,7 +141,7 @@ Needs: impl, utest
 
 Status: approved
 
-The setting `NMM_LOGIN_PROTECTED_BRANCHES` contains the names. The default is `main`. A commit, a merge, a revert, a deletion and a move of such a branch need the right "Approve". A merge also needs the permissions for all data that it changes.
+The setting `NMM_LOGIN_PROTECTED_BRANCHES` contains the names. The default is `main`. A commit, a merge, a revert, a deletion and a move of such a branch need the right "Approve". A merge also needs the permissions for all data that it changes. It needs the right also if it changes no data, because it can hide a later change.
 
 A modeler can merge the branch `main` into the own branch without permission for all of its data, because a manager approved that data. A scenario has no protected branch.
 
@@ -156,7 +158,7 @@ Status: approved
 A scenario contains only the data that its creator can read. Its creator can delete it. All other permissions apply as in the master data.
 
 Covers:
-- `req~secret-profiles~1`
+- `req~secret-profiles~2`
 - `req~data-permissions~1`
 
 Needs: impl, utest

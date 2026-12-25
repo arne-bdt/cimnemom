@@ -251,6 +251,8 @@ class VersionController {
         }
         boolean binary = request.getContentType().startsWith(VersionHeaders.CHANGES);
         Changes changes = binary ? Blobs.readChanges(request.getInputStream()) : Changes.read(request.getInputStream());
+        // Statements without an effect disappear later. Without this examination, the answer tells if a hidden statement exists.
+        Version.access(request).requireRead(changes);
         Function<DatasetState, Changes> edit = state -> {
             if (shapes != null) {
                 Validation.requireNoViolation(state, changes, shapes, graphs, disable, Version.view(request, store), settings.queryTimeout());

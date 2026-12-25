@@ -130,6 +130,13 @@ public record Access(List<Rule> rules) {
         return new VersionException(Code.FORBIDDEN, "You do not have the permission for the graph " + name(graph) + ".");
     }
 
+    /** Stop a change of data that the user cannot read. The change can come from a different user, thus the message has no names. */
+    public void requireRead(Changes changes) {
+        if (!changes.graphs().keySet().stream().allMatch(this::canRead)) {
+            throw new VersionException(Code.FORBIDDEN, "The change contains data that you do not have the permission for.");
+        }
+    }
+
     /** Stop changes that the user is not permitted to make. */
     public void check(State before, Changes changes) {
         if (isAll()) {
@@ -171,11 +178,11 @@ public record Access(List<Rule> rules) {
         }
     }
 
-    /** The commit without the names of the graphs that the user cannot read. */
+    /** The commit without the names of the graphs that the user cannot read. The numbers of the statements then also tell too much. */
     public Commit visible(Commit commit) {
         return isAll() || commit == null || commit.graphs().stream().allMatch(this::canRead) ? commit
                 : new Commit(commit.id(), commit.parents(), commit.time(), commit.author(), commit.message(),
-                        commit.graphs().stream().filter(this::canRead).toList(), commit.additions(), commit.deletions());
+                        commit.graphs().stream().filter(this::canRead).toList(), null, null);
     }
 
     /** The changes without the graphs that the user cannot read. */

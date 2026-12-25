@@ -530,13 +530,11 @@ Covers:
 Needs: dsn
 
 ### Permissions in the Browser
-`req~ui-permissions~1`
+`req~ui-permissions~2`
 
 Status: approved
 
-An administrator must see and change the permissions and the restricted profiles in the web interface, and see their history.
-
-If no user can read a restricted profile, the web interface must tell this.
+An administrator must see and change the permissions in the web interface, and see their history.
 
 Covers:
 - `feat~web-interface~1`

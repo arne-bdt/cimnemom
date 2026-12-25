@@ -72,7 +72,7 @@ Open `http://localhost:8180/admin/` and log in as `admin` with the password from
 
 1. In "Users", make a user. In "Credentials", set a password. In "Role mapping", assign one or more of the [roles](docs/design/login.md) `model-user`, `modeler`, `model-manager` and `model-administrator`.
 2. Log in at `http://localhost:8080` as a model administrator. The page with your name shows the permissions for each authority and each profile.
-3. If a profile contains secret data, add its name to the restricted profiles. Then give permissions for this profile.
+3. At the start, each role has access to all profiles. If a profile contains secret data, delete these entries. Then give each role only the profiles that it needs.
 
 The realm contains connections for other accounts. They are not active until you complete them:
 

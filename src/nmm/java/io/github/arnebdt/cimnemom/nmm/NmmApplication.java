@@ -61,7 +61,7 @@ public class NmmApplication {
     @Bean
     GrantLog grantLog(Storage storage, LoginSettings login) {
         if (login.isEnabled() && storage.database().isEmpty()) {
-            LoggerFactory.getLogger(NmmApplication.class).warn("The service has no database. At the end of the process, it forgets all permissions and restricted profiles.");
+            LoggerFactory.getLogger(NmmApplication.class).warn("The service has no database. At the end of the process, it forgets all permissions.");
         }
         return storage.database().<GrantLog>map(GrantLog.Postgres::new).orElseGet(GrantLog.Memory::new);
     }

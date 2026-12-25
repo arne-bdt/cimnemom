@@ -31,7 +31,7 @@ async function makeUser(name, role) {
 }
 
 // [utest->dsn~ui-session~1]
-// [utest->dsn~ui-permissions~1]
+// [utest->dsn~ui-permissions~2]
 // [utest->dsn~ui-review~1]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
@@ -63,25 +63,24 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await done(admin, 'SteadyStateHypothesis')
     await expect(admin.locator('#models')).toHaveCount(0)
     await admin.goto('/?view=permissions')
-    await admin.getByLabel('Type', { exact: true }).selectOption('user')
-    await admin.getByLabel('Login name').fill(names.max)
-    await admin.getByLabel('Profile', { exact: true }).fill('SSH')
-    for (const name of ['Create', 'Change', 'Delete']) await admin.locator('form label', { hasText: name }).click()
     // The tests of the other browsers change the same permissions at the same time. The server then rejects one change.
     const all = admin.getByRole('region', { name: 'Permissions of all users' })
+    const general = admin.getByRole('button', { name: 'Delete the permission of role Modeler for all', exact: true })
+    await expect(all).toContainText('role Model manager')
+    await expect(async () => {
+      if (await general.count()) await general.click({ timeout: 1000 })
+      await expect(general).toHaveCount(0, { timeout: 2000 })
+    }).toPass()
+    await admin.getByLabel('Type', { exact: true }).selectOption('user')
+    await admin.getByLabel('Login name').fill(names.anna)
+    await admin.getByLabel('Profile', { exact: true }).fill('EQ')
+    for (const name of ['Create', 'Change', 'Delete']) await admin.locator('form label', { hasText: name }).click()
     const add = admin.getByRole('button', { name: 'Add the permission' })
     await expect(async () => {
       if (await add.isEnabled()) await add.click()
-      await expect(all).toContainText(`user ${names.max}`, { timeout: 2000 })
+      await expect(all).toContainText(`user ${names.anna}`, { timeout: 2000 })
     }).toPass()
     await expect(admin.getByRole('region', { name: 'History of the permissions' })).toContainText(names.admin)
-    await expect(async () => {
-      await admin.getByLabel('Short names of the profiles').fill('SSH')
-      const save = admin.getByRole('button', { name: 'Save the restricted profiles' })
-      if (await save.isEnabled()) await save.click()
-      await admin.reload()
-      await expect(admin.getByLabel('Short names of the profiles')).toHaveValue('SSH', { timeout: 2000 })
-    }).toPass()
   })
 
   const max = await open(names.max, `/?view=files&dataset=${dataset}`)

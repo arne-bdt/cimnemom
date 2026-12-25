@@ -138,7 +138,7 @@ class AccessTest {
     @Test
     void hidesNamesInCommitsAndConflicts() {
         var access = access(rule("c:m:EQ:a"));
-        var commit = new Commit(UUID.randomUUID(), List.of(), Instant.EPOCH, "a", "m", List.of("c:m:EQ:a", "c:m:SEC:a", "default"), 1, 1);
+        var commit = new Commit(UUID.randomUUID(), List.of(), Instant.EPOCH, "a", "m", List.of("c:m:EQ:a", "c:m:SEC:a", "default"), 1L, 1L);
         assertThat(access.visible(commit).graphs()).containsExactly("c:m:EQ:a");
         var error = access.visible(new VersionException(VersionException.Code.MERGE_CONFLICT, "c:m:SEC:a",
                 List.of(new Conflict("c:m:EQ:a", "urn:x", "urn:p"), new Conflict("c:m:SEC:a", "urn:x", "urn:p"))));

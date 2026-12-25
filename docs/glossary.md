@@ -31,7 +31,6 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | profile | A selection of CIM classes and properties for one purpose | - |
 | protected branch | A branch that only a model manager can change | - |
 | register | The list that connects each exchanged model with its working data and its commit | - |
-| restricted profile | A profile with secret data that needs a permission with its name | - |
 | result | Working data that a calculation supplies, for example TP and SV | - |
 | role | A set of rights for a type of user, for example a modeler | - |
 | rule set | Sets of shapes for one task, together with the actions that start their validation | - |

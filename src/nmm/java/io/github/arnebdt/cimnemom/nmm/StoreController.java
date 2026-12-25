@@ -67,6 +67,10 @@ class StoreController {
                 headers.set(name, value);
             }
         }
+        if (headers.getContentType() != null && MediaType.APPLICATION_JSON.equalsTypeAndSubtype(headers.getContentType())) {
+            // This service writes the JSON again, and always with UTF-8.
+            headers.setContentType(MediaType.APPLICATION_JSON);
+        }
         if (headers.getContentType() == null && request.getRequestURI().endsWith("/data")) {
             // The store uses the same type. The HTTP client would select a different type.
             headers.set(HttpHeaders.CONTENT_TYPE, "text/turtle");

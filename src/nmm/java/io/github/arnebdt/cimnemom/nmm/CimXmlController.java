@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.ContentOutputStream;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
@@ -115,7 +116,7 @@ class CimXmlController {
         });
     }
 
-    private Importer.Reader reader(String dataset, UUID head) {
+    private Importer.Reader reader(String dataset, UUID head, Access access) {
         return new Importer.Reader() {
             @Override
             public Graph read(UUID commit, Node graph) {
@@ -135,6 +136,11 @@ class CimXmlController {
             @Override
             public boolean contains(UUID commit) {
                 return store.contains(dataset, head, commit);
+            }
+
+            @Override
+            public Access access() {
+                return access;
             }
         };
     }
@@ -159,7 +165,7 @@ class CimXmlController {
             throw new VersionException(Code.MODEL_CONFLICT, "A different client changed the schemas during the import. Send the files again.");
         }
         forgetDiscarded(dataset, models);
-        var plan = new Importer(start, workingData.of(dataset, head), cimXml, reader(dataset, head), target,
+        var plan = new Importer(start, workingData.of(dataset, head), cimXml, reader(dataset, head, users.forChange(dataset, version.branch())), target,
                 Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(models);
         users.requireAnyChange(dataset, version.branch(), plan.sent());
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
@@ -207,7 +213,7 @@ class CimXmlController {
             return action.execute(exchange);
         } catch (IOException | RuntimeException e) {
             exchange.result = Result.FAILED;
-            exchange.detail = String.valueOf(e.getMessage());
+            exchange.detail = users.visible(String.valueOf(e.getMessage()));
             throw e;
         } finally {
             try {

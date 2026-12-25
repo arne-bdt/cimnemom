@@ -13,21 +13,18 @@
   let problem = $state.raw(null)
   let isBusy = $state(false)
   let form = $state(access.newGrant())
-  /** The restricted profiles in the field, or null if the user did not change them. */
-  let restricted = $state(null)
   const authorities = $derived([...new Set(data.entries.map((entry) => entry.data.mas).filter(Boolean))].sort())
   const profiles = $derived([...new Set(data.entries.map((entry) => entry.data.profile))].sort())
   const load = $derived.by(() => {
     void changes
     return session.rights.includes('GRANT') ? (signal) => access.readPermissions(signal) : async () => null
   })
-  async function write(version, grants, limits) {
+  async function write(version, grants) {
     isBusy = true
     problem = null
     try {
-      await access.writePermissions(version, grants, limits)
+      await access.writePermissions(version, grants)
       form = access.newGrant()
-      restricted = null
     } catch (error) {
       problem = error.code === 'precondition_failed' ? new Error('Another administrator changed the permissions. The page shows the newest version now. Send your change again.') : error
     }
@@ -36,7 +33,7 @@
   }
   const operations = (grant) => access.OPERATIONS.filter(([id]) => grant.operations.includes(id)).map(([, text]) => text.toLowerCase()).join(', ')
   const authority = (grant) => grant.mas === '*' ? 'all' : model.showAuthority(grant.mas)
-  const profile = (grant) => grant.profile === '*' ? 'all that are not restricted' : grant.profile
+  const profile = (grant) => grant.profile === '*' ? 'all' : grant.profile
 </script>
 
 <svelte:head><title>Permissions – cimnemom</title></svelte:head>
@@ -63,19 +60,19 @@
 <Loader {load}>
   {#snippet children(version)}
     {#if version}
-      {const { grants, restricted: old } = $derived(version.grants)}
+      {const { grants } = $derived(version.grants)}
       {const formProblem = $derived(access.problemOfGrant(form, grants))}
-      {const limits = $derived(restricted === null ? old : access.readRestricted(restricted))}
       <section>
         <h2>Permissions of all users</h2>
         <p>Without an entry, a user cannot see the data. The entries apply to all datasets. A user also needs a role from the login server, and the role limits what the user can do.</p>
+        <p>If a profile contains secret data, use no entry for all profiles. Give each role only the profiles that it needs. An entry for all profiles also includes the secret ones.</p>
         <Table label="Permissions of all users" columns={['Who', 'Authority', 'Profile', 'Operations', 'Action']}>
           {#each grants as grant}
             <tr><th scope="row">{access.subjectText(grant.subject)}</th><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td>
-              <td><Button kind="ghost" size="small" disabled={isBusy} aria-label={`Delete the permission of ${access.subjectText(grant.subject)} for ${profile(grant)}`} on:click={() => write(version, grants.filter((other) => other !== grant), old)}>Delete</Button></td></tr>
+              <td><Button kind="ghost" size="small" disabled={isBusy} aria-label={`Delete the permission of ${access.subjectText(grant.subject)} for ${profile(grant)}`} on:click={() => write(version, grants.filter((other) => other !== grant))}>Delete</Button></td></tr>
           {/each}
         </Table>
-        <form class="editing" onsubmit={(event) => { event.preventDefault(); if (!formProblem) write(version, [...grants, access.grantOf(form)], old) }}>
+        <form class="editing" onsubmit={(event) => { event.preventDefault(); if (!formProblem) write(version, [...grants, access.grantOf(form)]) }}>
           <h3>New permission</h3>
           <div class="fields">
             <Select size="sm" labelText="Type" selected={form.type} on:update={(event) => { if (event.detail !== form.type) form = { ...form, type: event.detail, name: event.detail === 'role' ? 'modeler' : '' } }}>{#each access.SUBJECTS as [value, text] (value)}<SelectItem {value} {text} />{/each}</Select>
@@ -88,8 +85,8 @@
             <TextInput size="sm" labelText="Profile" list="profiles" bind:value={form.profile} />
           </div>
           <datalist id="authorities"><option value="*">all</option>{#each authorities as name (name)}<option value={name}></option>{/each}</datalist>
-          <datalist id="profiles"><option value="*">all that are not restricted</option>{#each profiles as name (name)}<option value={name}></option>{/each}</datalist>
-          <p class="quiet">A star selects all authorities, or all profiles that are not restricted.</p>
+          <datalist id="profiles"><option value="*">all</option>{#each profiles as name (name)}<option value={name}></option>{/each}</datalist>
+          <p class="quiet">A star selects all authorities, or all profiles.</p>
           <div class="row">
             {#each access.OPERATIONS as [id, text] (id)}
               <Checkbox labelText={text} checked={id === 'READ' || form.operations.includes(id)} disabled={id === 'READ'} on:check={(event) => { if (id !== 'READ' && event.detail !== form.operations.includes(id)) form = { ...form, operations: event.detail ? [...form.operations, id] : form.operations.filter((other) => other !== id) } }} />
@@ -100,19 +97,10 @@
         </form>
       </section>
       <section>
-        <h2>Restricted profiles</h2>
-        <p>A restricted profile contains secret data. An entry for all profiles does not include it. A user needs an entry with the name of this profile.</p>
-        <form class="row" onsubmit={(event) => { event.preventDefault(); write(version, grants, limits) }}>
-          <TextInput size="sm" labelText="Short names of the profiles" placeholder="none" value={restricted ?? old.join(', ')} on:input={(event) => { restricted = `${event.detail ?? ''}` }} />
-          <Button type="submit" size="small" disabled={isBusy || limits.join() === old.join()}>Save the restricted profiles</Button>
-        </form>
-        {#each access.withoutReader(grants, limits) as name (name)}<p class="outdated" role="status">No user can see {name}, because no entry contains its name.</p>{/each}
-      </section>
-      <section>
         <h2>History</h2>
         {#if version.history.length}
-          <Table label="History of the permissions" columns={['Version', 'Time', 'Author', 'Entries', 'Restricted profiles']}>
-            {#each version.history as item (item.number)}<tr><td class="number">{item.number}</td><td><Time time={item.time} /></td><td>{item.author}</td><td class="number">{item.grants.grants.length}</td><td>{item.grants.restricted.join(', ')}</td></tr>{/each}
+          <Table label="History of the permissions" columns={['Version', 'Time', 'Author', 'Entries']}>
+            {#each version.history as item (item.number)}<tr><td class="number">{item.number}</td><td><Time time={item.time} /></td><td>{item.author}</td><td class="number">{item.grants.grants.length}</td></tr>{/each}
           </Table>
         {:else}<p>Nobody changed the permissions. The initial permissions give each role the operations of its name.</p>{/if}
       </section>
