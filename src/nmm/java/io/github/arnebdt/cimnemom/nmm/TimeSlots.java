@@ -16,11 +16,11 @@ import org.apache.jena.sparql.graph.GraphFactory;
 
 /**
  * The time resolutions of the profiles. The data of a profile applies to the complete time slot that contains its scenario time.
- * All time slots are in UTC.
+ * All times are in UTC. A day starts at the scenario time of the data, because a day in local time does not start at 00:00 UTC.
  *
  * @param profiles the resolutions, by the short names of the profiles
  */
-// [impl->dsn~time-slots~2]
+// [impl->dsn~time-slots~3]
 record TimeSlots(Map<String, Resolution> profiles) {
 
     /** The length of a time slot. */
@@ -86,21 +86,26 @@ record TimeSlots(Map<String, Resolution> profiles) {
         }
         var resolution = of(data);
         if (data.hasPeriod()) {
-            return !data.start().isAfter(time) && (data.end() != null ? data.end().isAfter(time) : resolution == null || isSameSlot(resolution, data.start(), time));
+            return !data.start().isAfter(time) && (data.end() != null ? data.end().isAfter(time) : resolution == null || isInSlot(resolution, data.start(), time));
         }
-        return resolution == null ? data.start().equals(time) : isSameSlot(resolution, data.start(), time);
+        return resolution == null ? data.start().equals(time) : isInSlot(resolution, data.start(), time);
     }
 
-    private static boolean isSameSlot(Resolution resolution, Instant one, Instant other) {
-        return start(resolution, one).equals(start(resolution, other));
-    }
-
-    private static Instant start(Resolution resolution, Instant time) {
+    private static boolean isInSlot(Resolution resolution, Instant dataStart, Instant time) {
         if (resolution.length == null) {
-            return Instant.MIN;
+            return true;
+        }
+        var start = start(resolution, dataStart);
+        return !time.isBefore(start) && time.isBefore(start.plus(resolution.length));
+    }
+
+    /** The start of the slot of some data. A scenario time is often in the middle of an hour, but a day starts at its scenario time. */
+    private static Instant start(Resolution resolution, Instant dataStart) {
+        if (resolution == Resolution.DAILY) {
+            return dataStart;
         }
         long seconds = resolution.length.toSeconds();
-        return Instant.ofEpochSecond(Math.floorDiv(time.getEpochSecond(), seconds) * seconds);
+        return Instant.ofEpochSecond(Math.floorDiv(dataStart.getEpochSecond(), seconds) * seconds);
     }
 
     /** The times at which the selection of the data can change because of some data. */

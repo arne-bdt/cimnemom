@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.NodePool;
 import java.lang.ref.WeakReference;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -207,13 +208,14 @@ public final class PostgresEventLogs implements EventLogs {
         public DatasetState snapshot(UUID commit) {
             return database.read(connection -> {
                 var state = new DatasetState.Builder();
+                var pool = new NodePool();
                 try (var statement = connection.prepareStatement(
                         "SELECT s.graph, c.data FROM snapshot s JOIN content c ON c.id = s.content WHERE s.dataset = ? AND s.commit = ?")) {
                     statement.setLong(1, dataset);
                     statement.setObject(2, commit);
                     try (var rows = statement.executeQuery()) {
                         while (rows.next()) {
-                            state.add(graph(rows.getString(1)), Blobs.readGraph(rows.getBytes(2)));
+                            state.add(graph(rows.getString(1)), Blobs.readGraph(rows.getBytes(2), pool));
                         }
                     }
                 }

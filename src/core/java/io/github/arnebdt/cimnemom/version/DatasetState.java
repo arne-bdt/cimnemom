@@ -98,8 +98,9 @@ public final class DatasetState implements State {
     /** Make the state after the changes. The changes must be effective. */
     public DatasetState apply(Changes changes) {
         var next = new HashMap<>(graphs);
+        var pool = new NodePool();
         changes.graphs().forEach((name, change) -> {
-            var graph = state(name).apply(change);
+            var graph = state(name).apply(change, pool);
             if (graph.size() == 0) {
                 next.remove(name);
             } else {

@@ -1,12 +1,8 @@
 package io.github.arnebdt.cimnemom.version;
 
 import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
-import java.util.HashMap;
-import java.util.List;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
-import org.apache.jena.graph.Node;
-import org.apache.jena.graph.Triple;
 
 /**
  * One version of one graph. It never changes after its construction, thus many threads can read it.
@@ -15,11 +11,11 @@ import org.apache.jena.graph.Triple;
  * become large, the next version uses a different base graph. This can be the base graph of a similar graph,
  * for example of the same model for a different hour or in a different dataset.
  */
-// [impl->dsn~immutable-states~2]
+// [impl->dsn~immutable-states~3]
 public final class GraphState {
 
     static final GraphState EMPTY = new GraphState(newGraph(), newGraph(), newGraph());
-    private static final int MAX_DIFFERENCES_PART_OF_BASE = 2;
+    private static final int MAX_DIFFERENCES_PART_OF_BASE = 3;
 
     private final Graph base;
     private final Graph additions;
@@ -46,23 +42,17 @@ public final class GraphState {
 
     private static GraphState relativeTo(Graph base, Graph content) {
         // The added triples use the nodes of the base graph if possible. Thus they need less memory.
-        var nodes = new HashMap<Node, Node>();
+        var pool = new NodePool();
         var deletions = newGraph();
         base.find().filterDrop(content::contains).forEachRemaining(triple -> {
-            deletions.add(triple);
-            for (var node : List.of(triple.getSubject(), triple.getPredicate(), triple.getObject())) {
-                nodes.put(node, node);
-            }
+            deletions.add(pool.share(triple));
         });
         var additions = newGraph();
-        content.find().filterDrop(base::contains).forEachRemaining(triple -> additions.add(Triple.create(
-                nodes.computeIfAbsent(triple.getSubject(), node -> node),
-                nodes.computeIfAbsent(triple.getPredicate(), node -> node),
-                nodes.computeIfAbsent(triple.getObject(), node -> node))));
+        content.find().filterDrop(base::contains).forEachRemaining(triple -> additions.add(pool.share(triple)));
         return new GraphState(base, additions, deletions);
     }
 
-    private static boolean needsNewBase(Graph base, int differences) {
+    static boolean needsNewBase(Graph base, int differences) {
         return differences > Math.max(SimilarGraphs.MIN_TRIPLES, base.size() / MAX_DIFFERENCES_PART_OF_BASE);
     }
 
@@ -74,9 +64,9 @@ public final class GraphState {
         return base == other.base;
     }
 
-    /** Make an empty graph for a large number of triples. */
+    /** Make an empty graph. Many threads can read it, but only if nobody changes it at the same time. */
     public static Graph newGraph() {
-        return GraphMemFactory.createGraphMemRoaring();
+        return GraphMemFactory.createDefaultGraphSameTerm();
     }
 
     private static Graph copy(Graph graph) {
@@ -94,14 +84,14 @@ public final class GraphState {
     }
 
     /** Make the next version. The change must contain only effective additions and deletions. */
-    GraphState apply(GraphChange change) {
+    GraphState apply(GraphChange change, NodePool pool) {
         if (change.isEmpty()) {
             return this;
         }
         if (needsNewBase(base, differences() + change.additions().size() + change.deletions().size())) {
             var content = newGraph();
             view.find().filterDrop(change.deletions()::contains).forEachRemaining(content::add);
-            change.additions().forEach(content::add);
+            change.additions().forEach(triple -> content.add(pool.share(triple)));
             return of(content);
         }
         var newAdditions = copy(additions);

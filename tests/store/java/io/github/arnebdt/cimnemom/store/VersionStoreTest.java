@@ -173,7 +173,7 @@ class VersionStoreTest {
         assertCode(() -> store.resolve(at(UUID.randomUUID())), Code.NOT_FOUND);
     }
 
-    // [utest->dsn~immutable-states~2]
+    // [utest->dsn~immutable-states~3]
     @Test
     void aStateNeverChanges() {
         put(MAIN, ":a :p 1");

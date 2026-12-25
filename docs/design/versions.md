@@ -68,11 +68,11 @@ Covers:
 Needs: impl, utest
 
 ### Immutable States
-`dsn~immutable-states~2`
+`dsn~immutable-states~3`
 
 Status: approved
 
-A state contains the data of one commit in memory, and it never changes. States share a base graph and keep only their differences. If the differences are larger than half of the base and larger than 1,000 triples, the next state gets a different base. Readers need no lock.
+A state contains the data of one commit in memory, and it never changes. States share a base graph and keep only their differences. If the differences are larger than one third of the base and larger than 1,000 triples, the next state gets a different base. The graphs are `GraphMem` graphs of Jena. Nobody changes them after their construction, thus readers need no lock.
 
 Covers:
 - `req~read-version~1`
@@ -84,7 +84,19 @@ Needs: impl, utest
 
 Status: approved
 
-Before a graph with 1,000 or more triples gets its own base, the store searches for a similar base graph. The search includes all graphs and all datasets in the process. The store calculates a hash value for each triple. The 256 smallest values of a graph are its sketch. Two sketches with many equal values show that the graphs have many equal triples. The store then calculates the differences from the best base. If they are larger than the limit for a base, the graph becomes its own base. The register of the sketches does not keep a graph in memory.
+Before a graph with 1,000 or more triples gets its own base, the store searches for a similar base graph. The search includes all graphs and all datasets in the process. The store calculates a hash value for each triple. The 256 smallest values of a graph are its sketch. Two sketches with many equal values show that the graphs have many equal triples. If the estimate is too high for all base graphs, the graph becomes its own base. This is usual for SV, because all its values change. In other cases, the store calculates the differences from the best base. If they are larger than the limit for a base, the graph becomes its own base. The register of the sketches does not keep a graph in memory.
+
+Covers:
+- `req~memory~1`
+
+Needs: impl, utest
+
+### Shared Nodes
+`dsn~node-pool~1`
+
+Status: approved
+
+The names of properties, classes, enumerations and devices occur in many triples. When the store reads a snapshot or adds the triples of a change, equal nodes become one object. The store does not need the schemas for this. It releases the register of the nodes after the operation.
 
 Covers:
 - `req~memory~1`

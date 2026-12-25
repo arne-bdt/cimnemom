@@ -5,6 +5,7 @@ import com.github.luben.zstd.ZstdOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.NodePool;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.BufferedInputStream;
@@ -80,12 +81,13 @@ public final class Blobs {
         return triples;
     }
 
-    public static Graph readGraph(byte[] blob) {
+    /** Read a graph. Graphs with the same pool share their nodes. */
+    public static Graph readGraph(byte[] blob, NodePool pool) {
         var graph = GraphState.newGraph();
         read(blob, new StreamRDFBase() {
             @Override
             public void triple(Triple triple) {
-                graph.add(triple);
+                graph.add(pool.share(triple));
             }
         });
         return graph;

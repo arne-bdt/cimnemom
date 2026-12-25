@@ -17,6 +17,8 @@ final class SimilarGraphs {
 
     static final int MIN_TRIPLES = 1_000;
     private static final int SKETCH_SIZE = 256;
+    /** The estimate can be larger than the correct number. */
+    private static final double TOLERANCE = 1.5;
 
     private record Entry(WeakReference<Graph> graph, int size, int[] sketch) {
     }
@@ -33,7 +35,10 @@ final class SimilarGraphs {
         }
     }
 
-    /** Find the graph with the smallest number of differences. The number is an estimate. */
+    /**
+     * Find the graph with the smallest number of differences. The number is an estimate. If it is much too large for each graph,
+     * the result is empty. This is usual for calculated values such as SV.
+     */
     static Optional<Graph> find(Graph content) {
         if (content.size() < MIN_TRIPLES) {
             return Optional.empty();
@@ -50,7 +55,7 @@ final class SimilarGraphs {
             }
             double similarity = similarity(sketch, entry.sketch());
             double differences = (1 - similarity) / (1 + similarity) * ((double) content.size() + entry.size());
-            if (similarity > 0 && differences < smallest) {
+            if (differences < smallest && !GraphState.needsNewBase(graph, (int) (differences / TOLERANCE))) {
                 smallest = differences;
                 best = graph;
             }

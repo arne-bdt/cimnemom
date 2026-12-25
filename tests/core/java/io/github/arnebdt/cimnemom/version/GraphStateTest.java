@@ -12,7 +12,7 @@ class GraphStateTest {
 
     private static final Node G = NodeFactory.createURI("http://example.org/graph");
 
-    // [utest->dsn~immutable-states~2]
+    // [utest->dsn~immutable-states~3]
     @Test
     void manyDifferencesGiveTheSameContentAsOneCopy() {
         var random = new java.util.Random(7);
@@ -29,7 +29,7 @@ class GraphStateTest {
                 }
             }
             var previous = state;
-            state = state.apply(change.effectiveOn(state.view()));
+            state = state.apply(change.effectiveOn(state.view()), new NodePool());
             expected.addAll(change.additions());
             expected.removeAll(change.deletions());
             assertThat(state.view().stream().toList()).hasSameSizeAs(expected).allMatch(expected::contains);
@@ -58,7 +58,7 @@ class GraphStateTest {
     private static GraphState imported(Graph graph) {
         var change = new GraphChange();
         graph.find().forEachRemaining(change::add);
-        return GraphState.EMPTY.apply(change);
+        return GraphState.EMPTY.apply(change, new NodePool());
     }
 
     // [utest->dsn~similar-graphs~1]
@@ -75,7 +75,7 @@ class GraphStateTest {
         // A change of one version has no effect on the versions with the same base.
         var change = new GraphChange();
         first.view().find(null, NodeFactory.createURI("urn:name"), null).forEachRemaining(change::delete);
-        assertThat(imported(model("a", 1000, 0)).apply(change).size()).isEqualTo(3500);
+        assertThat(imported(model("a", 1000, 0)).apply(change, new NodePool()).size()).isEqualTo(3500);
         assertThat(first.view().isIsomorphicWith(model("a", 1000, 0))).isTrue();
     }
 
@@ -86,5 +86,16 @@ class GraphStateTest {
         assertThat(imported(model("c", 1000, 0)).sharesBaseWith(one)).isFalse();
         // Most triples of the larger graph are not in the smaller graph.
         assertThat(imported(model("b", 3000, 0)).sharesBaseWith(one)).isFalse();
+    }
+
+    // [utest->dsn~node-pool~1]
+    @Test
+    void equalNodesBecomeOneObject() {
+        var pool = new NodePool();
+        var one = pool.share(Triple.create(NodeFactory.createURI("urn:a"), NodeFactory.createURI("urn:p"), NodeFactory.createURI("urn:b")));
+        var other = pool.share(Triple.create(NodeFactory.createURI("urn:b"), NodeFactory.createURI("urn:p"), NodeFactory.createLiteralString("x")));
+        assertThat(other.getSubject()).isSameAs(one.getObject());
+        assertThat(other.getPredicate()).isSameAs(one.getPredicate());
+        assertThat(other).isEqualTo(Triple.create(one.getObject(), one.getPredicate(), NodeFactory.createLiteralString("x")));
     }
 }

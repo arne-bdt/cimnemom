@@ -12,7 +12,7 @@ import java.util.stream.Stream;
 import org.apache.jena.graph.NodeFactory;
 import org.junit.jupiter.api.Test;
 
-// [utest->dsn~time-slots~2]
+// [utest->dsn~time-slots~3]
 class TimeSlotsTest {
 
     private static WorkingData data(String kind, CimHeaderForm form, String start, String end) {
@@ -40,11 +40,12 @@ class TimeSlotsTest {
     }
 
     @Test
-    void usesTheDayInUtc() {
-        assertThat(covers("daily", "2026-01-01T12:00:00Z", "2026-01-01T00:00:00Z")).isTrue();
-        assertThat(covers("daily", "2026-01-01T12:00:00Z", "2026-01-01T23:59:59Z")).isTrue();
-        assertThat(covers("daily", "2026-01-01T12:00:00Z", "2026-01-02T00:00:00Z")).isFalse();
-        assertThat(covers("daily", "1969-12-31T12:00:00Z", "1970-01-01T00:00:00Z")).isFalse();
+    void aDayStartsAtTheTimeOfItsData() {
+        // The day in Brussels starts at 23:00 UTC in winter.
+        assertThat(covers("daily", "2025-12-31T23:00:00Z", "2025-12-31T22:59:59Z")).isFalse();
+        assertThat(covers("daily", "2025-12-31T23:00:00Z", "2025-12-31T23:00:00Z")).isTrue();
+        assertThat(covers("daily", "2025-12-31T23:00:00Z", "2026-01-01T22:59:59Z")).isTrue();
+        assertThat(covers("daily", "2025-12-31T23:00:00Z", "2026-01-01T23:00:00Z")).isFalse();
         assertThat(Part.parseTime("2026-10-25T02:30:00+02:00")).isEqualTo(Part.parseTime("2026-10-25T00:30Z")).isEqualTo(Part.parseTime("2026-10-25T00:30:00"));
     }
 

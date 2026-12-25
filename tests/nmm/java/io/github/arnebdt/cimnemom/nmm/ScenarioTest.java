@@ -39,7 +39,7 @@ class ScenarioTest extends GridTestBase {
         return "scenario-" + UUID.randomUUID();
     }
 
-    // [utest->dsn~time-slots~2]
+    // [utest->dsn~time-slots~3]
     // [utest->dsn~context-resolution~3]
     @Test
     void findsDataForItsTimeSlot() throws Exception {

@@ -4,22 +4,22 @@ The requirements are in [scenarios.md](../requirements/scenarios.md). The decisi
 The code is in the module `nmm`.
 
 ### Time Slots
-`dsn~time-slots~2`
+`dsn~time-slots~3`
 
 Status: approved
 
-Two times are in the same time slot in these cases:
+The time resolution and the scenario time of a model give its time slot:
 
-| Time resolution | Condition |
-|---|---|
-| `global` | Always |
-| `daily` | The date in UTC is the same |
-| `hourly` | The hour is the same |
-| `quarter-hourly` | The quarter of an hour is the same |
+| Time resolution | Start of the time slot | Length |
+|---|---|---|
+| `global` | None | No limit |
+| `daily` | The scenario time | `P1D`, 24 hours |
+| `hourly` | The start of the hour that contains the scenario time | `PT1H` |
+| `quarter-hourly` | The start of the quarter of an hour that contains the scenario time | `PT15M` |
 
-The service uses only UTC. A user interface converts the times for the user. If a daily period does not start at 00:00 UTC, use a `dcat:Dataset` with a start and an end.
+The service uses only UTC. A day in Brussels thus starts at 22:00 or 23:00 UTC. The last day of summer time has 25 hours. For the last hour of this day, use a `dcat:Dataset` with an end.
 
-A model applies to all times in the time slot of its scenario time. If more than one model of a series is possible, the last one that is not after the requested time applies. If all of them are later, the first one applies. Thus a request for 00:00 finds an hourly model for 00:30.
+A model applies to all times in its time slot. If more than one model of a series is possible, the last one that is not after the requested time applies. If all of them are later, the first one applies. Thus a request for 00:00 finds an hourly model for 00:30.
 
 A `dcat:Dataset` with an end is valid for its period. Without an end, its period stops at the end of the time slot. A profile without a time resolution operates as [before](contexts.md#resolution-of-a-context): an `md:FullModel` is valid for exactly its scenario time.
 
