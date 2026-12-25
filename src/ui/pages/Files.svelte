@@ -7,6 +7,7 @@
   import ContextForm from '../parts/ContextForm.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
+  import TimeResolutions from '../parts/TimeResolutions.svelte'
   import Time from '../parts/Time.svelte'
   let { selection, data, navigate, reload } = $props()
 
@@ -141,6 +142,9 @@
             <Table label="Schemas" columns={['Profile', 'Title', 'Release']}>
               {#each schemas as schema (schema.name)}<tr><th scope="row">{schema.name}</th><td>{schema.title}</td><td>{schema.release}</td></tr>{/each}
             </Table>
+            <h2>Time resolutions</h2>
+            <p>A model is valid for a period around its scenario time. Select one period for each profile.</p>
+            <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} {schemas} canEdit={isBranch} isBusy={Boolean(task)} {run} {author} />
           {:else}<p>This dataset has no schemas.</p>{/if}
         {/snippet}
       </Loader>

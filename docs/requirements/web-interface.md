@@ -287,3 +287,48 @@ Covers:
 - `feat~validation~1`
 
 Needs: dsn
+
+### Scenarios in the Browser
+`req~ui-scenarios~1`
+
+Status: approved
+
+The web interface must let a user make a scenario, see the origin of each scenario, and delete a dataset. It must delete a dataset only after the user entered its name.
+
+Rationale: Nobody can bring back a deleted dataset.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~scenarios~1`
+
+Needs: dsn
+
+### Comparison of Scenarios
+`req~ui-compare~1`
+
+Status: approved
+
+The web interface must show the changes in a scenario since its start. It must also show the differences between two scenarios with the same source.
+
+Rationale: A study usually compares different solutions for the same problem.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~scenarios~1`
+
+Needs: dsn
+
+### Time Resolutions in the Browser
+`req~ui-time-resolutions~1`
+
+Status: approved
+
+The web interface must show the time resolution of each profile and the time zone of the dataset. It must let a user change them.
+
+Rationale: These settings control which data belongs to a scenario time.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~scenarios~1`
+
+Needs: dsn

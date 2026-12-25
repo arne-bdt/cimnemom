@@ -8,7 +8,7 @@ import { updateOf } from './edit.js'
 export const MAX_OBJECTS = 200
 
 /** The names at a commit. The stored graphs have their full names, thus no context is necessary. */
-async function names(base, commit, objects, classes, signal) {
+export async function namesAt(base, commit, objects, classes, signal) {
   if (!commit || !objects.length) return new Map()
   const rows = await query(base, new URLSearchParams({ commit }), namesQuery([...new Set(objects.map(({ iri }) => iri))], [...new Set(objects.map(({ graph }) => graph))], classes), signal)
   return readObjects(rows, classes)
@@ -20,15 +20,18 @@ export async function describeChanges(base, changes, before, after, classes, sig
   const objects = changedObjects(changes)
   const shown = objects.slice(0, MAX_OBJECTS)
   const properties = [...new Set(shown.flatMap((object) => object.properties.map(({ property }) => property)))]
-  const [now, old, info] = await Promise.all([names(base, after, shown, classes, signal), names(base, before, shown, classes, signal),
+  const [now, old, info] = await Promise.all([namesAt(base, after, shown, classes, signal), namesAt(base, before, shown, classes, signal),
     properties.length ? query(base, new URLSearchParams({ commit: after }), propertiesQuery(properties), signal).then(readProperties) : new Map()])
   return { count: objects.length, info, objects: shown.map((object) => ({ ...object, ...(now.get(object.iri) ?? old.get(object.iri)), graph: object.graph,
     state: !old.has(object.iri) ? 'new' : !now.has(object.iri) ? 'deleted' : 'changed' })) }
 }
 
 /** The changes of a branch since its newest common commit with a different branch. If there are too many, the list is null. */
-export async function changesSince(base, branch, since, signal) {
-  const { text, commit, common } = await readPatchSince(`${base}/version/changes?${new URLSearchParams({ branch, since })}`, signal)
+export const changesSince = (base, branch, since, signal) => changesOf(base, [['branch', branch]], since, signal)
+
+/** @param version the parameters of the version, for example a tag */
+export async function changesOf(base, version, since, signal) {
+  const { text, commit, common } = await readPatchSince(`${base}/version/changes?${new URLSearchParams([...version, ['since', since]])}`, signal)
   if (text === null) return { changes: null, others: [], commit, common }
   const all = readPatch(text)
   const isModel = ({ graph }) => /^cgmes:(model|boundary|common):/.test(graph)

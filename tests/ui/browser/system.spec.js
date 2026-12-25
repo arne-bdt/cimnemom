@@ -271,3 +271,48 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
   })
   expect(problems).toEqual([])
 })
+
+test('a user can make, compare and delete a scenario', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, done, area, files } = start(page, `scenario-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const [one, two] = [`${dataset}-one`, `${dataset}-two`]
+  await files()
+  await test.step('set the time resolution of a profile', async () => {
+    await page.getByLabel('Time resolution of SSH').selectOption('hourly')
+    await page.getByLabel('Time zone for the start of a day').fill('Europe/Brussels')
+    await button('Save the time resolutions').click()
+    await done('Time resolutions')
+    await page.reload()
+    await expect(page.getByLabel('Time resolution of SSH')).toHaveValue('hourly')
+  })
+  await test.step('make two scenarios', async () => {
+    await area('Scenarios')
+    for (const name of [one, two]) {
+      await page.getByLabel('Name of the scenario').fill(name)
+      await button('Make the scenario').click()
+      await done(name)
+      await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
+    }
+  })
+  await test.step('compare them after a change', async () => {
+    const context = { 'Content-Type': 'application/sparql-update' }
+    const update = 'PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r 7.5 } } WHERE { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r ?r } }'
+    expect((await page.request.post(`/${two}/update`, { data: update, headers: context })).status()).toBe(201)
+    await page.getByRole('link', { name: `Compare ${one}` }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'differences' })).toHaveText('There are no differences.')
+    await page.getByLabel('Compare with').selectOption(two)
+    await expect(table('Differences of Line 1').getByRole('row').nth(1)).toHaveText(/ACLineSegment.r\s*1.5\s*1.5\s*7.5/)
+    await page.getByRole('link', { name: 'Line 1' }).click()
+    await expect(heading('Line 1')).toBeVisible()
+  })
+  await test.step('delete a scenario only after its name was entered', async () => {
+    await area('Scenarios')
+    await button(`Delete ${two}`).click()
+    await expect(button('Delete the dataset')).toBeDisabled()
+    await page.getByLabel(`Enter the name ${two}`).fill(two)
+    await button('Delete the dataset').click()
+    await done(two)
+    await expect(table('Datasets').getByRole('link', { name: two, exact: true })).toHaveCount(0)
+  })
+  expect(problems).toEqual([])
+})

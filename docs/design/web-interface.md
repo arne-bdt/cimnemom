@@ -330,3 +330,43 @@ Covers:
 - `req~ui-validation~1`
 
 Needs: impl, utest
+
+### Scenarios Page
+`dsn~ui-scenarios~1`
+
+Status: approved
+
+The page reads the origin of each dataset. A dataset without an origin is not a scenario. For a branch that is not loaded, the page cannot show the origin.
+
+The form uses the selected version as the source. The proposal for the period starts at the first scenario time and stops one hour after the last one. The user enters local times, and the page shows them with their difference from UTC. If the clock shows an hour two times, the input means the first one.
+
+Covers:
+- `req~ui-scenarios~1`
+
+Needs: impl, utest
+
+### Comparison Page
+`dsn~ui-compare~1`
+
+Status: approved
+
+The first commit of a scenario is the oldest commit that changed the graph `cgmes:scenario`. The page reads the [changes since this commit](versions.md#changes-since-a-common-commit). For two scenarios, it reads the changes of the two sides and compares the values of each property. The same objects have the same names in all scenarios, thus the server compares nothing.
+
+If the two scenarios come from different versions of the source, the page shows a warning. It then does not show the differences between these versions.
+
+Covers:
+- `req~ui-compare~1`
+
+Needs: impl, utest
+
+### Time Resolutions on the Files Page
+`dsn~ui-time-resolutions~1`
+
+Status: approved
+
+The files page shows the [settings](scenarios.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
+
+Covers:
+- `req~ui-time-resolutions~1`
+
+Needs: impl, utest

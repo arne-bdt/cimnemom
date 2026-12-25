@@ -1,9 +1,9 @@
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
-const VIEWS = ['overview', 'objects', 'object', 'context', 'history', 'commit', 'files', 'edit', 'changes', 'validation']
-const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page']
+const VIEWS = ['overview', 'objects', 'object', 'context', 'history', 'commit', 'files', 'edit', 'changes', 'validation', 'scenarios', 'compare']
+const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'with']
 /** The parameters that belong to one page. A link to a different page does not keep them. */
-export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '' }
+export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', with: '' }
 /** With more columns, the table is not readable. The user then selects a day. */
 export const MAX_TIMES = 48
 
@@ -134,6 +134,12 @@ export function timeline(entry, commits) {
     const time = event.type === 'import' && !event.beside ? known.get(event.model.revision) : event.time
     return { event, time: Date.parse(time) }
   }).sort((a, b) => b.time - a.time || (a.event.type === 'commit') - (b.event.type === 'commit')).map(({ event }) => event)
+}
+
+/** The selection in which the objects of a stored graph are visible. */
+export function contextOf(entries, graph) {
+  const entry = entries.find((item) => item.data.data === graph)
+  return { mas: entry?.kind === 'grid' && entry.data.mas ? [entry.data.mas] : [], scenarioTime: entry && !entry.period ? entry.data.scenarioTime ?? '' : '', start: '', version: '' }
 }
 
 export const kindOf = (item) => KINDS.find((kind) => item.data.startsWith(`cgmes:${kind}:`)) ?? 'grid'

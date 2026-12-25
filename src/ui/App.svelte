@@ -14,12 +14,14 @@
   import Files from './pages/Files.svelte'
   import Edit from './pages/Edit.svelte'
   import Changes from './pages/Changes.svelte'
+  import Scenarios from './pages/Scenarios.svelte'
+  import Compare from './pages/Compare.svelte'
   import Validation from './pages/Validation.svelte'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation }
-  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['validation', 'Validation'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
-  const AREA = { object: 'objects', commit: 'history', edit: 'objects' }
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, scenarios: Scenarios, compare: Compare }
+  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['validation', 'Validation'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
+  const AREA = { object: 'objects', commit: 'history', edit: 'objects', compare: 'scenarios' }
 
   let address = $state.raw(location.search)
   let reloads = $state(0)

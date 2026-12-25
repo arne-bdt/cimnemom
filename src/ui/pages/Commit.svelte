@@ -19,11 +19,7 @@
   })
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
   /** The working data gives the context in which the changed object is visible. */
-  const objectLink = (object) => {
-    const entry = data.entries.find((item) => item.data.data === object.graph)
-    return link({ view: 'object', object: object.iri, mas: entry?.kind === 'grid' && entry.data.mas ? [entry.data.mas] : [], scenarioTime: entry && !entry.period ? entry.data.scenarioTime : '', start: '', version: '',
-      at: object.state === 'deleted' ? selection.at : `commit=${selection.commit}` })
-  }
+  const objectLink = (object) => link({ ...model.contextOf(data.entries, object.graph), view: 'object', object: object.iri, at: object.state === 'deleted' ? selection.at : `commit=${selection.commit}` })
 </script>
 
 <svelte:head><title>Commit {selection.commit.slice(-8)} – {selection.dataset} – cimnemom</title></svelte:head>

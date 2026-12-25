@@ -51,7 +51,7 @@ Covers:
 Needs: impl, utest
 
 ### Copy of the Data
-`dsn~scenario-copy~2`
+`dsn~scenario-copy~3`
 
 Status: approved
 
@@ -64,7 +64,7 @@ Status: approved
 | `mas` | The authorities. Without it, the scenario contains all authorities. |
 | `omit` | The short names of the profiles that the service does not copy |
 
-The scenario contains the data of all [contexts](contexts.md#resolution-of-a-context) in the period. The service calculates a context for each time at which the selection can change. Thus results that do not agree with their inputs are not in the scenario. The service also copies the schemas, the time resolutions and the entries of the [register](model-exchange.md#register-of-the-exchanged-models) for this content. It does not copy other graphs.
+The scenario contains the data of all [contexts](contexts.md#resolution-of-a-context) in the period. The service calculates a context for each time at which the selection can change. Thus results that do not agree with their inputs are not in the scenario. The service also copies the schemas, the [sets of shapes](web-interface.md#sets-of-shapes-on-the-validation-page), the time resolutions and the entries of the [register](model-exchange.md#register-of-the-exchanged-models) for this content. It does not copy other graphs.
 
 The commits of the source do not exist in the scenario. Thus the first commit of the scenario becomes the revision of all data, and all links refer to it. If a client omits data that other data uses, the contexts of the scenario show it as missing.
 
