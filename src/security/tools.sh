@@ -4,10 +4,10 @@ cache="$PWD/tools/.cache"
 
 download() {
   if [ "$(uname -sm)" != "Linux x86_64" ]; then echo "These tools operate only on Linux with x86-64." >&2; exit 1; fi
-  if ! echo "$3  $1" | sha256sum -c --status 2> /dev/null; then
+  if ! echo "$3  $1" | sha256sum -c --status > /dev/null 2>&1; then
     mkdir -p "$cache"
     curl -fsSL --retry 3 -o "$1.new" "$2"
-    echo "$3  $1.new" | sha256sum -c --status || { rm -f "$1.new"; echo "The checksum of $2 is not correct." >&2; exit 1; }
+    echo "$3  $1.new" | sha256sum -c --status > /dev/null 2>&1 || { rm -f "$1.new"; echo "The checksum of $2 is not correct." >&2; exit 1; }
     mv "$1.new" "$1"
   fi
 }
