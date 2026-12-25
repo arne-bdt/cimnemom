@@ -6,7 +6,7 @@
   import { save } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { ROWS, allObjectsQuery, propertiesQuery, readProperties, readSearch, searchQuery } from '../lib/objects.js'
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/shapes.js'
   import * as table from '../lib/table.js'

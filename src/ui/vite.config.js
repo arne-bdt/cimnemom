@@ -8,7 +8,7 @@ const noRemoteFonts = { name: 'no-remote-fonts', enforce: 'pre', transform: (cod
 
 // A color that Carbon does not supply has no effect in the browser and causes no message there. Thus the build stops.
 const knownColors = { name: 'known-colors', enforce: 'pre', transform(code, id) {
-  if (!/src\/ui\/style\.css/.test(id)) return
+  if (!/src\/ui\/(packages\/\w+\/)?style\.css/.test(id)) return
   const carbon = readFileSync(new URL('node_modules/carbon-components-svelte/css/all.css', import.meta.url), 'utf8')
   const unknown = [...new Set(code.match(/--cds-[a-z0-9-]+/g))].filter((name) => !carbon.includes(`${name}:`))
   if (unknown.length) this.error(`Carbon does not supply ${unknown.join(', ')}.`)

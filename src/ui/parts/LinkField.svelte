@@ -1,6 +1,6 @@
 <script>
   import { Button, InlineLoading, TextInput } from 'carbon-components-svelte'
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   /** Select the objects to which a property refers. The user searches for a name or an identifier. */
   let { id, label, helper, value, names, find, isMany, onchange } = $props()
   let isOpen = $state(false)

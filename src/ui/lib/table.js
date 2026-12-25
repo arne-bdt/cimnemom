@@ -1,6 +1,6 @@
 import { formChanges, problemOf, sections, termsOf } from './edit.js'
-import { inGraphs, iri, identifier } from './objects.js'
-import { localName } from './schema.js'
+import { inGraphs, iri, localName } from '@cimnemom/cim'
+import { identifier } from './objects.js'
 
 /** Functions for tables with many objects of one type, and for CSV files. */
 

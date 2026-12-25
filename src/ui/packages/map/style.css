@@ -1,0 +1,6 @@
+/* The background of the map, and the name of its source. */
+.background { position: absolute; inset: 1px; z-index: -1; }
+/* The style file of MapLibre contains only parts that this page does not use. */
+.background canvas { position: absolute; left: 0; top: 0; }
+.background.hidden { visibility: hidden; }
+.source { position: absolute; right: 1px; bottom: 1px; margin: 0; padding: .1rem .4rem; background: var(--cds-background); font-size: .75rem; }

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { readStructure } from '../../src/ui/lib/electric.js'
-import * as generate from '../../src/ui/lib/generate.js'
-import * as layout from '../../src/ui/lib/layout.js'
-import { readClasses } from '../../src/ui/lib/schema.js'
-import { namedIdentifier, sha1 } from '../../src/ui/lib/uuid.js'
+import { readStructure } from '@cimnemom/drawing'
+import * as generate from '@cimnemom/diagrams'
+import * as layout from '../../src/ui/packages/diagrams/layout.js'
+import * as targets from '../../src/ui/lib/target.js'
+import { readClasses } from '@cimnemom/cim'
+import { namedIdentifier, sha1 } from '../../src/ui/packages/diagrams/uuid.js'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
 const uri = (value) => ({ type: 'uri', value })
@@ -38,6 +39,8 @@ const at = (items, object) => items.find((item) => item.object === object && !it
 const place = (items, object) => at(items, object)[0]
 
 // [utest->dsn~diagram-order~1]
+const MD = 'http://iec.ch/TC57/61970-552/ModelDescription/1#'
+
 describe('the order in a generated diagram', () => {
   it('is the voltage, then the group, then the name with its numbers', () => {
     const items = GRID.draw()
@@ -128,9 +131,8 @@ describe('the identifiers', () => {
   })
 })
 
-// [utest->dsn~diagram-data~1]
+// [utest->dsn~diagram-data~2]
 describe('the data of a generated diagram', () => {
-  const MD = 'http://iec.ch/TC57/61970-552/ModelDescription/1#'
   const make = (name) => generate.diagramStatements(GRID.draw({ substations: ['S1'] }), { id: 'urn:uuid:d', name, namespace: CIM, nameOf: (id) => id })
   it('changes nothing if the grid and the name are the same', () => {
     expect(generate.differences('g', make('one'), make('one'))).toEqual([])
@@ -148,19 +150,59 @@ describe('the data of a generated diagram', () => {
   it('gets the authority and the time from the grid', () => {
     const row = (p, o) => ({ s: uri('cgmes:model:EQ:a:1'), p: uri(p), o })
     const rows = [row(`${MD}Model.modelingAuthoritySet`, literal('http://a')), row(`${MD}Model.profile`, literal('eq-1')), row(`${MD}Model.profile`, literal('eq-2')), row(`${MD}Model.description`, literal('text')), row('https://arne-bdt.github.io/cimnemom/vocabulary#revision', uri('r'))]
-    const statements = generate.informationStatements(rows, { grid: 'cgmes:model:EQ:a:1', graph: 'cgmes:model:DL:a:1', profile: 'DL', profileIri: 'dl' })
+    const statements = targets.informationStatements(rows, { grid: 'cgmes:model:EQ:a:1', graph: 'cgmes:model:DL:a:1', profile: 'DL', profileIri: 'dl' })
     expect(new Set(statements.map(({ graph, subject }) => `${graph} ${subject}`))).toEqual(new Set(['cgmes:model-info:DL:a:1 cgmes:model:DL:a:1']))
     expect(statements.map(({ property, value }) => [property.split(/[#.]/).at(-1), value.value])).toEqual([['modelingAuthoritySet', 'http://a'], ['profile', 'dl'], ['uses', 'cgmes:model:EQ:a:1']])
   })
   it('goes to the data of the same authority', () => {
     const grid = { data: 'cgmes:model:EQ:a:1', graph: 'cgmes:model:EQ', mas: 'http://a' }
-    expect(generate.targetOf([grid], grid, 'DL')).toEqual({ graph: 'cgmes:model:DL:a:1', isNew: true })
-    expect(generate.targetOf([grid, { data: 'cgmes:model:DL:a:0', graph: 'cgmes:model:DL', mas: 'http://a' }], grid, 'DL')).toEqual({ graph: 'cgmes:model:DL:a:0', isNew: false })
-    expect(generate.mainOwner(new Map([['s', 'x'], ['t', 'y'], ['u', 'y']]), ['s', 't', 'u'])).toBe('y')
+    expect(targets.targetOf([grid], grid, 'DL')).toEqual({ graph: 'cgmes:model:DL:a:1', isNew: true })
+    expect(targets.targetOf([grid, { data: 'cgmes:model:DL:a:0', graph: 'cgmes:model:DL', mas: 'http://a' }], grid, 'DL')).toEqual({ graph: 'cgmes:model:DL:a:0', isNew: false })
   })
   it('needs a schema that creates diagrams', () => {
     const mark = (profile, concrete) => ({ graph: uri(`cgmes:schema:${profile}`), class: uri(`${CIM}Diagram`), concrete: literal(concrete), described: literal(false) })
     expect(generate.diagramProfile(readClasses([mark('DL', true)]))).toEqual({ profile: 'DL', namespace: CIM })
     expect(generate.diagramProfile(readClasses([]))).toBeNull()
+  })
+})
+
+// [utest->dsn~shared-diagrams~1]
+describe('a diagram of more than one authority', () => {
+  const north = { data: 'cgmes:model:EQ:a:20260101T003000Z', mas: 'http://a' }
+  const south = { data: 'cgmes:model:EQ:b:20260101T013000Z', mas: 'http://b' }
+  const owners = new Map([['s', north.data], ['t', south.data], ['u', south.data]])
+  const row = (p, o) => ({ s: uri(south.data), p: uri(p), o })
+  it('has the authorities of its substations', () => {
+    expect(targets.sourcesOfDiagram(owners, [north, south], new Set(['s', 't', 'u'])).authorities).toEqual(['http://a', 'http://b'])
+    expect(targets.sourcesOfDiagram(owners, [north, south], new Set(['t', 'u']))).toEqual({ grids: [south], authorities: ['http://b'] })
+  })
+  it('is common data with the time of the last grid', () => {
+    expect(targets.sharedTargetOf('http://example.org/the region/', [north, south], 'DL')).toEqual({ graph: 'cgmes:common:DL:example.org_the_region:20260101T013000Z', model: south })
+    expect(targets.sharedTargetOf('http://c', [{ data: 'cgmes:model:EQ:a' }], 'DL').graph).toBe('cgmes:common:DL:c')
+  })
+  it('gets a proposal only from common data, and never the authority of a grid', () => {
+    const models = [north, { data: 'cgmes:boundary:EQ:x', mas: 'http://x' }, { data: 'cgmes:common:EQ:y', mas: 'http://y' }, { data: 'cgmes:common:DL:z', mas: 'http://z' }]
+    expect(targets.commonAuthorities(models, 'DL')).toEqual(['http://z', 'http://y'])
+    expect(targets.commonAuthorities([north, south], 'DL')).toEqual([])
+    const problem = (value) => targets.problemOfAuthority(value, ['http://a', 'http://b'])
+    for (const value of ['', 'region', 'http://', 'http://a/', 'https://b']) expect(problem(value), value).not.toBe('')
+    expect(problem('http://example.org/region')).toBe('')
+  })
+  it('links to all grids, and has no texts of one grid', () => {
+    const graph = 'cgmes:common:DL:c:20260101T013000Z'
+    const rows = [row('http://www.w3.org/1999/02/22-rdf-syntax-ns#type', uri(`${MD}FullModel`)), row(`${MD}Model.scenarioTime`, literal('2026-01-01T01:30:00Z')), row(`${MD}Model.modelingAuthoritySet`, literal('http://b')),
+      row(`${MD}Model.profile`, literal('eq')), row(`${MD}Model.description`, literal('text'))]
+    const result = targets.sharedInformation(rows, { graph, grids: [north, south], authority: 'http://c', profile: 'DL', profileIri: 'dl' })
+    expect(result.map(({ property, value }) => [property.split(/[#.]/).at(-1), value.value])).toEqual([['type', `${MD}FullModel`], ['scenarioTime', '2026-01-01T01:30:00Z'], ['modelingAuthoritySet', 'http://c'], ['profile', 'dl'], ['uses', north.data], ['uses', south.data]])
+    expect(new Set(result.map((item) => item.graph))).toEqual(new Set(['cgmes:common-info:DL:c:20260101T013000Z']))
+    const known = [row('https://arne-bdt.github.io/cimnemom/vocabulary#uses', uri(`${north.data}#commit`))]
+    expect([targets.isOwnedBy(rows, 'http://b'), targets.isOwnedBy(rows, 'http://b/'), targets.isOwnedBy([], 'http://b')]).toEqual([true, false, true])
+    expect(targets.linkStatements(known, { graph, grids: [north, south] }).map(({ value }) => value.value)).toEqual([south.data])
+  })
+  it('has the keyword of common data in a Dataset', () => {
+    const rows = [row('http://www.w3.org/1999/02/22-rdf-syntax-ns#type', uri('http://www.w3.org/ns/dcat#Dataset')), row('http://purl.org/dc/terms/conformsTo', uri('eq')), row('http://www.w3.org/ns/dcat#isVersionOf', uri('http://b')), row('http://www.w3.org/ns/dcat#keyword', literal('EQ'))]
+    const result = targets.sharedInformation(rows, { graph: 'cgmes:common:DL:c', grids: [south], authority: 'http://c', profile: 'DL', profileIri: 'dl' })
+    expect(result.filter(({ property }) => property.endsWith('keyword')).map(({ value }) => value.value)).toEqual(['DL', 'CD'])
+    expect(result.find(({ property }) => property.endsWith('isVersionOf')).value).toEqual(uri('http://c'))
   })
 })

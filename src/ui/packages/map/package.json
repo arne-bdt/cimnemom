@@ -1,0 +1,25 @@
+{
+  "name": "@cimnemom/map",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read locations, and draw a background for them",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./Background.svelte": "./Background.svelte",
+    "./Source.svelte": "./Source.svelte",
+    "./style.css": "./style.css",
+    "./contract.json": "./contract.json"
+  },
+  "dependencies": {
+    "@cimnemom/cim": "*",
+    "@cimnemom/drawing": "*",
+    "@protomaps/basemaps": "5.7.2",
+    "maplibre-gl": "6.23.1",
+    "pmtiles": "4.5.0"
+  },
+  "peerDependencies": {
+    "svelte": "^5.63.0"
+  }
+}

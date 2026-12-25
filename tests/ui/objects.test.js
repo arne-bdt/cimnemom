@@ -3,7 +3,7 @@ import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
 import { exportPath, importPath, loadPath, runSteps, typeOf } from '../../src/ui/lib/files.js'
 import * as objects from '../../src/ui/lib/objects.js'
 import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
-import { commonProperties, homes, rank, readClasses } from '../../src/ui/lib/schema.js'
+import { iri, commonProperties, homes, rank, readClasses } from '@cimnemom/cim'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
 const uri = (value) => ({ type: 'uri', value })
@@ -50,7 +50,7 @@ describe('the search', () => {
     expect(objects.nameFilter('Ab')).toBe('CONTAINS(LCASE(STR(?name)), "ab")')
     expect(objects.nameFilter('T.1*')).toBe('REGEX(STR(?name), "^T\\\\.1.*$", "i")')
     expect(objects.nameFilter('") } DELETE \\')).toBe('CONTAINS(LCASE(STR(?name)), "\\") } delete \\\\")')
-    expect(objects.iri('urn:x> } #')).toBe('<urn:x%3E%20%7D%20#>')
+    expect(iri('urn:x> } #')).toBe('<urn:x%3E%20%7D%20#>')
   })
   it('knows the forms of an identifier', () => {
     const uuid = '5a8f1f5c-3c3b-4b0e-9d2a-0a4f3a1b2c3d'

@@ -1,0 +1,21 @@
+{
+  "name": "@cimnemom/drawing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Draw a grid with symbols, voltages and the results of a power flow",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./Picture.svelte": "./Picture.svelte",
+    "./style.css": "./style.css",
+    "./contract.json": "./contract.json"
+  },
+  "dependencies": {
+    "@cimnemom/cim": "*"
+  },
+  "peerDependencies": {
+    "carbon-components-svelte": "0.114.15",
+    "svelte": "^5.63.0"
+  }
+}

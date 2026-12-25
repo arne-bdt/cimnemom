@@ -1,4 +1,4 @@
-import { middle } from './picture.js'
+import { middle } from './geometry.js'
 import { hasState } from './symbols.js'
 
 /** The colors and the texts of a drawing. The colors are in style.css. The functions only select the name of a color. */

@@ -1,0 +1,16 @@
+{
+  "package": "@cimnemom/map",
+  "title": "Map",
+  "functions": {
+    "show": {
+      "title": "Map",
+      "needs": [
+        {"any": ["Location.PowerSystemResources"], "profiles": ["GL"]},
+        {"any": ["PositionPoint.xPosition"], "profiles": ["GL"]}
+      ],
+      "uses": [
+        {"profiles": ["GL"], "names": ["Location.CoordinateSystem", "CoordinateSystem.crsUrn", "PositionPoint.Location", "PositionPoint.yPosition", "PositionPoint.sequenceNumber"]}
+      ]
+    }
+  }
+}

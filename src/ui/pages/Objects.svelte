@@ -2,7 +2,7 @@
   import { Button, Search } from 'carbon-components-svelte'
   import * as model from '../lib/model.js'
   import { ROWS, commentsQuery, identifier, objectsQuery, readComment, readSearch, readTypes, searchQuery, typesQuery } from '../lib/objects.js'
-  import { localName, profileOf } from '../lib/schema.js'
+  import { localName, profileOf } from '@cimnemom/cim'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'

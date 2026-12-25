@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { cameraOf, hasBackground, plainLayers } from '../../src/ui/lib/background.js'
-import { project } from '../../src/ui/lib/picture.js'
+import { cameraOf, hasBackground, plainLayers } from '../../src/ui/packages/map/background.js'
+import { project } from '@cimnemom/map'
 
 // [utest->dsn~map-background~1]
 describe('the background of the map', () => {

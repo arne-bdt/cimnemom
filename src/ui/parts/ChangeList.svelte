@@ -1,5 +1,5 @@
 <script>
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   import Table from './Table.svelte'
   /** The changed objects with the values before and after the change. */
   let { result, linkOf, action } = $props()

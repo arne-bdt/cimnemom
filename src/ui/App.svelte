@@ -2,7 +2,7 @@
   import { Content, Header, HeaderNav, HeaderNavItem, HeaderUtilities, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
   import { read } from './lib/api.js'
   import * as model from './lib/model.js'
-  import { CLASSES, readClasses } from './lib/schema.js'
+  import { CLASSES, readClasses } from '@cimnemom/cim'
   import { query } from './lib/api.js'
   import Problem from './parts/Problem.svelte'
   import Overview from './pages/Overview.svelte'

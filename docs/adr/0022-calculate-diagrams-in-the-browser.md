@@ -18,7 +18,7 @@ Many models contain no data of the profile DL, and then a user sees no diagram. 
 
 ## Decision
 
-We will use option 1. The identifiers are UUIDs with version 5. The namespace for them is in `src/ui/lib/uuid.js`.
+We will use option 1. The identifiers are UUIDs with version 5. The namespace for them is in `src/ui/packages/diagrams/uuid.js`.
 
 ## Consequences
 

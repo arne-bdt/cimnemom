@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import * as electric from '../../src/ui/lib/electric.js'
-import * as paint from '../../src/ui/lib/paint.js'
-import { readClasses } from '../../src/ui/lib/schema.js'
-import * as symbols from '../../src/ui/lib/symbols.js'
+import * as electric from '@cimnemom/drawing'
+import * as paint from '@cimnemom/drawing'
+import { readClasses } from '@cimnemom/cim'
+import * as symbols from '../../src/ui/packages/drawing/symbols.js'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
 const uri = (value) => ({ type: 'uri', value })

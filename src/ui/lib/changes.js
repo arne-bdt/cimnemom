@@ -1,5 +1,6 @@
 import { change, query, readPatchSince } from './api.js'
-import { namesQuery, propertiesQuery, readObjects, readProperties, LINK_LIMIT, iri, inGraphs } from './objects.js'
+import { inGraphs, iri } from '@cimnemom/cim'
+import { namesQuery, propertiesQuery, readObjects, readProperties, LINK_LIMIT } from './objects.js'
 import { changedObjects, readPatch } from './patch.js'
 import { updateOf } from './edit.js'
 

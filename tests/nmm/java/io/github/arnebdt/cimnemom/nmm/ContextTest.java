@@ -15,6 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
         "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ContextTest extends GridTestBase {
 
+    private static final String REGION = "http://example.org/region";
+
     private HttpResponse<String> checkVocabulary(String sparql, String type) throws Exception {
         return send("POST", "/" + dataset + "/vocabulary-check", sparql, "Content-Type", "application/sparql-" + type);
     }
@@ -221,7 +223,7 @@ class ContextTest extends GridTestBase {
         assertProblem(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SV", null), 409, "model_conflict");
     }
 
-    // [utest->dsn~context-neighbours~1]
+    // [utest->dsn~context-neighbours~2]
     @Test
     void addsDataThatRefersToTheGrid() throws Exception {
         loadNorth();
@@ -229,6 +231,24 @@ class ContextTest extends GridTestBase {
         load(period, period.replace(id('6'), id('7')).replace("example.org/border", "example.org/late").replace("2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"));
         var context = context("scenarioTime=" + T1 + mas(NORTH));
         assertThat(context.get("models").toString()).contains("cgmes:model:DL:example.org_border", "data that refers to the selected data").doesNotContain("example.org_late");
+    }
+
+    // [utest->dsn~shared-data~1]
+    @Test
+    void addsCommonDataOnlyTogetherWithAllOfItsGrids() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(id('5'), "CoreEquipment", SOUTH, T1, 1, "south"));
+        assertThat(load(zip(model(id('6'), "DiagramLayout", REGION, T1, 1, "shared", EQ, id('5'))), "application/zip", "kind=common").statusCode()).isEqualTo(201);
+        var shared = "cgmes:common:DL:example.org_region:20260101T003000Z";
+        for (var parameters : List.of("", mas(NORTH) + mas(SOUTH), mas(SOUTH) + mas(NORTH) + "&scenarioTime=" + T1)) {
+            assertThat(context(parameters).get("models").toString()).as(parameters).contains(shared);
+        }
+        assertThat(context(mas(NORTH)).get("models").toString()).doesNotContain(shared);
+        // At a different time, the diagram must not add the grid of the first time to the context.
+        load(model(id('7'), "CoreEquipment", NORTH, T2, 2, "eq later"));
+        for (var parameters : List.of("", mas(NORTH))) {
+            assertThat(context("scenarioTime=" + T2 + parameters).get("models").toString()).contains("cgmes:model:EQ:example.org_north:20260101T013000Z").doesNotContain(shared, "20260101T003000Z\",\"kind");
+        }
+        assertThat(context("scenarioTime=" + T1).get("models").toString()).contains(shared);
     }
 
     // [utest->dsn~context-interface~1]

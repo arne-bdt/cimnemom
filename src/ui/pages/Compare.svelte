@@ -4,7 +4,7 @@
   import { changesOf, namesAt } from '../lib/changes.js'
   import * as model from '../lib/model.js'
   import { compareChanges } from '../lib/scenarios.js'
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   import { inParallel } from '../lib/shapes.js'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'

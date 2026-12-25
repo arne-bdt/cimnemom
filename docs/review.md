@@ -150,10 +150,15 @@ Add new rows at the end. Delete a row after the review.
 | R144 | 2026-12-25 | You asked for a light and a dark appearance. The selection is in the browser, and it does not belong to the account of the user. | It depends on the screen and on the light in the room. | `dsn~ui-appearance~1` |
 | R145 | 2026-12-25 | You asked for diagrams from the data of the grid. The browser calculates them, and the result is unsaved data of the profile DL. The agent accepted ADR 22. | The server does not change, and the user sees the result before "Save". | [ADR 22](adr/0022-calculate-diagrams-in-the-browser.md) |
 | R146 | 2026-12-25 | The agent used your sequence. Compensation and lines are at the end, because you did not name them. Transformers are in the highest of their voltage levels. | Each object must have one place. | `dsn~diagram-order~1` |
-| R147 | 2026-12-25 | A diagram of several authorities belongs to one of them. The user can select a different one. | Each graph in the store has one authority. | `dsn~diagram-data~1` |
+| R147 | 2026-12-25 | A diagram of several authorities belongs to one of them. R155 replaces this. | Each graph in the store has one authority. | `dsn~diagram-data~2` |
 | R148 | 2026-12-25 | You asked for a local map server with an easy update. One map file in the NMM service replaces a server. The agent accepted ADR 23. | No additional service is necessary, and one command updates the file. | [ADR 23](adr/0023-serve-the-map-from-one-local-file.md) |
 | R149 | 2026-12-25 | The map is optional and gray. Without a file, the map looks as before. | The colors of the grid must stay clear. | `dsn~map-background~1` |
 | R150 | 2026-12-25 | The build now writes the licenses of all libraries into a file next to the web interface. | The licenses require this for each copy of the program. | `NOTICE` |
+| R155 | 2026-12-25 | You answered Q50: a diagram of several authorities is common data. The agent replaced R147 and accepted ADR 25. | The header permits one authority. The ENTSO-E documents contain no rule for such a diagram. | `req~shared-diagrams~1` |
+| R156 | 2026-12-25 | A shared diagram needs an authority of its own. The proposal comes from the common data in the context. Without common data, the user enters it. | The program must not invent an authority. | `dsn~shared-diagrams~1` |
+| R157 | 2026-12-25 | A context contains common data with links to grids only together with all of these grids. | Before, such data added a grid of a different time, and the complete context was an error. | `dsn~shared-data~1` |
+| R158 | 2026-12-25 | Diagrams, the map, the drawing and the functions for CIM are four packages. The agent approved both new requirements, because you asked for them. | The diagrams and the map use the same drawing. Fewer packages would connect them. | `dsn~view-packages~1` |
+| R159 | 2026-12-25 | A contract names classes and properties, not versions of profiles. A mode without the necessary data is now disabled, and the page tells the reason. The agent added three terms to the glossary. | The server is generic, and a different profile can contain the same classes. | `dsn~package-contracts~1` |
 
 ## Questions
 
@@ -179,4 +184,3 @@ Add new rows at the end. Delete a row after the review.
 | Q32 | 2026-12-25 | Must a person who logs in with Google or Microsoft get a role automatically? | At this time, an administrator gives the role. An automatic role lets each person with such an account read the data. |
 | Q33 | 2026-12-25 | Must an administrator limit permissions to some datasets? | At this time, they apply to all datasets. |
 | Q34 | 2026-12-25 | Must an approval need a second person? | At this time, a model manager can also merge the own changes. |
-| Q50 | 2026-12-25 | Which authority must own a diagram that shows the grids of several authorities? | The proposal is the authority with the most substations. |

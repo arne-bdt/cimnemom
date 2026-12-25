@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { questions, readConflicts, resolution } from '../../src/ui/lib/conflict.js'
 import * as edit from '../../src/ui/lib/edit.js'
-import { readClasses } from '../../src/ui/lib/schema.js'
+import { readClasses } from '@cimnemom/cim'
 import * as session from '../../src/ui/lib/session.js'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'

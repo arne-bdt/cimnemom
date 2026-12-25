@@ -5,7 +5,7 @@
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import * as rules from '../lib/rules.js'
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   import { branchOf, readAuthor } from '../lib/session.js'
   import * as shapes from '../lib/shapes.js'
   import Loader from '../parts/Loader.svelte'

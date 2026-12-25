@@ -560,20 +560,34 @@ class Contexts {
             return null;
         }
 
+        /**
+         * Common data that belongs to some grids, for example a diagram of more than one authority. It is useful only together with them.
+         * Its links must not add a different version of a grid to the context.
+         */
+        // [impl->dsn~shared-data~1]
+        private boolean isShared(WorkingData data) {
+            return data.part().kind() == Kind.COMMON && dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID);
+        }
+
+        private boolean hasAllLinks(WorkingData data) {
+            return dependencies.links(data).stream().allMatch(link -> {
+                var target = chosen.get(link.part().series());
+                return target != null && target.data().part().equals(link.part());
+            });
+        }
+
         /** Add data without a scenario time of its own that refers to the grids in the context, for example contingencies. */
-        // [impl->dsn~context-neighbours~1]
+        // [impl->dsn~context-neighbours~2]
         private void addNeighbours() {
             boolean progress = true;
             while (progress) {
                 progress = false;
                 var found = new LinkedHashMap<String, WorkingData>();
-                newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.hasPeriod() && slots.covers(data, time) && !isResult(data))
+                newest.values().stream().filter(data -> isShared(data)
+                                || data.part().kind() == Kind.GRID && data.hasPeriod() && slots.covers(data, time) && !isResult(data))
                         .filter(data -> !chosen.containsKey(data.part().series()) && !leftOut.containsKey(data.part().model()))
                         .filter(data -> dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID))
-                        .filter(data -> dependencies.links(data).stream().allMatch(link -> {
-                            var target = chosen.get(link.part().series());
-                            return target != null && target.data().part().equals(link.part());
-                        }))
+                        .filter(this::hasAllLinks)
                         .sorted(TimeSlots.best(time))
                         .forEach(data -> found.put(data.part().series(), data));
                 for (var data : found.values()) {
@@ -583,10 +597,11 @@ class Contexts {
             }
         }
 
-        /** Without a selected authority, the context also contains all boundaries and all common data. */
+        /** Without a selected authority, the context also contains all boundaries and all common data that agrees with the grids. */
         private void addOtherKinds() {
             var found = new LinkedHashMap<String, WorkingData>();
             newest.values().stream().filter(data -> data.part().kind() != Kind.GRID && !chosen.containsKey(data.part().series()))
+                    .filter(data -> !isShared(data) || hasAllLinks(data))
                     .sorted(TimeSlots.best(time))
                     .forEach(data -> found.put(data.part().series(), data));
             found.values().forEach(data -> {

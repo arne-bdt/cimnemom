@@ -1,6 +1,6 @@
 # Design: Web Interface
 
-The code is in `src/ui`. The web interface uses the same HTTP interfaces as other clients. For objects, it uses SPARQL. Thus each user can do the same queries in a different program. The program contains no list of classes or profiles: all of this information comes from the schemas of the dataset.
+The code is in `src/ui`. The web interface uses the same HTTP interfaces as other clients. For objects, it uses SPARQL. Thus each user can do the same queries in a different program. The pages contain no list of classes or profiles: all of this information comes from the schemas of the dataset. Only the [packages for the views](#packages-for-the-views) know some classes, and their contracts name them.
 
 ### Delivery of the Web Interface
 `dsn~ui-delivery~2`
@@ -503,7 +503,7 @@ Needs: impl, utest
 
 Status: approved
 
-We drew all symbols for this project as SVG paths in `src/ui/lib/symbols.js`. They have the usual form of electrical diagrams, but they are not copies from a standard. The database of IEC 60617 has a license that does not permit copies.
+We drew all symbols for this project as SVG paths in `src/ui/packages/drawing/symbols.js`. They have the usual form of electrical diagrams, but they are not copies from a standard. The database of IEC 60617 has a license that does not permit copies.
 
 A class without its own symbol uses its nearest superclass in the schemas, and at the end a circle. Three symbols need more data than the class:
 
@@ -602,7 +602,7 @@ Status: approved
 
 The page uses the themes `white` and `g100` of Carbon. The selection stays in the browser. The page reads it before it draws anything, thus there is no flash of the wrong theme. Other tabs of the same browser follow a change immediately.
 
-All colors that are not from Carbon have a separate value for each theme in `src/ui/style.css`.
+All colors that are not from Carbon have a separate value for each theme in `src/ui/style.css` or in the styles of a [package](#packages-for-the-views).
 
 Covers:
 - `req~ui-appearance~1`
@@ -614,7 +614,7 @@ Needs: impl, utest
 
 Status: approved
 
-The decision is in [ADR 22](../adr/0022-calculate-diagrams-in-the-browser.md). The code is in `src/ui/lib/layout.js`.
+The decision is in [ADR 22](../adr/0022-calculate-diagrams-in-the-browser.md). The code is in `src/ui/packages/diagrams/layout.js`.
 
 The [requirement](../requirements/web-interface.md) gives the first four groups. Compensation follows, then lines and all other objects. In a group, the name decides, and then the identifier. A number in a name counts as a number, thus "Line 2" is before "Line 10".
 
@@ -673,7 +673,7 @@ The identifiers are UUIDs with version 5. The name of a diagram contains the gra
 
 Thus a second calculation replaces the first diagram. The browser sends only the differences.
 
-`crypto.subtle` does not operate on a page without HTTPS. Thus `src/ui/lib/uuid.js` contains the hash function SHA-1.
+`crypto.subtle` does not operate on a page without HTTPS. Thus `src/ui/packages/diagrams/uuid.js` contains the hash function SHA-1.
 
 Covers:
 - `req~generated-diagrams~1`
@@ -681,18 +681,89 @@ Covers:
 Needs: impl, utest
 
 ### Data of a Generated Diagram
-`dsn~diagram-data~1`
+`dsn~diagram-data~2`
 
 Status: approved
 
 The browser sends the statements to a temporary branch, as for all [changes](#page-with-the-changes). The user then sees the diagram, and saves or discards it.
 
-The diagram belongs to one authority. The proposal is the authority with the most of the selected substations. If the context contains DL data of this authority, the diagram goes into this data. Otherwise, the browser makes new DL data with the time of the grid. It copies the [information](contexts.md#working-data) of the grid and changes the profile. The new data uses the grid data.
+If all substations come from one authority, the diagram belongs to it. Otherwise, it is a [shared diagram](#shared-diagrams). If the context contains DL data of this authority, the diagram goes into this data. Otherwise, the browser makes new DL data with the time of the grid. It copies the [information](contexts.md#working-data) of the grid and changes the profile. The new data uses the grid data.
 
 Diagrams with more than 60,000 points are not possible, because the page cannot draw them.
 
 Covers:
 - `req~generated-diagrams~1`
+
+Needs: impl, utest
+
+### Shared Diagrams
+`dsn~shared-diagrams~1`
+
+Status: approved
+
+The decision is in [ADR 25](../adr/0025-separate-the-views-and-share-diagrams.md). The query for the owner of each substation uses only grids, not boundaries.
+
+A shared diagram goes into the graph `cgmes:common:DL:AUTHORITY:TIME`. The time is that of the grid with the last start. The new information contains the type, the time, the authority, the profile and one link `uses` for each grid. A `dcat:Dataset` also gets the keyword `CD`. The browser copies no other text, because it applies only to one grid.
+
+The proposal for the authority is that of the common data in the context. The profile for diagrams has priority. Without common data, the field is empty, and the user must enter an address. The authority of one of the grids is not permitted.
+
+All shared diagrams of one authority and one time are in the same graph. Thus their links apply together. If a new diagram adds a grid, a context needs this grid for the other diagrams also. The page tells the user before this occurs, and a different authority prevents it. The browser adds links, but it deletes none.
+
+The [context](contexts.md#common-data-for-some-grids) decides when a shared diagram is visible. It contains the names of objects of all its grids. The [permissions](login.md) for its own authority and profile decide who can read it, not the permissions for the grids. Thus an administrator gives this permission only to users who can know these names.
+
+Covers:
+- `req~shared-diagrams~1`
+
+Needs: impl, utest
+
+### Packages for the Views
+`dsn~view-packages~1`
+
+Status: approved
+
+The folder `src/ui/packages` contains four npm packages:
+
+| Package | Content | Uses |
+|---|---|---|
+| `@cimnemom/cim` | Read schemas, write queries, compare a contract with the data | - |
+| `@cimnemom/drawing` | Symbols, voltages, results of a power flow and the picture | `cim` |
+| `@cimnemom/diagrams` | Read and calculate diagrams | `cim`, `drawing` |
+| `@cimnemom/map` | Read locations, draw the background | `cim`, `drawing` |
+
+`@cimnemom/drawing` is separate, because the diagrams and the map use the same picture. Each package has an entry point `index.js` without components, thus a program with Node.js can use it. The components and the styles are separate entry points.
+
+The packages do not know the pages, the addresses or the requests of the web interface. They return the text of a query and read its rows. The place of a new diagram in the store is a part of the web interface.
+
+A test reads all imports. It fails if a package uses a file or a library that its `package.json` does not name. It also fails if the web interface uses a file that is not an entry point.
+
+Covers:
+- `req~view-contracts~1`
+
+Needs: impl, utest
+
+### Contracts of the Packages
+`dsn~package-contracts~1`
+
+Status: approved
+
+Each package for a view has a file `contract.json`. For each function, it contains these lists:
+
+| List | Meaning |
+|---|---|
+| `needs` | The data must contain one of the names in each entry |
+| `uses` | Without these names, a detail is absent |
+| `writes` | The schemas must contain these names, because the function makes such data |
+
+The names have no namespace, because each version of CIM has its own. Each entry also names the usual profiles of CGMES. They are only information: the loaded schemas decide.
+
+For example, the arrows for the flow need `SvPowerFlow.p` or `SvVoltage.v`. The loading also needs a limit. The map needs `Location.PowerSystemResources` and `PositionPoint.xPosition`.
+
+A function compares the contract with the schemas and with the data of the context. It finds two types of gaps: no schema contains the name, or the context contains no data with it. The page disables the function and names the profile. If the context left out this profile, the page also shows the reason.
+
+A test makes each query and finds names that are not in the contract. A different test compares the usual profiles with the schemas of CGMES 3.0.
+
+Covers:
+- `req~view-contracts~1`
 
 Needs: impl, utest
 

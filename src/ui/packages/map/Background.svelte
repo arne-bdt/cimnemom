@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { cameraOf, MAP_FILE } from '../lib/background.js'
+  import { cameraOf, MAP_FILE } from './background.js'
   /** @type {{ seen: object, unit: number, onready?: () => void }} */
   let { seen, unit, onready = () => {} } = $props()
   let isDark = $state(document.documentElement.getAttribute('theme') === 'g100')
@@ -11,7 +11,7 @@
     let isOpen = true
     const observer = new MutationObserver(() => { isDark = document.documentElement.getAttribute('theme') === 'g100' })
     observer.observe(document.documentElement, { attributeFilter: ['theme'] })
-    import('../lib/maplibre.js').then(({ makeBackground }) => {
+    import('./maplibre.js').then(({ makeBackground }) => {
       if (!isOpen) return
       const result = makeBackground(node, { file: new URL(MAP_FILE, location.href).href, isDark, camera: camera ?? { center: [0, 0], zoom: 0 } })
       result.isDark = isDark

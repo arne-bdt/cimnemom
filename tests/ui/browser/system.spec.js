@@ -389,6 +389,12 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
   const { problems, heading, table, done, area, files } = start(page, `picture-${browserName}`)
   const drawing = page.getByRole('application')
   await files()
+  await test.step('see which data the views need', async () => {
+    await area('Diagrams')
+    await expect(page.getByText('It is usually in the profile GL.')).toBeVisible()
+    await expect(page.getByText('It is usually in the profile DL.').first()).toBeVisible()
+    await area('Files')
+  })
   await test.step('import positions', async () => {
     await page.locator('#schemas').setInputFiles([schema('DiagramLayout'), schema('GeographicalLocation')])
     await done('GeographicalLocation')
@@ -415,12 +421,17 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
     await page.getByRole('link', { name: 'Show on the diagram North diagram' }).click()
     await expect(page.locator('section[aria-live]')).toContainText(/Breaker\s*open/)
   })
-  await test.step('select a mode, and see why it has no values', async () => {
-    await page.getByLabel('Colors', { exact: true }).selectOption('loading')
-    await expect(page).toHaveURL(/mode=loading/)
+  await test.step('see why a mode is not available', async () => {
+    await expect(page.getByLabel('Colors', { exact: true }).getByRole('option', { name: 'Loading' })).toBeDisabled()
+    await expect(page.getByLabel('Direction of the power flow')).toBeDisabled()
+    await page.getByText('Not available with this data').click()
+    await expect(page.getByText(/^Direction of the power flow: .*profile SV/)).toBeVisible()
+    // An address can contain a mode that is not available.
+    await page.goto(`${page.url()}&mode=loading`)
     await expect(page.getByText('This context contains no results of a power flow')).toBeVisible()
-    await page.getByLabel('Colors', { exact: true }).selectOption('supply')
-    await expect(page.getByRole('group', { name: 'Colors in this drawing' })).toContainText('no supply')
+    // This grid has no terminals. Without them, the supply is not known.
+    await expect(page.getByLabel('Colors', { exact: true }).getByRole('option', { name: 'Supply' })).toBeDisabled()
+    await page.goBack()
   })
   await test.step('select the dark appearance', async () => {
     const root = page.locator('html')
@@ -495,6 +506,16 @@ test('a user can make a diagram of a grid without diagrams', async ({ page, brow
     await page.getByRole('button', { name: 'Line EW: 91 %' }).click()
     await expect(page.locator('section[aria-live]')).toContainText('912 A of 1,000 A, permanent limit (PATL), calculated with the nominal voltage')
   })
+  await test.step('see the supply', async () => {
+    await page.getByLabel('Colors', { exact: true }).selectOption('supply')
+    await expect(page.getByRole('group', { name: 'Colors in this drawing' })).toContainText('no supply')
+  })
+  await test.step('see that the diagram belongs to the authority of its substations', async () => {
+    await page.getByRole('link', { name: 'See and save the changes' }).click()
+    await expect(page.getByRole('main')).toContainText('example.org_south')
+    await page.goBack()
+    await expect(heading('East and West')).toBeVisible()
+  })
   await test.step('save the diagram, and make it again', async () => {
     await page.getByRole('link', { name: 'See and save the changes' }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -506,6 +527,63 @@ test('a user can make a diagram of a grid without diagrams', async ({ page, brow
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByText('There are no changes')).toBeVisible()
     expect(await statements()).toBe(before)
+  })
+  expect(problems).toEqual([])
+})
+
+/** The same grid with other identifiers for a different authority. */
+const fileOf = (name, content) => ({ name, mimeType: 'application/xml', buffer: content })
+const upperGrid = () => fileOf('upper.xml', Buffer.from(readFileSync(data('grid.xml'), 'utf8')
+  .replace(/([0-9a-f]{7})([0-9a-f])(-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-)/g, (_, start, digit, end) => `${start}${(parseInt(digit, 16) ^ 1).toString(16)}${end}`)
+  .replaceAll('example.org/south', 'example.org/upper').replaceAll('>East<', '>Upper East<').replaceAll('>West<', '>Upper West<')))
+
+test('a diagram of two authorities is common data', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, done, files } = start(page, `shared-${browserName}`)
+  const GRAPH = 'cgmes:common:DL:example.org_region:20260101T003000Z'
+  const [SOUTH, UPPER] = ['mas=http%3A%2F%2Fexample.org%2Fsouth', 'mas=http%3A%2F%2Fexample.org%2Fupper']
+  await files()
+  await page.locator('#schemas').setInputFiles([schema('DiagramLayout')])
+  await done('DiagramLayout')
+  await page.locator('#models').setInputFiles([fileOf('grid.xml', readFileSync(data('grid.xml'))), upperGrid()])
+  await done('upper.xml')
+  await test.step('enter an authority for the diagram', async () => {
+    await page.goto(`/?dataset=${dataset}&view=draw&${SOUTH}&${UPPER}`)
+    const [authority, make] = [page.getByLabel('Authority (MAS) of the shared diagram'), page.getByRole('button', { name: 'Make the diagram' })]
+    await expect(authority).toHaveValue('')
+    await expect(make).toBeDisabled()
+    await authority.fill('http://example.org/south')
+    await expect(page.getByText('This is the authority of one of the grids.')).toBeVisible()
+    await authority.fill('http://example.org/region')
+    await page.getByLabel('Name', { exact: true }).fill('Both grids')
+    await make.click()
+    await expect(heading('Both grids')).toBeVisible()
+    await expect(page.getByRole('application')).toContainText('Upper East')
+  })
+  await test.step('save the diagram', async () => {
+    await page.getByRole('link', { name: 'See and save the changes' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('You edit a copy')).toHaveCount(0)
+  })
+  await test.step('see it only together with its grids', async () => {
+    for (const parameters of ['', `&${SOUTH}&${UPPER}`]) {
+      await page.goto(`/?dataset=${dataset}&view=diagrams${parameters}`)
+      await expect(table('Diagrams')).toContainText('Both grids')
+    }
+    await page.goto(`/?dataset=${dataset}&view=diagrams&${SOUTH}`)
+    await expect(page.getByText('There are no diagrams.')).toBeVisible()
+  })
+  await test.step('get the same authority as a proposal', async () => {
+    await page.goto(`/?dataset=${dataset}&view=draw&${SOUTH}&${UPPER}`)
+    await expect(page.getByLabel('Authority (MAS) of the shared diagram')).toHaveValue('http://example.org/region')
+  })
+  await test.step('export the diagram with links to both grids, and import it again', async () => {
+    const file = await page.request.get(`/${dataset}/cimxml?graph=cgmes:common:DL&${SOUTH}&${UPPER}`)
+    const text = await file.text()
+    expect(text.match(/Model\.DependentOn /g), text.slice(0, 2000)).toHaveLength(2)
+    const again = await page.request.post(`/${dataset}/cimxml`, { data: text, headers: { 'Content-Type': 'application/xml' } })
+    expect(again.status(), await again.text()).toBe(204)
+    const models = await (await page.request.get(`/${dataset}/models`)).json()
+    expect(models.filter((item) => item.data.profile === 'DL').map((item) => item.data.data)).toEqual([GRAPH])
   })
   expect(problems).toEqual([])
 })
