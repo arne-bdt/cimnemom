@@ -184,6 +184,3 @@ Add new rows at the end. Delete a row after the review.
 | Q21 | 2026-12-24 | Must a schema with a new version enter a dataset before a migration exists, if models use the old version? | The service rejects it. A new dataset can use the new version. |
 | Q24 | 2026-12-24 | In which form does the master data contain the headers of time series: a profile of its own, or properties in EQ? Which database supplies the values, and with which interface? | The server can omit a profile in a scenario. A client can replace each header with an update. There is no module for time series. |
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
-| Q32 | 2026-12-25 | Must a person who logs in with Google or Microsoft get a role automatically? | At this time, an administrator gives the role. An automatic role lets each person with such an account read the data. |
-| Q33 | 2026-12-25 | Must an administrator limit permissions to some datasets? | At this time, they apply to all datasets. |
-| Q34 | 2026-12-25 | Must an approval need a second person? | At this time, a model manager can also merge the own changes. |
