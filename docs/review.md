@@ -118,6 +118,10 @@ Add new rows at the end. Remove a row after the review.
 | R109 | 2026-12-25 | The agent wrote and approved the requirements of step W6, and did it before W5. An empty cell in a CSV file clears a value. | W5 needs the roles of M2. An export followed by an import must change nothing. | `dsn~ui-table~1`, `dsn~ui-csv~1` |
 | R110 | 2026-12-25 | The agent wrote and approved the requirements of step W7. The browser draws diagrams and maps without a library. | The page only shows the drawings. A library for editors is too large for this. | `dsn~ui-diagram~1`, `dsn~ui-map~1` |
 | R111 | 2026-12-25 | The map has no background. | A request for a background tells a different server the location of the grid. Refer to question Q30. | `dsn~ui-map~1` |
+| R140 | 2026-12-25 | You asked for symbols, colors for voltages, and more modes. The agent collected examples and selected four modes: voltage levels, loading, voltage and supply. | Each mode answers a different question, and other programs use the same modes. Arrows for the flow are an option in each mode. | [Research](research/grid-drawings.md) |
+| R141 | 2026-12-25 | The agent drew the symbols. It copied nothing from the standard IEC 60617. | The license of its database does not permit copies. | `dsn~ui-symbols~1` |
+| R142 | 2026-12-25 | The loading uses only permanent limits (PATL), and the lowest one if there are more. The steps are 50, 80 and 100 percent. | A permanent limit is the usual reference. You can give different steps. | `dsn~ui-results~1` |
+| R143 | 2026-12-25 | If a line has no `SvPowerFlow`, the browser calculates the flow from the voltages, and marks it as calculated. | Some models contain the flow only for injections. | `dsn~ui-results~1` |
 
 ## Questions
 

@@ -395,3 +395,61 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Symbols of the Equipment
+`req~ui-symbols~1`
+
+Status: approved
+
+If a diagram contains only one point for an object, the web interface must draw the usual electrical symbol of its class. The symbol of a switch must show if it is open.
+
+Rationale: There is no standard for the styles in the profile DL. Thus the data does not tell how an object looks.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Colors for Voltages
+`req~ui-voltage-colors~1`
+
+Status: approved
+
+The web interface must give each nominal voltage its own color. Two base voltages with the same value must have the same color.
+
+Rationale: Models from different authorities frequently contain the same voltage two times.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Results in a Drawing
+`req~ui-results~1`
+
+Status: approved
+
+A drawing must show the results of a power flow, if the context contains them. The user must see the loading in percent, the voltage and the direction of the flow.
+
+Each value must also be visible as a number. If a value does not exist, the web interface must tell the reason. If the results are outdated, it must show a warning.
+
+Rationale: A user finds a problem more quickly in a drawing than in a table.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Parts without Supply
+`req~ui-supply~1`
+
+Status: approved
+
+A drawing must show which parts of the grid have no connection to a source of energy.
+
+Rationale: One open switch can disconnect many objects.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

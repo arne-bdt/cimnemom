@@ -1,5 +1,6 @@
 import { inGraphs, iri } from './objects.js'
 import { localName, rank } from './schema.js'
+import { symbolFor } from './symbols.js'
 
 /** Functions for diagrams and maps. They change the points of the data into lines and symbols, and they do not use the document. */
 
@@ -55,17 +56,6 @@ LIMIT ${MAX_POINTS + 1}`
 export const placesQuery = ({ namespace, graphs }, object) => `SELECT DISTINCT ?diagram ?name WHERE {
   ${inGraphs(graphs, `?item ${names(namespace)('DiagramObject.IdentifiedObject')} ${iri(object)} ; ${names(namespace)('DiagramObject.Diagram')} ?diagram OPTIONAL { ?diagram ${names(namespace)('IdentifiedObject.name')} ?name }`)}
 }`
-/** The switches with a state, for example from SSH. Without a state, the normal state from EQ applies. */
-export function statesQuery(classes, graphs) {
-  const switches = [...classes.keys()].filter((item) => localName(item) === 'Switch')
-  return switches.length ? `SELECT ?object ?property ?open WHERE { VALUES ?property { ${switches.flatMap((item) => [`${item}.open`, `${item}.normalOpen`]).map(iri).join(' ')} } ${inGraphs(graphs, '?object ?property ?open')} }` : ''
-}
-export function readStates(rows) {
-  const states = new Map()
-  for (const row of rows) if (row.property.value.endsWith('.open') || !states.has(row.object.value)) states.set(row.object.value, ['true', '1'].includes(row.open.value))
-  return states
-}
-
 /** The points of each item in the correct sequence. A point without two numbers is not usable. */
 function pointsOf(rows) {
   const items = new Map()
@@ -116,18 +106,6 @@ export function readMap(itemRows, pointRows) {
     items: shown.map(({ id, object, own }) => ({ id, object, points: own.map(({ x, y }) => known.length ? project([x, y]) : [x, -y]), rotation: 0, isPolygon: false, order: 0, text: '' })).sort((a, b) => b.points.length - a.points.length) }
 }
 
-/** The symbols come from the superclasses in the schemas. A class that is not in this list gets a circle. */
-const SYMBOLS = { Switch: 'switch', PowerTransformer: 'transformer', RotatingMachine: 'machine', EnergyConsumer: 'load', ShuntCompensator: 'shunt', EquivalentInjection: 'machine', ExternalNetworkInjection: 'machine', EnergySource: 'machine', Substation: 'station', Terminal: 'dot', ConnectivityNode: 'dot', TopologicalNode: 'dot' }
-export function symbolOf(classes, type) {
-  const queue = [type]
-  for (const item of queue) {
-    const symbol = SYMBOLS[localName(item)]
-    if (symbol) return symbol
-    for (const profile of classes.get(item)?.keys() ?? []) for (const parent of classes.parents.get(`${profile} ${item}`) ?? []) if (!queue.includes(parent)) queue.push(parent)
-  }
-  return 'circle'
-}
-
 /** The area that contains all points, with an edge around it. */
 export function boxOf(items, size = 0) {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
@@ -142,7 +120,7 @@ export function boxOf(items, size = 0) {
 const SAMPLES = 200
 /** The size of the symbols in the unit of the drawing. The data contains no size. Thus it comes from the usual distance between two symbols. */
 export function sizeOf(items) {
-  const symbols = items.filter((item) => item.points.length === 1 && item.symbol !== 'dot').map((item) => item.points[0])
+  const symbols = items.filter((item) => item.points.length === 1 && item.symbol !== 'dot' && item.symbol !== 'text').map((item) => item.points[0])
   const box = boxOf(items)
   const largest = Math.max(box.width, box.height) / 40
   if (symbols.length < 2) return largest
@@ -169,6 +147,49 @@ export const around = (item, whole, size) => {
 }
 export const isVisible = (item, view) => item.points.some(([x, y]) => x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height)
 
+const MAX_LABELS = 250
+/**
+ * The names that fit into the visible area without an overlap. Titles come first, then objects with a value, then long lines, then other objects.
+ * @param unit the size of one point of the screen
+ */
+export function labelsOf(items, unit, size) {
+  const rank = (item) => item.isTitle ? 0 : item.value ? 1 : item.symbol === 'line' ? 2 : 3
+  const seen = new Set()
+  const all = items.filter((item) => item.name && item.symbol !== 'dot' && !item.isWire).map((item) => {
+    const isLine = item.points.length > 1
+    const center = isLine ? middle(item.points) : { x: item.points[0][0], y: item.points[0][1] }
+    const text = item.value ? `${item.name} · ${item.value}` : item.name
+    return { id: item.id, text, isTitle: item.symbol === 'text', rank: rank({ ...item, isTitle: item.symbol === 'text' }), length: center.length ?? 0, key: `${item.object} ${text}`,
+      x: center.x + (isLine ? 7 * unit : item.symbol === 'text' ? 0 : size * 0.6), y: center.y - (item.symbol === 'text' ? 0 : 5 * unit) }
+  }).filter((label) => label.rank !== 2 || label.length > 20 * unit).sort((a, b) => a.rank - b.rank || b.length - a.length || (a.id < b.id ? -1 : 1))
+  const [width, height] = [6.4 * unit, 13 * unit]
+  const cells = new Map()
+  const labels = []
+  for (const label of all) {
+    if (labels.length === MAX_LABELS) break
+    if (seen.has(label.key)) continue
+    const [left, right, top, bottom] = [label.x, label.x + label.text.length * width, label.y - height, label.y]
+    const near = []
+    for (let row = Math.floor(top / height); row <= Math.floor(bottom / height); row++) near.push(row)
+    if (near.some((row) => cells.get(row)?.some((other) => left < other[1] && right > other[0] && top < other[3] && bottom > other[2]))) continue
+    for (const row of near) cells.has(row) ? cells.get(row).push([left, right, top, bottom]) : cells.set(row, [[left, right, top, bottom]])
+    seen.add(label.key)
+    labels.push(label)
+  }
+  return labels
+}
+
+/** The point in the middle of a line, the direction of the line there in degrees, and the length of its longest part. */
+export function middle(points, isForward = true) {
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]))
+  let rest = lengths.reduce((sum, length) => sum + length, 0) / 2
+  let i = 0
+  while (i < lengths.length - 1 && rest > lengths[i]) rest -= lengths[i++]
+  const [[x, y], [a, b]] = [points[i], points[i + 1]]
+  const part = lengths[i] ? rest / lengths[i] : 0
+  return { length: Math.max(...lengths), x: x + (a - x) * part, y: y + (b - y) * part, angle: Math.atan2(b - y, a - x) * 180 / Math.PI + (isForward ? 0 : 180) }
+}
+
 /** The lines for longitude and latitude in the visible area. */
 export function degreeLines(view) {
   const step = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 45].find((item) => view.width / item <= 10) ?? 90
@@ -179,13 +200,11 @@ export function degreeLines(view) {
     y: steps(latitudeOf(view.y + view.height), latitudeOf(view.y)).filter((value) => Math.abs(value) <= LIMIT).map((value) => ({ at: project([0, value])[1], text: label(value, 'NS') })) }
 }
 
-/** Add what the pages know about the objects: the name, the type, the symbol and the state. */
-export const describe = (items, found, classes, states) => {
-  const symbols = new Map()
-  return items.map((item) => {
-    const object = found.get(item.object)
-    const type = object?.type ?? ''
-    if (!symbols.has(type)) symbols.set(type, type ? symbolOf(classes, type) : 'dot')
-    return { ...item, type, name: object?.name || item.text, symbol: symbols.get(type), isOpen: states.get(item.object) ?? false }
-  })
-}
+/** Add what the pages know about the objects: the name, the type, the symbol and the state. Only a part with one point gets a symbol. */
+export const describe = (items, found, classes, structure) => items.map((item) => {
+  const object = found.get(item.object)
+  const type = object?.type ?? ''
+  const detail = structure.detailOf(item.object)
+  const symbol = item.points.length > 1 ? 'line' : item.text ? 'text' : type ? symbolFor(classes, type, { ...detail, unit: found.get(detail.unitId)?.type }) : 'dot'
+  return { ...item, type, name: item.text || object?.name || '', symbol, isOpen: structure.states.get(item.object) ?? false }
+})

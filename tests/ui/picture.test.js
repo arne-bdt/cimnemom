@@ -26,14 +26,6 @@ describe('a diagram', () => {
     const read = (orientation) => picture.readDiagram([{ item: uri('a'), orientation: uri(`${CIM}OrientationKind.${orientation}`) }], [point('a', 1, 2)]).items[0].points
     expect([read('negative'), read('positive')]).toEqual([[[1, 2]], [[1, -2]]])
   })
-  it('gets the symbols from the superclasses, also if they contain a circle', () => {
-    expect([picture.symbolOf(classes, `${CIM}Breaker`), picture.symbolOf(classes, `${CIM}Other`), picture.symbolOf(classes, 'unknown')]).toEqual(['switch', 'circle', 'circle'])
-  })
-  it('prefers the state from SSH to the normal state', () => {
-    const state = (property, open) => ({ object: uri('s'), property: uri(`${CIM}Switch.${property}`), open: literal(open) })
-    for (const rows of [[state('open', true), state('normalOpen', false)], [state('normalOpen', false), state('open', true)]]) expect(picture.readStates(rows).get('s')).toBe(true)
-    expect(picture.readStates([state('normalOpen', true)]).get('s')).toBe(true)
-  })
   it('has a usable size, also with one point or no point', () => {
     const items = [0, 10, 20].map((x) => ({ symbol: 'switch', points: [[x, 0]] }))
     expect(picture.sizeOf([...items, { symbol: 'route', points: [[0, 0], [1000, 0]] }])).toBe(6)
@@ -41,6 +33,18 @@ describe('a diagram', () => {
       const box = picture.boxOf(few, picture.sizeOf(few))
       expect(box.width > 0 && box.height > 0 && Object.values(box).every(Number.isFinite)).toBe(true)
     }
+  })
+  it('shows only names that do not overlap, and the values first', () => {
+    const item = (id, x, more) => ({ id, object: id, name: `name of ${id}`, symbol: 'breaker', points: [[x, 0]], ...more })
+    const items = [item('a', 0), item('b', 5), item('c', 10, { value: '90 %' }), item('d', 500), item('e', 900, { symbol: 'dot' }), item('f', 2000, { points: [[2000, 0], [2005, 0]], symbol: 'line' })]
+    expect(picture.labelsOf(items, 1, 10).map(({ text }) => text)).toEqual(['name of c · 90 %', 'name of d'])
+    // With a larger drawing, all names fit.
+    expect(picture.labelsOf(items, 0.01, 10)).toHaveLength(5)
+  })
+  it('finds the middle of a line with corners', () => {
+    expect(picture.middle([[0, 0], [10, 0], [10, 30]])).toEqual({ length: 30, x: 10, y: 10, angle: 90 })
+    expect(picture.middle([[0, 0], [10, 0]], false).angle).toBe(180)
+    expect(picture.middle([[1, 1], [1, 1]])).toMatchObject({ x: 1, y: 1 })
   })
   it('keeps the point below the pointer during a zoom', () => {
     const whole = { x: 0, y: 0, width: 100, height: 50 }

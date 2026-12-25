@@ -29,5 +29,5 @@ export default defineConfig({
     rollupOptions: { output: { entryFileNames: '[name]-[hash].js', chunkFileNames: '[name]-[hash].js', assetFileNames: '[name]-[hash][extname]' } },
   },
   // While you write the pages, the requests for data go to a service that already operates.
-  server: { proxy: { '^/(datasets|[^/@.]+/(version|sparql|models|context|cimxml|schemas|scenarios?|time-resolutions|shacl|update|data))': { target: SERVICE, changeOrigin: true, headers: { Origin: SERVICE } } } },
+  server: { proxy: { '^/(datasets($|[/?])|[^/@.]+/(version|sparql|models|context|cimxml|schemas|scenarios?|time-resolutions|shacl|update|data)($|[/?]))': { target: SERVICE, changeOrigin: true, headers: { Origin: SERVICE } } } },
 })

@@ -410,11 +410,11 @@ Status: approved
 
 The browser draws the diagram as SVG without a library. A context can contain diagrams from all profiles that create the class `Diagram`. The page draws 60,000 points at most.
 
-If the orientation is positive, the page changes the sign of `y`, because `y` goes down in SVG. A part with one point gets a symbol, and a part with more points is a line or an area. The symbol comes from the superclasses in the schemas. A class without a symbol gets a circle.
+If the orientation is positive, the page changes the sign of `y`, because `y` goes down in SVG. A part with one point gets a [symbol](#symbols), and a part with more points is a line or an area.
 
-The data does not contain the size of the symbols. The page calculates it from the usual distance between two symbols. A switch shows its state from `Switch.open`, or from `Switch.normalOpen` if there is no state.
+The data does not contain the size of the symbols. The page calculates it from the usual distance between two symbols.
 
-The user can change the visible area with the pointer, the buttons and the keyboard. Because the names of all objects do not fit, the page shows them only for 150 visible objects or fewer. A search finds an object by its name, thus a user does not need the pointer.
+The user can change the visible area with the pointer, the buttons and the keyboard. The page shows as many names as fit without an overlap: first the titles, then the objects with a value, then the lines. A search finds an object by its name, thus a user does not need the pointer.
 
 Covers:
 - `req~ui-diagram~1`
@@ -434,5 +434,97 @@ The map has no background. The images for a background come from a different ser
 
 Covers:
 - `req~ui-map~1`
+
+Needs: impl, utest
+
+### Symbols
+`dsn~ui-symbols~1`
+
+Status: approved
+
+We drew all symbols for this project as SVG paths in `src/ui/lib/symbols.js`. They have the usual form of electrical diagrams, but they are not copies from a standard. The database of IEC 60617 has a license that does not permit copies.
+
+A class without its own symbol uses its nearest superclass in the schemas, and at the end a circle. Three symbols need more data than the class:
+
+- A transformer has two or three circles, and an arrow if it has a `PhaseTapChanger`.
+- A machine shows the type of its generating unit, for example wind.
+- A shunt with a negative susceptance is a reactor.
+
+A switch shows its state from `Switch.open`, or from `Switch.normalOpen` if there is no state. A full square is a closed breaker.
+
+The page does not use `DiagramObjectStyle`. Its value is only a name, and no standard tells how to draw it.
+
+Covers:
+- `req~ui-symbols~1`
+
+Needs: impl, utest
+
+### Colors of the Voltages
+`dsn~ui-voltage-colors~1`
+
+Status: approved
+
+The color belongs to the number in `BaseVoltage.nominalVoltage`, and not to the object. Usual voltages have a fixed place in a palette of eight colors. If two voltages want the same place, the lower voltage gets the next free place. All voltages of the context decide, thus all diagrams of a context use the same colors. More than eight voltages share a grey color.
+
+A program compared the colors for persons with different types of color blindness. Neighbors in the list of voltages have a large difference. The colors for the dark appearance are separate. The list of the colors is the legend, and a click in it shows only these voltages.
+
+The voltage of an object comes from its base voltage, its voltage level, its bay or its node. The circles of a transformer have the colors of their sides. The page compares the location of the neighbors, because a diagram can contain a transformer upside down.
+
+Covers:
+- `req~ui-voltage-colors~1`
+
+Needs: impl, utest
+
+### Loading and Voltage
+`dsn~ui-results~1`
+
+Status: approved
+
+The page reads the power flow only if the user selects a mode that needs it. It uses `SvPowerFlow` of the terminals. If a line has no such values, the page calculates its flow from `SvVoltage` and the usual pi circuit. The text then contains the word "calculated".
+
+The loading is the flow divided by the lowest permanent limit (PATL) at each end. The larger of the two ends applies. A `CurrentLimit` needs the voltage at this end. If there is no `SvVoltage`, the nominal voltage applies, and the text tells this. Temporary limits do not apply. Without a flow or a limit, the object is grey.
+
+The colors go from green to red, with steps at 50, 80 and 100 percent. The width of a line repeats this information. The voltage is relative to the nominal voltage, from blue to red. Next to the drawing is a list of the worst values.
+
+If the context marks the results as outdated, the page shows a warning above the drawing. If a context has no results, the page tells the reason.
+
+Covers:
+- `req~ui-results~1`
+
+Needs: impl, utest
+
+### Areas with High or Low Voltage
+`dsn~ui-voltage-map~1`
+
+Status: approved
+
+In the mode for voltages, colored areas are behind the drawing. The value of a place is the mean of the near values, and a near value has more weight. A place without a near value has no color. The areas are only a help for the eye, because a voltage between two nodes does not exist.
+
+Covers:
+- `req~ui-results~1`
+
+Needs: impl, utest
+
+### Direction of the Flow
+`dsn~ui-flow~1`
+
+Status: approved
+
+An arrow in the middle of a line shows the direction of the active power. The data does not tell which end of the drawn line belongs to which terminal. Thus the page compares the ends with the locations of the neighbors in the drawing. If the answer is not clear, there is no arrow. The arrows do not move. The reason is in the [research](../research/grid-drawings.md).
+
+Covers:
+- `req~ui-results~1`
+
+Needs: impl, utest
+
+### Supply
+`dsn~ui-supply~1`
+
+Status: approved
+
+The page connects all nodes through closed switches, lines and transformers. A part with a generator, a converter or an injection has supply. The other parts have dashes and a warning color. This mode needs no power flow. It does not examine if the energy of the sources is sufficient.
+
+Covers:
+- `req~ui-supply~1`
 
 Needs: impl, utest

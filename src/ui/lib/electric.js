@@ -1,0 +1,223 @@
+import { inGraphs, iri } from './objects.js'
+import { localName } from './schema.js'
+
+/** What the drawings must know about the grid: voltages, flows and limits. The functions do not use the document. */
+
+/** Each CIM version has its own namespace, and extensions have more. */
+export const namespaces = (classes) => [...new Set([...classes.keys()].map((item) => item.slice(0, -localName(item).length)))]
+
+const STRUCTURE = ['Equipment.EquipmentContainer', 'ConductingEquipment.BaseVoltage', 'Bay.VoltageLevel', 'VoltageLevel.BaseVoltage', 'VoltageLevel.Substation', 'BaseVoltage.nominalVoltage', 'DCConverterUnit.Substation',
+  'PowerTransformerEnd.PowerTransformer', 'TransformerEnd.BaseVoltage', 'TransformerEnd.Terminal', 'TransformerEnd.endNumber', 'PhaseTapChanger.TransformerEnd', 'RotatingMachine.GeneratingUnit', 'PowerElectronicsUnit.PowerElectronicsConnection',
+  'LinearShuntCompensator.bPerSection', 'NonlinearShuntCompensatorPoint.NonlinearShuntCompensator', 'NonlinearShuntCompensatorPoint.b', 'EquivalentShunt.b',
+  'Terminal.ConductingEquipment', 'ACDCTerminal.sequenceNumber', 'ACDCTerminal.connected', 'Terminal.ConnectivityNode', 'Terminal.TopologicalNode', 'ConnectivityNode.TopologicalNode',
+  'ConnectivityNode.ConnectivityNodeContainer', 'TopologicalNode.ConnectivityNodeContainer', 'TopologicalNode.BaseVoltage', 'Switch.open', 'Switch.normalOpen']
+const RESULTS = ['SvPowerFlow.Terminal', 'SvPowerFlow.p', 'SvPowerFlow.q', 'SvVoltage.TopologicalNode', 'SvVoltage.v', 'SvVoltage.angle', 'ACLineSegment.r', 'ACLineSegment.x', 'ACLineSegment.bch', 'ACLineSegment.gch',
+  'OperationalLimitSet.Terminal', 'OperationalLimitSet.Equipment', 'OperationalLimit.OperationalLimitSet', 'OperationalLimit.OperationalLimitType', 'OperationalLimitType.isInfiniteDuration', 'OperationalLimitType.kind', 'OperationalLimitType.limitType',
+  'CurrentLimit.value', 'CurrentLimit.normalValue', 'ApparentPowerLimit.value', 'ApparentPowerLimit.normalValue']
+
+/** All values of some properties. The properties of one group are in different profiles, thus the browser joins them. */
+export const valuesQuery = (classes, graphs, names) => {
+  const known = namespaces(classes)
+  return `SELECT ?graph ?s ?p ?o WHERE { VALUES ?p { ${known.flatMap((namespace) => names.map((name) => iri(namespace + name))).join(' ')} } ${inGraphs(graphs, '?s ?p ?o')} }`
+}
+export const structureQuery = (classes, graphs) => valuesQuery(classes, graphs, STRUCTURE)
+export const resultsQuery = (classes, graphs) => valuesQuery(classes, graphs, RESULTS)
+
+/** A map from the property to a map from the subject to the value. Two profiles can repeat a statement. */
+function read(rows) {
+  const values = new Map()
+  for (const row of rows) {
+    const name = localName(row.p.value)
+    if (!values.has(name)) values.set(name, new Map())
+    if (!values.get(name).has(row.s.value)) values.get(name).set(row.s.value, row.o.value)
+  }
+  const none = new Map()
+  return (name) => values.get(name) ?? none
+}
+const number = (text) => { const value = text === undefined || !`${text}`.trim() ? NaN : Number(text); return Number.isFinite(value) ? value : undefined }
+const isTrue = (text) => text === 'true' || text === '1'
+/** Turn a map around: the value gives the list of the subjects. */
+function reverse(map) {
+  const found = new Map()
+  for (const [subject, value] of map) found.has(value) ? found.get(value).push(subject) : found.set(value, [subject])
+  return found
+}
+
+/** The voltage levels, the terminals and the details of the equipment. */
+export function readStructure(rows) {
+  const of = read(rows)
+  const voltageOf = (base) => number(of('BaseVoltage.nominalVoltage').get(base))
+  const levelOf = (container) => of('VoltageLevel.BaseVoltage').has(container) || of('VoltageLevel.Substation').has(container) ? container : of('Bay.VoltageLevel').get(container)
+  const nodeContainer = (node) => of('ConnectivityNode.ConnectivityNodeContainer').get(node) ?? of('TopologicalNode.ConnectivityNodeContainer').get(node)
+  const substationOf = (container) => of('VoltageLevel.Substation').get(levelOf(container)) ?? of('DCConverterUnit.Substation').get(container)
+  const terminals = new Map()
+  const equipment = new Map()
+  for (const [id, object] of of('Terminal.ConductingEquipment')) {
+    const connectivity = of('Terminal.ConnectivityNode').get(id)
+    const terminal = { id, object, number: number(of('ACDCTerminal.sequenceNumber').get(id)) ?? 1, isConnected: of('ACDCTerminal.connected').get(id) !== 'false',
+      node: connectivity ?? of('Terminal.TopologicalNode').get(id), topological: of('Terminal.TopologicalNode').get(id) ?? of('ConnectivityNode.TopologicalNode').get(connectivity) }
+    terminals.set(id, terminal)
+    equipment.has(object) ? equipment.get(object).push(terminal) : equipment.set(object, [terminal])
+  }
+  for (const list of equipment.values()) list.sort((a, b) => a.number - b.number || (a.id < b.id ? -1 : 1))
+  const ends = new Map()
+  const shifting = new Set(of('PhaseTapChanger.TransformerEnd').values())
+  for (const [end, transformer] of of('PowerTransformerEnd.PowerTransformer')) {
+    if (!ends.has(transformer)) ends.set(transformer, [])
+    ends.get(transformer).push({ end, number: number(of('TransformerEnd.endNumber').get(end)) ?? 9, voltage: voltageOf(of('TransformerEnd.BaseVoltage').get(end)), terminal: of('TransformerEnd.Terminal').get(end), isShifting: shifting.has(end) })
+  }
+  for (const list of ends.values()) list.sort((a, b) => a.number - b.number || (a.end < b.end ? -1 : 1))
+  const units = reverse(of('PowerElectronicsUnit.PowerElectronicsConnection'))
+  const points = reverse(of('NonlinearShuntCompensatorPoint.NonlinearShuntCompensator'))
+  const nodeVoltage = (node) => voltageOf(of('VoltageLevel.BaseVoltage').get(levelOf(nodeContainer(node)))) ?? voltageOf(of('TopologicalNode.BaseVoltage').get(node)) ?? voltageOf(of('TopologicalNode.BaseVoltage').get(of('ConnectivityNode.TopologicalNode').get(node)))
+  /** The nominal voltages of an object in kV. Only a transformer has more than one. */
+  function voltagesOf(object) {
+    if (ends.has(object)) return ends.get(object).map((end) => end.voltage)
+    const own = voltageOf(of('ConductingEquipment.BaseVoltage').get(object)) ?? voltageOf(of('VoltageLevel.BaseVoltage').get(levelOf(of('Equipment.EquipmentContainer').get(object)))) ?? voltageOf(of('VoltageLevel.BaseVoltage').get(object))
+    if (own !== undefined) return [own]
+    if (terminals.has(object)) {
+      const terminal = terminals.get(object)
+      const winding = ends.get(terminal.object)?.find((end) => end.terminal === object)
+      const voltage = winding?.voltage ?? nodeVoltage(terminal.node) ?? (ends.has(terminal.object) ? undefined : voltagesOf(terminal.object)[0])
+      return voltage === undefined ? [] : [voltage]
+    }
+    const voltage = nodeVoltage(object) ?? nodeVoltage(equipment.get(object)?.[0]?.node)
+    return voltage === undefined ? [] : [voltage]
+  }
+  const detailOf = (object) => ({ windings: ends.get(object)?.length, isPhaseShifter: ends.get(object)?.some((end) => end.isShifting), unitId: of('RotatingMachine.GeneratingUnit').get(object) ?? units.get(object)?.[0],
+    b: number(of('LinearShuntCompensator.bPerSection').get(object)) ?? number(of('EquivalentShunt.b').get(object)) ?? points.get(object)?.map((point) => number(of('NonlinearShuntCompensatorPoint.b').get(point))).find(Boolean) })
+  const states = new Map([...of('Switch.normalOpen'), ...of('Switch.open')].map(([object, value]) => [object, isTrue(value)]))
+  const nodes = new Set([...terminals.values()].map((terminal) => terminal.node).filter(Boolean))
+  const topologicalOf = (node) => of('ConnectivityNode.TopologicalNode').get(node) ?? node
+  return { terminals, equipment, ends, states, nodes, topologicalOf, voltagesOf, detailOf, substationOf, levelOf, nodeContainer, containerOf: (object) => of('Equipment.EquipmentContainer').get(object),
+    voltages: [...new Set([...of('BaseVoltage.nominalVoltage').values()].map(number).filter((value) => value > 0))].sort((a, b) => b - a) }
+}
+
+const ROOT3 = Math.sqrt(3)
+/**
+ * The power at the two ends of a line from the voltages at its ends, in MW and Mvar. The model is the usual pi circuit of ACLineSegment.
+ * @param from { v, angle } in kV and degrees
+ */
+export function lineFlow(from, to, { r, x, b = 0, g = 0 }) {
+  const square = r * r + x * x
+  if (!square) return null
+  const [ys, bs] = [r / square, -x / square]
+  const end = (one, two) => {
+    const angle = (one.angle - two.angle) * Math.PI / 180
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+    return { p: one.v * one.v * (ys + g / 2) - one.v * two.v * (ys * cos + bs * sin), q: -one.v * one.v * (bs + b / 2) - one.v * two.v * (ys * sin - bs * cos) }
+  }
+  return [end(from, to), end(to, from)]
+}
+
+// [impl->dsn~ui-results~1]
+/**
+ * The results of a power flow for each object, and the loading. The function never makes a value if a part of the data is absent.
+ */
+export function readResults(rows, structure) {
+  const of = read(rows)
+  const voltages = new Map()
+  for (const [id, node] of of('SvVoltage.TopologicalNode')) {
+    const v = number(of('SvVoltage.v').get(id))
+    if (v !== undefined) voltages.set(node, { v, angle: number(of('SvVoltage.angle').get(id)) })
+  }
+  const flows = new Map()
+  for (const [id, terminal] of of('SvPowerFlow.Terminal')) {
+    const p = number(of('SvPowerFlow.p').get(id))
+    if (p !== undefined) flows.set(terminal, { p, q: number(of('SvPowerFlow.q').get(id)) ?? 0 })
+  }
+  const isPermanent = (type) => isTrue(of('OperationalLimitType.isInfiniteDuration').get(type)) || /\.patl$/i.test(of('OperationalLimitType.kind').get(type) ?? of('OperationalLimitType.limitType').get(type) ?? '')
+  /** The lowest permanent limit of each terminal or equipment. More than one set can exist, for example for the seasons. */
+  const limits = (kind) => {
+    const found = new Map()
+    const values = new Map([...of(`${kind}.normalValue`), ...of(`${kind}.value`)])
+    for (const [id, text] of values) {
+      const value = number(text)
+      const set = of('OperationalLimit.OperationalLimitSet').get(id)
+      const place = of('OperationalLimitSet.Terminal').get(set) ?? of('OperationalLimitSet.Equipment').get(set)
+      if (!(value > 0) || !place || !isPermanent(of('OperationalLimit.OperationalLimitType').get(id))) continue
+      if (!found.has(place)) found.set(place, { value, count: 0 })
+      const entry = found.get(place)
+      entry.value = Math.min(entry.value, value)
+      entry.count++
+    }
+    return found
+  }
+  const [currents, powers] = [limits('CurrentLimit'), limits('ApparentPowerLimit')]
+  const perUnitOf = (terminal, object = terminal.object) => {
+    const v = voltages.get(terminal.topological)?.v
+    const nominal = structure.voltagesOf(terminal.id)[0] ?? structure.voltagesOf(object)[0]
+    return v > 0 && nominal > 0 ? v / nominal : undefined
+  }
+  const results = new Map()
+  for (const [object, terminals] of structure.equipment) {
+    let own = terminals.map((terminal) => flows.get(terminal.id))
+    let isCalculated = false
+    if (terminals.length === 2 && own.every((flow) => !flow)) {
+      const [r, x, b, g] = ['r', 'x', 'bch', 'gch'].map((name) => number(of(`ACLineSegment.${name}`).get(object)))
+      const [from, to] = terminals.map((terminal) => voltages.get(terminal.topological))
+      if (r !== undefined && x !== undefined && from?.angle !== undefined && to?.angle !== undefined && terminals.every((terminal) => terminal.isConnected)) {
+        const flow = lineFlow(from, to, { r, x, b, g })
+        if (flow) { own = flow; isCalculated = true }
+      }
+    }
+    let loading = null
+    terminals.forEach((terminal, i) => {
+      if (!own[i]) return
+      const power = Math.hypot(own[i].p, own[i].q)
+      const nominal = structure.voltagesOf(terminal.id)[0]
+      const measured = voltages.get(terminal.topological)?.v
+      const v = measured > 0 ? measured : nominal
+      const consider = (value, limit, unit) => {
+        const percent = value / limit.value * 100
+        if (Number.isFinite(percent) && (!loading || percent > loading.percent)) loading = { percent, value, limit: limit.value, unit, count: limit.count, isNominal: unit === 'A' && !(measured > 0) }
+      }
+      const current = currents.get(terminal.id) ?? currents.get(object)
+      const apparent = powers.get(terminal.id) ?? powers.get(object)
+      if (current && v > 0) consider(power * 1000 / (ROOT3 * v), current, 'A')
+      if (apparent) consider(power, apparent, 'MVA')
+    })
+    const perUnit = terminals.map((terminal) => perUnitOf(terminal)).filter((value) => value !== undefined)
+    // At a transformer, the value with the largest distance from 1 is important.
+    const voltage = perUnit.sort((a, b) => Math.abs(b - 1) - Math.abs(a - 1))[0]
+    if (own.some(Boolean) || voltage !== undefined) results.set(object, { flows: own, isCalculated, loading, voltage, kilovolts: terminals.map((terminal) => voltages.get(terminal.topological)?.v) })
+  }
+  /** The voltage at a terminal or a node. */
+  const voltageAt = (id) => {
+    const terminal = structure.terminals.get(id)
+    if (terminal) return perUnitOf(terminal)
+    const nominal = structure.voltagesOf(id)[0]
+    const v = voltages.get(structure.topologicalOf(id))?.v
+    return v > 0 && nominal > 0 ? v / nominal : undefined
+  }
+  return { results, voltageAt, hasFlows: flows.size > 0 || [...results.values()].some((item) => item.isCalculated), hasVoltages: voltages.size > 0, hasLimits: currents.size + powers.size > 0 }
+}
+
+// [impl->dsn~ui-supply~1]
+/**
+ * The parts of the grid that are connected through closed switches. A part without a source of energy has no supply.
+ * @param isSource tells for an object if it can supply energy
+ */
+export function readSupply(structure, isSource) {
+  const parents = new Map()
+  const find = (node) => {
+    let root = node
+    while (parents.has(root) && parents.get(root) !== root) root = parents.get(root)
+    while (parents.has(node) && parents.get(node) !== root) { const next = parents.get(node); parents.set(node, root); node = next }
+    return root
+  }
+  const usable = (terminals) => terminals.filter((terminal) => terminal.node && terminal.isConnected).map((terminal) => terminal.node)
+  for (const [object, terminals] of structure.equipment) {
+    if (structure.states.get(object)) continue
+    const [first, ...others] = usable(terminals)
+    for (const other of others) { const [a, b] = [find(first), find(other)]; if (a !== b) parents.set(b, a) }
+  }
+  const supplied = new Set()
+  for (const [object, terminals] of structure.equipment) if (isSource(object)) for (const node of usable(terminals)) supplied.add(find(node))
+  const hasSupply = (id) => {
+    if (structure.equipment.has(id)) { const nodes = usable(structure.equipment.get(id)); return nodes.length ? nodes.some((node) => supplied.has(find(node))) : false }
+    const terminal = structure.terminals.get(id)
+    return terminal ? terminal.isConnected && supplied.has(find(terminal.node)) : structure.nodes.has(id) ? supplied.has(find(id)) : undefined
+  }
+  return { hasSupply, count: supplied.size }
+}
