@@ -116,6 +116,8 @@ Add new rows at the end. Remove a row after the review.
 | R107 | 2026-12-25 | The agent wrote and approved the requirements of step W4. A new scenario now also gets the sets of shapes. | Without them, a user cannot validate the data of a scenario. | `dsn~ui-scenarios~1`, `dsn~scenario-copy~3` |
 | R108 | 2026-12-25 | The browser compares two scenarios. It shows only the changes since their start. | The names of the objects are equal in all scenarios. The server needs no new function. | `dsn~ui-compare~1` |
 | R109 | 2026-12-25 | The agent wrote and approved the requirements of step W6, and did it before W5. An empty cell in a CSV file clears a value. | W5 needs the roles of M2. An export followed by an import must change nothing. | `dsn~ui-table~1`, `dsn~ui-csv~1` |
+| R110 | 2026-12-25 | The agent wrote and approved the requirements of step W7. The browser draws diagrams and maps without a library. | The page only shows the drawings. A library for editors is too large for this. | `dsn~ui-diagram~1`, `dsn~ui-map~1` |
+| R111 | 2026-12-25 | The map has no background. | A request for a background tells a different server the location of the grid. Refer to question Q30. | `dsn~ui-map~1` |
 
 ## Questions
 
@@ -141,3 +143,4 @@ Add new rows at the end. Remove a row after the review.
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
 | Q28 | 2026-12-25 | Must a violation stop "Save"? | At this time, the web interface only shows the results. The server can already reject an import with violations. |
 | Q29 | 2026-12-25 | Must the settings for shapes apply to all users of a dataset? | At this time, each browser has its own settings. |
+| Q30 | 2026-12-25 | Is a background for the map necessary? If yes, which server supplies its images? | The map shows only lines for the degrees. A server in the network of the organization is the safe solution. |

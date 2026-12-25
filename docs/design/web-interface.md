@@ -402,3 +402,37 @@ Covers:
 - `req~ui-csv~1`
 
 Needs: impl, utest
+
+### Drawing of a Diagram
+`dsn~ui-diagram~1`
+
+Status: approved
+
+The browser draws the diagram as SVG without a library. A context can contain diagrams from all profiles that create the class `Diagram`. The page draws 60,000 points at most.
+
+If the orientation is positive, the page changes the sign of `y`, because `y` goes down in SVG. A part with one point gets a symbol, and a part with more points is a line or an area. The symbol comes from the superclasses in the schemas. A class without a symbol gets a circle.
+
+The data does not contain the size of the symbols. The page calculates it from the usual distance between two symbols. A switch shows its state from `Switch.open`, or from `Switch.normalOpen` if there is no state.
+
+The user can change the visible area with the pointer, the buttons and the keyboard. Because the names of all objects do not fit, the page shows them only for 150 visible objects or fewer. A search finds an object by its name, thus a user does not need the pointer.
+
+Covers:
+- `req~ui-diagram~1`
+
+Needs: impl, utest
+
+### Drawing of the Map
+`dsn~ui-map~1`
+
+Status: approved
+
+The map uses the same drawing as the diagram. For the coordinate system EPSG:4326, `xPosition` is the longitude and `yPosition` is the latitude. The page uses the Mercator projection and draws lines for the degrees.
+
+For a different coordinate system, the page draws the coordinates without a projection and shows a message. If the data contains more than one system, the locations with longitude and latitude have priority. The page shows the number of the other locations.
+
+The map has no background. The images for a background come from a different server, and the requests would contain the visible area.
+
+Covers:
+- `req~ui-map~1`
+
+Needs: impl, utest

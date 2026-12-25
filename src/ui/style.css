@@ -1,7 +1,7 @@
 /* Only what Carbon does not supply. The variables --cds-* are the colors of its themes. */
 :root { --edited: #0f62fe; --outdated: #8e6a00; --missing: #da1e28; }
 :root[theme='g100'] { color-scheme: dark; --edited: #78a9ff; --outdated: #f1c21b; --missing: #ff8389; }
-body { font-family: system-ui, sans-serif; background: var(--cds-ui-background); color: var(--cds-text-01); }
+body { font-family: system-ui, sans-serif; background: var(--cds-background); color: var(--cds-text-primary); }
 .bx--content { background: transparent; overflow-wrap: anywhere; }
 .bx--header__nav { overflow-x: auto; scrollbar-width: none; }
 main h1 { font-size: 1.6rem; margin: .25rem 0 .75rem; }
@@ -9,7 +9,7 @@ main h2 { font-size: 1.15rem; font-weight: 600; margin: 1.75rem 0 .5rem; }
 main h3 { font-size: 1rem; font-weight: 600; margin: 1.25rem 0 .25rem; }
 main p { margin: 0 0 .75rem; font-size: .95rem; }
 main strong { font-weight: 600; }
-main a { color: var(--cds-link-01); }
+main a { color: var(--cds-link-primary); }
 .bx--inline-notification { margin: 0 0 1rem; max-width: 60rem; }
 section > .bx--form-item:not(.bx--checkbox-wrapper) { max-width: 24rem; }
 main ul:not([class]) { list-style: disc; padding-left: 1.25rem; }
@@ -19,7 +19,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .bar, form.row, .row { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: end; margin-bottom: 1rem; }
 .bar { align-items: center; }
 .bar > *, .row > * { flex: 0 1 auto; width: auto; }
-.quiet { color: var(--cds-text-02); font-size: .9em; }
+.quiet { color: var(--cds-text-secondary); font-size: .9em; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .scroll { overflow-x: auto; margin-bottom: 1rem; }
 .scroll td, .scroll tbody th { white-space: nowrap; vertical-align: top; }
@@ -31,7 +31,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .edited { color: var(--edited); }
 .outdated { color: var(--outdated); }
 .missing { color: var(--missing); }
-.legend { margin-top: 1.5rem; font-size: .9rem; color: var(--cds-text-02); }
+.legend { margin-top: 1.5rem; font-size: .9rem; color: var(--cds-text-secondary); }
 form.context { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: end; margin-bottom: 1rem; }
 form.context fieldset { flex: 1 0 100%; min-width: 0; }
 form.context > :not(fieldset) { flex: 0 1 18rem; }
@@ -39,23 +39,23 @@ form.context > :not(fieldset) { flex: 0 1 18rem; }
 .choices > * { flex: 0 0 auto; }
 form.search { display: flex; margin-bottom: 1rem; }
 .filter { max-width: 24rem; margin-bottom: .5rem; }
-.pages { display: flex; gap: 1.5rem; }
-.problem { padding: .5rem 1rem; margin: 1rem 0; border-left: 4px solid var(--outdated); background: var(--cds-ui-01); }
+.pages { display: flex; flex-wrap: wrap; margin-bottom: 1rem; gap: 1.5rem; }
+.problem { padding: .5rem 1rem; margin: 1rem 0; border-left: 4px solid var(--outdated); background: var(--cds-layer-01); }
 .problem h2 { margin-top: .25rem; }
-.tree .tree { padding-left: 1.25rem; margin-left: .4rem; border-left: 1px solid var(--cds-ui-03); }
+.tree .tree { padding-left: 1.25rem; margin-left: .4rem; border-left: 1px solid var(--cds-border-subtle-01); }
 .tree li { padding: .15rem 0; }
 dt { font-weight: 600; }
 dd { margin: 0 0 .5rem; }
-.timeline li { padding: .4rem 0 .4rem 1rem; border-left: 3px solid var(--cds-ui-03); }
+.timeline li { padding: .4rem 0 .4rem 1rem; border-left: 3px solid var(--cds-border-subtle-01); }
 .timeline li.import, .timeline li.export { border-left-color: var(--edited); }
-.when { display: inline-block; min-width: 13rem; color: var(--cds-text-02); }
+.when { display: inline-block; min-width: 13rem; color: var(--cds-text-secondary); }
 details.selection { margin-bottom: 1rem; }
 details.selection form { margin-top: .75rem; }
 details { margin-bottom: .5rem; }
 summary { cursor: pointer; }
 .picker { cursor: pointer; padding-right: 1rem; }
 .picker:has(+ input:focus-visible) { outline: 2px solid var(--cds-focus); outline-offset: 2px; }
-.editing { padding: .6rem 1rem; margin: 0 0 1rem; border-left: 4px solid var(--edited); background: var(--cds-ui-01); font-size: .95rem; }
+.editing { padding: .6rem 1rem; margin: 0 0 1rem; border-left: 4px solid var(--edited); background: var(--cds-layer-01); font-size: .95rem; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr)); gap: 1rem 1.5rem; align-items: start; }
 .link .chosen { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2rem; font-size: .9rem; }
 .link .results { max-height: 14rem; overflow: auto; }
@@ -64,3 +64,18 @@ summary { cursor: pointer; }
 .cell:hover, .cell:focus { border-color: var(--cds-focus); outline: none; }
 .cell.changed { border-color: var(--edited); }
 .cell[aria-invalid='true'] { border-color: var(--missing); }
+.picture { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1rem; }
+.drawing { display: block; width: 100%; height: min(70vh, 46rem); border: 1px solid var(--cds-border-subtle-01); background: var(--cds-background); cursor: grab; touch-action: none; user-select: none; }
+.drawing:focus-visible { outline: 2px solid var(--cds-focus); }
+.drawing path, .drawing circle, .drawing rect, .drawing line { fill: none; stroke: var(--cds-text-secondary); stroke-width: 1.3px; vector-effect: non-scaling-stroke; }
+.drawing g.item { cursor: pointer; pointer-events: all; }
+.drawing .route { stroke-width: 1.8px; }
+.drawing .area { fill: var(--cds-layer-01); }
+.drawing .dot, .drawing .closed { fill: var(--cds-text-secondary); }
+.drawing .open { fill: var(--cds-background); }
+.drawing .item:hover * { stroke: var(--cds-focus); }
+.drawing .chosen * { stroke: var(--outdated); stroke-width: 3px; }
+.drawing .grid { stroke: var(--cds-border-subtle-01); stroke-width: 1px; }
+.drawing text { letter-spacing: 0; fill: var(--cds-text-primary); pointer-events: none; }
+.drawing text.degrees { fill: var(--cds-text-secondary); }
+@media (max-width: 60rem) { .picture { grid-template-columns: minmax(0, 1fr); } }

@@ -17,12 +17,14 @@
   import Scenarios from './pages/Scenarios.svelte'
   import Compare from './pages/Compare.svelte'
   import Many from './pages/Many.svelte'
+  import Diagrams from './pages/Diagrams.svelte'
+  import Drawing from './pages/Drawing.svelte'
   import Validation from './pages/Validation.svelte'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, scenarios: Scenarios, compare: Compare, table: Many }
-  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['validation', 'Validation'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
-  const AREA = { object: 'objects', commit: 'history', edit: 'objects', table: 'objects', compare: 'scenarios' }
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing }
+  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['diagrams', 'Diagrams'], ['validation', 'Validation'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
+  const AREA = { object: 'objects', commit: 'history', edit: 'objects', table: 'objects', diagram: 'diagrams', map: 'diagrams', compare: 'scenarios' }
 
   let address = $state.raw(location.search)
   let reloads = $state(0)

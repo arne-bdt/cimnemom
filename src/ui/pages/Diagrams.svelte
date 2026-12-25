@@ -1,0 +1,36 @@
+<script>
+  import * as model from '../lib/model.js'
+  import { diagramsQuery, locationsQuery, sourcesOf } from '../lib/picture.js'
+  import { openContext } from '../lib/view.js'
+  import ContextForm from '../parts/ContextForm.svelte'
+  import Gaps from '../parts/Gaps.svelte'
+  import Loader from '../parts/Loader.svelte'
+  import Table from '../parts/Table.svelte'
+  let { selection, data, navigate } = $props()
+  const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
+  const load = $derived.by(() => {
+    const [now, wanted] = [data, selection]
+    return async (signal) => {
+      const { report, classes, graphs, ask } = await openContext(now, wanted, signal)
+      const many = async (name, sparql) => (await Promise.all(sourcesOf(classes, graphs, name).map((source) => ask(sparql(source))))).flat()
+      const [diagrams, locations] = await Promise.all([many('Diagram', diagramsQuery), many('Location', locationsQuery)])
+      return { report, locations: new Set(locations.map((row) => row.object.value)).size,
+        diagrams: diagrams.filter((row) => row.diagram).map((row) => ({ id: row.diagram.value, name: row.name?.value || row.diagram.value, count: Number(row.count.value) })).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })) }
+    }
+  })
+</script>
+
+<svelte:head><title>Diagrams – {selection.dataset} – cimnemom</title></svelte:head>
+<h1>Diagrams and map</h1>
+<ContextForm entries={data.entries} {selection} {navigate} isShort />
+<Loader {load}>
+  {#snippet children(result)}
+    <Gaps report={result.report} {selection} />
+    {#if result.locations}<p><a href={link({ view: 'map' })}>Show the map</a> with {result.locations.toLocaleString('en')} objects.</p>{:else}<p>This context contains no locations. Import data of the profile GL to see a map.</p>{/if}
+    {#if result.diagrams.length}
+      <Table label="Diagrams" columns={['Diagram', 'Parts']}>
+        {#each result.diagrams as diagram (diagram.id)}<tr><th scope="row"><a href={link({ view: 'diagram', object: diagram.id })}>{diagram.name}</a></th><td class="number">{diagram.count.toLocaleString('en')}</td></tr>{/each}
+      </Table>
+    {:else}<p>This context contains no diagrams. Import data of the profile DL to see diagrams.</p>{/if}
+  {/snippet}
+</Loader>

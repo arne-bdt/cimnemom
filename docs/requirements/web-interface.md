@@ -365,3 +365,33 @@ Covers:
 - `feat~model-exchange~1`
 
 Needs: dsn
+
+### Diagrams in the Browser
+`req~ui-diagram~1`
+
+Status: approved
+
+The web interface must draw the diagrams from the data of the context. When the user selects an object in the drawing, it must show its name, its type and a link to its page.
+
+The web interface does not change diagrams.
+
+Rationale: Many users know the grid from its diagrams.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Map in the Browser
+`req~ui-map~1`
+
+Status: approved
+
+The web interface must draw the locations of objects on a map. It must not send the visible area to a different service.
+
+Rationale: The locations of a grid can be confidential.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

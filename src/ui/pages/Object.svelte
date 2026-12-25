@@ -1,6 +1,7 @@
 <script>
   import * as model from '../lib/model.js'
   import { factsQuery, linkCountsQuery, linksQuery, propertiesQuery, readFacts, readProperties } from '../lib/objects.js'
+  import { placesQuery, sourcesOf } from '../lib/picture.js'
   import { localName } from '../lib/schema.js'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -26,9 +27,12 @@
         .sort((a, b) => localName(a.property).localeCompare(localName(b.property), 'en'))
       const iris = [...new Set([...factRows.filter((row) => row.value.type === 'uri').map((row) => row.value.value), ...linkRows.filter((row) => row.s.type === 'uri').map((row) => row.s.value)])]
       const properties = [...new Set(factRows.map((row) => row.property.value))]
-      const [names, propertyRows] = await Promise.all([readNames(context, iris), properties.length ? ask(propertiesQuery(properties)) : []])
+      const isUsedBy = (name) => users.some((item) => localName(item.property) === name)
+      const [names, propertyRows, places] = await Promise.all([readNames(context, iris), properties.length ? ask(propertiesQuery(properties)) : [],
+        isUsedBy('DiagramObject.IdentifiedObject') ? Promise.all(sourcesOf(classes, graphs, 'DiagramObject').map((source) => ask(placesQuery(source, wanted.object)))) : []])
       title = object.name || localName(wanted.object)
-      return { report, object: factRows.length ? object : null, users, names, properties: readProperties(propertyRows) }
+      return { report, object: factRows.length ? object : null, users, names, properties: readProperties(propertyRows),
+        diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })
 </script>
@@ -37,7 +41,7 @@
 
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
 <Loader {load}>
-  {#snippet children({ report, object, users, names, properties })}
+  {#snippet children({ report, object, users, names, properties, diagrams, isOnMap })}
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
@@ -46,6 +50,10 @@
       <h1>{object.name || localName(selection.object)}</h1>
       <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })} title={object.type}>{localName(object.type)}</a>{:else}No type{/if} <code>{selection.object}</code></p>
       <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit></p>
+      {#if isOnMap || diagrams.length}
+        <ul class="pages">{#if isOnMap}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'map', with: selection.object })}>Show on the map</a></li>{/if}
+          {#each diagrams as diagram (diagram.id)}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagram', object: diagram.id, with: selection.object })}>Show on the diagram {diagram.name}</a></li>{/each}</ul>
+      {/if}
       <Gaps {report} {selection} />
       {#if !object.isCreated}<p class="problem">No profile in this context creates this object. The data only describes it.</p>{/if}
       {#if object.contradictions.length}
