@@ -9,7 +9,6 @@ import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
-import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 
@@ -30,7 +29,7 @@ final class BaseGraphs {
     private static final double TOLERANCE = 1.5;
     private static final Pattern TIME = Pattern.compile(":\\d{8}T\\d{6}(?:\\.\\d+)?Z$");
 
-    private record Entry(WeakReference<Graph> graph, int size, int[] sketch) {
+    private record Entry(WeakReference<GraphContent> graph, int size, int[] sketch) {
     }
 
     /** The lists never change. A change makes a new list. */
@@ -45,11 +44,11 @@ final class BaseGraphs {
     }
 
     /** Register a graph. Nobody can change it later. */
-    static void add(String series, Graph graph) {
+    static void add(String series, GraphContent graph) {
         if (graph.size() < MIN_TRIPLES) {
             return;
         }
-        var entry = new Entry(new WeakReference<>(graph), graph.size(), sketch(graph.find()));
+        var entry = new Entry(new WeakReference<>(graph), graph.size(), sketch(graph.view().find()));
         SERIES.compute(series, (name, entries) -> {
             var next = new ArrayList<Entry>();
             if (entries != null) {
@@ -58,6 +57,10 @@ final class BaseGraphs {
             next.add(entry);
             return List.copyOf(next);
         });
+    }
+
+    static boolean contains(String series) {
+        return SERIES.getOrDefault(series, List.of()).stream().anyMatch(entry -> !entry.graph().refersTo(null));
     }
 
     /** Forget the series without a graph in memory. */
@@ -70,19 +73,19 @@ final class BaseGraphs {
      * Find the graph of the series with the smallest number of differences. The number is an estimate. If it is much too large for
      * each graph, the result is empty. This is usual for calculated values such as SV.
      */
-    static Optional<Graph> find(String series, Set<Triple> content) {
+    static Optional<GraphContent> find(String series, Set<Triple> content) {
         var entries = SERIES.getOrDefault(series, List.of());
         if (content.size() < MIN_TRIPLES || entries.isEmpty()) {
             return Optional.empty();
         }
         var sketch = sketch(content.iterator());
-        Graph best = null;
+        GraphContent best = null;
         double smallest = Double.MAX_VALUE;
         for (var entry : entries) {
             var graph = entry.graph().get();
             double similarity = similarity(sketch, entry.sketch());
             double differences = (1 - similarity) / (1 + similarity) * ((double) content.size() + entry.size());
-            if (graph != null && differences < smallest && !GraphState.needsNewBase(graph, (int) (differences / TOLERANCE))) {
+            if (graph != null && differences < smallest && !GraphContent.needsNewBase(graph, (int) (differences / TOLERANCE))) {
                 smallest = differences;
                 best = graph;
             }

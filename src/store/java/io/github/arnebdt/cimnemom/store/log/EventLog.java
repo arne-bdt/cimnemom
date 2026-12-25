@@ -2,14 +2,13 @@ package io.github.arnebdt.cimnemom.store.log;
 
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.GraphState;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
-import org.apache.jena.graph.Triple;
 
 /** The permanent storage of one dataset. The first event has the number 1. */
 // [impl->dsn~event-log~2]
@@ -29,9 +28,10 @@ public interface EventLog {
      * An event and its data.
      *
      * @param changes the changes of a new commit relative to its first parent, or null
+     * @param created the graphs that did not exist in the first parent. The changes contain all their triples also.
      * @param copies  graphs that the commit adds, and that the database contains already
      */
-    record Entry(Event event, Changes changes, Map<Node, Stored> copies) {
+    record Entry(Event event, Changes changes, Map<Node, GraphState> created, Map<Node, Stored> copies) {
     }
 
     /**
@@ -77,9 +77,9 @@ public interface EventLog {
     /** The commits with a snapshot, and the graphs that these snapshots contain. */
     Map<UUID, Set<Node>> snapshots();
 
-    /** Read the snapshot of each graph at one commit. The result does not contain a graph without a snapshot. The caller can change the graphs. */
-    Map<Node, Set<Triple>> snapshots(Map<Node, UUID> commits);
+    /** Read complete graphs of this dataset. The result does not contain a graph that is not in the database. */
+    Map<Node, GraphState> graphs(Map<Node, Stored> stored);
 
     /** Store a complete graph. A snapshot only saves time. */
-    void writeSnapshot(UUID commit, Node name, Graph graph);
+    void writeSnapshot(UUID commit, Node name, GraphState state);
 }

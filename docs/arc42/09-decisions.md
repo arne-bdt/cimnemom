@@ -20,3 +20,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0014](../adr/0014-serve-the-web-interface-without-a-build.md) | Accepted | The NMM service supplies the web interface as static files, without a build. |
 | [0015](../adr/0015-keep-each-scenario-in-its-own-dataset.md) | Accepted | Each scenario is an independent dataset. Each profile has one time resolution. |
 | [0016](../adr/0016-share-similar-graphs-in-memory.md) | Accepted | The store finds similar graphs and keeps only their differences. A user decides which branches are in memory. |
+| [0017](../adr/0017-store-similar-graphs-as-differences.md) | Accepted | A graph in the database refers to a similar complete graph and contains only the differences. |

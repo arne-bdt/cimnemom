@@ -95,7 +95,7 @@ final class Loader {
                 stored.put(name, new Stored(log, plan.commits.getFirst(), false));
             } else {
                 var last = plan.commits.getLast();
-                log.writeSnapshot(last, name, state.graph(name));
+                log.writeSnapshot(last, name, state.state(name));
                 state.hasSnapshotNow(name);
                 stored.put(name, new Stored(log, last, true));
             }
@@ -128,18 +128,25 @@ final class Loader {
     }
 
     private void load(List<Node> part, Map<Node, Plan> plans, DatasetState.Replay replay) {
-        var snapshots = log.snapshots(part.stream().filter(name -> plans.get(name).snapshot != null)
-                .collect(Collectors.toMap(name -> name, name -> plans.get(name).snapshot)));
+        var stored = new HashMap<Node, Stored>();
+        for (var name : part) {
+            var plan = plans.get(name);
+            if (plan.snapshot != null) {
+                stored.put(name, new Stored(log, plan.snapshot, true));
+            } else if (!replay.contains(name)) {
+                // The first commit of a graph added all its triples.
+                stored.put(name, new Stored(log, plan.commits.removeFirst(), false));
+            }
+        }
+        var graphs = log.graphs(stored);
         var few = part.stream().filter(name -> plans.get(name).commits.size() <= COMMITS_IN_ONE_READ)
                 .collect(Collectors.toMap(name -> name, name -> List.copyOf(plans.get(name).commits)));
         var changes = log.changes(few);
         for (var name : part) {
-            var plan = plans.get(name);
-            var snapshot = snapshots.get(name);
-            if (plan.snapshot != null && snapshot == null) {
-                throw new IllegalStateException("The snapshot of the graph " + name + " at the commit " + plan.snapshot + " is missing.");
+            if (stored.containsKey(name) && !graphs.containsKey(name)) {
+                throw new IllegalStateException("The graph " + name + " at the commit " + stored.get(name).commit() + " is missing.");
             }
-            replay.add(name, snapshot, few.containsKey(name) ? changes.get(name) : inParts(name, plan.commits));
+            replay.add(name, graphs.get(name), few.containsKey(name) ? changes.get(name) : inParts(name, plans.get(name).commits));
         }
     }
 

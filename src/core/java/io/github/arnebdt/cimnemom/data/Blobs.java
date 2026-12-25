@@ -62,7 +62,7 @@ public final class Blobs {
         return bytes.toByteArray();
     }
 
-    private static void read(byte[] blob, NodePool pool, Consumer<Triple> target) {
+    public static void read(byte[] blob, NodePool pool, Consumer<Triple> target) {
         try (var in = new ZstdInputStream(new ByteArrayInputStream(blob))) {
             JellyTriples.read(in, pool, target);
         } catch (IOException e) {

@@ -1,10 +1,7 @@
 package io.github.arnebdt.cimnemom.version;
 
-import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
 import java.util.HashSet;
-import java.util.Set;
 import org.apache.jena.graph.Graph;
-import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Triple;
 
 /**
@@ -22,78 +19,30 @@ public final class GraphState {
         private static final Replay NONE = new Replay(0, 0);
     }
 
-    static final GraphState EMPTY = new GraphState(newGraph(), newGraph(), newGraph(), Replay.NONE);
-    private static final int MAX_DIFFERENCES_PART_OF_BASE = 3;
+    static final GraphState EMPTY = new GraphState(GraphContent.EMPTY, Replay.NONE);
+    static final int MAX_DIFFERENCES_PART_OF_BASE = 3;
     private static final int VERSIONS_FOR_SNAPSHOT = 10;
 
-    private final Graph base;
-    private final Graph additions;
-    private final Graph deletions;
-    private final Graph view;
+    private final GraphContent content;
     private final Replay replay;
     private volatile boolean hasSnapshot;
 
-    private GraphState(Graph base, Graph additions, Graph deletions, Replay replay) {
+    private GraphState(GraphContent content, Replay replay) {
+        this.content = content;
         this.replay = replay;
-        this.base = base;
-        this.additions = additions;
-        this.deletions = deletions;
-        this.view = additions.isEmpty() && deletions.isEmpty() ? base : new FastDeltaGraph(base, additions, deletions);
     }
 
-    /**
-     * Make a state with this content. If there is a similar base graph, the method does not make a complete graph. This is much
-     * faster.
-     */
-    // [impl->dsn~similar-graphs~2]
-    private static GraphState of(String series, Set<Triple> content, Replay replay, NodePool pool) {
-        var similar = BaseGraphs.find(series, content).map(base -> relativeTo(base, content, replay));
-        if (similar.isPresent() && !needsNewBase(similar.get().base, similar.get().differences())) {
-            return similar.get();
-        }
-        var graph = newGraph();
-        content.forEach(triple -> graph.add(pool.share(triple)));
-        BaseGraphs.add(series, graph);
-        return new GraphState(graph, newGraph(), newGraph(), replay);
+    /** A graph that the database contains as one content. */
+    public static GraphState of(GraphContent content) {
+        return new GraphState(content, Replay.NONE);
     }
 
-    private static GraphState relativeTo(Graph base, Set<Triple> content, Replay replay) {
-        // The added triples use the nodes of the base graph if possible. Thus they need less memory.
-        var pool = new NodePool();
-        var deletions = newGraph();
-        base.find().filterDrop(content::contains).forEachRemaining(triple -> {
-            deletions.add(pool.share(triple));
-        });
-        var additions = newGraph();
-        content.stream().filter(triple -> !base.contains(triple)).forEach(triple -> additions.add(pool.share(triple)));
-        return new GraphState(base, additions, deletions, replay);
+    public GraphContent content() {
+        return content;
     }
 
-    static boolean needsNewBase(Graph base, int differences) {
-        return differences > Math.max(BaseGraphs.MIN_TRIPLES, base.size() / MAX_DIFFERENCES_PART_OF_BASE);
-    }
-
-    private int differences() {
-        return additions.size() + deletions.size();
-    }
-
-    /**
-     * Calculate a state from a complete graph and all changes after it. This makes only one graph, also for thousands of changes.
-     *
-     * @param content a complete graph, or an empty set if the changes start with the first triples. The method changes it.
-     */
+    /** Calculate the state after more changes. This makes only one graph, also for thousands of changes. */
     // [impl->dsn~old-states~3]
-    static GraphState replay(String series, Set<Triple> content, Iterable<GraphChange> changes, NodePool pool) {
-        var replay = Replay.NONE;
-        for (var change : changes) {
-            replay = content.isEmpty() ? Replay.NONE : new Replay(replay.versions() + 1, replay.changes() + change.size());
-            change.deletions().forEach(content::remove);
-            content.addAll(change.additions());
-        }
-        return of(series, content, replay, pool);
-    }
-
-    /** The changes after this state, as one step. */
     GraphState replay(String series, Iterable<GraphChange> changes, NodePool pool) {
         var all = new GraphChange();
         var next = hasSnapshot ? Replay.NONE : replay;
@@ -102,13 +51,13 @@ public final class GraphState {
             change.deletions().forEach(all::delete);
             change.additions().forEach(all::add);
         }
-        return apply(series, all.effectiveOn(view), next, pool);
+        return next.versions() == 0 ? this : apply(series, all.effectiveOn(view()), next, pool);
     }
 
     /** The same content for a different dataset. The database has a complete copy of it. */
     // [impl->dsn~graph-copies~1]
     GraphState copied() {
-        return new GraphState(base, additions, deletions, Replay.NONE);
+        return of(content);
     }
 
     /** Test if a complete copy of this graph in the database saves sufficient time for a later replay. */
@@ -123,12 +72,12 @@ public final class GraphState {
     }
 
     boolean sharesBaseWith(GraphState other) {
-        return base == other.base;
+        return content.root() == other.content.root();
     }
 
     /** Make an empty graph. Many threads can read it, but only if nobody changes it at the same time. */
     public static Graph newGraph() {
-        return GraphMemFactory.createDefaultGraphSameTerm();
+        return GraphContent.newGraph();
     }
 
     private static Graph copy(Graph graph) {
@@ -138,11 +87,11 @@ public final class GraphState {
     }
 
     Graph view() {
-        return view;
+        return content.view();
     }
 
     int size() {
-        return base.size() + additions.size() - deletions.size();
+        return content.size();
     }
 
     /** Make the next version. The change must contain only effective additions and deletions. */
@@ -155,17 +104,17 @@ public final class GraphState {
     }
 
     private GraphState apply(String series, GraphChange change, Replay next, NodePool pool) {
-        if (needsNewBase(base, differences() + change.additions().size() + change.deletions().size())) {
+        if (GraphContent.needsNewBase(content.root(), content.differences() + change.additions().size() + change.deletions().size())) {
             if (size() == 0) {
-                return of(series, change.additions(), next, pool);
+                return new GraphState(GraphContent.of(series, change.additions(), pool), next);
             }
-            var content = new HashSet<Triple>();
-            view.find().filterDrop(change.deletions()::contains).forEachRemaining(content::add);
-            content.addAll(change.additions());
-            return of(series, content, next, pool);
+            var triples = new HashSet<Triple>();
+            view().find().filterDrop(change.deletions()::contains).forEachRemaining(triples::add);
+            triples.addAll(change.additions());
+            return new GraphState(GraphContent.of(series, triples, pool), next);
         }
-        var newAdditions = copy(additions);
-        var newDeletions = copy(deletions);
+        var newAdditions = copy(content.additions());
+        var newDeletions = copy(content.deletions());
         for (var triple : change.deletions()) {
             if (newAdditions.contains(triple)) {
                 newAdditions.delete(triple);
@@ -180,7 +129,7 @@ public final class GraphState {
                 newAdditions.add(triple);
             }
         }
-        return new GraphState(base, newAdditions, newDeletions, next);
+        return new GraphState(GraphContent.relative(content.root(), newAdditions, newDeletions), next);
     }
 
     /** Find the changes that make this version equal to the other version. */
@@ -189,12 +138,12 @@ public final class GraphState {
         if (this == other) {
             return change;
         }
-        if (base == other.base) {
+        if (sharesBaseWith(other)) {
             // A triple can be different only if one of the versions contains it in its differences.
-            for (var graph : new Graph[] {additions, deletions, other.additions, other.deletions}) {
+            for (var graph : new Graph[] {content.additions(), content.deletions(), other.content.additions(), other.content.deletions()}) {
                 graph.find().forEachRemaining(triple -> {
-                    boolean before = view.contains(triple);
-                    boolean after = other.view.contains(triple);
+                    boolean before = view().contains(triple);
+                    boolean after = other.view().contains(triple);
                     if (before && !after) {
                         change.deletions().add(triple);
                     } else if (after && !before) {
@@ -204,8 +153,8 @@ public final class GraphState {
             }
             return change;
         }
-        view.find().filterDrop(other.view::contains).forEachRemaining(change.deletions()::add);
-        other.view.find().filterDrop(view::contains).forEachRemaining(change.additions()::add);
+        view().find().filterDrop(other.view()::contains).forEachRemaining(change.deletions()::add);
+        other.view().find().filterDrop(view()::contains).forEachRemaining(change.additions()::add);
         return change;
     }
 }

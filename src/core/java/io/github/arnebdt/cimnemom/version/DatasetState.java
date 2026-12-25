@@ -2,7 +2,6 @@ package io.github.arnebdt.cimnemom.version;
 
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -11,7 +10,6 @@ import java.util.function.Consumer;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
-import org.apache.jena.graph.Triple;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphMapLink;
 import org.apache.jena.sparql.core.DatasetGraphReadOnly;
@@ -39,18 +37,21 @@ public final class DatasetState implements State {
             graphs = new ConcurrentHashMap<>(start.graphs);
         }
 
+        /** Tell if the state contains a graph now. */
+        public boolean contains(Node name) {
+            return graphs.containsKey(Changes.key(name));
+        }
+
         /**
          * Calculate one graph.
          *
-         * @param snapshot a complete graph that replaces the graph of the earlier state, or null
-         * @param changes  the changes after the snapshot or after the earlier state
+         * @param complete a complete graph that replaces the graph of the earlier state, or null
+         * @param changes  the changes after the complete graph or after the earlier state
          */
-        public void add(Node name, Set<Triple> snapshot, Iterable<GraphChange> changes) {
+        public void add(Node name, GraphState complete, Iterable<GraphChange> changes) {
             var key = Changes.key(name);
-            var start = graphs.get(key);
-            var pool = new NodePool();
-            var state = snapshot == null && start != null ? start.replay(BaseGraphs.series(key), changes, pool)
-                    : GraphState.replay(BaseGraphs.series(key), snapshot == null ? new HashSet<>() : snapshot, changes, pool);
+            var start = complete != null ? complete : graphs.getOrDefault(key, GraphState.EMPTY);
+            var state = start.replay(BaseGraphs.series(key), changes, new NodePool());
             if (state.size() == 0) {
                 graphs.remove(key);
             } else {
@@ -114,7 +115,7 @@ public final class DatasetState implements State {
         return graphs.values().stream().mapToLong(GraphState::size).sum();
     }
 
-    private GraphState state(Node name) {
+    public GraphState state(Node name) {
         return graphs.getOrDefault(Changes.key(name), GraphState.EMPTY);
     }
 

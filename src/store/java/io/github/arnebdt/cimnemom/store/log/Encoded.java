@@ -34,15 +34,20 @@ public record Encoded(byte[] additions, byte[] deletions) {
 
     /** Write all changes. An incorrect value causes an exception. */
     public static Map<Node, Encoded> of(Changes changes) {
+        return of(changes, Set.of());
+    }
+
+    static Map<Node, Encoded> of(Changes changes, Set<Node> omitted) {
+        var names = changes.graphs().keySet().stream().filter(name -> !omitted.contains(name)).toList();
         var result = new ConcurrentHashMap<Node, Encoded>();
         Consumer<Node> work = name -> {
             var change = changes.graphs().get(name);
             result.put(name, new Encoded(write(change.additions()), write(change.deletions())));
         };
         if (changes.isLarge()) {
-            GraphTasks.forEach(changes.graphs().keySet(), work);
+            GraphTasks.forEach(names, work);
         } else {
-            changes.graphs().keySet().forEach(work);
+            names.forEach(work);
         }
         return result;
     }

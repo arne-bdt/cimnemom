@@ -68,7 +68,7 @@ class GraphStateTest {
         var first = imported("a", model("a", 1000, 0));
         for (int hour = 1; hour < 24; hour++) {
             var expected = model("a", 1000, hour);
-            var next = hour % 2 == 0 ? imported("a", expected) : GraphState.replay("a", model("a", 1000, hour).find().toSet(), List.of(), new NodePool());
+            var next = hour % 2 == 0 ? imported("a", expected) : GraphState.of(GraphContent.of(NodeFactory.createURI("a"), model("a", 1000, hour).find().toSet()));
             assertThat(next.sharesBaseWith(first)).isTrue();
             assertThat(next.view().isIsomorphicWith(expected)).isTrue();
             assertThat(next.size()).isEqualTo(expected.size());
@@ -78,6 +78,23 @@ class GraphStateTest {
         first.view().find(null, NodeFactory.createURI("urn:name"), null).forEachRemaining(change::delete);
         assertThat(imported("a", model("a", 1000, 0)).apply("a", change, new NodePool()).size()).isEqualTo(3500);
         assertThat(first.view().isIsomorphicWith(model("a", 1000, 0))).isTrue();
+    }
+
+    // [utest->dsn~content-base~1]
+    @Test
+    void aContentIsTheSameFromItsDifferences() {
+        imported("d", model("d", 1000, 0));
+        var content = imported("d", model("d", 1000, 1)).content();
+        assertThat(content.isComplete()).isFalse();
+        assertThat(content.added()).hasSize(500);
+        var again = GraphContent.relative(content.root(), content.added(), content.removed());
+        assertThat(again.view().isIsomorphicWith(model("d", 1000, 1))).isTrue();
+        assertThat(again.size()).isEqualTo(4500);
+        assertThat(GraphContent.relative(content.root(), List.of(), List.of())).isSameAs(content.root());
+        var database = new Object();
+        content.setId(database, 7L);
+        assertThat(content.id(database)).isEqualTo(7L);
+        assertThat(content.id(new Object())).isNull();
     }
 
     // [utest->dsn~similar-graphs~2]

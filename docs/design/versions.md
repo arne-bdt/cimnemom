@@ -95,6 +95,23 @@ Covers:
 
 Needs: impl, utest
 
+### Contents with a Base
+`dsn~content-base~1`
+
+Status: approved
+
+The decision is in [ADR 17](../adr/0017-store-similar-graphs-as-differences.md). The table `content` contains complete graphs and changes. A complete graph can be the difference from a similar complete graph: its row then contains the base, the added triples and the deleted triples. A base never has a base itself. Thus the server reads two rows at most for a complete graph.
+
+The store uses the base that the graph has [in memory](#similar-graphs). This applies to the first version of a graph and to each snapshot. If the base is not in the database, or if the graph has no base in memory, the store writes all triples. A foreign key keeps the base in the database while a different content uses it.
+
+For each content in memory, the server knows its identifier. All datasets then use the same object. Thus the server reads the content only one time, also for many scenarios. A content never changes, and an identifier never gets a different content.
+
+Covers:
+- `req~copy-graphs~1`
+- `req~memory~2`
+
+Needs: impl, utest
+
 ### Snapshots
 `dsn~snapshots~2`
 
@@ -171,7 +188,7 @@ Status: approved
 
 The newest state of each loaded branch and the 16 last used other states stay in memory. The store calculates other states from the nearest state in memory, or from the database.
 
-For each graph, the store reads the newest applicable snapshot and only the changes after it. It applies all changes to one graph and makes the immutable state only one time. Thus a long history needs no chain of graphs. It reads a long history in parts of 50 commits. If a snapshot is missing or damaged, the store uses all changes from the start.
+For each graph, the store reads the newest applicable snapshot and only the changes after it. Without a snapshot, it starts with the first version of the graph. It applies all changes to one graph and makes the immutable state only one time. Thus a long history needs no chain of graphs. It reads a long history in parts of 50 commits. If a snapshot is missing or damaged, the store uses all changes from the start.
 
 Only one request at a time loads a state of a dataset. The other requests wait and then use the result.
 

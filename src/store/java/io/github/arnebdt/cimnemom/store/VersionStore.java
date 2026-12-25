@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -41,6 +42,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -179,18 +181,18 @@ public final class VersionStore {
     /** Store an event. If it uses commits that are only in memory, the same transaction stores them also. */
     // [impl->dsn~temporary-branches~1]
     private void append(Event event, Changes changes, Collection<UUID> deleted) {
-        append(event, changes, Map.of(), deleted);
+        append(event, changes, Map.of(), Map.of(), deleted);
     }
 
-    private void append(Event event, Changes changes, Map<Node, Copy> copies, Collection<UUID> deleted) {
+    private void append(Event event, Changes changes, Map<Node, GraphState> created, Map<Node, Copy> copies, Collection<UUID> deleted) {
         var entries = new ArrayList<EventLog.Entry>();
         for (var id : unsavedBefore(event)) {
             var commit = commits.get(id);
-            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), unsaved.get(id).changes(), Map.of()));
+            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), unsaved.get(id).changes(), Map.of(), Map.of()));
         }
         var stored = new HashMap<Node, Stored>();
         copies.forEach((name, copy) -> stored.put(name, copy.stored()));
-        entries.add(new EventLog.Entry(event, changes, stored));
+        entries.add(new EventLog.Entry(event, changes, created, stored));
         log.append(lastEvent + 1, entries, deleted);
         for (var entry : entries) {
             lastEvent++;
@@ -653,7 +655,7 @@ public final class VersionStore {
             var commit = new Commit(own.id(), own.parents(), own.time(), own.author(), own.message(), graphs,
                     own.additions() + copies.keySet().stream().mapToLong(state::size).sum(), own.deletions());
             state.names().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
-            store(Event.Type.BRANCH, branch, commit, effective, copies, state);
+            store(Event.Type.BRANCH, branch, commit, effective, created(before, effective, state), copies, state);
             return commit;
         });
     }
@@ -700,7 +702,8 @@ public final class VersionStore {
         if (temporary.containsKey(branch) && (!options.beside() || unsaved.containsKey(parents.getFirst()))) {
             return Optional.of(storeInMemory(branch, commit, effective, state, options.beside()));
         }
-        store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective, state);
+        store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective,
+                created(before, effective, state), Map.of(), state);
         var graphs = effective.graphs().keySet().stream().filter(state::needsSnapshot).toList();
         if (!graphs.isEmpty() && writesSnapshots.compareAndSet(false, true)) {
             writeSnapshots(commit, state, graphs);
@@ -714,7 +717,7 @@ public final class VersionStore {
         Thread.ofVirtual().name("snapshot-" + commit.id()).start(() -> {
             try {
                 for (var name : graphs) {
-                    log.writeSnapshot(commit.id(), name, state.graph(name));
+                    log.writeSnapshot(commit.id(), name, state.state(name));
                     state.hasSnapshotNow(name);
                 }
             } catch (RuntimeException e) {
@@ -738,17 +741,22 @@ public final class VersionStore {
                 changes.additions(), changes.deletions());
     }
 
-    private void store(Event.Type type, String name, Commit commit, Changes changes, DatasetState state) {
-        store(type, name, commit, changes, Map.of(), state);
+    private static Map<Node, GraphState> created(DatasetState before, Changes changes, DatasetState after) {
+        return changes.graphs().keySet().stream().filter(name -> !before.contains(name)).collect(Collectors.toMap(name -> name, after::state));
     }
 
-    private void store(Event.Type type, String name, Commit commit, Changes changes, Map<Node, Copy> copies, DatasetState state) {
+    private void store(Event.Type type, String name, Commit commit, Changes changes, DatasetState state) {
+        store(type, name, commit, changes, Map.of(), Map.of(), state);
+    }
+
+    private void store(Event.Type type, String name, Commit commit, Changes changes, Map<Node, GraphState> created, Map<Node, Copy> copies,
+                       DatasetState state) {
         var event = new Event(type, name, commit.id(), commit, commit.time(), commit.author());
         var heads = heads();
         heads.add(commit.id());
         states.put(commit.id(), state, heads);
         try {
-            append(event, changes, copies, Set.of());
+            append(event, changes, created, copies, Set.of());
         } catch (RuntimeException e) {
             states.remove(List.of(commit.id()));
             throw e;

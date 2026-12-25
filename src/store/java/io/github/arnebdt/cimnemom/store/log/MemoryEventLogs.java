@@ -3,7 +3,8 @@ package io.github.arnebdt.cimnemom.store.log;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
-import io.github.arnebdt.cimnemom.version.NodePool;
+import io.github.arnebdt.cimnemom.version.GraphContent;
+import io.github.arnebdt.cimnemom.version.GraphState;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,9 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
-import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
-import org.apache.jena.graph.Triple;
 
 /** Event logs for tests and for a first look at the server. The data is lost at the end of the process. */
 public final class MemoryEventLogs implements EventLogs {
@@ -169,20 +168,21 @@ public final class MemoryEventLogs implements EventLogs {
         }
 
         @Override
-        public Map<Node, Set<Triple>> snapshots(Map<Node, UUID> commits) {
-            var graphs = new HashMap<Node, Set<Triple>>();
-            commits.forEach((graph, commit) -> {
-                var snapshot = snapshots.getOrDefault(commit, Map.of()).get(graph);
-                if (snapshot != null) {
-                    graphs.put(graph, Blobs.readTriples(snapshot.data(), new NodePool()));
+        public Map<Node, GraphState> graphs(Map<Node, Stored> stored) {
+            var graphs = new HashMap<Node, GraphState>();
+            stored.forEach((name, source) -> {
+                var snapshot = snapshots.getOrDefault(source.commit(), Map.of()).get(name);
+                var blob = !source.isSnapshot() ? deltas.get(source.commit()).get(name).additions() : snapshot == null ? null : snapshot.data();
+                if (blob != null) {
+                    graphs.put(name, GraphState.of(GraphContent.of(name, Blobs.readTriples(blob))));
                 }
             });
             return graphs;
         }
 
         @Override
-        public void writeSnapshot(UUID commit, Node name, Graph graph) {
-            var snapshot = new Snapshot(Blobs.write(graph.stream()), Instant.now());
+        public void writeSnapshot(UUID commit, Node name, GraphState state) {
+            var snapshot = new Snapshot(Blobs.write(state.content().view().stream()), Instant.now());
             snapshots.computeIfAbsent(commit, id -> new ConcurrentHashMap<>()).put(name, snapshot);
         }
 

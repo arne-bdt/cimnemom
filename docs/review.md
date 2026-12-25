@@ -101,6 +101,7 @@ Add new rows at the end. Remove a row after the review.
 | R92 | 2026-12-25 | You decided: build the quick scenario first. A scenario now refers to the stored content of its source. | For 35 small grids with 96 SSH, the operation needs approximately 5 seconds. For one large grid, the part of the store needs 15 milliseconds and not 16 seconds. | `dsn~graph-copies~1`, `dsn~scenario-copy~2` |
 | R93 | 2026-12-25 | If the correct version of a graph has no complete copy, the first scenario writes it as a snapshot. | The changes of the source stay independent of the scenario. The next scenario uses the same snapshot. | `dsn~graph-copies~1` |
 | R94 | 2026-12-25 | You decided: a restart can discard temporary branches. | They are only in memory. | `dsn~temporary-branches~1` |
+| R95 | 2026-12-25 | You decided: make the load operation faster first. The database now contains similar graphs as differences from one base graph. The agent accepted ADR 17. | One large grid with 96 SSH loads in 2 seconds and not in 8. Its size in the database is 33 MB and not 225 MB. | `dsn~content-base~1` |
 
 ## Questions
 
