@@ -4,8 +4,8 @@ This directory is a Maven repository. It contains two libraries that the public 
 
 | Library | Source | License |
 |---|---|---|
-| `cimxml` 1.5.0-cimnemom.2 | [arne-bdt/OpenCGMES](https://github.com/arne-bdt/OpenCGMES/tree/470f9e5a1168affe8c33b72bf910846a53958557), branch `cimnemom-integration`, commit `470f9e5` | Apache License 2.0 |
-| `cimvocabcheck-core` 1.5.0-cimnemom.2 | [arne-bdt/OpenCGMES](https://github.com/arne-bdt/OpenCGMES/tree/470f9e5a1168affe8c33b72bf910846a53958557), branch `cimnemom-integration`, commit `470f9e5` | Apache License 2.0 |
+| `cimxml` 1.5.0-cimnemom.3 | [arne-bdt/OpenCGMES](https://github.com/arne-bdt/OpenCGMES/tree/ca03e8a6c596d9e9ed11d722ae16298690ce3deb), branch `cimnemom-integration`, commit `ca03e8a` | Apache License 2.0 |
+| `cimvocabcheck-core` 1.5.0-cimnemom.3 | [arne-bdt/OpenCGMES](https://github.com/arne-bdt/OpenCGMES/tree/ca03e8a6c596d9e9ed11d722ae16298690ce3deb), branch `cimnemom-integration`, commit `ca03e8a` | Apache License 2.0 |
 
 This is a changed version of [OpenCGMES](https://github.com/SOPTIM/OpenCGMES) from SOPTIM AG. It is not an official release. The changes are:
 
@@ -14,6 +14,7 @@ This is a changed version of [OpenCGMES](https://github.com/SOPTIM/OpenCGMES) fr
 - A difference model accepts the model that it supersedes.
 - The header of a written file keeps the IRIs of other models.
 - It creates and changes both forms of a header.
+- It reads, writes, derives and examines descriptions of profiles (DX-PROF).
 
 ## Make a new version
 

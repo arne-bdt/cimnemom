@@ -27,4 +27,5 @@ This file is the ADR index. Read it before you open an ADR.
 | [0021](../adr/0021-describe-profiles-with-dx-prof.md) | Accepted | DX-PROF describes which shapes and data belong together. The NMM service validates rule sets in the background or before an action. |
 | [0022](../adr/0022-calculate-diagrams-in-the-browser.md) | Accepted | The browser calculates diagrams from the grid. The same data gives the same identifiers. |
 | [0023](../adr/0023-serve-the-map-from-one-local-file.md) | Accepted | The NMM service supplies the map from one file. MapLibre draws it. |
+| [0024](../adr/0024-move-dx-prof-to-opencgmes.md) | Accepted | OpenCGMES reads, derives and examines descriptions of profiles. The NMM service keeps the rule sets and executes the validations. |
 | [0025](../adr/0025-separate-the-views-and-share-diagrams.md) | Accepted | Diagrams and the map are packages with a contract. A diagram of more than one authority is common data. |

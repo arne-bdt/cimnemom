@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimvocabcheck.core.prof.InstanceGraphs;
+import de.soptim.opencgmes.cimvocabcheck.core.prof.ValidationPlan;
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
 import io.github.arnebdt.cimnemom.nmm.RuleSets.Mode;
 import io.github.arnebdt.cimnemom.nmm.RuleSets.RuleSet;
@@ -327,7 +329,7 @@ class Validations implements DisposableBean {
         return scopes;
     }
 
-    private ProfileCatalog.Data data(Context context, RemoteState state) {
+    private InstanceGraphs data(Context context, RemoteState state) {
         var known = schemas.of(state).schemas();
         var own = new TreeMap<String, Set<String>>();
         var headers = new TreeSet<String>();
@@ -352,7 +354,7 @@ class Validations implements DisposableBean {
                 shared.add(graph);
             }
         }
-        return new ProfileCatalog.Data(own, headers, shared, own.containsKey(solution));
+        return new InstanceGraphs(own, headers, shared, own.containsKey(solution));
     }
 
     // Validate
@@ -384,7 +386,7 @@ class Validations implements DisposableBean {
                 steps.add(answer.get().step());
                 answer.get().results().find().forEach(results::add);
             }
-            plan.skipped().forEach(item -> steps.add(new Step(item.set().name(), item.set().profiles(), List.of(), List.of(), null, item.reason(), false)));
+            plan.skipped().forEach(item -> steps.add(new Step(item.shapes().name(), item.shapes().profiles(), List.of(), List.of(), null, ProfileCatalog.reason(item), false)));
             unknown.forEach(name -> steps.add(new Step(name, List.of(), List.of(), List.of(), null, "The dataset has no shapes with this name.", true)));
             var counts = new HashMap<Severity, Integer>();
             results.find(Node.ANY, RDF.type.asNode(), sh("ValidationResult")).forEach(t -> counts.merge(severity(results, t.getSubject()), 1, Integer::sum));
@@ -410,16 +412,16 @@ class Validations implements DisposableBean {
         }
     }
 
-    private Answer validate(String dataset, UUID commit, String view, ProfileCatalog.Run run, RuleSet rules) {
-        var set = run.set();
+    private Answer validate(String dataset, UUID commit, String view, ValidationPlan.Run run, RuleSet rules) {
+        var set = run.shapes();
         var graphs = new ArrayList<>(run.graphs());
         run.schemas().forEach(name -> graphs.add(INHERITANCE + name));
-        var address = new StringBuilder("/shacl?commit=" + commit + "&shapes=" + StoreClient.encode(set.graph()));
+        var address = new StringBuilder("/shacl?commit=" + commit + "&shapes=" + StoreClient.encode(set.id()));
         graphs.forEach(graph -> address.append("&graph=").append(StoreClient.encode(graph)));
         try {
             if (!rules.disabled().isEmpty()) {
                 // Only the shapes of this set can be disabled in this request.
-                var shapes = store.graph(dataset, commit, NodeFactory.createURI(set.graph()));
+                var shapes = store.graph(dataset, commit, NodeFactory.createURI(set.id()));
                 rules.disabled().stream().filter(iri -> shapes.contains(NodeFactory.createURI(iri), Node.ANY, Node.ANY))
                         .forEach(iri -> address.append("&disable=").append(StoreClient.encode(iri)));
             }
@@ -430,7 +432,7 @@ class Validations implements DisposableBean {
                 var results = GraphMemFactory.createDefaultGraph();
                 RDFParser.source(answer.body()).lang(Lang.NTRIPLES).parse(results);
                 var nodes = results.find(Node.ANY, RDF.type.asNode(), sh("ValidationResult")).mapWith(t -> t.getSubject()).toList();
-                nodes.forEach(node -> results.add(node, SHAPES_OF_RESULT, NodeFactory.createURI(set.graph())));
+                nodes.forEach(node -> results.add(node, SHAPES_OF_RESULT, NodeFactory.createURI(set.id())));
                 return new Answer(new Step(set.name(), set.profiles(), run.graphs(), run.missing(), nodes.size(), null, false), results);
             }
         } catch (RuntimeException e) {

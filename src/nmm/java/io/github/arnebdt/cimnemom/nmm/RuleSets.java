@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimvocabcheck.core.prof.ShapesInfo;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.util.Arrays;
@@ -95,7 +96,7 @@ record RuleSets(List<RuleSet> rules) {
             return triggers.stream().map(this::mode).max(Mode::compareTo).orElse(Mode.OFF);
         }
 
-        boolean contains(ProfileCatalog.ShapesSet set) {
+        boolean contains(ShapesInfo set) {
             return profiles || shapes.contains(set.name());
         }
     }

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import de.soptim.opencgmes.cimxml.prof.ProfProfile;
 import io.github.arnebdt.cimnemom.nmm.ModelChanges.Result;
 import io.github.arnebdt.cimnemom.nmm.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.ValidationLog.Report;
@@ -10,6 +11,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -89,8 +91,9 @@ class ValidationController {
     ResponseEntity<byte[]> profile(@PathVariable String dataset, @PathVariable String name, @RequestParam(defaultValue = "false") boolean generate,
                                    HttpServletRequest request) {
         var state = state(dataset, request);
-        var description = profiles.of(state).description(name, generate);
-        return ResponseEntity.ok().eTag("\"" + state.commit() + "\"").contentType(MediaType.parseMediaType("application/rdf+xml")).body(description.write());
+        var out = new ByteArrayOutputStream();
+        profiles.of(state).description(name, generate).write(out);
+        return ResponseEntity.ok().eTag("\"" + state.commit() + "\"").contentType(MediaType.parseMediaType("application/rdf+xml")).body(out.toByteArray());
     }
 
     /** Add one description or an archive with descriptions. A new description replaces the description with the same short name. */
@@ -98,7 +101,7 @@ class ValidationController {
     @PostMapping(path = "/{dataset}/profiles", consumes = {"application/rdf+xml", "application/xml", "text/xml", "text/turtle", ZIP})
     ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
         var version = Version.of(request);
-        var found = new TreeMap<String, ProfileDescription>();
+        var found = new TreeMap<String, ProfProfile>();
         var type = MediaType.parseMediaType(request.getContentType());
         var in = new LimitedInputStream(request.getInputStream(), maxBytes);
         if (MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(type)) {
@@ -124,7 +127,7 @@ class ValidationController {
         });
     }
 
-    private static void read(InputStream in, Lang lang, String name, TreeMap<String, ProfileDescription> found) {
+    private static void read(InputStream in, Lang lang, String name, TreeMap<String, ProfProfile> found) {
         var graph = GraphMemFactory.createDefaultGraph();
         try {
             RDFParser.source(in).lang(lang).base("urn:cimnemom:profile/").parse(graph);
@@ -132,8 +135,8 @@ class ValidationController {
             throw new VersionException(Code.INVALID, "This file is not correct: " + name + ": " + e.getMessage());
         }
         for (var item : ProfileDescription.read(graph)) {
-            if (found.put(item.name(), item) != null) {
-                throw new VersionException(Code.INVALID, "Two files describe the profile " + item.name() + ".");
+            if (found.put(item.token(), item) != null) {
+                throw new VersionException(Code.INVALID, "Two files describe the profile " + item.token() + ".");
             }
         }
     }

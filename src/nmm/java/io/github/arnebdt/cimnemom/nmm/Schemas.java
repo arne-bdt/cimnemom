@@ -224,8 +224,7 @@ final class Schemas {
         return parser;
     }
 
-    /** The statements of each schema, by its short name. */
-    SortedMap<String, Graph> graphs() {
+    SortedMap<String, CimProfile> profilesByName() {
         return new TreeMap<>(profiles);
     }
 
