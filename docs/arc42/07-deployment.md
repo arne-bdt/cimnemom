@@ -18,7 +18,7 @@ The file `compose.login.yaml` adds two containers for the [login](../design/logi
 | `login` | Keycloak | Port 8180, only from the same computer |
 | `login-database` | PostgreSQL with the accounts and settings of Keycloak | Only from `login` |
 
-To make a backup, use the usual PostgreSQL tools, for example `pg_dump`.
-More than one container of `store` and `nmm` can use the same database.
+Two more containers operate only when the operator starts them. They [save and restore](../design/operation.md#backup) the databases. All other PostgreSQL tools also operate.
+More than one container of `store` and `nmm` can use the same database. If one computer fails, containers on a different computer continue with this database. For a second copy of the database itself, use the replication of PostgreSQL.
 
 The book is a set of static files in `dist/book`. Each web server can supply them.

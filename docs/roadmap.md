@@ -61,7 +61,7 @@ M1 is in progress. These functions are not complete:
 
 Goal: An organization can operate cimnemom safely, and only authorized persons can change official data.
 
-[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. The [security log](design/security-log.md) operates.
+[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|

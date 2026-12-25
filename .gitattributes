@@ -1,2 +1,4 @@
 * text=auto eol=lf
 lib/maven/** -text
+# These files operate in containers, also after a checkout on Windows.
+*.sh text eol=lf

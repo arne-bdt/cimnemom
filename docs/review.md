@@ -186,6 +186,10 @@ Add new rows at the end. Delete a row after the review.
 | R177 | 2026-12-25 | The agent wrote and approved the requirements and the design for the security log. The events come from the list of the NMM requirements (SEC-9 to SEC-11). | You permitted the work on the next step of the roadmap. | [Security log](design/security-log.md) |
 | R178 | 2026-12-25 | Events go to the standard output, and optionally to a syslog server with UDP. | Each container platform collects the output safely. A transport of our own with encryption needs a queue and more code. | `dsn~security-log-transport~1` |
 | R179 | 2026-12-25 | Keycloak keeps its own log for passwords and accounts. cimnemom does not copy these events. | cimnemom does not see them, and each fact has one location. | `dsn~security-events~1` |
+| R180 | 2026-12-25 | You permitted the work on backup and restore. The agent wrote and approved the requirements and the design. | They are mandatory in the NMM requirements (SEC-17). | `dsn~backup~1`, `dsn~restore~1` |
+| R181 | 2026-12-25 | A restore loads a new database and then exchanges the names. The old data stays until the next restore. | An error or a wrong selection must not destroy the only copy. The disadvantage is the space for a second copy. | `dsn~restore~1` |
+| R182 | 2026-12-25 | The command does not delete old backups, has no encryption and has no schedule. | Each organization has its own rules and tools for this. | [README](../README.md) |
+| R183 | 2026-12-25 | For a second instance (SEC-16), the documents refer to the replication of PostgreSQL. The agent did not test this. | The services keep no permanent data themselves. | [Deployment](arc42/07-deployment.md) |
 
 ## Questions
 

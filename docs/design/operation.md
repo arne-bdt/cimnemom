@@ -45,3 +45,35 @@ Spring Boot converts an environment variable such as `STORE_DATABASE_URL` to the
 
 Covers:
 - `req~settings~1`
+
+### Backup
+`dsn~backup~1`
+
+Status: approved
+
+The service `backup` in `compose.yaml` starts the script `src/backup/backup.sh` in the image of PostgreSQL. It calls `pg_dump` for the database of the two services, and for the database of Keycloak if `compose.login.yaml` is active. One dump shows one point in time. The dumps of the two databases start some seconds apart. This has no effect, because cimnemom refers to users only by their names.
+
+The script writes into a directory with the ending `.incomplete`. It reads each file again, writes the SHA-256 values and then removes the ending. Only the owner can read the directory, because it contains all grid data and the encrypted passwords of the users.
+
+A backup does not contain the passwords in `secrets`, the settings and the map. It also does not contain the files of large graphs, because the store makes them again.
+
+Covers:
+- `req~backup~1`
+
+Needs: impl, utest
+
+### Restore
+`dsn~restore~1`
+
+Status: approved
+
+The service `restore` first compares the SHA-256 values. It then examines if a program uses one of the databases. If yes, it stops.
+
+It loads the backup into new databases with the ending `_new`. If all of them are complete, it exchanges the names. The old database gets the ending `_before_restore` and stays until the next restore. Thus the restore needs free space for one more copy of the data.
+
+After the start, the services update the tables if the backup comes from an older version. A backup from a newer version of cimnemom is not permitted, but the script does not find this.
+
+Covers:
+- `req~restore~1`
+
+Needs: impl, utest

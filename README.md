@@ -93,6 +93,33 @@ In a network, put a proxy with TLS before the two services. Set `CIMNEMOM_ADDRES
 
 A program gets a token from Keycloak and sends it in the header `Authorization: Bearer`. For this, make a client with "Service accounts roles" in Keycloak, and assign a role to it.
 
+### Save and restore the data
+
+This command writes a backup into the directory `backups`. The system continues to operate:
+
+```text
+docker compose run --rm backup
+```
+
+To go back to a backup, stop the services, restore the data and start the services again. Without a name, `restore` lists the backups:
+
+```text
+docker compose stop nmm store
+docker compose run --rm restore 20260101T120000Z
+docker compose up --detach --wait
+```
+
+With the login, use the two files in each command, for example `docker compose -f compose.yaml -f compose.login.yaml run --rm backup`. Also stop the service `login` before a restore. If you do not use the second file, the backup does not contain the accounts.
+
+- Copy the backups to a different computer. A backup contains all grid data and the names of the users, thus protect it. On Linux, the files belong to `root`.
+- Keep a copy of the directory `secrets` in a different safe place. It is not in the backup.
+- Start the command regularly, for example with cron or the Windows Task Scheduler. Delete old backups yourself.
+- Use the same version of cimnemom for the restore, or a newer one.
+- The restore keeps the old data in the database `cimnemom_before_restore` until the next restore. Thus you need free space for one more copy.
+- After a restore, cimnemom does not know the models that it exported after the backup. A new export can use one of their version numbers again. Tell the receivers of these models.
+
+You can also use the backup software of your organization for PostgreSQL. All data of cimnemom is in the database `cimnemom`, and all accounts are in the database `keycloak`.
+
 ### Read the security log
 
 The [security log](docs/design/security-log.md) shows logins, rejected requests, changes of permissions and settings, approvals and deletions. This command shows the events of cimnemom:

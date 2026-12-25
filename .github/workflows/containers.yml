@@ -12,6 +12,7 @@ jobs:
       - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
       - run: docker compose up --build --detach --wait
       - run: sh tests/containers/smoke-test.sh
+      - run: sh tests/containers/backup-test.sh
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -25,5 +26,8 @@ jobs:
       - run: npm run test:ui -- login
         env:
           CIMNEMOM_LOGIN: http://localhost:8180
+      - run: sh tests/containers/backup-test.sh
+        env:
+          COMPOSE_FILE: compose.yaml:compose.login.yaml
       - if: failure()
         run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs

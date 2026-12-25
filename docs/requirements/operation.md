@@ -72,3 +72,33 @@ Covers:
 - `feat~operation~1`
 
 Needs: dsn
+
+### Backup
+`req~backup~1`
+
+Status: approved
+
+An operator must get a backup of all permanent data with one command. This includes the accounts, if the system has a login. The system must continue to operate during the backup.
+
+All network models, their history and their settings in a backup must come from the same time. A backup that is not complete must not look like a complete backup.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Restore
+`req~restore~1`
+
+Status: approved
+
+The system must let an operator replace all data with a backup. If the backup is damaged or a service operates, the data must not change.
+
+The data from before the restore must stay available.
+
+Rationale: The operator can select the wrong backup.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn

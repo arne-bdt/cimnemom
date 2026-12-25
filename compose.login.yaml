@@ -70,6 +70,15 @@ services:
     networks: [login]
     depends_on: {login: {condition: service_healthy}}
 
+  backup: &backup
+    environment:
+      LOGIN_DATABASE_HOST: login-database
+    secrets: [database-password, login-database-password]
+    networks: [internal, login]
+    depends_on: {login-database: {condition: service_healthy}}
+
+  restore: *backup
+
 networks:
   login: {internal: true}
 

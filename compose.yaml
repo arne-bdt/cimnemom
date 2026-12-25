@@ -74,6 +74,26 @@ services:
     volumes: ["map:/map"]
     networks: [download]
 
+  # Writes a backup into the directory "backups", also while the system operates:
+  # docker compose run --rm backup
+  backup: &backup
+    image: postgres:18-alpine
+    profiles: [backup]
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["./src/backup:/scripts:ro", "./backups:/backups"]
+    secrets: [database-password]
+    networks: [internal]
+    depends_on: {database: {condition: service_healthy}}
+
+  # Replaces all data with a backup. Stop the services first:
+  # docker compose run --rm restore NAME
+  restore:
+    <<: *backup
+    entrypoint: ["sh", "/scripts/restore.sh"]
+
 networks:
   internal: {internal: true}
   # This container cannot connect to the other containers.
