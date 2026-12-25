@@ -75,9 +75,9 @@ describe('the color of a voltage', () => {
 describe('the results of a power flow', () => {
   it('give the loading for the lowest permanent limit', () => {
     const { results } = electric.readResults(rows(...LIMIT, ...flow('l1', 300, 40), ...flow('l2', -298, -30), ...voltage('ta', 400, 0), ...voltage('tb', 398, -2)), structure())
-    const { loading, isCalculated, voltage: perUnit } = results.get('line')
+    const { loading, origin, voltage: perUnit } = results.get('line')
     expect(loading.percent).toBeCloseTo(Math.hypot(300, 40) * 1000 / (Math.sqrt(3) * 400) / 10, 6)
-    expect([loading.limit, loading.unit, isCalculated]).toEqual([1000, 'A', false])
+    expect([loading.limit, loading.unit, origin]).toEqual([1000, 'A', ''])
     expect(perUnit).toBeCloseTo(400 / 380, 6)
     expect(paint.showLoading(loading)).toBe('44 %: 437 A of 1,000 A, permanent limit (PATL)')
   })
@@ -89,11 +89,19 @@ describe('the results of a power flow', () => {
   })
   it('supply the flow of a line from the voltages', () => {
     const { results, voltageAt } = electric.readResults(rows(...voltage('ta', 380, 0), ...voltage('tb', 380, -5), ['line', 'ACLineSegment.r', 0], ['line', 'ACLineSegment.x', 20]), structure())
-    const { flows, isCalculated } = results.get('line')
-    expect(isCalculated).toBe(true)
+    const { flows, origin } = results.get('line')
+    expect(origin).toBe('calculated from the voltages')
     expect(flows[0].p).toBeCloseTo(380 * 380 / 20 * Math.sin(5 * Math.PI / 180), 6)
     expect(flows[1].p).toBeCloseTo(-flows[0].p, 6)
     expect([voltageAt('a'), voltageAt('d')]).toEqual([1, undefined])
+  })
+  it('supply the flow of a line from the flows next to it, before the voltages', () => {
+    const voltages = [...voltage('ta', 295, 25), ...voltage('tb', 188, -47), ['line', 'ACLineSegment.r', 1], ['line', 'ACLineSegment.x', 15]]
+    const line = (...more) => electric.readResults(rows(...LIMIT, ...voltages, ...more), structure()).results.get('line')
+    expect(line().loading.percent).toBeGreaterThan(500)
+    // The switch at one end has no flow. Thus the line is out of operation.
+    expect(line(...flow('s1', 0, 0))).toMatchObject({ origin: 'calculated from the flows next to it', loading: { percent: 0 } })
+    expect(line(...flow('s1', -300, -40)).flows).toEqual([{ p: 300, q: 40 }, undefined])
   })
   it('contain the losses and the charging power of a line', () => {
     const [from, to] = electric.lineFlow({ v: 380, angle: 0 }, { v: 380, angle: 0 }, { r: 2, x: 20, b: 1e-4 })

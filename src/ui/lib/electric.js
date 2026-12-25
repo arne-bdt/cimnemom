@@ -158,16 +158,26 @@ export function readResults(rows, structure) {
     const nominal = structure.voltagesOf(terminal.id)[0] ?? structure.voltagesOf(object)[0]
     return v > 0 && nominal > 0 ? v / nominal : undefined
   }
+  const neighbors = new Map()
+  for (const terminal of structure.terminals.values()) if (terminal.node) neighbors.set(terminal.node, [...neighbors.get(terminal.node) ?? [], terminal])
+  /** The flow into a line, if the flows of all other equipment at its node are known. The sum at a node is always zero. */
+  const balanceAt = (terminal) => {
+    const others = (neighbors.get(terminal.node) ?? []).filter((other) => other !== terminal).map((other) => flows.get(other.id))
+    return others.length && others.every(Boolean) ? others.reduce((sum, flow) => ({ p: sum.p - flow.p, q: sum.q - flow.q }), { p: 0, q: 0 }) : undefined
+  }
   const results = new Map()
   for (const [object, terminals] of structure.equipment) {
     let own = terminals.map((terminal) => flows.get(terminal.id))
-    let isCalculated = false
+    let origin = ''
     if (terminals.length === 2 && own.every((flow) => !flow)) {
       const [r, x, b, g] = ['r', 'x', 'bch', 'gch'].map((name) => number(of(`ACLineSegment.${name}`).get(object)))
       const [from, to] = terminals.map((terminal) => voltages.get(terminal.topological))
-      if (r !== undefined && x !== undefined && from?.angle !== undefined && to?.angle !== undefined && terminals.every((terminal) => terminal.isConnected)) {
+      const balance = x === undefined ? [] : terminals.map(balanceAt)
+      // A line can be out of operation behind an open switch, and its two ends still have voltages. Only the flows show this.
+      if (balance.some(Boolean)) { own = balance; origin = 'calculated from the flows next to it' }
+      else if (r !== undefined && x !== undefined && from?.angle !== undefined && to?.angle !== undefined && terminals.every((terminal) => terminal.isConnected)) {
         const flow = lineFlow(from, to, { r, x, b, g })
-        if (flow) { own = flow; isCalculated = true }
+        if (flow) { own = flow; origin = 'calculated from the voltages' }
       }
     }
     let loading = null
@@ -189,7 +199,7 @@ export function readResults(rows, structure) {
     const perUnit = terminals.map((terminal) => perUnitOf(terminal)).filter((value) => value !== undefined)
     // At a transformer, the value with the largest distance from 1 is important.
     const voltage = perUnit.sort((a, b) => Math.abs(b - 1) - Math.abs(a - 1))[0]
-    if (own.some(Boolean) || voltage !== undefined) results.set(object, { flows: own, isCalculated, loading, voltage, kilovolts: terminals.map((terminal) => voltages.get(terminal.topological)?.v) })
+    if (own.some(Boolean) || voltage !== undefined) results.set(object, { flows: own, origin, loading, voltage, kilovolts: terminals.map((terminal) => voltages.get(terminal.topological)?.v) })
   }
   /** The voltage at a terminal or a node. */
   const voltageAt = (id) => {
@@ -199,7 +209,7 @@ export function readResults(rows, structure) {
     const v = voltages.get(structure.topologicalOf(id))?.v
     return v > 0 && nominal > 0 ? v / nominal : undefined
   }
-  return { results, voltageAt, hasFlows: flows.size > 0 || [...results.values()].some((item) => item.isCalculated), hasVoltages: voltages.size > 0, hasLimits: currents.size + powers.size > 0 }
+  return { results, voltageAt, hasFlows: flows.size > 0 || [...results.values()].some((item) => item.origin), hasVoltages: voltages.size > 0, hasLimits: currents.size + powers.size > 0 }
 }
 
 // [impl->dsn~ui-supply~1]

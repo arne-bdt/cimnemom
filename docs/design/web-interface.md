@@ -529,7 +529,12 @@ Needs: impl, utest
 
 Status: approved
 
-The page reads the power flow only if the user selects a mode that needs it. It uses `SvPowerFlow` of the terminals. If a line has no such values, the page calculates its flow from `SvVoltage` and the usual pi circuit. The text then contains the word "calculated".
+The page reads the power flow only if the user selects a mode that needs it. It uses `SvPowerFlow` of the terminals. If a line has no such values, the page calculates its flow:
+
+1. If the flows of all other equipment at a node of the line are known, their sum gives the flow. A line behind an open switch thus has no flow, although its ends can have different voltages.
+2. Otherwise, the page uses `SvVoltage` and the usual pi circuit.
+
+The text then contains the word "calculated".
 
 The loading is the flow divided by the lowest permanent limit (PATL) at each end. The larger of the two ends applies. A `CurrentLimit` needs the voltage at this end. If there is no `SvVoltage`, the nominal voltage applies, and the text tells this. Temporary limits do not apply. Without a flow or a limit, the object is grey.
 
