@@ -1,0 +1,29 @@
+# The additions of the demo. The file compose.demo.yaml contains the complete system.
+# [impl->dsn~demo~1]
+services:
+  # Makes the users and loads the data, one time. Then it only tells that the demo is ready.
+  demo:
+    build: {context: ., target: demo}
+    image: cimnemom-demo
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CIMNEMOM_LOGIN_ADDRESS: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:8180}
+    secrets: [login-admin-password]
+    networks: [login]
+    depends_on: {nmm: {condition: service_healthy}, login: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 10s
+      start_period: 180s
+      start_interval: 1s
+
+# The same known password for all parts. The ports are open only for this computer.
+secrets:
+  database-password: {file: ./src/demo/password}
+  login-database-password: {file: ./src/demo/password}
+  login-admin-password: {file: ./src/demo/password}
+  login-client-secret: {file: ./src/demo/password}

@@ -1,9 +1,9 @@
-/** The light and the dark appearance. The selection stays in this browser, because it belongs to a screen and not to the data. */
+/** The light and the dark appearance. The browser keeps a copy of the setting, because the page needs it before the first answer of the service. */
 
 const KEY = 'cimnemom.appearance'
 export const APPEARANCES = { system: 'as the computer', light: 'light', dark: 'dark' }
 
-// [impl->dsn~ui-appearance~1]
+// [impl->dsn~ui-appearance~2]
 /** The name of the Carbon theme. Without a selection, the setting of the computer applies. */
 export const themeOf = (appearance, isSystemDark) => (appearance === 'dark' || (appearance !== 'light' && isSystemDark) ? 'g100' : 'white')
 

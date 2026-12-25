@@ -1,14 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isLoading, startLoading } from '../../src/ui/lib/loading.js'
 import { readSelection } from '../../src/ui/lib/model.js'
-import { changedProfiles, eventsAddress, readAutomatic, subscribe, writeAutomatic } from '../../src/ui/lib/refresh.js'
+import { changedProfiles, eventsAddress, subscribe } from '../../src/ui/lib/refresh.js'
 
-const newStorage = () => {
-  const values = new Map()
-  return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
-}
-
-// [utest->dsn~ui-refresh~1]
+// [utest->dsn~ui-refresh~2]
 describe('the messages for a page', () => {
   const address = (search) => eventsAddress('/grid', readSelection(search))
   it('are about the same data as the page', () => {
@@ -25,26 +20,8 @@ describe('the messages for a page', () => {
   })
 })
 
-// [utest->dsn~ui-refresh~1]
+// [utest->dsn~ui-refresh~2]
 describe('the automatic reload', () => {
-  it('is a choice for each user and each view', () => {
-    const storage = newStorage()
-    expect(readAutomatic('anna', storage)).toEqual([])
-    expect(writeAutomatic('anna', 'map', true, storage)).toEqual(['map'])
-    writeAutomatic('anna', 'overview', true, storage)
-    writeAutomatic(null, 'object', true, storage)
-    expect(readAutomatic('anna', storage)).toEqual(['map', 'overview'])
-    expect(readAutomatic('max', storage)).toEqual([])
-    expect(readAutomatic(undefined, storage)).toEqual(['object'])
-    expect(writeAutomatic('anna', 'map', false, storage)).toEqual(['overview'])
-    expect(readAutomatic('anna', storage)).toEqual(['overview'])
-  })
-  it('also works with incorrect content or without a storage', () => {
-    for (const text of ['{', '[]', '1', '{"anna":1}']) expect(readAutomatic('anna', { getItem: () => text })).toEqual([])
-    expect(readAutomatic('toString', newStorage())).toEqual([])
-    expect(readAutomatic('anna', null)).toEqual([])
-    expect(writeAutomatic('anna', 'map', true, null)).toEqual(['map'])
-  })
   it('waits for all parts of the page', () => {
     const [first, second] = [startLoading(), startLoading()]
     first()
@@ -55,7 +32,7 @@ describe('the automatic reload', () => {
   })
 })
 
-// [utest->dsn~ui-refresh~1]
+// [utest->dsn~ui-refresh~2]
 describe('a subscription', () => {
   let sources
   class Source extends EventTarget {

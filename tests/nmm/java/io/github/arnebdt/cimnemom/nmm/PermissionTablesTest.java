@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The database gives the same answers as the memory, and it keeps them. */
 @Testcontainers
@@ -54,6 +57,40 @@ class PermissionTablesTest {
         assertThat(sources.get("sTudy")).contains("grid");
         assertThat(sources.get("LATE")).contains("grid");
         assertThat(sources.get("gone")).isEmpty();
+    }
+
+    // [utest->dsn~user-settings~1]
+    @Test
+    void keepsTheSettings() {
+        settings(new SettingsLog.Memory());
+        try (var database = open()) {
+            settings(new SettingsLog.Postgres(database));
+        }
+        try (var database = open()) {
+            examine(new SettingsLog.Postgres(database));
+        }
+    }
+
+    private static JsonNode value(String json) {
+        return JsonMapper.shared().readTree(json);
+    }
+
+    private static void settings(SettingsLog log) {
+        log.setDefault("a", new SettingsLog.Default(value("1"), true));
+        log.setDefault("a", new SettingsLog.Default(value("[\"ä\"]"), false));
+        log.set("anna", "a", value("1"));
+        log.set("anna", "a", value("\"dark\""));
+        log.set("anna", "b", value("2"));
+        log.set("max", "a", value("3"));
+        log.delete("anna", "b");
+        log.delete("nobody", "b");
+        examine(log);
+    }
+
+    private static void examine(SettingsLog log) {
+        assertThat(log.defaults()).isEqualTo(Map.of("a", new SettingsLog.Default(value("[\"ä\"]"), false)));
+        assertThat(log.of("anna")).isEqualTo(Map.of("a", value("\"dark\"")));
+        assertThat(log.of("nobody")).isEmpty();
     }
 
     // [utest->dsn~own-approval~1]

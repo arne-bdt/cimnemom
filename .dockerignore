@@ -6,4 +6,6 @@
 !src/nmm
 !src/ui
 !src/map
+!src/demo
+!tests/nmm/resources/schemas/cgmes-3.0
 src/ui/node_modules

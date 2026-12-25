@@ -146,3 +146,19 @@ Covers:
 - `feat~operation~1`
 
 Needs: dsn
+
+### Demo
+`req~demo~1`
+
+Status: approved
+
+One command must start a complete system with a login, one user for each role, and sample data. It must not need a preparation, and it must not change the data of a different installation.
+
+Because the passwords are public, only the same computer can connect to the demo.
+
+Rationale: A person can then try the roles, the reviews and the permissions in some minutes.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn

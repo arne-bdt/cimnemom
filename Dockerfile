@@ -66,6 +66,18 @@ COPY src/map/update.sh /usr/local/bin/map-update
 USER 10001:10001
 ENTRYPOINT ["sh", "/usr/local/bin/map-update"]
 
+# This image makes the users of the demo and loads its data. Only compose.demo.yaml uses it.
+FROM alpine:3.22 AS demo
+LABEL org.opencontainers.image.title="cimnemom-demo" \
+      org.opencontainers.image.description="Sample data and users for a demo of cimnemom" \
+      org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
+      org.opencontainers.image.licenses="Apache-2.0 AND CC-BY-SA-4.0"
+RUN apk upgrade --no-cache && apk add --no-cache curl && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
+COPY src/demo/setup.sh src/demo/LICENSE.txt src/demo/*.zip /demo/
+COPY tests/nmm/resources/schemas/cgmes-3.0 /demo/schemas
+USER 10001:10001
+ENTRYPOINT ["sh", "/demo/setup.sh"]
+
 FROM base AS nmm
 LABEL org.opencontainers.image.title="cimnemom-nmm" \
       org.opencontainers.image.description="Network model management for CIM and CGMES"

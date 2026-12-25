@@ -192,3 +192,68 @@ test('a user of a different login service gets the role model user', async ({ br
   await expect(page.locator('dl')).toContainText('Model user')
   await expect(own).toContainText('read')
 })
+
+// [utest->dsn~ui-settings~1]
+test('the settings of a user apply on each computer, and an administrator selects the defaults', async ({ browser, baseURL, browserName }) => {
+  // The defaults apply to all users. Thus only one browser can change them at the same time.
+  test.skip(browserName !== 'chromium', 'One browser is sufficient.')
+  test.setTimeout(90_000)
+  const id = `${browserName}-${Date.now()}`
+  const [adminName, annaName] = [`set-admin-${id}`, `set-anna-${id}`]
+  await Promise.all([makeUser(adminName, 'model-administrator'), makeUser(annaName, 'modeler')])
+  /** A new context has no data from the browser before, the same as a different computer. */
+  const open = async (name, address) => {
+    const page = await (await browser.newContext({ baseURL })).newPage()
+    await page.goto(address)
+    await page.locator('#username').fill(name)
+    await page.locator('#password').fill(PASSWORD)
+    await page.locator('#kc-login').click()
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
+    return page
+  }
+  const own = (page) => page.getByRole('region', { name: 'Your settings' })
+  const defaults = (page) => page.getByRole('region', { name: 'Defaults for all users' })
+  const theme = (page, name) => expect(page.locator('html')).toHaveAttribute('theme', name)
+  const saved = (page, path) => page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() !== 'GET' && response.ok())
+
+  const first = await open(annaName, '/?view=settings')
+  await expect(defaults(first)).toHaveCount(0)
+  let answer = saved(first, '/settings/appearance')
+  await own(first).getByLabel('Appearance').selectOption('dark')
+  await answer
+  answer = saved(first, '/settings/automatic-reload')
+  await own(first).getByText('Map', { exact: true }).click()
+  await answer
+  const second = await open(annaName, '/?view=settings')
+  await theme(second, 'g100')
+  await expect(own(second).getByLabel('Map', { exact: true })).toBeChecked()
+  await expect(own(second).getByLabel('Overview', { exact: true })).not.toBeChecked()
+
+  const admin = await open(adminName, '/?view=settings')
+  await expect(own(admin).getByLabel('Map', { exact: true })).not.toBeChecked()
+  const canChange = defaults(admin).getByText('Users can change this setting').first()
+  try {
+    answer = saved(admin, '/settings/appearance/default')
+    await defaults(admin).getByLabel('Appearance').selectOption('light')
+    await answer
+    // The own value of Anna is more important, until the administrator does not permit it.
+    await second.reload()
+    await theme(second, 'g100')
+    answer = saved(admin, '/settings/appearance/default')
+    await canChange.click()
+    await answer
+    await second.reload()
+    await theme(second, 'white')
+    await expect(own(second).getByLabel('Appearance')).toBeDisabled()
+    await expect(own(second)).toContainText('An administrator selected this for all users.')
+    answer = saved(admin, '/settings/appearance/default')
+    await canChange.click()
+    await answer
+    await second.reload()
+    await theme(second, 'g100')
+  } finally {
+    await admin.request.put('/settings/appearance/default', { data: { value: 'system', canChange: true } })
+  }
+  await own(second).getByRole('button', { name: 'Use the default' }).first().click()
+  await expect(own(second).getByLabel('Appearance')).toHaveValue('system')
+})

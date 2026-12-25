@@ -229,6 +229,65 @@ class PermissionTest extends GridTestBase {
         }
     }
 
+    // Settings
+
+    private JsonNode setting(String user, String name) throws Exception {
+        return json(as(user, "GET", "/settings", null)).valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow();
+    }
+
+    private HttpResponse<String> set(String user, String path, String value) throws Exception {
+        return as(user, "PUT", "/settings/" + path, value, "Content-Type", JSON);
+    }
+
+    // [utest->dsn~user-settings~1]
+    @Test
+    void eachUserHasOwnSettings() throws Exception {
+        var guest = LOGIN.token("guest", List.of());
+        var name = "automatic-reload";
+        assertThat(set(ANNA, name, "[\"map\"]").statusCode()).isEqualTo(200);
+        assertThat(set(guest, "appearance", "\"dark\"").statusCode()).isEqualTo(200);
+        assertThat(setting(ANNA, name).get("value").toString()).isEqualTo("[\"map\"]");
+        assertThat(setting(READER, name).get("value").toString()).isEqualTo("[]");
+        assertThat(setting(guest, "appearance").get("isOwn").asBoolean()).isTrue();
+        assertThat(as(null, "GET", "/settings", null).statusCode()).isEqualTo(401);
+        for (var wrong : List.of("\"map\"", "[1]", "[\"<b>\"]", "{}")) {
+            assertProblem(set(ANNA, name, wrong), 400, "invalid");
+        }
+        assertProblem(set(ANNA, "appearance", "\"pink\""), 400, "invalid");
+        assertProblem(set(ANNA, "unknown", "1"), 404, "not_found");
+        assertThat(as(ANNA, "DELETE", "/settings/" + name, null).statusCode()).isEqualTo(200);
+        assertThat(setting(ANNA, name).get("isOwn").asBoolean()).isFalse();
+    }
+
+    // [utest->dsn~user-settings~1]
+    @Test
+    void anAdministratorSelectsDefaultsAndWhoCanChangeThem() throws Exception {
+        var path = "appearance/default";
+        var text = "{\"value\":\"light\",\"canChange\":%s}";
+        try {
+            assertThat(set(ANNA, "appearance", "\"dark\"").statusCode()).isEqualTo(200);
+            for (var user : List.of(ANNA, BOSS, READER)) {
+                assertThat(set(user, path, text.formatted(true)).statusCode()).isEqualTo(403);
+            }
+            // The own value of a user is more important than the default.
+            assertThat(events(() -> set(ADMIN, path, text.formatted(true)))).hasSize(1).first().asString().startsWith("configuration-change success admin");
+            assertThat(setting(ANNA, "appearance").get("value").asString()).isEqualTo("dark");
+            assertThat(setting(READER, "appearance").get("value").asString()).isEqualTo("light");
+            // Now the default applies to all users, also to the administrator.
+            assertThat(set(ADMIN, path, text.formatted(false)).statusCode()).isEqualTo(200);
+            assertThat(setting(ANNA, "appearance").get("value").asString()).isEqualTo("light");
+            assertThat(setting(ANNA, "appearance").get("canChange").asBoolean()).isFalse();
+            assertProblem(set(ANNA, "appearance", "\"dark\""), 403, "forbidden");
+            assertProblem(set(ADMIN, "appearance", "\"dark\""), 403, "forbidden");
+            assertProblem(set(ADMIN, path, "{\"value\":1,\"canChange\":true}"), 400, "invalid");
+            // The service did not forget the own value.
+            assertThat(set(ADMIN, path, text.formatted(true)).statusCode()).isEqualTo(200);
+            assertThat(setting(ANNA, "appearance").get("value").asString()).isEqualTo("dark");
+        } finally {
+            set(ADMIN, path, "{\"value\":\"system\",\"canChange\":true}");
+        }
+    }
+
     // Security log
 
     /** The events of an action: the result, the user, the path and the status. */
@@ -395,6 +454,7 @@ class PermissionTest extends GridTestBase {
         paths.put("/{dataset}/scenario/cimxml", List.of());
         paths.put("/datasets", List.of());
         paths.put("/session", List.of());
+        paths.put("/settings", List.of());
         paths.put("/permissions", List.of());
         paths.put("/permissions/history", List.of());
 

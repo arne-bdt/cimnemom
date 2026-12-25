@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readAppearance, themeOf, writeAppearance } from '../../src/ui/lib/theme.js'
 
-// [utest->dsn~ui-appearance~1]
+// [utest->dsn~ui-appearance~2]
 describe('the appearance', () => {
   it('follows the computer until the user selects one', () => {
     const values = new Map()

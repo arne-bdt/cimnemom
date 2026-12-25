@@ -40,5 +40,11 @@ jobs:
           # A different program of the computer can use the port 443.
           CIMNEMOM_TLS_PORT: "18443"
           CIMNEMOM_TLS_SUFFIX: ":18443"
+      # The demo is an installation of its own. The one before uses the same port.
+      - run: docker compose down
+        env:
+          COMPOSE_PROJECT_NAME: tls
+          COMPOSE_FILE: compose.yaml:compose.login.yaml:compose.tls.yaml
+      - run: docker compose -f compose.demo.yaml up --build --detach --wait && sh tests/containers/demo-test.sh
       - if: failure()
-        run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs
+        run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs; docker compose -f compose.demo.yaml logs

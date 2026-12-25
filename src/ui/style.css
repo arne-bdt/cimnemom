@@ -80,3 +80,5 @@ summary { cursor: pointer; }
 .updates .bx--form-item { flex: none; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .notice .bx--btn { max-width: none; }
+.setting { margin: 0 0 1.5rem; }
+.setting .bx--select { max-width: 20rem; }

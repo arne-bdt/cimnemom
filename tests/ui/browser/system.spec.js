@@ -321,6 +321,8 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
   })
   await test.step('make two scenarios', async () => {
     await area('Scenarios')
+    // The list is above the form. While it loads, the button moves, and a click can miss it.
+    await expect(table('Datasets')).toBeVisible()
     for (const name of [one, two]) {
       await page.getByLabel('Name of the scenario').fill(name)
       await button('Make the scenario').click()
@@ -626,7 +628,7 @@ test('a diagram of two authorities is common data', async ({ page, browserName }
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-refresh~1]
+// [utest->dsn~ui-refresh~2]
 test('a user sees that the data changed, and can let the view reload automatically', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, area, files } = start(page, `refresh-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })

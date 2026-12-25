@@ -25,17 +25,53 @@
   import Validation from './pages/Validation.svelte'
   import Rules from './pages/Rules.svelte'
   import Permissions from './pages/Permissions.svelte'
+  import Settings from './pages/Settings.svelte'
   import Review from './pages/Review.svelte'
   import { APPEARANCES } from './lib/theme.js'
+  import { APPEARANCE, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
   import { logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, rules: Rules, permissions: Permissions, review: Review, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing, draw: Generate }
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, rules: Rules, permissions: Permissions, settings: Settings, review: Review, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing, draw: Generate }
   const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['diagrams', 'Diagrams'], ['validation', 'Validation'], ['review', 'Review'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
   const AREA = { rules: 'validation', object: 'objects', commit: 'history', edit: 'objects', changes: 'review', table: 'objects', diagram: 'diagrams', map: 'diagrams', draw: 'diagrams', compare: 'scenarios' }
 
   /** @type {{ appearance: string, setAppearance: (value: string) => void }} */
   let { appearance, setAppearance } = $props()
+  const storage = (() => { try { return localStorage } catch { return null } })()
+  let settingList = $state.raw(null)
+  let settingProblem = $state.raw(null)
+  const chosenAppearance = $derived(settingList ? settingOf(settingList, APPEARANCE).value : appearance)
+  $effect(() => { setAppearance(chosenAppearance) })
+  // [impl->dsn~ui-settings~1]
+  async function changeSetting(action) {
+    settingProblem = null
+    try {
+      await action()
+    } catch (error) {
+      settingProblem = error
+      // The page shows what the service has.
+      settingList = await readSettings(session.login, storage).catch(() => settingList)
+    }
+  }
+  /** The service gets quick changes in the same sequence. */
+  let lastSave = Promise.resolve()
+  const settings = $derived({
+    list: settingList,
+    problem: settingProblem,
+    save: (name, value) => changeSetting(async () => {
+      settingList = withValue(settingList, name, value)
+      const save = lastSave.then(() => saveSetting(session.login, name, value, storage))
+      lastSave = save.catch(() => {})
+      const answer = await save
+      // An administrator possibly changed the default after the page read it.
+      if (value === undefined && answer) settingList = answer
+    }),
+    saveDefault: (name, value, canChange) => changeSetting(async () => {
+      await saveDefault(name, value, canChange)
+      settingList = await readSettings(session.login, storage)
+    }),
+  })
   let address = $state.raw(location.search)
   let reloads = $state(0)
   let data = $state.raw(null)
@@ -78,6 +114,8 @@
       next.session = await readSession(dataset, signal)
       setSession(next.session)
       session = next.session
+      // A later request could be faster than a change of the user. Thus the page reads the settings only one time.
+      settingList ??= await readSettings(session.login, storage)
       next.datasets = await read('/datasets', signal)
       if (!next.dataset && next.datasets.length) {
         next.dataset = next.datasets[0]
@@ -110,7 +148,7 @@
   }
 
   /** The history and the list of the branches are always available. */
-  const needsData = $derived(!['files', 'history', 'commit', 'permissions'].includes(selection.view))
+  const needsData = $derived(!['files', 'history', 'commit', 'permissions', 'settings'].includes(selection.view))
   const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
   const isGone = $derived(data?.problem?.code === 'not_found' && isEdit(selection))
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
@@ -154,9 +192,10 @@
       </Select>
       <span class="quiet">Times: {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
     {/if}
-    <Select inline size="sm" labelText="Appearance" selected={appearance} on:update={(event) => setAppearance(event.detail)}>
+    <Select inline size="sm" labelText="Appearance" disabled={!settingOf(settingList, APPEARANCE).canChange} selected={chosenAppearance} on:update={(event) => event.detail !== chosenAppearance && settings.save(APPEARANCE, event.detail)}>
       {#each Object.entries(APPEARANCES) as [value, text] (value)}<SelectItem {value} {text} />{/each}
     </Select>
+    <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'settings' })}>Settings</a>
   </div>
   {#if data && isEdit(selection) && !isGone}
     <div class="editing" role="status">You edit a copy of the branch {selection.into}. Other users see your changes only after you save them.
@@ -166,7 +205,8 @@
     <div class="editing">You did not save your changes for the branch {edit.into}.
       <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue</a></div>
   {/each}
-  {#if events}<Updates address={events} {data} view={selection.view} {isBusy} reload={() => reloads++} />{/if}
+  {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
+  {#if settingProblem && selection.view !== 'settings'}<Problem error={settingProblem} />{/if}
   {#if isBusy && !data}
     <Loading withOverlay={false} small description="Loading" />
   {:else if problem}
@@ -179,13 +219,13 @@
     <p>Its data is in the database, but not in the memory of the server. <a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a></p>
   {:else if needsData && data.problem}
     <Problem error={data.problem} />
-  {:else if !data.datasets.length && !['files', 'permissions'].includes(selection.view)}
+  {:else if !data.datasets.length && !['files', 'permissions', 'settings'].includes(selection.view)}
     <h1>Welcome</h1>
     <p>There is no dataset. {#if session?.rights.includes('CONFIGURE')}<a href="?view=files">Make the first dataset and import files</a>.{:else}A model administrator can make the first dataset.{/if}</p>
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
     {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : ['validation', 'review'].includes(selection.view) ? selection.dataset + (selection.view === 'review' ? selection.at : '') : selection.view === 'table' ? selection.type + selection.at : ''}`}
-      <div aria-busy={isBusy}><Page selection={current} {data} {navigate} reload={() => reloads++} /></div>
+      <div aria-busy={isBusy}><Page selection={current} {data} {navigate} {settings} reload={() => reloads++} /></div>
     {/key}
   {/if}
 </Content>

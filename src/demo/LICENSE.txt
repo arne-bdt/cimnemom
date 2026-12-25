@@ -1,0 +1,7 @@
+The archives common.zip and grids.zip contain files from ReliCapGrid (Reliability Capacity Grid), (c) ENTSO-E.
+Source: https://github.com/entsoe/ReliCapGrid, commit e86443aa7964c30e088b88bd5395dfeaf070f704
+License: Creative Commons Attribution-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-sa/4.0/
+
+Portions of this work are based on the Svedala model of Svenska kraftnaet.
+The files did not change. tools/demo_data.py put them into the archives.
+ENTSO-E supplies the models "as is", without any warranty. ENTSO-E did not check cimnemom and does not endorse it.

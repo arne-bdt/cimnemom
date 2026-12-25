@@ -9,7 +9,7 @@ enum Right {
     EDIT,
     /** Change protected branches, make tags, and delete commits. */
     APPROVE,
-    /** Set schemas, shapes, descriptions of profiles, rule sets and time resolutions. Make and delete datasets. */
+    /** Set schemas, shapes, descriptions of profiles, rule sets and time resolutions. Make and delete datasets. Set the defaults for the settings of users. */
     CONFIGURE,
     /** Change the grants. */
     GRANT

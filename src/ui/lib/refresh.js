@@ -4,38 +4,19 @@ import { branchOf } from './session.js'
 
 /** The messages of the service about changes, and the pages that load again automatically. */
 
-const KEY = 'cimnemom.automatic'
+/** The pages with a reload, and their names for the user. */
+export const VIEWS = { overview: 'Overview', objects: 'Types and search', object: 'One object', table: 'Table of objects', context: 'Context', diagrams: 'List of diagrams', diagram: 'Diagram', map: 'Map', history: 'History' }
 /** These pages show data of a branch, and the user enters nothing that a reload could destroy. */
 const ALL_DATA = ['overview', 'history']
-const ONE_CONTEXT = ['objects', 'object', 'table', 'context', 'diagrams', 'diagram', 'map']
 
-// [impl->dsn~ui-refresh~1]
+// [impl->dsn~ui-refresh~2]
 /** The address of the messages for a page. It is null if the page cannot change, or if a reload is not useful. */
 export function eventsAddress(base, selection) {
   if (!branchOf(selection)) return null
   const isAll = ALL_DATA.includes(selection.view)
-  if (!isAll && !ONE_CONTEXT.includes(selection.view)) return null
+  if (!Object.hasOwn(VIEWS, selection.view)) return null
   const parameters = isAll ? new URLSearchParams(versionParameters(selection.at)) : contextParameters(selection)
   return `${base}/${isAll ? 'models' : 'context'}/events?${parameters}`
-}
-
-/** The pages that load again automatically, for each user. A user without a login has the key "". */
-function readAll(storage) {
-  try {
-    const all = JSON.parse(storage.getItem(KEY))
-    return all && typeof all === 'object' && !Array.isArray(all) ? all : {}
-  } catch { return {} }
-}
-export function readAutomatic(user, storage) {
-  const all = readAll(storage)
-  const views = Object.hasOwn(all, user ?? '') ? all[user ?? ''] : []
-  return Array.isArray(views) ? views : []
-}
-/** The result is the new list. It also applies if the browser prohibits the storage. */
-export function writeAutomatic(user, view, isAutomatic, storage) {
-  const views = [...readAutomatic(user, storage).filter((other) => other !== view), ...isAutomatic ? [view] : []]
-  try { storage.setItem(KEY, JSON.stringify({ ...readAll(storage), [user ?? '']: views })) } catch { /* The page also works without the storage. */ }
-  return views
 }
 
 const MOST = 6

@@ -16,6 +16,27 @@ npm ci
 npm run book:dev
 ```
 
+## Try the demo
+
+You need Docker with Compose and a copy of this repository. One command starts cimnemom with a login, users and two sample grids:
+
+```text
+docker compose -f compose.demo.yaml up --build --wait
+```
+
+Open `http://localhost:8080`. The password of each user is `cimnemom-demo`:
+
+| User | Role | Examples |
+|---|---|---|
+| `uma` | model user | See the grids, the diagrams and the map |
+| `mona` | modeler | Change a line, save the change into a new branch, and ask for a review |
+| `max` | model manager | Approve or reject the change of Mona |
+| `ada` | model administrator | Change the permissions, and select the default settings for all users |
+
+To use two users at the same time, open a private window. `docker compose -f compose.demo.yaml down` stops the demo. With the option `--volumes`, this command also deletes its data.
+
+Everybody knows these passwords. Thus the demo accepts only connections from your computer. Do not use it for your own data.
+
 ## Start cimnemom
 
 You need Docker with Compose. The system has three containers: the NMM service, the store and PostgreSQL.

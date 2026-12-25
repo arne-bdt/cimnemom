@@ -596,11 +596,11 @@ Covers:
 Needs: impl, utest
 
 ### Appearance
-`dsn~ui-appearance~1`
+`dsn~ui-appearance~2`
 
 Status: approved
 
-The page uses the themes `white` and `g100` of Carbon. The selection stays in the browser. The page reads it before it draws anything, thus there is no flash of the wrong theme. Other tabs of the same browser follow a change immediately.
+The page uses the themes `white` and `g100` of Carbon. The selection is a [setting](#settings-in-the-service) of the user. The browser keeps a copy. The page reads this copy before it draws anything, thus there is usually no flash of the wrong theme. Other tabs of the same browser follow a change immediately.
 
 All colors that are not from Carbon have a separate value for each theme in `src/ui/style.css` or in the styles of a [package](#packages-for-the-views).
 
@@ -826,7 +826,7 @@ Covers:
 Needs: impl, utest
 
 ### Reload after a Change
-`dsn~ui-refresh~1`
+`dsn~ui-refresh~2`
 
 Status: approved
 
@@ -845,7 +845,7 @@ After a change, a notice names the profiles. It has the buttons "Reload", "Alway
 
 The switch "Reload this view automatically" is always visible on these pages. If it is on, the page reloads without a notice and shows the time of the last reload. There are 5 seconds or more between two automatic reloads, and a reload waits until the page is complete.
 
-The browser keeps the choice for each user name and each type of page. It applies to all datasets. A different browser or computer has its own choice.
+The choice is a [setting](#settings-in-the-service) of the user, for each type of page. It applies to all datasets.
 
 During a reload, the old content stays until the new content is ready. A drawing keeps its visible area.
 
@@ -855,5 +855,53 @@ The browser connects again after an interruption. After an answer with an error 
 
 Covers:
 - `req~ui-refresh~1`
+
+Needs: impl, utest
+
+### Settings in the Service
+`dsn~user-settings~1`
+
+Status: approved
+
+| Request | Function |
+|---|---|
+| `GET /settings` | All settings of the user: the value, the default, and if the user can change it |
+| `PUT /settings/{name}` | Select an own value. The body is the value as JSON. |
+| `DELETE /settings/{name}` | Use the default again |
+| `PUT /settings/{name}/default` | Select the default. The body is `{"value":…,"canChange":true}`. |
+
+| Setting | Values | Initial default |
+|---|---|---|
+| `appearance` | `system`, `light`, `dark` | `system` |
+| `automatic-reload` | The list of the pages that reload after a change | empty |
+
+The service accepts no other settings and no other values. Each user can change only the own settings. The last request needs the right CONFIGURE, and the [security log](security-log.md) contains it.
+
+If `canChange` is false, the service rejects own values with the status 403. It does not delete the existing ones.
+
+Without a login, the service has only the defaults. It rejects own values.
+
+Covers:
+- `req~user-settings~1`
+- `req~default-settings~1`
+
+Needs: impl, utest
+
+### Settings Page
+`dsn~ui-settings~1`
+
+Status: approved
+
+The page "Settings" shows each setting of the user and tells if it is the default. With one button, the default applies again. A model administrator also sees the defaults for all users.
+
+The controls on the other pages change the same settings: the appearance in the header area and the switch for the automatic reload. If an administrator does not permit a change, the controls are not active, and the page tells the reason.
+
+The application reads the settings one time, before it shows the first page. It shows a change immediately and then sends it. If this fails, it shows the error and the value of the service.
+
+Without a login, the browser puts its own values over the defaults of the service.
+
+Covers:
+- `req~user-settings~1`
+- `req~default-settings~1`
 
 Needs: impl, utest

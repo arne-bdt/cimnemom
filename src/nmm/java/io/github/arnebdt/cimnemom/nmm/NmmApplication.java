@@ -70,6 +70,11 @@ public class NmmApplication {
     }
 
     @Bean
+    SettingsLog settingsLog(Storage storage) {
+        return storage.database().<SettingsLog>map(SettingsLog.Postgres::new).orElseGet(SettingsLog.Memory::new);
+    }
+
+    @Bean
     DatasetSources datasetSources(Storage storage) {
         return storage.database().<DatasetSources>map(DatasetSources.Postgres::new).orElseGet(DatasetSources.Memory::new);
     }

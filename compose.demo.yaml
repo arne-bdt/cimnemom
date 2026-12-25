@@ -1,0 +1,8 @@
+# A demo with a login, four users and sample data, only for this computer:
+#   docker compose -f compose.demo.yaml up --build --wait
+# Everybody knows its passwords. Do not use it for own data. It has its own volumes, thus it does not change other data.
+name: cimnemom-demo
+
+include:
+  - path: [compose.yaml, compose.login.yaml, src/demo/compose.yaml]
+    project_directory: .
