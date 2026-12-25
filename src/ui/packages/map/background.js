@@ -1,4 +1,4 @@
-import { latitudeOf } from './picture.js'
+import { latitudeOf } from './map.js'
 
 /** The background of the map. It comes from one file of our own service. */
 

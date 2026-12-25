@@ -4,6 +4,7 @@
 FROM node:24-alpine AS ui
 WORKDIR /build/src/ui
 COPY src/ui/package.json src/ui/package-lock.json src/ui/.npmrc ./
+COPY src/ui/packages ./packages
 RUN npm ci
 COPY src/ui ./
 RUN npm run build

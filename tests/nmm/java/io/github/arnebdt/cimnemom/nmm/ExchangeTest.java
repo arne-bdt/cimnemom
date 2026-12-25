@@ -220,7 +220,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&start=SV").body()).contains("eq");
     }
 
-    // [utest->dsn~context-neighbours~1]
+    // [utest->dsn~context-neighbours~2]
     // [utest->dsn~context-report~1]
     @Test
     void theReportContainsTheMissingModelsOfAllData() throws Exception {
@@ -251,5 +251,30 @@ class ExchangeTest extends GridTestBase {
             assertProblem(send("POST", "/" + dataset + "/version/commits?" + parameter, "TX .\nA <urn:a> <urn:b> <urn:c> <urn:g> .\nTC .\n",
                     "Content-Type", "text/rdf-patch"), 400, "invalid");
         }
+    }
+
+    // [utest->dsn~shared-data~1]
+    @Test
+    void commonDataForTwoGridsSurvivesAnExportAndAnImport() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "north"), model(id('5'), "CoreEquipment", SOUTH, T1, 1, "south"));
+        var graph = "cgmes:common:DL:example.org_region:20260101T003000Z";
+        var md = "http://iec.ch/TC57/61970-552/ModelDescription/1#";
+        var own = "https://arne-bdt.github.io/cimnemom/vocabulary#";
+        // The web interface makes a shared diagram with these statements.
+        var response = update(("INSERT DATA { GRAPH <%1$s> { <urn:uuid:1> a <http://iec.ch/TC57/CIM100#Diagram> ; <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'shared' } "
+                + "GRAPH <%2$s> { <%1$s> a <%3$sFullModel> ; <%3$sModel.scenarioTime> '%4$s' ; <%3$sModel.modelingAuthoritySet> 'http://example.org/region' ; "
+                + "<%3$sModel.profile> 'http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/3.0' ; <%5$suses> <cgmes:model:EQ:example.org_north:20260101T003000Z> , "
+                + "<cgmes:model:EQ:example.org_south:20260101T003000Z> } }").formatted(graph, graph.replace("common", "common-info"), md, T1, own));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        var exported = send("GET", "/" + dataset + "/cimxml?graph=cgmes:common:DL" + mas(NORTH) + mas(SOUTH), null).body();
+        assertThat(exported).contains("DependentOn rdf:resource=\"urn:uuid:" + EQ, "DependentOn rdf:resource=\"urn:uuid:" + id('5'), ">http://example.org/region<");
+        // The header does not contain the purpose of the data, but the server knows the model.
+        assertThat(load(zip(exported), "application/zip").statusCode()).isEqualTo(204);
+        var next = exported.replace(identifier(exported), id('9')).replace(">shared<", ">next<").replaceAll("(<md:Model.version>)[^<]*", "$12")
+                .replace("</md:FullModel>", "<md:Model.Supersedes rdf:resource=\"urn:uuid:" + identifier(exported) + "\"/></md:FullModel>");
+        load(next);
+        var names = send("GET", "/" + dataset + "/data?graph=" + encode(graph), null).body();
+        assertThat(names).contains("next").doesNotContain("shared");
+        assertThat(send("GET", "/" + dataset + "/models", null).body()).doesNotContain("cgmes:model:DL");
     }
 }

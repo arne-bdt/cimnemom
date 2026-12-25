@@ -1,6 +1,6 @@
 <script>
   import { writeSelection, NO_DETAILS } from '../lib/model.js'
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   let { selection, object } = $props()
 </script>
 

@@ -168,7 +168,7 @@ final class Importer {
     private void readAll(List<CimDatasetGraph> documents) {
         for (var document : documents) {
             if (document.isFullModel()) {
-                add(cimXml.full(document, target));
+                add(cimXml.full(document, targetOf(document)));
             }
         }
         var waiting = new ArrayList<>(documents.stream().filter(CimDatasetGraph::isDifferenceModel).toList());
@@ -192,6 +192,21 @@ final class Importer {
                 throw problem;
             }
         }
+    }
+
+    /**
+     * The header md:FullModel does not tell that a model is a boundary or common data. If the server knows the model or its previous version,
+     * the new version has the same purpose.
+     */
+    // [impl->dsn~shared-data~1]
+    private Part.Target targetOf(CimDatasetGraph document) {
+        if (target.kind() != null) {
+            return target;
+        }
+        return Stream.concat(Stream.of(CimXml.model(document).toString()), CimXml.supersedes(document).stream()).map(register::model)
+                .filter(entry -> entry != null && reader.access().canRead(entry.graph())).findFirst()
+                .flatMap(entry -> Part.of(NodeFactory.createURI(entry.graph()))).filter(part -> part.kind() != Part.Kind.GRID)
+                .map(part -> new Part.Target(target.authority(), part.kind())).orElse(target);
     }
 
     private void add(Model model) {

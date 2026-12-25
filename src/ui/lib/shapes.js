@@ -1,4 +1,4 @@
-import { PREFIXES, localName } from './schema.js'
+import { PREFIXES, localName } from '@cimnemom/cim'
 import { readTerms } from './patch.js'
 
 /** Sets of SHACL shapes and the reports of a validation. */

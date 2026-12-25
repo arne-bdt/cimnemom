@@ -5,7 +5,7 @@
   import * as edit from '../lib/edit.js'
   import * as model from '../lib/model.js'
   import { factsQuery, identifier, linkCountsQuery, propertiesQuery, readFacts, readProperties, readSearch, searchQuery } from '../lib/objects.js'
-  import { homes, localName } from '../lib/schema.js'
+  import { homes, localName } from '@cimnemom/cim'
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'

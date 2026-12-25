@@ -1,5 +1,4 @@
-import { iri, text } from './objects.js'
-import { PREFIXES, localName, profileOf, rank } from './schema.js'
+import { PREFIXES, iri, localName, profileOf, rank, text } from '@cimnemom/cim'
 
 /** Functions for the forms: the fields from the schema, the test of the values, and the changes for the store. */
 

@@ -1,4 +1,4 @@
-import { localName } from './schema.js'
+import { localName } from '@cimnemom/cim'
 
 /**
  * The symbols of the diagrams. We drew them for this project. They follow the usual form of electrical diagrams, and they are not copies from a standard.
@@ -76,7 +76,7 @@ export const partsOf = (symbol, isOpen) => HAS_STATE.has(symbol) ? ready.get(sym
 export const hasState = (symbol) => HAS_STATE.has(symbol)
 
 /** The classes with a symbol. A class that is not in this list uses its superclass. "dot" and "text" are not symbols of equipment. */
-const CLASSES = {
+export const CLASSES = {
   Breaker: 'breaker', Disconnector: 'disconnector', LoadBreakSwitch: 'loadBreakSwitch', Fuse: 'fuse', GroundDisconnector: 'groundDisconnector', Jumper: 'jumper', Cut: 'jumper', Switch: 'switch',
   DCBreaker: 'breaker', DCDisconnector: 'disconnector', DCSwitch: 'switch', PowerTransformer: 'transformer2', SynchronousMachine: 'synchronous', AsynchronousMachine: 'asynchronous', RotatingMachine: 'synchronous',
   ThermalGeneratingUnit: 'thermal', HydroGeneratingUnit: 'hydro', WindGeneratingUnit: 'wind', SolarGeneratingUnit: 'solar', NuclearGeneratingUnit: 'nuclear', GeneratingUnit: 'synchronous',
@@ -112,3 +112,7 @@ export function symbolFor(classes, type, detail = {}) {
   }
   return symbol === 'capacitor' && detail.b < 0 ? 'reactor' : symbol
 }
+
+const SOURCES = new Set(['thermal', 'nuclear', 'hydro', 'wind', 'solar', 'battery', 'synchronous', 'source', 'network', 'equivalent', 'inverter', 'currentConverter', 'voltageConverter'])
+/** Can equipment with this symbol supply energy? */
+export const isSource = (symbol) => SOURCES.has(symbol)

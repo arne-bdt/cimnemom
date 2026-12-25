@@ -5,7 +5,7 @@
   import { questions, readConflicts, resolution } from '../lib/conflict.js'
   import { inverse } from '../lib/edit.js'
   import * as model from '../lib/model.js'
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
   import ChangeList from '../parts/ChangeList.svelte'

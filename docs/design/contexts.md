@@ -133,14 +133,28 @@ Covers:
 Needs: impl, utest
 
 ### Data That Refers to the Grid
-`dsn~context-neighbours~1`
+`dsn~context-neighbours~2`
 
 Status: approved
 
-Contingencies and remedial actions often have an authority of their own. The service adds data with a period if it is an input, and if all its links refer to selected data. Without the parameter `mas`, the context contains all data that is valid at the scenario time, all boundaries and all common data.
+Contingencies and remedial actions often have an authority of their own. The service adds data with a period if it is an input, and if all its links refer to selected data. Without the parameter `mas`, the context contains all data that is valid at the scenario time, all boundaries and all common data. [Common data for some grids](#common-data-for-some-grids) is an exception.
 
 Covers:
 - `req~context~1`
+
+Needs: impl, utest
+
+### Common Data for Some Grids
+`dsn~shared-data~1`
+
+Status: approved
+
+Common data can have links to grids, for example a [diagram of more than one authority](web-interface.md#shared-diagrams). A context contains it only if it contains exactly the linked grids, with or without the parameter `mas`. Thus it does not add a grid of a different time. If a linked grid is absent, the report does not name the common data.
+
+The header `md:FullModel` does not tell that a model is common data. If the server knows the model or a model that it supersedes, an import uses the same purpose. A different server needs the parameter `kind=common`. A `dcat:Dataset` has the keyword `CD`.
+
+Covers:
+- `req~shared-diagrams~1`
 
 Needs: impl, utest
 

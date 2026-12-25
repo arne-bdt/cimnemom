@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readClasses } from '../../src/ui/lib/schema.js'
+import { readClasses } from '@cimnemom/cim'
 import * as table from '../../src/ui/lib/table.js'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'

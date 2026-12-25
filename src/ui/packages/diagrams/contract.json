@@ -1,0 +1,26 @@
+{
+  "package": "@cimnemom/diagrams",
+  "title": "Diagrams",
+  "functions": {
+    "show": {
+      "title": "Diagrams",
+      "needs": [
+        {"any": ["Diagram"], "profiles": ["DL"]},
+        {"any": ["DiagramObjectPoint.xPosition"], "profiles": ["DL"]}
+      ],
+      "uses": [
+        {"profiles": ["DL"], "names": ["IdentifiedObject.name", "Diagram.orientation", "DiagramObject.Diagram", "DiagramObject.IdentifiedObject", "DiagramObject.rotation", "DiagramObject.isPolygon", "DiagramObject.drawingOrder", "TextDiagramObject.text", "DiagramObjectPoint.DiagramObject", "DiagramObjectPoint.yPosition", "DiagramObjectPoint.sequenceNumber"]}
+      ]
+    },
+    "make": {
+      "title": "Make a diagram",
+      "needs": [
+        {"any": ["VoltageLevel.Substation", "DCConverterUnit.Substation"], "profiles": ["EQ"]}
+      ],
+      "uses": [],
+      "writes": [
+        {"profiles": ["DL"], "names": ["Diagram", "DiagramObject", "TextDiagramObject", "DiagramObjectPoint", "IdentifiedObject.mRID", "IdentifiedObject.name", "Diagram.orientation", "OrientationKind.negative", "DiagramObject.Diagram", "DiagramObject.IdentifiedObject", "DiagramObject.rotation", "TextDiagramObject.text", "DiagramObjectPoint.DiagramObject", "DiagramObjectPoint.sequenceNumber", "DiagramObjectPoint.xPosition", "DiagramObjectPoint.yPosition"]}
+      ]
+    }
+  }
+}

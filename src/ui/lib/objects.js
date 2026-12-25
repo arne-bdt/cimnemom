@@ -1,4 +1,4 @@
-import { PREFIXES, commonProperties, homes, localName, profileOf, rank } from './schema.js'
+import { PREFIXES, commonProperties, homes, inGraphs, iri, localName, profileOf, rank, text } from '@cimnemom/cim'
 
 /** Queries for objects, and functions that change the results into the content of the pages. */
 
@@ -7,23 +7,7 @@ const SEARCH_LIMIT = 1000
 export const LINK_LIMIT = 300
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 
-/** An IRI in a query. An incorrect IRI must not change the query. */
-export const iri = (value) => `<${value.replace(/[\u0000-\u0020<>"{}|^`\\]/g, (character) => encodeURIComponent(character))}>`
-export const text = (value) => `"${value.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`
 const list = (iris) => iris.map(iri).join(' ')
-
-/**
- * Use the pattern in each graph. The names of a context are texts here, because the service rejects the name of a graph that has gaps.
- * The pages show these gaps. The full name of a stored graph is always an IRI, because it is not a part of a context.
- */
-export function inGraphs(graphs, pattern) {
-  const stored = graphs.filter((graph) => graph.split(':').length > 3)
-  const names = graphs.filter((graph) => !stored.includes(graph))
-  return [
-    ...names.length ? [`{ VALUES ?graphName { ${names.map(text).join(' ')} } BIND(IRI(?graphName) AS ?graph) GRAPH ?graph { ${pattern} } }`] : [],
-    ...stored.map((graph) => `{ GRAPH ${iri(graph)} { ${pattern} } BIND(${iri(graph)} AS ?graph) }`),
-  ].join(' UNION ')
-}
 
 const compare = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
 const bestName = (names) => [...names].sort(compare)[0] ?? ''

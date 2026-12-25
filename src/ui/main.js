@@ -1,6 +1,8 @@
 import { mount } from 'svelte'
 import 'carbon-components-svelte/css/all.css'
 import './style.css'
+import '@cimnemom/drawing/style.css'
+import '@cimnemom/map/style.css'
 import App from './App.svelte'
 import { readAppearance, themeOf, writeAppearance } from './lib/theme.js'
 

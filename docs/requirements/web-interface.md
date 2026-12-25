@@ -516,6 +516,38 @@ Covers:
 
 Needs: dsn
 
+### Shared Diagrams
+`req~shared-diagrams~1`
+
+Status: approved
+
+If all substations of a diagram come from one authority, the diagram must belong to this authority. If they come from more than one authority, the diagram must be common data with an authority of its own.
+
+A shared diagram must have a link to each grid that it shows. The web interface must show it if the context contains all of these grids. An export with a subsequent import must give the same data. The program must not select a new authority without the user.
+
+Rationale: The header permits only one authority. The authority with the most substations does not own the objects of the other authorities.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Independent Views with a Contract
+`req~view-contracts~1`
+
+Status: approved
+
+The code for diagrams and the code for the map must be independent artefacts. Each artefact must have a contract that a program can read. The contract tells which classes and properties each function needs.
+
+The web interface must compare the contracts with the schemas and the data. If a function is not available, it must tell the user which profile is missing.
+
+Rationale: The server is generic, but a drawing needs specific profiles. A user must not see an empty page without an explanation.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### User in the Browser
 `req~ui-user~1`
 

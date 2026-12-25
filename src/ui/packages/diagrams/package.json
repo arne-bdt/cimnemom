@@ -1,0 +1,16 @@
+{
+  "name": "@cimnemom/diagrams",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read and make diagrams",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./contract.json": "./contract.json"
+  },
+  "dependencies": {
+    "@cimnemom/cim": "*",
+    "@cimnemom/drawing": "*"
+  }
+}

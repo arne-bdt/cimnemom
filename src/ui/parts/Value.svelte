@@ -1,5 +1,5 @@
 <script>
-  import { localName } from '../lib/schema.js'
+  import { localName } from '@cimnemom/cim'
   import { showTime } from '../lib/model.js'
   import ObjectLink from './ObjectLink.svelte'
   /** One value: a link to an object, a value of an enumeration, or a text with its unit. */

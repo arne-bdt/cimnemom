@@ -1,4 +1,4 @@
-import { hasState } from './symbols.js'
+import { hasState, isSource } from '@cimnemom/drawing'
 
 /**
  * Calculate a diagram from the data of a grid. The same data always gives the same diagram, in each browser. Thus this file uses only
@@ -33,11 +33,10 @@ export function compareNames(a, b) {
   return one.length - two.length || compareTexts(a, b)
 }
 
-const SOURCES = new Set(['thermal', 'nuclear', 'hydro', 'wind', 'solar', 'battery', 'synchronous', 'source', 'network', 'equivalent', 'inverter', 'currentConverter', 'voltageConverter'])
 const REACTIVE = new Set(['capacitor', 'reactor', 'staticVar', 'petersenCoil', 'groundImpedance', 'ground', 'arrester', 'potentialTransformer', 'currentTransformer', 'series', 'asynchronous'])
 // [impl->dsn~diagram-order~1]
 /** The place in the sequence: transformers, switches, loads, generation, compensation, and then lines and all others. */
-export const groupOf = (symbol) => /^(transformer|phaseShifter)/.test(symbol) ? 0 : hasState(symbol) ? 1 : /load/i.test(symbol) ? 2 : SOURCES.has(symbol) ? 3 : REACTIVE.has(symbol) ? 4 : 5
+export const groupOf = (symbol) => /^(transformer|phaseShifter)/.test(symbol) ? 0 : hasState(symbol) ? 1 : /load/i.test(symbol) ? 2 : isSource(symbol) ? 3 : REACTIVE.has(symbol) ? 4 : 5
 
 const grouped = (list, keyOf) => {
   const groups = new Map()

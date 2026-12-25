@@ -1,0 +1,48 @@
+/* The appearance of all drawings. The variables --cds-* come from Carbon. */
+.picture { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1rem; }
+.drawing { display: block; width: 100%; height: min(70vh, 46rem); border: 1px solid var(--cds-border-subtle-01); background: var(--cds-background); cursor: grab; touch-action: none; user-select: none; }
+.drawing:focus-visible { outline: 2px solid var(--cds-focus); }
+.drawing path, .drawing circle, .drawing line { fill: none; stroke: var(--tone, var(--cds-text-secondary)); stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
+.drawing g.item { cursor: pointer; pointer-events: all; }
+.drawing .route { stroke-width: 2px; }
+.drawing .area, .drawing .surface { fill: var(--cds-background); }
+.drawing .area { fill: var(--cds-layer-01); }
+.drawing .dot, .drawing .full { fill: var(--tone, var(--cds-text-secondary)); }
+.drawing .item:hover * { stroke-width: 3px; }
+.drawing .dim { opacity: .12; }
+.drawing .chosen .ring { stroke: var(--outdated, #8e6a00); stroke-width: 3px; }
+.drawing .chosen .route.ring { stroke-width: 9px; opacity: .45; }
+.drawing .arrow { fill: var(--cds-text-primary); stroke: var(--cds-background); stroke-width: 1px; pointer-events: none; }
+.drawing .grid { stroke: var(--cds-border-subtle-01); stroke-width: 1px; }
+.drawing text.name { paint-order: stroke; stroke: var(--cds-background); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.drawing text { letter-spacing: 0; fill: var(--cds-text-primary); pointer-events: none; }
+.drawing text.degrees { fill: var(--cds-text-secondary); }
+/* The colors of a drawing. The documentation of the colors is in docs/design/web-interface.md. */
+:root { --v1: #ee7fac; --v2: #ec4647; --v3: #008a17; --v4: #257de0; --v5: #f47230; --v6: #00b894; --v7: #6a4ce2; --v8: #f2a600;
+  --load1: #008a17; --load2: #b87a00; --load3: #d95f00; --load4: #da1e28; --low3: #0f4a96; --low2: #1d66bd; --low1: #4f95e8; --high1: #e36c6d; --high2: #c92a2b; --high3: #9b1c1f; --middle: #525252; --faint: #949494; }
+:root[theme='g100'] { --v1: #e24d8b; --v2: #eb6263; --v3: #0aac23; --v4: #338ced; --v5: #e76624; --v6: #00a888; --v7: #9887ef; --v8: #d28e05;
+  --load1: #0aac23; --load2: #e0a100; --load3: #ff832b; --load4: #fa4d56; --low3: #9dc8f7; --low2: #338ced; --low1: #2370cd; --high1: #b03a3c; --high2: #eb6263; --high3: #ffb3b5; --middle: #c6c6c6; --faint: #7a7a7a; }
+.v1 { --base: var(--v1); } .v2 { --base: var(--v2); } .v3 { --base: var(--v3); } .v4 { --base: var(--v4); }
+.v5 { --base: var(--v5); } .v6 { --base: var(--v6); } .v7 { --base: var(--v7); } .v8 { --base: var(--v8); }
+:is(.v1, .v2, .v3, .v4, .v5, .v6, .v7, .v8) { --tone: var(--base); }
+/* Similar voltages, for example 400 kV and 380 kV */
+.s1 { --tone: color-mix(in srgb, var(--base) 68%, var(--cds-text-primary)); } .s2 { --tone: color-mix(in srgb, var(--base) 45%, var(--cds-text-primary)); } .s3 { --tone: color-mix(in srgb, var(--base) 25%, var(--cds-text-primary)); }
+.normal { --tone: var(--middle); }
+.plain { --tone: var(--faint); }
+.load1 { --tone: var(--load1); } .load2 { --tone: var(--load2); } .load3 { --tone: var(--load3); } .load4 { --tone: var(--load4); }
+.low3 { --tone: var(--low3); } .low2 { --tone: var(--low2); } .low1 { --tone: var(--low1); }
+.high1 { --tone: var(--high1); } .high2 { --tone: var(--high2); } .high3 { --tone: var(--high3); }
+.dead { --tone: var(--missing, #da1e28); }
+/* The width and the dashes repeat the information of the color. Not all persons see each color. */
+.drawing .load2 .route { stroke-width: 3px; } .drawing .load3 .route { stroke-width: 4.5px; } .drawing .load4 .route { stroke-width: 6px; }
+.drawing .dead path { stroke-dasharray: 4 3; }
+.colors { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; margin: 0 0 .5rem; font-size: .9rem; }
+.colors .swatch { display: inline-block; width: 1.6rem; height: .35rem; margin-right: .4rem; vertical-align: middle; background: var(--tone); }
+.colors button { padding: .15rem .4rem; border: 1px solid transparent; background: none; color: inherit; font: inherit; cursor: pointer; }
+.colors button[aria-pressed='true'] { border-color: var(--cds-focus); }
+.stage { position: relative; isolation: isolate; }
+.mapped .drawing { background: none; }
+.mapped .drawing .grid { opacity: .5; }
+.tip { position: absolute; z-index: 5; max-width: 20rem; padding: .4rem .6rem; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); font-size: .85rem; pointer-events: none; }
+.tip p { margin: 0; font-size: inherit; }
+@media (max-width: 60rem) { .picture { grid-template-columns: minmax(0, 1fr); } }

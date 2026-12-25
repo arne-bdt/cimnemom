@@ -1,19 +1,12 @@
-import { inGraphs, iri } from './objects.js'
-import { localName } from './schema.js'
+import { inGraphs, iri, localName, namesOf, namespaces } from '@cimnemom/cim'
+import contract from './contract.json' with { type: 'json' }
 
 /** What the drawings must know about the grid: voltages, flows and limits. The functions do not use the document. */
 
-/** Each CIM version has its own namespace, and extensions have more. */
-export const namespaces = (classes) => [...new Set([...classes.keys()].map((item) => item.slice(0, -localName(item).length)))]
-
-const STRUCTURE = ['Equipment.EquipmentContainer', 'ConductingEquipment.BaseVoltage', 'Bay.VoltageLevel', 'VoltageLevel.BaseVoltage', 'VoltageLevel.Substation', 'BaseVoltage.nominalVoltage', 'DCConverterUnit.Substation',
-  'PowerTransformerEnd.PowerTransformer', 'TransformerEnd.BaseVoltage', 'TransformerEnd.Terminal', 'TransformerEnd.endNumber', 'PhaseTapChanger.TransformerEnd', 'RotatingMachine.GeneratingUnit', 'PowerElectronicsUnit.PowerElectronicsConnection',
-  'LinearShuntCompensator.bPerSection', 'NonlinearShuntCompensatorPoint.NonlinearShuntCompensator', 'NonlinearShuntCompensatorPoint.b', 'EquivalentShunt.b',
-  'Terminal.ConductingEquipment', 'ACDCTerminal.sequenceNumber', 'ACDCTerminal.connected', 'Terminal.ConnectivityNode', 'Terminal.TopologicalNode', 'ConnectivityNode.TopologicalNode',
-  'ConnectivityNode.ConnectivityNodeContainer', 'TopologicalNode.ConnectivityNodeContainer', 'DCNode.DCEquipmentContainer', 'DCTerminal.DCConductingEquipment', 'ACDCConverterDCTerminal.DCConductingEquipment', 'DCBaseTerminal.DCNode', 'TopologicalNode.BaseVoltage', 'Switch.open', 'Switch.normalOpen']
-const RESULTS = ['SvPowerFlow.Terminal', 'SvPowerFlow.p', 'SvPowerFlow.q', 'SvVoltage.TopologicalNode', 'SvVoltage.v', 'SvVoltage.angle', 'ACLineSegment.r', 'ACLineSegment.x', 'ACLineSegment.bch', 'ACLineSegment.gch',
-  'OperationalLimitSet.Terminal', 'OperationalLimitSet.Equipment', 'OperationalLimit.OperationalLimitSet', 'OperationalLimit.OperationalLimitType', 'OperationalLimitType.isInfiniteDuration', 'OperationalLimitType.kind', 'OperationalLimitType.limitType',
-  'CurrentLimit.value', 'CurrentLimit.normalValue', 'ApparentPowerLimit.value', 'ApparentPowerLimit.normalValue']
+/** The contract is the only list of the properties. */
+const propertiesOf = (functions) => namesOf(contract, functions).filter((name) => name.includes('.'))
+const STRUCTURE = propertiesOf(['structure', 'levels', 'supply'])
+const RESULTS = propertiesOf(['flow', 'loading', 'voltage'])
 
 /** All values of some properties. The properties of one group are in different profiles, thus the browser joins them. */
 export const valuesQuery = (classes, graphs, names) => {

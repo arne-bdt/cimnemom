@@ -1,0 +1,61 @@
+{
+  "package": "@cimnemom/drawing",
+  "title": "Drawings of a grid",
+  "functions": {
+    "structure": {
+      "title": "Names, symbols and connections",
+      "needs": [],
+      "uses": [
+        {"profiles": ["EQ"], "names": ["Equipment.EquipmentContainer", "ConductingEquipment.BaseVoltage", "Bay.VoltageLevel", "VoltageLevel.BaseVoltage", "VoltageLevel.Substation", "DCConverterUnit.Substation", "PowerTransformerEnd.PowerTransformer", "TransformerEnd.BaseVoltage", "TransformerEnd.Terminal", "TransformerEnd.endNumber", "PhaseTapChanger.TransformerEnd", "RotatingMachine.GeneratingUnit", "PowerElectronicsUnit.PowerElectronicsConnection", "LinearShuntCompensator.bPerSection", "NonlinearShuntCompensatorPoint.NonlinearShuntCompensator", "NonlinearShuntCompensatorPoint.b", "EquivalentShunt.b", "Terminal.ConductingEquipment", "ACDCTerminal.sequenceNumber", "Terminal.ConnectivityNode", "ConnectivityNode.ConnectivityNodeContainer", "DCNode.DCEquipmentContainer", "DCTerminal.DCConductingEquipment", "ACDCConverterDCTerminal.DCConductingEquipment", "DCBaseTerminal.DCNode", "Switch.normalOpen"]},
+        {"profiles": ["SSH"], "names": ["ACDCTerminal.connected", "Switch.open"]},
+        {"profiles": ["TP"], "names": ["Terminal.TopologicalNode", "ConnectivityNode.TopologicalNode", "TopologicalNode.ConnectivityNodeContainer", "TopologicalNode.BaseVoltage"]},
+        {"profiles": ["EQ", "TP"], "names": ["Breaker", "Disconnector", "LoadBreakSwitch", "Fuse", "GroundDisconnector", "Jumper", "Cut", "Switch", "DCBreaker", "DCDisconnector", "DCSwitch", "PowerTransformer", "SynchronousMachine", "AsynchronousMachine", "RotatingMachine", "ThermalGeneratingUnit", "HydroGeneratingUnit", "WindGeneratingUnit", "SolarGeneratingUnit", "NuclearGeneratingUnit", "GeneratingUnit", "PhotoVoltaicUnit", "PowerElectronicsWindUnit", "BatteryUnit", "PowerElectronicsConnection", "StationSupply", "EnergyConsumer", "EnergySource", "ExternalNetworkInjection", "EquivalentInjection", "ShuntCompensator", "EquivalentShunt", "SeriesCompensator", "StaticVarCompensator", "DCSeriesDevice", "DCShunt", "CsConverter", "VsConverter", "ACDCConverter", "Ground", "DCGround", "PetersenCoil", "GroundingImpedance", "CurrentTransformer", "PotentialTransformer", "SurgeArrester", "BusbarSection", "DCBusbar", "Substation", "DCConverterUnit", "ACDCTerminal", "ConnectivityNode", "TopologicalNode", "DCNode", "DCTopologicalNode"]}
+      ]
+    },
+    "levels": {
+      "title": "Colors for the voltage levels",
+      "needs": [
+        {"any": ["BaseVoltage.nominalVoltage"], "profiles": ["EQ"]}
+      ],
+      "uses": []
+    },
+    "flow": {
+      "title": "Direction of the power flow",
+      "needs": [
+        {"any": ["SvPowerFlow.p", "SvVoltage.v"], "profiles": ["SV"]}
+      ],
+      "uses": [
+        {"profiles": ["SV"], "names": ["SvPowerFlow.Terminal", "SvPowerFlow.q", "SvVoltage.TopologicalNode", "SvVoltage.angle"]},
+        {"profiles": ["EQ"], "names": ["ACLineSegment.r", "ACLineSegment.x", "ACLineSegment.bch", "ACLineSegment.gch"]}
+      ]
+    },
+    "loading": {
+      "title": "Loading",
+      "needs": [
+        {"any": ["SvPowerFlow.p", "SvVoltage.v"], "profiles": ["SV"]},
+        {"any": ["CurrentLimit.value", "CurrentLimit.normalValue", "ApparentPowerLimit.value", "ApparentPowerLimit.normalValue"], "profiles": ["EQ", "SSH"]}
+      ],
+      "uses": [
+        {"profiles": ["SV"], "names": ["SvPowerFlow.Terminal", "SvPowerFlow.q", "SvVoltage.TopologicalNode", "SvVoltage.angle"]},
+        {"profiles": ["EQ"], "names": ["ACLineSegment.r", "ACLineSegment.x", "ACLineSegment.bch", "ACLineSegment.gch", "OperationalLimitSet.Terminal", "OperationalLimitSet.Equipment", "OperationalLimit.OperationalLimitSet", "OperationalLimit.OperationalLimitType", "OperationalLimitType.isInfiniteDuration", "OperationalLimitType.kind", "OperationalLimitType.limitType"]}
+      ]
+    },
+    "voltage": {
+      "title": "Voltage",
+      "needs": [
+        {"any": ["SvVoltage.v"], "profiles": ["SV"]},
+        {"any": ["BaseVoltage.nominalVoltage"], "profiles": ["EQ"]}
+      ],
+      "uses": [
+        {"profiles": ["SV"], "names": ["SvVoltage.TopologicalNode", "SvVoltage.angle"]}
+      ]
+    },
+    "supply": {
+      "title": "Supply",
+      "needs": [
+        {"any": ["Terminal.ConductingEquipment"], "profiles": ["EQ"]}
+      ],
+      "uses": []
+    }
+  }
+}

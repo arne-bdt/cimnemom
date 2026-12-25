@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import * as picture from '../../src/ui/lib/picture.js'
-import { readClasses } from '../../src/ui/lib/schema.js'
+import * as cim from '@cimnemom/cim'
+import * as diagrams from '@cimnemom/diagrams'
+import * as drawing from '@cimnemom/drawing'
+import * as maps from '@cimnemom/map'
+
+const picture = { ...cim, ...drawing, ...diagrams, ...maps }
+const { readClasses } = cim
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
 const uri = (value) => ({ type: 'uri', value })
