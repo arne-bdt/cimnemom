@@ -120,7 +120,9 @@ public final class MemoryEventLogs implements EventLogs {
             var blobs = new HashMap<UUID, Map<Node, Encoded>>();
             for (var entry : entries) {
                 if (entry.event().commit() != null) {
-                    blobs.put(entry.event().commit().id(), Encoded.of(entry.changes()));
+                    var graphs = Encoded.of(entry.changes());
+                    entry.copies().forEach((name, stored) -> graphs.put(name, ((Log) stored.log()).copy(name, stored)));
+                    blobs.put(entry.event().commit().id(), graphs);
                 }
             }
             deltas.putAll(blobs);
@@ -134,6 +136,15 @@ public final class MemoryEventLogs implements EventLogs {
                     loaded.remove(entry.event().name());
                 }
             }
+        }
+
+        private Encoded copy(Node name, Stored stored) {
+            var snapshot = snapshots.getOrDefault(stored.commit(), Map.of()).get(name);
+            var delta = deltas.getOrDefault(stored.commit(), Map.of()).get(name);
+            if (stored.isSnapshot() ? snapshot == null : delta == null) {
+                throw new MissingCopyException();
+            }
+            return stored.isSnapshot() ? new Encoded(snapshot.data(), null) : delta;
         }
 
         @Override

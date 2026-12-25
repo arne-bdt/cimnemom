@@ -51,7 +51,7 @@ Covers:
 Needs: impl, utest
 
 ### Copy of the Data
-`dsn~scenario-copy~1`
+`dsn~scenario-copy~2`
 
 Status: approved
 
@@ -70,7 +70,9 @@ The commits of the source do not exist in the scenario. Thus the first commit of
 
 The graph `cgmes:scenario` contains the origin, and `GET /{dataset}/scenario` returns it. After this, the scenario is a usual dataset with branches and merges. The service does not transfer changes between a scenario and its source.
 
-The service reads all data before it makes the dataset. If the store then rejects the data, an empty dataset stays.
+The service sends only the names of the graphs and the new information about the models. The store then [copies the graphs](versions.md#graph-copies) without a transfer of the triples.
+
+The service calculates the full selection before it makes the dataset. If the store then rejects the data, an empty dataset stays.
 
 Covers:
 - `req~scenario~1`

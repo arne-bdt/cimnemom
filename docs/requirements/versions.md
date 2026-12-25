@@ -213,6 +213,20 @@ Covers:
 
 Needs: dsn
 
+### Copy Graphs into a Different Dataset
+`req~copy-graphs~1`
+
+Status: approved
+
+The server must let a client copy graphs of one dataset into a different dataset. It must store equal content only one time. A later change or deletion in one dataset must have no effect on the other dataset.
+
+Rationale: Some scenarios start each hour, and each one contains the data of a full day.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Use Temporary Branches
 `req~temporary-branches~1`
 

@@ -29,8 +29,26 @@ public interface EventLog {
      * An event and its data.
      *
      * @param changes the changes of a new commit relative to its first parent, or null
+     * @param copies  graphs that the commit adds, and that the database contains already
      */
-    record Entry(Event event, Changes changes) {
+    record Entry(Event event, Changes changes, Map<Node, Stored> copies) {
+    }
+
+    /**
+     * A complete graph in the database.
+     *
+     * @param log        the log of its dataset
+     * @param isSnapshot if true, it is the snapshot at the commit. If not, it is the first version, and the commit added all its triples.
+     */
+    // [impl->dsn~graph-copies~1]
+    record Stored(EventLog log, UUID commit, boolean isSnapshot) {
+    }
+
+    /** The database does not contain a graph for a copy now. For example, a cleanup deleted the snapshot a moment ago. */
+    final class MissingCopyException extends RuntimeException {
+        MissingCopyException() {
+            super("A graph of the other dataset is not in the database.");
+        }
     }
 
     /**
@@ -38,7 +56,8 @@ public interface EventLog {
      *
      * @param number  the number of the first event
      * @param deleted the commits whose changes and snapshots the server deletes
-     * @throws OutdatedException if an event with this number exists
+     * @throws OutdatedException    if an event with this number exists
+     * @throws MissingCopyException if a graph for a copy is not in the database
      */
     void append(long number, List<Entry> entries, Collection<UUID> deleted);
 

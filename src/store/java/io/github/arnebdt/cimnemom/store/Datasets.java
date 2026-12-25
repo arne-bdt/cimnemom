@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.store;
 
+import io.github.arnebdt.cimnemom.data.GraphCopies;
+import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
@@ -9,12 +11,16 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.apache.jena.graph.Node;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -34,6 +40,8 @@ public class Datasets {
 
     /** The list of the commits of a dataset without a loaded branch can leave the memory after this time. */
     private static final Duration TIME_BEFORE_CLOSE = Duration.ofMinutes(10);
+
+    private static final int MAX_ATTEMPTS = 3;
 
     private static final class Open {
         private final VersionStore store;
@@ -161,6 +169,28 @@ public class Datasets {
             throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
         }
         open(name, log);
+    }
+
+    /**
+     * Copy complete graphs of a dataset into a different dataset, and make other changes in the same commit.
+     *
+     * @param id the identifier of the new commit, or null if the store selects it
+     */
+    // [impl->dsn~graph-copies~1]
+    public Commit copy(String target, String branch, UUID expected, UUID id, Commit.Info info, GraphCopies request) {
+        for (int attempt = 1; ; attempt++) {
+            var source = get(request.source());
+            var copies = new HashMap<Node, VersionStore.Copy>();
+            request.graphs().entrySet().stream().collect(Collectors.groupingBy(Map.Entry::getValue, Collectors.mapping(Map.Entry::getKey, Collectors.toList())))
+                    .forEach((commit, names) -> copies.putAll(source.copies(commit, names)));
+            try {
+                return get(target).commitCopies(branch, expected, id, info, copies, request.changes());
+            } catch (EventLog.MissingCopyException e) {
+                if (attempt == MAX_ATTEMPTS) {
+                    throw e;
+                }
+            }
+        }
     }
 
     /** Delete a dataset with all its versions. Nobody can read them again. */

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -9,6 +10,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Makes scenarios. A scenario is a new dataset with a copy of the data for a period. */
-// [impl->dsn~scenario-copy~1]
+// [impl->dsn~scenario-copy~2]
 @RestController
 class Scenarios {
 
@@ -73,17 +75,15 @@ class Scenarios {
     private final StoreClient store;
     private final Contexts contexts;
     private final Register register;
-    private final ModelChanges changes;
     private final SchemaCache schemas;
     private final DatasetController datasets;
 
-    Scenarios(StoreClient store, Contexts contexts, Register register, ModelChanges changes, SchemaCache schemas,
+    Scenarios(StoreClient store, Contexts contexts, Register register, SchemaCache schemas,
               DatasetController datasets) {
         this.datasets = datasets;
         this.store = store;
         this.contexts = contexts;
         this.register = register;
-        this.changes = changes;
         this.schemas = schemas;
     }
 
@@ -116,7 +116,7 @@ class Scenarios {
         var selected = contexts.between(dataset, version.selector(), commit, scenario.mas(), scenario.start(), scenario.end());
         selected.data().values().removeIf(data -> omit.contains(data.part().profile()));
         var content = copy(dataset, commit, selected, id);
-        put(content, GRAPH, scenario.graph());
+        put(content.changes(), GRAPH, scenario.graph());
         var graphs = selected.data().keySet().stream().map(Node::getURI).toList();
         var models = register.graphs(dataset, graphs).stream()
                 .filter(entry -> entry.revision().equals(selected.data().get(Dependencies.link(entry).graph()).revision()))
@@ -127,19 +127,28 @@ class Scenarios {
         datasets.create(scenario.name());
         var info = version.info().message().isEmpty()
                 ? new Commit.Info(version.info().author(), "Make a scenario from " + dataset + " at the commit " + commit) : version.info();
-        changes.commit(scenario.name(), Selector.MAIN, store.head(scenario.name(), Selector.MAIN), info, content, "&id=" + id);
+        store.copy(scenario.name(), Selector.MAIN, store.head(scenario.name(), Selector.MAIN), id, info, content);
         register.add(scenario.name(), models);
         return ResponseEntity.created(URI.create(StoreClient.path(scenario.name(), "/scenario"))).body(scenario);
     }
 
-    private Changes copy(String dataset, UUID commit, Contexts.Selection selected, UUID id) {
-        var content = new Changes();
-        store.graphsWith(dataset, commit, List.of(Schemas.START, TimeSlots.GRAPH.getURI())).forEach((name, graph) -> put(content, name, graph));
+    /** The store copies the data. This service makes only the information about the data. */
+    // [impl->dsn~scenario-copy~2]
+    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, UUID id) {
+        var graphs = new LinkedHashMap<Node, UUID>();
+        var newest = store.graphs(dataset, commit).keySet();
+        newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.toString().startsWith(Schemas.START)).forEach(name -> graphs.put(name, commit));
+        var infos = new Changes();
         selected.data().forEach((name, data) -> {
-            put(content, name, store.graph(dataset, selected.isNewest(data) ? commit : data.revision(), name));
-            put(content, data.part().info(), info(data, selected, id));
+            if (!selected.isNewest(data)) {
+                graphs.put(name, data.revision());
+            } else if (newest.contains(name)) {
+                // A model can contain only a header. Then its data has no graph.
+                graphs.put(name, commit);
+            }
+            put(infos, data.part().info(), info(data, selected, id));
         });
-        return content;
+        return new GraphCopies(dataset, graphs, infos);
     }
 
     /** The commits of the source do not exist in the scenario. Thus all links refer to the first commit of the scenario. */

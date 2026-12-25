@@ -216,7 +216,7 @@ class ServerTest extends ServerTestBase {
         return send("POST", "/" + dataset + "/version" + path, body, "Content-Type", "application/json");
     }
 
-    // [utest->dsn~version-interface~5]
+    // [utest->dsn~version-interface~6]
     @Test
     void managesBranchesAndTags() throws Exception {
         var one = put(":a :p 1 . :b :p 1");
@@ -244,7 +244,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("GET", "/" + dataset + "/version/history?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~version-interface~5]
+    // [utest->dsn~version-interface~6]
     // [utest->dsn~error-responses~1]
     @Test
     void reportsTheConflictsOfAMerge() throws Exception {
@@ -257,7 +257,7 @@ class ServerTest extends ServerTestBase {
         assertThat(response.body()).contains("\"subject\":\"http://example.org/a\"", "\"predicate\":\"http://example.org/p\"");
     }
 
-    // [utest->dsn~version-interface~5]
+    // [utest->dsn~version-interface~6]
     @Test
     void transfersACommitAsRdfPatch() throws Exception {
         var commit = put(":a :p 1");

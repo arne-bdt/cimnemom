@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.data.Blobs;
+import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.version.DatasetState;
@@ -37,7 +38,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Branches, tags, commits and merges. */
-// [impl->dsn~version-interface~5]
+// [impl->dsn~version-interface~6]
 @RestController
 @RequestMapping("/{dataset}/version")
 class VersionController {
@@ -240,6 +241,16 @@ class VersionController {
             version.send(response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside),
                     version.info(merged == null ? "RDF Patch" : "Merge " + merged), edit));
         }
+    }
+
+    /** Make a commit with graphs of a different dataset. The parameters are the same as for a usual commit. */
+    // [impl->dsn~graph-copies~1]
+    @PostMapping(path = "/copies", consumes = VersionHeaders.COPIES)
+    ResponseEntity<Commit> copy(@PathVariable String dataset, @RequestParam(required = false) UUID id, HttpServletRequest request) throws IOException {
+        var version = Version.of(dataset, request);
+        var copies = GraphCopies.read(request.getInputStream());
+        var commit = datasets.copy(dataset, version.branch(), version.expected(), id, version.info("Copy graphs from " + copies.source()), copies);
+        return ResponseEntity.status(201).eTag(Version.etag(commit)).body(commit);
     }
 
     @PostMapping("/merge")

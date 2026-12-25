@@ -59,7 +59,7 @@ Needs: impl, utest
 
 Status: approved
 
-`DELETE /datasets/{name}` deletes a dataset with all its versions from the database. `DELETE /{dataset}/version/branches/{name}` deletes only the name of a branch. With the parameter `data=true`, it also deletes the changes and the snapshots of all commits that no other branch and no tag contains. The answer lists these commits. An event records the deletion of a branch. The event and the deletion are one transaction.
+`DELETE /datasets/{name}` deletes a dataset with all its versions from the database. `DELETE /{dataset}/version/branches/{name}` deletes only the name of a branch. With the parameter `data=true`, it also deletes the changes and the snapshots of all commits that no other branch and no tag contains. The answer lists these commits. A content that a graph of a different dataset uses stays in the database. An event records the deletion of a branch. The event and the deletion are one transaction.
 
 If a commit without a name follows a deleted commit, the server deletes it also. A client cannot delete the branch `main` alone.
 
@@ -73,7 +73,7 @@ Needs: impl, utest
 
 Status: approved
 
-An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. The server never changes an event, and it deletes events only together with their dataset. Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
+An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. Before the transaction starts, up to eight threads encode the graphs. One connection then writes them, because PostgreSQL permits only one connection for a transaction. The server never changes an event, and it deletes events only together with their dataset. Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
 
 Covers:
 - `req~keep-versions~1`
@@ -194,6 +194,28 @@ Covers:
 
 Needs: impl, utest
 
+### Graph Copies
+`dsn~graph-copies~1`
+
+Status: approved
+
+`POST /{dataset}/version/copies` makes one commit with graphs of a different dataset and with other changes. The request contains the name and the source commit of each graph, but not its triples.
+
+The table `content` contains all blobs, and the changes and the snapshots refer to it. The new commit refers to the same content as the source:
+
+- If a graph has only one version, its change contains all triples. The copy refers to this content.
+- If a graph has a snapshot of the correct version, the copy refers to the content of the snapshot.
+- Otherwise, the store writes a snapshot of the source first. The next copy of this version uses it also.
+
+A cleanup or a client can delete the source. The content stays in the database until no graph uses it. A foreign key guarantees this also for transactions at the same time. If a content disappears before the commit, the store tries again.
+
+In memory, the two datasets share the same graphs. A change in one dataset makes a new state, thus it has no effect on the other dataset. The new graphs must not exist in the target. A commit of a temporary branch cannot be the source.
+
+Covers:
+- `req~copy-graphs~1`
+
+Needs: impl, utest
+
 ### Atomic Commits
 `dsn~atomic-commits~2`
 
@@ -290,11 +312,11 @@ Covers:
 Needs: impl, utest
 
 ### Version Interface
-`dsn~version-interface~5`
+`dsn~version-interface~6`
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `history`, `contains`, `merge` and `revert`. `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
+The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `copies`, `history`, `contains`, `merge` and `revert`. `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`

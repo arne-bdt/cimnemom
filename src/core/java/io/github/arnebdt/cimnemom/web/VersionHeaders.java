@@ -26,6 +26,9 @@ public final class VersionHeaders {
     /** The changes as Jelly and Zstandard. Jena can also write RDF Patch with Thrift, but not with literals of some megabytes. */
     public static final String CHANGES = "application/vnd.cimnemom.changes";
 
+    /** The names of graphs to copy from a different dataset, and changes. */
+    public static final String COPIES = "application/vnd.cimnemom.copies";
+
     private VersionHeaders() {
     }
 

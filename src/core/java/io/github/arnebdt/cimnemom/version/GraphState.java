@@ -105,6 +105,12 @@ public final class GraphState {
         return apply(series, all.effectiveOn(view), next, pool);
     }
 
+    /** The same content for a different dataset. The database has a complete copy of it. */
+    // [impl->dsn~graph-copies~1]
+    GraphState copied() {
+        return new GraphState(base, additions, deletions, Replay.NONE);
+    }
+
     /** Test if a complete copy of this graph in the database saves sufficient time for a later replay. */
     // [impl->dsn~snapshots~2]
     boolean needsSnapshot() {

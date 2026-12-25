@@ -32,6 +32,8 @@ public final class PostgresEventLogs implements EventLogs {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    private static final int MAX_ATTEMPTS = 5;
+
     private final Database database;
 
     public PostgresEventLogs(Database database) {
@@ -111,7 +113,7 @@ public final class PostgresEventLogs implements EventLogs {
     // [impl->dsn~delete-data~1]
     @Override
     public boolean delete(String name) {
-        return database.write(connection -> {
+        return delete(connection -> {
             long dataset;
             // The lock stops new events of other servers.
             try (var statement = connection.prepareStatement("SELECT id FROM dataset WHERE lower(name) = lower(?) FOR UPDATE")) {
@@ -123,8 +125,8 @@ public final class PostgresEventLogs implements EventLogs {
                     dataset = rows.getLong(1);
                 }
             }
-            deleteSnapshots(connection, "dataset = ?", dataset);
-            for (var table : List.of("loaded_branch WHERE dataset", "delta WHERE dataset", "event WHERE dataset", "dataset WHERE id")) {
+            deleteCommits(connection, "dataset = ?", dataset);
+            for (var table : List.of("loaded_branch WHERE dataset", "event WHERE dataset", "dataset WHERE id")) {
                 execute(connection, "DELETE FROM " + table + " = ?", dataset);
             }
             return true;
@@ -135,24 +137,63 @@ public final class PostgresEventLogs implements EventLogs {
     @Override
     public int deleteSnapshots(Instant before) {
         // The identifiers of the commits are in the sequence of their times.
-        return database.write(connection -> deleteSnapshots(connection, "created < ? AND EXISTS (SELECT 1 FROM snapshot newer "
+        return delete(connection -> deleteSnapshots(connection, "created < ? AND EXISTS (SELECT 1 FROM snapshot newer "
                 + "WHERE newer.dataset = snapshot.dataset AND newer.graph = snapshot.graph AND newer.commit > snapshot.commit)", before.atOffset(ZoneOffset.UTC)));
     }
 
-    /** Delete snapshots and their contents. More than one snapshot can use the same content. */
-    private static int deleteSnapshots(Connection connection, String condition, Object... parameters) throws SQLException {
-        var contents = new ArrayList<Long>();
-        try (var statement = connection.prepareStatement("DELETE FROM snapshot WHERE " + condition + " RETURNING content")) {
-            set(statement, parameters);
-            try (var rows = statement.executeQuery()) {
-                while (rows.next()) {
-                    contents.add(rows.getLong(1));
+    /**
+     * Delete data. If a different transaction starts to use a content at the same time, the database rejects one of the
+     * transactions. Then the second attempt keeps this content.
+     */
+    private <T> T delete(Database.Action<T> action) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return database.write(action);
+            } catch (DatabaseException e) {
+                if (!e.isReference() || attempt == MAX_ATTEMPTS) {
+                    throw e;
                 }
             }
         }
-        execute(connection, "DELETE FROM content WHERE id = ANY (?) AND NOT EXISTS (SELECT 1 FROM snapshot WHERE content = content.id)",
-                connection.createArrayOf("bigint", contents.toArray()));
+    }
+
+    /** Delete the snapshots and the changes of commits. */
+    // [impl->dsn~delete-data~1]
+    private static void deleteCommits(Connection connection, String condition, Object... parameters) throws SQLException {
+        deleteSnapshots(connection, condition, parameters);
+        deleteContents(connection, delete(connection, "delta", condition, "additions, deletions", parameters));
+    }
+
+    private static int deleteSnapshots(Connection connection, String condition, Object... parameters) throws SQLException {
+        var contents = delete(connection, "snapshot", condition, "content", parameters);
+        deleteContents(connection, contents);
         return contents.size();
+    }
+
+    /** Delete rows and find the contents that they used. */
+    private static List<Long> delete(Connection connection, String table, String condition, String columns, Object... parameters) throws SQLException {
+        var contents = new ArrayList<Long>();
+        try (var statement = connection.prepareStatement("DELETE FROM " + table + " WHERE " + condition + " RETURNING " + columns)) {
+            set(statement, parameters);
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    for (int column = 1; column <= rows.getMetaData().getColumnCount(); column++) {
+                        if (rows.getObject(column) != null) {
+                            contents.add(rows.getLong(column));
+                        }
+                    }
+                }
+            }
+        }
+        return contents;
+    }
+
+    /** Delete contents, but keep each content that a different graph uses. */
+    // [impl->dsn~graph-copies~1]
+    private static void deleteContents(Connection connection, List<Long> contents) throws SQLException {
+        execute(connection, "DELETE FROM content WHERE id = ANY (?) AND NOT EXISTS (SELECT 1 FROM snapshot WHERE content = content.id) "
+                + "AND NOT EXISTS (SELECT 1 FROM delta WHERE additions = content.id) AND NOT EXISTS (SELECT 1 FROM delta WHERE deletions = content.id)",
+                connection.createArrayOf("bigint", contents.toArray()));
     }
 
     private static void execute(Connection connection, String sql, Object... parameters) throws SQLException {
@@ -189,8 +230,17 @@ public final class PostgresEventLogs implements EventLogs {
     /** The log of one dataset. */
     private final class Log implements EventLog {
 
-        private record Delta(String graph, byte[] additions, byte[] deletions) {
-        }
+        /** The changes with their contents. */
+        private static final String DELTA = "FROM delta d LEFT JOIN content a ON a.id = d.additions LEFT JOIN content r ON r.id = d.deletions ";
+        private static final String WRITE_DELTA = "WITH new (added, deleted) AS (VALUES (?::bytea, ?::bytea)), "
+                + "a AS (INSERT INTO content (data) SELECT added FROM new WHERE added IS NOT NULL RETURNING id), "
+                + "r AS (INSERT INTO content (data) SELECT deleted FROM new WHERE deleted IS NOT NULL RETURNING id) "
+                + "INSERT INTO delta (dataset, commit, graph, additions, deletions) SELECT ?, ?, ?, (SELECT id FROM a), (SELECT id FROM r)";
+        private static final String COPY = "INSERT INTO delta (dataset, commit, graph, additions) "
+                + "SELECT ?, ?, k.graph, coalesce(s.content, d.additions) FROM unnest(?::text[], ?::bigint[], ?::uuid[], ?::boolean[]) AS k(graph, dataset, commit, snapshot) "
+                + "LEFT JOIN snapshot s ON k.snapshot AND s.dataset = k.dataset AND s.commit = k.commit AND s.graph = k.graph "
+                + "LEFT JOIN delta d ON NOT k.snapshot AND d.dataset = k.dataset AND d.commit = k.commit AND d.graph = k.graph "
+                + "WHERE coalesce(s.content, d.additions) IS NOT NULL";
 
         private static final String LOAD = "INSERT INTO loaded_branch (dataset, author, branch) SELECT ?, ?, unnest(?::text[]) ON CONFLICT DO NOTHING";
         private static final String UNLOAD = "DELETE FROM loaded_branch WHERE dataset = ? AND branch = ANY (?::text[])";
@@ -263,18 +313,21 @@ public final class PostgresEventLogs implements EventLogs {
                 database.write(connection -> {
                     long next = number;
                     for (var entry : entries) {
-                        append(connection, next++, entry.event(), deltas.getOrDefault(entry.event(), Map.of()));
+                        append(connection, next++, entry.event(), deltas.getOrDefault(entry.event(), Map.of()), entry.copies());
                     }
                     if (!deleted.isEmpty()) {
                         // [impl->dsn~delete-data~1]
                         var ids = connection.createArrayOf("uuid", deleted.toArray());
-                        deleteSnapshots(connection, "dataset = ? AND commit = ANY (?)", dataset, ids);
-                        execute(connection, "DELETE FROM delta WHERE dataset = ? AND commit = ANY (?)", dataset, ids);
+                        deleteCommits(connection, "dataset = ? AND commit = ANY (?)", dataset, ids);
                     }
                     return null;
                 });
             } catch (DatabaseException e) {
-                throw e.isDuplicate() ? new OutdatedException(e) : e;
+                if (e.isReference() && entries.stream().anyMatch(entry -> !entry.copies().isEmpty())) {
+                    throw new MissingCopyException();
+                }
+                // After a conflict about a content, the caller tries again.
+                throw e.isDuplicate() || e.isReference() && !deleted.isEmpty() ? new OutdatedException(e) : e;
             }
         }
 
@@ -282,12 +335,11 @@ public final class PostgresEventLogs implements EventLogs {
         public Changes changes(UUID commit) {
             return database.read(connection -> {
                 var changes = new Changes();
-                try (var statement = connection.prepareStatement("SELECT graph, additions, deletions FROM delta WHERE dataset = ? AND commit = ?")) {
+                try (var statement = connection.prepareStatement("SELECT d.graph, a.data, r.data " + DELTA + "WHERE d.dataset = ? AND d.commit = ?")) {
                     set(statement, dataset, commit);
                     try (var rows = statement.executeQuery()) {
                         while (rows.next()) {
-                            changes.graphs().put(graph(rows.getString(1)),
-                                    new GraphChange(Blobs.readTriples(rows.getBytes(2)), Blobs.readTriples(rows.getBytes(3))));
+                            changes.graphs().put(graph(rows.getString(1)), new Encoded(rows.getBytes(2), rows.getBytes(3)).read());
                         }
                     }
                 }
@@ -302,16 +354,16 @@ public final class PostgresEventLogs implements EventLogs {
         public Map<Node, List<GraphChange>> changes(Map<Node, List<UUID>> commits) {
             var keys = new ArrayList<Key>();
             commits.forEach((graph, ids) -> ids.forEach(id -> keys.add(new Key(name(graph), id))));
-            var found = new HashMap<Key, Delta>();
+            var found = new HashMap<Key, Encoded>();
             if (!keys.isEmpty()) {
                 database.read(connection -> {
-                    try (var statement = connection.prepareStatement("SELECT d.graph, d.commit, d.additions, d.deletions "
-                            + "FROM unnest(?::text[], ?::uuid[]) AS k(graph, commit) JOIN delta d ON d.dataset = ? AND d.commit = k.commit AND d.graph = k.graph")) {
+                    try (var statement = connection.prepareStatement("SELECT d.graph, d.commit, a.data, r.data " + DELTA
+                            + "JOIN unnest(?::text[], ?::uuid[]) AS k(graph, commit) ON d.commit = k.commit AND d.graph = k.graph WHERE d.dataset = ?")) {
                         setKeys(connection, statement, keys);
                         try (var rows = statement.executeQuery()) {
                             while (rows.next()) {
                                 var key = new Key(rows.getString(1), rows.getObject(2, UUID.class));
-                                found.put(key, new Delta(key.graph(), rows.getBytes(3), rows.getBytes(4)));
+                                found.put(key, new Encoded(rows.getBytes(3), rows.getBytes(4)));
                             }
                         }
                     }
@@ -325,23 +377,49 @@ public final class PostgresEventLogs implements EventLogs {
                 if (delta == null) {
                     throw new IllegalStateException("The changes of the commit " + id + " in the graph " + graph + " are missing.");
                 }
-                return new GraphChange(Blobs.readTriples(delta.additions()), Blobs.readTriples(delta.deletions()));
+                return delta.read();
             }).toList()));
             return changes;
         }
 
-        private void append(Connection connection, long number, Event event, Map<Node, Encoded> deltas) throws SQLException {
+        private void append(Connection connection, long number, Event event, Map<Node, Encoded> deltas, Map<Node, Stored> copies) throws SQLException {
             // The primary key stops a second event with the same number.
             execute(connection, "INSERT INTO event (dataset, number, time, content) VALUES (?, ?, ?, ?::jsonb)",
                     dataset, number, event.time().atOffset(ZoneOffset.UTC), JSON.writeValueAsString(event));
-            for (var delta : deltas.entrySet()) {
-                execute(connection, "INSERT INTO delta (dataset, commit, graph, additions, deletions) VALUES (?, ?, ?, ?, ?)",
-                        dataset, event.commit().id(), name(delta.getKey()), delta.getValue().additions(), delta.getValue().deletions());
+            if (!deltas.isEmpty()) {
+                try (var statement = connection.prepareStatement(WRITE_DELTA)) {
+                    for (var delta : deltas.entrySet()) {
+                        statement.setBytes(1, delta.getValue().additions());
+                        statement.setBytes(2, delta.getValue().deletions());
+                        statement.setLong(3, dataset);
+                        statement.setObject(4, event.commit().id());
+                        statement.setString(5, name(delta.getKey()));
+                        statement.addBatch();
+                    }
+                    statement.executeBatch();
+                }
+            }
+            if (!copies.isEmpty()) {
+                copy(connection, event.commit().id(), List.copyOf(copies.entrySet()));
             }
             if (event.namesBranch(number)) {
                 execute(connection, LOAD, dataset, event.author(), new String[] {event.name()});
             } else if (event.deletesBranch()) {
                 execute(connection, UNLOAD, dataset, new String[] {event.name()});
+            }
+        }
+
+        /** Only the reference to the content is new. */
+        // [impl->dsn~graph-copies~1]
+        private void copy(Connection connection, UUID commit, List<Map.Entry<Node, Stored>> copies) throws SQLException {
+            try (var statement = connection.prepareStatement(COPY)) {
+                set(statement, dataset, commit, connection.createArrayOf("text", copies.stream().map(copy -> name(copy.getKey())).toArray()),
+                        connection.createArrayOf("bigint", copies.stream().map(copy -> ((Log) copy.getValue().log()).dataset).toArray()),
+                        connection.createArrayOf("uuid", copies.stream().map(copy -> copy.getValue().commit()).toArray()),
+                        connection.createArrayOf("boolean", copies.stream().map(copy -> copy.getValue().isSnapshot()).toArray()));
+                if (statement.executeUpdate() != copies.size()) {
+                    throw new MissingCopyException();
+                }
             }
         }
 

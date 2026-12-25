@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store;
 import io.github.arnebdt.cimnemom.store.log.Encoded;
 import io.github.arnebdt.cimnemom.store.log.Event;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
+import io.github.arnebdt.cimnemom.store.log.EventLog.Stored;
 import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -29,6 +30,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.Set;
 import java.util.UUID;
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -177,12 +179,18 @@ public final class VersionStore {
     /** Store an event. If it uses commits that are only in memory, the same transaction stores them also. */
     // [impl->dsn~temporary-branches~1]
     private void append(Event event, Changes changes, Collection<UUID> deleted) {
+        append(event, changes, Map.of(), deleted);
+    }
+
+    private void append(Event event, Changes changes, Map<Node, Copy> copies, Collection<UUID> deleted) {
         var entries = new ArrayList<EventLog.Entry>();
         for (var id : unsavedBefore(event)) {
             var commit = commits.get(id);
-            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), unsaved.get(id).changes()));
+            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), unsaved.get(id).changes(), Map.of()));
         }
-        entries.add(new EventLog.Entry(event, changes));
+        var stored = new HashMap<Node, Stored>();
+        copies.forEach((name, copy) -> stored.put(name, copy.stored()));
+        entries.add(new EventLog.Entry(event, changes, stored));
         log.append(lastEvent + 1, entries, deleted);
         for (var entry : entries) {
             lastEvent++;
@@ -594,6 +602,62 @@ public final class VersionStore {
         });
     }
 
+    /**
+     * A graph of a different dataset.
+     *
+     * @param state  a state that contains the graph
+     * @param stored its complete copy in the database
+     */
+    // [impl->dsn~graph-copies~1]
+    record Copy(DatasetState state, Stored stored) {
+    }
+
+    /** Prepare graphs of one commit for a different dataset. */
+    // [impl->dsn~graph-copies~1]
+    Map<Node, Copy> copies(UUID id, Collection<Node> names) {
+        if (unsaved.containsKey(id)) {
+            throw new VersionException(Code.INVALID, "The commit " + id + " is only in a temporary branch.");
+        }
+        var state = state(id);
+        names.stream().filter(name -> !state.contains(name)).findFirst().ifPresent(name -> {
+            throw new VersionException(Code.NOT_FOUND, "The commit " + id + " does not contain the graph " + name);
+        });
+        var copies = new HashMap<Node, Copy>();
+        loader.stored(state, firstParents(commit(id), commit -> true, Integer.MAX_VALUE), names)
+                .forEach((name, stored) -> copies.put(name, new Copy(state, stored)));
+        return copies;
+    }
+
+    /** Make a commit that adds graphs of other datasets. The database does not store their content again. */
+    // [impl->dsn~graph-copies~1]
+    Commit commitCopies(String branch, UUID expected, UUID id, Commit.Info info, Map<Node, Copy> copies, Changes changes) {
+        return write(() -> {
+            var head = head(branch, expected);
+            if (temporary.containsKey(branch)) {
+                throw new VersionException(Code.INVALID, "A temporary branch cannot get graphs of a different dataset.");
+            }
+            if (id != null && commits.containsKey(id)) {
+                throw new VersionException(Code.EXISTS, "The commit " + id + " exists.");
+            }
+            var before = state(head);
+            copies.keySet().stream().filter(name -> before.contains(name) || changes.graphs().containsKey(name)).findFirst().ifPresent(name -> {
+                throw new VersionException(Code.EXISTS, "The dataset contains the graph " + name);
+            });
+            var effective = before.effective(changes);
+            checkGraphNames(effective);
+            var sources = new HashMap<Node, DatasetState>();
+            copies.forEach((name, copy) -> sources.put(name, copy.state()));
+            var state = before.apply(effective).withCopies(sources);
+            var own = newCommit(id, List.of(head), info, effective);
+            var graphs = Stream.concat(own.graphs().stream(), copies.keySet().stream().map(Node::toString)).toList();
+            var commit = new Commit(own.id(), own.parents(), own.time(), own.author(), own.message(), graphs,
+                    own.additions() + copies.keySet().stream().mapToLong(state::size).sum(), own.deletions());
+            state.names().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
+            store(Event.Type.BRANCH, branch, commit, effective, copies, state);
+            return commit;
+        });
+    }
+
     /** The changes that a request would make, and the commit that they apply to. */
     public record Trial(Commit head, Changes changes) {
     }
@@ -675,12 +739,16 @@ public final class VersionStore {
     }
 
     private void store(Event.Type type, String name, Commit commit, Changes changes, DatasetState state) {
+        store(type, name, commit, changes, Map.of(), state);
+    }
+
+    private void store(Event.Type type, String name, Commit commit, Changes changes, Map<Node, Copy> copies, DatasetState state) {
         var event = new Event(type, name, commit.id(), commit, commit.time(), commit.author());
         var heads = heads();
         heads.add(commit.id());
         states.put(commit.id(), state, heads);
         try {
-            append(event, changes, Set.of());
+            append(event, changes, copies, Set.of());
         } catch (RuntimeException e) {
             states.remove(List.of(commit.id()));
             throw e;

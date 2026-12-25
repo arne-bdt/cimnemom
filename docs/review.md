@@ -83,8 +83,8 @@ Add new rows at the end. Remove a row after the review.
 | R74 | 2026-12-24 | If a client imports a model that the branch contained before, the import has no effect. | The import must not overwrite newer changes. A revert is the correct function to go back. | `dsn~model-register~2` |
 | R75 | 2026-12-24 | You decided: a scenario is an isolated dataset, and each profile has one time resolution without exceptions. An agent wrote and approved the items. | The content of a scenario can be different from the master data. | [ADR 15](adr/0015-keep-each-scenario-in-its-own-dataset.md), `docs/requirements/scenarios.md` |
 | R76 | 2026-12-24 | If all data in a time slot starts after the requested time, the first data applies. | The scenario time of a CGMES model is often in the middle of the hour. | `dsn~time-slots~4` |
-| R77 | 2026-12-24 | A scenario contains only results that agree with their inputs. All links refer to the new copy. | The commits of the source do not exist in the scenario. | `dsn~scenario-copy~1` |
-| R78 | 2026-12-24 | You approved the move of functions. The store now answers two questions of the NMM service. Functions for CIM files move to OpenCGMES. | Each function is then in the part that has the necessary knowledge. | `dsn~version-interface~5`, `dsn~graph-store-interface~3` |
+| R77 | 2026-12-24 | A scenario contains only results that agree with their inputs. All links refer to the new copy. | The commits of the source do not exist in the scenario. | `dsn~scenario-copy~2` |
+| R78 | 2026-12-24 | You approved the move of functions. The store now answers two questions of the NMM service. Functions for CIM files move to OpenCGMES. | Each function is then in the part that has the necessary knowledge. | `dsn~version-interface~6`, `dsn~graph-store-interface~3` |
 | R79 | 2026-12-24 | The server can compare the names in a query with the schemas. It uses `cimvocabcheck-core` of OpenCGMES. An agent wrote and approved the items. | You approved the use of this library. | `dsn~vocabulary-check~1` |
 | R80 | 2026-12-24 | You decided: the services use only UTC. The setting for the time zone does not exist now, and a daily time slot is a day in UTC. | Local times cause errors, for example at the change to daylight saving time. | `dsn~time-slots~4`, `dsn~time-resolution-interface~3` |
 | R81 | 2026-12-24 | You agreed to three steps for the memory. The store finds similar graphs itself, also in different datasets, and keeps only their differences. R84 and R85 replace a part of this. | The store needs no information about CIM for this. | [ADR 16](adr/0016-share-similar-graphs-in-memory.md) |
@@ -98,6 +98,9 @@ Add new rows at the end. Remove a row after the review.
 | R89 | 2026-12-25 | A save makes one new commit. The database also keeps the commits of the single steps, but the history of the branch does not show them. | One revert cancels one save, and an audit can find each step. | `dsn~temporary-branches~1` |
 | R90 | 2026-12-25 | The server discards a temporary branch after 24 hours without use. A restart also discards it. | Forgotten branches must not fill the memory. | `dsn~temporary-branches~1` |
 | R91 | 2026-12-25 | Up to eight threads calculate the graphs of a large commit and of a load operation. | For one large grid with 96 SSH, the commit now needs 16 seconds and the load operation 8 seconds. Before, they needed approximately 88 and 19 seconds. | `dsn~graph-tasks~1` |
+| R92 | 2026-12-25 | You decided: build the quick scenario first. A scenario now refers to the stored content of its source. | For 35 small grids with 96 SSH, the operation needs approximately 5 seconds. For one large grid, the part of the store needs 15 milliseconds and not 16 seconds. | `dsn~graph-copies~1`, `dsn~scenario-copy~2` |
+| R93 | 2026-12-25 | If the correct version of a graph has no complete copy, the first scenario writes it as a snapshot. | The changes of the source stay independent of the scenario. The next scenario uses the same snapshot. | `dsn~graph-copies~1` |
+| R94 | 2026-12-25 | You decided: a restart can discard temporary branches. | They are only in memory. | `dsn~temporary-branches~1` |
 
 ## Questions
 

@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.data.Blobs;
+import io.github.arnebdt.cimnemom.data.GraphCopies;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -254,14 +255,27 @@ class StoreClient {
      * @param parameters more parameters, for example "&merged=ID", or an empty text
      */
     Answer commit(String dataset, String branch, UUID expected, Commit.Info info, Changes changes, String parameters) {
-        var headers = new HttpHeaders();
-        headers.setContentType(MediaType.parseMediaType(VersionHeaders.CHANGES));
-        headers.setIfMatch("\"" + expected + "\"");
-        headers.set(VersionHeaders.AUTHOR, VersionHeaders.encode(info.author()));
-        headers.set(VersionHeaders.MESSAGE, VersionHeaders.encode(info.message()));
+        var headers = headers(VersionHeaders.CHANGES, expected, info);
         var patch = new ByteArrayOutputStream();
         Blobs.writeChanges(changes, patch);
         return send(HttpMethod.POST, path(dataset, "/version/commits?branch=" + encode(branch) + parameters), headers, patch.toByteArray());
+    }
+
+    private static HttpHeaders headers(String type, UUID expected, Commit.Info info) {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(type));
+        headers.setIfMatch("\"" + expected + "\"");
+        headers.set(VersionHeaders.AUTHOR, VersionHeaders.encode(info.author()));
+        headers.set(VersionHeaders.MESSAGE, VersionHeaders.encode(info.message()));
+        return headers;
+    }
+
+    /** Make a commit with graphs of a different dataset. The store does not send the graphs, and does not write them again. */
+    void copy(String dataset, String branch, UUID expected, UUID id, Commit.Info info, GraphCopies copies) {
+        var body = new ByteArrayOutputStream();
+        copies.write(body);
+        send(HttpMethod.POST, path(dataset, "/version/copies?branch=" + encode(branch) + "&id=" + id),
+                headers(VersionHeaders.COPIES, expected, info), body.toByteArray()).close();
     }
 
     static String graphParameters(List<Node> graphs) {

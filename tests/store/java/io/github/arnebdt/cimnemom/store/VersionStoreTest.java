@@ -4,6 +4,7 @@ import static io.github.arnebdt.cimnemom.version.Selector.MAIN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
@@ -19,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -581,6 +583,90 @@ class VersionStoreTest {
         store.createTag("t", branch(third), "Ada");
         reopen();
         assertContent(new Selector(null, null, "t", null), ":a :p 7");
+    }
+
+    /** The number of the contents in the database. The logs in memory do not count them. */
+    long contents(long expected) {
+        return expected;
+    }
+
+    private static GraphCopies copyOf(String source, UUID commit, Node... names) {
+        var graphs = new HashMap<Node, UUID>();
+        for (var name : names) {
+            graphs.put(name, commit);
+        }
+        var changes = new Changes();
+        changes.in(NodeFactory.createURI("http://example.org/info")).add(Triple.create(G, G, G));
+        return new GraphCopies(source, graphs, changes);
+    }
+
+    private static Datasets datasets(EventLogs logs) {
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), ""));
+    }
+
+    // [utest->dsn~graph-copies~1]
+    @Test
+    void copiesGraphsToADifferentDataset() {
+        var datasets = datasets(logs);
+        store = datasets.get("grid");
+        var first = put(MAIN, ":a :p 1 . :b :p 1").orElseThrow().id();
+        put(MAIN, ":a :p 2 . :b :p 1");
+        var last = put(MAIN, ":a :p 3 . :b :p 1").orElseThrow().id();
+        for (var name : List.of("old", "new", "second")) {
+            datasets.create(name);
+        }
+        long before = contents(0);
+        var id = Uuid7.create(Instant.now());
+        var commit = datasets.copy("old", MAIN, null, id, INFO, copyOf("grid", first, G));
+        assertThat(commit.id()).isEqualTo(id);
+        assertThat(commit.additions()).isEqualTo(3);
+        assertThat(commit.graphs()).containsExactlyInAnyOrder(G.getURI(), "http://example.org/info");
+        // Only the small new graph has a new content.
+        assertThat(contents(before + 1)).isEqualTo(before + 1);
+        // This version has no complete copy. The store writes it one time as a snapshot of the source.
+        datasets.copy("new", MAIN, null, null, INFO, copyOf("GRID", last, G));
+        assertThat(contents(before + 3)).isEqualTo(before + 3);
+        datasets.copy("second", MAIN, null, null, INFO, copyOf("new", datasets.get("new").branches().get(MAIN), G));
+        assertThat(contents(before + 4)).isEqualTo(before + 4);
+
+        // The datasets are independent.
+        store = datasets.get("new");
+        put(MAIN, ":a :p 9");
+        assertThat(datasets.get("grid").state(Selector.DEFAULT).graph(G).isIsomorphicWith(graph(":a :p 3 . :b :p 1"))).isTrue();
+        datasets.delete("grid");
+        for (var server : List.of(datasets, datasets(logs))) {
+            assertThat(server.get("old").state(Selector.DEFAULT).graph(G).isIsomorphicWith(graph(":a :p 1 . :b :p 1"))).isTrue();
+            assertThat(server.get("second").state(Selector.DEFAULT).graph(G).isIsomorphicWith(graph(":a :p 3 . :b :p 1"))).isTrue();
+            assertThat(server.get("new").state(Selector.DEFAULT).graph(G).isIsomorphicWith(graph(":a :p 9"))).isTrue();
+        }
+        List.of("old", "new", "second").forEach(datasets::delete);
+        assertThat(contents(0)).isZero();
+    }
+
+    // [utest->dsn~graph-copies~1]
+    @Test
+    void rejectsIncorrectCopies() {
+        var datasets = datasets(logs);
+        store = datasets.get("grid");
+        var commit = put(MAIN, ":a :p 1").orElseThrow().id();
+        datasets.create("copy");
+        var other = NodeFactory.createURI("http://example.org/other");
+        assertCode(() -> datasets.copy("copy", MAIN, null, null, INFO, copyOf("grid", commit, G, other)), Code.NOT_FOUND);
+        assertCode(() -> datasets.copy("copy", MAIN, null, null, INFO, copyOf("none", commit, G)), Code.NOT_FOUND);
+        assertCode(() -> datasets.copy("copy", MAIN, commit, null, INFO, copyOf("grid", commit, G)), Code.PRECONDITION_FAILED);
+        assertCode(() -> datasets.copy("grid", MAIN, null, null, INFO, copyOf("grid", commit, G)), Code.EXISTS);
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var unsaved = put(name, ":a :p 2").orElseThrow().id();
+        assertCode(() -> datasets.copy("copy", MAIN, null, null, INFO, copyOf("grid", unsaved, G)), Code.INVALID);
+        assertThat(datasets.get("copy").state(Selector.DEFAULT).names()).isEmpty();
+
+        var request = copyOf("grid", commit, G);
+        var bytes = new java.io.ByteArrayOutputStream();
+        request.write(bytes);
+        var read = GraphCopies.read(new java.io.ByteArrayInputStream(bytes.toByteArray()));
+        assertThat(read.graphs()).isEqualTo(request.graphs());
+        assertThat(read.changes().additions()).isEqualTo(1);
+        assertCode(() -> GraphCopies.read(new java.io.ByteArrayInputStream(bytes.toByteArray(), 0, 20)), Code.INVALID);
     }
 
     // [utest->dsn~snapshots~2]

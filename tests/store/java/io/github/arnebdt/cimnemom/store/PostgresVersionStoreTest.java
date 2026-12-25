@@ -9,6 +9,12 @@ import java.sql.DriverManager;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+import io.github.arnebdt.cimnemom.data.Blobs;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +30,9 @@ class PostgresVersionStoreTest extends VersionStoreTest {
 
     @Container
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    private static final Node NAME = NodeFactory.createURI("http://example.org/g");
+    private static final Triple OLD = Triple.create(NAME, NAME, NAME);
 
     private Database database;
 
@@ -41,6 +50,16 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         database.close();
     }
 
+    @Override
+    long contents(long expected) {
+        return database.read(connection -> {
+            try (var rows = connection.createStatement().executeQuery("SELECT count(*) FROM content")) {
+                rows.next();
+                return rows.getLong(1);
+            }
+        });
+    }
+
     // [utest->dsn~loaded-branches~1]
     @Test
     void theBranchesOfAnOldDatabaseStayInMemory() throws Exception {
@@ -53,6 +72,12 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
              var statement = connection.createStatement()) {
             statement.execute("INSERT INTO store.dataset (name) VALUES ('grid')");
+            try (var insert = connection.prepareStatement("INSERT INTO store.delta VALUES (1, ?, 'http://example.org/g', ?, ?)")) {
+                insert.setObject(1, UUID.fromString("01a2aa12-4837-7883-adf1-3bdf5c63ee8d"));
+                insert.setBytes(2, Blobs.write(Stream.of(OLD)));
+                insert.setBytes(3, Blobs.write(Stream.of()));
+                insert.executeUpdate();
+            }
             var id = "\"01a2aa12-4837-7883-adf1-3bdf5c63ee8d\"";
             int number = 0;
             for (var event : List.of("BRANCH main " + id, "BRANCH study " + id, "BRANCH gone " + id, "TAG t " + id, "BRANCH gone null")) {
@@ -63,6 +88,9 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         }
         try (var migrated = Database.open(new Database.Settings(url, POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "store").orElseThrow()) {
             assertThat(new PostgresEventLogs(migrated).loaded()).isEqualTo(Map.of("grid", Set.of("main", "study")));
+            var changes = new PostgresEventLogs(migrated).open("grid").changes(UUID.fromString("01a2aa12-4837-7883-adf1-3bdf5c63ee8d"));
+            assertThat(changes.graphs().get(OLD.getSubject()).additions()).containsExactly(OLD);
+            assertThat(changes.deletions()).isZero();
         }
     }
 }

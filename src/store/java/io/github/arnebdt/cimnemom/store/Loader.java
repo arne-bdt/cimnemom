@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store;
 
 import io.github.arnebdt.cimnemom.store.log.EventLog;
+import io.github.arnebdt.cimnemom.store.log.EventLog.Stored;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphChange;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -73,6 +75,32 @@ final class Loader {
         var others = plans.keySet().stream().filter(name -> !isVocabulary(name)).toList();
         GraphTasks.forEachSeries(others, GRAPHS_IN_ONE_READ, part -> load(part, plans, replay));
         return replay.build();
+    }
+
+    /**
+     * Find a complete copy of graphs in the database. If the database has none, write a snapshot.
+     *
+     * @param state   the state that contains the graphs
+     * @param commits all commits up to this state, from new to old
+     */
+    // [impl->dsn~graph-copies~1]
+    Map<Node, Stored> stored(DatasetState state, List<Commit> commits, Collection<Node> names) {
+        var plans = plans(commits, log.snapshots());
+        var stored = new ConcurrentHashMap<Node, Stored>();
+        GraphTasks.forEach(names, name -> {
+            var plan = plans.get(name);
+            if (plan.snapshot != null && plan.commits.isEmpty()) {
+                stored.put(name, new Stored(log, plan.snapshot, true));
+            } else if (plan.snapshot == null && plan.commits.size() == 1) {
+                stored.put(name, new Stored(log, plan.commits.getFirst(), false));
+            } else {
+                var last = plan.commits.getLast();
+                log.writeSnapshot(last, name, state.graph(name));
+                state.hasSnapshotNow(name);
+                stored.put(name, new Stored(log, last, true));
+            }
+        });
+        return stored;
     }
 
     boolean isVocabulary(Node name) {

@@ -32,6 +32,11 @@ public final class Database implements AutoCloseable {
             super("The database did not do the action: " + cause.getMessage(), cause);
         }
 
+        /** The row refers to a row that does not exist, or a different row still refers to it. */
+        public boolean isReference() {
+            return "23503".equals(((SQLException) getCause()).getSQLState());
+        }
+
         /** The other process was faster, or the name exists. */
         public boolean isDuplicate() {
             return "23505".equals(((SQLException) getCause()).getSQLState());
