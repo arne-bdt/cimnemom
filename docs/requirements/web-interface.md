@@ -1,6 +1,6 @@
 # Requirements: Web Interface
 
-The terms are in the [glossary](../glossary.md). The decision is in [ADR 14](../adr/0014-serve-the-web-interface-without-a-build.md).
+The terms are in the [glossary](../glossary.md). The decision is in [ADR 18](../adr/0018-use-svelte-and-carbon-for-the-web-interface.md).
 
 ### Web Interface in the Browser
 `req~ui-browser~1`
@@ -69,6 +69,123 @@ Status: approved
 The web interface must show the same selection again if a user opens the same address again.
 
 Rationale: Users send links to each other.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Types of Objects
+`req~ui-types~1`
+
+Status: approved
+
+The web interface must show the types of the objects in a context. For each type, it must show the number of objects and the description from the schema.
+
+It must count each object one time, also if more than one profile contains it.
+
+Rationale: A user sees what a model contains before the user searches for one object.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Search for Objects
+`req~ui-search~1`
+
+Status: approved
+
+The web interface must find objects by a part of the name, by a pattern with wildcards and by the identifier.
+
+Rationale: A user usually knows the name of the equipment, and an error message usually contains only the identifier.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### One Object
+`req~ui-object~1`
+
+Status: approved
+
+The web interface must show all facts of an object with their units and their descriptions. It must show from which profile each fact comes. It must show the objects that this object uses, and the objects that use this object.
+
+It must show each property one time. If the profiles contain different values, it must show all of them.
+
+Rationale: Many profiles repeat facts such as the name. A user must see one object and not the files that contain it.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Incorrect Objects
+`req~ui-incorrect-objects~1`
+
+Status: approved
+
+The web interface must also show objects that no profile creates, and links to objects that do not exist.
+
+Rationale: A user must find these objects to correct them.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Changes of a Commit
+`req~ui-commit~1`
+
+Status: approved
+
+The web interface must show the objects that a commit changed, with the values before and after the commit.
+
+Rationale: The list of the commits tells who made a change and when. It does not tell the content of the change.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Import and Export in the Browser
+`req~ui-files~1`
+
+Status: approved
+
+The web interface must let a user make a dataset, add schemas, import models and export models. For each file, the web interface must show the result or the reason for the error.
+
+Rationale: A user can start without a command line.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Loaded Branches in the Browser
+`req~ui-load-branches~1`
+
+Status: approved
+
+The web interface must show which branches are loaded, and it must let a user load and unload each branch.
+
+Rationale: The user decides which data uses the memory of the server.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~versions~1`
+
+Needs: dsn
+
+### Local Time
+`req~ui-local-time~1`
+
+Status: approved
+
+The web interface must show each time in the time zone of the user, together with its difference from UTC.
+
+Rationale: The services use only UTC. Users plan their work in local time.
 
 Covers:
 - `feat~web-interface~1`

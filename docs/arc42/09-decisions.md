@@ -17,7 +17,8 @@ This file is the ADR index. Read it before you open an ADR.
 | [0011](../adr/0011-run-in-containers.md) | Accepted | The services operate in containers that obey the CNCF recommendations. |
 | [0012](../adr/0012-keep-the-schemas-in-the-datasets.md) | Accepted | The user supplies the CIM schemas. Each dataset contains them with their versions. |
 | [0013](../adr/0013-separate-working-data-from-exchanged-models.md) | Accepted | The server keeps working data for each authority, profile and scenario time. Only the exchange makes identifiers and headers. |
-| [0014](../adr/0014-serve-the-web-interface-without-a-build.md) | Accepted | The NMM service supplies the web interface as static files, without a build. |
+| [0014](../adr/0014-serve-the-web-interface-without-a-build.md) | Replaced | The NMM service supplies the web interface as static files, without a build. |
 | [0015](../adr/0015-keep-each-scenario-in-its-own-dataset.md) | Accepted | Each scenario is an independent dataset. Each profile has one time resolution. |
 | [0016](../adr/0016-share-similar-graphs-in-memory.md) | Accepted | The store finds similar graphs and keeps only their differences. A user decides which branches are in memory. |
 | [0017](../adr/0017-store-similar-graphs-as-differences.md) | Accepted | A graph in the database refers to a similar complete graph and contains only the differences. |
+| [0018](../adr/0018-use-svelte-and-carbon-for-the-web-interface.md) | Accepted | The web interface uses Svelte and the components of Carbon. |

@@ -1,0 +1,15 @@
+# data: schema
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX cims: <http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#>
+PREFIX uml: <http://iec.ch/TC57/NonStandard/UML#>
+
+SELECT ?class ?profile ?role
+WHERE {
+  VALUES ?class { cim:Breaker cim:ConnectivityNode cim:TopologicalNode cim:Terminal }
+  GRAPH ?profile {
+    ?class cims:stereotype uml:concrete .
+    OPTIONAL { ?class cims:stereotype ?mark FILTER(?mark = "Description") }
+  }
+  BIND(IF(BOUND(?mark), "describes", "creates") AS ?role)
+}
+ORDER BY ?class ?role ?profile

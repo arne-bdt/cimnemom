@@ -1,0 +1,136 @@
+<script>
+  import { Content, Header, HeaderNav, HeaderNavItem, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
+  import { read } from './lib/api.js'
+  import * as model from './lib/model.js'
+  import { CLASSES, readClasses } from './lib/schema.js'
+  import { query } from './lib/api.js'
+  import Problem from './parts/Problem.svelte'
+  import Overview from './pages/Overview.svelte'
+  import Objects from './pages/Objects.svelte'
+  import ObjectPage from './pages/Object.svelte'
+  import Context from './pages/Context.svelte'
+  import History from './pages/History.svelte'
+  import Commit from './pages/Commit.svelte'
+  import Files from './pages/Files.svelte'
+
+  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files }
+  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
+  const AREA = { object: 'objects', commit: 'history' }
+
+  let address = $state.raw(location.search)
+  let reloads = $state(0)
+  let data = $state.raw(null)
+  let problem = $state.raw(null)
+  let isBusy = $state(true)
+  const selection = $derived(model.readSelection(address))
+
+  // [impl->dsn~ui-address~1]
+  function navigate(change) {
+    history.pushState(null, '', model.writeSelection({ ...selection, ...change }))
+    address = location.search
+  }
+
+  /** Links inside the application do not load the page again. */
+  function follow(event) {
+    const anchor = event.target.closest?.('a[href^="?"]')
+    if (!anchor || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    history.pushState(null, '', anchor.getAttribute('href'))
+    address = location.search
+    scrollTo(0, 0)
+  }
+
+  // The data that all pages of one version use. It loads again only if the dataset or the version changes, or after a change.
+  const dataset = $derived(selection.dataset)
+  const at = $derived(selection.at)
+  $effect(() => {
+    void reloads
+    const request = new AbortController()
+    load(dataset, at, request.signal)
+    return () => request.abort()
+  })
+
+  async function load(dataset, at, signal) {
+    isBusy = true
+    const next = { datasets: [], dataset, at, base: '', refs: [], entries: [], schema: null, problem: null }
+    try {
+      next.datasets = await read('/datasets', signal)
+      next.dataset ||= next.datasets[0] ?? ''
+      if (next.dataset) {
+        next.base = `/${encodeURIComponent(next.dataset)}`
+        const version = new URLSearchParams(model.versionParameters(at))
+        next.refs = await read(`${next.base}/version/refs`, signal)
+        try {
+          next.entries = await read(`${next.base}/models?${version}`, signal)
+        } catch (error) {
+          if (error.name === 'AbortError') throw error
+          next.problem = error
+        }
+        // Only the pages about objects need the classes. All of them share one request.
+        let classes
+        next.schema = () => classes ??= query(next.base, version, CLASSES).then(readClasses)
+      }
+      data = next
+      problem = null
+    } catch (error) {
+      if (error.name === 'AbortError') return
+      problem = error
+    }
+    isBusy = false
+  }
+
+  /** The history and the list of the branches are always available. */
+  const needsData = $derived(!['files', 'history', 'commit'].includes(selection.view))
+  const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
+  const Page = $derived(PAGES[selection.view])
+  const current = $derived(data && { ...selection, dataset: data.dataset })
+  const versions = $derived.by(() => {
+    const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${ref.type} ${ref.name}${ref.loaded === false ? ' (not loaded)' : ''}` }))
+    const key = selection.at || 'branch=main'
+    return list.some((item) => item.key === key) ? list : [...list, { key, text: key.replace('=', ' ') }]
+  })
+</script>
+
+<svelte:window onpopstate={() => { address = location.search }} />
+<svelte:document onclick={follow} />
+
+<Header platformName="cimnemom" href="?" expansionBreakpoint={0} uiShellAriaLabel="cimnemom">
+  {#snippet skipToContent()}<SkipToContent />{/snippet}
+  <HeaderNav aria-label="Pages">
+    {#each NAVIGATION as [view, text] (view)}
+      <HeaderNavItem href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view })} {text} isSelected={(AREA[selection.view] ?? selection.view) === view} />
+    {/each}
+  </HeaderNav>
+</Header>
+
+<Content>
+  {#if data?.datasets.length}
+    <div class="bar">
+      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : 'overview' })}>
+        {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
+      </Select>
+      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail })}>
+        {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
+      </Select>
+      <span class="quiet">Times: {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
+    </div>
+  {/if}
+  {#if isBusy && !data}
+    <Loading withOverlay={false} small description="Loading" />
+  {:else if problem}
+    <Problem error={problem} />
+  {:else if needsData && !isLoaded}
+    <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
+    <p>Its data is in the database, but not in the memory of the server. <a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a></p>
+  {:else if needsData && data.problem}
+    <Problem error={data.problem} />
+  {:else if !data.datasets.length && selection.view !== 'files'}
+    <h1>Welcome</h1>
+    <p>There is no dataset. <a href="?view=files">Make the first dataset and import files</a>.</p>
+  {:else}
+    <!-- The content of one object or one commit is never visible below the address of a different one. -->
+    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph}`}
+      <div aria-busy={isBusy}><Page selection={current} {data} {navigate} reload={() => reloads++} /></div>
+    {/key}
+  {/if}
+</Content>

@@ -133,9 +133,9 @@ The [scenarios](requirements/scenarios.md) are the first part of M6. The module 
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
-The first pages exist. They show the working data, the contexts and the history. See the [requirements](requirements/web-interface.md).
+Step W1 is complete. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
-The web interface shows trees, tables and text. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
+The web interface shows trees, tables and text, and later diagrams and maps. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -161,16 +161,11 @@ The sequence has three rules. A step first uses functions that the server alread
 | W4: Scenarios and administration | Make, compare and delete scenarios. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
 | W5: Review and approval | Send changes for approval. Compare the old values with the new values. Approve or reject changes. | Login, roles and the status of changes (M2) |
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | A CSV import |
-| W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. | A decision about the scope |
+| W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. | – |
 
 Views for projects follow with M3. Views for frames follow with M4.
 
-W1 has these four parts, in this sequence:
-
-1. The base of the interface with the three pages that exist, the selection of the dataset and the branch, and local time.
-2. The list of types with the number of objects, the table of objects and the search.
-3. The page of one object, and the objects that a commit changed.
-4. The import, the export, and the functions to load and unload branches.
+W1 is complete. It includes the pages that existed before.
 
 ## M8: Integration, extension and large models
 

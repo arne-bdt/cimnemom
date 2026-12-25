@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#">
+  <md:FullModel rdf:about="urn:uuid:21111111-1111-4111-8111-111111111111">
+    <md:Model.created>2026-01-01T00:00:00Z</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T00:30:00Z</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.modelingAuthoritySet>http://example.org/north</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:11111111-1111-4111-8111-111111111111"/>
+  </md:FullModel>
+  <cim:Breaker rdf:about="#_30000000-0000-4000-8000-000000000001">
+    <cim:Switch.open>true</cim:Switch.open>
+  </cim:Breaker>
+  <cim:Equipment rdf:about="#_40000000-0000-4000-8000-000000000001">
+    <cim:Equipment.inService>true</cim:Equipment.inService>
+  </cim:Equipment>
+</rdf:RDF>

@@ -485,16 +485,14 @@ class ServerTest extends ServerTestBase {
         assertThat(send("GET", "/" + dataset + "/data", null).body()).contains("rel").doesNotContain("file:");
     }
 
-    // [utest->dsn~ui-delivery~1]
+    // [utest->dsn~ui-delivery~2]
     @Test
     void suppliesTheWebInterface() throws Exception {
         var page = send("GET", "/", null);
         assertThat(page.statusCode()).isEqualTo(200);
         assertThat(page.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/html");
-        assertThat(page.body()).contains("Content-Security-Policy", "default-src 'none'");
-        for (var file : List.of("app.js", "model.js", "api.js", "style.css")) {
-            assertThat(send("GET", "/" + file, null).statusCode()).as(file).isEqualTo(200);
-        }
+        assertThat(page.headers().firstValue("Cache-Control").orElseThrow()).contains("no-cache");
+        assertThat(send("GET", "/page.js", null).statusCode()).isEqualTo(200);
         assertProblem(send("GET", "/none", null), 404, "invalid");
         // A user can follow a link to the page. Other web pages cannot show it or read data.
         assertThat(send("GET", "/", null, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document").statusCode()).isEqualTo(200);

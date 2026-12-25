@@ -4,3 +4,5 @@
 !src/core
 !src/store
 !src/nmm
+!src/ui
+src/ui/node_modules

@@ -1,0 +1,22 @@
+# data: svedala schema
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX cims: <http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#>
+
+SELECT ?data ?role (SUM(?number) AS ?objects)
+WHERE {
+  {
+    SELECT ?data ?class (COUNT(?object) AS ?number)
+    WHERE {
+      GRAPH ?data { ?object a ?class }
+      FILTER(STRSTARTS(STR(?data), "cgmes:model:"))
+    }
+    GROUP BY ?data ?class
+  }
+  BIND(IRI(REPLACE(STR(?data), ":model:", ":schema:")) AS ?dictionary)
+  BIND(EXISTS {
+    GRAPH ?dictionary { ?class cims:stereotype "Description" }
+  } AS ?isDescribed)
+  BIND(IF(?isDescribed, "describes", "creates") AS ?role)
+}
+GROUP BY ?data ?role
+ORDER BY ?data ?role

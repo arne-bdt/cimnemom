@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import { exportPath, importPath, loadPath, runSteps, typeOf } from '../../src/ui/lib/files.js'
+import * as objects from '../../src/ui/lib/objects.js'
+import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
+import { commonProperties, homes, rank, readClasses } from '../../src/ui/lib/schema.js'
+
+const CIM = 'http://iec.ch/TC57/CIM100#'
+const uri = (value) => ({ type: 'uri', value })
+const literal = (value, more = {}) => ({ type: 'literal', value, ...more })
+const row = (profile, name, parent, stereotypes = '') => ({ graph: uri(`cgmes:schema:${profile}`), class: uri(CIM + name), ...(parent && { parent: uri(CIM + parent) }),
+  concrete: literal(`${stereotypes.includes('concrete')}`), described: literal(`${stereotypes.includes('Description')}`) })
+const classes = readClasses([
+  row('EQ', 'IdentifiedObject'), row('EQ', 'Equipment', 'IdentifiedObject'), row('EQ', 'Breaker', 'Equipment', 'concrete'), row('EQ', 'Line', 'IdentifiedObject', 'concrete'),
+  row('EQBD', 'Line', 'IdentifiedObject', 'concrete'), row('SSH', 'Equipment', 'IdentifiedObject', 'concrete'), row('SSH', 'Breaker', 'Equipment', 'concrete Description'),
+  row('TP', 'TopologicalNode', 'IdentifiedObject', 'concrete'), row('OP', 'Analog', 'IdentifiedObject', 'concrete')])
+const EQ = 'cgmes:model:EQ'
+const SSH = 'cgmes:model:SSH'
+const TP = 'cgmes:model:TP'
+const NAME = `${CIM}IdentifiedObject.name`
+const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
+
+// [utest->dsn~ui-home-profile~1]
+describe('the profile that creates an object', () => {
+  it('has the class as concrete and not as a description', () => {
+    expect(rank(classes, `${CIM}Breaker`, EQ)).toBe(0)
+    expect(rank(classes, `${CIM}Breaker`, SSH)).toBe(2)
+    expect(homes(classes, [{ type: `${CIM}Breaker`, graph: SSH }, { type: `${CIM}Breaker`, graph: EQ }])).toEqual([{ type: `${CIM}Breaker`, graph: EQ }])
+  })
+  it('is not a profile that describes a subclass', () => {
+    expect(rank(classes, `${CIM}Equipment`, SSH)).toBe(2)
+  })
+  it('can be unknown, for example if one file contains more than one profile', () => {
+    expect(rank(classes, `${CIM}Analog`, EQ)).toBe(1)
+    expect(homes(classes, [{ type: `${CIM}Equipment`, graph: SSH }])).toHaveLength(1)
+  })
+})
+
+// [utest->dsn~ui-types~1]
+it('counts each object one time, although more than one profile contains it', () => {
+  const count = (graph, type, number) => ({ graph: uri(graph), type: uri(CIM + type), count: literal(`${number}`) })
+  const types = objects.readTypes([count(SSH, 'Breaker', 7), count(EQ, 'Breaker', 7), count(SSH, 'Equipment', 3), count(EQ, 'Line', 2), count('cgmes:boundary:EQ', 'Line', 4)], classes)
+  expect(types.map(({ name, graphs, count, isCreated }) => [name, graphs, count, isCreated])).toEqual([
+    ['Breaker', [EQ], 7, true], ['Equipment', [SSH], 3, false], ['Line', [EQ, 'cgmes:boundary:EQ'], 6, true]])
+})
+
+// [utest->dsn~ui-search~1]
+describe('the search', () => {
+  it('supports wildcards and does not permit other queries', () => {
+    expect(objects.nameFilter('Ab')).toBe('CONTAINS(LCASE(STR(?name)), "ab")')
+    expect(objects.nameFilter('T.1*')).toBe('REGEX(STR(?name), "^T\\\\.1.*$", "i")')
+    expect(objects.nameFilter('") } DELETE \\')).toBe('CONTAINS(LCASE(STR(?name)), "\\") } delete \\\\")')
+    expect(objects.iri('urn:x> } #')).toBe('<urn:x%3E%20%7D%20#>')
+  })
+  it('knows the forms of an identifier', () => {
+    const uuid = '5a8f1f5c-3c3b-4b0e-9d2a-0a4f3a1b2c3d'
+    for (const form of [uuid, `_${uuid}`, `#_${uuid}`, `urn:uuid:${uuid.toUpperCase()}`]) expect(objects.identifier(form)).toBe(`urn:uuid:${uuid}`)
+    expect(objects.identifier('http://example.org/a')).toBe('http://example.org/a')
+    expect(objects.identifier('Breaker 1')).toBeNull()
+  })
+  it('takes the name from the profile that creates the object', () => {
+    const found = (graph, name) => ({ graph: uri(graph), object: uri('urn:b'), type: uri(`${CIM}Breaker`), name: literal(name) })
+    expect(objects.readSearch([found(SSH, 'old'), found(EQ, 'new')], classes)).toEqual({ isComplete: true, objects: [{ iri: 'urn:b', type: `${CIM}Breaker`, graph: EQ, name: 'new' }] })
+    expect(commonProperties(classes, 'name')).toEqual([NAME])
+  })
+  it('never sends the name of a graph with gaps, but the exact name of a stored graph', () => {
+    const query = objects.namesQuery(['urn:b'], [EQ, 'cgmes:model:EQ:north:20260101T000000Z'], classes)
+    expect(query).toContain('VALUES ?graphName { "cgmes:model:EQ" }').toContain('GRAPH <cgmes:model:EQ:north:20260101T000000Z>')
+    expect(query).not.toContain('<cgmes:model:EQ>')
+  })
+})
+
+// [utest->dsn~ui-object~1]
+describe('the facts of an object', () => {
+  const fact = (graph, property, value) => ({ graph: uri(graph), property: uri(property), value })
+  const breaker = [fact(SSH, TYPE, uri(`${CIM}Breaker`)), fact(EQ, TYPE, uri(`${CIM}Breaker`)), fact(SSH, `${CIM}Switch.open`, literal('true')), fact(EQ, NAME, literal('B1')), fact(SSH, NAME, literal('B1'))]
+  it('show each property one time and start with the profile that creates the object', () => {
+    const result = objects.readFacts(breaker, classes)
+    expect(result).toMatchObject({ type: `${CIM}Breaker`, name: 'B1', isCreated: true, contradictions: [] })
+    expect(result.groups.map(({ profile, isHome, properties }) => [profile, isHome, properties.map(({ name }) => name)])).toEqual([
+      ['EQ', true, ['IdentifiedObject.name']], ['SSH', false, ['Switch.open']]])
+  })
+  it('show a contradiction between two profiles', () => {
+    const { contradictions } = objects.readFacts([...breaker, fact(TP, NAME, literal('B2'))], classes)
+    expect(contradictions).toMatchObject([{ name: 'IdentifiedObject.name', graph: TP, firstGraph: EQ }])
+  })
+  it('tell if no profile creates the object', () => {
+    const result = objects.readFacts([fact(SSH, TYPE, uri(`${CIM}Equipment`)), fact(SSH, `${CIM}Equipment.inService`, literal('true'))], classes)
+    expect(result).toMatchObject({ isCreated: false, groups: [{ profile: 'SSH', isHome: false }] })
+    expect(objects.readFacts([fact(EQ, NAME, literal('x'))], classes)).toMatchObject({ type: '', isCreated: false, name: 'x' })
+  })
+  it('have units from the schema', () => {
+    const property = (name, more) => ({ property: uri(CIM + name), graph: uri('cgmes:schema:EQ'), ...more })
+    const result = objects.readProperties([property('p', { unit: literal('W'), multiplier: literal('M') }), property('r', { unit: literal('ohm') }), property('n', { unit: literal('none'), comment: literal('&lt;EU&gt;') })])
+    expect([...result.values()].map(({ unit }) => unit)).toEqual(['MW', 'Ω', ''])
+    expect(result.get(`${CIM}n`).comment).toBe('<EU>')
+  })
+})
+
+// [utest->dsn~ui-commit~1]
+describe('the changes of a commit', () => {
+  it('are readable from RDF Patch', () => {
+    const [first, second] = readPatch('H id <urn:x> .\nTX .\nD <urn:b> <urn:p> "a \\"b\\" \\u00e9\\n"^^<urn:t> <cgmes:model:EQ:n> .\nA _:x <urn:p> "hallo"@de <cgmes:model:EQ:n> .\nTC .\n')
+    expect(first).toEqual({ isAdded: false, subject: 'urn:b', property: 'urn:p', graph: 'cgmes:model:EQ:n', value: { type: 'literal', value: 'a "b" é\n', datatype: 'urn:t', 'xml:lang': undefined } })
+    expect(second).toMatchObject({ isAdded: true, subject: 'x', value: { value: 'hallo', 'xml:lang': 'de' } })
+    const values = ['true', '7', '-1.5', '1.0E-3'].map((value) => readPatch(`A <urn:a> <urn:p> ${value} <urn:g> .`)[0])
+    expect(values.map(({ value, graph }) => [value.value, value.datatype.split('#')[1], graph])).toEqual([
+      ['true', 'boolean', 'urn:g'], ['7', 'integer', 'urn:g'], ['-1.5', 'decimal', 'urn:g'], ['1.0E-3', 'double', 'urn:g']])
+    expect(() => readPatch('A <urn:a> ? <urn:b> .')).toThrow('not readable')
+  })
+  it('are one entry for each object, without the information of the server', () => {
+    const change = (isAdded, graph, value) => ({ isAdded, subject: 'urn:b', property: NAME, value: literal(value), graph })
+    expect(changedObjects([change(false, 'cgmes:model:EQ:n', 'old'), change(true, 'cgmes:model:EQ:n', 'new'), change(true, 'cgmes:model-info:EQ:n', 'x')])).toEqual([
+      { iri: 'urn:b', graph: 'cgmes:model:EQ:n', properties: [{ property: NAME, before: [literal('old')], after: [literal('new')] }] }])
+  })
+})
+
+// [utest->dsn~ui-files~1]
+describe('the files', () => {
+  it('have the addresses of the service', () => {
+    expect([typeOf('a.ZIP'), typeOf('a.xml'), typeOf('a.rdf')]).toEqual(['application/zip', 'application/xml', 'application/xml'])
+    expect(importPath('/g', 'my branch', 'common')).toBe('/g/cimxml?branch=my+branch&kind=common')
+    expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true)).toBe('/g/cimxml?mas=a&difference=true')
+  })
+  it('stop after an error, and tell which files did not start', async () => {
+    const results = await runSteps([['a', async () => 'done'], ['b', async () => { throw new Error('incorrect') }], ['c', async () => 'done']], () => {})
+    expect(results.map(({ text, isDone, detail }) => [text, isDone, detail])).toEqual([['a', true, 'done'], ['b', false, 'incorrect'], ['c', false, 'This step did not start.']])
+  })
+})
+
+// [utest->dsn~ui-load-branches~1]
+it('loads and unloads a branch', () => {
+  expect(loadPath('a b', 'main', true)).toBe('/datasets/a%20b/unload?branch=main')
+  expect(loadPath('g', 'x', false)).toBe('/datasets/g/load?branch=x')
+})

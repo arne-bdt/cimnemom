@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1
 # Two images from one file: docker build --target store . and docker build --target nmm .
 
+FROM node:24-alpine AS ui
+WORKDIR /build/src/ui
+COPY src/ui/package.json src/ui/package-lock.json src/ui/.npmrc ./
+RUN npm ci
+COPY src/ui ./
+RUN npm run build
+
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /build
 COPY pom.xml ./
@@ -13,6 +20,7 @@ COPY src/store/java src/store/java
 COPY src/store/resources src/store/resources
 COPY src/nmm/java src/nmm/java
 COPY src/nmm/resources src/nmm/resources
+COPY --from=ui /build/dist/ui dist/ui
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -Dmaven.test.skip=true
 # One layer for the libraries and one for the program. Most updates change only the small layer.
 RUN for m in store nmm; do \

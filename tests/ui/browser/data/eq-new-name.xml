@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#">
+  <md:FullModel rdf:about="urn:uuid:31111111-1111-4111-8111-111111111111">
+    <md:Model.created>2026-01-01T00:00:00Z</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T00:30:00Z</md:Model.scenarioTime>
+    <md:Model.version>2</md:Model.version>
+    <md:Model.modelingAuthoritySet>http://example.org/north</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0</md:Model.profile>
+    <md:Model.Supersedes rdf:resource="urn:uuid:11111111-1111-4111-8111-111111111111"/>
+  </md:FullModel>
+  <cim:Substation rdf:ID="_10000000-0000-4000-8000-000000000001">
+    <cim:IdentifiedObject.name>North Station</cim:IdentifiedObject.name>
+  </cim:Substation>
+  <cim:VoltageLevel rdf:ID="_20000000-0000-4000-8000-000000000001">
+    <cim:IdentifiedObject.name>North 110</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.Substation rdf:resource="#_10000000-0000-4000-8000-000000000001"/>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_90000000-0000-4000-8000-000000000001"/>
+  </cim:VoltageLevel>
+  <cim:Breaker rdf:ID="_30000000-0000-4000-8000-000000000001">
+    <cim:IdentifiedObject.name>Breaker North</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_20000000-0000-4000-8000-000000000001"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+  </cim:Breaker>
+  <cim:PowerTransformer rdf:ID="_40000000-0000-4000-8000-000000000001">
+    <cim:IdentifiedObject.name>Transformer 1</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_10000000-0000-4000-8000-000000000001"/>
+  </cim:PowerTransformer>
+  <cim:ACLineSegment rdf:ID="_50000000-0000-4000-8000-000000000001">
+    <cim:IdentifiedObject.name>Line 1</cim:IdentifiedObject.name>
+    <cim:ACLineSegment.r>1.5</cim:ACLineSegment.r>
+  </cim:ACLineSegment>
+</rdf:RDF>

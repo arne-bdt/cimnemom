@@ -38,6 +38,34 @@ An object can be in several graphs. This is what they say about one breaker in S
 
 EQ and SSH both say that it is a `cim:Breaker`. EQ knows the name and the normal position, and SSH knows the current one. When you merge the graphs, the repeated statement becomes one statement. RDF does not count how often somebody says the same thing.
 
+## Who creates, and who only describes?
+
+You want to edit the breaker, or simply count all breakers. Which of the two graphs do you ask? It would be nice if the data told you that the breaker is born in EQ, and that SSH only adds something to it.
+
+The dictionaries know. A class that can have objects carries the mark `uml:concrete`. If the profile only adds facts to objects from somewhere else, the class also carries the word `Description`:
+
+<cim-example src="who-creates.rq"></cim-example>
+
+EQ creates breakers, and SSH describes them. A connectivity node comes from EQ, or from a boundary, which has its own dictionary EQBD. TP then says to which bus it belongs. The bus itself, the topological node, is a creation of TP.
+
+This is a very useful trick for programs. A property such as `cim:IdentifiedObject.name` is in many profiles. A form that shows it once for each profile confuses everybody. Ask the profile that creates the object, and you get one object with one name. Our [web interface](https://github.com/arne-bdt/cimnemom) does exactly this.
+
+Now join the dictionaries with the data. How many objects does each graph of Svedala create?
+
+<cim-example src="created-objects.rq"></cim-example>
+
+Look at SSH. It describes thousands of objects, as it should. But it also seems to create 279 objects. What does an assumption about the grid create?
+
+<cim-example src="hidden-equipment.rq"></cim-example>
+
+Nothing. These are lines, busbars and transformers from EQ. SSH wants to say whether they are in service, but its dictionary has no class for them. So it uses the general class `cim:Equipment`, and the published dictionary does not mark this class as a description.
+
+You can repair the rule with a little logic: a profile that only describes breakers cannot create equipment in general, because a breaker *is* equipment. If a subclass has the mark, treat the class as marked too. In all profiles of CGMES 3.0, this changes only this one class.
+
+::: tip Try it
+Change `cim:Breaker` in the first query to `cim:PowerTransformer`. Where is SSH? Now you know why it needed `cim:Equipment`.
+:::
+
 *Sources: IEC 61970-600-2 for the profiles; the CGMES 3.0 vocabularies.*
 
 Next: [Read the label: the model header](./model-header)

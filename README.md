@@ -94,7 +94,7 @@ curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels
 curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
 ```
 
-The start page `http://localhost:8080/` shows the models, their versions and their dependencies in a browser. It shows how the server selected a context, and the address for SPARQL with the same parameters.
+The start page `http://localhost:8080/` is the web interface. On the page "Files", you can make a dataset, add schemas, and import and export models. The other pages show the models, their objects, their versions and their dependencies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 

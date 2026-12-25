@@ -83,7 +83,7 @@ def prose_files():
 def code_files():
     for folder in CODE_DIRS:
         for path in sorted((ROOT / folder).rglob("*")):
-            if path.is_file() and "__pycache__" not in path.parts:
+            if path.is_file() and not {"__pycache__", "node_modules"} & set(path.parts):
                 try:
                     yield path, read(path)
                 except UnicodeDecodeError:

@@ -1,7 +1,9 @@
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
-const VIEWS = ['overview', 'context', 'history']
-const SINGLE = ['dataset', 'view', 'at', 'scenarioTime', 'start', 'version', 'graph', 'day']
+const VIEWS = ['overview', 'objects', 'object', 'context', 'history', 'commit', 'files']
+const SINGLE = ['dataset', 'view', 'at', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page']
+/** The parameters that belong to one page. A link to a different page does not keep them. */
+export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '' }
 /** With more columns, the table is not readable. The user then selects a day. */
 export const MAX_TIMES = 48
 
@@ -36,7 +38,19 @@ export function contextParameters(selection) {
   return parameters
 }
 
-export const showTime = (time) => time ? time.replace('T', ' ').replace(/(:\d\d)(:00)?(\.\d+)?Z$/, '$1') + ' UTC' : ''
+// [impl->dsn~ui-local-time~1]
+const formats = new Map()
+const zoneOfBrowser = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+/** A time in the time zone of the user. The offset is always visible, because one hour occurs two times at the end of the summer time. */
+export function showTime(time, zone = zoneOfBrowser()) {
+  if (!time) return ''
+  if (!formats.has(zone)) formats.set(zone, new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', timeZoneName: 'longOffset',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }))
+  const part = Object.fromEntries(formats.get(zone).formatToParts(new Date(time)).map(({ type, value }) => [type, value]))
+  const seconds = part.second === '00' ? '' : `:${part.second}`
+  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}${seconds} ${/^GMT(\+00:00)?$/.test(part.timeZoneName) ? 'UTC' : part.timeZoneName.replace('GMT', '')}`
+}
 export const showAuthority = (authority) => (authority ?? '').replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')
 
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
@@ -65,12 +79,13 @@ export function versionLabel(entry) {
  * Put the working data into a table. A row is an authority and a profile, and a column is a scenario time.
  * Data that is valid for a period goes into a list of its own.
  */
-export function overview(entries, day = '') {
+export function overview(entries, day = '', zone = undefined) {
+  const dayOf = (time) => showTime(time, zone).slice(0, 10)
   const exact = entries.filter((entry) => !entry.period)
   const allTimes = [...new Set(exact.map((entry) => entry.data.scenarioTime ?? ''))].sort()
-  const days = allTimes.length > MAX_TIMES ? [...new Set(allTimes.filter(Boolean).map((time) => time.slice(0, 10)))] : []
+  const days = allTimes.length > MAX_TIMES ? [...new Set(allTimes.filter(Boolean).map(dayOf))] : []
   const selectedDay = days.includes(day) ? day : days.at(-1) ?? ''
-  const times = days.length ? allTimes.filter((time) => !time || time.startsWith(selectedDay)) : allTimes
+  const times = days.length ? allTimes.filter((time) => !time || dayOf(time) === selectedDay) : allTimes
   const rows = new Map()
   for (const entry of exact) {
     const time = entry.data.scenarioTime ?? ''
@@ -122,3 +137,13 @@ export function timeline(entry, commits) {
 }
 
 export const kindOf = (item) => KINDS.find((kind) => item.data.startsWith(`cgmes:${kind}:`)) ?? 'grid'
+
+/** The scenario times of the grids from old to new. */
+export const scenarioTimes = (entries) => [...new Set(entries.filter((entry) => entry.kind === 'grid' && !entry.period).map((entry) => entry.data.scenarioTime).filter(Boolean))].sort()
+
+/** Queries need one scenario time. If the user selected none, the newest one applies. */
+export function withTime(selection, entries) {
+  if (selection.scenarioTime) return selection
+  const times = scenarioTimes(entries)
+  return times.length > 1 ? { ...selection, scenarioTime: times.at(-1) } : selection
+}

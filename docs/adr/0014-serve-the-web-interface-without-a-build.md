@@ -4,7 +4,7 @@ Date: 2026-12-24
 
 ## Status
 
-Accepted
+Replaced by [ADR 18](0018-use-svelte-and-carbon-for-the-web-interface.md)
 
 ## Context
 

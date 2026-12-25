@@ -12,5 +12,12 @@ jobs:
       - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
       - run: docker compose up --build --detach --wait
       - run: sh tests/containers/smoke-test.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:ui
       - if: failure()
         run: docker compose logs

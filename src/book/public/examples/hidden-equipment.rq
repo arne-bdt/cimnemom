@@ -1,0 +1,11 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?class (COUNT(?object) AS ?objects)
+WHERE {
+  GRAPH cgmes:model:SSH { ?object a cim:Equipment }
+  GRAPH cgmes:model:EQ { ?object a ?class }
+}
+GROUP BY ?class
+ORDER BY ?class

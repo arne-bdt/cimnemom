@@ -105,7 +105,7 @@ graph LR
         style 15 fill:#1168bd,stroke:#0b4884,color:#ffffff
         16["<div style='font-weight: bold'>StoreClient</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring RestClient]</div><div style='font-size: 80%; margin-top:10px'>Reads graphs and sends<br />commits.</div>"]
         style 16 fill:#1168bd,stroke:#0b4884,color:#ffffff
-        7["<div style='font-weight: bold'>Web interface</div><div style='font-size: 70%; margin-top: 0px'>[Component: HTML, JavaScript]</div><div style='font-size: 80%; margin-top:10px'>Shows models, contexts and<br />histories in the browser.</div>"]
+        7["<div style='font-weight: bold'>Web interface</div><div style='font-size: 70%; margin-top: 0px'>[Component: Svelte, Carbon]</div><div style='font-size: 80%; margin-top:10px'>Shows models, objects,<br />contexts and histories in the<br />browser, and imports and<br />exports files.</div>"]
         style 7 fill:#1168bd,stroke:#0b4884,color:#ffffff
         8["<div style='font-weight: bold'>Controllers</div><div style='font-size: 70%; margin-top: 0px'>[Component: Spring MVC]</div><div style='font-size: 80%; margin-top:10px'>HTTP interfaces. They send<br />reads to the store.</div>"]
         style 8 fill:#1168bd,stroke:#0b4884,color:#ffffff
@@ -123,7 +123,7 @@ graph LR
 
     1-. "<div>Uses</div><div style='font-size: 70%'></div>" .->3
     1-. "<div>Examines models and versions</div><div style='font-size: 70%'></div>" .->7
-    7-. "<div>Reads</div><div style='font-size: 70%'>[HTTP, JSON]</div>" .->8
+    7-. "<div>Reads data and sends files</div><div style='font-size: 70%'>[HTTP, JSON, SPARQL protocol]</div>" .->8
     5-. "<div>Sends queries of the reader,<br />if the reader enters the<br />address</div><div style='font-size: 70%'>[SPARQL protocol]</div>" .->8
     3-. "<div>Read and change models</div><div style='font-size: 70%'>[SPARQL protocols, CIMXML]</div>" .->8
     8-. "<div>Uses</div><div style='font-size: 70%'></div>" .->9

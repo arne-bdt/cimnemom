@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import * as model from '../../src/nmm/resources/static/model.js'
+import * as model from '../../src/ui/lib/model.js'
 
 const entry = (profile, time, more = {}) => ({
   kind: 'grid', period: false, end: null, missing: [], exchanged: [], ...more,
@@ -35,8 +35,10 @@ describe('the overview', () => {
   })
   it('shows one day if there are too many times', () => {
     const hours = ['01', '02', '03'].flatMap((day) => Array.from({ length: 24 }, (_, hour) => entry('SSH', `2026-01-${day}T${String(hour).padStart(2, '0')}:30:00Z`)))
-    expect(model.overview(hours)).toMatchObject({ days: ['2026-01-01', '2026-01-02', '2026-01-03'], day: '2026-01-03' })
-    expect(model.overview(hours, '2026-01-02').times).toHaveLength(24)
+    expect(model.overview(hours, '', 'UTC')).toMatchObject({ days: ['2026-01-01', '2026-01-02', '2026-01-03'], day: '2026-01-03' })
+    expect(model.overview(hours, '2026-01-02', 'UTC').times).toHaveLength(24)
+    // The first hour of the day in Brussels is the last hour of the day before in UTC.
+    expect(model.overview(hours, '2026-01-02', 'Europe/Brussels').times[0]).toBe('2026-01-01T23:30:00Z')
   })
   it('marks data that needs attention', () => {
     const item = entry('SSH', '', { missing: ['urn:uuid:1'], exchanged: [{ version: '4' }], data: { edited: true, outdated: true, version: null, uses: [{ data: 'eq', outdated: true }, { data: 'x', outdated: false }] } })
@@ -71,8 +73,23 @@ it('the history contains commits, imports and exports in one sequence', () => {
 })
 
 it('shows short texts', () => {
-  expect(model.showTime('2026-01-01T00:30:00Z')).toBe('2026-01-01 00:30 UTC')
-  expect(model.showTime('2026-01-01T00:30:15.123Z')).toBe('2026-01-01 00:30:15 UTC')
-  expect(model.showTime(null)).toBe('')
   expect(model.showAuthority('http://belgovia.bo/CGMES')).toBe('belgovia.bo/CGMES')
+})
+
+// [utest->dsn~ui-local-time~1]
+it('shows times in the time zone of the user', () => {
+  expect(model.showTime('2026-01-01T00:30:00Z', 'UTC')).toBe('2026-01-01 00:30 UTC')
+  expect(model.showTime('2026-07-01T23:30:15.123Z', 'Europe/Brussels')).toBe('2026-07-02 01:30:15 +02:00')
+  // This hour occurs two times. Only the offset is different.
+  expect(['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z'].map((time) => model.showTime(time, 'Europe/Brussels'))).toEqual(['2026-10-25 02:30 +02:00', '2026-10-25 02:30 +01:00'])
+  expect(model.showTime(null)).toBe('')
+})
+
+// [utest->dsn~ui-types~1]
+it('uses the newest scenario time if the user selected none', () => {
+  const selection = model.readSelection('')
+  const entries = [entry('SSH', '2026-01-01T01:30:00Z'), entry('SSH', '2026-01-01T00:30:00Z')]
+  expect(model.withTime(selection, entries).scenarioTime).toBe('2026-01-01T01:30:00Z')
+  expect(model.withTime(selection, entries.slice(1)).scenarioTime).toBe('')
+  expect(model.withTime({ ...selection, scenarioTime: 'x' }, entries).scenarioTime).toBe('x')
 })

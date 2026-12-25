@@ -46,6 +46,11 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource><directory>${root}/src/nmm/resources</directory></resource>
+      <!-- The web interface from "npm run ui:build". Without it, the service supplies only the HTTP interfaces. -->
+      <resource><directory>${root}/dist/ui</directory><targetPath>static</targetPath></resource>
+    </resources>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>

@@ -9,6 +9,8 @@
 - `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
 - `npm test`: run the unit tests of the book and of the web interface.
 - `npm run book:dev`: show the book in a browser while you write.
+- `npm run ui:build`: build the web interface. Do this before `mvn package`. `npm run ui:dev` shows it while you write, with the data of a service on port 8080.
+- `npm run test:ui`: run the browser tests of the web interface. They need the complete system.
 - `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25, Maven and Docker.
 - `docker compose up --build --wait`: start the complete system. The [README](README.md) contains the preparation.
 - `npm run book:build`, then `npm run test:browser`: run the browser tests of the book.

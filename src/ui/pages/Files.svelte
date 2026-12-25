@@ -1,0 +1,172 @@
+<script>
+  import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { change, download, read } from '../lib/api.js'
+  import { exportPath, importPath, loadPath, runSteps, typeOf } from '../lib/files.js'
+  import * as model from '../lib/model.js'
+  import ContextForm from '../parts/ContextForm.svelte'
+  import Loader from '../parts/Loader.svelte'
+  import Table from '../parts/Table.svelte'
+  import Time from '../parts/Time.svelte'
+  let { selection, data, navigate, reload } = $props()
+
+  const NAME = 'cimnemom.author'
+  let author = $state(localStorage.getItem(NAME) ?? '')
+  $effect(() => { localStorage.setItem(NAME, author) })
+  let newDataset = $state('')
+  let message = $state('')
+  let kind = $state('')
+  let isDifference = $state(false)
+  let task = $state('')
+  let results = $state.raw([])
+  let changes = $state(0)
+  const branch = $derived(selection.at.startsWith('branch=') ? selection.at.slice(7) : 'main')
+  const isBranch = $derived(!selection.at || selection.at.startsWith('branch='))
+  const isLoaded = $derived(!data.refs.some((ref) => ref.loaded === false && ref.type === 'branch' && ref.name === branch && isBranch))
+  const parameters = $derived(model.contextParameters(selection))
+
+  async function run(steps) {
+    await runSteps(steps, (text, list) => { task = text; results = [...list] })
+    changes++
+    reload()
+  }
+  const isFinished = (commit) => commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
+  const send = (files, path) => [...files].map((file) => [file.name, async () => isFinished(await change(path, { body: file, type: typeOf(file.name), author, message }))])
+  function choose(event, path) {
+    const steps = send(event.target.files, path)
+    event.target.value = ''
+    if (steps.length) run(steps)
+  }
+  const exportFiles = () => run([['Export', async () => {
+    const file = await download(exportPath(data.base, parameters, isDifference))
+    const address = URL.createObjectURL(file.content)
+    const anchor = document.createElement('a')
+    anchor.href = address
+    anchor.download = file.name ?? (file.type.includes('zip') ? 'models.zip' : 'model.xml')
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(address), 60000)
+    return `${anchor.download}, ${Math.ceil(file.content.size / 1024).toLocaleString('en')} kB`
+  }]])
+  const createDataset = (event) => {
+    event.preventDefault()
+    const name = newDataset.trim()
+    if (name) run([[`Make the dataset ${name}`, async () => {
+      await change(`/datasets/${encodeURIComponent(name)}`, { method: 'PUT', author })
+      newDataset = ''
+      navigate({ ...model.NO_DETAILS, view: 'files', dataset: name, at: '', mas: [], scenarioTime: '', start: '', version: '' })
+      return 'The dataset is ready.'
+    }]])
+  }
+  const setLoaded = (ref, isLoaded) => run([[`${isLoaded ? 'Unload' : 'Load'} the branch ${ref.name}`, async () => {
+    await change(loadPath(data.dataset, ref.name, isLoaded), { author })
+    return isLoaded ? 'The branch is not in the memory. Its data stays in the database.' : 'The branch is ready.'
+  }]])
+  const loadSchemas = $derived.by(() => {
+    void changes
+    const path = `${data.base}/schemas?${new URLSearchParams({ branch })}`
+    return (signal) => read(path, signal)
+  })
+  const loadLog = $derived.by(() => {
+    void changes
+    const path = `${data.base}/cimxml/log`
+    return (signal) => read(path, signal)
+  })
+  const RESULTS = { DONE: 'done', NO_CHANGE: 'no change', FAILED: 'failed' }
+</script>
+
+<svelte:head><title>Files – {selection.dataset || 'new dataset'} – cimnemom</title></svelte:head>
+
+{#snippet picker(id, label, accept, path)}
+  <p><label class="bx--btn bx--btn--primary bx--btn--sm picker" for={id} aria-disabled={Boolean(task)}>{label}</label>
+    <input class="hidden" {id} type="file" multiple {accept} disabled={Boolean(task)} onchange={(event) => choose(event, path)} /></p>
+{/snippet}
+
+<h1>Files</h1>
+<div aria-live="polite">
+  {#if task}<InlineLoading description={`${task} …`} />{/if}
+  {#each results as { isDone, text, detail }}
+    <InlineNotification kind={isDone ? 'success' : 'error'} lowContrast hideCloseButton focusOnOpen={false} title={text} subtitle={detail} />
+  {/each}
+</div>
+
+<section>
+  <TextInput size="sm" labelText="Your name" helperText="The server records it with each change. This browser keeps it." bind:value={author} />
+</section>
+
+{#if data.dataset}
+  {#if isBranch}
+    <section>
+      <h2>Import into the branch {branch}</h2>
+      <p>Select CIMXML files or ZIP archives. Each file or archive becomes one commit.</p>
+      <div class="row">
+        <Select size="sm" labelText="Content" bind:selected={kind}>
+          <SelectItem value="" text="as the header tells" /><SelectItem value="grid" text="grid" /><SelectItem value="boundary" text="boundary" /><SelectItem value="common" text="common data" />
+        </Select>
+        <TextInput size="sm" labelText="Message" placeholder="automatic" bind:value={message} />
+      </div>
+      {@render picker('models', 'Import models', '.xml,.zip,.cimx', importPath(data.base, branch, kind))}
+    </section>
+  {:else}
+    <section><h2>Import</h2><p>Select a branch as the version to import files.</p></section>
+  {/if}
+
+  {#if data.entries.length && isLoaded}
+    <section>
+      <h2>Export</h2>
+      <p>The export contains all models of the context. Changed data gets a new version and a new model identifier.</p>
+      <ContextForm entries={data.entries} {selection} {navigate} />
+      <Checkbox labelText="Only the differences from the last exchanged version" bind:checked={isDifference} />
+      <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
+    </section>
+  {/if}
+
+  <section>
+    <h2>Branches of {data.dataset}</h2>
+    <p>The server keeps loaded branches in its memory. Only their data is visible.</p>
+    <Table label="Branches" columns={['Name', 'State', 'Action']}>
+      {#each data.refs.filter((ref) => ref.type === 'branch') as ref (ref.name)}
+        <tr><th scope="row">{ref.name}</th><td>{ref.loaded ? 'loaded' : 'not loaded'}</td>
+          <td><Button kind="ghost" size="small" disabled={Boolean(task)} on:click={() => setLoaded(ref, ref.loaded)}>{ref.loaded ? 'Unload' : 'Load'}</Button></td></tr>
+      {/each}
+    </Table>
+  </section>
+
+  {#if !data.problem && isLoaded}
+    <section>
+      <h2>Schemas</h2>
+      <p>The RDFS files tell the server how to read the models. Add them before the first import. You find them in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">ENTSO-E Application Profiles Library</a>.</p>
+      {#if isBranch}{@render picker('schemas', 'Add schemas', '.rdf,.zip', `${data.base}/schemas?${new URLSearchParams({ branch })}`)}{/if}
+      <Loader load={loadSchemas}>
+        {#snippet children(schemas)}
+          {#if schemas.length}
+            <Table label="Schemas" columns={['Profile', 'Title', 'Release']}>
+              {#each schemas as schema (schema.name)}<tr><th scope="row">{schema.name}</th><td>{schema.title}</td><td>{schema.release}</td></tr>{/each}
+            </Table>
+          {:else}<p>This dataset has no schemas.</p>{/if}
+        {/snippet}
+      </Loader>
+    </section>
+  {/if}
+
+  <section>
+    <h2>Last imports and exports</h2>
+    <Loader load={loadLog}>
+      {#snippet children(log)}
+        {#if log.length}
+          <Table label="Last imports and exports" columns={['Time', 'Type', 'Result', 'Author', 'Models']}>
+            {#each log.slice(0, 20) as item}
+              <tr><td><Time time={item.time} /></td><td>{item.type.toLowerCase()}</td><td class="text">{RESULTS[item.result] ?? item.result.toLowerCase()}{item.detail ? `: ${item.detail}` : ''}</td><td>{item.author}</td><td class="number">{item.models.length}</td></tr>
+            {/each}
+          </Table>
+        {:else}<p>There was no import and no export.</p>{/if}
+      {/snippet}
+    </Loader>
+  </section>
+{/if}
+
+<section>
+  <h2>New dataset</h2>
+  <form class="row" onsubmit={createDataset}>
+    <TextInput size="sm" labelText="Name of the new dataset" bind:value={newDataset} />
+    <Button type="submit" size="small" disabled={Boolean(task) || !newDataset.trim()}>Make a dataset</Button>
+  </form>
+</section>
