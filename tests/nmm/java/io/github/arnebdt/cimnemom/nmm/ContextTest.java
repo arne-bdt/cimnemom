@@ -42,7 +42,7 @@ class ContextTest extends GridTestBase {
         return new EventStream(client, request("GET", "/" + dataset + "/context/events?" + parameters, new byte[0], headers));
     }
 
-    // [utest->dsn~context-events~1]
+    // [utest->dsn~context-events~2]
     @Test
     void aClientGetsTheNamesOfTheChangedGraphs() throws Exception {
         loadNorth();
@@ -76,7 +76,42 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-events~1]
+    // [utest->dsn~context-events~2]
+    @Test
+    void aSubscriptionWithoutATimeFollowsTheNewestScenarioTime() throws Exception {
+        loadNorth();
+        var before = id(send("GET", "/" + dataset + "/context?" + mas(NORTH), null));
+        try (var newest = events(mas(NORTH)); var first = events("scenarioTime=" + T1 + mas(NORTH))) {
+            assertThat(newest.next()).contains("event:start", "\"scenarioTime\":\"" + T1);
+            first.next();
+            load(model(id('c'), "SteadyStateHypothesis", NORTH, T2, 1, "ssh later", EQ));
+            assertThat(newest.next()).contains("event:change", "\"scenarioTime\":\"" + T2, "cgmes:model:SSH").doesNotContain("cgmes:model:EQ");
+            first.assertSilent();
+            try (var late = events("since=" + before + mas(NORTH))) {
+                assertThat(late.next()).contains("event:change", T2, "cgmes:model:SSH").doesNotContain("cgmes:model:EQ");
+            }
+        }
+    }
+
+    // [utest->dsn~context-events~2]
+    @Test
+    void aClientGetsTheNamesOfAllChangedWorkingData() throws Exception {
+        loadNorth();
+        var path = "/" + dataset + "/models/events";
+        try (var all = new EventStream(client, request("GET", path, new byte[0]))) {
+            assertThat(all.next()).contains("event:start").doesNotContain("scenarioTime");
+            load(model(id('c'), "SteadyStateHypothesis", NORTH, T2, 1, "ssh later", EQ));
+            assertThat(all.next()).contains("event:change", "[\"cgmes:model:SSH:example.org_north:20260101T013000Z\"]");
+            // A change of data for an old scenario time also has a message.
+            loadSecondSsh();
+            assertThat(all.next()).contains("[\"cgmes:model:SSH:example.org_north:20260101T003000Z\"]");
+        }
+        for (var wrong : List.of("tag=x", "mas=" + encode(NORTH), "scenarioTime=" + T1)) {
+            assertProblem(send("GET", path + "?" + wrong, null), 400, "invalid");
+        }
+    }
+
+    // [utest->dsn~context-events~2]
     @Test
     void aSubscriptionNeedsAContextThatCanChange() throws Exception {
         loadNorth();

@@ -209,9 +209,14 @@ Add new rows at the end. Delete a row after the review.
 | R200 | 2026-12-25 | Identical queries share one calculation only while it is in progress. There is no queue. | The other queries wait for the first one. A queue is not necessary for this, and queries without a relation do not wait. | `dsn~shared-results~1` |
 | R201 | 2026-12-25 | The permissions and the view are a part of the identity of a query. | Two users with different permissions can send the same text. They must never get the same bytes by accident. | `dsn~shared-results~1` |
 | R202 | 2026-12-25 | The services keep the parsed queries, but not the algebra. | A measurement showed that the algebra needs less than 0.1 ms. With parameters, it is different each time. | `dsn~query-cache~1` |
-| R203 | 2026-12-25 | The messages about changes use Server-Sent Events, and not WebSockets. | The messages go in one direction only. Browsers connect again automatically and tell their last message. | `dsn~context-events~1` |
-| R204 | 2026-12-25 | A message contains the names of the graphs, and not the data. | The client decides what it reads. The shared results then prevent repeated work. | `dsn~context-events~1` |
-| R205 | 2026-12-25 | The NMM service examines the branches each second. The store does not send messages. | This also finds the changes of other servers, and it needs no more parts. A message can come one second late. | `dsn~context-events~1` |
+| R203 | 2026-12-25 | The messages about changes use Server-Sent Events, and not WebSockets. | The messages go in one direction only. Browsers connect again automatically and tell their last message. | `dsn~context-events~2` |
+| R204 | 2026-12-25 | A message contains the names of the graphs, and not the data. | The client decides what it reads. The shared results then prevent repeated work. | `dsn~context-events~2` |
+| R205 | 2026-12-25 | The NMM service examines the branches each second. The store does not send messages. | This also finds the changes of other servers, and it needs no more parts. A message can come one second late. | `dsn~context-events~2` |
+| R206 | 2026-12-25 | The choice for the automatic reload applies to a user name and a type of page, for example the map. It stays in the browser. | You asked for a choice for each view and each user. The appearance also stays in the browser. The server has no settings for users, thus a second computer has its own choice. | `dsn~ui-refresh~1` |
+| R207 | 2026-12-25 | Pages on which a user enters data show no notice and do not reload. | A reload could destroy the input. When the user saves, the service finds conflicts with other changes. | `dsn~ui-refresh~1` |
+| R208 | 2026-12-25 | Without a scenario time, a subscription follows the newest one. | New SSH data usually brings a new scenario time. A page that shows the newest data would otherwise get no message. | `dsn~context-events~2` |
+| R209 | 2026-12-25 | A client can subscribe to all working data of a branch. | The overview shows all authorities and scenario times. One context does not contain them. | `dsn~context-events~2` |
+| R210 | 2026-12-25 | If the user selects authorities but no time, the pages show the newest scenario time of these authorities. | Before, the newest time of all authorities applied. The selected authorities possibly had no data for it. | `dsn~ui-refresh~1` |
 
 ## Questions
 

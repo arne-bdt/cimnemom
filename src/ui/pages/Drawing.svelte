@@ -1,5 +1,5 @@
 <script>
-  import { Checkbox, InlineLoading, InlineNotification, Select, SelectItem } from 'carbon-components-svelte'
+  import { Checkbox, InlineNotification, Select, SelectItem } from 'carbon-components-svelte'
   import { sourcesOf } from '@cimnemom/cim'
   import * as diagrams from '@cimnemom/diagrams'
   import * as drawing from '@cimnemom/drawing'
@@ -13,10 +13,10 @@
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
-  import Problem from '../parts/Problem.svelte'
   let { selection, data, navigate } = $props()
   const isMap = $derived(selection.view === 'map')
   const mode = $derived(drawing.readMode(selection.mode))
+  const needsFlow = $derived(Boolean(selection.flow))
   // A different mode needs a different picture of the same data. Thus these two parameters do not load the data again.
   const wanted = $derived(JSON.stringify({ ...selection, mode: '', flow: '' }))
   const load = $derived.by(() => {
@@ -117,9 +117,9 @@
       {#if absent.length}<details class="quiet"><summary>Not available with this data: {absent.map(([, item]) => item.title).join(', ')}</summary>
         <ul>{#each absent as [name, item] (name)}<li>{item.title}: {reasonOf(item, result.report)}</li>{/each}</ul></details>{/if}
       <p role="status">{result.items.length.toLocaleString('en')} parts.{isMap && !result.hasDegrees ? ` The map has no longitude and latitude, because the program does not know the coordinate system ${result.system || 'without a name'}.` : ''}{result.hidden ? ` ${result.hidden} locations use a different coordinate system and are not visible.` : ''}{result.skipped ? ` ${result.skipped} points have no correct numbers.` : ''}</p>
-      {#await dress(result, mode, Boolean(selection.flow))}
-        <InlineLoading description="Calculate the drawing …" />
-      {:then drawn}
+      <!-- The old picture stays until the new one is ready. Thus a reload does not change the visible area. -->
+      {const calculate = $derived(((mode, needsFlow) => () => dress(result, mode, needsFlow))(mode, needsFlow))}
+      {#key selection.mas.join()}<Loader load={calculate}>{#snippet children(drawn)}
         {#if drawn.results?.outdated.length}<InlineNotification kind="warning" lowContrast hideCloseButton focusOnOpen={false} title="The results are not up to date." subtitle="A calculation made them for an older version of the grid. The flows and voltages can be incorrect." />{/if}
         {const note = $derived(noteOf(result, drawn))}
         {#if note}<p class="problem" role="status">{note}</p>{/if}
@@ -129,7 +129,7 @@
         <Picture items={drawn.items} arrows={drawn.arrows} image={drawn.image} wanted={chosenColors} top={drawn.top} topTitle={TOP[mode] ?? ''} label={result.title} start={selection.with} linesOf={isMap && result.hasDegrees ? maps.degreeLines : null} background={result.background ? background : null} source={result.background ? source : null}>
           {#snippet link(iri)}<ObjectLink {selection} object={{ iri, name: 'Show the object' }} />{/snippet}
         </Picture>
-      {:catch error}<Problem {error} />{/await}
+      {/snippet}</Loader>{/key}
       <p class="quiet">Select colors in the list to see only these parts.{isMap ? result.background || !result.hasDegrees ? '' : ' This service has no background for the map. An operator can add it.' : ' A full square is a closed breaker, and an empty square is an open breaker.'}</p>
     {/if}
   {/snippet}

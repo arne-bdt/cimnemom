@@ -215,7 +215,7 @@ Covers:
 Needs: impl, utest
 
 ### Messages about Changes
-`dsn~context-events~1`
+`dsn~context-events~2`
 
 Status: approved
 
@@ -223,9 +223,13 @@ Status: approved
 
 | Event | Data | Meaning |
 |---|---|---|
-| `start` | `{"commit":"…","graphs":[]}` | The subscription started at this commit |
-| `change` | `{"commit":"…","graphs":["cgmes:model:SSH"]}` | At this commit, these names show different data |
+| `start` | `{"commit":"…","scenarioTime":"…","graphs":[]}` | The subscription started at this commit |
+| `change` | `{"commit":"…","scenarioTime":"…","graphs":["cgmes:model:SSH"]}` | At this commit, these names show different data |
 | `end` | `{"reason":"…"}` | The branch does not exist any more, or it is not in memory. The client must close the connection |
+
+If a client gives no `scenarioTime` and the data has more than one, the subscription follows the newest one. The messages contain the scenario time that applies. The client uses it to read the data.
+
+`GET /{dataset}/models/events` starts a subscription to all working data of a branch. The events are the same, but without a scenario time. The names are those of the working data, for example `cgmes:model:SSH:example.org_north:20260101T003000Z`. Only the parameters `branch` and `since` are permitted.
 
 A client first subscribes and then reads the data. If it already has data, it sends the commit of this data in the parameter `since`. After an interruption, a browser sends the commit of the last message automatically. In the two cases, the service compares the two commits and sends one message with all differences.
 
@@ -236,6 +240,6 @@ The service examines the branches each second, one time for each dataset. The se
 A message contains only names that the user can read. A subscription ends together with the session or the token of the user, and also after some hours. The browser then connects again, and the service reads the permissions again. The service sends an empty comment every 15 seconds, thus it finds clients that are not there any more. It accepts 1,000 subscriptions.
 
 Covers:
-- `req~context-events~1`
+- `req~context-events~2`
 
 Needs: impl, utest

@@ -410,7 +410,7 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
 })
 
 test('a user can see objects on a diagram and on a map', async ({ page, browserName }) => {
-  const { problems, heading, table, done, area, files } = start(page, `picture-${browserName}`)
+  const { problems, dataset, heading, table, done, area, files } = start(page, `picture-${browserName}`)
   const drawing = page.getByRole('application')
   await files()
   await test.step('see which data the views need', async () => {
@@ -438,6 +438,20 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
     await drawing.focus()
     await page.keyboard.press('+')
     await expect(drawing).not.toHaveAttribute('viewBox', before)
+    // A reload after a change keeps the visible area.
+    const zoomed = await drawing.getAttribute('viewBox')
+    const close = `PREFIX cim: <http://iec.ch/TC57/CIM100#>
+      DELETE { GRAPH <cgmes:model:SSH> { ?s cim:Switch.open ?open } } INSERT { GRAPH <cgmes:model:SSH> { ?s cim:Switch.open VALUE } } WHERE { GRAPH <cgmes:model:SSH> { ?s cim:Switch.open ?open } }`
+    const setOpen = async (value) => expect((await page.request.post(`/${dataset}/update`, { data: close.replace('VALUE', value), headers: { 'Content-Type': 'application/sparql-update' } })).status()).toBe(201)
+    await setOpen('false')
+    await expect(page.getByRole('status').filter({ hasText: 'The data changed: SSH' })).toBeVisible()
+    await page.getByRole('button', { name: 'Reload', exact: true }).click()
+    await expect(details).toContainText(/Breaker\s*closed/)
+    await expect(drawing).toHaveAttribute('viewBox', zoomed)
+    await setOpen('true')
+    await page.getByRole('button', { name: 'Reload', exact: true }).click()
+    await expect(details).toContainText(/Breaker\s*open/)
+    await drawing.focus()
     await page.keyboard.press('0')
     await expect(drawing).toHaveAttribute('viewBox', before)
     await page.getByRole('link', { name: 'Show the object' }).click()
@@ -608,6 +622,88 @@ test('a diagram of two authorities is common data', async ({ page, browserName }
     expect(again.status(), await again.text()).toBe(204)
     const models = await (await page.request.get(`/${dataset}/models`)).json()
     expect(models.filter((item) => item.data.profile === 'DL').map((item) => item.data.data)).toEqual([GRAPH])
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-refresh~1]
+test('a user sees that the data changed, and can let the view reload automatically', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, area, files } = start(page, `refresh-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const automatic = page.getByLabel('Reload this view automatically', { exact: true })
+  const notice = page.getByRole('status').filter({ hasText: 'The data changed' })
+  const isOn = () => expect(automatic).toBeChecked()
+  /** A different client changes the resistance of the line. */
+  const setResistance = async (value) => {
+    const update = `PREFIX cim: <http://iec.ch/TC57/CIM100#>
+      DELETE { GRAPH <cgmes:model:EQ> { ?line cim:ACLineSegment.r ?r } }
+      INSERT { GRAPH <cgmes:model:EQ> { ?line cim:ACLineSegment.r "${value}"^^<http://www.w3.org/2001/XMLSchema#float> } }
+      WHERE { GRAPH <cgmes:model:EQ> { ?line cim:ACLineSegment.r ?r } }`
+    const answer = await page.request.post(`/${dataset}/update`, { data: update, headers: { 'Content-Type': 'application/sparql-update' } })
+    expect(answer.status(), await answer.text()).toBe(201)
+  }
+  const values = table('Values from cgmes:model:EQ')
+  await files()
+  await expect(automatic).toHaveCount(0)
+  await page.goto(`/?dataset=${dataset}&view=objects&search=Line`)
+  await page.getByRole('link', { name: 'Line 1' }).click()
+  await expect(values).toContainText('1.5 Ω')
+
+  await test.step('a notice tells which data changed', async () => {
+    await expect(automatic).not.toBeChecked()
+    await setResistance(3)
+    await expect(notice).toContainText('The data changed: EQ')
+    await expect(values).toContainText('1.5 Ω')
+    await button('Not now').click()
+    await expect(notice).toHaveCount(0)
+    await setResistance(4)
+    await expect(notice).toBeVisible()
+    await button('Reload').click()
+    await expect(values).toContainText('4 Ω')
+    await expect(notice).toHaveCount(0)
+  })
+  await test.step('the view reloads automatically, also after the page was closed', async () => {
+    await setResistance(5)
+    await button('Always reload this view automatically').click()
+    await expect(values).toContainText('5 Ω')
+    await isOn()
+    await page.reload()
+    await isOn()
+    await expect(values).toContainText('5 Ω')
+    await setResistance(6)
+    await expect(values).toContainText('6 Ω')
+    await expect(page.getByText(/^Last reload: .* \(EQ\)$/)).toBeVisible()
+    await expect(notice).toHaveCount(0)
+  })
+  await test.step('the choice applies only to this view', async () => {
+    await area('Overview')
+    await expect(table('Data by scenario time')).toBeVisible()
+    await expect(automatic).not.toBeChecked()
+    await setResistance(7)
+    await expect(notice).toContainText('The data changed: EQ')
+    await page.goBack()
+    await expect(heading('Line 1')).toBeVisible()
+    await isOn()
+  })
+  await test.step('the user goes back to no automatic reload', async () => {
+    await page.getByText('Reload this view automatically', { exact: true }).click()
+    await expect(automatic).not.toBeChecked()
+    await page.reload()
+    await expect(values).toContainText('7 Ω')
+    await expect(automatic).not.toBeChecked()
+    await setResistance(8)
+    await expect(notice).toBeVisible()
+    await expect(values).toContainText('7 Ω')
+  })
+  await test.step('a view without a selected time follows the newest scenario time', async () => {
+    await button('Reload').click()
+    await expect(values).toContainText('8 Ω')
+    const later = readFileSync(data('ssh.xml'), 'utf8').replace('21111111-1111-4111-8111', '21111111-1111-4111-8112').replace('01T00:30:00Z', '01T01:30:00Z')
+    const answer = await page.request.post(`/${dataset}/cimxml?branch=main`, { data: later, headers: { 'Content-Type': 'application/xml' } })
+    expect(answer.ok(), await answer.text()).toBe(true)
+    await expect(notice).toContainText('The data changed: SSH')
+    await button('Reload').click()
+    await expect(page.locator('details.selection > summary')).toContainText('2026-01-01 02:30 +01:00')
   })
   expect(problems).toEqual([])
 })

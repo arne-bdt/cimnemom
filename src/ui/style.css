@@ -76,3 +76,7 @@ summary { cursor: pointer; }
 .user { display: flex; align-items: center; height: 3rem; padding: 0 1rem; border: 0; background: none; color: var(--cds-text-secondary); font: inherit; text-decoration: none; cursor: pointer; }
 .user:hover { background: var(--cds-layer-01); color: var(--cds-text-primary); }
 .user:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+.updates { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 1rem; font-size: .9rem; }
+.updates .bx--form-item { flex: none; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.notice .bx--btn { max-width: none; }

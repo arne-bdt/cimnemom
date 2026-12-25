@@ -602,3 +602,21 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Changes While a Page Is Open
+`req~ui-refresh~1`
+
+Status: approved
+
+If the data of an open view changes, the web interface must tell the user which profiles changed. The user must get these options: reload the view, always reload this view automatically, or continue with the old data.
+
+The web interface must remember the automatic reload for each user and each view. A switch in the view must always show this choice and let the user change it.
+
+A reload must keep the position in the view and the text that the user entered. The web interface must not reload a page on which the user edits data.
+
+Rationale: Other users and automatic imports change the data at all times. One user wants to see each change immediately, and a different user wants to read without interruptions.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

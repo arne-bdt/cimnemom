@@ -298,6 +298,8 @@ A client can subscribe to a context. It then gets the names of the graphs that c
 curl -N "http://localhost:8080/grid/context/events?mas=http://example.org/north"
 ```
 
+The parameter `scenarioTime` selects one time. Without it, the messages follow the newest time. For all working data of a branch, use `/grid/models/events`.
+
 In a browser, use `new EventSource(address)`. The [design](docs/design/contexts.md#messages-about-changes) explains the messages.
 
 ### Use the data in a different database

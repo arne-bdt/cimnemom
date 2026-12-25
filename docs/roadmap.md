@@ -188,7 +188,7 @@ Goal: cimnemom operates as the central model source for many systems and for Eur
 
 The project owner added these functions. They are not in the requirements list. Clients get [messages about changes](design/contexts.md#messages-about-changes) of a context. After a message, many clients can send the same query. Then the store [shares the result](design/sparql-access.md#shared-results) and uses [recent queries](design/sparql-access.md#recent-queries) again.
 
-The web interface does not use the messages yet.
+The web interface shows a notice, or it reloads the view automatically.
 
 ## Probably out of scope or a task for a different tool
 

@@ -91,5 +91,8 @@ it('uses the newest scenario time if the user selected none', () => {
   const entries = [entry('SSH', '2026-01-01T01:30:00Z'), entry('SSH', '2026-01-01T00:30:00Z')]
   expect(model.withTime(selection, entries).scenarioTime).toBe('2026-01-01T01:30:00Z')
   expect(model.withTime(selection, entries.slice(1)).scenarioTime).toBe('')
+  // The newest time of a different authority is not important.
+  const grid = (mas, scenarioTime) => ({ kind: 'grid', period: false, data: { mas, scenarioTime } })
+  expect(model.withTime({ ...selection, mas: ['a'] }, [grid('a', '1'), grid('a', '2'), grid('b', '3')]).scenarioTime).toBe('2')
   expect(model.withTime({ ...selection, scenarioTime: 'x' }, entries).scenarioTime).toBe('x')
 })

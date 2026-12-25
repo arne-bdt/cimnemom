@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -38,8 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-/** Tells clients which graphs of their context changed. */
-// [impl->dsn~context-events~1]
+/** Tells clients which graphs of their context changed, or which working data of a branch. */
+// [impl->dsn~context-events~2]
 @RestController
 class ContextEvents {
 
@@ -49,20 +50,46 @@ class ContextEvents {
     private static final Duration LONGEST = Duration.ofHours(1);
 
     /**
-     * @param commit the commit that the client now knows
-     * @param graphs the names in the context whose content is different
+     * @param commit       the commit that the client now knows
+     * @param scenarioTime the scenario time of the context, or null
+     * @param graphs       the names in the context whose content is different. Without a context, these are the names of the working data.
      */
-    record Message(UUID commit, Collection<String> graphs) {
+    record Message(UUID commit, @JsonInclude(JsonInclude.Include.NON_NULL) Instant scenarioTime, Collection<String> graphs) {
     }
 
     private record End(String reason) {
     }
 
-    /** Many clients can have the same context. The service then finds its data one time for each commit. */
-    private record Key(UUID commit, ContextRequest request, Access access) {
+    /**
+     * What a client sees.
+     *
+     * @param request the context
+     * @param isAll   true if the client sees all working data of the branch, and not a context
+     */
+    private record View(ContextRequest request, boolean isAll) {
+
+        String branch() {
+            return request.selector().branch();
+        }
+    }
+
+    /** Many clients can have the same view. The service then finds its data one time for each commit. */
+    private record Key(UUID commit, View view, Access access) {
+    }
+
+    /**
+     * The data of a view.
+     *
+     * @param scenarioTime the scenario time of the context, or null
+     * @param names        for each name in the view, the stored data that it shows. The client can already read all these names.
+     */
+    private record Content(Instant scenarioTime, Map<String, Set<Object>> names) {
+
+        private static final Content NONE = new Content(null, Map.of());
     }
 
     private final Contexts contexts;
+    private final WorkingDataCache workingData;
     private final Users users;
     private final StoreClient store;
     private final NmmSettings settings;
@@ -72,8 +99,9 @@ class ContextEvents {
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("context-events").daemon().factory());
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    ContextEvents(Contexts contexts, Users users, StoreClient store, NmmSettings settings) {
+    ContextEvents(Contexts contexts, WorkingDataCache workingData, Users users, StoreClient store, NmmSettings settings) {
         this.contexts = contexts;
+        this.workingData = workingData;
         this.users = users;
         this.store = store;
         this.settings = settings;
@@ -93,7 +121,7 @@ class ContextEvents {
     }
 
     /**
-     * Subscribe to a context.
+     * Subscribe to a context. Without a scenario time, the subscription follows the newest one.
      *
      * @param since the commit of the data that the client has, or null for the newest commit
      * @param last  the last message that a browser got before the connection stopped
@@ -106,23 +134,51 @@ class ContextEvents {
         if (request.selector().branch() == null || request.selector().asOf() != null || !request.models().isEmpty()) {
             throw new VersionException(Code.INVALID, "This context cannot change. Select a branch, without the parameters commit, tag, asOf and model.");
         }
+        return subscribe(dataset, new View(request, false), last != null ? last : since, http);
+    }
+
+    /** Subscribe to all working data of a branch. The parameters are the same as for a context, but only the branch selects the data. */
+    @Needs(Right.READ)
+    @GetMapping(path = "/{dataset}/models/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    SseEmitter subscribeToAll(@PathVariable String dataset, @RequestParam(required = false) UUID since,
+                              @RequestHeader(name = "Last-Event-ID", required = false) UUID last, HttpServletRequest http) throws IOException {
+        var request = ContextRequest.of(ContextRequest.parameters(http.getQueryString()));
+        if (request.selector().branch() == null || request.selector().asOf() != null || request.isExplicit()) {
+            throw new VersionException(Code.INVALID, "Select only a branch. For a part of the data, use the messages about a context.");
+        }
+        return subscribe(dataset, new View(request, true), last != null ? last : since, http);
+    }
+
+    private SseEmitter subscribe(String dataset, View view, UUID known, HttpServletRequest http) throws IOException {
         if (all.size() >= MOST) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Too many clients subscribed to a context.");
         }
         var access = users.forReading(dataset);
-        var commit = store.head(dataset, request.selector().branch());
-        var content = content(contexts.resolve(dataset, request, commit, access));
-        var known = last != null ? last : since;
-        var changed = known == null || known.equals(commit) ? Set.<String>of() : difference(contentOrNull(dataset, request, known, access), content);
+        var commit = store.head(dataset, view.branch());
+        var content = content(dataset, view, commit, access);
+        var changed = known == null || known.equals(commit) ? Set.<String>of() : difference(contentOrNull(dataset, view, known, access), content);
 
-        var subscription = new Subscription(dataset, request, users.current(), http.getSession(false), users.end(), commit, content);
-        subscription.send(commit, changed.isEmpty() ? "start" : "change", changed);
+        var subscription = new Subscription(dataset, view, users.current(), http.getSession(false), users.end(), commit, content);
+        subscription.send(commit, content.scenarioTime(), changed.isEmpty() ? "start" : "change", changed);
         all.add(subscription);
         return subscription.emitter;
     }
 
-    /** For each name in the context, the stored data that it shows. The client can already read all these names. */
-    private static Map<String, Set<Object>> content(Context context) {
+    // [impl->dsn~permission-enforcement~1]
+    private Content content(String dataset, View view, UUID commit, Access access) {
+        if (!view.isAll()) {
+            return content(contexts.resolve(dataset, contexts.atNewestTime(dataset, view.request(), commit, access), commit, access));
+        }
+        var names = new TreeMap<String, Set<Object>>();
+        workingData.of(dataset, commit).forEach((graph, data) -> {
+            if (access.canRead(graph)) {
+                names.put(graph.toString(), Set.of(data.revision()));
+            }
+        });
+        return new Content(null, names);
+    }
+
+    private static Content content(Context context) {
         var content = new TreeMap<String, Set<Object>>();
         for (var item : context.chosen()) {
             var part = item.data().part();
@@ -131,24 +187,24 @@ class ContextEvents {
                 content.computeIfAbsent(part.headerInContext().getURI(), name -> new HashSet<>()).add(item.model().model());
             }
         }
-        return content;
+        return new Content(context.scenarioTime(), content);
     }
 
     /** The content at an earlier commit. The result is null if nobody knows this commit any more. */
-    private Map<String, Set<Object>> contentOrNull(String dataset, ContextRequest request, UUID commit, Access access) {
+    private Content contentOrNull(String dataset, View view, UUID commit, Access access) {
         try {
-            return content(contexts.resolve(dataset, request, commit, access));
+            return content(dataset, view, commit, access);
         } catch (VersionException | StoreClient.StoreException e) {
             return null;
         }
     }
 
     /** @param before the earlier content. If it is null, all names are possibly different. */
-    private static Set<String> difference(Map<String, Set<Object>> before, Map<String, Set<Object>> after) {
-        var names = new TreeSet<>(after.keySet());
+    private static Set<String> difference(Content before, Content after) {
+        var names = new TreeSet<>(after.names().keySet());
         if (before != null) {
-            names.addAll(before.keySet());
-            names.removeIf(name -> Objects.equals(before.get(name), after.get(name)));
+            names.addAll(before.names().keySet());
+            names.removeIf(name -> Objects.equals(before.names().get(name), after.names().get(name)));
         }
         return names;
     }
@@ -177,12 +233,12 @@ class ContextEvents {
             }
             branches = Map.of();
         }
-        var contents = new ConcurrentHashMap<Key, Map<String, Set<Object>>>();
+        var contents = new ConcurrentHashMap<Key, Content>();
         for (var subscription : all) {
             if (!subscription.dataset.equals(dataset)) {
                 continue;
             }
-            var branch = branches.get(subscription.request.selector().branch());
+            var branch = branches.get(subscription.view.branch());
             if (subscription.isOver()) {
                 // The browser connects again. It then needs a valid login.
                 subscription.emitter.complete();
@@ -197,7 +253,7 @@ class ContextEvents {
     /** One client that waits for messages. */
     private final class Subscription {
         private final String dataset;
-        private final ContextRequest request;
+        private final View view;
         private final User user;
         private final HttpSession session;
         private final Instant end;
@@ -205,12 +261,12 @@ class ContextEvents {
         /** True while a thread sends a message. A slow client gets one message for more than one change. */
         private final AtomicBoolean isBusy = new AtomicBoolean();
         private volatile UUID commit;
-        private volatile Map<String, Set<Object>> content;
+        private volatile Content content;
         private volatile Instant lastMessage = Instant.now();
 
-        Subscription(String dataset, ContextRequest request, User user, HttpSession session, Instant tokenEnd, UUID commit, Map<String, Set<Object>> content) {
+        Subscription(String dataset, View view, User user, HttpSession session, Instant tokenEnd, UUID commit, Content content) {
             this.dataset = dataset;
-            this.request = request;
+            this.view = view;
             this.user = user;
             this.session = session;
             // A new connection reads the roles of the user again. It is also a use of the session. Thus a session without
@@ -241,7 +297,7 @@ class ContextEvents {
             return lastMessage.plus(HEARTBEAT).isBefore(Instant.now());
         }
 
-        void update(UUID newest, Map<Key, Map<String, Set<Object>>> contents) {
+        void update(UUID newest, Map<Key, Content> contents) {
             if (!isBusy.compareAndSet(false, true)) {
                 return;
             }
@@ -252,17 +308,17 @@ class ContextEvents {
                         return;
                     }
                     var access = users.forReading(user, dataset);
-                    var now = contents.computeIfAbsent(new Key(newest, request, access), key -> {
+                    var now = contents.computeIfAbsent(new Key(newest, view, access), key -> {
                         try {
-                            return content(contexts.resolve(dataset, request, newest, access));
+                            return content(dataset, view, newest, access);
                         } catch (VersionException e) {
                             // For example, the context has no data any more. Later data makes it complete again.
-                            return Map.of();
+                            return Content.NONE;
                         }
                     });
                     var changed = difference(content, now);
                     if (!changed.isEmpty()) {
-                        send(newest, "change", changed);
+                        send(newest, now.scenarioTime(), "change", changed);
                     }
                     content = now;
                     commit = newest;
@@ -277,8 +333,8 @@ class ContextEvents {
             });
         }
 
-        void send(UUID id, String name, Collection<String> graphs) throws IOException {
-            send(SseEmitter.event().id(id.toString()).name(name).data(new Message(id, graphs), MediaType.APPLICATION_JSON));
+        void send(UUID id, Instant scenarioTime, String name, Collection<String> graphs) throws IOException {
+            send(SseEmitter.event().id(id.toString()).name(name).data(new Message(id, scenarioTime, graphs), MediaType.APPLICATION_JSON));
         }
 
         private void send(SseEmitter.SseEventBuilder event) throws IOException {

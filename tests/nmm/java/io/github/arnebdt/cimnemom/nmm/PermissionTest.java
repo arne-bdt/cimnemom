@@ -192,7 +192,7 @@ class PermissionTest extends GridTestBase {
         LOGIN.nonce = null;
     }
 
-    // [utest->dsn~context-events~1]
+    // [utest->dsn~context-events~2]
     @Test
     void aMessageDoesNotTellSecretChanges() throws Exception {
         loadSecret();
@@ -212,6 +212,14 @@ class PermissionTest extends GridTestBase {
                 assertThat(boss.next()).contains("cgmes:model:EQ");
                 assertThat(reader.next()).contains("cgmes:model:EQ").doesNotContain("SSH");
             }
+        }
+        token = READER;
+        try (var all = new EventStream(client, request("GET", "/" + dataset + "/models/events?branch=work", new byte[0]))) {
+            all.next();
+            json(update(BOSS, "work", insert(SECRET, "4")));
+            all.assertSilent();
+            json(update(BOSS, "work", insert(OPEN, "5")));
+            assertThat(all.next()).contains("cgmes:model:EQ").doesNotContain("SSH");
         }
         // The subscription ends together with the token.
         token = LOGIN.token("rita", List.of("model-user"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, Instant.now().plusSeconds(2));
@@ -380,6 +388,7 @@ class PermissionTest extends GridTestBase {
         paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
         // Other tests examine these paths.
         paths.put("/{dataset}/context/events", List.of());
+        paths.put("/{dataset}/models/events", List.of());
         paths.put("/{dataset}/validations/{id}", List.of());
         paths.put("/{dataset}/validations/{id}/report", List.of());
         paths.put("/{dataset}/scenario", List.of());

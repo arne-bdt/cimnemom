@@ -1,10 +1,12 @@
 <script>
   import { Content, Header, HeaderNav, HeaderNavItem, HeaderUtilities, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
-  import { read } from './lib/api.js'
+  import { read, readWithCommit } from './lib/api.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from '@cimnemom/cim'
   import { query } from './lib/api.js'
   import Problem from './parts/Problem.svelte'
+  import Updates from './parts/Updates.svelte'
+  import { eventsAddress } from './lib/refresh.js'
   import Overview from './pages/Overview.svelte'
   import Objects from './pages/Objects.svelte'
   import ObjectPage from './pages/Object.svelte'
@@ -71,7 +73,7 @@
 
   async function load(dataset, at, signal) {
     isBusy = true
-    const next = { datasets: [], dataset, at, base: '', refs: [], entries: [], schema: null, problem: null, session: null }
+    const next = { datasets: [], dataset, at, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null }
     try {
       next.session = await readSession(dataset, signal)
       setSession(next.session)
@@ -88,7 +90,8 @@
         const version = new URLSearchParams(model.versionParameters(at))
         next.refs = await read(`${next.base}/version/refs`, signal)
         try {
-          next.entries = await read(`${next.base}/models?${version}`, signal)
+          const { commit, content } = await readWithCommit(`${next.base}/models?${version}`, signal)
+          Object.assign(next, { commit, entries: content })
         } catch (error) {
           if (error.name === 'AbortError') throw error
           next.problem = error
@@ -113,6 +116,8 @@
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
   /** The changes that the user did not save, if the user does not edit now. */
   const openEdits = $derived.by(() => { void data; void address; return isEdit(selection) ? [] : readEdits().filter((edit) => edit.dataset === data?.dataset) })
+  /** While the data of a different version loads, the messages would not agree with the page. */
+  const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(data.base, selection) : null)
   const Page = $derived(PAGES[selection.view])
   const current = $derived(data && { ...selection, dataset: data.dataset })
   const versions = $derived.by(() => {
@@ -161,6 +166,7 @@
     <div class="editing">You did not save your changes for the branch {edit.into}.
       <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue</a></div>
   {/each}
+  {#if events}<Updates address={events} {data} view={selection.view} {isBusy} reload={() => reloads++} />{/if}
   {#if isBusy && !data}
     <Loading withOverlay={false} small description="Loading" />
   {:else if problem}

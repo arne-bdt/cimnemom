@@ -29,6 +29,12 @@ async function send(path, options) {
 /** Read JSON from the service. */
 export const read = async (path, signal) => (await send(path, { headers: { Accept: 'application/json' }, signal })).json()
 
+/** Read JSON together with the commit of the data. */
+export async function readWithCommit(path, signal) {
+  const response = await send(path, { headers: { Accept: 'application/json' }, signal })
+  return { commit: (response.headers.get('ETag') ?? '').replace(/^W\/|"/g, ''), content: await response.json() }
+}
+
 export const readText = async (path, signal) => (await send(path, { signal })).text()
 
 /** Execute a query. Each row is an object with the RDF terms of the SPARQL JSON format. */

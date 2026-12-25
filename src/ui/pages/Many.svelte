@@ -26,7 +26,9 @@
   let texts = $state.raw(new Map())
   let chosen = $state.raw(null)
   let search = $state('')
-  $effect(() => { search = selection.search })
+  // A reload gives a new selection with the same content. The text of the user must stay.
+  const searched = $derived(selection.search)
+  $effect(() => { search = searched })
   let task = $state('')
   let problem = $state.raw(null)
   let notes = $state.raw([])

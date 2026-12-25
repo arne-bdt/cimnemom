@@ -824,3 +824,36 @@ Covers:
 - `req~ui-export~1`
 
 Needs: impl, utest
+
+### Reload after a Change
+`dsn~ui-refresh~1`
+
+Status: approved
+
+A page subscribes to the [messages about changes](contexts.md#messages-about-changes) of its data:
+
+| Page | Messages |
+|---|---|
+| Overview, history | All working data of the branch |
+| Types, objects, tables, context, diagrams, map | The selected context |
+
+A tag, a commit and a temporary branch have no messages. The pages for files, rules, validation, reviews and changes also have none, because the user enters data there.
+
+The page sends the commit of the data that it shows. Thus it also learns about a change between the reading and the subscription.
+
+After a change, a notice names the profiles. It has the buttons "Reload", "Always reload this view automatically" and "Not now". The last button closes the notice until the next change.
+
+The switch "Reload this view automatically" is always visible on these pages. If it is on, the page reloads without a notice and shows the time of the last reload. There are 5 seconds or more between two automatic reloads, and a reload waits until the page is complete.
+
+The browser keeps the choice for each user name and each type of page. It applies to all datasets. A different browser or computer has its own choice.
+
+During a reload, the old content stays until the new content is ready. A drawing keeps its visible area.
+
+A browser permits only a small number of connections to one service. Thus a hidden page closes its subscription. When it becomes visible, it gets all changes that it missed.
+
+The browser connects again after an interruption. After an answer with an error status, the page tries again after 30 seconds. If an interruption continues for 10 seconds, the page tells the user.
+
+Covers:
+- `req~ui-refresh~1`
+
+Needs: impl, utest

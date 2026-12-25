@@ -69,6 +69,20 @@ class Contexts {
         return new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false, access).resolve().visible(access);
     }
 
+    /**
+     * The same request with the newest scenario time, if the client gave none and the data has more than one. A client that shows the
+     * newest data uses this.
+     */
+    // [impl->dsn~context-events~2]
+    ContextRequest atNewestTime(String dataset, ContextRequest request, UUID commit, Access access) {
+        if (request.scenarioTime() != null || !request.models().isEmpty()) {
+            return request;
+        }
+        var times = new Resolution(dataset, request, commit, dependencies(dataset, request.selector()), false, access).scenarioTimes();
+        return times.size() < 2 ? request
+                : new ContextRequest(request.selector(), request.authorities(), times.getLast(), request.start(), request.version(), request.models());
+    }
+
     /** The context with all data, for work in the background. */
     Context resolveAll(String dataset, ContextRequest request) {
         return resolve(dataset, request, store.resolve(dataset, request.selector()));
@@ -220,15 +234,20 @@ class Contexts {
             if (request.scenarioTime() != null) {
                 return request.scenarioTime();
             }
-            var grids = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && isRequested(data) && canRead(data)).toList();
-            // Data that applies to many times does not tell which time the client wants.
-            var changing = grids.stream().filter(data -> !slots.isGlobal(data)).toList();
-            var exact = times(changing.stream().filter(data -> !data.hasPeriod()));
-            var times = !exact.isEmpty() ? exact : times((changing.isEmpty() ? grids : changing).stream());
+            var times = scenarioTimes();
             if (times.size() > 1) {
                 throw new VersionException(Code.INVALID, "The dataset contains more than one scenario time. Use the parameter scenarioTime. " + text(times));
             }
             return times.isEmpty() ? null : times.getFirst();
+        }
+
+        /** The scenario times of the requested grids, from old to new. */
+        private List<Instant> scenarioTimes() {
+            var grids = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && isRequested(data) && canRead(data)).toList();
+            // Data that applies to many times does not tell which time the client wants.
+            var changing = grids.stream().filter(data -> !slots.isGlobal(data)).toList();
+            var exact = times(changing.stream().filter(data -> !data.hasPeriod()));
+            return !exact.isEmpty() ? exact : times((changing.isEmpty() ? grids : changing).stream());
         }
 
         private static List<Instant> times(Stream<WorkingData> data) {

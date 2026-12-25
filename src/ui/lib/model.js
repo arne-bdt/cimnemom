@@ -150,6 +150,6 @@ export const scenarioTimes = (entries) => [...new Set(entries.filter((entry) => 
 /** Queries need one scenario time. If the user selected none, the newest one applies. */
 export function withTime(selection, entries) {
   if (selection.scenarioTime) return selection
-  const times = scenarioTimes(entries)
+  const times = scenarioTimes(entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas)))
   return times.length > 1 ? { ...selection, scenarioTime: times.at(-1) } : selection
 }

@@ -148,11 +148,13 @@ Covers:
 Needs: dsn
 
 ### Messages about Changes
-`req~context-events~1`
+`req~context-events~2`
 
 Status: approved
 
 The server must let a client subscribe to a context that does not name a version. When the data of this context changes, the server must send the names of the changed graphs. These are the names in the context.
+
+If the client gives no scenario time, the server must use the newest one. A client can also subscribe to all working data of a branch.
 
 After an interruption, the client must get the changes that it missed. The server must not tell a user about data that the user cannot read.
 

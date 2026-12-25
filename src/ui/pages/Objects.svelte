@@ -14,7 +14,9 @@
 
   const page = $derived(Math.max(0, Number.parseInt(selection.page, 10) || 0))
   let entered = $state('')
-  $effect(() => { entered = selection.search })
+  // A reload gives a new selection with the same content. The text of the user must stay.
+  const searched = $derived(selection.search)
+  $effect(() => { entered = searched })
   let filter = $state('')
   const link = (change) => model.writeSelection({ ...selection, ...change })
   const profiles = (graphs) => graphs.map((graph) => `${profileOf(graph)}${graph.startsWith('cgmes:model:') ? '' : ` (${graph.split(':')[1]})`}`).join(', ')
