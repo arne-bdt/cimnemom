@@ -1,7 +1,10 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import com.powsybl.contingency.violations.LimitViolation;
+import com.powsybl.contingency.violations.LimitViolationType;
 import com.powsybl.iidm.network.BoundaryLine;
 import com.powsybl.iidm.network.BoundaryLineFilter;
+import com.powsybl.iidm.network.Branch;
 import com.powsybl.iidm.network.Bus;
 import com.powsybl.iidm.network.FlowsLimitsHolder;
 import com.powsybl.iidm.network.Identifiable;
@@ -9,6 +12,7 @@ import com.powsybl.iidm.network.LoadingLimits;
 import com.powsybl.iidm.network.Network;
 import com.powsybl.iidm.network.OperationalLimitsGroup;
 import com.powsybl.iidm.network.Terminal;
+import com.powsybl.iidm.network.ThreeWindingsTransformer;
 import com.powsybl.iidm.network.TieLine;
 import com.powsybl.iidm.network.TwoSides;
 import com.powsybl.iidm.network.VoltageLevel;
@@ -18,6 +22,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /** Compares the result of a power flow with the limits in the data. */
@@ -63,9 +68,57 @@ final class Limits {
             limits.examine(line, line.getTerminal(), line);
         }
         network.getVoltageLevelStream().forEach(limits::examine);
-        var all = limits.worst.values().stream().sorted(Comparator.comparing(Violation::kind)
-                .thenComparing(item -> -Math.abs(item.percent() - 100)).thenComparing(Violation::name)).toList();
+        var all = limits.sorted();
         return new Report(all.stream().limit(MAXIMUM).toList(), all.size(), Double.isNaN(limits.highest) ? null : round(limits.highest, 1));
+    }
+
+    /**
+     * The violations that PowSyBl found after an outage. PowSyBl also reports a value that is below the permanent limit, if the data contains a lower
+     * limit for a short time. This is an error in the data, thus this method uses the same rules as {@link #of(Network)}.
+     */
+    static List<Violation> of(Network network, Collection<LimitViolation> found) {
+        var limits = new Limits();
+        found.forEach(item -> limits.examine(network, item));
+        return limits.sorted();
+    }
+
+    private void examine(Network network, LimitViolation found) {
+        var object = network.getIdentifiable(found.getSubjectId());
+        if (object instanceof VoltageLevel level) {
+            if (found.getLimitType() == LimitViolationType.HIGH_VOLTAGE) {
+                add(level, nameOf(level), Kind.HIGH_VOLTAGE, found.getValue(), level.getHighVoltageLimit(), "kV", null);
+            } else if (found.getLimitType() == LimitViolationType.LOW_VOLTAGE) {
+                add(level, nameOf(level), Kind.LOW_VOLTAGE, found.getValue(), level.getLowVoltageLimit(), "kV", null);
+            }
+            return;
+        }
+        if (found.getSide() == null) {
+            return;
+        }
+        Optional<OperationalLimitsGroup> group = switch (object) {
+            case TieLine line -> {
+                object = line.getBoundaryLine(found.getSideAsTwoSides());
+                yield ((BoundaryLine) object).getOperationalLimitsGroup(found.getOperationalLimitsGroupId());
+            }
+            case Branch<?> branch -> found.getSideAsTwoSides() == TwoSides.ONE ? branch.getOperationalLimitsGroup1(found.getOperationalLimitsGroupId())
+                    : branch.getOperationalLimitsGroup2(found.getOperationalLimitsGroupId());
+            case ThreeWindingsTransformer transformer -> transformer.getLeg(found.getSide()).getOperationalLimitsGroup(found.getOperationalLimitsGroupId());
+            case BoundaryLine line -> line.getOperationalLimitsGroup(found.getOperationalLimitsGroupId());
+            case null, default -> Optional.empty();
+        };
+        var equipment = object;
+        group.ifPresent(limits -> {
+            switch (found.getLimitType()) {
+                case CURRENT -> limits.getCurrentLimits().ifPresent(item -> examine(equipment, item, found.getValue(), "A"));
+                case ACTIVE_POWER -> limits.getActivePowerLimits().ifPresent(item -> examine(equipment, item, Math.abs(found.getValue()), "MW"));
+                case APPARENT_POWER -> limits.getApparentPowerLimits().ifPresent(item -> examine(equipment, item, found.getValue(), "MVA"));
+                default -> { }
+            }
+        });
+    }
+
+    private List<Violation> sorted() {
+        return worst.values().stream().sorted(Comparator.comparing(Violation::kind).thenComparing(item -> -Math.abs(item.percent() - 100)).thenComparing(Violation::name)).toList();
     }
 
     private void examine(Identifiable<?> equipment, Terminal terminal, FlowsLimitsHolder holder) {

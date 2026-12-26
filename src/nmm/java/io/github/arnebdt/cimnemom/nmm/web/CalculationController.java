@@ -31,15 +31,16 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Calculations with external modules. */
-// [impl->dsn~calculation-interface~2]
+// [impl->dsn~calculation-interface~3]
 @RestController
 class CalculationController {
 
     /**
+     * @param function      what the module calculates, or null for a power flow
      * @param authority     the authority of the result
      * @param scenarioTimes the times for a calculation of more than one time, or null
      */
-    record Request(String module, String authority, List<Instant> scenarioTimes, Boolean incomplete, Map<String, String> parameters) {
+    record Request(String module, ModuleClient.Function function, String authority, List<Instant> scenarioTimes, Boolean incomplete, Map<String, String> parameters) {
     }
 
     private final Calculations calculations;
@@ -83,7 +84,7 @@ class CalculationController {
         // An error in the selection is then an error of this request.
         contexts.resolve(dataset, new ContextRequest(context.selector(), context.authorities(), times.getFirst(), null, null, List.of()));
         var calculation = calculations.start(dataset, selector.commit() == null && selector.tag() == null && selector.asOf() == null ? selector.branch() : null, commit,
-                new Calculations.Request(body.module(), context.authorities(), times, authority, Boolean.TRUE.equals(body.incomplete()),
+                new Calculations.Request(body.module(), body.function() == null ? ModuleClient.Function.POWER_FLOW : body.function(), context.authorities(), times, authority, Boolean.TRUE.equals(body.incomplete()),
                         body.parameters() == null ? Map.of() : body.parameters()));
         return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/calculations/" + calculation.id()))).body(calculation);
     }

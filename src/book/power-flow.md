@@ -112,6 +112,24 @@ What do you see in the data? Perhaps no SV model at all, or voltages for only so
 
 And the other way round: converged does not mean good. The result of Svedala has 454 kV and an overloaded line. The calculation accepts both.
 
+## What if a line fails?
+
+A grid without an overload can still be in danger. Imagine two transformers side by side, each at 70 % of its limit. One of them fails. Its power does not disappear, it takes the other way, and the second transformer now carries approximately 140 %. If the protection switches this one off too, the next element gets even more. Large blackouts start like this.
+
+So an operator asks a second question after each power flow: *does the grid survive the failure of any single element?* This is the **N-1 criterion**: of the N elements, one is absent. European rules make it a daily duty of the transmission system operators.
+
+There is no trick in the data for this. A tool takes away one element, calculates the power flow again, compares the result with the limits, and puts the element back. Then it does the same with the next one. A grid with 9000 elements needs 9000 power flows.
+
+Three kinds of answers are bad news:
+
+- **An overload or a wrong voltage** somewhere else in the grid.
+- **A part of the grid without a supply**, because the element was its only connection.
+- **No solution at all.** The calculation diverges, and perhaps the real grid does too. Look at such a case first.
+
+A limit for a short time helps here. If the second transformer can carry 140 % for ten minutes, the operator has ten minutes to act. This is why a limit in EQ has a type with a [duration](./numbers#is-the-line-overloaded).
+
+[Work with cimnemom](./work-with-cimnemom#calculate-a-power-flow) shows a server that does these calculations.
+
 ## A result has an expiry date
 
 An SV model answers one question: what happens with *exactly this* EQ, SSH and TP? Its [header](./model-header#follow-the-chain) names the TP model that it needs, and this one leads to the SSH and the EQ.
@@ -126,6 +144,6 @@ So there are three rules:
 
 A server for models can watch this for you. [Work with cimnemom](./work-with-cimnemom#calculate-a-power-flow) shows one that leaves out old results and calculates new ones.
 
-*Sources: descriptions in the CGMES 3.0 vocabularies of the [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP) (IEC 61970-600-2). IEC 61970-456 describes solved states. The voltage ranges are in [Regulation (EU) 2017/1485](https://eur-lex.europa.eu/eli/reg/2017/1485/oj), Annex II.*
+*Sources: descriptions in the CGMES 3.0 vocabularies of the [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP) (IEC 61970-600-2). IEC 61970-456 describes solved states. The voltage ranges and the N-1 criterion are in [Regulation (EU) 2017/1485](https://eur-lex.europa.eu/eli/reg/2017/1485/oj), Annex II and Article 35.*
 
 Next: [The border between two grids](./boundaries)

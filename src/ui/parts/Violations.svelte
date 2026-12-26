@@ -5,7 +5,7 @@
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. */
-  let { runs, linkOf, onopen } = $props()
+  let { runs, linkOf, onopen, title = 'Violated limits' } = $props()
   const FIRST = 20
   const found = $derived(calculations.limitsOfRuns(runs))
   const isMany = $derived(runs.length > 1)
@@ -15,10 +15,10 @@
 </script>
 
 {#if found}
-  <h3>Violated limits</h3>
+  <h3>{title}</h3>
   {#if !found.length}<p class="good">The result agrees with all limits in the data.</p>
   {:else}
-    <Table label="Violated limits" columns={['Object', 'Problem', { text: 'Value', isNumber: true }, { text: 'Limit', isNumber: true }, 'Unit', { text: 'Relative to the limit (%)', isNumber: true },
+    <Table label={title} columns={['Object', 'Problem', { text: 'Value', isNumber: true }, { text: 'Limit', isNumber: true }, 'Unit', { text: 'Relative to the limit (%)', isNumber: true },
       ...hasTime ? [{ text: 'Permitted for (min)', isNumber: true }] : [], ...isMany ? ['Worst time', { text: 'Number of times', isNumber: true }] : []]}>
       {#each rows as item (item.object + item.kind)}
         {const address = $derived(linkOf(item))}

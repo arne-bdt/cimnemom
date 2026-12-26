@@ -172,7 +172,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~3`
+`dsn~calculation-module-interface~4`
 
 Status: approved
 
@@ -180,18 +180,22 @@ Each module must supply this interface. It can use any language.
 
 | Request | Function |
 |---|---|
-| `GET /description` | The title, the version and the parameters |
+| `GET /description` | The title, the version, the functions and the parameters |
 | `PUT /calculations/{id}` | Start a calculation. The answer is 202, or an error with the member `detail` if a parameter is not correct. |
 | `GET /calculations/{id}?after=STATUS` | The status, the reason for a failure, and the result. The answer waits for a maximum of 20 seconds until the status is different from `STATUS`. |
 | `DELETE /calculations/{id}` | Stop the calculation if it did not end. The answer is 204. |
 
-A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts.
+A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts. If the parameter has the member `function`, only this function uses it.
 
-The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message` and `parameters`. The member `commit` is the version of the inputs, and `branch` gets the result. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
+The functions are `POWER_FLOW` and `OUTAGES`. A module without the list `functions` has only the power flow.
 
-The status is `WAITING`, `LOADING`, `CALCULATING`, `STORING`, `DONE` or `FAILED`. The result contains a list of values with their units, and the duration of each step. It is available from `STORING`. Thus the user does not wait for the storage.
+The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message`, `parameters` and `function`. The member `commit` is the version of the inputs, and `branch` gets the result. Outages have no result for the model, thus `branch` is then empty. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
+
+The status is `WAITING`, `LOADING`, `CALCULATING`, `STORING`, `DONE` or `FAILED`. The result contains a list of values with their units, and the duration of each step. It is available from `STORING`. Thus the user does not wait for the storage. While a long calculation operates, the message of the status can tell the progress.
 
 If the module examines limits, the result also contains the list `violations` with a maximum of 50 entries, the largest ones first. An entry has the members `object` (the IRI), `name`, `kind`, `value`, `limit`, `unit`, `percent` and `permittedSeconds`. The usual kinds are `OVERLOAD`, `HIGH_VOLTAGE` and `LOW_VOLTAGE`. An empty list means that there is no violation. A result without this list tells that the module did not examine the limits.
+
+For outages, the result also contains the list `outages` with a maximum of 100 entries, the most serious ones first. An entry has the members `object` (the IRI), `name`, `kind`, `status`, `lostLoad`, `lostGeneration`, `count` and `violations`. The status is `SOLVED` or `NO_SOLUTION`. The list `violations` contains a maximum of 10 of the `count` violations. The violations of the result are those without an outage.
 
 The service starts one calculation for each scenario time. The module decides how many of them operate at the same time.
 
@@ -205,11 +209,11 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~2`
+`dsn~calculations~3`
 
 Status: approved
 
-The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this commit and writes its results into the branch. Thus a new commit in the source branch has no effect on a calculation.
+The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this commit and writes its results into the branch. Thus a new commit in the source branch has no effect on a calculation. Outages are a report and not a state of the grid, thus they have no branch.
 
 A calculation has one run for each scenario time, with a maximum of 1000. All runs use the same commit, the same branch and the same key. Each run has a status, a result, and a reason for a failure. One result is sufficient for the status `DONE` of the calculation.
 
@@ -225,14 +229,14 @@ Covers:
 Needs: impl, utest
 
 ### HTTP Interface for Calculations
-`dsn~calculation-interface~2`
+`dsn~calculation-interface~3`
 
 Status: approved
 
 | Request | Right | Function |
 |---|---|---|
 | `GET /modules` | READ | The [modules](#modules-in-the-configuration) |
-| `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `authority`, `incomplete` and `parameters`. For more than one time, it contains the list `scenarioTimes`. If the address selects one authority, `authority` is not necessary. |
+| `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `function`, `authority`, `incomplete` and `parameters`. Without `function`, it is a power flow. For more than one time, it contains the list `scenarioTimes`. If the address selects one authority, `authority` is not necessary. |
 | `GET /{dataset}/calculations` | READ | The calculations of the user, from new to old |
 | `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
 | `DELETE /{dataset}/calculations/{id}` | EDIT | Stop the calculation, and delete its temporary branch |
@@ -263,11 +267,13 @@ Covers:
 Needs: impl, utest
 
 ### Parameters of PowSyBl
-`dsn~powsybl-parameters~1`
+`dsn~powsybl-parameters~2`
 
 Status: approved
 
 The module describes ten parameters of PowSyBl with explanations of its own. The parameters of OpenLoadFlow come from its library with the mark `advanced`. Thus a new version of the library shows its new parameters without a change of the module.
+
+Three parameters are only for outages: the types of the elements, the lowest nominal voltage, and the quick calculation.
 
 These parameters are not available: files for tests, the network cache, and the lists of switches and transformers for this cache. The module controls them.
 
@@ -294,6 +300,27 @@ The values of the result also contain the number of all violations and the highe
 
 Covers:
 - `req~calculation-limits~1`
+
+Needs: impl, utest
+
+### Outages with PowSyBl
+`dsn~powsybl-outages~1`
+
+Status: approved
+
+The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. It uses as many threads as the module has parallel calculations.
+
+- **Elements:** lines, tie lines, HVDC lines, transformers and generators in operation. Only the element fails. OpenLoadFlow can also open the next breakers, but in data without breakers this is a complete station.
+- **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. PowSyBl leaves out a violation that is not more than 10 % larger than without the outage.
+- **Lost load:** the load that has no supply after the outage. The exchange over a line to a different grid is not a load.
+- **Sequence:** outages without a solution, then the highest loading, then the largest lost load.
+
+OpenLoadFlow starts each outage with the state of the grid before it. There, a generator at its reactive limit does not control the voltage, and it frequently does not get this control back. In a grid with a high load, a quarter of the outages then had no solution, although a separate power flow has one. Thus the module gives each generator its control back before each outage. The results then agree with separate power flows.
+
+This needs approximately three times the time. With the parameter `outageQuick`, the module does it only for an outage without a solution.
+
+Covers:
+- `req~calculation-outages~1`
 
 Needs: impl, utest
 

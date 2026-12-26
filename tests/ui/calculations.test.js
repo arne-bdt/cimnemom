@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~3]
+// [utest->dsn~ui-calculation~4]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -64,6 +64,22 @@ describe('the calculations', () => {
     // No problem is different from "not examined".
     expect([calculations.limitsOfRuns([run('t1', [])]), calculations.limitsOfRuns([run('t1', undefined)])]).toEqual([[], null])
     expect(calculations.isShort([run('t1', Array(calculations.LARGEST).fill(problem('a', 'OVERLOAD', 105)))])).toBe(true)
+  })
+  it('show only the parameters of the selected function', () => {
+    const both = { ...module, parameters: [...module.parameters, { name: 'kinds', type: 'LIST', initial: 'LINE', values: ['LINE'], function: 'OUTAGES' }] }
+    const names = (name) => calculations.forFunction(both, name).parameters.map((item) => item.name)
+    expect([names('POWER_FLOW').includes('kinds'), names('OUTAGES').includes('kinds'), names('OUTAGES').includes('steps')]).toEqual([false, true, true])
+    expect(['OUTAGES', 'SHORT_CIRCUIT'].map(calculations.functionText)).toEqual(['Outages (N-1)', 'Short circuit'])
+  })
+  it('show each outage one time, and the most serious ones first', () => {
+    const outage = (object, change) => ({ object, name: object, kind: 'LINE', status: 'SOLVED', lostLoad: 0, count: 0, violations: [], ...change })
+    const overload = (percent) => ({ count: 2, violations: [{ object: 'x', kind: 'OVERLOAD', percent }] })
+    const run = (scenarioTime, outages) => ({ scenarioTime, result: { converged: true, outages } })
+    const found = calculations.outagesOfRuns([run('t1', [outage('a', overload(110)), outage('b', { lostLoad: 5 })]), run('t2', [outage('a', overload(130)), outage('c', { status: 'NO_SOLUTION' })]), { status: 'WAITING' }])
+    expect(found.map(({ name, time, times }) => [name, time, times])).toEqual([['c', 't2', 1], ['a', 't2', 2], ['b', 't1', 1]])
+    expect(found.map(calculations.outageProblem)).toEqual(['No solution', '2 violated limits', 'Load without a supply'])
+    // No problem is different from "not examined".
+    expect([calculations.outagesOfRuns([run('t1', [])]), calculations.outagesOfRuns([run('t1', undefined)])]).toEqual([[], null])
   })
   it('do not use a choice that the grid does not contain any more', () => {
     expect([calculations.authorityOf('b', ['a', 'b']), calculations.authorityOf('b', ['a']), calculations.authorityOf('c', ['a', 'b'])]).toEqual(['b', '', ''])

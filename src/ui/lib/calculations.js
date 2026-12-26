@@ -1,9 +1,10 @@
 import { change, read } from './api.js'
+import { counted } from './names.js'
 import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } from './model.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~3]
+// [impl->dsn~ui-calculation~4]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => status === 'DONE' || status === 'FAILED'
@@ -17,6 +18,12 @@ export function valuesOf(module, setting) {
 /** A new version of a module possibly does not know an old parameter. Such a value has no effect. */
 export const changedValues = (module, values) => Object.fromEntries(module.parameters.filter((item) => values[item.name] !== item.initial).map((item) => [item.name, values[item.name]]))
 export const withValues = (setting, module, values) => ({ module: module.name, parameters: { ...setting.parameters, [module.name]: changedValues(module, values) } })
+
+const FUNCTIONS = { POWER_FLOW: 'Power flow', OUTAGES: 'Outages (N-1)' }
+export const functionText = (name) => FUNCTIONS[name] ?? valueText(name)
+export const isOutages = ({ request }) => request.function === 'OUTAGES'
+/** The module with only the parameters of one function. The setting of the user keeps the others. */
+export const forFunction = (module, name) => ({ ...module, parameters: module.parameters.filter((item) => !item.function || item.function === name) })
 
 /** The parameters in groups. The groups keep the sequence of the module. */
 export function groupsOf(parameters, search = '') {
@@ -40,10 +47,10 @@ export function problemOfValue({ type, initial, values }, value) {
 export const valueText = (value) => /^[A-Z][A-Z0-9_]*_[A-Z0-9_]*$|^[A-Z]{4,}$/.test(value) ? `${value[0]}${value.slice(1).toLowerCase().replaceAll('_', ' ')}` : value
 
 /** @param times the times for a calculation of more than one time. With an empty list, the calculation uses the selected time. */
-export function startCalculation(base, selection, entries, { module, parameters, authority, incomplete, times = [] }) {
+export function startCalculation(base, selection, entries, { module, parameters, authority, incomplete, times = [], function: name }) {
   const { mas, scenarioTime } = times.length ? { mas: selection.mas, scenarioTime: '' } : withTime(selection, entries)
   const address = new URLSearchParams([...new URLSearchParams(versionParameters(selection.at)), ...mas.map((name) => ['mas', name]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []])
-  return change(`${base}/calculations?${address}`, { type: 'application/json', body: JSON.stringify({ module, parameters, ...authority ? { authority } : {}, ...times.length ? { scenarioTimes: times } : {}, incomplete }) })
+  return change(`${base}/calculations?${address}`, { type: 'application/json', body: JSON.stringify({ module, ...name ? { function: name } : {}, parameters, ...authority ? { authority } : {}, ...times.length ? { scenarioTimes: times } : {}, incomplete }) })
 }
 
 /** Tell each new status until the end. The service answers when the status changes, thus there is no delay. */
@@ -71,7 +78,7 @@ export function progressOf({ runs }) {
   return { all: runs.length, done, failed, text: `${done} of ${runs.length} times complete${failed ? `, ${failed} without a result` : ''}` }
 }
 export const parametersText = ({ request }) => Object.entries(request.parameters).map(([name, value]) => `${name} = ${value}`).join(', ') || 'usual values'
-const STEPS = { load: 'Read the grid', calculate: 'Calculate', store: 'Store the result' }
+const STEPS = { load: 'Read the grid', calculate: 'Calculate', store: 'Store the result', outages: 'Examine the outages' }
 export const stepsOf = ({ result }) => Object.entries(result?.milliseconds ?? {}).map(([name, time]) => [STEPS[name] ?? name, secondsText(time)])
 export const secondsText = (milliseconds) => `${(milliseconds / 1000).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`
 /**
@@ -111,5 +118,23 @@ export function limitsOfRuns(runs) {
   const kinds = Object.keys(PROBLEMS)
   return Object.values(Object.groupBy(all, (item) => `${item.kind} ${item.object}`)).map((items) => ({ ...items.reduce((a, b) => size(b) > size(a) ? b : a), times: items.length }))
     .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || size(b) - size(a) || a.name.localeCompare(b.name))
+}
+/** A module does not send more outages for one time. */
+export const MOST_OUTAGES = 100
+export const hasMoreOutages = (runs) => runs.some((run) => run.result?.outages?.length >= MOST_OUTAGES)
+const KINDS = { LINE: 'Line', TRANSFORMER: 'Transformer', GENERATOR: 'Generator' }
+export const outageKind = ({ kind }) => KINDS[kind] ?? valueText(kind)
+export function outageProblem({ status, count, lostLoad }) {
+  if (status === 'NO_SOLUTION') return 'No solution'
+  return [count && counted(count, 'violated limit'), lostLoad && 'Load without a supply'].filter(Boolean).join(', ')
+}
+/** The outages of all runs, with the worst time of each element. It is null if no run examined outages. */
+export function outagesOfRuns(runs) {
+  const examined = runs.filter((run) => run.result?.outages)
+  if (!examined.length) return null
+  const loading = ({ violations }) => Math.max(0, ...violations.filter(({ kind }) => kind === 'OVERLOAD').map(({ percent }) => percent))
+  const compare = (a, b) => (b.status === 'NO_SOLUTION') - (a.status === 'NO_SOLUTION') || loading(b) - loading(a) || b.lostLoad - a.lostLoad || b.count - a.count || a.name.localeCompare(b.name)
+  const all = examined.flatMap((run) => run.result.outages.map((item) => ({ ...item, time: run.scenarioTime })))
+  return Object.values(Object.groupBy(all, (item) => item.object)).map((items) => ({ ...items.sort(compare)[0], times: items.length })).sort(compare)
 }
 export const valueOfRun = (run, name) => run.result?.values.find((item) => item.name === name)?.value ?? ''

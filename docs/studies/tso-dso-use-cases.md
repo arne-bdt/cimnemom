@@ -126,7 +126,7 @@ We recommend to keep this limit. The [guide of ENTSO-E](https://eepublicdownload
 
 The project owner decides which proposals become requirements. The effort is an estimate relative to the parts that exist.
 
-The experiments show the state before these changes. Since then, the first part of P1 (the server rejects the second difference), P2, P3 and P4 are built.
+The experiments show the state before these changes. Since then, the first part of P1 (the server rejects the second difference), P2, P3, P4 and P5 are built.
 
 | Number | Proposal | Use cases | Effort |
 |---|---|---|---|
@@ -143,7 +143,7 @@ The experiments show the state before these changes. Since then, the first part 
 | P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large |
 | P12 | **Phases and low voltage**: a schema with phases, a module that calculates unbalanced grids, and a view by region | D7 | large |
 
-P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. We recommend P5 to P7 next. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
+P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. P5 answers the next question after a power flow. We recommend P6 and P7 next. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
 
 ## Experiments
 
@@ -160,6 +160,8 @@ We used the two demo grids of ReliCapGrid on one computer with 12 processor core
 | Two projects for 2032 and 2034 that change the same line | The grid for 2033 contains the first project. The grid for 2035 names the conflict and omits the second project |
 | Export the grid for 2033 | It operates after the user makes a permanent branch. The file has the scenario time of the current grid |
 | Export only one profile | It operates |
+| Outages of 167 elements (P5, measured later) | 1.2 s. 16 outages violate a limit |
+| Outages of 8880 elements of a grid with 95 MB, 4 threads | 523 s with the exact method, 193 s with the quick one. Both find the same number of problems |
 
 ## Open points
 

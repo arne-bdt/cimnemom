@@ -17,9 +17,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 /** The parameters of a calculation: their description, their examination, and their effect in PowSyBl. */
-// [impl->dsn~powsybl-parameters~1]
+// [impl->dsn~powsybl-parameters~2]
 final class Parameters {
 
     enum Type { BOOLEAN, INTEGER, NUMBER, TEXT, LIST }
@@ -30,8 +31,9 @@ final class Parameters {
      * @param initial  the value if the request does not contain the parameter
      * @param values   the permitted values, or null
      * @param advanced true if most users do not need it
+     * @param function the only function that uses this parameter, or null for all functions
      */
-    record Parameter(String name, String title, String description, String group, Type type, String initial, List<String> values, boolean advanced) {
+    record Parameter(String name, String title, String description, String group, Type type, String initial, List<String> values, boolean advanced, Calculations.Function function) {
     }
 
     private record Common(Parameter parameter, BiConsumer<LoadFlowParameters, String> set) {
@@ -40,6 +42,14 @@ final class Parameters {
     static final String START = "voltageInitMode";
     /** The module selects the start values. */
     static final String AUTOMATIC = "AUTOMATIC";
+
+    /** Which elements can fail. */
+    private static final Parameter OUTAGE_KINDS = new Parameter("outageKinds", "Elements that can fail", "The module examines the outage of each of these elements that is in operation.", "Outages", Type.LIST,
+            String.join(",", names(Outages.Kind.values())), names(Outages.Kind.values()), false, Calculations.Function.OUTAGES);
+    private static final Parameter OUTAGE_VOLTAGE = new Parameter("outageMinNominalVoltage", "Lowest nominal voltage (kV)", "Elements with a lower nominal voltage do not fail. Use this in a large grid.",
+            "Outages", Type.NUMBER, "0", null, false, Calculations.Function.OUTAGES);
+    private static final Parameter OUTAGE_QUICK = new Parameter("outageQuick", "Quick calculation", "A generator at its reactive limit keeps this state after an outage. This needs a third of the time. "
+            + "In a grid with a high load, some results are then not exact.", "Outages", Type.BOOLEAN, "false", null, false, Calculations.Function.OUTAGES);
 
     /** These parameters write files, or the module itself controls them. */
     private static final Set<String> HIDDEN = Set.of("debugDir", "reportedFeatures", "networkCacheEnabled", "networkCacheScope", "networkVariantPoolSize",
@@ -82,18 +92,21 @@ final class Parameters {
 
     private static void add(Map<String, Common> result, String name, String title, String description, String group, Type type, String initial, List<String> values,
                             BiConsumer<LoadFlowParameters, String> set) {
-        result.put(name, new Common(new Parameter(name, title, description, group, type, initial, values, false), set));
+        result.put(name, new Common(new Parameter(name, title, description, group, type, initial, values, false, null), set));
     }
 
     private static Map<String, Parameter> all() {
         var result = new LinkedHashMap<String, Parameter>();
         COMMON.forEach((name, common) -> result.put(name, common.parameter()));
+        result.put(OUTAGE_KINDS.name(), OUTAGE_KINDS);
+        result.put(OUTAGE_VOLTAGE.name(), OUTAGE_VOLTAGE);
+        result.put(OUTAGE_QUICK.name(), OUTAGE_QUICK);
         for (var item : new OpenLoadFlowProvider().getSpecificParameters()) {
             if (!HIDDEN.contains(item.getName())) {
                 var initial = item.getDefaultValue();
                 result.put(item.getName(), new Parameter(item.getName(), item.getDescription(), null, item.getCategoryKey().replaceAll("(?<=[a-z])(?=[A-Z])", " "),
                         type(item.getType()), initial == null ? "" : initial instanceof List<?> list ? String.join(",", list.stream().map(String::valueOf).toList()) : initial.toString(),
-                        item.getPossibleValues() == null ? null : item.getPossibleValues().stream().map(String::valueOf).toList(), true));
+                        item.getPossibleValues() == null ? null : item.getPossibleValues().stream().map(String::valueOf).toList(), true, null));
             }
         }
         return result;
@@ -150,12 +163,18 @@ final class Parameters {
         COMMON.forEach((name, common) -> common.set().accept(result, values.getOrDefault(name, common.parameter().initial())));
         var specific = new LinkedHashMap<String, String>();
         values.forEach((name, value) -> {
-            if (!COMMON.containsKey(name)) {
+            if (ALL.get(name).function() == null && !COMMON.containsKey(name)) {
                 specific.put(name, value);
             }
         });
         OpenLoadFlowParameters.create(result).update(specific).setNetworkCacheEnabled(true);
         return result;
+    }
+
+    static Outages.Options outages(Map<String, String> values) {
+        var kinds = Arrays.stream(values.getOrDefault(OUTAGE_KINDS.name(), OUTAGE_KINDS.initial()).split(",")).filter(name -> !name.isEmpty()).map(Outages.Kind::valueOf).collect(Collectors.toSet());
+        return new Outages.Options(kinds, Double.parseDouble(values.getOrDefault(OUTAGE_VOLTAGE.name(), OUTAGE_VOLTAGE.initial())),
+                Boolean.parseBoolean(values.getOrDefault(OUTAGE_QUICK.name(), OUTAGE_QUICK.initial())));
     }
 
     /** Only these keys need the extension of the loads that stops the fast repetition of a calculation. */

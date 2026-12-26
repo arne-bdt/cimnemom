@@ -241,11 +241,13 @@ Covers:
 Needs: impl, utest
 
 ### Power Flow Page
-`dsn~ui-calculation~3`
+`dsn~ui-calculation~4`
 
 Status: approved
 
 The page "Power flow" makes its form from the [description](power-flow.md#interface-of-a-module) of the module. Thus a new module needs no change of the page. The parameters are in groups. The parameters for experts are visible only after a search, after a change, or if the user selects them.
+
+If a module has more than one function, the user selects a power flow or outages. The form then shows only the parameters of this function.
 
 The page saves the module and the changed parameters as a [setting of the user](settings.md). An administrator can select them for all users.
 
@@ -259,6 +261,8 @@ For many scenario times, the page offers one time, each day, and all times. It s
 
 The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time and the number of its times. The first 20 rows are visible. If the module did not examine the limits, there is no table.
 
+For outages, the page shows a table with the element that fails, the problem, the most loaded object and the lost load. The links go to the inputs, because there is no stored result. For many times, each element has one row with its worst time.
+
 The result of an earlier calculation is not a target, because the server deletes it after some time. If the connection stops, the page tries again.
 
 If the context contains more than one authority, the user selects the authority of the result. If models are missing, the user must permit this before the calculation starts.
@@ -266,6 +270,7 @@ If the context contains more than one authority, the user selects the authority 
 Covers:
 - `req~ui-calculation~1`
 - `req~calculation-limits~1`
+- `req~calculation-outages~1`
 - `req~calculation-times~1`
 
 Needs: impl, utest

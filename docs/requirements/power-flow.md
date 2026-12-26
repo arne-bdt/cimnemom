@@ -185,6 +185,24 @@ Covers:
 
 Needs: dsn
 
+### Outages
+`req~calculation-outages~1`
+
+Status: approved
+
+The server must let a user examine what happens if one element of the grid fails (N-1). The elements are lines, transformers and generators in operation. The user must have a selection by type and by nominal voltage.
+
+The user must see each outage that violates a limit, that has no solution, or that leaves a load without a supply. The most serious outages must be first.
+
+A violation is important only if the outage causes it, or makes it clearly larger.
+
+Rationale: A transmission grid must stay safe after the failure of one element. A planner of a distribution grid also needs this answer.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Calculation of Many Times
 `req~calculation-times~1`
 

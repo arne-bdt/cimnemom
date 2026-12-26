@@ -31,20 +31,40 @@ public class ModuleClient {
     private static final Duration SHORT = Duration.ofSeconds(4);
     private static final Logger LOG = LoggerFactory.getLogger(ModuleClient.class);
 
-    /** The description of a parameter. The web interface makes a form from it. */
-    public record Parameter(String name, String title, String description, String group, String type, String initial, List<String> values, boolean advanced) {
+    /** What a module can calculate. */
+    public enum Function {
+        POWER_FLOW("Power flow"), OUTAGES("Outages (N-1)");
+
+        private final String title;
+
+        Function(String title) {
+            this.title = title;
+        }
+
+        String title() {
+            return title;
+        }
+    }
+
+    /**
+     * The description of a parameter. The web interface makes a form from it.
+     *
+     * @param function the only function that uses the parameter, or null for all functions
+     */
+    public record Parameter(String name, String title, String description, String group, String type, String initial, List<String> values, boolean advanced, Function function) {
     }
 
     /** @param available false if the module does not answer. Then the other members are null. */
-    public record Module(String name, boolean available, String title, String version, List<Parameter> parameters) {
+    public record Module(String name, boolean available, String title, String version, List<Function> functions, List<Parameter> parameters) {
     }
 
-    private record Description(String title, String version, List<Parameter> parameters) {
+    /** An older module does not tell its functions. Then it has only the power flow. */
+    private record Description(String title, String version, List<Function> functions, List<Parameter> parameters) {
     }
 
     /** The inputs of a calculation. A module gets a key and not the login of the user. */
     record Request(String dataset, String commit, String branch, List<String> authorities, Instant scenarioTime, String authority, boolean incomplete, String key, String message,
-                   Map<String, String> parameters) {
+                   Map<String, String> parameters, Function function) {
     }
 
     public enum Status { WAITING, LOADING, CALCULATING, STORING, DONE, FAILED;
@@ -67,10 +87,28 @@ public class ModuleClient {
     public record Violation(String object, String name, String kind, double value, double limit, String unit, double percent, Integer permittedSeconds) {
     }
 
-    /** @param violations null if the module does not examine limits */
-    public record Result(boolean converged, List<Value> values, List<Violation> violations, Map<String, Long> milliseconds) {
+    /**
+     * An outage with a problem.
+     *
+     * @param object         the IRI of the equipment that fails
+     * @param kind           LINE, TRANSFORMER or GENERATOR. A module can have more kinds.
+     * @param status         SOLVED or NO_SOLUTION
+     * @param lostLoad       the load without a supply in MW
+     * @param lostGeneration the other generation without a connection in MW
+     * @param count          the number of violated limits
+     * @param violations     the largest ones
+     */
+    public record Outage(String object, String name, String kind, String status, double lostLoad, double lostGeneration, int count, List<Violation> violations) {
     }
 
+    /**
+     * @param violations null if the module does not examine limits
+     * @param outages    null for a power flow
+     */
+    public record Result(boolean converged, List<Value> values, List<Violation> violations, List<Outage> outages, Map<String, Long> milliseconds) {
+    }
+
+    /** @param message the reason for a failure, or the progress */
     record State(UUID id, Status status, String message, Result result) {
     }
 
@@ -98,10 +136,10 @@ public class ModuleClient {
     Module describe(String name) {
         try {
             var found = quick.get().uri(address(name, "/description")).retrieve().body(Description.class);
-            return new Module(name, true, found.title(), found.version(), found.parameters());
+            return new Module(name, true, found.title(), found.version(), found.functions() == null ? List.of(Function.POWER_FLOW) : found.functions(), found.parameters());
         } catch (RestClientException e) {
             LOG.warn("The module {} does not answer: {}", name, e.getMessage());
-            return new Module(name, false, null, null, null);
+            return new Module(name, false, null, null, null, null);
         }
     }
 

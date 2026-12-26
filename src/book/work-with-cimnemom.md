@@ -158,6 +158,8 @@ At first, only you see the result.
 - "Adopt it into …" brings it into your changes, your branch or a new branch.
 - "Discard" forgets it.
 
+To examine the [failure of single elements](./power-flow#what-if-a-line-fails), select "Outages (N-1)" as the calculation. The result is a list with the most serious outages first. It changes no data.
+
 If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
 
 The history keeps the module, its version, the parameters that you changed, and the version of the inputs. So next year, you can still say where the numbers come from.

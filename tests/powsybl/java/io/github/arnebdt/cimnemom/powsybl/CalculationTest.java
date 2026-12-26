@@ -69,7 +69,7 @@ class CalculationTest {
         return values.valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow().get("value");
     }
 
-    // [utest->dsn~calculation-module-interface~3]
+    // [utest->dsn~calculation-module-interface~4]
     // [utest->dsn~powsybl-networks~2]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {
@@ -117,6 +117,26 @@ class CalculationTest {
         assertThat(send("POST", "/" + dataset + "/calculations", "{\"module\":\"powsybl\",\"parameters\":{\"debugDir\":\"/tmp\"}}", 400).get("detail").asString()).contains("no parameter debugDir");
     }
 
+    // [utest->dsn~powsybl-outages~1]
+    @Test
+    void outagesGiveAReportAndChangeNothing() throws Exception {
+        assertThat(send("GET", "/modules", "", 200).get(0).get("functions").toString()).isEqualTo("[\"POWER_FLOW\",\"OUTAGES\"]");
+        var before = run(calculate("", "")).get("result").get("values");
+        var state = calculate("", ",\"function\":\"OUTAGES\",\"parameters\":{\"outageKinds\":\"LINE,TRANSFORMER\"}");
+        assertThat(state.get("status").asString()).as(state.toString()).isEqualTo("DONE");
+        assertThat(state.get("branch").isNull()).isTrue();
+        assertThat(state.get("message").asString()).startsWith("Outages (N-1) with PowSyBl");
+        var result = run(state).get("result");
+        assertThat(value(result.get("values"), "Examined outages").asInt()).isPositive();
+        assertThat(result.get("outages").get(0).propertyNames()).containsExactly("object", "name", "kind", "status", "lostLoad", "lostGeneration", "count", "violations");
+        assertThat(result.get("outages").findValuesAsString("kind")).doesNotContain("GENERATOR");
+        assertThat(result.get("milliseconds").propertyNames()).containsExactly("load", "calculate", "outages");
+        // The next power flow uses the same network. The outages must have no effect on it.
+        var after = run(calculate("", "")).get("result").get("values");
+        assertThat(value(after, BALANCE).asDouble()).isCloseTo(value(before, BALANCE).asDouble(), within(0.5));
+        assertThat(value(after, "Highest loading").asDouble()).isCloseTo(value(before, "Highest loading").asDouble(), within(0.1));
+    }
+
     /** Each time has other loads. The results must belong to their time, although the module calculates two times at the same time. */
     // [utest->dsn~powsybl-networks~2]
     @Test
@@ -152,7 +172,7 @@ class CalculationTest {
         }
     }
 
-    // [utest->dsn~powsybl-parameters~1]
+    // [utest->dsn~powsybl-parameters~2]
     @Test
     void examinesTheParameters() {
         var all = Parameters.descriptions();

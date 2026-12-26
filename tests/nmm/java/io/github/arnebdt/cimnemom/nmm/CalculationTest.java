@@ -25,6 +25,7 @@ class CalculationTest extends PermissionTestBase {
     private static final BlockingQueue<JsonNode> STARTED = new LinkedBlockingQueue<>();
     private static volatile String status;
     private static volatile int answer;
+    private static volatile String functions;
     private static final BlockingQueue<String> STOPPED = new LinkedBlockingQueue<>();
 
     @DynamicPropertySource
@@ -35,7 +36,7 @@ class CalculationTest extends PermissionTestBase {
             var body = exchange.getRequestBody().readAllBytes();
             String text;
             if (exchange.getRequestURI().getPath().equals("/description")) {
-                text = "{\"title\":\"Test\",\"version\":\"7\",\"parameters\":[{\"name\":\"limit\",\"title\":\"Limit\",\"group\":\"Control\",\"type\":\"BOOLEAN\",\"initial\":\"true\",\"advanced\":false}]}";
+                text = "{\"title\":\"Test\",\"version\":\"7\",\"functions\":[" + functions + "],\"parameters\":[{\"name\":\"limit\",\"title\":\"Limit\",\"group\":\"Control\",\"type\":\"BOOLEAN\",\"initial\":\"true\",\"advanced\":false}]}";
             } else if (exchange.getRequestMethod().equals("PUT")) {
                 if (answer < 300) {
                     STARTED.add(JsonMapper.shared().readTree(body));
@@ -72,6 +73,7 @@ class CalculationTest extends PermissionTestBase {
         STOPPED.clear();
         status = "CALCULATING";
         answer = 202;
+        functions = "\"POWER_FLOW\",\"OUTAGES\"";
         loadSecret();
     }
 
@@ -103,8 +105,8 @@ class CalculationTest extends PermissionTestBase {
         assertThat(modules.get(1).toString()).contains("\"name\":\"test\"", "\"title\":\"Test\"", "\"initial\":\"true\"").doesNotContain("localhost");
     }
 
-    // [utest->dsn~calculations~2]
-    // [utest->dsn~calculation-interface~2]
+    // [utest->dsn~calculations~3]
+    // [utest->dsn~calculation-interface~3]
     @Test
     void eachCalculationHasItsOwnBranch() throws Exception {
         var commit = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
@@ -130,7 +132,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + first.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~2]
+    // [utest->dsn~calculations~3]
     @Test
     void aCalculationOfManyTimesHasOneBranch() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -150,7 +152,28 @@ class CalculationTest extends PermissionTestBase {
                 .containsExactlyInAnyOrderElementsOf(calculation.get("runs").findValuesAsString("id"));
     }
 
-    // [utest->dsn~calculations~2]
+    // [utest->dsn~calculations~3]
+    // [utest->dsn~calculation-keys~2]
+    @Test
+    void outagesHaveNoBranch() throws Exception {
+        var body = "{\"module\":\"test\",\"function\":\"OUTAGES\"}";
+        var calculation = json(as(BOSS, "POST", "/" + dataset + "/calculations", body, "Content-Type", JSON));
+        assertThat(calculation.get("branch").isNull()).isTrue();
+        var request = STARTED.poll(5, TimeUnit.SECONDS);
+        assertThat(request.get("function").asString()).isEqualTo("OUTAGES");
+        // Without a branch, the key permits no change.
+        var key = request.get("key").asString();
+        for (var path : new String[] {"/cimxml", "/cimxml?branch=", "/cimxml?branch=null", "/cimxml?branch=main"}) {
+            assertThat(withKey(key, "POST", "/" + dataset + path, model(id('9'), "CoreEquipment", NORTH, T1, 2, "new"), "application/xml")).as(path).isEqualTo(403);
+        }
+        status = "FAILED";
+        waitFor(BOSS, calculation.get("id").asString(), "FAILED");
+        assertThat(as(BOSS, "DELETE", "/" + dataset + "/calculations/" + calculation.get("id").asString(), null).statusCode()).isEqualTo(204);
+        functions = "\"POWER_FLOW\"";
+        assertProblem(as(BOSS, "POST", "/" + dataset + "/calculations", body, "Content-Type", JSON), 400, "invalid");
+    }
+
+    // [utest->dsn~calculations~3]
     @Test
     void aFailureDeletesTheBranch() throws Exception {
         var calculation = start(BOSS);
@@ -163,7 +186,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(waitFor(BOSS, calculation.get("id").asString(), "FAILED").get("branch").isNull()).isTrue();
     }
 
-    // [utest->dsn~calculation-interface~2]
+    // [utest->dsn~calculation-interface~3]
     @Test
     void rejectsACalculationThatCannotStart() throws Exception {
         var path = "/" + dataset + "/calculations";

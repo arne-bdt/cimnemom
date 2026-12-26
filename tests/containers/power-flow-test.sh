@@ -10,7 +10,7 @@ curl -fsS -X PUT "$url/datasets/$name"
 for schema in tests/nmm/resources/schemas/cgmes-3.0/*.rdf; do send application/rdf+xml "$schema" schemas; done
 send application/zip src/demo/common.zip "cimxml?kind=common"
 send application/zip src/demo/grids.zip cimxml
-start() { curl -fsS -D - -o /dev/null -H "Content-Type: application/json" --data "{\"module\":\"powsybl\",\"authority\":\"http://svedala.sd/CGMES\",\"parameters\":{$1}}" "$url/$name/calculations" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p'; }
+start() { curl -fsS -D - -o /dev/null -H "Content-Type: application/json" --data "{\"module\":\"powsybl\",\"function\":\"${2:-POWER_FLOW}\",\"authority\":\"http://svedala.sd/CGMES\",\"parameters\":{$1}}" "$url/$name/calculations" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p'; }
 # Wait for the end of one calculation. Its last status is then in the variables.
 wait_for() {
   change=-1
@@ -29,9 +29,11 @@ branch=$(echo "$answer" | grep -o '"branch":"temporary-[^"]*"' | member branch)
 voltages() { curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:SV> { ?s <http://iec.ch/TC57/CIM100#SvVoltage.v> ?v } }" "$url/$name/sparql?branch=$1&mas=http://svedala.sd/CGMES" | tr -d '\r' | tail -1; }
 test "$(voltages "$branch")" -gt 0
 # The matrix library is native code. Without correct locks, many calculations at the same time stop the module.
-addresses=$(for _ in $(seq 24); do start '"voltageInitMode":"DC_VALUES"'; done)
+addresses=$(for _ in $(seq 24); do start '"voltageInitMode":"DC_VALUES"'; done; for _ in 1 2 3; do start "" OUTAGES; done)
 for address in $addresses; do
   wait_for "$address"
   curl -fsS -X DELETE "$url$address"
 done
+# The last calculation examined outages.
+echo "$answer" | grep -q '"name":"Examined outages","value":"[1-9]' || { echo "$answer"; exit 1; }
 echo "The power flow operates correctly. The result contains $(voltages "$branch") voltages, and the branch main contains $(voltages main)."

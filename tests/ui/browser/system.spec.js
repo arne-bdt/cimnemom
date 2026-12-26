@@ -867,7 +867,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~3]
+// [utest->dsn~ui-calculation~4]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   const { problems, dataset, heading } = start(page, `flow-${browserName}`)
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
@@ -928,6 +928,23 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await page.getByRole('button', { name: /^Open the result of 2030-01-01/ }).click()
     await expect(page.getByText('You see the result of the power flow of')).toBeVisible()
     expect(page.url()).toContain('scenarioTime=2030-01-01T00')
+  })
+  await test.step('examine the outages', async () => {
+    await page.goto(`/?dataset=${dataset}&view=calculation&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
+    await page.getByLabel('Calculation', { exact: true }).selectOption({ label: 'Outages (N-1)' })
+    await page.getByText(/^Parameters: /).click()
+    await page.getByPlaceholder('Find a parameter').fill('outage')
+    await page.getByText('Generator', { exact: true }).click()
+    await button('Calculate the outages').click()
+    await expect(page.getByText('Some outages cause a problem.')).toBeVisible({ timeout: 60_000 })
+    const outages = page.getByRole('region', { name: 'Outages with a problem' })
+    await expect(outages.getByRole('row').nth(1)).toContainText(/(Line|Transformer).*violated limit/)
+    await expect(outages.getByRole('cell', { name: 'Generator', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText('outageKinds = LINE,TRANSFORMER')
+    await expect(button('Open the result')).toHaveCount(0)
+    await outages.getByRole('row').nth(1).getByRole('link').first().click()
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Power flow')
+    expect(page.url()).toContain('commit')
   })
   expect(problems).toEqual([])
 })

@@ -1,0 +1,33 @@
+<script>
+  import { Button } from 'carbon-components-svelte'
+  import * as calculations from '../lib/calculations.js'
+  import { showNumber } from '../lib/units.js'
+  import Table from './Table.svelte'
+  import Time from './Time.svelte'
+  /** The outages with a problem, the most serious ones first. The function linkOf gives the address of an object. */
+  let { runs, linkOf } = $props()
+  const FIRST = 20
+  const found = $derived(calculations.outagesOfRuns(runs))
+  const isMany = $derived(runs.length > 1)
+  let isAll = $state(false)
+  const rows = $derived(isAll ? found : found?.slice(0, FIRST) ?? [])
+</script>
+
+{#if found?.length}
+  <h3>Outages with a problem</h3>
+  <Table label="Outages with a problem" columns={['Element that fails', 'Type', 'Problem', 'Highest loading', { text: 'Relative to the limit (%)', isNumber: true }, { text: 'Lost load (MW)', isNumber: true },
+    ...isMany ? ['Worst time', { text: 'Number of times', isNumber: true }] : []]}>
+    {#each rows as item (item.object)}
+      {const [worst, ...others] = $derived(item.violations)}
+      <tr><th scope="row"><a href={linkOf(item)}>{item.name}</a></th><td>{calculations.outageKind(item)}</td>
+        <td class={{ missing: item.status === 'NO_SOLUTION' }}>{calculations.outageProblem(item)}</td>
+        <td>{#if worst}<a href={linkOf(worst)}>{worst.name}</a>{#if others.length}<details><summary>{item.count - 1} more</summary>
+            <ul>{#each others as other (other.object + other.kind)}<li><a href={linkOf(other)}>{other.name}</a>: {calculations.problemText(other)}, {showNumber(String(other.value))} {other.unit}, {other.percent.toFixed(1)} %</li>{/each}</ul>
+            {#if item.count > item.violations.length}<p class="quiet">The list contains only the {item.violations.length} largest ones.</p>{/if}</details>{/if}{/if}</td>
+        <td class="number">{worst ? worst.percent.toFixed(1) : ''}</td><td class="number">{item.lostLoad ? showNumber(String(item.lostLoad)) : ''}</td>
+        {#if isMany}<td><Time time={item.time} /></td><td class="number">{item.times}</td>{/if}</tr>
+    {/each}
+  </Table>
+  {#if found.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
+  {#if calculations.hasMoreOutages(runs)}<p class="quiet">For each time, the list contains only the {calculations.MOST_OUTAGES} most serious outages.</p>{/if}
+{/if}

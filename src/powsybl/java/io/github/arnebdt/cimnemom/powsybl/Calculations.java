@@ -24,15 +24,19 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /** Executes the calculations, and keeps their status in memory. */
-// [impl->dsn~calculation-module-interface~3]
+// [impl->dsn~calculation-module-interface~4]
 @Component
 class Calculations implements DisposableBean {
+
+    /** An older client sends no function. Then it is a power flow. */
+    enum Function { POWER_FLOW, OUTAGES }
 
     enum Status { WAITING, LOADING, CALCULATING, STORING, DONE, FAILED;
         boolean isDone() {
@@ -42,13 +46,17 @@ class Calculations implements DisposableBean {
 
     /**
      * @param commit      the version with the inputs
-     * @param branch      the branch for the result
+     * @param branch      the branch for the result. Outages have no result for the model, thus they need no branch.
      * @param authority   the authority of the result, or null if the grid has only one
      * @param incomplete  true if a missing model is not an error
      * @param key         the permission for the requests of this calculation
      */
     record Request(String dataset, String commit, String branch, List<String> authorities, Instant scenarioTime, String authority, boolean incomplete, String key, String message,
-                   Map<String, String> parameters) {
+                   Map<String, String> parameters, Function function) {
+
+        private boolean isPowerFlow() {
+            return function != Function.OUTAGES;
+        }
     }
 
     record Value(String name, String value, String unit) {
@@ -56,20 +64,26 @@ class Calculations implements DisposableBean {
 
     /**
      * @param violations   the violated limits, or null without a solution
+     * @param outages      the outages with a problem, or null for a power flow
      * @param milliseconds the duration of each step
      */
-    record Result(boolean converged, List<Value> values, List<Limits.Violation> violations, Map<String, Long> milliseconds) {
+    record Result(boolean converged, List<Value> values, List<Limits.Violation> violations, List<Outages.Outage> outages, Map<String, Long> milliseconds) {
     }
 
+    /** @param message the reason for a failure, or the progress */
     record State(UUID id, Status status, String message, Result result) {
     }
 
+    private static final String VIOLATED = "Violated limits";
+    private static final String HIGHEST = "Highest loading";
     private static final Logger LOG = LoggerFactory.getLogger(Calculations.class);
 
     private final PowsyblSettings settings;
     private final WarmNetworks networks;
     private final ExecutorService threads;
     private final ExecutorService storage;
+    /** The number of threads has a limit, because each calculation of outages uses only some of them. */
+    private final ExecutorService outageThreads = Executors.newCachedThreadPool(Thread.ofPlatform().name("outages-", 0).factory());
     /** The results that wait for their storage need memory. Thus their number has a limit. */
     private final Semaphore waiting;
     /** The results that wait, for each branch. A branch without an entry has no upload. */
@@ -90,11 +104,12 @@ class Calculations implements DisposableBean {
     public void destroy() {
         threads.shutdownNow();
         storage.shutdownNow();
+        outageThreads.shutdownNow();
     }
 
     State start(UUID id, Request request) {
-        if (request.dataset() == null || request.commit() == null || request.branch() == null || request.key() == null) {
-            throw new VersionException(Code.INVALID, "The members dataset, commit, branch and key are mandatory.");
+        if (request.dataset() == null || request.commit() == null || request.key() == null || request.isPowerFlow() && request.branch() == null) {
+            throw new VersionException(Code.INVALID, "The members dataset, commit and key are mandatory, and branch for a power flow.");
         }
         var parameters = Parameters.examine(request.parameters() == null ? Map.of() : request.parameters());
         var state = new State(id, Status.WAITING, null, null);
@@ -153,20 +168,34 @@ class Calculations implements DisposableBean {
             var parameters = Parameters.of(values);
             var start = System.nanoTime();
             entry = networks.take(service, request.dataset(), selection, Parameters.needsLoadDetails(parameters));
-            var authority = NmmNetworks.owner(entry.loaded(), request.authority());
+            var authority = request.isPowerFlow() ? NmmNetworks.owner(entry.loaded(), request.authority()) : null;
             var times = new LinkedHashMap<String, Long>();
             start = measure(times, "load", start);
 
             next(id, Status.CALCULATING, null);
             var answer = calculate(entry, parameters, !values.containsKey(Parameters.START));
-            measure(times, "calculate", start);
+            start = measure(times, "calculate", start);
             // Without a solution, the voltages of the last step have no meaning.
             var limits = answer.isFullyConverged() ? Limits.of(entry.loaded().network()) : null;
-            var result = new Result(answer.isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), times);
+            var result = new Result(answer.isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), null, times);
             if (!answer.isFullyConverged()) {
                 networks.giveBack(entry);
                 entry = null;
                 set(id, Status.FAILED, "The power flow has no solution. The service stored no result.", result);
+                return;
+            }
+            if (!request.isPowerFlow()) {
+                next(id, Status.CALCULATING, result);
+                var report = outages(id, entry.loaded().network(), parameters, values);
+                measure(times, "outages", start);
+                // The analysis used variants of the network. The next power flow starts without the old cache.
+                deleteCache(entry.loaded().network());
+                entry.setResult(null);
+                networks.giveBack(entry);
+                entry = null;
+                var all = new ArrayList<>(report.values());
+                result.values().stream().filter(value -> value.name().equals(VIOLATED) || value.name().equals(HIGHEST)).map(value -> new Value(value.name() + " without an outage", value.value(), value.unit())).forEach(all::add);
+                set(id, Status.DONE, null, new Result(true, all, result.violations(), report.outages(), times));
                 return;
             }
             // The user sees the values of the result while the service stores it.
@@ -193,6 +222,22 @@ class Calculations implements DisposableBean {
                 networks.discard();
             }
         }
+    }
+
+    // [impl->dsn~powsybl-outages~1]
+    private Outages.Report outages(UUID id, Network network, LoadFlowParameters parameters, Map<String, String> values) {
+        var last = new AtomicLong(System.nanoTime());
+        return Outages.examine(network, parameters, Parameters.outages(values), settings.calculations(), outageThreads, (done, all) -> {
+            if (isDone(id)) {
+                throw new CancellationException();
+            }
+            long now = System.nanoTime();
+            long before = last.get();
+            // Each new message wakes the clients that wait. Thus not each outage has one.
+            if (now - before > 1_000_000_000L && last.compareAndSet(before, now)) {
+                states.change(id, old -> old.status().isDone() ? old : new State(id, old.status(), done + " of " + all + " outages", old.result()));
+            }
+        });
     }
 
     /** A result that the service must store. */
@@ -264,7 +309,7 @@ class Calculations implements DisposableBean {
         for (var item : items) {
             var times = new LinkedHashMap<>(item.result().milliseconds());
             measure(times, "store", start);
-            set(item.id(), Status.DONE, null, new Result(true, item.result().values(), item.result().violations(), times));
+            set(item.id(), Status.DONE, null, new Result(true, item.result().values(), item.result().violations(), null, times));
         }
     }
 
@@ -337,9 +382,9 @@ class Calculations implements DisposableBean {
         var values = new ArrayList<Value>();
         // A person needs these values first.
         if (limits != null) {
-            values.add(new Value("Violated limits", String.valueOf(limits.count()), null));
+            values.add(new Value(VIOLATED, String.valueOf(limits.count()), null));
             if (limits.highest() != null) {
-                values.add(new Value("Highest loading", String.valueOf(limits.highest()), "%"));
+                values.add(new Value(HIGHEST, String.valueOf(limits.highest()), "%"));
             }
         }
         for (var part : result.getComponentResults()) {

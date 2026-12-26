@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.calculation;
 
 import io.github.arnebdt.cimnemom.nmm.access.CalculationKeys;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Function;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Result;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.State;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Status;
@@ -36,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A calculation has one run for each scenario time. The module decides how many runs operate at the same time.
  */
-// [impl->dsn~calculations~2]
+// [impl->dsn~calculations~3]
 @Component
 public class Calculations {
 
@@ -49,14 +50,14 @@ public class Calculations {
      * @param incomplete    true if a missing model is not an error
      * @param parameters    the parameters that are different from the usual values
      */
-    public record Request(String module, List<String> authorities, List<Instant> scenarioTimes, String authority, boolean incomplete, Map<String, String> parameters) {
+    public record Request(String module, Function function, List<String> authorities, List<Instant> scenarioTimes, String authority, boolean incomplete, Map<String, String> parameters) {
     }
 
     /**
      * The calculation of one time.
      *
      * @param id      the identifier for the module
-     * @param problem the reason for a failure
+     * @param problem the reason for a failure, or the progress
      */
     public record Run(UUID id, Instant scenarioTime, Status status, String problem, Result result) {
     }
@@ -64,7 +65,7 @@ public class Calculations {
     /**
      * @param from    the branch or the commit that the user selected
      * @param commit  the commit with the inputs
-     * @param branch  the temporary branch with the results, or null if there is no result
+     * @param branch  the temporary branch with the results, or null if there is no result for the model
      * @param message the description of the calculation for the history
      * @param change  the number of changes of the status. A client uses it to wait for the next one.
      */
@@ -119,8 +120,12 @@ public class Calculations {
         if (!module.available()) {
             throw new VersionException(Code.NOT_LOADED, "The module " + module.name() + " does not answer.");
         }
+        if (!module.functions().contains(request.function())) {
+            throw new VersionException(Code.INVALID, "The module " + module.name() + " does not have the function " + request.function() + ".");
+        }
         var user = users.current();
-        var branch = makeBranch(dataset, commit);
+        // Outages are not a state of the grid. Thus there is nothing to store in a model.
+        var branch = request.function() == Function.POWER_FLOW ? makeBranch(dataset, commit) : null;
         var runs = request.scenarioTimes().stream().map(time -> new Run(UUID.randomUUID(), time, Status.WAITING, null, null)).toList();
         var calculation = new Calculation(Uuid7.create(Instant.now()), dataset, request, module.version(), user.name(), Instant.now(), from == null ? commit.toString() : from,
                 commit, branch, message(module, commit, request), Status.WAITING, 0, runs);
@@ -129,7 +134,7 @@ public class Calculations {
         try {
             for (var run : runs) {
                 modules.start(module.name(), run.id(), new ModuleClient.Request(dataset, commit.toString(), branch, request.authorities(), run.scenarioTime(), request.authority(),
-                        request.incomplete(), key, calculation.message(), request.parameters()));
+                        request.incomplete(), key, calculation.message(), request.parameters(), request.function()));
                 started.add(run);
             }
         } catch (RuntimeException e) {
@@ -154,6 +159,9 @@ public class Calculations {
 
     /** If this is not possible, the store deletes the branch after some hours without use. */
     private void deleteBranch(Calculation calculation) {
+        if (calculation.branch() == null) {
+            return;
+        }
         try {
             store.send(HttpMethod.DELETE, StoreClient.path(calculation.dataset(), "/version/branches/" + StoreClient.encode(calculation.branch())), new HttpHeaders(), null).close();
         } catch (RuntimeException e) {
@@ -163,7 +171,7 @@ public class Calculations {
 
     /** All facts that a person needs to repeat the calculation. */
     private static String message(ModuleClient.Module module, UUID commit, Request request) {
-        var text = "Power flow with " + module.title() + " (" + module.version() + ") for the commit " + commit;
+        var text = request.function().title() + " with " + module.title() + " (" + module.version() + ") for the commit " + commit;
         if (!request.authorities().isEmpty()) {
             text += ", authorities " + String.join(", ", request.authorities());
         }
@@ -272,8 +280,6 @@ public class Calculations {
         var calculation = own(dataset, id);
         all.remove(id);
         calculation.runs().stream().filter(run -> !run.status().isDone()).parallel().forEach(run -> modules.stop(calculation.request().module(), run.id()));
-        if (calculation.branch() != null) {
-            deleteBranch(calculation);
-        }
+        deleteBranch(calculation);
     }
 }
