@@ -147,6 +147,23 @@ Covers:
 
 Needs: dsn
 
+### Copy Data to a Different Time
+`req~time-copy~1`
+
+Status: approved
+
+A user must be able to copy the inputs of a context to a different scenario time. The copies must refer to each other, and not to the data of the first time.
+
+If there is already data for the new time, the server must return an error.
+
+Rationale: A grid of the future needs its own time before an export. The data of today is also a good start for the next day.
+
+Covers:
+- `feat~contexts~1`
+- `feat~projects~1`
+
+Needs: dsn
+
 ### Messages about Changes
 `req~context-events~2`
 

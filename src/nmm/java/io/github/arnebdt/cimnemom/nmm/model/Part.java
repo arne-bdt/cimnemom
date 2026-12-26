@@ -95,6 +95,11 @@ public record Part(Kind kind, String profile, String owner, String time) {
         return profile + ":" + owner + (time.isEmpty() ? "" : ":" + time);
     }
 
+    /** The same part at a different scenario time. */
+    public Part at(Instant other) {
+        return new Part(kind, profile, owner, time(other));
+    }
+
     /** The key without the time. A context contains a maximum of one time for it. */
     public String series() {
         return kind + ":" + profile + ":" + owner;

@@ -126,7 +126,7 @@ We recommend to keep this limit. The [guide of ENTSO-E](https://eepublicdownload
 
 The project owner decides which proposals become requirements. The effort is an estimate relative to the parts that exist.
 
-The experiments show the state before these changes. Since then, the first part of P1 (the server rejects the second difference), P3 and P4 are built.
+The experiments show the state before these changes. Since then, the first part of P1 (the server rejects the second difference), P2, P3 and P4 are built.
 
 | Number | Proposal | Use cases | Effort |
 |---|---|---|---|
@@ -143,7 +143,7 @@ The experiments show the state before these changes. Since then, the first part 
 | P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large |
 | P12 | **Phases and low voltage**: a schema with phases, a module that calculates unbalanced grids, and a view by region | D7 | large |
 
-We recommend P2 next, because it removes the second danger. P5 to P7 follow. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
+P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. We recommend P5 to P7 next. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
 
 ## Experiments
 

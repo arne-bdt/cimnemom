@@ -6,6 +6,7 @@
   import { CHECKS, STATUSES, TODAY, again, cellOf, createProject, groupsOf, isOpen, readGrid, readProjects, rememberGrid } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
+  import CopyTime from '../parts/CopyTime.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import ProjectForm from '../parts/ProjectForm.svelte'
@@ -41,6 +42,10 @@
       rememberGrid(result.branch, `the grid of ${day}`)
       grid = { ...result, date: day }
     })
+  }
+  const kept = (branch, scenarioTime) => {
+    navigate({ ...model.NO_DETAILS, view: 'objects', at: `branch=${branch}`, into: '', scenarioTime })
+    reload()
   }
   const openGrid = (view) => model.writeSelection({ ...selection, ...model.NO_DETAILS, view, at: `branch=${grid.branch}`, into: '' })
 </script>
@@ -101,6 +106,11 @@
                   {#if reason === 'NEEDS_OTHER'}it needs {titles.get(needs)?.title ?? 'a project'}, and the grid does not contain that project.{:else}{counted(findings.filter(({ severity }) => severity === 'CONFLICT').length, 'conflict')}, because the branch main or an earlier project changed the same data.{/if}</li>{/each}</ul>
               {/if}
               <p><a href={openGrid('structure')}>Open the grid structure</a>{' '}<a href={openGrid('objects')}>Open the data</a>{' '}<a href={openGrid('validation')}>Validate it</a></p>
+              {#if may('EDIT')}
+                <h3>Keep this grid</h3>
+                <p>The server deletes a calculated grid after some time. A new branch keeps it. The grid also gets its own scenario time, thus you can calculate and export it as the model for this date. The copy contains the inputs and no results.</p>
+                {#key grid.branch}<CopyTime {data} grid={grid.branch} first={`${grid.date}T00:00:00Z`} name={`grid-${grid.date}`} done={kept} />{/key}
+              {/if}
             </div>
           {/if}
         </section>

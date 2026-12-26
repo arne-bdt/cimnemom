@@ -214,6 +214,29 @@ Covers:
 
 Needs: impl, utest
 
+### Copy to a Different Time
+`dsn~time-copy~1`
+
+Status: approved
+
+`POST /{dataset}/context/copy` with `{"scenarioTime": "2033-01-01T00:30:00Z"}` copies data in one commit. The parameters `branch`, `mas` and `scenarioTime` of the address select the data. The user needs the right "Edit".
+
+| Data of the context | Copy |
+|---|---|
+| Inputs, for example EQ and SSH | Yes. The information about the copy contains the new time. A period keeps its length. |
+| Data that already applies at the new time, for example an EQ for all times | No. The other copies use this data. |
+| Boundaries and common data | No |
+| Results, for example SV | No. A calculation makes them again. |
+
+A link to other copied data goes to its copy. A copy has no exchanged version. Thus the first export gives it a new identifier and the version 1.
+
+If there is already data for the slot of the new time, or if nothing needs a copy, the service returns the status 409.
+
+Covers:
+- `req~time-copy~1`
+
+Needs: impl, utest
+
 ### Messages about Changes
 `dsn~context-events~2`
 

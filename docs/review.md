@@ -64,6 +64,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R271 | 2026-12-26 | The server rejects a difference model if a different successor of its base is in the branch. | The experiment of the study lost a change without a message. A branch and a merge combine the two. | `req~difference-keeps-changes~1`, `dsn~difference-model-import~6` |
 | R272 | 2026-12-26 | A result of a power flow contains the violated limits. If the data has more than one set of limits and none is selected, all of them apply. | A warning too many is better than a missing one. A maximum of 50 for each time keeps the answers small. | `req~calculation-limits~1`, `dsn~powsybl-limits~1` |
 | R273 | 2026-12-26 | The parameter `until` exports a period in one archive, and the file names tell their content. | This is the usual exchange of a TSO. The rules for scenarios already select the correct models. | `req~export-period~1`, `req~export-names~1` |
+| R274 | 2026-12-26 | A user can copy the inputs of a context to a new scenario time. The page for projects uses this to keep a calculated grid. | The export of a future grid had the time of the present grid. A general function also helps for the next day. | `req~time-copy~1`, `dsn~time-copy~1` |
 
 ## Questions
 

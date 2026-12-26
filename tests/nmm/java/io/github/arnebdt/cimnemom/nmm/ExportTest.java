@@ -202,6 +202,45 @@ class ExportTest extends GridTestBase {
         assertProblem(send("GET", "/" + dataset + "/cimxml?scenarioTime=" + T1 + "&until=" + T2 + "&graph=cgmes:model:EQ", null), 400, "invalid");
     }
 
+    private HttpResponse<String> copy(String from, String to) throws Exception {
+        return send("POST", "/" + dataset + "/context/copy?branch=future&scenarioTime=" + from + mas(NORTH), "{\"scenarioTime\":\"" + to + "\"}", "Content-Type", "application/json");
+    }
+
+    private java.util.Set<String> profiles(String time) throws Exception {
+        var report = send("GET", "/" + dataset + "/context?branch=future&scenarioTime=" + time + mas(NORTH), null);
+        assertThat(report.statusCode()).as(report.body()).isEqualTo(200);
+        return JsonMapper.shared().readTree(report.body()).get("models").valueStream().filter(item -> item.get("data").asString().startsWith("cgmes:model:"))
+                .map(item -> item.get("profile").asString()).collect(java.util.stream.Collectors.toSet());
+    }
+
+    // [utest->dsn~time-copy~1]
+    @Test
+    void theInputsGetADifferentScenarioTime() throws Exception {
+        loadNorth();
+        var next = "2033-01-01T00:30:00Z";
+        assertThat(send("POST", "/" + dataset + "/version/branches", "{\"name\":\"future\",\"from\":\"main\"}", "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        var copy = copy(T1, next);
+        assertThat(copy.statusCode()).as(copy.body()).isEqualTo(201);
+        // A calculation makes the results again.
+        assertThat(profiles(next)).containsExactlyInAnyOrder("EQ", "SSH");
+        assertThat(profiles(T1)).contains("TP", "SV");
+        var files = files(bytes("/cimxml?branch=future&scenarioTime=" + next + mas(NORTH)));
+        assertThat(files.keySet()).doesNotContain(EQ, SSH1);
+        var eq = files.entrySet().stream().filter(file -> file.getValue().contains("CoreEquipment") || file.getValue().contains("/Equipment")).filter(file -> file.getValue().contains(next)).findFirst().orElseThrow();
+        // The new SSH needs the new EQ, and not the old one.
+        assertThat(files.values()).anyMatch(file -> file.contains("SteadyState") && file.contains(next) && file.contains("DependentOn rdf:resource=\"urn:uuid:" + eq.getKey()) && file.contains("ssh 1"));
+        assertProblem(copy(T1, next), 409, "exists");
+        assertProblem(copy(T1, T1), 409, "exists");
+        assertProblem(copy(T1, "tomorrow"), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/context/copy?commit=" + UUID.randomUUID(), "{\"scenarioTime\":\"" + next + "\"}", "Content-Type", "application/json"), 400, "invalid");
+        // An EQ for all times needs no copy.
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions?branch=future", "{\"profiles\":{\"EQ\":\"global\"}}", "Content-Type", "application/json").statusCode()).isIn(200, 201);
+        var later = copy(T1, "2034-01-01T00:30:00Z");
+        assertThat(later.statusCode()).as(later.body()).isEqualTo(201);
+        assertThat(later.body()).contains("2034-01-01T00:30:00Z: SSH\"");
+        assertThat(profiles("2034-01-01T00:30:00Z")).containsExactlyInAnyOrder("EQ", "SSH");
+    }
+
     // [utest->dsn~scenario-export~1]
     @Test
     void oldResultsAreNotInTheArchive() throws Exception {

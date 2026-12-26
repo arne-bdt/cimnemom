@@ -852,6 +852,17 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     await expect(heading('Wind Station')).toBeVisible()
     await expect(button('Edit')).toHaveCount(0)
   })
+  await test.step('keep the grid in a branch, with its own scenario time', async () => {
+    await page.goto(`/?dataset=${dataset}&view=projects`)
+    await page.getByLabel('Date', { exact: true }).fill('2051-01-01')
+    await button('Calculate').click()
+    await expect(page.getByLabel('Name of a new branch')).toHaveValue('grid-2051-01-01')
+    await button('Make the branch').click()
+    await expect(page.getByLabel('Version', { exact: true })).toHaveValue('branch=grid-2051-01-01')
+    expect(page.url()).toContain('scenarioTime=2051-01-01T00')
+    const models = await (await page.request.get(`/${dataset}/context?branch=grid-2051-01-01&scenarioTime=2051-01-01T00:00:00Z`)).json()
+    expect(models.models.map(({ profile }) => profile).sort()).toEqual(['EQ', 'SSH'])
+  })
   expect(problems).toEqual([])
 })
 

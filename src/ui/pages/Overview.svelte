@@ -1,12 +1,19 @@
 <script>
   // [impl->dsn~ui-overview~1]
   import { Select, SelectItem } from 'carbon-components-svelte'
+  import { may, mayChange } from '../lib/access.js'
   import * as model from '../lib/model.js'
+  import CopyTime from '../parts/CopyTime.svelte'
   import Legend from '../parts/Legend.svelte'
   import Marks from '../parts/Marks.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
-  let { selection, data, navigate } = $props()
+  let { selection, data, navigate, reload } = $props()
+  const branch = $derived(!selection.at ? 'main' : selection.at.startsWith('branch=') ? selection.at.slice(7) : '')
+  const copied = (_, scenarioTime) => {
+    navigate({ ...model.NO_DETAILS, view: 'overview', day: '', scenarioTime })
+    reload()
+  }
   const view = $derived(model.overview(data.entries, selection.day))
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, start: '', version: '', ...change })
   const nameOf = (row) => `${model.showAuthority(row.authority)}${row.kind === 'grid' ? '' : ` (${row.kind})`}`
@@ -63,4 +70,9 @@
     </Table>
   {/if}
   <Legend />
+  {#if branch && may('EDIT') && mayChange(branch)}
+    <h2>Copy the data of a time</h2>
+    <p>The copy contains the inputs of {selection.mas.length ? selection.mas.map(model.showAuthority).join(', ') : 'all authorities'}, for example the loads of today as a start for tomorrow. A calculation makes the results.</p>
+    <CopyTime {data} mas={selection.mas} {branch} done={copied} />
+  {/if}
 {/if}

@@ -56,6 +56,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/scenarios` | Make a scenario. `GET /{dataset}/scenario` shows the origin of a scenario. |
 | `/{dataset}/scenario/cimxml` | Export all models of a scenario. With `difference=true`, only the first time has full models |
 | `/{dataset}/models` | List all working data with its exchanged models |
+| `/{dataset}/context/copy` | Copy the inputs of a context to a different scenario time |
 | `/{dataset}/cimxml/log` | List the imports and exports |
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
 | `/{dataset}/shacl` | Validate with SHACL |

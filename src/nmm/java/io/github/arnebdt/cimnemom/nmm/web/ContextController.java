@@ -7,10 +7,16 @@ import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.exchange.TimeCopy;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.store.Version;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -23,6 +29,8 @@ import org.apache.jena.graph.Node;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The report of a context, and the list of all working data. */
@@ -35,9 +43,11 @@ class ContextController {
     private final StoreClient store;
     private final WorkingDataCache workingData;
     private final Register register;
+    private final TimeCopy copies;
 
-    ContextController(Contexts contexts, StoreClient store, WorkingDataCache workingData, Register register, Users users) {
+    ContextController(Contexts contexts, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies) {
         this.users = users;
+        this.copies = copies;
         this.contexts = contexts;
         this.store = store;
         this.workingData = workingData;
@@ -49,6 +59,20 @@ class ContextController {
     ResponseEntity<Context.Report> context(@PathVariable String dataset, HttpServletRequest request) {
         var context = contexts.resolve(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())));
         return ResponseEntity.ok().eTag("\"" + context.commit() + "\"").body(context.report());
+    }
+
+    /** @param scenarioTime the scenario time of the copy */
+    record Copy(String scenarioTime) {
+    }
+
+    /** Copy the inputs of the context to a different scenario time of the same branch. */
+    @Needs(Right.EDIT)
+    @PostMapping("/{dataset}/context/copy")
+    ResponseEntity<Commit> copy(@PathVariable String dataset, @RequestBody Copy copy, HttpServletRequest request) {
+        if (copy.scenarioTime() == null) {
+            throw new VersionException(Code.INVALID, "The member scenarioTime is missing.");
+        }
+        return Requests.response(dataset, copies.copy(dataset, Version.of(request), ContextRequest.of(ContextRequest.parameters(request.getQueryString())), Part.parseTime(copy.scenarioTime())));
     }
 
     /** One exchanged model in the list. */

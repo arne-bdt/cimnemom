@@ -37,6 +37,21 @@ Covers:
 
 Needs: impl, utest
 
+### Form for a Copy
+`dsn~ui-time-copy~1`
+
+Status: approved
+
+The form [copies the inputs](contexts.md#copy-to-a-different-time) of one scenario time to a new one. It is on two pages:
+
+- **Models:** the copy goes into the selected branch, if the user can change it.
+- **Projects:** a calculated grid first gets a new branch, because the server deletes it after some time. The usual time is the start of the selected date. If the copy is not possible, the page deletes the new branch again.
+
+Covers:
+- `req~time-copy~1`
+
+Needs: impl, utest
+
 ### Context Page
 `dsn~ui-context~1`
 

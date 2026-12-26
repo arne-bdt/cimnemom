@@ -112,6 +112,8 @@ Select "New project" for a plan of your own. "Open the data of the project" lead
 
 And how does the grid look on a certain day? Enter a date below "Future grid" and select "Calculate". The server adds all agreed projects up to this date to `main`. You can also include the projects that are only planned. The result is a grid that you can open and validate, but nothing in `main` changes. The page also names each project that did not fit, with the reason.
 
+The server deletes this grid after some time. If you need it longer, use "Keep this grid": it gets a branch and a scenario time of its own. Then you can calculate it and send it to somebody, like any other model.
+
 ## Try something without a risk
 
 *The problem: "what if" questions need many changes that nobody wants to keep.*
