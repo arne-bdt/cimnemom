@@ -113,8 +113,9 @@
       if (next.dataset) {
         next.base = `/${encodeURIComponent(next.dataset)}`
         version = new URLSearchParams(model.versionParameters(at))
-        next.refs = await read(`${next.base}/version/refs`, signal)
         try {
+          // A user can lose the access to a dataset at each time. Pages such as the settings must operate all the same.
+          next.refs = await read(`${next.base}/version/refs`, signal)
           const { commit, content } = await readWithCommit(`${next.base}/models?${version}`, signal)
           Object.assign(next, { commit, entries: content })
         } catch (error) {

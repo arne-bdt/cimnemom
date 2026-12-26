@@ -841,6 +841,18 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
   expect(problems).toEqual([])
 })
 
+// [utest->dsn~ui-pages~1]
+test('the settings operate if the user cannot read the dataset', async ({ page }) => {
+  await page.route('**/session*', async (route) => route.fulfill({ json: { login: false, rights: ['READ'], roles: [], grants: [], protectedBranches: [] } }))
+  await page.route('**/datasets', (route) => route.fulfill({ json: ['closed'] }))
+  await page.route('**/closed/**', (route) => route.fulfill({ status: 403, json: { detail: 'You cannot see this dataset.', code: 'forbidden' } }))
+  await page.goto('/?view=settings')
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true, level: 1 })).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByText('You cannot see this dataset.')).toBeVisible()
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 // [utest->dsn~login-notice~1]
 test('a user must confirm the notice before the work', async ({ page }) => {
   let isConfirmed = false
