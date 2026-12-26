@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -127,14 +128,7 @@ public final class DatasetState implements State {
 
     /** Remove the changes that have no effect on this state. */
     public Changes effective(Changes changes) {
-        var effective = new Changes();
-        changes.graphs().forEach((name, change) -> {
-            var kept = change.effectiveOn(graph(name));
-            if (!kept.isEmpty()) {
-                effective.graphs().put(name, kept);
-            }
-        });
-        return effective;
+        return changes.effective((name, change) -> change.effectiveOn(graph(name)));
     }
 
     /** Make the state after the changes. */
@@ -171,9 +165,15 @@ public final class DatasetState implements State {
 
     /** Find the changes that make this state equal to the other state. */
     public Changes changesTo(DatasetState other) {
+        return changesTo(other, name -> true);
+    }
+
+    /** Find the changes in some of the graphs. */
+    public Changes changesTo(DatasetState other, Predicate<Node> filter) {
         var changes = new Changes();
         var names = new LinkedHashSet<>(graphs.keySet());
         names.addAll(other.graphs.keySet());
+        names.removeIf(filter.negate());
         for (var name : names) {
             var change = state(name).changesTo(other.state(name));
             if (!change.isEmpty()) {

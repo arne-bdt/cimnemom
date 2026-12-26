@@ -422,7 +422,23 @@ class ServerTest extends ServerTestBase {
         assertThat(response.body()).contains("\"subject\":\"http://example.org/a\"", "\"predicate\":\"http://example.org/p\"");
     }
 
-    // [utest->dsn~changes-since~1]
+    // [utest->dsn~sparql-query~1]
+    @Test
+    void showsAStatementOfTwoSelectedGraphsOneTime() throws Exception {
+        put(":a :p 1 . :b :p 2");
+        send("PUT", "/" + dataset + "/data?graph=" + encode("http://example.org/h"), "PREFIX : <http://example.org/> :a :p 1 . :c :p 3", "Content-Type", TURTLE);
+        var g = "&default-graph-uri=" + encode("http://example.org/g");
+        var h = "&default-graph-uri=" + encode("http://example.org/h");
+        var values = "SELECT ?o { ?s ?p ?o } ORDER BY ?o";
+        assertThat(query(values, h)).isEqualTo("o\n1\n3\n");
+        // A statement that is in the two graphs appears one time.
+        assertThat(query(values, g + h + g)).isEqualTo("o\n1\n2\n3\n");
+        assertThat(query("SELECT ?o FROM :g FROM :h { ?s ?p ?o } ORDER BY ?o", "")).isEqualTo("o\n1\n2\n3\n");
+        var names = "SELECT DISTINCT ?g { { GRAPH ?g { ?s ?p ?o } } UNION { ?s ?p ?o BIND('default' AS ?g) } }";
+        assertThat(query(names, "&named-graph-uri=" + encode("http://example.org/h") + "&named-graph-uri=" + encode("http://example.org/absent"))).isEqualTo("g\nhttp://example.org/h\n");
+    }
+
+    // [utest->dsn~changes-since~2]
     @Test
     void returnsTheChangesOfABranch() throws Exception {
         put(":a :p 1");
@@ -432,6 +448,8 @@ class ServerTest extends ServerTestBase {
         assertThat(response.body()).contains("D <http://example.org/a> <http://example.org/p> 1 ", "A <http://example.org/a> <http://example.org/p> 2 ");
         assertThat(response.headers().firstValue("SPARQL-VC-Bases")).isPresent();
         assertThat(response.headers().firstValue("ETag")).isPresent();
+        assertThat(send("GET", "/" + dataset + "/version/changes?branch=work&since=main&graph=" + encode("http://example.org/g"), null).body()).contains("A <http://example.org/a>");
+        assertThat(send("GET", "/" + dataset + "/version/changes?branch=work&since=main&graph=" + encode("http://example.org/x"), null).body()).doesNotContain("A <http://example.org/a>");
         assertProblem(send("GET", "/" + dataset + "/version/changes?branch=work&since=none", null), 404, "not_found");
         assertProblem(send("GET", "/" + dataset + "/version/changes?branch=work", null), 400, "invalid");
     }
@@ -947,7 +965,7 @@ class ServerTest extends ServerTestBase {
         assertThat(entries("")).hasSize(2).contains(M1 + ".xml").doesNotContain(M2 + ".xml");
     }
 
-    // [utest->dsn~changes-transfer~1]
+    // [utest->dsn~changes-transfer~2]
     @Test
     void blankNodesKeepTheirIdentityBetweenTheServices() throws Exception {
         var model = full(M1, "a", false).replace("</cim:Breaker>", "<cim:IdentifiedObject.address><cim:StreetAddress><cim:StreetAddress.town>x</cim:StreetAddress.town>"

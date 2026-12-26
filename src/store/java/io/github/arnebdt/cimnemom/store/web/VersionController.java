@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -235,12 +236,12 @@ class VersionController {
      *
      * @param since the name of a branch, the name of a tag or a commit ID
      */
-    // [impl->dsn~changes-since~1]
+    // [impl->dsn~changes-since~2]
     @GetMapping("/changes")
-    void changesSince(@PathVariable String dataset, @RequestParam String since, HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+    void changesSince(@PathVariable String dataset, @RequestParam String since, @RequestParam(name = "graph", required = false) Set<String> graphs,
+                      HttpServletRequest request, HttpServletResponse response) throws IOException {
         var store = datasets.get(dataset);
-        var found = store.changesSince(Version.of(dataset, request).selector(), find(store, since));
+        var found = store.changesSince(Version.of(dataset, request).selector(), find(store, since), name -> graphs == null || graphs.contains(name.toString()));
         response.setHeader(VersionHeaders.BASES, found.base().id().toString());
         Version.access(request).visible(found.changes()).write(Responses.start(response, MediaType.parseMediaType(VersionHeaders.PATCH + ";charset=utf-8"), found.version()));
     }
@@ -267,7 +268,7 @@ class VersionController {
             throw new VersionException(Code.INVALID, "The parameters graph and disable need the parameter shapes.");
         }
         boolean binary = request.getContentType().startsWith(VersionHeaders.CHANGES);
-        Changes changes = binary ? Blobs.readChanges(request.getInputStream()) : Changes.read(request.getInputStream());
+        Changes changes = binary ? Blobs.readFinalChanges(request.getInputStream()) : Changes.read(request.getInputStream());
         // Statements without an effect disappear later. Without this examination, the answer tells if a hidden statement exists.
         Version.access(request).requireRead(changes);
         Function<DatasetState, Changes> edit = state -> {

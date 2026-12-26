@@ -11,8 +11,10 @@ import com.powsybl.iidm.serde.NetworkSerDe;
 import com.powsybl.loadflow.LoadFlow;
 import com.powsybl.triplestore.api.PropertyBags;
 import com.powsybl.triplestore.impl.rdf4j.TripleStoreRDF4J;
+import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.nmm.NmmApplication;
 import io.github.arnebdt.cimnemom.store.StoreApplication;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -23,11 +25,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.apache.jena.riot.RDFParser;
+import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -147,13 +152,14 @@ class NmmNetworksTest {
         assertSame(Cgmes3Catalog.microGrid().dataSource());
     }
 
-    // [utest->dsn~powsybl-results~1]
+    // [utest->dsn~powsybl-results~2]
     @Test
     void theResultOfAPowerFlowIsInTheContext() throws Exception {
         var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());
         var service = service(dataset);
         var loaded = service.load(ALL);
         assertThat(LoadFlow.run(loaded.network()).isFullyConverged()).isTrue();
+        assertThat(states(service.results(loaded, null))).hasSizeGreaterThan(50).isEqualTo(states(service.results(loaded, null)));
         service.sendResults(loaded, null, "Power flow");
         var context = send("GET", "/" + dataset + "/context", new byte[0], "text/plain").body();
         assertThat(context).contains("\"graph\":\"cgmes:model:SV\"");
@@ -162,6 +168,14 @@ class NmmNetworksTest {
             var other = again.getBusView().getBus(bus.getId());
             assertThat(other.getV()).as(bus.getId()).isCloseTo(bus.getV(), Offset.offset(1e-3));
         }
+    }
+
+    /** The identifiers of the state objects are the same in each result. */
+    private static Set<String> states(byte[] result) {
+        var data = DatasetGraphFactory.create();
+        RDFParser.source(new ByteArrayInputStream(result)).lang(JellyLanguage.JELLY).parse(data);
+        return data.stream().filter(quad -> quad.getObject().isURI() && quad.getObject().getURI().contains("#Sv")).map(quad -> quad.getSubject() + " " + quad.getObject())
+                .collect(Collectors.toSet());
     }
 
     // [utest->dsn~powsybl-queries~1]
@@ -197,7 +211,7 @@ class NmmNetworksTest {
         assertThat(without(others, lines)).as("only in the new network").isEmpty();
     }
 
-    // [utest->dsn~powsybl-updates~1]
+    // [utest->dsn~powsybl-updates~2]
     @Test
     void newValuesChangeTheSameNetwork() throws Exception {
         for (var files : List.of(Cgmes3Catalog.svedala().dataSource(), Cgmes3Catalog.microGrid().dataSource())) {
@@ -222,7 +236,7 @@ class NmmNetworksTest {
         }
     }
 
-    // [utest->dsn~powsybl-updates~1]
+    // [utest->dsn~powsybl-updates~2]
     @Test
     void aResultDoesNotChangeTheNetworkButNewEquipmentDoes() throws Exception {
         var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());

@@ -89,7 +89,7 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
      * Use the results of an earlier commit. The changes are all differences between the models of the two commits.
      * Only the queries that cannot show them go to the service again.
      */
-    // [impl->dsn~powsybl-updates~1]
+    // [impl->dsn~powsybl-updates~2]
     void reuse(NmmTripleStore earlier, ChangedRows changes) {
         earlier.results.entrySet().parallelStream().filter(entry -> entry.getValue().isDone() && !entry.getValue().isCompletedExceptionally()).forEach(entry ->
                 changes.apply(entry.getKey(), entry.getValue().join(), this::text).ifPresent(rows -> results.putIfAbsent(entry.getKey(),

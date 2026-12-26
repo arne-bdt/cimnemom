@@ -38,9 +38,12 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R245 | 2026-12-26 | Calculation modules are programs of their own and use HTTP. You can operate more than one module, and each calculation gets its own temporary branch. | You asked for PowSyBl, Sparlectra and other modules at the same time. They use different languages. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
 | R246 | 2026-12-26 | The PowSyBl module keeps the queries of PowSyBl. | Our own queries save less than one second of approximately 6 s, and each new version can change them. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
 | R247 | 2026-12-26 | A result of a calculation is working data, and not an exchanged model. | Its inputs can contain changes that nobody exported. An export then gives the identifiers. | `dsn~working-data-links~1` |
-| R248 | 2026-12-26 | The module does not send the injections for slack nodes. | PowSyBl cannot read them again in a node-breaker grid. | `dsn~powsybl-results~1` |
-| R249 | 2026-12-26 | The PowSyBl module keeps a network in memory and reads only new SSH values. Other changes give a new network. | Users expect the result almost immediately. The import of a large grid needs 5 s to 11 s, and this update less than 1 s. | `req~powsybl-update~1`, `dsn~powsybl-updates~1` |
+| R248 | 2026-12-26 | The module does not send the injections for slack nodes. | PowSyBl cannot read them again in a node-breaker grid. | `dsn~powsybl-results~2` |
+| R249 | 2026-12-26 | The PowSyBl module keeps a network in memory and reads only new SSH values. Other changes give a new network. | Users expect the result almost immediately. The import of a large grid needs 5 s to 11 s, and this update less than 1 s. | `req~powsybl-update~1`, `dsn~powsybl-updates~2` |
 | R250 | 2026-12-26 | PowSyBl keeps its library KLU. | CSparseJ was slower with the matrix of a real grid, and the matrix calculations are only 16% of a power flow. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
+| R251 | 2026-12-26 | The identifiers of SV objects from PowSyBl depend on the terminal or the node, and not on chance. | Only the values change between two results. The services then need half of the time for a new result. | `dsn~powsybl-results~2` |
+| R252 | 2026-12-26 | The store keeps the received blobs and does not make them again. | The two services use the same format. This was the largest part of the time for a commit. | `dsn~changes-transfer~2` |
+| R253 | 2026-12-26 | The queries of PowSyBl stay the same, and the union continues to examine equal statements. | Other queries save only 4%, and without the examination there are too many rows. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
 
 ## Questions
 

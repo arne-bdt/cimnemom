@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.powsybl;
 import com.powsybl.triplestore.api.PropertyBag;
 import com.powsybl.triplestore.api.PropertyBags;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
+import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
@@ -25,7 +27,7 @@ import org.apache.jena.sparql.syntax.ElementWalker;
  * Puts changed values into the rows of an earlier query. This is possible if the query only shows the value and does not use it for a different purpose.
  * In all other cases, there is no result, and the service must answer the query again.
  */
-// [impl->dsn~powsybl-updates~1]
+// [impl->dsn~powsybl-updates~2]
 final class ChangedRows {
 
     /** A property that some objects have now, but not before, or the opposite, or with more than one value. */
@@ -36,27 +38,25 @@ final class ChangedRows {
     private ChangedRows() {
     }
 
-    static ChangedRows between(Set<Triple> before, Set<Triple> after) {
+    /** @param after all statements after the change */
+    static ChangedRows of(Collection<Triple> deletions, Collection<Triple> additions, Graph after) {
         var result = new ChangedRows();
-        var old = new HashMap<Node, Map<Node, Integer>>();
-        before.stream().filter(triple -> !after.contains(triple))
-                .forEach(triple -> old.computeIfAbsent(triple.getPredicate(), key -> new HashMap<>()).merge(triple.getSubject(), 1, Integer::sum));
-        after.stream().filter(triple -> !before.contains(triple)).forEach(triple -> {
-            var known = old.getOrDefault(triple.getPredicate(), Map.of()).get(triple.getSubject());
-            var previous = result.values.computeIfAbsent(triple.getPredicate(), key -> new HashMap<>()).put(triple.getSubject(), triple.getObject());
-            if (known == null || known > 1 || previous != null) {
+        var old = new HashSet<List<Node>>();
+        for (var triple : deletions) {
+            if (!old.add(List.of(triple.getSubject(), triple.getPredicate()))) {
                 result.unsafe.add(triple.getPredicate());
             }
-        });
-        old.forEach((property, objects) -> {
-            if (!result.values.getOrDefault(property, Map.of()).keySet().containsAll(objects.keySet())) {
+        }
+        for (var triple : additions) {
+            var property = triple.getPredicate();
+            result.values.computeIfAbsent(property, key -> new HashMap<>()).put(triple.getSubject(), triple.getObject());
+            // One of two values of a property can change, and the other one stays.
+            if (!old.remove(List.of(triple.getSubject(), property)) || after.find(triple.getSubject(), property, Node.ANY).toList().size() != 1) {
                 result.unsafe.add(property);
             }
-        });
-        // One of two values of a property can change, and the other one stays.
-        var seen = new HashSet<List<Node>>();
-        after.stream().filter(triple -> result.values.containsKey(triple.getPredicate()))
-                .filter(triple -> !seen.add(List.of(triple.getSubject(), triple.getPredicate()))).forEach(triple -> result.unsafe.add(triple.getPredicate()));
+        }
+        // Statements that disappeared without a new value
+        old.forEach(key -> result.unsafe.add(key.getLast()));
         return result;
     }
 

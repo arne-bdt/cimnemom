@@ -101,7 +101,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads Only the Changes
-`dsn~powsybl-updates~1`
+`dsn~powsybl-updates~2`
 
 Status: approved
 
@@ -113,7 +113,7 @@ A network in memory can get the values of a newer commit or of a different time.
 | SV data. In a grid with connectivity nodes, also TP data | None. The network keeps its voltages as start values |
 | All other data, or different authorities | A new network |
 
-1. The module reads all SSH statements and compares them with the statements that it read before.
+1. The module keeps all SSH statements in memory. It gets the [differences](versions.md) between the two commits. For a different time, or if the newer commit does not contain the older one, it reads all statements and compares them.
 2. It keeps the rows of the queries that PowSyBl uses for an update. It puts the new values into these rows.
 3. PowSyBl then does its usual update with these rows.
 
@@ -129,13 +129,15 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Sends Its Results
-`dsn~powsybl-results~1`
+`dsn~powsybl-results~2`
 
 Status: approved
 
 PowSyBl writes its results only with the Java interface for XML documents. The class `TripleWriter` implements this interface, but it makes statements and no text. An unknown call is an error.
 
 The module sends the SV model. If the grid contains connectivity nodes, PowSyBl calculates the topological nodes, and the module also sends the TP model. The two models are in one Jelly document, thus the branch gets one commit. The headers name the EQ, SSH and TP data that the module read.
+
+PowSyBl gives a new random identifier to each object of the SV model. The module replaces it with an identifier that depends on the class and on the object with this state, for example the terminal. Thus only the values change between two results, and the services write approximately half of the statements.
 
 PowSyBl cannot read its injections for slack nodes again in such a grid. Thus the module does not write them.
 

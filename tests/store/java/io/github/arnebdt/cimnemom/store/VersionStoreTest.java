@@ -554,7 +554,7 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 4");
     }
 
-    // [utest->dsn~changes-since~1]
+    // [utest->dsn~changes-since~2]
     @Test
     void calculatesTheChangesSinceTheCommonCommit() {
         var base = put(MAIN, ":a :p 1 . :b :p 1").orElseThrow();
@@ -563,7 +563,7 @@ class VersionStoreTest {
         put(name, ":a :p 3 . :b :p 1");
         put(MAIN, ":a :p 1 . :b :p 9");
         // The changes of the other branch, and the values between the commits, are not in the result.
-        var since = store.changesSince(branch(name), Selector.DEFAULT);
+        var since = store.changesSince(branch(name), Selector.DEFAULT, graph -> true);
         assertThat(since.base().id()).isEqualTo(base.id());
         assertThat(since.version().id()).isEqualTo(store.resolve(branch(name)).id());
         assertThat(since.changes().additions()).isEqualTo(1);
@@ -571,9 +571,9 @@ class VersionStoreTest {
         // After a merge, the newest commit of the other branch is the common commit.
         var newest = store.resolve(Selector.DEFAULT).id();
         store.merge(name, Selector.DEFAULT, null, INFO);
-        assertThat(store.changesSince(branch(name), Selector.DEFAULT).base().id()).isEqualTo(newest);
-        assertThat(store.changesSince(branch(name), Selector.DEFAULT).changes().additions()).isEqualTo(1);
-        assertThat(store.changesSince(Selector.DEFAULT, branch(name)).changes().isEmpty()).isTrue();
+        assertThat(store.changesSince(branch(name), Selector.DEFAULT, graph -> true).base().id()).isEqualTo(newest);
+        assertThat(store.changesSince(branch(name), Selector.DEFAULT, graph -> true).changes().additions()).isEqualTo(1);
+        assertThat(store.changesSince(Selector.DEFAULT, branch(name), graph -> true).changes().isEmpty()).isTrue();
     }
 
     // [utest->dsn~temporary-branches~1]

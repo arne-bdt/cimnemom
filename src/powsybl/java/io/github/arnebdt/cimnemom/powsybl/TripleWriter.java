@@ -3,8 +3,13 @@ package io.github.arnebdt.cimnemom.powsybl;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import javax.xml.stream.XMLStreamWriter;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -17,7 +22,7 @@ import org.apache.jena.vocabulary.RDF;
  *
  * <p>There is no XML text at any time. An unknown call is an error, because a lost statement is worse than no result.
  */
-// [impl->dsn~powsybl-results~1]
+// [impl->dsn~powsybl-results~2]
 final class TripleWriter implements InvocationHandler {
 
     private static final String RDF_NS = RDF.getURI();
@@ -40,6 +45,9 @@ final class TripleWriter implements InvocationHandler {
 
     private final StreamRDF out;
     private final Deque<Element> open = new ArrayDeque<>();
+    /** The statements of the open object */
+    private final List<Triple> properties = new ArrayList<>();
+    private final Set<String> stable = new HashSet<>();
 
     private TripleWriter(StreamRDF out) {
         this.out = out;
@@ -108,7 +116,7 @@ final class TripleWriter implements InvocationHandler {
         switch (name) {
             case "ID", "about" -> {
                 element.subject = identifier(value);
-                out.triple(Triple.create(element.subject, RDF.type.asNode(), element.name));
+                properties.clear();
             }
             case "resource" -> element.resource = identifier(value);
             default -> throw new IllegalStateException("Unknown attribute: " + namespace + name);
@@ -119,8 +127,30 @@ final class TripleWriter implements InvocationHandler {
         var element = open.pop();
         if (element.isProperty) {
             // The NMM service adds the datatype from the schema.
-            out.triple(Triple.create(open.element().subject, element.name,
+            properties.add(Triple.create(open.element().subject, element.name,
                     element.resource != null ? element.resource : NodeFactory.createLiteralString(element.text == null ? "" : element.text.toString())));
+        } else if (element.subject != null) {
+            var subject = stable(element);
+            out.triple(Triple.create(subject, RDF.type.asNode(), element.name));
+            properties.forEach(triple -> out.triple(Triple.create(subject, triple.getPredicate(), triple.getObject())));
+            properties.clear();
         }
+    }
+
+    /**
+     * PowSyBl gives a new random identifier to each object of the SV model. No other object refers to it. This identifier depends on the
+     * object with the state, for example the terminal. Thus the next result contains the same objects, and only the values change.
+     */
+    private Node stable(Element element) {
+        var references = properties.stream().filter(triple -> triple.getObject().isURI()).map(triple -> triple.getObject().getURI()).sorted().toList();
+        if (!element.name.getLocalName().startsWith("Sv") || references.isEmpty()) {
+            return element.subject;
+        }
+        String id;
+        int number = 0;
+        do {
+            id = UUID + java.util.UUID.nameUUIDFromBytes((element.name + " " + references + " " + number++).getBytes(StandardCharsets.UTF_8));
+        } while (!stable.add(id));
+        return NodeFactory.createURI(id);
     }
 }

@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.query.Query;
 import org.apache.jena.query.QueryFactory;
 import org.apache.jena.query.ResultSet;
@@ -18,6 +20,9 @@ import org.apache.jena.riot.ResultSetMgr;
 import org.apache.jena.riot.resultset.ResultSetLang;
 import org.apache.jena.shared.impl.PrefixMappingImpl;
 import org.apache.jena.sparql.core.DatasetGraph;
+import org.apache.jena.sparql.core.DatasetGraphMapLink;
+import org.apache.jena.sparql.core.DatasetGraphReadOnly;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.exec.QueryExec;
 
 /** Executes a SPARQL query on one version of a dataset. */
@@ -83,13 +88,32 @@ public final class SparqlQuery {
         return List.of(ResultSetLang.RS_JSON, ResultSetLang.RS_XML, ResultSetLang.RS_CSV, ResultSetLang.RS_TSV, JellySparqlLanguage.JELLY_SPARQL);
     }
 
+    /** The dataset with only the selected graphs. The union of Jena is slow, because it keeps all results of a search to find equal ones. */
+    // [impl->dsn~sparql-query~1]
+    private DatasetGraph selected(DatasetGraph data) {
+        var parts = query.getGraphURIs().stream().distinct().map(NodeFactory::createURI)
+                .map(name -> Quad.isDefaultGraph(name) ? data.getDefaultGraph() : Quad.isUnionGraph(name) ? data.getUnionGraph() : data.getGraph(name)).toList();
+        var result = new DatasetGraphMapLink(parts.isEmpty() ? Graph.emptyGraph : View.union(parts));
+        query.getNamedGraphURIs().stream().distinct().map(NodeFactory::createURI).filter(data::containsGraph)
+                .forEach(name -> result.addGraph(name, data.getGraph(name)));
+        return new DatasetGraphReadOnly(result);
+    }
+
     /**
      * Execute the query and write the result.
      *
      * @throws org.apache.jena.query.QueryCancelledException after the time limit
      */
     public void execute(DatasetGraph data, Lang format, Duration timeout, OutputStream out) throws IOException {
-        var builder = QueryExec.dataset(data).query(query)
+        var plain = query;
+        var selected = data;
+        if (query.hasDatasetDescription()) {
+            selected = selected(data);
+            plain = query.cloneQuery();
+            plain.getGraphURIs().clear();
+            plain.getNamedGraphURIs().clear();
+        }
+        var builder = QueryExec.dataset(selected).query(plain)
                 .timeout(timeout.toMillis(), TimeUnit.MILLISECONDS);
         try (var execution = builder.build()) {
             if (query.isAskType()) {

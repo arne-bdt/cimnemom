@@ -578,13 +578,13 @@ public final class VersionStore {
     public record Since(Commit version, Commit base, Changes changes) {
     }
 
-    // [impl->dsn~changes-since~1]
-    public Since changesSince(Selector version, Selector other) {
+    // [impl->dsn~changes-since~2]
+    public Since changesSince(Selector version, Selector other, Predicate<Node> filter) {
         refresh();
         var commit = resolve(version);
         // The identifiers contain the time. After merges in the two directions, the newest base is sufficient for a report.
         var base = commit(mergeBases(commit.id(), resolve(other).id()).getLast());
-        return new Since(commit, base, state(base.id()).changesTo(state(commit.id())));
+        return new Since(commit, base, state(base.id()).changesTo(state(commit.id()), filter));
     }
 
     /**

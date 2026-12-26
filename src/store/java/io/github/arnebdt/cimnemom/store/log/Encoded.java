@@ -4,11 +4,13 @@ import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphTasks;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 
@@ -28,8 +30,13 @@ public record Encoded(byte[] additions, byte[] deletions) {
         return blob == null ? new HashSet<>() : Blobs.readTriples(blob);
     }
 
-    private static byte[] write(Set<Triple> triples) {
-        return triples.isEmpty() ? null : Blobs.writeChecked(triples);
+    /** Bytes that came from a client contain the same triples. Thus only a test of the values is necessary. */
+    private static byte[] write(Set<Triple> triples, Optional<byte[]> known) {
+        if (known.isEmpty()) {
+            return Blobs.writeChecked(triples);
+        }
+        Blobs.requireCorrect(triples);
+        return known.get();
     }
 
     /** Write all changes. An incorrect value causes an exception. */
@@ -39,16 +46,24 @@ public record Encoded(byte[] additions, byte[] deletions) {
 
     static Map<Node, Encoded> of(Changes changes, Set<Node> omitted) {
         var names = changes.graphs().keySet().stream().filter(name -> !omitted.contains(name)).toList();
-        var result = new ConcurrentHashMap<Node, Encoded>();
-        Consumer<Node> work = name -> {
+        var additions = new ConcurrentHashMap<Node, byte[]>();
+        var deletions = new ConcurrentHashMap<Node, byte[]>();
+        var tasks = new ArrayList<Runnable>();
+        for (var name : names) {
             var change = changes.graphs().get(name);
-            result.put(name, new Encoded(write(change.additions()), write(change.deletions())));
-        };
-        if (changes.isLarge()) {
-            GraphTasks.forEach(names, work);
-        } else {
-            names.forEach(work);
+            var known = changes.blobs(name);
+            if (!change.additions().isEmpty()) {
+                tasks.add(() -> additions.put(name, write(change.additions(), known.map(Changes.Blobs::additions))));
+            }
+            if (!change.deletions().isEmpty()) {
+                tasks.add(() -> deletions.put(name, write(change.deletions(), known.map(Changes.Blobs::deletions))));
+            }
         }
-        return result;
+        if (changes.isLarge()) {
+            GraphTasks.forEach(tasks, Runnable::run);
+        } else {
+            tasks.forEach(Runnable::run);
+        }
+        return names.stream().collect(Collectors.toMap(name -> name, name -> new Encoded(additions.get(name), deletions.get(name))));
     }
 }

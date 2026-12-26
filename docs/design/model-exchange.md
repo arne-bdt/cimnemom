@@ -265,11 +265,13 @@ Covers:
 Needs: impl, utest
 
 ### Transfer of Changes
-`dsn~changes-transfer~1`
+`dsn~changes-transfer~2`
 
 Status: approved
 
 The two services exchange changes with the media type `application/vnd.cimnemom.changes`. It contains the same blobs as the database. The blank nodes keep their identity.
+
+If all changes of a graph have an effect, the store writes the received blobs into the database. It does not make them again. It rejects changes that add and delete the same statement. For more than 10,000 changes, the two services make and read the blobs at the same time.
 
 Covers:
 - `req~atomic~1`

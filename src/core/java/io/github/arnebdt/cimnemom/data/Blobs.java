@@ -4,6 +4,8 @@ import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.NodePool;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -20,11 +22,14 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -81,16 +86,24 @@ public final class Blobs {
     }
 
     /** Write all changes for the transfer to a different service. */
-    // [impl->dsn~changes-transfer~1]
+    // [impl->dsn~changes-transfer~2]
     public static void writeChanges(Changes changes, OutputStream target) {
         try {
             var out = new DataOutputStream(target);
             out.writeInt(CHANGES);
             out.writeInt(changes.graphs().size());
-            for (var graph : changes.graphs().entrySet()) {
-                writeBytes(out, graph.getKey().toString().getBytes(StandardCharsets.UTF_8));
-                writeBytes(out, write(graph.getValue().deletions().stream()));
-                writeBytes(out, write(graph.getValue().additions().stream()));
+            var graphs = List.copyOf(changes.graphs().entrySet());
+            // Two blobs for each graph: the deletions and the additions
+            var blobs = new byte[graphs.size() * 2][];
+            forEach(blobs.length, changes.isLarge(), i -> {
+                var change = graphs.get(i / 2).getValue();
+                blobs[i] = write((i % 2 == 0 ? change.deletions() : change.additions()).stream());
+            });
+            for (int i = 0; i < blobs.length; i++) {
+                if (i % 2 == 0) {
+                    writeBytes(out, graphs.get(i / 2).getKey().toString().getBytes(StandardCharsets.UTF_8));
+                }
+                writeBytes(out, blobs[i]);
             }
             out.flush();
         } catch (IOException e) {
@@ -103,22 +116,76 @@ public final class Blobs {
         out.write(bytes);
     }
 
+    private static void forEach(int count, boolean isLarge, IntConsumer work) {
+        if (isLarge) {
+            GraphTasks.forEach(IntStream.range(0, count).boxed().toList(), work::accept);
+        } else {
+            IntStream.range(0, count).forEach(work);
+        }
+    }
+
     public static Changes readChanges(InputStream source) {
+        var names = new ArrayList<Node>();
+        var blobs = readBlobs(source, names);
+        var sets = readAll(blobs);
         var changes = new Changes();
+        for (int i = 0; i < names.size(); i++) {
+            var change = changes.in(names.get(i));
+            sets.get(2 * i).forEach(change::delete);
+            sets.get(2 * i + 1).forEach(change::add);
+        }
+        return changes;
+    }
+
+    /**
+     * Read changes for a commit. Nobody can change the result, but it contains the bytes that the commit needs. Thus the service does
+     * not write the same triples again.
+     */
+    // [impl->dsn~changes-transfer~2]
+    public static Changes readFinalChanges(InputStream source) {
+        var names = new ArrayList<Node>();
+        var blobs = readBlobs(source, names);
+        var sets = readAll(blobs);
+        var changes = new Changes();
+        for (int i = 0; i < names.size(); i++) {
+            var deletions = sets.get(2 * i);
+            var additions = sets.get(2 * i + 1);
+            if (changes.graphs().containsKey(Changes.key(names.get(i))) || additions.stream().anyMatch(deletions::contains)) {
+                throw new VersionException(Code.INVALID, "The changes contain a graph two times, or they add and delete the same statement.");
+            }
+            changes.put(names.get(i), new GraphChange(Collections.unmodifiableSet(additions), Collections.unmodifiableSet(deletions)),
+                    new Changes.Blobs(blobs.get(2 * i + 1), blobs.get(2 * i)));
+        }
+        return changes;
+    }
+
+    private static List<Set<Triple>> readAll(List<byte[]> blobs) {
+        var sets = new ArrayList<Set<Triple>>(Collections.nCopies(blobs.size(), null));
+        try {
+            forEach(blobs.size(), blobs.stream().mapToLong(blob -> blob.length).sum() > 50_000, i -> sets.set(i, readTriples(blobs.get(i))));
+        } catch (UncheckedIOException | RiotException e) {
+            throw new VersionException(Code.INVALID, "The changes in the binary format are not complete: " + e.getMessage());
+        }
+        return sets;
+    }
+
+    /** Read the names of the graphs, and two blobs for each of them. */
+    private static List<byte[]> readBlobs(InputStream source, List<Node> names) {
+        var blobs = new ArrayList<byte[]>();
         try {
             var in = new DataInputStream(new BufferedInputStream(source));
             if (in.readInt() != CHANGES) {
                 throw new VersionException(Code.INVALID, "The request does not contain changes in the binary format.");
             }
             for (int graphs = in.readInt(); graphs > 0; graphs--) {
-                var change = changes.in(NodeFactory.createURI(new String(readBytes(in), StandardCharsets.UTF_8)));
-                readTriples(readBytes(in)).forEach(change::delete);
-                readTriples(readBytes(in)).forEach(change::add);
+                names.add(NodeFactory.createURI(new String(readBytes(in), StandardCharsets.UTF_8)));
+                blobs.add(readBytes(in));
+                blobs.add(readBytes(in));
             }
-        } catch (IOException | RiotException e) {
+        } catch (IOException e) {
             throw new VersionException(Code.INVALID, "The changes in the binary format are not complete: " + e.getMessage());
         }
-        return changes;
+        return blobs;
     }
 
     private static byte[] readBytes(DataInputStream in) throws IOException {
@@ -144,9 +211,20 @@ public final class Blobs {
             same = false;
         }
         if (!same) {
-            throw new VersionException(Code.INVALID, "The change contains an IRI, a literal or a language tag that is not correct RDF.");
+            throw incorrect();
         }
         return blob;
+    }
+
+    /** Test triples that come from a blob. Thus the format can contain them, but the characters of a name can be incorrect. */
+    public static void requireCorrect(Set<Triple> triples) {
+        if (!triples.stream().allMatch(Blobs::isCorrect)) {
+            throw incorrect();
+        }
+    }
+
+    private static VersionException incorrect() {
+        return new VersionException(Code.INVALID, "The change contains an IRI, a literal or a language tag that is not correct RDF.");
     }
 
     private static boolean isCorrect(Triple triple) {

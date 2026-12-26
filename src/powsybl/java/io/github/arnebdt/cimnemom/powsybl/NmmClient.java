@@ -12,10 +12,17 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
+import org.apache.jena.rdfpatch.RDFPatchOps;
+import org.apache.jena.rdfpatch.changes.RDFChangesBase;
 import org.apache.jena.riot.rowset.RowSetReaderRegistry;
 import org.apache.jena.sparql.exec.RowSet;
 import org.apache.jena.sparql.util.Context;
@@ -150,6 +157,40 @@ public final class NmmClient {
                 throw new NmmException(response.statusCode(), reason(response.statusCode(), body.readAllBytes()) + " Query: " + query);
             }
             return reader.apply(RowSetReaderRegistry.getFactory(type).create(type).read(body, new Context()));
+        } catch (IOException e) {
+            throw new NmmException("The answer of the NMM service ended too early.", e);
+        }
+    }
+
+    /** The differences of one graph between two commits. */
+    record Differences(Set<Triple> additions, Set<Triple> deletions) {
+    }
+
+    /** @return nothing if the newer commit does not contain the older one */
+    // [impl->dsn~powsybl-updates~2]
+    Optional<Differences> differences(String older, String newer, String graph) {
+        var response = send("/version/changes?commit=" + newer + "&since=" + older + "&graph=" + encode(graph), HttpResponse.BodyHandlers.ofInputStream(),
+                request -> request.header("Accept", "application/rdf-patch"));
+        try (InputStream body = response.body()) {
+            if (response.statusCode() != 200) {
+                throw new NmmException(response.statusCode(), reason(response.statusCode(), body.readAllBytes()));
+            }
+            if (!response.headers().firstValue("SPARQL-VC-Bases").orElse("").equals(older)) {
+                return Optional.empty();
+            }
+            var result = new Differences(new HashSet<>(), new HashSet<>());
+            RDFPatchOps.read(body).apply(new RDFChangesBase() {
+                @Override
+                public void add(Node g, Node s, Node p, Node o) {
+                    result.additions().add(Triple.create(s, p, o));
+                }
+
+                @Override
+                public void delete(Node g, Node s, Node p, Node o) {
+                    result.deletions().add(Triple.create(s, p, o));
+                }
+            });
+            return Optional.of(result);
         } catch (IOException e) {
             throw new NmmException("The answer of the NMM service ended too early.", e);
         }

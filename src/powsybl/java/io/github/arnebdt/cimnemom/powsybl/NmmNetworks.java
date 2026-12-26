@@ -20,8 +20,11 @@ import com.powsybl.triplestore.api.QueryCatalog;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -31,13 +34,17 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.xml.stream.XMLStreamWriter;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.graph.compose.MultiUnion;
 import org.apache.jena.riot.system.StreamRDF;
 import org.apache.jena.riot.system.StreamRDFWrapper;
 import org.apache.jena.riot.system.StreamRDFWriter;
 import org.apache.jena.sparql.core.Quad;
+import org.apache.jena.vocabulary.RDF;
 
 /** Reads the grid of a scenario time from the NMM service into PowSyBl, and sends the results of a calculation back. */
 public final class NmmNetworks {
@@ -55,7 +62,7 @@ public final class NmmNetworks {
     }
 
     /** The answers of the service, for the next update of the network. */
-    record Memory(Conversion.Config config, String cim, NmmClient.Report report, NmmTripleStore store, Set<Triple> hypothesis,
+    record Memory(Conversion.Config config, String cim, NmmClient.Report report, NmmTripleStore store, Map<String, Graph> hypothesis,
                   Function<NmmClient.Selection, LoadedNetwork> reload) {
     }
 
@@ -105,21 +112,57 @@ public final class NmmNetworks {
                 grids.stream().anyMatch(item -> item.profile().equals("TP")), memory);
     }
 
-    /** All statements of the SSH models. */
-    private Set<Triple> hypothesis(NmmClient.Report report, NmmClient.Selection selection) {
-        var result = new HashSet<Triple>();
-        for (var item : report.models()) {
-            if (item.isGrid() && item.profile().equals("SSH")) {
-                client.query(report, selection, "SELECT ?s ?p ?o { GRAPH <" + item.file() + "> { ?s ?p ?o } }", rows -> {
-                    rows.forEachRemaining(row -> result.add(Triple.create(row.get("s"), row.get("p"), row.get("o"))));
-                    return null;
-                });
-            }
-        }
-        // The header is different in each version.
-        var headers = result.stream().filter(triple -> triple.getObject().isURI() && triple.getObject().getURI().equals(FULL_MODEL)).map(Triple::getSubject).collect(Collectors.toSet());
-        result.removeIf(triple -> headers.contains(triple.getSubject()));
+    /** All statements of the SSH models, with the name of the model as the key. */
+    private Map<String, Graph> hypothesis(NmmClient.Report report, NmmClient.Selection selection) {
+        var result = new HashMap<String, Graph>();
+        report.models().stream().filter(NmmNetworks::isHypothesis).forEach(item -> result.put(item.data(), statements(report, selection, item)));
         return result;
+    }
+
+    private Graph statements(NmmClient.Report report, NmmClient.Selection selection, NmmClient.Item item) {
+        return client.query(report, selection, "SELECT ?s ?p ?o { GRAPH <" + item.file() + "> { ?s ?p ?o } }", rows -> {
+            var graph = GraphMemFactory.createDefaultGraphSameTerm();
+            rows.forEachRemaining(row -> graph.add(Triple.create(row.get("s"), row.get("p"), row.get("o"))));
+            // The header is different in each version, and the graph of the working data does not contain it.
+            graph.find(Node.ANY, RDF.type.asNode(), NodeFactory.createURI(FULL_MODEL)).mapWith(Triple::getSubject).toList()
+                    .forEach(header -> graph.remove(header, Node.ANY, Node.ANY));
+            return graph;
+        });
+    }
+
+    /** Change the statements in memory to those of the new report. If possible, the service sends only the differences. */
+    private ChangedRows change(Map<String, Graph> hypothesis, NmmClient.Report old, NmmClient.Report report, NmmClient.Selection selection) {
+        var additions = new ArrayList<Triple>();
+        var deletions = new ArrayList<Triple>();
+        var all = new ArrayList<Graph>();
+        var next = new HashMap<String, Graph>();
+        for (var item : report.models().stream().filter(NmmNetworks::isHypothesis).toList()) {
+            var before = old.models().stream().filter(other -> isHypothesis(other) && other.mas().equals(item.mas())).findFirst().orElseThrow();
+            var graph = hypothesis.get(before.data());
+            if (!before.link().equals(item.link())) {
+                var differences = before.data().equals(item.data()) ? client.differences(old.commit(), report.commit(), item.data()) : Optional.<NmmClient.Differences>empty();
+                if (differences.isPresent()) {
+                    differences.get().deletions().forEach(graph::delete);
+                    differences.get().additions().forEach(graph::add);
+                    additions.addAll(differences.get().additions());
+                    deletions.addAll(differences.get().deletions());
+                } else {
+                    var complete = statements(report, selection, item);
+                    graph.find().filterDrop(complete::contains).forEachRemaining(deletions::add);
+                    complete.find().filterDrop(graph::contains).forEachRemaining(additions::add);
+                    graph = complete;
+                }
+            }
+            next.put(item.data(), graph);
+            all.add(graph);
+        }
+        hypothesis.clear();
+        hypothesis.putAll(next);
+        return ChangedRows.of(deletions, additions, all.size() == 1 ? all.getFirst() : new MultiUnion(all.iterator()));
+    }
+
+    private static boolean isHypothesis(NmmClient.Item item) {
+        return item.isGrid() && item.profile().equals("SSH");
     }
 
     /**
@@ -129,7 +172,7 @@ public final class NmmNetworks {
      * <p>The voltages of the SV model are only start values. A new SV model alone does not change the network.
      * After an error, the network can contain old and new values. Then load it again.
      */
-    // [impl->dsn~powsybl-updates~1]
+    // [impl->dsn~powsybl-updates~2]
     public LoadedNetwork update(LoadedNetwork loaded, NmmClient.Selection selection, ReportNode messages) {
         var old = loaded.memory();
         var report = client.context(selection);
@@ -142,8 +185,8 @@ public final class NmmNetworks {
         if (hypotheses(old.report()).equals(hypotheses(report))) {
             return loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, old.store(), old.hypothesis(), old.reload()));
         }
-        var hypothesis = hypothesis(report, selection);
-        var changes = ChangedRows.between(old.hypothesis(), hypothesis);
+        var hypothesis = new HashMap<>(old.hypothesis());
+        var changes = change(hypothesis, old.report(), report, selection);
         var store = new NmmTripleStore(client, selection, report, THREADS);
         try (store) {
             var model = new CgmesModelTripleStore(old.cim(), store, "");
@@ -171,11 +214,11 @@ public final class NmmNetworks {
     }
 
     private static Set<String> hypotheses(NmmClient.Report report) {
-        return report.models().stream().filter(item -> item.isGrid() && item.profile().equals("SSH")).map(NmmClient.Item::link).collect(Collectors.toSet());
+        return report.models().stream().filter(NmmNetworks::isHypothesis).map(NmmClient.Item::link).collect(Collectors.toSet());
     }
 
     private static Set<String> authorities(NmmClient.Report report) {
-        return report.models().stream().filter(item -> item.isGrid() && item.profile().equals("SSH")).map(NmmClient.Item::mas).collect(Collectors.toSet());
+        return report.models().stream().filter(NmmNetworks::isHypothesis).map(NmmClient.Item::mas).collect(Collectors.toSet());
     }
 
     private static boolean isNodeBreaker(Network network) {
@@ -221,7 +264,7 @@ public final class NmmNetworks {
     }
 
     /** Send the state of the network after a power flow. If a different user changed the inputs, the service keeps the result, but its contexts do not contain it. */
-    // [impl->dsn~powsybl-results~1]
+    // [impl->dsn~powsybl-results~2]
     public void sendResults(LoadedNetwork loaded, String authority, String message) {
         client.send(loaded.selection(), results(loaded, authority), message);
     }

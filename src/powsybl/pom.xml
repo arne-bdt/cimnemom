@@ -32,6 +32,10 @@
       <artifactId>jena-arq</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.apache.jena</groupId>
+      <artifactId>jena-rdfpatch</artifactId>
+    </dependency>
+    <dependency>
       <groupId>eu.neverblink.jelly</groupId>
       <artifactId>jelly-jena</artifactId>
     </dependency>

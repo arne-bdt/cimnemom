@@ -34,6 +34,10 @@ public record GraphChange(Set<Triple> additions, Set<Triple> deletions) {
 
     /** Keep only the changes that have an effect on the graph. */
     public GraphChange effectiveOn(Graph graph) {
+        // Usually, each change has an effect. Then no copy is necessary.
+        if (additions.stream().noneMatch(graph::contains) && deletions.stream().allMatch(graph::contains)) {
+            return this;
+        }
         var effective = new GraphChange();
         additions.stream().filter(triple -> !graph.contains(triple)).forEach(effective.additions::add);
         deletions.stream().filter(graph::contains).forEach(effective.deletions::add);

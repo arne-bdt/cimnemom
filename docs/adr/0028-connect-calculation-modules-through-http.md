@@ -53,12 +53,25 @@ We measured a grid with 95 MB of EQ, SSH, TP and SV in CIMXML. The computer has 
 | Network from the NMM service, later | 5.5 s to 6.6 s |
 | – all queries, at the same time | 1.8 s |
 | – only the conversion in PowSyBl | approximately 4 s |
-| New values of all loads, for a network in memory | 0.6 s to 0.7 s |
-| – the power flow after this change, with the network cache of OpenLoadFlow | 0.12 s to 0.17 s |
+| New values of all loads, for a network in memory | 0.3 s |
+| – the power flow after this change, with the network cache of OpenLoadFlow | 0.11 s to 0.17 s |
+| Results as Jelly | 0.6 s |
+| Results from the module into the database in memory | 1.5 s |
 
 The two networks are identical. All 432,804 lines of their XML form are the same.
 
 We also examined if queries of our own are quicker. If a query names the graph and does not use the union of all graphs, it needs 86% to 30% of the time. But the conversion operates during the queries, thus the import becomes less than one second quicker. We keep the queries of PowSyBl, because each new version can change them.
+
+We then replaced the union of Jena in the store with our own union, and measured again. The results of all 71 queries are the same in the first three rows:
+
+| Union of the four models | Time of all queries, one after the other |
+|---|---|
+| Union of Jena | 3.3 s |
+| Our union. It examines equal statements only if two models contain a result | 3.0 s |
+| Our union, without the models that do not contain the property | 2.9 s |
+| A union that does not examine equal statements | 3.2 s, with 21% too many rows |
+
+EQ, SSH and TP contain the same statements about the class of an object. Thus the examination is necessary, and it needs almost no time.
 
 ## Consequences
 
