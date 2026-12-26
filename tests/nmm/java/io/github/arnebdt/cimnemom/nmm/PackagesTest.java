@@ -1,0 +1,53 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The packages have layers. A package uses only the packages that this list permits, thus there is no circle. */
+class PackagesTest {
+
+    private static final Path SOURCES = Path.of("src/nmm/java/io/github/arnebdt/cimnemom/nmm");
+    private static final Pattern USE = Pattern.compile("io\\.github\\.arnebdt\\.cimnemom\\.nmm\\.([a-z]+)\\.");
+
+    /** Each package comes after the packages that it uses. */
+    private static final Map<String, List<String>> PERMITTED = Map.ofEntries(
+            Map.entry("config", List.of()),
+            Map.entry("model", List.of()),
+            Map.entry("settings", List.of()),
+            Map.entry("store", List.of("config")),
+            Map.entry("register", List.of("model")),
+            Map.entry("access", List.of("model", "store")),
+            Map.entry("cache", List.of("model", "store")),
+            Map.entry("context", List.of("access", "cache", "config", "model", "register", "store")),
+            Map.entry("validation", List.of("cache", "config", "context", "model", "store")),
+            Map.entry("change", List.of("access", "context", "model", "store", "validation")),
+            Map.entry("exchange", List.of("access", "cache", "change", "context", "model", "register", "store")),
+            Map.entry("web", List.of("access", "cache", "change", "config", "context", "exchange", "model", "register", "settings", "store", "validation")));
+
+    @Test
+    void eachPackageUsesOnlyTheLayersBelow() throws IOException {
+        var problems = new ArrayList<String>();
+        try (var packages = Files.list(SOURCES)) {
+            for (var directory : packages.filter(Files::isDirectory).toList()) {
+                var name = directory.getFileName().toString();
+                assertThat(PERMITTED).as("The package %s is not in the list.", name).containsKey(name);
+                try (var files = Files.list(directory)) {
+                    for (var file : files.toList()) {
+                        USE.matcher(Files.readString(file)).results().map(match -> match.group(1)).distinct()
+                                .filter(used -> !used.equals(name) && !PERMITTED.get(name).contains(used))
+                                .forEach(used -> problems.add(name + "/" + file.getFileName() + " uses " + used));
+                    }
+                }
+            }
+        }
+        assertThat(problems).isEmpty();
+    }
+}

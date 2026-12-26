@@ -1,0 +1,61 @@
+package io.github.arnebdt.cimnemom.nmm.web;
+
+import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
+import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
+import io.github.arnebdt.cimnemom.nmm.validation.Validations;
+import io.github.arnebdt.cimnemom.web.Errors;
+import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
+
+/** The errors that only the NMM service has. */
+// [impl->dsn~error-responses~1]
+@RestControllerAdvice
+class NmmErrors extends Errors {
+
+    private static final Logger LOG = LoggerFactory.getLogger(NmmErrors.class);
+
+    private final Users users;
+
+    NmmErrors(Users users) {
+        this.users = users;
+    }
+
+    /** The client gets the message of the store. */
+    @ExceptionHandler
+    ResponseEntity<byte[]> store(StoreException e, HttpServletResponse response) {
+        reset(response, e);
+        var body = e.status() == HttpStatus.FORBIDDEN.value() ? e.body() : users.visible(new String(e.body(), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.status(e.status()).contentType(e.type()).body(body);
+    }
+
+    /** The commit exists beside the branch. Thus the user can read the data together with the reports. */
+    @ExceptionHandler
+    ResponseEntity<Object> rules(Validations.RulesException e, HttpServletResponse response) {
+        var problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, "rules", e.getMessage());
+        problem.setProperty("commit", e.commit());
+        problem.setProperty("validations", e.reports().stream().map(ValidationLog.Report::id).toList());
+        return send(problem, response, e);
+    }
+
+    @ExceptionHandler
+    ResponseEntity<Object> connection(ResourceAccessException e, HttpServletResponse response) {
+        LOG.error("The store does not answer", e);
+        return send(problem(HttpStatus.BAD_GATEWAY, "store", "The store does not answer. After a change, read the history before you try again."),
+                response, e);
+    }
+
+    /** A message must not contain the names of data that the user cannot read. */
+    // [impl->dsn~permission-enforcement~1]
+    @Override
+    protected String visible(String detail) {
+        return users.visible(detail);
+    }
+}

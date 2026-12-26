@@ -1,0 +1,163 @@
+# Guide for Operators
+
+The [README](../README.md#start-cimnemom) tells how to start cimnemom. This guide contains the steps after it.
+
+## Settings
+
+Set these environment variables for the services in `compose.yaml`.
+
+| Setting | Service | Meaning | Default |
+|---|---|---|---|
+| `STORE_DATABASE_URL` | store | The JDBC address of the database. `memory:` keeps no data. | none |
+| `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
+| `STORE_SNAPSHOT_RETENTION` | store | The time after which the store can delete an old snapshot | `7d` |
+| `STORE_TEMPORARY_BRANCH_TIMEOUT` | store | The time without use after which the store discards a temporary branch | `24h` |
+| `STORE_FILES_DIRECTORY` | store | A directory for large graphs that are not in the memory of the store. Each store needs its own directory. The data in it is a copy of the data in the database, thus protect it equally. | all graphs in memory, but `compose.yaml` sets it |
+| `STORE_FILES_LIMIT` | store | The maximum size of this directory. One SV graph with 180,000 triples needs approximately 8 MB. | `20GB` |
+| `STORE_FILES_GRAPHS` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |
+| `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
+| `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
+| `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
+| `NMM_MAP_DIRECTORY` | NMM service | A directory with the file `map.pmtiles` for the [background of the map](#add-a-background-for-the-map) | no background |
+| `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
+| `NMM_SOLUTION_PROFILE` | NMM service | The short name of the profile with the result of a power flow | `SV` |
+| `NMM_VALIDATION_THREADS` | NMM service | The number of validations at the same time | `2` |
+| `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
+| `NMM_LOGIN_ISSUER` | NMM service | The address of the login server and its realm. It starts the login. | no login |
+| `NMM_LOGIN_INTERNAL_ISSUER` | NMM service | The same realm at an address that only the service uses | `NMM_LOGIN_ISSUER` |
+| `NMM_LOGIN_CLIENT_ID` | NMM service | The name of cimnemom in the login server | `cimnemom` |
+| `NMM_LOGIN_CLIENT_SECRET` | NMM service | The password of cimnemom in the login server | none |
+| `NMM_LOGIN_PROTECTED_BRANCHES` | NMM service | The branches that only a model manager can change | `main` |
+| `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
+| `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
+| `SECURITY_LOG_SYSLOG` | the two services | The host and the port of a syslog server for the [security log](#read-the-security-log) | only the standard output |
+
+## Add the login
+
+[Keycloak](https://www.keycloak.org/) supplies the login. First, write three more passwords into the directory `secrets`: `login-database-password`, `login-admin-password` and `login-client-secret`. Then start the system with the two files:
+
+```text
+docker compose -f compose.yaml -f compose.login.yaml up --build --detach --wait
+```
+
+Open `http://localhost:8180/admin/` and log in as `admin` with the password from `login-admin-password`. Select the realm `cimnemom`. The next steps give a person access:
+
+1. In "Users", make a user. In "Credentials", set a password. In "Role mapping", assign one or more of the [roles](design/login.md) `model-user`, `modeler`, `model-manager` and `model-administrator`.
+2. Log in at `http://localhost:8080` as a model administrator. The page with your name shows the permissions for each authority and each profile.
+3. At the start, each role has access to all profiles. If a profile contains secret data, delete these entries. Then give each role only the profiles that it needs.
+4. At the start, a model manager can approve own changes. If a second person must approve them, delete the entry and add it again without "Approve own changes".
+
+The realm contains connections for other accounts. They are not active until you complete them:
+
+| Accounts | What you do |
+|---|---|
+| Google | Make an OAuth client in the [Google Cloud console](https://console.cloud.google.com/apis/credentials). Copy its identifier and secret into "Identity providers", "google". Enter the domain of your organization in "Hosted Domain", and enable it. |
+| Microsoft | Register an application in the [Entra admin center](https://entra.microsoft.com/). Copy its identifier, secret and tenant into "microsoft", and enable it. |
+| LDAP, Active Directory | In "User federation", "active-directory", enter the address, the account for the search and the start of the search. Then enable it. |
+
+Keycloak shows the redirect address that Google and Microsoft need. At the first login with Google or Microsoft, a user gets the role `model-user`. With the initial permissions, this role reads all data. A new user from LDAP has no role. To give one to many users, assign the role to a group.
+
+For access from the network, [encrypt the connections](#encrypt-the-connections).
+
+A program gets a token from Keycloak and sends it in the header `Authorization: Bearer`. For this, make a client with "Service accounts roles" in Keycloak, and assign a role to it.
+
+## Encrypt the connections
+
+With the file `compose.tls.yaml`, other computers can use cimnemom through port 443. All connections to this port are encrypted. First, [add the login](#add-the-login). Then write the two host names of your server into a file with the name `.env`:
+
+```text
+COMPOSE_FILE=compose.yaml:compose.login.yaml:compose.tls.yaml
+COMPOSE_PATH_SEPARATOR=:
+CIMNEMOM_HOST=cimnemom.example.org
+CIMNEMOM_LOGIN_HOST=login.example.org
+CIMNEMOM_TLS=/certs/server.pem /certs/server.key
+```
+
+Put the certificate and its key into the directory `secrets/tls`, with the names from the last line. The certificate must contain the two host names. Then start the system with `docker compose up --build --detach --wait`.
+
+Without the last line, the proxy makes its own certificates. For a test on one computer, you can also omit the host names, and open `https://cimnemom.localhost`. The browser then shows a warning. To prevent it, add this file to the trusted authorities of the computer:
+
+```text
+docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt .
+```
+
+The administration of Keycloak stays at `http://localhost:8180/admin/`, only on the computer of the server. If you used the login before, Keycloak keeps the old address of cimnemom. Change it there in "Clients", "cimnemom".
+
+For a different port, set `CIMNEMOM_TLS_PORT=8443` and `CIMNEMOM_TLS_SUFFIX=:8443`.
+
+## Keep the system safe
+
+Get new versions regularly, because most vulnerabilities become known after a release. These commands load the current images and security updates:
+
+```text
+docker compose pull --ignore-buildable
+docker compose build --pull --no-cache
+docker compose up --detach --wait
+```
+
+The workflow [security](https://github.com/arne-bdt/cimnemom/actions/workflows/security.yml) compares all parts with the known vulnerabilities each week. Each run has the parts lists (SBOM) in the format CycloneDX as the file `sbom`. To do the same on a Linux computer:
+
+```text
+mvn package -DskipTests && docker compose build
+sh src/security/sbom.sh
+sh src/security/vulnerabilities.sh
+```
+
+## Save and restore the data
+
+This command writes a backup into the directory `backups`. The system continues to operate:
+
+```text
+docker compose run --rm backup
+```
+
+To go back to a backup, stop the services, restore the data and start the services again. Without a name, `restore` lists the backups:
+
+```text
+docker compose stop nmm store
+docker compose run --rm restore 20260101T120000Z
+docker compose up --detach --wait
+```
+
+With the login, use the two files in each command, for example `docker compose -f compose.yaml -f compose.login.yaml run --rm backup`. Also stop the service `login` before a restore. If you do not use the second file, the backup does not contain the accounts.
+
+- Copy the backups to a different computer. A backup contains all grid data and the names of the users, thus protect it. On Linux, the files belong to `root`.
+- Keep a copy of the directory `secrets` in a different safe place. It is not in the backup.
+- Start the command regularly, for example with cron or the Windows Task Scheduler. Delete old backups yourself.
+- Use the same version of cimnemom for the restore, or a newer one.
+- The restore keeps the old data in the database `cimnemom_before_restore` until the next restore. Thus you need free space for one more copy.
+- After a restore, cimnemom does not know the models that it exported after the backup. A new export can use one of their version numbers again. Tell the receivers of these models.
+
+You can also use the backup software of your organization for PostgreSQL. All data of cimnemom is in the database `cimnemom`, and all accounts are in the database `keycloak`.
+
+## Read the security log
+
+The [security log](design/security-log.md) shows logins, rejected requests, changes of permissions and settings, approvals and deletions. This command shows the events of cimnemom:
+
+```text
+docker compose logs --no-log-prefix nmm store | grep '"logger":"security"'
+```
+
+Keycloak writes the events about passwords and accounts into its own log with the name `org.keycloak.events`. It can also send them to a [syslog server](https://www.keycloak.org/server/logging). The events contain names and network addresses of persons. Thus select who can read them and when your log system deletes them.
+
+## Add a background for the map
+
+The map of the web interface can show rivers, roads and towns from OpenStreetMap. The images contain no map data. This command gets the map for one area. The same command updates it, and the services do not stop:
+
+```text
+docker compose run --build --rm -e MAP_AREA=2.5,49.4,6.4,51.6 map-update
+```
+
+`MAP_AREA` contains the west, south, east and north limit in degrees. `MAP_ZOOM` is the level of detail from 0 to 15, and its default is 10. This example has 26 MB, or 144 MB with the level 12. Germany has 157 MB with the level 10.
+
+This command connects to `protomaps.com`. That server sees the selected area, but no data of your grid. Later, the browser gets the map only from your own service. The map data has the [license of OpenStreetMap](https://www.openstreetmap.org/copyright), and the map shows this source.
+
+To start the services without containers, you need Java 25 and Maven. This example keeps no data:
+
+```text
+mvn package -DskipTests
+java -jar dist/store/cimnemom-store-0.1.0-SNAPSHOT-app.jar --store.database.url=memory:
+java -jar dist/nmm/cimnemom-nmm-0.1.0-SNAPSHOT-app.jar --nmm.database.url=memory:
+```
+
+The store is also a complete SPARQL server with versions for other RDF data. Then you do not need the NMM service.

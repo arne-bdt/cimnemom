@@ -1,6 +1,6 @@
 # Design: Reviews
 
-The requirements are in [reviews.md](../requirements/reviews.md). The page is in [web-interface.md](web-interface.md#review-page).
+The requirements are in [reviews.md](../requirements/reviews.md). The page is in [web-interface.md](web-interface-editing.md#review-page).
 
 ### Records of Change Sets
 `dsn~change-sets~1`

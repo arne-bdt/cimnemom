@@ -1,0 +1,160 @@
+# Requirements: Pages for Changes
+
+The general requirements are in [web-interface.md](web-interface.md).
+
+### Edit Objects
+`req~ui-edit~1`
+
+Status: approved
+
+The web interface must let a user change, create and delete objects in forms. The schema must supply the properties, the datatypes and the permitted values.
+
+The form must show each property one time. It must reject a value that does not agree with the datatype. It must show which necessary values are absent.
+
+Rationale: A user must not know the format of the files or the names of the properties.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Save All Changes Together
+`req~ui-save~1`
+
+Status: approved
+
+The web interface must keep the changes of a user apart from the branch until the user saves them. Before that, it must show all changes, and it must let the user undo the changes of one object or discard all of them.
+
+Rationale: Other users must not see incomplete work.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~parallel-work~1`
+
+Needs: dsn
+
+### Incorrect Links after a Change
+`req~ui-broken-links~1`
+
+Status: approved
+
+Before the user saves, the web interface must show the links that refer to objects that do not exist after the changes.
+
+Rationale: If a user deletes an object, the objects that refer to it are then incorrect.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Solve Conflicts in the Browser
+`req~ui-conflicts~1`
+
+Status: approved
+
+If a different client changed the same data, the web interface must show the values of the two sides. It must let the user select one of them for each conflict.
+
+The other changes of the two sides must stay.
+
+Rationale: Only a person can select the correct value.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~parallel-work~1`
+
+Needs: dsn
+
+### Scenarios in the Browser
+`req~ui-scenarios~1`
+
+Status: approved
+
+The web interface must let a user make a scenario, see the origin of each scenario, and delete a dataset. It must delete a dataset only after the user entered its name.
+
+Rationale: Nobody can bring back a deleted dataset.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~scenarios~1`
+
+Needs: dsn
+
+### Comparison of Scenarios
+`req~ui-compare~1`
+
+Status: approved
+
+The web interface must show the changes in a scenario since its start. It must also show the differences between two scenarios with the same source.
+
+Rationale: A study usually compares different solutions for the same problem.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~scenarios~1`
+
+Needs: dsn
+
+### Time Resolutions in the Browser
+`req~ui-time-resolutions~1`
+
+Status: approved
+
+The web interface must show the time resolution of each profile and the time zone of the dataset. It must let a user change them.
+
+Rationale: These settings control which data belongs to a scenario time.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~scenarios~1`
+
+Needs: dsn
+
+### Change Many Objects in a Table
+`req~ui-table~1`
+
+Status: approved
+
+The web interface must show the objects of one type in a table. It must let the user change the cells and paste cells from a spreadsheet.
+
+The rules for the values must be the same as in the form.
+
+Rationale: A user frequently changes the same property of many objects.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Exchange Tables with CSV Files
+`req~ui-csv~1`
+
+Status: approved
+
+The web interface must export the objects of one type as a CSV file, and it must import such a file. An import of a file without changes must change nothing.
+
+Before the import, it must show the number of the changed objects. If a value is incorrect, it must import nothing and show the errors.
+
+Rationale: Many tools for the preparation of data use CSV files.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Review of a Branch
+`req~ui-review~2`
+
+Status: approved
+
+The web interface must show all changes of a branch before a model manager merges it into the branch `main`.
+
+It must show all change sets with their status. It must let a user do all steps of a review in the browser: propose, comment, approve and reject.
+
+If a user cannot change the original branch, "Save" must put the changes into a new branch.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~permissions~1`
+
+Needs: dsn

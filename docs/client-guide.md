@@ -1,0 +1,123 @@
+# Guide for Clients
+
+This guide shows how to use the HTTP interfaces of cimnemom. The [web interface](design/web-interface.md) uses the same interfaces.
+
+## First steps
+
+These examples use the dataset `grid`. In PowerShell, write `curl.exe`.
+
+First, get the RDFS files of your profiles. ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP). For CGMES 3.0, put the files from `CGMES/RDFS` with the ending `RDFS2020.rdf` into the archive `schemas.zip`. For the network codes, use the files from `NCP/RDFS`.
+
+```text
+curl -X PUT http://localhost:8080/datasets/grid
+curl -X POST -H "Content-Type: application/zip" --data-binary @schemas.zip http://localhost:8080/grid/schemas
+curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip http://localhost:8080/grid/cimxml
+curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s a ?class } } GROUP BY ?class" http://localhost:8080/grid/sparql
+curl http://localhost:8080/grid/version/history
+```
+
+The equipment is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`.
+
+A dataset can contain many grids and many hours. The query stays the same, and the parameters of the address select its [context](design/contexts.md):
+
+| Parameter | Meaning |
+|---|---|
+| `mas=http://belgovia.bo/CGMES` | The authority. You can repeat it. Without it, the context contains all authorities. |
+| `scenarioTime=2022-06-16T23:30:00Z` | The scenario time. It is mandatory if the data has more than one. |
+| `start=SV` | The newest SV and exactly the inputs that it used. Without `start`, the newest EQ and SSH apply. |
+| `version=1` or `model=...` | The exchanged models with this version or this identifier |
+
+With a [time resolution](design/scenarios.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A scenario is a new dataset with a copy of the data for a period:
+
+```sh
+curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
+curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
+```
+
+The start page `http://localhost:8080/` is the web interface. On the page "Files", you can make a dataset, add schemas, and import and export models. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Scenarios", you make and compare copies for studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
+
+The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
+
+A change makes a new commit. Only an export makes a new model identifier and a new version. If nothing changed, the export contains the same models again.
+
+All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:boundary-header:EQ`. Common data, for example the base voltages of all grids, is in `cgmes:common:EQ` and `cgmes:common-header:EQ`. If a file has the header `dcat:Dataset`, its keyword tells this purpose. With the older header, the profile can be Core Equipment, the same as for a grid. Then import the file with the parameter `kind=boundary` or `kind=common`. If the older header contains no authority, give it with the parameter `mas`. To change one of two or more boundaries, use the name of its stored graph. The path `/grid/models` lists these names.
+
+| Path | Function |
+|---|---|
+| `/datasets` | List the datasets. Make a dataset with `PUT /datasets/{name}`. |
+| `/{dataset}/sparql` | SPARQL queries |
+| `/{dataset}/update` | SPARQL updates |
+| `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
+| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
+| `/{dataset}/context` | The report about a context |
+| `/{dataset}/context/data` | All graphs of a context as a file for [other RDF databases](#use-the-data-in-a-different-database) |
+| `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
+| `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
+| `/{dataset}/scenarios` | Make a scenario. `GET /{dataset}/scenario` shows the origin of a scenario. |
+| `/{dataset}/scenario/cimxml` | Export all models of a scenario. With `difference=true`, only the first time has full models |
+| `/{dataset}/models` | List all working data with its exchanged models |
+| `/{dataset}/cimxml/log` | List the imports and exports |
+| `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
+| `/{dataset}/shacl` | Validate with SHACL |
+| `/{dataset}/change-sets` | Propose, comment, approve and reject the changes of a branch ([reviews](design/reviews.md)) |
+| `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
+
+To read an old version, add `?commit=`, `?tag=`, `?branch=` or `?asOf=` to a request. The [design](design/versions.md) contains the details.
+
+To edit data in many steps, make a [temporary branch](design/versions.md#temporary-branches). It exists only in memory. A merge saves all steps as one commit, or it changes nothing if there is a conflict:
+
+```sh
+curl -H "Content-Type: application/json" -d '{"from":"main","temporary":true}' http://localhost:8080/grid/version/branches
+curl -H "Content-Type: application/json" -d '{"into":"main","from":"temporary-..."}' http://localhost:8080/grid/version/merge
+```
+
+You decide which branches are in the memory of the server. To unload data deletes nothing:
+
+```sh
+curl -X POST http://localhost:8080/datasets/study/unload
+curl -X POST "http://localhost:8080/datasets/study/load?branch=main"
+```
+
+`curl -X DELETE http://localhost:8080/datasets/study` deletes the dataset permanently from the database.
+
+To use the examples of the book with your models, press **Use my endpoint** in the book and enter `http://localhost:8080/grid/sparql`.
+
+## Send values with a query
+
+Do not put values from a user into the text of a query. Send them as parameters. The name is `$` and the variable, and the value is one RDF term:
+
+```text
+curl http://localhost:8080/grid/sparql --data-urlencode 'query=SELECT ?name { GRAPH ?g { $object <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?name } }' --data-urlencode '$object=<urn:uuid:f1769b90-9aeb-11e5-91da-b8763fd99c5f>'
+```
+
+For many values, write an empty block `VALUES` and repeat the parameter:
+
+```text
+curl http://localhost:8080/grid/sparql --data-urlencode 'query=SELECT ?s ?name { VALUES ?name { } GRAPH ?g { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?name } }' --data-urlencode '$name="North"' --data-urlencode '$name="South"'
+```
+
+A value cannot change the structure of the query. The [design](design/sparql-access.md#parameters-for-queries-and-updates) contains the rules.
+
+## Get a message after a change
+
+A client can subscribe to a context. It then gets the names of the graphs that changed:
+
+```text
+curl -N "http://localhost:8080/grid/context/events?mas=http://example.org/north"
+```
+
+The parameter `scenarioTime` selects one time. Without it, the messages follow the newest time. For all working data of a branch, use `/grid/models/events`.
+
+In a browser, use `new EventSource(address)`. The [design](design/contexts.md#messages-about-changes) explains the messages.
+
+## Use the data in a different database
+
+On the page "Files", select the format JSON-LD or Jelly and export the context. With `curl`:
+
+```text
+curl -OJ "http://localhost:8080/grid/context/data?format=jsonld&scenarioTime=2026-01-01T00:30:00Z"
+```
+
+You can upload the file `grid.jsonld.gz` to Apache Jena Fuseki without a change. For large grids, use `format=jelly`. Fuseki reads a full JSON-LD file into its memory, and 2 GB were not sufficient for a grid with 1.4 million statements. The same grid in Jelly needed 18 seconds. For Jelly, Fuseki needs the [Jelly plugin](https://w3id.org/jelly/jelly-jvm/).
+
+Each profile is one named graph, for example `cgmes:model:EQ`. Thus a query needs `GRAPH`, `FROM` or a database that shows all named graphs as the default graph.

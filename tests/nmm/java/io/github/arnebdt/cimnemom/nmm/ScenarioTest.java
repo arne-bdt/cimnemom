@@ -1,12 +1,12 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.net.http.HttpResponse;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Data with different time resolutions, and scenarios with their own copy of it. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",

@@ -1,12 +1,5 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.M1;
-import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.M2;
-import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.difference;
-import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.full;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 import com.sun.net.httpserver.HttpServer;
 import io.github.arnebdt.cimnemom.web.Access;
 import java.io.ByteArrayInputStream;
@@ -40,6 +33,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
+
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.M1;
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.M2;
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.difference;
+import static io.github.arnebdt.cimnemom.nmm.CimXmlTest.full;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Tests all interfaces of the server with HTTP requests. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",

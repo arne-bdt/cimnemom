@@ -7,7 +7,7 @@ The [README](../../README.md) contains the commands. The file `compose.yaml` sta
 | `nmm` | The address for all clients | Port 8080, only from the same computer |
 | `store` | SPARQL and versions | Only from the other containers |
 | `database` | PostgreSQL 18 with all permanent data | Only from the other containers |
-| `map-update` | Gets the background of the map, and then stops | Only to the source of the map. The operator [starts](../../README.md#add-a-background-for-the-map) it |
+| `map-update` | Gets the background of the map, and then stops | Only to the source of the map. The operator [starts](../operator-guide.md#add-a-background-for-the-map) it |
 
 The volume `map` contains the map file. `nmm` can only read it.
 

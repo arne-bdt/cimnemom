@@ -1,7 +1,5 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.net.http.HttpResponse;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +9,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** The review of changes, with users who have different roles. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",

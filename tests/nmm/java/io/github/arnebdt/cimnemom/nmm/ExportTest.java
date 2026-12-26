@@ -1,7 +1,5 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import java.io.ByteArrayInputStream;
 import java.net.http.HttpResponse;
@@ -22,6 +20,8 @@ import org.apache.jena.sparql.util.IsoMatcher;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Exports of a view for other databases, and of a complete scenario. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",

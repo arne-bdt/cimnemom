@@ -1,18 +1,23 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
+import io.github.arnebdt.cimnemom.nmm.model.SchemasTest;
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
+import io.github.arnebdt.cimnemom.nmm.exchange.Importer;
+import io.github.arnebdt.cimnemom.nmm.model.CimXml;
+import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.Schemas;
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
+import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.store.VersionStore.NewCommit;
+import io.github.arnebdt.cimnemom.store.VersionStore;
+import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
-import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
-import io.github.arnebdt.cimnemom.store.VersionStore;
-import io.github.arnebdt.cimnemom.store.VersionStore.NewCommit;
-import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -36,7 +41,10 @@ import org.apache.jena.riot.RDFParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-public class CimXmlTest {
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class CimXmlTest {
 
     public static final String M1 = "11111111-1111-4111-8111-111111111111";
     public static final String M2 = "22222222-2222-4222-8222-222222222222";

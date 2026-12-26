@@ -27,7 +27,7 @@ Read only the file that you need for the task.
 | Why did we make a decision? | `docs/arc42/09-decisions.md`, then one ADR |
 | What does a term mean? | `docs/glossary.md` |
 | What is not decided? | `docs/arc42/11-risks.md` |
-| What did an agent decide? | `docs/review.md` |
+| What did an agent decide? | `docs/review.md`, and `docs/review-archive.md` for older decisions |
 | Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
 | All other architecture topics | `docs/arc42/` |
 

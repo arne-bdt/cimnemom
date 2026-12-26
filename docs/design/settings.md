@@ -1,0 +1,32 @@
+# Design: Settings of the Users
+
+The requirements are in [settings.md](../requirements/settings.md).
+
+### Settings in the Service
+`dsn~user-settings~1`
+
+Status: approved
+
+| Request | Function |
+|---|---|
+| `GET /settings` | All settings of the user: the value, the default, and if the user can change it |
+| `PUT /settings/{name}` | Select an own value. The body is the value as JSON. |
+| `DELETE /settings/{name}` | Use the default again |
+| `PUT /settings/{name}/default` | Select the default. The body is `{"value":…,"canChange":true}`. |
+
+| Setting | Values | Initial default |
+|---|---|---|
+| `appearance` | `system`, `light`, `dark` | `system` |
+| `automatic-reload` | The list of the pages that reload after a change | empty |
+
+The service accepts no other settings and no other values. Each user can change only the own settings. The last request needs the right CONFIGURE, and the [security log](security-log.md) contains it.
+
+If `canChange` is false, the service rejects own values with the status 403. It does not delete the existing ones.
+
+Without a login, the service has only the defaults. It rejects own values.
+
+Covers:
+- `req~user-settings~1`
+- `req~default-settings~1`
+
+Needs: impl, utest

@@ -1,195 +1,35 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import io.github.arnebdt.cimnemom.web.SecurityLog;
-import java.net.CookieManager;
-import java.net.URI;
-import java.net.URLDecoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
+import io.github.arnebdt.cimnemom.nmm.access.Needs;
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-/** The login, the roles, and the permissions for authorities and profiles. */
-@SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
-        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class PermissionTest extends GridTestBase {
+import static org.assertj.core.api.Assertions.assertThat;
 
-    private static final LoginServer LOGIN = new LoginServer();
-    private static final String JSON = "application/json";
-    private static final String SECRET = "cgmes:model:SSH:example.org_north:20260101T003000Z";
-    private static final String OPEN = "cgmes:model:EQ:example.org_north:20260101T003000Z";
-    /** Only one user gets SSH. No other entry contains it. */
-    private static final String GRANTS = """
-            {"grants":[
-              {"subject":"role:model-user","mas":"*","profile":"EQ","operations":["READ"]},
-              {"subject":"role:model-administrator","mas":"*","profile":"EQ","operations":["READ"]},
-              {"subject":"role:modeler","mas":"*","profile":"EQ","operations":["CREATE","READ","UPDATE","DELETE"]},
-              {"subject":"role:model-manager","mas":"*","profile":"EQ","operations":["CREATE","READ","UPDATE","DELETE"],"approveOwn":true},
-              {"subject":"user:boss","mas":"*","profile":"SSH","operations":["CREATE","READ","UPDATE","DELETE"],"approveOwn":true},
-              {"subject":"user:reader","mas":"*","profile":"EQ","operations":["READ"]},
-              {"subject":"group:/south","mas":"http://example.org/south","profile":"EQ","operations":["CREATE","READ","UPDATE"]}]}""";
-
-    private static final String ADMIN = LOGIN.token("admin", List.of("model-administrator"));
-    private static final String BOSS = LOGIN.token("boss", List.of("model-manager"));
-    private static final String ANNA = LOGIN.token("anna", List.of("modeler"));
-    private static final String MANAGER = LOGIN.token("max", List.of("model-manager"));
-    private static final String READER = LOGIN.token("rita", List.of("model-user"));
+/** The permissions for authorities and profiles. */
+class PermissionTest extends PermissionTestBase {
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping mappings;
 
-    @DynamicPropertySource
-    static void login(DynamicPropertyRegistry registry) {
-        registry.add("nmm.login.issuer", LOGIN::issuer);
-        registry.add("nmm.login.client-secret", () -> "secret");
-        registry.add("nmm.login.protected-branches", () -> "main,release");
-    }
-
-    @Override
-    @BeforeEach
-    void createDataset() throws Exception {
-        token = ADMIN;
-        super.createDataset();
-        grant(GRANTS);
-    }
-
-    private JsonNode json(HttpResponse<String> response) {
-        assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
-        return JsonMapper.shared().readTree(response.body());
-    }
-
-    private void grant(String grants) throws Exception {
-        var version = id(as(ADMIN, "GET", "/permissions", null));
-        json(as(ADMIN, "PUT", "/permissions", grants, "Content-Type", JSON, "If-Match", "\"" + version + "\""));
-    }
-
-    private HttpResponse<String> as(String user, String method, String path, String body, String... headers) throws Exception {
-        token = user;
-        return send(method, path, body, headers);
-    }
-
-    private HttpResponse<String> update(String user, String branch, String update) throws Exception {
-        return as(user, "POST", "/" + dataset + "/update?branch=" + encode(branch), update, "Content-Type", "application/sparql-update");
-    }
-
-    private HttpResponse<String> branch(String user, String name) throws Exception {
-        return as(user, "POST", "/" + dataset + "/version/branches", "{\"name\":\"" + name + "\"}", "Content-Type", JSON);
-    }
-
-    private HttpResponse<String> merge(String user, String from, String into) throws Exception {
-        return as(user, "POST", "/" + dataset + "/version/merge", "{\"into\":\"" + into + "\",\"from\":\"" + from + "\"}", "Content-Type", JSON);
-    }
-
-    private static String insert(String graph, String object) {
-        return "INSERT DATA { GRAPH <" + graph + "> { <urn:uuid:" + object + "> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> \"new\" } }";
-    }
-
-    private static void assertDenied(HttpResponse<String> response) {
-        assertProblem(response, 403, "forbidden");
-    }
-
-    private void loadSecret() throws Exception {
-        token = BOSS;
-        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "top secret", EQ));
-    }
-
-    // Login
-
-    // [utest->dsn~login~1]
-    @Test
-    void aRequestNeedsAValidToken() throws Exception {
-        var later = Instant.now().plusSeconds(300);
-        for (var bad : new String[] {null, "x", LOGIN.token("boss", List.of("model-manager"), List.of(), LOGIN.issuer(), "other", later),
-                LOGIN.token("boss", List.of("model-manager"), List.of(), "http://example.org", LoginServer.CLIENT, later),
-                LOGIN.token("boss", List.of("model-manager"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, Instant.now().minusSeconds(120)),
-                new LoginServer().token("boss", List.of("model-manager"))}) {
-            for (var path : List.of("/datasets", "/session", "/permissions", "/" + dataset + "/sparql?query=ASK%7B%7D", "/index.html", "/actuator/env")) {
-                assertThat(as(bad, "GET", path, null).statusCode()).as(path).isEqualTo(401);
-            }
-        }
-        assertThat(as(null, "GET", "/actuator/health", null).statusCode()).isEqualTo(200);
-        var session = json(as(ANNA, "GET", "/session", null));
-        assertThat(session.get("user").asString()).isEqualTo("anna");
-        assertThat(session.get("rights").toString()).isEqualTo("[\"READ\",\"EDIT\"]");
-        assertThat(session.toString()).contains("role:modeler").doesNotContain("SSH");
-    }
-
     // [utest->dsn~roles~1]
     @Test
-    void aUserWithoutARoleCanDoNothing() throws Exception {
-        var guest = LOGIN.token("guest", List.of("offline_access"));
-        assertThat(json(as(guest, "GET", "/session", null)).get("rights")).isEmpty();
-        assertDenied(as(guest, "GET", "/datasets", null));
-        assertThat(as(guest, "GET", "/" + dataset + "/data", null).body()).contains("You have no role");
-    }
-
-    // [utest->dsn~login~1]
-    // [utest->dsn~login-session~1]
-    @Test
-    void aBrowserGetsASession() throws Exception {
-        var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
-        LOGIN.user = "anna";
-        LOGIN.roles = List.of("modeler");
-        LOGIN.seconds = 5;
-        LOGIN.isClosed = false;
-        var start = get(browser, "/?dataset=a", "Accept", "text/html");
-        assertThat(start.headers().firstValue("Location").orElseThrow()).endsWith("/oauth2/authorization/keycloak");
-        var login = get(browser, "/oauth2/authorization/keycloak").headers().firstValue("Location").orElseThrow();
-        assertThat(login).startsWith(LOGIN.issuer() + "/protocol/openid-connect/auth").contains("code_challenge=");
-        LOGIN.nonce = parameter(login, "nonce");
-        // After a logout, the browser comes from the login server to the start of the next login. A different page cannot load it as an image.
-        assertThat(get(browser, "/oauth2/authorization/keycloak", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "image").statusCode()).isEqualTo(403);
-        login = get(browser, "/oauth2/authorization/keycloak", "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document").headers().firstValue("Location").orElseThrow();
-        LOGIN.nonce = parameter(login, "nonce");
-        // A browser marks the return from a different site.
-        var done = get(browser, "/login/oauth2/code/keycloak?code=c&state=" + encode(parameter(login, "state")), "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document");
-        assertThat(done.statusCode()).as(done.body()).isEqualTo(302);
-        assertThat(done.headers().firstValue("Location").orElseThrow()).contains("/?dataset=a");
-        assertThat(done.headers().firstValue("Set-Cookie").orElseThrow()).contains("HttpOnly", "SameSite=Lax");
-        assertThat(get(browser, "/session").body()).contains("\"user\":\"anna\"", "EDIT").doesNotContain("eyJ");
-        // The token is always almost at its end. Thus the new role has an effect immediately.
-        var before = LOGIN.refreshes.get();
-        LOGIN.roles = List.of("model-user");
-        assertThat(get(browser, "/session").body()).contains("READ").doesNotContain("EDIT");
-        assertThat(LOGIN.refreshes.get()).isGreaterThan(before);
-        // A different web page cannot use the session.
-        assertThat(browser.send(HttpRequest.newBuilder(uri("/logout")).header("Origin", "http://example.org").POST(HttpRequest.BodyPublishers.noBody()).build(),
-                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
-        // The messages for a page end together with the session.
-        var events = new EventStream(browser, HttpRequest.newBuilder(uri("/" + dataset + "/context/events")).build());
-        assertThat(events.next()).contains("event:start");
-        // The login server closed the session.
-        LOGIN.isClosed = true;
-        assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
-        assertThat(events.next()).isEqualTo(EventStream.CLOSED);
-        LOGIN.isClosed = false;
-        assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
-        LOGIN.nonce = null;
+    void eachFunctionTellsWhichRightItNeeds() {
+        var own = mappings.getHandlerMethods().values().stream().filter(method -> !method.getBeanType().getName().startsWith("org.springframework.")).toList();
+        assertThat(own).hasSizeGreaterThan(40).allMatch(method -> method.hasMethodAnnotation(Needs.class));
     }
 
     // [utest->dsn~context-events~2]
@@ -227,171 +67,6 @@ class PermissionTest extends GridTestBase {
             reader.next();
             assertThat(reader.next()).isEqualTo(EventStream.CLOSED);
         }
-    }
-
-    // Settings
-
-    private JsonNode setting(String user, String name) throws Exception {
-        return json(as(user, "GET", "/settings", null)).valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow();
-    }
-
-    private HttpResponse<String> set(String user, String path, String value) throws Exception {
-        return as(user, "PUT", "/settings/" + path, value, "Content-Type", JSON);
-    }
-
-    // [utest->dsn~user-settings~1]
-    @Test
-    void eachUserHasOwnSettings() throws Exception {
-        var guest = LOGIN.token("guest", List.of());
-        var name = "automatic-reload";
-        assertThat(set(ANNA, name, "[\"map\"]").statusCode()).isEqualTo(200);
-        assertThat(set(guest, "appearance", "\"dark\"").statusCode()).isEqualTo(200);
-        assertThat(setting(ANNA, name).get("value").toString()).isEqualTo("[\"map\"]");
-        assertThat(setting(READER, name).get("value").toString()).isEqualTo("[]");
-        assertThat(setting(guest, "appearance").get("isOwn").asBoolean()).isTrue();
-        assertThat(as(null, "GET", "/settings", null).statusCode()).isEqualTo(401);
-        for (var wrong : List.of("\"map\"", "[1]", "[\"<b>\"]", "{}")) {
-            assertProblem(set(ANNA, name, wrong), 400, "invalid");
-        }
-        assertProblem(set(ANNA, "appearance", "\"pink\""), 400, "invalid");
-        assertProblem(set(ANNA, "unknown", "1"), 404, "not_found");
-        assertThat(as(ANNA, "DELETE", "/settings/" + name, null).statusCode()).isEqualTo(200);
-        assertThat(setting(ANNA, name).get("isOwn").asBoolean()).isFalse();
-    }
-
-    // [utest->dsn~user-settings~1]
-    @Test
-    void anAdministratorSelectsDefaultsAndWhoCanChangeThem() throws Exception {
-        var path = "appearance/default";
-        var text = "{\"value\":\"light\",\"canChange\":%s}";
-        try {
-            assertThat(set(ANNA, "appearance", "\"dark\"").statusCode()).isEqualTo(200);
-            for (var user : List.of(ANNA, BOSS, READER)) {
-                assertThat(set(user, path, text.formatted(true)).statusCode()).isEqualTo(403);
-            }
-            // The own value of a user is more important than the default.
-            assertThat(events(() -> set(ADMIN, path, text.formatted(true)))).hasSize(1).first().asString().startsWith("configuration-change success admin");
-            assertThat(setting(ANNA, "appearance").get("value").asString()).isEqualTo("dark");
-            assertThat(setting(READER, "appearance").get("value").asString()).isEqualTo("light");
-            // Now the default applies to all users, also to the administrator.
-            assertThat(set(ADMIN, path, text.formatted(false)).statusCode()).isEqualTo(200);
-            assertThat(setting(ANNA, "appearance").get("value").asString()).isEqualTo("light");
-            assertThat(setting(ANNA, "appearance").get("canChange").asBoolean()).isFalse();
-            assertProblem(set(ANNA, "appearance", "\"dark\""), 403, "forbidden");
-            assertProblem(set(ADMIN, "appearance", "\"dark\""), 403, "forbidden");
-            assertProblem(set(ADMIN, path, "{\"value\":1,\"canChange\":true}"), 400, "invalid");
-            // The service did not forget the own value.
-            assertThat(set(ADMIN, path, text.formatted(true)).statusCode()).isEqualTo(200);
-            assertThat(setting(ANNA, "appearance").get("value").asString()).isEqualTo("dark");
-        } finally {
-            set(ADMIN, path, "{\"value\":\"system\",\"canChange\":true}");
-        }
-    }
-
-    // Security log
-
-    /** The events of an action: the result, the user, the path and the status. */
-    private interface Requests {
-        void send() throws Exception;
-    }
-
-    private static List<String> events(Requests requests) throws Exception {
-        var logger = (Logger) LoggerFactory.getLogger(SecurityLog.NAME);
-        var events = new ListAppender<ILoggingEvent>();
-        events.start();
-        logger.addAppender(events);
-        try {
-            requests.send();
-            // The service writes an event after it sends the answer.
-            Thread.sleep(300);
-        } finally {
-            logger.detachAppender(events);
-        }
-        return List.copyOf(events.list).stream().map(event -> {
-            var values = new HashMap<String, Object>();
-            event.getKeyValuePairs().forEach(pair -> values.put(pair.key, pair.value));
-            assertThat(values.get("source.ip")).isEqualTo("127.0.0.1");
-            assertThat(event.getFormattedMessage()).doesNotContain("eyJ", "?", "secret");
-            return String.join(" ", String.valueOf(values.get("event.action")), String.valueOf(values.get("event.outcome")), String.valueOf(values.get("user.name")),
-                    String.valueOf(values.get("url.path")), String.valueOf(values.get("http.response.status_code")));
-        }).toList();
-    }
-
-    // [utest->dsn~security-events~1]
-    // [utest->dsn~security-event-fields~1]
-    @Test
-    void theSecurityLogContainsTheImportantRequests() throws Exception {
-        loadSecret();
-        assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
-        var path = "/" + dataset;
-        assertThat(events(() -> {
-            json(as(ANNA, "GET", "/session", null));
-            json(update(ANNA, "work", insert(OPEN, "1")));
-            json(as(ADMIN, "GET", "/permissions", null));
-            as(null, "GET", "/datasets", null);
-        })).isEmpty();
-        assertThat(events(() -> as("x", "GET", "/datasets", null))).containsExactly("authentication failure anonymous /datasets 401");
-        assertThat(events(() -> as(ANNA, "GET", "/permissions?token=secret", null))).containsExactly("access-denied failure anna /permissions 403");
-        assertThat(events(() -> update(ANNA, "main", insert(OPEN, "1")))).containsExactly("access-denied failure anna " + path + "/update 403");
-        assertThat(events(() -> as(ANNA, "GET", "/datasets", null, "Origin", "http://example.org"))).containsExactly("access-denied failure anonymous /datasets 403");
-        assertThat(events(() -> merge(BOSS, "work", "main"))).containsExactly("merge success boss " + path + "/version/merge 200");
-        assertThat(events(() -> merge(BOSS, "unknown", "main"))).containsExactly("merge failure boss " + path + "/version/merge 404");
-        assertThat(events(() -> as(BOSS, "DELETE", path + "/version/branches/work", null))).containsExactly("deletion success boss " + path + "/version/branches/work 204");
-        assertThat(events(() -> as(ADMIN, "PUT", path + "/rule-sets", "{\"rules\":[]}", "Content-Type", JSON)).getFirst()).startsWith("configuration-change success admin " + path + "/rule-sets");
-        assertThat(events(() -> as(ADMIN, "PUT", "/permissions", GRANTS, "Content-Type", JSON, "If-Match", "\"0\""))).hasSize(1).first().asString()
-                .startsWith("permission-change failure admin /permissions 412");
-        grant(entries(entry("user:anna", dataset, "EQ", ALL, false)));
-        // The user gets the answer that the dataset does not exist. The log tells more.
-        assertThat(events(() -> as(READER, "GET", path + "/context", null))).containsExactly("access-denied failure rita " + path + "/context 404");
-    }
-
-    // [utest->dsn~security-events~1]
-    @Test
-    void theSecurityLogContainsTheLoginOfABrowser() throws Exception {
-        var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
-        LOGIN.user = "anna";
-        LOGIN.roles = List.of("modeler");
-        LOGIN.seconds = 300;
-        LOGIN.isClosed = false;
-        assertThat(events(() -> login(browser))).containsExactly("login success anna /login/oauth2/code/keycloak 302");
-        assertThat(events(() -> assertThat(browser.send(HttpRequest.newBuilder(uri("/logout")).POST(HttpRequest.BodyPublishers.noBody()).build(),
-                HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200))).containsExactly("logout success anna /logout 200");
-        LOGIN.isClosed = true;
-        assertThat(events(() -> login(browser))).containsExactly("login failure anonymous /login/oauth2/code/keycloak 403");
-        LOGIN.isClosed = false;
-        LOGIN.seconds = 5;
-        login(browser);
-        LOGIN.isClosed = true;
-        assertThat(events(() -> get(browser, "/session"))).containsExactly("session-end success anonymous /session 401");
-        LOGIN.isClosed = false;
-        LOGIN.nonce = null;
-    }
-
-    private void login(HttpClient browser) throws Exception {
-        var login = get(browser, "/oauth2/authorization/keycloak").headers().firstValue("Location").orElseThrow();
-        LOGIN.nonce = parameter(login, "nonce");
-        get(browser, "/login/oauth2/code/keycloak?code=c&state=" + encode(parameter(login, "state")));
-    }
-
-    private URI uri(String path) {
-        return URI.create("http://localhost:" + port + path);
-    }
-
-    private HttpResponse<String> get(HttpClient browser, String path, String... headers) throws Exception {
-        var request = HttpRequest.newBuilder(uri(path));
-        if (headers.length > 0) {
-            request.headers(headers);
-        }
-        return browser.send(request.build(), HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static String parameter(String address, String name) {
-        for (var item : URI.create(address).getRawQuery().split("&")) {
-            if (item.startsWith(name + "=")) {
-                return URLDecoder.decode(item.substring(name.length() + 1), StandardCharsets.UTF_8);
-            }
-        }
-        throw new AssertionError(address);
     }
 
     // [utest->dsn~login-author~1]
@@ -870,17 +545,6 @@ class PermissionTest extends GridTestBase {
     }
 
     // Datasets
-
-    private static final String ALL = "[\"CREATE\",\"READ\",\"UPDATE\",\"DELETE\"]";
-
-    private static String entry(String subject, String dataset, String profile, String operations, boolean approveOwn) {
-        return "{\"subject\":\"" + subject + "\",\"dataset\":\"" + dataset + "\",\"mas\":\"*\",\"profile\":\"" + profile + "\",\"operations\":" + operations
-                + ",\"approveOwn\":" + approveOwn + "}";
-    }
-
-    private static String entries(String... entries) {
-        return "{\"grants\":[" + String.join(",", entries) + "]}";
-    }
 
     // [utest->dsn~dataset-permissions~1]
     @Test

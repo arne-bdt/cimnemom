@@ -1,11 +1,11 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Tests imports, changes and exports of the same data one after the other. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",

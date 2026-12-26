@@ -1,9 +1,11 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.change.ChangeSet;
+import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
+import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Instant;
 import java.util.Comparator;
@@ -19,6 +21,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The database gives the same answers as the memory, and it keeps them. */
 @Testcontainers
@@ -62,12 +67,12 @@ class PermissionTablesTest {
     // [utest->dsn~user-settings~1]
     @Test
     void keepsTheSettings() {
-        settings(new SettingsLog.Memory());
+        settings(new SettingsStore.Memory());
         try (var database = open()) {
-            settings(new SettingsLog.Postgres(database));
+            settings(new SettingsStore.Postgres(database));
         }
         try (var database = open()) {
-            examine(new SettingsLog.Postgres(database));
+            examine(new SettingsStore.Postgres(database));
         }
     }
 
@@ -75,9 +80,9 @@ class PermissionTablesTest {
         return JsonMapper.shared().readTree(json);
     }
 
-    private static void settings(SettingsLog log) {
-        log.setDefault("a", new SettingsLog.Default(value("1"), true));
-        log.setDefault("a", new SettingsLog.Default(value("[\"ä\"]"), false));
+    private static void settings(SettingsStore log) {
+        log.setDefault("a", new SettingsStore.Default(value("1"), true));
+        log.setDefault("a", new SettingsStore.Default(value("[\"ä\"]"), false));
         log.set("anna", "a", value("1"));
         log.set("anna", "a", value("\"dark\""));
         log.set("anna", "b", value("2"));
@@ -87,8 +92,8 @@ class PermissionTablesTest {
         examine(log);
     }
 
-    private static void examine(SettingsLog log) {
-        assertThat(log.defaults()).isEqualTo(Map.of("a", new SettingsLog.Default(value("[\"ä\"]"), false)));
+    private static void examine(SettingsStore log) {
+        assertThat(log.defaults()).isEqualTo(Map.of("a", new SettingsStore.Default(value("[\"ä\"]"), false)));
         assertThat(log.of("anna")).isEqualTo(Map.of("a", value("\"dark\"")));
         assertThat(log.of("nobody")).isEmpty();
     }

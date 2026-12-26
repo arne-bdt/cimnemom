@@ -1,6 +1,18 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
+import io.github.arnebdt.cimnemom.nmm.access.LoginSettings;
+import io.github.arnebdt.cimnemom.nmm.access.SecurityEvents;
+import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.model.Schemas;
+import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
+import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
+import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
@@ -70,8 +82,8 @@ public class NmmApplication {
     }
 
     @Bean
-    SettingsLog settingsLog(Storage storage) {
-        return storage.database().<SettingsLog>map(SettingsLog.Postgres::new).orElseGet(SettingsLog.Memory::new);
+    SettingsStore settingsStore(Storage storage) {
+        return storage.database().<SettingsStore>map(SettingsStore.Postgres::new).orElseGet(SettingsStore.Memory::new);
     }
 
     @Bean

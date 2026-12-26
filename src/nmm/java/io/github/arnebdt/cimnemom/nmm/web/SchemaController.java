@@ -1,0 +1,112 @@
+package io.github.arnebdt.cimnemom.nmm.web;
+
+import de.soptim.opencgmes.cimxml.graph.CimProfile;
+import io.github.arnebdt.cimnemom.nmm.access.Needs;
+import io.github.arnebdt.cimnemom.nmm.access.Right;
+import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
+import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Result;
+import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.model.CimXml;
+import io.github.arnebdt.cimnemom.nmm.model.Schemas;
+import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
+import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.store.Version;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.web.LimitedInputStream;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The schemas of a dataset. The dataset keeps all their versions, the same as for its models. */
+// [impl->dsn~schema-interface~1]
+@RestController
+class SchemaController {
+
+    private static final String MESSAGE = "Load the schemas";
+
+    private final StoreClient store;
+    private final ModelChanges changes;
+    private final SchemaCache cache;
+    private final Schemas newSchemas;
+    private final long maxBytes;
+    private final DatasetController datasets;
+
+    SchemaController(StoreClient store, ModelChanges changes, SchemaCache cache, Schemas newSchemas, NmmSettings settings,
+                     DatasetController datasets) {
+        this.datasets = datasets;
+        this.store = store;
+        this.changes = changes;
+        this.cache = cache;
+        this.newSchemas = newSchemas;
+        this.maxBytes = settings.maxImportSize().toBytes();
+    }
+
+    /** Make a dataset. It contains the schemas from the directory of the operator, if there is one. */
+    @Needs(Right.CONFIGURE)
+    @PutMapping("/datasets/{name}")
+    ResponseEntity<Void> create(@PathVariable String name) {
+        datasets.create(name, null);
+        if (!newSchemas.isEmpty()) {
+            add(name, new Version(new Selector(Selector.MAIN, null, null, null), null, new Commit.Info("cimnemom", MESSAGE)), newSchemas.profiles());
+        }
+        return ResponseEntity.created(URI.create("/" + StoreClient.encode(name) + "/version/refs")).build();
+    }
+
+    /** The schemas of one version. A module compares them with the schemas that it needs. */
+    @Needs(Right.READ)
+    @GetMapping("/{dataset}/schemas")
+    ResponseEntity<List<Schemas.Info>> list(@PathVariable String dataset, HttpServletRequest request) {
+        var state = new RemoteState(store, dataset, store.resolve(dataset, Version.of(request).selector()));
+        return ResponseEntity.ok().eTag("\"" + state.commit() + "\"").contentType(MediaType.APPLICATION_JSON)
+                .body(cache.of(state).schemas().list());
+    }
+
+    /** Add one RDFS file or an archive with RDFS files. A new schema replaces the schema with the same short name. */
+    @Needs(Right.CONFIGURE)
+    @PostMapping(path = "/{dataset}/schemas", consumes = {"application/rdf+xml", "application/xml", "text/xml", Archives.ZIP})
+    ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
+        var version = Version.of(request);
+        var in = new LimitedInputStream(request.getInputStream(), maxBytes);
+        var found = new ArrayList<CimProfile>();
+        if (Archives.isArchive(request.getContentType())) {
+            Archives.read(in, maxBytes, (name, content) -> {
+                if (name.endsWith(".rdf")) {
+                    Schemas.read(content, name).ifPresent(found::add);
+                }
+            });
+        } else {
+            Schemas.read(in, "the request").ifPresent(found::add);
+        }
+        if (found.isEmpty()) {
+            throw new VersionException(Code.INVALID, "The request contains no RDFS file with classes.");
+        }
+        return Requests.response(dataset, add(dataset, version, found));
+    }
+
+    // [impl->dsn~schema-versions~1]
+    private Result add(String dataset, Version version, Collection<CimProfile> added) {
+        return ModelChanges.repeat(dataset, version.expected() != null, () -> {
+            var state = version.start(store, dataset);
+            var before = cache.of(state).schemas();
+            var after = before.with(added);
+            CimXml.requireProfiles(state, before, after);
+            var result = after.changes(state);
+            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), version.info(MESSAGE), result, CommitOptions.NONE);
+        });
+    }
+}

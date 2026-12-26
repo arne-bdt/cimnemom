@@ -32,4 +32,4 @@ We will use option 1.
 - The repository and the images contain no map. The operator gets it, because each operator needs a different area.
 - A person who gives the map file to other persons must obey the ODbL.
 - Protomaps keeps its builds only for some days. If this service stops, `src/map/update.sh` can use a different address, or the operator can make the file with Planetiler.
-- The size of the file depends on the area and the zoom level. The [README](../../README.md#add-a-background-for-the-map) contains examples.
+- The size of the file depends on the area and the zoom level. The [guide for operators](../operator-guide.md#add-a-background-for-the-map) contains examples.

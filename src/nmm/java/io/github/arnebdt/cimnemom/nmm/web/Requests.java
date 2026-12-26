@@ -1,0 +1,50 @@
+package io.github.arnebdt.cimnemom.nmm.web;
+
+import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Result;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.web.VersionHeaders;
+import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import java.util.List;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+/** What many controllers do with a request and with the result of a change. */
+public final class Requests {
+
+    private static final List<String> REQUEST_HEADERS = List.of(HttpHeaders.ACCEPT, HttpHeaders.CONTENT_TYPE, HttpHeaders.IF_MATCH,
+            VersionHeaders.AUTHOR, VersionHeaders.MESSAGE);
+
+    private Requests() {
+    }
+
+    /** The headers for the store. All other headers of the client stay here. */
+    static HttpHeaders headers(HttpServletRequest request) {
+        var headers = new HttpHeaders();
+        for (var name : REQUEST_HEADERS) {
+            var value = request.getHeader(name);
+            if (value != null) {
+                headers.set(name, value);
+            }
+        }
+        if (headers.getContentType() != null && MediaType.APPLICATION_JSON.equalsTypeAndSubtype(headers.getContentType())) {
+            // This service writes the JSON again, and always with UTF-8.
+            headers.setContentType(MediaType.APPLICATION_JSON);
+        }
+        if (headers.getContentType() == null && request.getRequestURI().endsWith("/data")) {
+            // The store uses the same type. The HTTP client would select a different type.
+            headers.set(HttpHeaders.CONTENT_TYPE, "text/turtle");
+        }
+        return headers;
+    }
+
+    /** The new commit, or only the newest commit if the change has no effect. */
+    static ResponseEntity<Commit> response(String dataset, Result result) {
+        var etag = "\"" + result.branch() + "\"";
+        return result.commit() == null ? ResponseEntity.noContent().eTag(etag).build()
+                : ResponseEntity.created(URI.create(StoreClient.path(dataset, "/version/commits/" + result.commit().id())))
+                        .eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());
+    }
+}

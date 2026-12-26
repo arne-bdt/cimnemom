@@ -1,0 +1,188 @@
+# Design: Pages for Changes
+
+The requirements are in [web-interface-editing.md](../requirements/web-interface-editing.md). The general design is in [web-interface.md](web-interface.md).
+
+### Temporary Branch for Changes
+`dsn~ui-edit~1`
+
+Status: approved
+
+The first use of "Edit" makes a [temporary branch](versions.md#temporary-branches). The address of the page contains this branch as `at`, and the branch of the user as `into`. Thus the changes stay after a reload.
+
+The browser keeps the names of the temporary branches that the user did not save. The pages show a link to continue. If the server does not know the branch now, the page tells the user, because the server keeps these branches only in memory.
+
+A user cannot edit a tag or an old commit. Each request contains the commit that the form shows. Thus a change in a different window causes an error and not a loss of data.
+
+Covers:
+- `req~ui-edit~1`
+- `req~ui-save~1`
+
+Needs: impl, utest
+
+### Form
+`dsn~ui-form~1`
+
+Status: approved
+
+A query reads all properties of the class and of its parents from the schemas of the dataset. The sections of the form are the same as on the object page. The first section is the graph that [creates the object](web-interface-data.md#profile-that-creates-an-object). A profile that only describes objects of this class has a section with the properties that are not in the first one. It can also be empty.
+
+| Property in the schema | Input |
+|---|---|
+| Datatype | Text with a test of the format, or a list with `true` and `false` |
+| Enumeration | List of the values |
+| Association that the profile uses | Search for objects of the permitted classes |
+| Compound, `IdentifiedObject.mRID`, a property that the schema does not know, or more than one value | Text without an input |
+
+A new object gets a random UUID as its identifier and as its mRID. If the context contains the data of more than one grid for this profile, the user selects one. The page never proposes a boundary or common data before the data of a grid.
+
+Some profiles have no class for an object, but only a more general class. If the user enters a value for such a profile, the object gets this general class there.
+
+Necessary values that are absent do not stop the user. The [validation](validation.md) finds them later.
+
+Covers:
+- `req~ui-edit~1`
+
+Needs: impl, utest
+
+### Changes of a Form
+`dsn~ui-form-changes~1`
+
+Status: approved
+
+The page calculates the statements to delete and to add, and sends them as one SPARQL update with exact values. A value that the user did not change keeps its form, for example `1.50`.
+
+A changed value goes to the graph that shows the property in the form. If a different graph of the context repeats the old value, this graph also gets the new value. If it contains a different value, it stays, because the page shows this contradiction to the user.
+
+If the user deletes an object, the page deletes its values in all graphs of the context. Graphs for other scenario times stay.
+
+Covers:
+- `req~ui-edit~1`
+
+Needs: impl, utest
+
+### Page with the Changes
+`dsn~ui-changes~1`
+
+Status: approved
+
+The page tells if schemas or shapes changed, and it links to the [validation](web-interface-validation.md#report-on-the-validation-page).
+
+The page reads the [changes since the common commit](versions.md#changes-since-a-common-commit), and shows them in the same form as the commit page. "Undo" sends the opposite changes for one object. "Discard" deletes the temporary branch.
+
+The page finds links to objects that the user deleted, and new links whose target does not exist. It searches only in the selected context. These links do not stop the user, because an object of a different model can come later.
+
+"Save" merges the temporary branch and deletes it. The page then shows the new commit. If the changes are more than 8 MB, for example after an import, the page does not show them, but the user can save them.
+
+Covers:
+- `req~ui-save~1`
+- `req~ui-broken-links~1`
+
+Needs: impl, utest
+
+### Solution of Conflicts
+`dsn~ui-conflicts~1`
+
+Status: approved
+
+The page asks for one side for each property with a conflict. If one side deleted an object, it asks for the complete object. After that, the page does these steps in the temporary branch:
+
+1. It gives the objects with conflicts the content of the other side. Thus the merge has no conflict.
+2. It merges the branch of the user into the temporary branch.
+3. It brings back the changes of the user, but not for the properties with the other side as the answer.
+
+If step 2 fails because the branch changed again, the page cancels step 1. The user then examines the result and saves again.
+
+This page cannot solve conflicts in the information of a model. It shows the names of these graphs.
+
+Covers:
+- `req~ui-conflicts~1`
+
+Needs: impl, utest
+
+### Scenarios Page
+`dsn~ui-scenarios~1`
+
+Status: approved
+
+The page reads the origin of each dataset. A dataset without an origin is not a scenario. For a branch that is not loaded, the page cannot show the origin.
+
+The form uses the selected version as the source. The proposal for the period starts at the first scenario time and stops one hour after the last one. The user enters local times, and the page shows them with their difference from UTC. If the clock shows an hour two times, the input means the first one.
+
+Covers:
+- `req~ui-scenarios~1`
+
+Needs: impl, utest
+
+### Comparison Page
+`dsn~ui-compare~1`
+
+Status: approved
+
+The first commit of a scenario is the oldest commit that changed the graph `cgmes:scenario`. The page reads the [changes since this commit](versions.md#changes-since-a-common-commit). For two scenarios, it reads the changes of the two sides and compares the values of each property. The same objects have the same names in all scenarios, thus the server compares nothing.
+
+If the two scenarios come from different versions of the source, the page shows a warning. It then does not show the differences between these versions.
+
+Covers:
+- `req~ui-compare~1`
+
+Needs: impl, utest
+
+### Time Resolutions on the Files Page
+`dsn~ui-time-resolutions~1`
+
+Status: approved
+
+The files page shows the [settings](scenarios.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
+
+Covers:
+- `req~ui-time-resolutions~1`
+
+Needs: impl, utest
+
+### Table with Many Objects
+`dsn~ui-table~1`
+
+Status: approved
+
+Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 5,000 objects at most and shows 50 on each page. It shows the first eight columns with values, and the user can select different ones.
+
+A link is an identifier in the table, and the page shows the name of the object when the pointer is on it. Text from a spreadsheet goes to the selected cell and to the cells to the right of it and below it. The user must apply or cancel the inputs before the next page.
+
+"Apply" sends all changes of the page as one update to the [temporary branch](#temporary-branch-for-changes).
+
+Covers:
+- `req~ui-table~1`
+
+Needs: impl, utest
+
+### CSV Files
+`dsn~ui-csv~1`
+
+Status: approved
+
+The first column has the name `Identifier`. The other columns have the names of the properties. The export contains the columns that the user selected, or all columns with values.
+
+The import accepts a comma, a semicolon or a tab as the separator. An empty cell deletes the value. A column or a cell that is absent changes nothing. The import makes no new objects. It rejects a file that does not use UTF-8, because the names could become incorrect. If the context does not contain an object, this is an error.
+
+A spreadsheet can execute a text that starts with characters such as `=`. The export puts an apostrophe before these texts, and the import deletes it again.
+
+Covers:
+- `req~ui-csv~1`
+
+Needs: impl, utest
+
+### Review Page
+`dsn~ui-review~2`
+
+Status: approved
+
+The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The server examines if the user can approve the own changes.
+
+Without a branch, the page lists the [change sets](reviews.md) and the branches that have none. With a branch, it shows the status, the comments and the possible steps. The button "Approve and merge" sends the commit that the page shows. If the branch changed after the start of the review, the page tells this. A user with the right "Approve" can also merge a branch without a change set.
+
+The user sometimes cannot change the original branch, or the server rejects the direct change. Then the page "Changes" asks for the name of a new branch. After "Save", the review page of this branch opens. If "Save" has an error, the application deletes the new branch.
+
+Covers:
+- `req~ui-review~2`
+
+Needs: impl, utest

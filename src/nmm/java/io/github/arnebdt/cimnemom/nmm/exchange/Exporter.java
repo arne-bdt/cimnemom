@@ -1,0 +1,191 @@
+package io.github.arnebdt.cimnemom.nmm.exchange;
+
+import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
+import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
+import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
+import io.github.arnebdt.cimnemom.nmm.context.Context;
+import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
+import io.github.arnebdt.cimnemom.nmm.model.Schemas;
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
+import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
+import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
+import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.version.Uuid7;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
+import org.springframework.stereotype.Component;
+
+/** Gives identifiers and headers to the working data of a context. */
+// [impl->dsn~model-export~2]
+@Component
+class Exporter {
+
+    private static final int MAX_ATTEMPTS = 10;
+
+    /**
+     * One model of an export.
+     *
+     * @param uses  the graphs of the other models in the context that this model depends on
+     * @param isNew true if the register does not contain the model
+     * @param before the model for the time before, or null. Only a series of differences has it.
+     */
+    record Exported(Chosen item, Register.Entry entry, Set<Node> uses, boolean isNew, Exported before) {
+    }
+
+    private final Register register;
+
+    Exporter(Register register) {
+        this.register = register;
+    }
+
+    /**
+     * Select the models of an export, and register new models.
+     *
+     * @param schemas the schemas of the dataset. They supply the datatype of the version.
+     * @param graphs  the names of the graphs in the context that the client wants, or null for all
+     * @param isSeries if true, each model supersedes the model for the time before
+     * @param check   examines each model. If it fails, the register does not change.
+     */
+    List<Exported> export(String dataset, Context context, Schemas schemas, Set<String> graphs, boolean isSeries, Consumer<Exported> check) {
+        for (int attempt = 1; ; attempt++) {
+            var models = prepare(dataset, context, schemas, isSeries);
+            var selected = select(models, graphs);
+            selected.forEach(check);
+            var entries = selected.stream().filter(Exported::isNew).map(Exported::entry).toList();
+            try {
+                if (!entries.isEmpty()) {
+                    register.add(dataset, entries);
+                }
+                return selected;
+            } catch (DatabaseException e) {
+                // A different server exported the same data at the same time. Use its identifier.
+                if (!e.isDuplicate() || attempt == MAX_ATTEMPTS) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /** The context contains the data that others use first. Thus the identifiers of the dependencies are always known. */
+    private Map<Node, Exported> prepare(String dataset, Context context, Schemas schemas, boolean isSeries) {
+        var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        var history = new HashMap<String, List<Register.Entry>>();
+        register.graphs(dataset, context.chosen().stream().map(item -> item.data().part().model().getURI()).toList())
+                .forEach(entry -> history.computeIfAbsent(entry.graph(), graph -> new ArrayList<>()).add(entry));
+        var inSeries = inSeries(dataset, history);
+        var last = new HashMap<String, Exported>();
+        var models = new LinkedHashMap<Node, Exported>();
+        var register = new Dependencies(ids -> this.register.models(dataset, ids));
+        for (var item : context.chosen()) {
+            var data = item.data();
+            var graph = data.part().model();
+            var dependencies = new TreeSet<String>();
+            var uses = new LinkedHashSet<Node>();
+            // A model that was missing during the import is possibly a part of the context now.
+            register.links(data).stream().map(WorkingData.Link::graph).filter(models::containsKey).forEach(uses::add);
+            uses.forEach(other -> dependencies.add(models.get(other).entry().model()));
+            data.missing().stream().filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph()))
+                    .forEach(dependencies::add);
+            var old = history.getOrDefault(graph.getURI(), List.of());
+            var before = !isSeries ? null : last.get(data.part().series());
+            var base = before == null || before.item().data().form() != data.form() ? null : before;
+            var same = old.stream().filter(entry -> entry.revision().equals(data.revision()))
+                    .filter(entry -> base == null ? !inSeries.contains(entry.model())
+                            : entry.values(form -> form.previous()).equals(List.of(base.entry().model())))
+                    .filter(entry -> new HashSet<>(entry.values(form -> form.dependency())).equals(dependencies)).findFirst();
+            models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
+                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, base, now), uses, true, base)));
+            last.put(data.part().series(), models.get(graph));
+        }
+        return models;
+    }
+
+    /** The exported models that supersede a model for a different time. Only a series of differences can use them again. */
+    // [impl->dsn~scenario-export~1]
+    private Set<String> inSeries(String dataset, Map<String, List<Register.Entry>> history) {
+        var previous = new HashMap<Register.Entry, List<String>>();
+        history.values().stream().flatMap(List::stream).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
+                .forEach(entry -> previous.put(entry, entry.values(form -> form.previous())));
+        var known = register.models(dataset, previous.values().stream().flatMap(List::stream).distinct().toList());
+        return previous.entrySet().stream().filter(item -> item.getValue().stream().map(known::get)
+                .anyMatch(other -> other != null && !other.graph().equals(item.getKey().graph()))).map(item -> item.getKey().model()).collect(Collectors.toSet());
+    }
+
+    // [impl->dsn~header-forms~1]
+    private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Exported base,
+                                         Instant now) {
+        var form = data.form();
+        var identifier = Uuid7.create(now).toString();
+        var model = NodeFactory.createURI("urn:uuid:" + identifier);
+        var header = data.newHeader(model);
+        // The version with the highest number is the previous one, also if a different branch exported it.
+        var versions = old.stream().map(Register.Entry::version).filter(Objects::nonNull).collect(Collectors.toSet());
+        var previous = old.stream().filter(entry -> ModelHeaders.isNumber(entry.version()))
+                .reduce((one, other) -> ModelHeaders.compareVersions(other.version(), one.version()) > 0 ? other : one)
+                .or(() -> old.stream().filter(entry -> entry.version() != null).findFirst())
+                .orElse(old.isEmpty() ? null : old.getFirst());
+        boolean isDataset = form == CimHeaderForm.DATASET;
+        var version = previous == null || previous.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(previous.version());
+        while (versions.contains(version)) {
+            version = ModelHeaders.nextVersion(version);
+        }
+        header.add(CimHeaderForm.withDatatype(Triple.create(model, form.version(), NodeFactory.createLiteralString(version)), schemas.datatype(form.version())));
+        header.add(model, form.created(), form.createdAt(now.truncatedTo(ChronoUnit.SECONDS).toString()));
+        if (isDataset) {
+            header.add(model, CimHeaderForm.PREDICATE_IDENTIFIER, NodeFactory.createLiteralString(identifier));
+        }
+        if (base != null) {
+            header.add(model, form.previous(), base.entry().node());
+        } else if (previous != null) {
+            header.add(model, form.previous(), previous.node());
+        }
+        dependencies.forEach(id -> header.add(model, form.dependency(), NodeFactory.createURI(id)));
+        return Register.Entry.of(model, data.part(), data.revision(), now, ExchangeLog.Type.EXPORT, header);
+    }
+
+    /** A selected model can need new models. The receiver does not know them, thus the export contains them also. */
+    private static List<Exported> select(Map<Node, Exported> models, Set<String> graphs) {
+        if (graphs == null) {
+            return List.copyOf(models.values());
+        }
+        var selected = new LinkedHashSet<Node>();
+        var next = new ArrayDeque<Node>();
+        models.forEach((graph, model) -> {
+            if (graphs.contains(model.item().data().part().modelInContext().getURI())) {
+                selected.add(graph);
+                next.add(graph);
+            }
+        });
+        while (!next.isEmpty()) {
+            for (var other : models.get(next.pop()).uses()) {
+                if (models.get(other).isNew() && selected.add(other)) {
+                    next.add(other);
+                }
+            }
+        }
+        return models.entrySet().stream().filter(entry -> selected.contains(entry.getKey())).map(Map.Entry::getValue).toList();
+    }
+
+    /** The previous exchanged model, if the server knows it. */
+    Register.Entry previous(String dataset, Register.Entry entry) {
+        return register.models(dataset, entry.values(form -> form.previous())).values().stream()
+                .filter(other -> other.graph().equals(entry.graph())).findFirst().orElse(null);
+    }
+}

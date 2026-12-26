@@ -8,4 +8,19 @@ The Java code has three modules in `src/`:
 - `store`: the SPARQL server with versions. It contains no code for CIM.
 - `nmm`: the service for network models. It uses the store only through HTTP. It contains no schema of CGMES.
 
+The module `nmm` has one package for each task. The file `package-info.java` in each package tells its purpose. The packages have layers: a package uses only the packages below it. The test `PackagesTest` contains the permitted dependencies, and it fails after a different one.
+
+| Layer | Packages |
+|---|---|
+| HTTP | `web` |
+| Files of other systems | `exchange` |
+| Changes and reviews | `change` |
+| Validation | `validation` |
+| Selection of the data | `context` |
+| Users, memory | `access`, `cache` |
+| Connection to the store, exchanged models | `store`, `register` |
+| Base | `model`, `config`, `settings` |
+
+To find the code of a function, start in the package `web`. The annotations of its controllers contain the addresses.
+
 The files in `docs/design/` contain the design of each capability.

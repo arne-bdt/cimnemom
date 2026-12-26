@@ -1,7 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 /** Tests the selection of working data. The models have the same structure as the public test grids of ENTSO-E. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",

@@ -37,7 +37,7 @@ The names come from the [Elastic Common Schema](https://www.elastic.co/docs/refe
 
 An event contains the path of the address, but not its parameters, because they can contain data or a code of the login. The service replaces control characters and quotation marks in each value, and it limits the length to 300 characters. Without a login, the user is `anonymous`, because the service does not know if the name from the client is correct.
 
-Behind a proxy, the source address is correct only with the [settings for a proxy](../../README.md#add-the-login).
+Behind a proxy, the source address is correct only with the [settings for a proxy](../operator-guide.md#add-the-login).
 
 Covers:
 - `req~security-event-content~1`
