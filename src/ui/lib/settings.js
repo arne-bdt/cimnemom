@@ -9,7 +9,9 @@ export const AUTOMATIC = 'automatic-reload'
 export const NAMES = 'names'
 /** The columns that the user selected, for each type */
 export const COLUMNS = 'columns'
-const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [], [NAMES]: 'readable', [COLUMNS]: {} }
+/** The module for calculations, and the changed parameters of each module */
+export const CALCULATION = 'calculation'
+const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [], [NAMES]: 'readable', [COLUMNS]: {}, [CALCULATION]: {} }
 
 function readOwn(storage) {
   try {

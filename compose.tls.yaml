@@ -33,7 +33,7 @@ services:
     environment:
       NMM_LOGIN_ISSUER: https://${CIMNEMOM_LOGIN_HOST:-login.localhost}${CIMNEMOM_TLS_SUFFIX:-}/realms/cimnemom
       SERVER_FORWARD_HEADERS_STRATEGY: native
-      ACCESS_ALLOWED_HOSTS: ${CIMNEMOM_HOST:-cimnemom.localhost}
+      ACCESS_ALLOWED_HOSTS: nmm,${CIMNEMOM_HOST:-cimnemom.localhost}
 
   login:
     environment:

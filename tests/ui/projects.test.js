@@ -92,8 +92,8 @@ test('the requests use the address of the project', async () => {
 test('the browser remembers the names of the calculated grids', () => {
   const values = new Map()
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
-  projects.rememberGrid('temporary-1', 'grid of 2030', storage)
-  expect([projects.gridName('temporary-1', storage), projects.gridName('x', storage)]).toEqual(['grid of 2030', null])
+  projects.rememberGrid('temporary-1', 'grid of 2030', undefined, storage)
+  expect([projects.gridName('temporary-1', storage), projects.gridName('x', storage)]).toEqual([{ name: 'grid of 2030', view: 'projects' }, null])
 })
 
 // [utest->dsn~ui-start~2]

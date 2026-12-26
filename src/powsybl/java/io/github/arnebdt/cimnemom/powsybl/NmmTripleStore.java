@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
@@ -34,7 +35,7 @@ import org.apache.jena.sparql.exec.RowSet;
  *
  * <p>PowSyBl expects the literals of CIMXML without datatypes, identifiers with a "#", and the profile in the name of a graph.
  */
-// [impl->dsn~powsybl-queries~1]
+// [impl->dsn~powsybl-queries~2]
 final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoCloseable {
 
     private static final String BASE = "http://cimnemom/#_";
@@ -42,6 +43,11 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
     /** The identifier of a model keeps its form. */
     private static final String MODEL = "FullModel";
     /** Comparisons with a text that is a number or a boolean in the NMM service. */
+    /** PowSyBl finds a boundary with the profile in its header. The headers of DCAT do not always contain it, but the service knows the boundaries. */
+    private static final Pattern BOUNDARY = Pattern.compile("GRAPH \\?(\\w+) \\{\\s*\\?FullModel md:Model\\.profile \\?modelProfile \\.\\s*FILTER \\(regex\\(\\?modelProfile, \"EquipmentBoundary-\", \"i\"\\)\\)");
+    /** The profiles for network codes have their own class for a boundary point. */
+    private static final Pattern BOUNDARY_POINT = Pattern.compile("\\?BoundaryPoint\\s+a eu:BoundaryPoint ;\\s+eu:BoundaryPoint\\.ConnectivityNode ");
+    private static final String BOUNDARY_NODE = "?BoundaryPoint eu:BoundaryPoint.ConnectivityNode|<https://cim4.eu/ns/nc#CommonResponsibilityPoint.ConnectivityNode> ";
     private static final Pattern NUMBER = Pattern.compile("(\\?(?:dc)?[sS]eq[12]) = \"");
     private static final Pattern REGEX = Pattern.compile("regex\\s*\\((\\?\\w+)\\s*,");
     private static final Pattern BOOLEAN = Pattern.compile("(boundaryPoint )\"(true|false)\"");
@@ -101,8 +107,17 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
         results.keySet().retainAll(queries.stream().map(query -> adapt(adjustedQuery(query))).collect(Collectors.toSet()));
     }
 
+    /** @return the query for the data of the service */
     static String adapt(String query) {
         var text = NUMBER.matcher(query).replaceAll("str($1) = \"");
+        if (query.contains("\"EquipmentBoundary-\"")) {
+            // Without these nodes, PowSyBl does not connect the grids, but the power flow can have a solution all the same.
+            if (!BOUNDARY.matcher(query).find() || !BOUNDARY_POINT.matcher(query).find()) {
+                throw new IllegalStateException("This version of PowSyBl reads boundaries in a different way: " + query);
+            }
+            text = BOUNDARY.matcher(text).replaceAll("FILTER(STRSTARTS(STR(?$1), \"cgmes:boundary-file:\"))\nGRAPH ?$1 {");
+            text = BOUNDARY_POINT.matcher(text).replaceAll(Matcher.quoteReplacement(BOUNDARY_NODE));
+        }
         text = REGEX.matcher(text).replaceAll("regex(str($1),");
         return BOOLEAN.matcher(text).replaceAll("$1$2");
     }

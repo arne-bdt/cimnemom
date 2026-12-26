@@ -44,6 +44,14 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R251 | 2026-12-26 | The identifiers of SV objects from PowSyBl depend on the terminal or the node, and not on chance. | Only the values change between two results. The services then need half of the time for a new result. | `dsn~powsybl-results~2` |
 | R252 | 2026-12-26 | The store keeps the received blobs and does not make them again. | The two services use the same format. This was the largest part of the time for a commit. | `dsn~changes-transfer~2` |
 | R253 | 2026-12-26 | The queries of PowSyBl stay the same, and the union continues to examine equal statements. | Other queries save only 4%, and without the examination there are too many rows. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
+| R254 | 2026-12-26 | The first part of the calculation service is available: PowSyBl as a container, one time for each calculation, and a page with the parameters. | You asked for coexisting modules and a dialogue for the parameters. | `dsn~calculations~1`, `dsn~calculation-module-interface~1` |
+| R255 | 2026-12-26 | Each module describes its parameters, and the page makes its form from this description. | A new module needs no change of the web interface. | `dsn~calculation-modules~1`, `dsn~ui-calculation~1` |
+| R256 | 2026-12-26 | A module gets a key for one calculation, and not the login of the user. | An error in a module must not give access to other data. | `dsn~calculation-keys~1` |
+| R257 | 2026-12-26 | A calculation needs the right EDIT, and only its author sees it. | It makes a branch, and it writes data with the permissions of the author. | `dsn~calculation-interface~1` |
+| R258 | 2026-12-26 | A calculation without a solution stores no result. | Its values are not correct, and a user can think that they are. | `dsn~powsybl-networks~1` |
+| R259 | 2026-12-26 | The module finds a boundary with the name of its graph. | PowSyBl did not find the boundaries of ReliCapGrid, because their headers use DCAT. It then calculated grids without a connection and showed no error. | `dsn~powsybl-queries~2` |
+| R260 | 2026-12-26 | The last module and its parameters are a setting of the user. There is no default for each dataset. | This is sufficient for one module. An administrator can already select a default for all users. | `dsn~user-settings~3` |
+| R261 | 2026-12-26 | The image of the PowSyBl module uses Alpine Linux, although its matrix library was built for a different C library. | The library uses only 25 usual functions of C, and a container test calculates a real grid. An image with Ubuntu had known vulnerabilities. | `dsn~container-images~1` |
 
 ## Questions
 

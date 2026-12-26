@@ -22,6 +22,11 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
 | `NMM_SOLUTION_PROFILE` | NMM service | The short name of the profile with the result of a power flow | `SV` |
 | `NMM_VALIDATION_THREADS` | NMM service | The number of validations at the same time | `2` |
+| `NMM_MODULES_NAME` | NMM service | The address of a [module for calculations](design/power-flow.md#interface-of-a-module). Replace `NAME` with the name of the module. | none, but `compose.yaml` adds PowSyBl |
+| `NMM_CALCULATION_TIMEOUT` | NMM service | The time limit for one calculation | `30m` |
+| `POWSYBL_NMM_URL` | PowSyBl module | The address of the NMM service | `http://localhost:8080` |
+| `POWSYBL_CALCULATIONS` | PowSyBl module | The number of calculations at the same time | `2` |
+| `POWSYBL_NETWORKS` | PowSyBl module | The number of networks that stay in memory for the next calculation | `2` |
 | `NMM_PROJECT_INTERVAL` | NMM service | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
 | `NMM_LOGIN_ISSUER` | NMM service | The address of the login server and its realm. It starts the login. | no login |
@@ -31,7 +36,7 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_LOGIN_PROTECTED_BRANCHES` | NMM service | The branches that only a model manager can change | `main` |
 | `SERVER_SERVLET_SESSION_TIMEOUT` | NMM service | The time without activity after which a session ends | `30m` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
-| `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
+| `ACCESS_ALLOWED_HOSTS` | all services | More host names for the service | none |
 | `SECURITY_LOG_SYSLOG` | the two services | The host and the port of a syslog server for the [security log](#read-the-security-log) | only the standard output |
 
 ## Know the initial configuration
@@ -42,13 +47,14 @@ These parts operate after the start. The files `compose.yaml`, `compose.login.ya
 |---|---|---|---|---|
 | `nmm` | `compose.yaml` | 8080 | This computer, port 8080. With encryption: no other computer | none |
 | `store` | `compose.yaml` | 8081 | The other containers | `graphs`, only a cache |
+| `powsybl` | `compose.yaml` | 8082 | The other containers | none |
 | `database` | `compose.yaml` | 5432 | The other containers | `database` |
 | `login` | `compose.login.yaml` | 8080 | This computer, port 8180 | none |
 | `login-database` | `compose.login.yaml` | 5432 | The container `login` | `login-database` |
 | `proxy` | `compose.tls.yaml` | 443 | All computers | `certificates` |
 
 - Without the login, each person on this computer has all rights. With the login, a new person has no role.
-- `nmm` and `store` cannot write to their own files, and they have no rights of an administrator in the container.
+- `nmm`, `store` and `powsybl` cannot write to their own files, and they have no rights of an administrator in the container.
 - All passwords are in the directory `secrets`. There is no initial password.
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Files".
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.

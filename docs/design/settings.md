@@ -3,7 +3,7 @@
 The requirements are in [settings.md](../requirements/settings.md).
 
 ### Settings in the Service
-`dsn~user-settings~2`
+`dsn~user-settings~3`
 
 Status: approved
 
@@ -20,6 +20,7 @@ Status: approved
 | `automatic-reload` | The list of the pages that reload after a change | empty |
 | `names` | `readable`, `cim` | `readable` |
 | `columns` | The selected properties for each type: 200 types and 50 properties for each type at most | empty |
+| `calculation` | The last module, and the changed parameters of each [module](power-flow.md#modules-in-the-configuration) | empty |
 
 The service accepts no other settings and no other values. Each user can change only the own settings. The last request needs the right CONFIGURE, and the [security log](security-log.md) contains it.
 

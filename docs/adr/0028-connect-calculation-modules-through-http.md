@@ -32,13 +32,11 @@ We will use option 3. Option 2 stays possible, because the [export](../design/mo
 
 ### Modules at the same time
 
-This part is the concept for the next step.
-
-- The configuration contains a list of modules, each with a name and an address. A dataset has a default module.
+- The configuration contains a list of modules, each with a name and an address. A user selects a module for each calculation, and the service remembers it. A default for each dataset is possible later.
 - Each module describes itself: its name, its version, and its parameters with a type, a default, the permitted values and an explanation. The web interface makes the form from this description. Thus a new module needs no change of the web interface.
 - Each calculation puts its result into a temporary branch. Thus the results of two modules do not replace each other, and a user can compare them. The user then accepts one result, and this merges the branch.
 - The history of the branch contains the module, its version, all parameters and the commit of the inputs.
-- A calculation has a list of times. The module reports the progress for each time. A setting limits the number of calculations at the same time.
+- A calculation has one time. A list of times is the next step. A setting limits the number of calculations at the same time.
 
 ### PowSyBl
 

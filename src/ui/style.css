@@ -236,3 +236,9 @@ main h4 { font-size: .95rem; font-weight: 600; margin: .75rem 0 .25rem; }
   .line-body svg { left: 9rem; width: calc(100% - 10rem); }
   .years div span:nth-child(even) { display: none; }
 }
+fieldset.parameters { margin: .75rem 0 1.25rem; }
+fieldset.parameters legend { font-weight: 600; margin-bottom: .5rem; }
+.parameter { max-width: 40rem; margin-bottom: .5rem; }
+.parameter .bx--form-item:not(.bx--checkbox-wrapper) { max-width: 20rem; }
+button.plain { padding: 0; border: 0; background: none; color: var(--cds-link-primary); font: inherit; text-decoration: underline; cursor: pointer; }
+details.selection > .filter { margin-top: .5rem; }

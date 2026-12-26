@@ -12,15 +12,13 @@ import com.powsybl.loadflow.LoadFlow;
 import com.powsybl.triplestore.api.PropertyBags;
 import com.powsybl.triplestore.impl.rdf4j.TripleStoreRDF4J;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
-import io.github.arnebdt.cimnemom.nmm.NmmApplication;
-import io.github.arnebdt.cimnemom.store.StoreApplication;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashSet;
@@ -28,17 +26,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.web.server.context.WebServerApplicationContext;
-import org.springframework.context.ConfigurableApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,58 +40,31 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NmmNetworksTest {
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
-    private static ConfigurableApplicationContext store;
-    private static ConfigurableApplicationContext nmm;
+    private static final TestServices SERVICES = new TestServices();
     private static String address;
 
     @BeforeAll
-    static void start() {
-        // The serializer of PowSyBl closes a file two times. The other library on the class path does not permit it.
-        System.setProperty("javax.xml.stream.XMLOutputFactory", "com.ctc.wstx.stax.WstxOutputFactory");
-        store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:",
-                "--spring.autoconfigure.exclude=" + Stream.of("SecurityAutoConfiguration", "UserDetailsServiceAutoConfiguration",
-                        "actuate.web.servlet.ManagementWebSecurityAutoConfiguration", "web.servlet.SecurityFilterAutoConfiguration",
-                        "web.servlet.ServletWebSecurityAutoConfiguration").map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(",")));
-        nmm = NmmApplication.application().run("--server.port=0", "--nmm.store-url=http://localhost:" + port(store), "--nmm.database.url=memory:",
-                "--nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0");
-        address = "http://localhost:" + port(nmm);
+    static void start() throws Exception {
+        SERVICES.start();
+        address = SERVICES.address();
     }
 
     @AfterAll
     static void stop() {
-        nmm.close();
-        store.close();
-    }
-
-    private static int port(ConfigurableApplicationContext context) {
-        return ((WebServerApplicationContext) context).getWebServer().getPort();
+        SERVICES.close();
     }
 
     private static HttpResponse<String> send(String method, String path, byte[] body, String type) throws Exception {
-        return HTTP.send(HttpRequest.newBuilder(URI.create(address + path)).header("Content-Type", type)
-                .method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), HttpResponse.BodyHandlers.ofString());
+        return SERVICES.send(method, path, body, type);
     }
 
     /** Import the files of a test model. The library of PowSyBl contains them. */
-    static String datasetWith(ReadOnlyDataSource files) throws Exception {
+    private static String datasetWith(ReadOnlyDataSource files) throws Exception {
         return datasetWith(files, ".*xml");
     }
 
     private static String datasetWith(ReadOnlyDataSource files, String names) throws Exception {
-        var dataset = "d" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset, new byte[0], "text/plain").statusCode()).isEqualTo(201);
-        var zip = new ByteArrayOutputStream();
-        try (var out = new ZipOutputStream(zip)) {
-            for (var name : files.listNames(names)) {
-                out.putNextEntry(new ZipEntry(name));
-                try (var in = files.newInputStream(name)) {
-                    in.transferTo(out);
-                }
-            }
-        }
-        var response = send("POST", "/" + dataset + "/cimxml", zip.toByteArray(), "application/zip");
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-        return dataset;
+        return SERVICES.datasetWith(files, names);
     }
 
     private static NmmNetworks service(String dataset) {
@@ -140,13 +106,13 @@ class NmmNetworksTest {
         assertThat(actual).hasSameSizeAs(expected);
     }
 
-    // [utest->dsn~powsybl-queries~1]
+    // [utest->dsn~powsybl-queries~2]
     @Test
     void theNetworkOfOneGridIsTheSame() throws Exception {
         assertSame(Cgmes3Catalog.svedala().dataSource());
     }
 
-    // [utest->dsn~powsybl-queries~1]
+    // [utest->dsn~powsybl-queries~2]
     @Test
     void theNetworkOfTwoGridsWithABoundaryIsTheSame() throws Exception {
         assertSame(Cgmes3Catalog.microGrid().dataSource());
@@ -178,7 +144,26 @@ class NmmNetworksTest {
                 .collect(Collectors.toSet());
     }
 
-    // [utest->dsn~powsybl-queries~1]
+    // [utest->dsn~powsybl-queries~2]
+    @Test
+    void theBoundaryConnectsTheGridsAlsoWithADifferentHeader() throws Exception {
+        // The boundaries of the demo have a header with DCAT, and it does not contain the profile.
+        var dataset = SERVICES.dataset();
+        for (var name : List.of("cimxml?kind=common common", "cimxml grids")) {
+            var parts = name.split(" ");
+            var response = send("POST", "/" + dataset + "/" + parts[0], Files.readAllBytes(Path.of("src/demo", parts[1] + ".zip")), "application/zip");
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        }
+        var service = service(dataset);
+        var one = service.load(new NmmClient.Selection(null, List.of("http://svedala.sd/CGMES"), null, false)).network();
+        assertThat(one.getBoundaryLineCount()).isPositive();
+        var both = service.load(new NmmClient.Selection(null, List.of(), null, false)).network();
+        assertThat(both.getTieLineCount()).isPositive();
+        assertThat(both.getBusView().getBusStream().map(bus -> bus.getConnectedComponent().getNum()).filter(number -> number == 0).count())
+                .isGreaterThan(one.getBusView().getBusStream().count());
+    }
+
+    // [utest->dsn~powsybl-queries~2]
     @Test
     void anIncompleteGridIsAnError() throws Exception {
         var dataset = "d" + UUID.randomUUID();

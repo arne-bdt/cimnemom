@@ -8,13 +8,13 @@ out="$PWD/dist/sbom"
 rm -rf "$out"
 mkdir -p "$out"
 # The Java programs contain their own lists.
-for module in store nmm; do
+for module in store nmm powsybl; do
   unzip -p "$(ls dist/$module/cimnemom-$module-*-app.jar)" META-INF/sbom/application.cdx.json > "$out/$module.cdx.json"
 done
 (cd src/ui && npm sbom --sbom-format cyclonedx --package-lock-only) > "$out/ui.cdx.json"
 npm sbom --sbom-format cyclonedx --package-lock-only > "$out/book.cdx.json"
 # The images also contain an operating system and a Java runtime.
-for image in store nmm; do
+for image in store nmm powsybl; do
   if docker image inspect "cimnemom-$image" > /dev/null 2>&1; then
     "$(syft)" scan "docker:cimnemom-$image" --quiet --output "cyclonedx-json=$out/image-$image.cdx.json"
   elif [ "${1:-}" = --without-images ]; then

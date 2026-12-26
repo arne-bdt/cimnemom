@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Three images from one file, for example: docker build --target store .
+# All images from one file, for example: docker build --target store .
 
 FROM node:24-alpine AS ui
 WORKDIR /build/src/ui
@@ -22,10 +22,12 @@ COPY src/store/java src/store/java
 COPY src/store/resources src/store/resources
 COPY src/nmm/java src/nmm/java
 COPY src/nmm/resources src/nmm/resources
+COPY src/powsybl/java src/powsybl/java
+COPY src/powsybl/resources src/powsybl/resources
 COPY --from=ui /build/dist/ui dist/ui
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -pl src/store,src/nmm -am -Dmaven.test.skip=true
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -pl src/store,src/nmm,src/powsybl -am -Dmaven.test.skip=true
 # One layer for the libraries and one for the program. Most updates change only the small layer.
-RUN for m in store nmm; do \
+RUN for m in store nmm powsybl; do \
       java -Djarmode=tools -jar dist/$m/cimnemom-$m-*-app.jar extract --layers --launcher --destination /app/$m || exit 1; \
     done
 
@@ -78,6 +80,20 @@ COPY src/demo/setup.sh src/demo/projects.sh src/demo/LICENSE.txt src/demo/rules.
 COPY tests/nmm/resources/schemas/cgmes-3.0 /demo/schemas
 USER 10001:10001
 ENTRYPOINT ["sh", "/demo/setup.sh"]
+
+FROM base AS powsybl
+LABEL org.opencontainers.image.title="cimnemom-powsybl" \
+      org.opencontainers.image.description="Calculates power flows for cimnemom with PowSyBl" \
+      org.opencontainers.image.licenses="Apache-2.0 AND MPL-2.0 AND LGPL-2.1-or-later"
+# The matrix library of PowSyBl is native code for a different C library. It uses only functions that Alpine Linux also has, and this library for C++.
+USER root
+RUN apk add --no-cache libstdc++
+USER 10001:10001
+COPY --from=build /app/powsybl/dependencies/ /app/powsybl/spring-boot-loader/ /app/powsybl/snapshot-dependencies/ ./
+COPY --from=build /app/powsybl/application/ ./
+EXPOSE 8082
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health/readiness"]
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 
 FROM base AS nmm
 LABEL org.opencontainers.image.title="cimnemom-nmm" \

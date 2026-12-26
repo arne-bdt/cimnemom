@@ -31,7 +31,7 @@ Needs: impl, utest
 
 Status: approved
 
-One `Dockerfile` makes the images `cimnemom-store` and `cimnemom-nmm`. The process has the user 10001 and does not need a writable file system, except `/tmp`. The file `compose.yaml` starts the two services and PostgreSQL. Only the NMM service has a port on the computer.
+One `Dockerfile` makes the images `cimnemom-store`, `cimnemom-nmm` and `cimnemom-powsybl`. The process has the user 10001 and does not need a writable file system, except `/tmp`. The file `compose.yaml` starts the three services and PostgreSQL. Only the NMM service has a port on the computer.
 
 Covers:
 - `req~container-images~1`
@@ -103,7 +103,7 @@ The script `src/security/sbom.sh` writes the lists in the format CycloneDX into 
 
 - `store` and `nmm`: the Java libraries. Maven also puts these lists into the programs.
 - `ui` and `book`: the JavaScript libraries, also the tools that make and test them.
-- `image-store` and `image-nmm`: the content of the images, with the operating system and Java.
+- `image-store`, `image-nmm` and `image-powsybl`: the content of the images, with the operating system and Java.
 
 GitHub Actions attaches the lists to each run of the workflow `security`.
 

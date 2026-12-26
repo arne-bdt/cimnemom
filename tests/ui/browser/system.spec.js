@@ -842,6 +842,53 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
+// [utest->dsn~ui-calculation~1]
+test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
+  const { problems, dataset, heading } = start(page, `flow-${browserName}`)
+  const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
+  const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await test.step('load the grids of the demo', async () => {
+    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+    for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
+    await send('POST', `/${dataset}/cimxml?kind=common`, zip('common'), 'application/zip')
+    await send('POST', `/${dataset}/cimxml`, zip('grids'), 'application/zip')
+  })
+  await test.step('calculate with a different parameter', async () => {
+    await page.goto(`/?dataset=${dataset}&view=calculation`)
+    await expect(heading('Power flow')).toBeVisible()
+    await expect(button('Calculate the power flow')).toBeDisabled()
+    await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
+    await page.getByText('Parameters: usual values').click()
+    await page.getByText('Voltage control of transformers', { exact: true }).click()
+    await expect(page.getByText('Parameters: 1 value changed')).toBeVisible()
+    await page.getByPlaceholder('Find a parameter').fill('maxNewton')
+    await page.getByLabel('Max iterations per Newton-Raphson').fill('many')
+    await expect(page.getByText('Enter a whole number.')).toBeVisible()
+    await expect(button('Calculate the power flow')).toBeDisabled()
+    await page.getByLabel('Max iterations per Newton-Raphson').fill('30')
+    await button('Calculate the power flow').click()
+    await expect(page.getByText('The power flow has a solution.')).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText('transformerVoltageControlOn = true')
+  })
+  await test.step('open and adopt the result', async () => {
+    await button('Open the result').click({ timeout: 30_000 })
+    await expect(page.getByText('You see the result of the power flow of')).toBeVisible()
+    await page.getByRole('link', { name: 'Adopt or discard it' }).click()
+    await button('Adopt it into main').click()
+    await expect(page.getByRole('heading', { name: /^Commit /, level: 1 })).toBeVisible()
+    await expect(page.getByRole('main')).toContainText('Power flow with PowSyBl OpenLoadFlow')
+  })
+  await test.step('the next calculation has the same parameters', async () => {
+    await page.goto(`/?dataset=${dataset}&view=calculation`)
+    await expect(page.getByText('Parameters: 2 values changed')).toBeVisible()
+    await expect(button('Discard')).toBeVisible()
+    await button('Discard').click()
+    await expect(page.getByRole('heading', { name: 'Result', exact: true })).toHaveCount(0)
+  })
+  expect(problems).toEqual([])
+})
+
 test('the settings operate if the user cannot read the dataset', async ({ page }) => {
   await page.route('**/session*', async (route) => route.fulfill({ json: { login: false, rights: ['READ'], roles: [], grants: [], protectedBranches: [] } }))
   await page.route('**/datasets', (route) => route.fulfill({ json: ['closed'] }))

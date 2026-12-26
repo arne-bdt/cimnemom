@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -31,7 +32,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The HTTP interface of one dataset of the NMM service. */
-// [impl->dsn~powsybl-queries~1]
+// [impl->dsn~powsybl-queries~2]
 public final class NmmClient {
 
     static {
@@ -92,9 +93,12 @@ public final class NmmClient {
 
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
+    /** The header with the key of a calculation. */
+    static final String CALCULATION = "Cimnemom-Calculation";
+
     private final HttpClient http;
     private final String dataset;
-    private final Supplier<String> token;
+    private final Supplier<Map.Entry<String, String>> login;
     private final Duration timeout;
 
     /**
@@ -102,21 +106,32 @@ public final class NmmClient {
      * @param token   gives the access token for each request, or null if the service has no login
      */
     public NmmClient(HttpClient http, URI service, String dataset, Supplier<String> token, Duration timeout) {
+        this(http, service, dataset, timeout, token == null ? null : () -> token.get() == null ? null : Map.entry("Authorization", "Bearer " + token.get()));
+    }
+
+    /** A client that can only read the data of one calculation, and only write its result. */
+    // [impl->dsn~calculation-keys~1]
+    static NmmClient forCalculation(HttpClient http, URI service, String dataset, String key, Duration timeout) {
+        var header = Map.entry(CALCULATION, key);
+        return new NmmClient(http, service, dataset, timeout, () -> header);
+    }
+
+    private NmmClient(HttpClient http, URI service, String dataset, Duration timeout, Supplier<Map.Entry<String, String>> login) {
         this.http = http;
         this.dataset = service.toString().replaceFirst("/$", "") + "/" + encode(dataset);
-        this.token = token;
+        this.login = login;
         this.timeout = timeout;
     }
 
     static String encode(String text) {
-        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+        return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     private <T> HttpResponse<T> send(String path, HttpResponse.BodyHandler<T> handler, Consumer<HttpRequest.Builder> content) {
         var request = HttpRequest.newBuilder(URI.create(dataset + path)).timeout(timeout);
-        var value = token == null ? null : token.get();
-        if (value != null) {
-            request.header("Authorization", "Bearer " + value);
+        var header = login == null ? null : login.get();
+        if (header != null) {
+            request.header(header.getKey(), header.getValue());
         }
         content.accept(request);
         try {

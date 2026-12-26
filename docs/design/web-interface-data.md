@@ -222,3 +222,25 @@ Covers:
 - `req~ui-export~1`
 
 Needs: impl, utest
+
+### Power Flow Page
+`dsn~ui-calculation~1`
+
+Status: approved
+
+The page "Power flow" makes its form from the [description](power-flow.md#interface-of-a-module) of the module. Thus a new module needs no change of the page. The parameters are in groups. The parameters for experts are visible only after a search, after a change, or if the user selects them.
+
+The page saves the module and the changed parameters as a [setting of the user](settings.md). An administrator can select them for all users.
+
+The page waits for each new status, and it shows the values of the result before the service stores it. The user then has these options:
+
+- Open the result. All other pages show the grid with this result.
+- Adopt the result into the selected branch, or into the changes that nobody saved. If the user cannot change the branch, the page offers a new branch.
+- Discard the result.
+
+If the context contains more than one authority, the user selects the authority of the result. If models are missing, the user must permit this before the calculation starts.
+
+Covers:
+- `req~ui-calculation~1`
+
+Needs: impl, utest

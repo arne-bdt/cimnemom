@@ -14,6 +14,7 @@ jobs:
       - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
       - run: docker compose up --build --detach --wait
       - run: sh tests/containers/smoke-test.sh
+      - run: sh tests/containers/power-flow-test.sh
       - run: sh tests/containers/backup-test.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

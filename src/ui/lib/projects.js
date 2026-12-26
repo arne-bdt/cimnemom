@@ -154,12 +154,13 @@ export function stepFrom(form, project = null) {
 
 // [impl->dsn~ui-projects~1]
 const GRIDS = 'cimnemom.grids'
-/** The names of the calculated grids. The server only knows the names of their branches. */
+/** The names of the calculated grids and results. The server only knows the names of their branches. */
 export function gridName(branch, storage = sessionStorage) {
   try { return JSON.parse(storage.getItem(GRIDS))?.[branch] ?? null } catch { return null }
 }
-export function rememberGrid(branch, name, storage = sessionStorage) {
+/** @param view the page that made the result */
+export function rememberGrid(branch, name, view = 'projects', storage = sessionStorage) {
   let grids = {}
   try { grids = JSON.parse(storage.getItem(GRIDS)) ?? {} } catch { /* The page starts with an empty list. */ }
-  storage.setItem(GRIDS, JSON.stringify({ ...grids, [branch]: name }))
+  storage.setItem(GRIDS, JSON.stringify({ ...grids, [branch]: { name, view } }))
 }

@@ -51,6 +51,10 @@ services:
       NMM_DATABASE_URL: jdbc:postgresql://database/cimnemom
       NMM_DATABASE_USER: cimnemom
       NMM_MAP_DIRECTORY: /map
+      # Each module for calculations has a name and an address. More than one module can operate at the same time.
+      NMM_MODULES_POWSYBL: http://powsybl:8082
+      # The modules use the first name.
+      ACCESS_ALLOWED_HOSTS: nmm${ACCESS_ALLOWED_HOSTS:+,${ACCESS_ALLOWED_HOSTS}}
       # The host and the port of a syslog server for the security log, for example logs.example.org:514
       SECURITY_LOG_SYSLOG: ${SECURITY_LOG_SYSLOG:-}
     volumes: ["map:/map:ro"]
@@ -59,6 +63,16 @@ services:
     ports: ["127.0.0.1:${CIMNEMOM_PORT:-8080}:8080"]
     networks: [internal, public]
     depends_on: {store: {condition: service_healthy}, database: {condition: service_healthy}}
+
+  # Calculates power flows. The system also operates without this service.
+  powsybl:
+    <<: *service
+    build: {context: ., target: powsybl}
+    image: cimnemom-powsybl
+    environment:
+      POWSYBL_NMM_URL: http://nmm:8080
+      ACCESS_ALLOWED_HOSTS: powsybl
+    networks: [internal]
 
   # Gets the background of the map. It operates only when the operator starts it:
   # docker compose run --build --rm -e MAP_AREA=2.5,49.4,6.4,51.6 map-update

@@ -152,7 +152,7 @@
   const versions = $derived.by(() => {
     const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${ref.type} ${ref.name}${ref.loaded === false ? ' (not loaded)' : ''}` }))
     const key = selection.at || 'branch=main'
-    return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `your changes for ${selection.into}` : grid ?? key.replace('=', ' ') }]
+    return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `your changes for ${selection.into}` : grid?.name ?? key.replace('=', ' ') }]
   })
   // [impl->dsn~ui-pages~1]
   let isMenuOpen = $state(false)
@@ -221,7 +221,7 @@
       {#if selection.view !== 'changes'}<a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes' })}>See and save the changes</a>{/if}</div>
   {/if}
   {#if data && grid}
-    <div class="editing" role="status">You see {grid}. It is a calculation, thus you cannot change it. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'projects', at: '', into: '' })}>Show the projects</a></div>
+    <div class="editing" role="status">You see {grid.name}. It is a calculation, thus you cannot change it. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>{grid.view === 'projects' ? 'Show the projects' : 'Adopt or discard it'}</a></div>
   {/if}
   {#each openEdits as edit (edit.branch)}
     <div class="editing">You did not save your changes for the branch {edit.into}.
@@ -233,8 +233,8 @@
   {:else if problem}
     <Problem error={problem} />
   {:else if grid && data.problem?.code === 'not_found'}
-    <h1>This grid does not exist now</h1>
-    <p>The server keeps a calculated grid for one day. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'projects', at: '', into: '' })}>Calculate it again</a></p>
+    <h1>This result does not exist now</h1>
+    <p>The server keeps a calculated result for one day. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>Calculate it again</a></p>
   {:else if isGone}
     <h1>These changes do not exist now</h1>
     <p>The server keeps changes in its memory until you save them. It deletes them after one day without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>

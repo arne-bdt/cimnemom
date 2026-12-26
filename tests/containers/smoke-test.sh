@@ -33,4 +33,5 @@ docker compose logs --no-log-prefix nmm | grep '"logger":"security"' | grep '"ac
 # The user is not root, and the image contains no password.
 test "$(docker compose exec -T store id -u)" = 10001
 test "$(docker compose exec -T nmm id -u)" = 10001
+test "$(docker compose exec -T powsybl id -u)" = 10001
 echo "The system operates correctly."

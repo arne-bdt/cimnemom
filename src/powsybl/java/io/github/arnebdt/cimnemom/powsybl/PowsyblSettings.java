@@ -1,0 +1,24 @@
+package io.github.arnebdt.cimnemom.powsybl;
+
+import java.net.URI;
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * The settings of this service.
+ *
+ * @param nmmUrl       the address of the NMM service. A request cannot select a different address.
+ * @param timeout      the time limit for one answer of the NMM service
+ * @param calculations the number of calculations at the same time
+ * @param networks     the number of networks that stay in memory for the next calculation
+ * @param version      the versions of the libraries
+ */
+@ConfigurationProperties("powsybl")
+public record PowsyblSettings(
+        @DefaultValue("http://localhost:8080") URI nmmUrl,
+        @DefaultValue("5m") Duration timeout,
+        @DefaultValue("2") int calculations,
+        @DefaultValue("2") int networks,
+        String version) {
+}

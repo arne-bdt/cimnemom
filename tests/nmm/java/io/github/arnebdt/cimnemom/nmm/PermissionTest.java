@@ -137,6 +137,9 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/scenario", List.of());
         paths.put("/{dataset}/scenario/cimxml", List.of());
         paths.put("/datasets", List.of());
+        paths.put("/modules", List.of());
+        paths.put("/{dataset}/calculations", List.of());
+        paths.put("/{dataset}/calculations/{id}", List.of());
         paths.put("/session", List.of());
         paths.put("/settings", List.of());
         paths.put("/notice", List.of());

@@ -63,7 +63,6 @@ services:
       NMM_LOGIN_INTERNAL_ISSUER: http://login:8080/realms/cimnemom
       # Necessary with a proxy: native, and the host name of the proxy
       SERVER_FORWARD_HEADERS_STRATEGY:
-      ACCESS_ALLOWED_HOSTS:
     secrets:
       - {source: database-password, target: nmm.database.password}
       - {source: login-client-secret, target: nmm.login.client-secret}

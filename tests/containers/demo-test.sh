@@ -22,6 +22,15 @@ for name in common:EQ boundary:EQ model:EQ:svedala model:SSH:svedala model:SV:be
 if curl -fsS -b "$work/uma" "$app/demo/models" | grep -q '"missing":\["'; then fail "The data refers to unknown models."; fi
 curl -fsS -b "$work/uma" "$app/demo/profiles" | grep -q '"cgmes:shapes:demo"' || fail "The dataset does not contain the rules."
 [ "$(curl -fsS -b "$work/uma" "$app/demo/projects" | grep -o '"branch":"[a-z0-9-]*"' | sort -u | wc -l)" = 3 ] || fail "The dataset does not contain the three projects."
+# A modeler can calculate a power flow. The module has only a key for this calculation.
+calculation() { curl -fsS -b "$work/mona" "$@"; }
+address=$(calculation -D - -o /dev/null -H "Origin: $app" -H "Content-Type: application/json" --data '{"module":"powsybl","authority":"http://svedala.sd/CGMES","parameters":{}}' "$app/demo/calculations" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')
+for _ in $(seq 60); do
+  answer=$(calculation "$app$address")
+  case $answer in *'"status":"DONE"'* | *'"status":"FAILED"'*) break ;; esac
+  sleep 1
+done
+case $answer in *'"status":"DONE"'*) ;; *) fail "The calculation has no result: $answer" ;; esac
 version() { curl -fsS -b "$work/uma" "$app/demo/version/branches/main"; }
 before=$(version)
 demo restart demo

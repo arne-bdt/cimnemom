@@ -1,0 +1,165 @@
+package io.github.arnebdt.cimnemom.powsybl;
+
+import com.powsybl.commons.parameters.ParameterType;
+import com.powsybl.loadflow.LoadFlowParameters;
+import com.powsybl.loadflow.LoadFlowParameters.BalanceType;
+import com.powsybl.loadflow.LoadFlowParameters.ComponentMode;
+import com.powsybl.loadflow.LoadFlowParameters.VoltageInitMode;
+import com.powsybl.openloadflow.OpenLoadFlowParameters;
+import com.powsybl.openloadflow.OpenLoadFlowProvider;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.BiConsumer;
+
+/** The parameters of a calculation: their description, their examination, and their effect in PowSyBl. */
+// [impl->dsn~powsybl-parameters~1]
+final class Parameters {
+
+    enum Type { BOOLEAN, INTEGER, NUMBER, TEXT, LIST }
+
+    /**
+     * The description of one parameter. A client makes a form from it.
+     *
+     * @param initial  the value if the request does not contain the parameter
+     * @param values   the permitted values, or null
+     * @param advanced true if most users do not need it
+     */
+    record Parameter(String name, String title, String description, String group, Type type, String initial, List<String> values, boolean advanced) {
+    }
+
+    private record Common(Parameter parameter, BiConsumer<LoadFlowParameters, String> set) {
+    }
+
+    static final String START = "voltageInitMode";
+    /** The module selects the start values. */
+    static final String AUTOMATIC = "AUTOMATIC";
+
+    /** These parameters write files, or the module itself controls them. */
+    private static final Set<String> HIDDEN = Set.of("debugDir", "reportedFeatures", "networkCacheEnabled", "networkCacheScope", "networkVariantPoolSize",
+            "actionableSwitchesIds", "actionableTransformersIds", "alwaysUpdateNetwork");
+
+    private static final Map<String, Common> COMMON = common();
+    private static final Map<String, Parameter> ALL = all();
+
+    private Parameters() {
+    }
+
+    private static Map<String, Common> common() {
+        var result = new LinkedHashMap<String, Common>();
+        var modes = new ArrayList<String>(List.of(AUTOMATIC));
+        Arrays.stream(VoltageInitMode.values()).map(Enum::name).forEach(modes::add);
+        add(result, START, "Start values", "AUTOMATIC continues from the last calculation in memory. If there is none, or if this fails, it starts with a DC power flow.",
+                "Start", Type.TEXT, AUTOMATIC, modes, (all, value) -> all.setVoltageInitMode(value.equals(AUTOMATIC) ? VoltageInitMode.DC_VALUES : VoltageInitMode.valueOf(value)));
+        flag(result, "distributedSlack", "Distribute the imbalance", "More than one generator or load compensates the difference between generation and load.", "Balance", true, LoadFlowParameters::setDistributedSlack);
+        add(result, "balanceType", "Distribution key", "The size that controls how much each generator or load compensates.", "Balance", Type.TEXT,
+                BalanceType.PROPORTIONAL_TO_GENERATION_P_MAX.name(), names(BalanceType.values()), (all, value) -> all.setBalanceType(BalanceType.valueOf(value)));
+        flag(result, "useReactiveLimits", "Reactive power limits of generators", "A generator at its limit does not control the voltage.", "Control", true, LoadFlowParameters::setUseReactiveLimits);
+        flag(result, "transformerVoltageControlOn", "Voltage control of transformers", "Tap changers control the voltage.", "Control", false, LoadFlowParameters::setTransformerVoltageControlOn);
+        flag(result, "shuntCompensatorVoltageControlOn", "Voltage control of shunt compensators", "Shunt compensators control the voltage.", "Control", false,
+                LoadFlowParameters::setShuntCompensatorVoltageControlOn);
+        flag(result, "phaseShifterRegulationOn", "Control of phase shifters", "Phase tap changers control the active power.", "Control", false, LoadFlowParameters::setPhaseShifterRegulationOn);
+        flag(result, "hvdcAcEmulation", "HVDC lines operate like AC lines", "The power of an HVDC line depends on the angles, if the line has this type of control.", "Control", true, LoadFlowParameters::setHvdcAcEmulation);
+        add(result, "componentMode", "Parts of the grid", "Calculate the largest connected part, or all parts.", "Grid", Type.TEXT, ComponentMode.MAIN_CONNECTED.name(),
+                names(ComponentMode.values()), (all, value) -> all.setComponentMode(ComponentMode.valueOf(value)));
+        flag(result, "twtSplitShuntAdmittance", "Divide the admittance of transformers", "One half of the shunt admittance is at each side of a transformer.", "Grid", false, LoadFlowParameters::setTwtSplitShuntAdmittance);
+        return result;
+    }
+
+    private static List<String> names(Enum<?>[] values) {
+        return Arrays.stream(values).map(Enum::name).toList();
+    }
+
+    private static void flag(Map<String, Common> result, String name, String title, String description, String group, boolean initial, BiConsumer<LoadFlowParameters, Boolean> set) {
+        add(result, name, title, description, group, Type.BOOLEAN, String.valueOf(initial), null, (all, value) -> set.accept(all, Boolean.valueOf(value)));
+    }
+
+    private static void add(Map<String, Common> result, String name, String title, String description, String group, Type type, String initial, List<String> values,
+                            BiConsumer<LoadFlowParameters, String> set) {
+        result.put(name, new Common(new Parameter(name, title, description, group, type, initial, values, false), set));
+    }
+
+    private static Map<String, Parameter> all() {
+        var result = new LinkedHashMap<String, Parameter>();
+        COMMON.forEach((name, common) -> result.put(name, common.parameter()));
+        for (var item : new OpenLoadFlowProvider().getSpecificParameters()) {
+            if (!HIDDEN.contains(item.getName())) {
+                var initial = item.getDefaultValue();
+                result.put(item.getName(), new Parameter(item.getName(), item.getDescription(), null, item.getCategoryKey().replaceAll("(?<=[a-z])(?=[A-Z])", " "),
+                        type(item.getType()), initial == null ? "" : initial instanceof List<?> list ? String.join(",", list.stream().map(String::valueOf).toList()) : initial.toString(),
+                        item.getPossibleValues() == null ? null : item.getPossibleValues().stream().map(String::valueOf).toList(), true));
+            }
+        }
+        return result;
+    }
+
+    private static Type type(ParameterType type) {
+        return type == ParameterType.BOOLEAN ? Type.BOOLEAN : type == ParameterType.INTEGER ? Type.INTEGER : type == ParameterType.DOUBLE ? Type.NUMBER
+                : type == ParameterType.STRING_LIST ? Type.LIST : Type.TEXT;
+    }
+
+    static List<Parameter> descriptions() {
+        return List.copyOf(ALL.values());
+    }
+
+    /** Examine the parameters of a request, and remove those with the usual value. */
+    static Map<String, String> examine(Map<String, String> values) {
+        var result = new TreeMap<String, String>();
+        values.forEach((name, value) -> {
+            var parameter = ALL.get(name);
+            if (parameter == null) {
+                throw new VersionException(Code.INVALID, "There is no parameter " + name + ".");
+            }
+            if (value == null || !isValid(parameter, value)) {
+                throw new VersionException(Code.INVALID, "The value of the parameter " + name + " is not correct: " + value
+                        + (parameter.values() == null ? ". The type is " + parameter.type() + "." : ". Permitted: " + String.join(", ", parameter.values())));
+            }
+            if (!value.equals(parameter.initial())) {
+                result.put(name, value);
+            }
+        });
+        return result;
+    }
+
+    private static boolean isValid(Parameter parameter, String value) {
+        if (value.isEmpty()) {
+            return parameter.initial().isEmpty() || parameter.type() == Type.LIST;
+        }
+        try {
+            return switch (parameter.type()) {
+                case BOOLEAN -> value.equals("true") || value.equals("false");
+                case INTEGER -> Integer.parseInt(value) >= 0;
+                case NUMBER -> Double.isFinite(Double.parseDouble(value));
+                case TEXT -> parameter.values() == null || parameter.values().contains(value);
+                case LIST -> parameter.values() == null || parameter.values().containsAll(List.of(value.split(",")));
+            };
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** @param values the result of {@link #examine} */
+    static LoadFlowParameters of(Map<String, String> values) {
+        var result = new LoadFlowParameters();
+        COMMON.forEach((name, common) -> common.set().accept(result, values.getOrDefault(name, common.parameter().initial())));
+        var specific = new LinkedHashMap<String, String>();
+        values.forEach((name, value) -> {
+            if (!COMMON.containsKey(name)) {
+                specific.put(name, value);
+            }
+        });
+        OpenLoadFlowParameters.create(result).update(specific).setNetworkCacheEnabled(true);
+        return result;
+    }
+
+    /** Only these keys need the extension of the loads that stops the fast repetition of a calculation. */
+    static boolean needsLoadDetails(LoadFlowParameters parameters) {
+        return parameters.getBalanceType() == BalanceType.PROPORTIONAL_TO_CONFORM_LOAD;
+    }
+}

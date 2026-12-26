@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: "24"
       - run: mvn -B -q package -DskipTests
-      - run: docker compose build store nmm
+      - run: docker compose build store nmm powsybl
       - run: sh src/security/sbom.sh
       - run: sh src/security/vulnerabilities.sh
         env:

@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The settings of the user for the web interface, and the defaults for all users. */
-// [impl->dsn~user-settings~2]
+// [impl->dsn~user-settings~3]
 @RestController
 class SettingsController {
 
@@ -36,7 +36,15 @@ class SettingsController {
         NAMES("names", "\"readable\"", value -> value.isString() && Set.of("readable", "cim").contains(value.asString())),
         /** The properties that the tables show, for each type. The keys and the values are IRIs. */
         COLUMNS("columns", "{}", value -> value.isObject() && value.size() <= 200 && value.propertyStream().allMatch(type -> isIri(type.getKey())
-                && type.getValue().isArray() && type.getValue().size() <= 50 && type.getValue().valueStream().allMatch(item -> item.isString() && isIri(item.asString()))));
+                && type.getValue().isArray() && type.getValue().size() <= 50 && type.getValue().valueStream().allMatch(item -> item.isString() && isIri(item.asString())))),
+        /** The module for calculations, and its parameters with a different value than usual. The module examines the values. */
+        CALCULATION("calculation", "{}", value -> value.isObject() && value.propertyStream().allMatch(item -> item.getKey().equals("module") ? isShort(item.getValue(), 60)
+                : item.getKey().equals("parameters") && item.getValue().isObject() && item.getValue().size() <= 20 && item.getValue().propertyStream().allMatch(module -> module.getKey().length() <= 60
+                && module.getValue().isObject() && module.getValue().size() <= 200 && module.getValue().propertyStream().allMatch(entry -> entry.getKey().length() <= 100 && isShort(entry.getValue(), 1000)))));
+
+        private static boolean isShort(JsonNode value, int length) {
+            return value.isString() && value.asString().length() <= length;
+        }
 
         private static boolean isIri(String text) {
             return text.length() <= 300 && text.matches("[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>\"{}|^`\\\\]*");

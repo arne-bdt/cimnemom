@@ -24,6 +24,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 register = component "register" "Connects the exchanged models with the commits, and records each exchange." "JDBC"
                 cache = component "cache" "Keeps the schemas, profiles and working data of commits in memory." "Java"
                 nmodel = component "model" "Graphs and their names, headers, schemas, profiles and rule sets." "OpenCGMES"
+                calculation = component "calculation" "Starts calculations in the modules and gives them limited access." "Spring RestClient"
                 settings = component "settings" "Keeps the settings of the users and their defaults." "JDBC"
                 storeclient = component "store" "Reads graphs and sends commits." "Spring RestClient"
             }
@@ -33,6 +34,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 versions = component "VersionStore" "Commits, branches, tags, merges and states in memory." "Apache Jena, OpenCGMES"
                 log = component "log" "Reads and writes events, changes and snapshots." "JDBC, Jelly, Zstandard"
             }
+            powsybl = container "PowSyBl module" "Calculates power flows. Other modules with the same interface can operate at the same time." "Java, Spring Boot, PowSyBl"
             mapupdate = container "Map update" "Gets the background of the map. It operates only when the operator starts it." "Shell, pmtiles"
             login = container "Login service" "Identifies users and programs, and gives them roles. It is optional." "Keycloak"
             data = container "Database" "Contains the events, changes and snapshots of each dataset, the register and the exchange log." "PostgreSQL" "Store"
@@ -52,6 +54,11 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         nweb -> context "Uses"
         nweb -> access "Uses"
         nweb -> settings "Uses"
+        nweb -> calculation "Uses"
+        calculation -> access "Makes keys for the modules"
+        calculation -> storeclient "Uses"
+        calculation -> powsybl "Starts calculations and reads their status" "HTTP, JSON"
+        powsybl -> nweb "Reads the grid and sends the result" "SPARQL protocol, Jelly"
         nweb -> storeclient "Uses"
         exchange -> change "Uses"
         exchange -> context "Uses"

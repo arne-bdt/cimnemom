@@ -7,7 +7,7 @@ The Java code has four modules in `src/`:
 - `core`: the states, the changes, the database connection and the protection from web pages. The two services use it.
 - `store`: the SPARQL server with versions. It contains no code for CIM.
 - `nmm`: the service for network models. It uses the store only through HTTP. It contains no schema of CGMES.
-- `powsybl`: a library that connects [PowSyBl](../design/power-flow.md) with the NMM service. It is not a part of the services.
+- `powsybl`: a service that calculates [power flows](../design/power-flow.md) with PowSyBl. The other services also operate without it.
 
 The module `nmm` has one package for each task. The file `package-info.java` in each package tells its purpose. The packages have layers: a package uses only the packages below it. The test `PackagesTest` contains the permitted dependencies, and it fails after a different one.
 
@@ -18,6 +18,7 @@ The module `nmm` has one package for each task. The file `package-info.java` in 
 | Projects and the future grid | `project` |
 | Changes and reviews | `change` |
 | Validation | `validation` |
+| Calculations in external modules | `calculation` |
 | Selection of the data | `context` |
 | Users, memory | `access`, `cache` |
 | Connection to the store, exchanged models | `store`, `register` |

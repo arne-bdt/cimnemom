@@ -5,6 +5,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
@@ -23,6 +24,8 @@ import org.springframework.util.unit.DataSize;
  * @param maxImportSize     the size limit for the content of one request after decompression
  * @param eventInterval     the time between two examinations of the branches for the clients that subscribed to a context
  * @param projectInterval   the time between two examinations of the open projects
+ * @param modules           the names and the addresses of the modules for calculations
+ * @param calculationTimeout the time limit for one calculation
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -36,5 +39,7 @@ public record NmmSettings(
         @DefaultValue("2") int validationThreads,
         @DefaultValue("4GB") DataSize maxImportSize,
         @DefaultValue("1s") Duration eventInterval,
-        @DefaultValue("5s") Duration projectInterval) {
+        @DefaultValue("5s") Duration projectInterval,
+        @DefaultValue Map<String, URI> modules,
+        @DefaultValue("30m") Duration calculationTimeout) {
 }

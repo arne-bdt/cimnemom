@@ -30,7 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BiConsumer;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.xml.stream.XMLStreamWriter;
@@ -63,7 +63,7 @@ public final class NmmNetworks {
 
     /** The answers of the service, for the next update of the network. */
     record Memory(Conversion.Config config, String cim, NmmClient.Report report, NmmTripleStore store, Map<String, Graph> hypothesis,
-                  Function<NmmClient.Selection, LoadedNetwork> reload) {
+                  BiFunction<NmmNetworks, NmmClient.Selection, LoadedNetwork> reload) {
     }
 
     private final NmmClient client;
@@ -82,7 +82,7 @@ public final class NmmNetworks {
     }
 
     /** Read the network. The other parameters are the same as for the import of files in PowSyBl. */
-    // [impl->dsn~powsybl-queries~1]
+    // [impl->dsn~powsybl-queries~2]
     public LoadedNetwork load(NmmClient.Selection selection, Conversion.Config config, List<CgmesImportPreProcessor> before, List<CgmesImportPostProcessor> after,
                               NetworkFactory factory, ReportNode messages) {
         var report = client.context(selection);
@@ -99,7 +99,7 @@ public final class NmmNetworks {
             store.prepare(catalog.values().stream().filter(query -> !query.isBlank() && !query.contains("{0}")).toList());
             var network = new Conversion(model, config, before, after, factory).convert(messages);
             store.keep(new QueryCatalog(name + "-update.sparql").values().stream().filter(query -> !query.isBlank()).toList());
-            return loaded(network, selection, new Memory(config, cim, report, store, hypothesis.join(), next -> load(next, config, before, after, factory, messages)));
+            return loaded(network, selection, new Memory(config, cim, report, store, hypothesis.join(), (networks, next) -> networks.load(next, config, before, after, factory, messages)));
         } catch (CompletionException e) {
             throw e.getCause() instanceof NmmException cause ? cause : e;
         }
@@ -180,7 +180,7 @@ public final class NmmNetworks {
         // The topological nodes are only a result if the grid has connectivity nodes. The module itself can have written them.
         var results = isNodeBreaker(loaded.network()) ? Set.of("SV", "TP") : Set.of("SV");
         if (!fixed(old.report(), results).equals(fixed(report, results)) || !authorities(old.report()).equals(authorities(report))) {
-            return old.reload().apply(selection);
+            return old.reload().apply(this, selection);
         }
         if (hypotheses(old.report()).equals(hypotheses(report))) {
             return loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, old.store(), old.hypothesis(), old.reload()));
@@ -248,14 +248,15 @@ public final class NmmNetworks {
             rows.forEachRemaining(row -> found.add(row.get("t").getURI().replaceFirst("Substation$", "")));
             return found;
         });
+        // The class NmmTripleStore finds the boundaries without their headers.
         var headers = client.query(report, selection, "SELECT ?g { GRAPH ?g { ?m a <" + FULL_MODEL + "> } }", rows -> {
             var found = new HashSet<String>();
             rows.forEachRemaining(row -> found.add(row.get("g").getURI()));
             return found;
         });
-        var without = report.models().stream().map(NmmClient.Item::file).filter(file -> !headers.contains(file)).collect(Collectors.joining(", "));
+        var without = report.models().stream().filter(NmmClient.Item::isGrid).map(NmmClient.Item::file).filter(file -> !headers.contains(file)).collect(Collectors.joining(", "));
         if (!without.isEmpty()) {
-            throw new NmmException(0, "PowSyBl can read only models with the header md:FullModel. These models have a different header: " + without);
+            throw new NmmException(0, "PowSyBl can read only grids with the header md:FullModel. These models have a different header: " + without);
         }
         if (spaces.size() != 1) {
             throw new NmmException(0, "The selected data must contain substations of one version of CIM, and not of " + spaces);

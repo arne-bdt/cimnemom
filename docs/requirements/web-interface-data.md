@@ -207,3 +207,18 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Power Flow in the Browser
+`req~ui-calculation~1`
+
+Status: approved
+
+The web interface must let a user start a [calculation](power-flow.md), and see its progress and its result. It must show each parameter of the module with an explanation and the usual value.
+
+The user must have these options for a result: open it, accept it, or discard it.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~power-flow~1`
+
+Needs: dsn

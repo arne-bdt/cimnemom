@@ -18,7 +18,7 @@ class UserSettingsTest extends PermissionTestBase {
         return as(user, "PUT", "/settings/" + path, value, "Content-Type", JSON);
     }
 
-    // [utest->dsn~user-settings~2]
+    // [utest->dsn~user-settings~3]
     @Test
     void eachUserHasOwnSettings() throws Exception {
         var guest = LOGIN.token("guest", List.of());
@@ -45,7 +45,7 @@ class UserSettingsTest extends PermissionTestBase {
         assertThat(setting(ANNA, name).get("isOwn").asBoolean()).isFalse();
     }
 
-    // [utest->dsn~user-settings~2]
+    // [utest->dsn~user-settings~3]
     @Test
     void anAdministratorSelectsDefaultsAndWhoCanChangeThem() throws Exception {
         var path = "appearance/default";

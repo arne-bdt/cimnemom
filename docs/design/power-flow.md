@@ -1,7 +1,13 @@
 # Design: Power Flow with External Modules
 
 The requirements are in [power-flow.md](../requirements/power-flow.md). The decision and the measurements are in [ADR 28](../adr/0028-connect-calculation-modules-through-http.md).
-The code of the PowSyBl module is in `src/powsybl`. No service uses it.
+The code of the PowSyBl module is in `src/powsybl`. It is a service of its own.
+
+The usual sequence of a calculation:
+
+1. The user selects a context, a module and the parameters. The NMM service makes a temporary branch and a key, and sends the request to the module.
+2. The module reads the context with the key and calculates.
+3. The module writes the result into the temporary branch. The user then accepts or discards it.
 
 ### Results in Jelly
 `dsn~jelly-results~1`
@@ -72,7 +78,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads from the Service
-`dsn~powsybl-queries~1`
+`dsn~powsybl-queries~2`
 
 Status: approved
 
@@ -93,7 +99,9 @@ The class compensates these differences:
 
 PowSyBl selects some data by the sequence of the rows, but SPARQL does not define it. The class sorts the rows. Thus the same data always gives the same network.
 
-An error occurs if a model is missing, if there is no EQ or SSH, or if a header is not an `md:FullModel`. A client can permit missing models.
+PowSyBl finds the nodes of a boundary with the profile in an `md:FullModel` header. A header with DCAT does not always contain this profile, and the boundary points then have a different class. Without these nodes, PowSyBl does not connect the grids, but the power flow can have a solution all the same. Thus the class finds a boundary with the name of its graph, and it reads the two classes. If a new version of PowSyBl uses a different query, an error occurs.
+
+An error occurs if a model is missing, if there is no EQ or SSH, or if the header of a grid is not an `md:FullModel`. A client can permit missing models.
 
 Covers:
 - `req~powsybl-network~1`
@@ -143,5 +151,138 @@ PowSyBl cannot read its injections for slack nodes again in such a grid. Thus th
 
 Covers:
 - `req~powsybl-result~1`
+
+Needs: impl, utest
+
+### Modules in the Configuration
+`dsn~calculation-modules~1`
+
+Status: approved
+
+Each setting `nmm.modules.NAME` contains the address of one module. If a module does not answer, the other modules stay available.
+
+`GET /modules` supplies the description of each module: its name, its title, its version, its parameters, and if it answers.
+
+Covers:
+- `req~calculations~1`
+- `req~calculation-parameters~1`
+
+Needs: impl, utest
+
+### Interface of a Module
+`dsn~calculation-module-interface~1`
+
+Status: approved
+
+Each module must supply this interface. It can use any language.
+
+| Request | Function |
+|---|---|
+| `GET /description` | The title, the version and the parameters |
+| `PUT /calculations/{id}` | Start a calculation. The answer is 202, or an error with the member `detail` if a parameter is not correct. |
+| `GET /calculations/{id}?after=STATUS` | The status, the reason for a failure, and the result. The answer waits for a maximum of 20 seconds until the status is different from `STATUS`. |
+
+A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts.
+
+The request contains `dataset`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message` and `parameters`. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
+
+The status is `WAITING`, `LOADING`, `CALCULATING`, `STORING`, `DONE` or `FAILED`. The result contains a list of values with their units, and the duration of each step. It is available from `STORING`. Thus the user does not wait for the storage.
+
+The module keeps the last 1000 calculations in memory. A module has no login. Only the NMM service can connect to it.
+
+Covers:
+- `req~calculations~1`
+- `req~calculation-speed~1`
+
+Needs: impl, utest
+
+### Calculations in the NMM Service
+`dsn~calculations~1`
+
+Status: approved
+
+The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this branch and writes its result into it. Thus a new commit in the source branch has no effect on a calculation.
+
+The message of the commit contains the module, its version, the commit of the inputs, the time, the authorities and the changed parameters. To accept a result, the user merges the temporary branch.
+
+A calculation fails if the module does not answer, or after the time in `nmm.calculation-timeout`. The service keeps the last 1000 calculations in memory. A restart deletes this list and the temporary branches.
+
+Covers:
+- `req~calculations~1`
+- `req~calculation-results~1`
+
+Needs: impl, utest
+
+### HTTP Interface for Calculations
+`dsn~calculation-interface~1`
+
+Status: approved
+
+| Request | Right | Function |
+|---|---|---|
+| `GET /modules` | READ | The [modules](#modules-in-the-configuration) |
+| `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `authority`, `incomplete` and `parameters`. |
+| `GET /{dataset}/calculations` | READ | The calculations of the user, from new to old |
+| `GET /{dataset}/calculations/{id}?after=STATUS` | READ | One calculation. The answer waits for a different status, as in the interface of a module. |
+
+A user can see only the own calculations. A context with a start time, a version or a list of models is an error.
+
+Covers:
+- `req~calculations~1`
+
+Needs: impl, utest
+
+### Keys for Calculations
+`dsn~calculation-keys~1`
+
+Status: approved
+
+The module does not get the login of the user. It gets a random key with 256 bits and sends it in the header `Cimnemom-Calculation`. A request with this key has the permissions of the user, but only these requests are possible:
+
+- `GET /{dataset}/context` and `GET /{dataset}/version/changes`
+- `POST /{dataset}/sparql`
+- `POST /{dataset}/cimxml` with the temporary branch of the calculation
+
+The service rejects all other requests with the status 403, and the [security log](security-log.md) contains them. After the end of the calculation, the key is not valid, and the status is 401.
+
+Covers:
+- `req~calculation-rights~1`
+
+Needs: impl, utest
+
+### Parameters of PowSyBl
+`dsn~powsybl-parameters~1`
+
+Status: approved
+
+The module describes ten parameters of PowSyBl with explanations of its own. The parameters of OpenLoadFlow come from its library with the mark `advanced`. Thus a new version of the library shows its new parameters without a change of the module.
+
+These parameters are not available: files for tests, the network cache, and the lists of switches and transformers for this cache. The module controls them.
+
+The usual start value is `AUTOMATIC`. A calculation then continues from the last one in memory. If this is not possible, it starts with a DC power flow.
+
+Covers:
+- `req~calculation-parameters~1`
+
+Needs: impl, utest
+
+### PowSyBl Networks in Memory
+`dsn~powsybl-networks~1`
+
+Status: approved
+
+The module keeps the last used networks and their voltages in memory. A new calculation with the same dataset and the same authorities takes such a network and [reads only the changes](#powsybl-reads-only-the-changes). Only one calculation can use a network at the same time. The settings `powsybl.networks` and `powsybl.calculations` contain the limits.
+
+| Case | Reaction |
+|---|---|
+| No value changed | The module uses the result in memory. |
+| No solution from the last voltages | The module deletes the cache of OpenLoadFlow and starts again with a DC power flow. |
+| Still no solution | The status is `FAILED`, and the server stores no result. The network stays in memory. |
+| Error during an update | The module discards the network. |
+
+OpenLoadFlow makes a new model of the grid after each change of a load that has the extension `LoadDetail`. The module deletes this extension if the distribution key does not need it.
+
+Covers:
+- `req~calculation-speed~1`
 
 Needs: impl, utest

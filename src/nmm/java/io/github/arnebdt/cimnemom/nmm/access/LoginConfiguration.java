@@ -77,9 +77,11 @@ class LoginConfiguration implements WebMvcConfigurer {
 
     private final LoginSettings settings;
     private final RightsInterceptor rights;
+    private final CalculationKeys keys;
 
-    LoginConfiguration(LoginSettings settings, RightsInterceptor rights) {
+    LoginConfiguration(LoginSettings settings, RightsInterceptor rights, CalculationKeys keys) {
         this.settings = settings;
+        this.keys = keys;
         this.rights = rights;
     }
 
@@ -114,6 +116,7 @@ class LoginConfiguration implements WebMvcConfigurer {
         // Together with the default headers: no frames, no guess of the content type, and no copy in the cache of the browser.
         // [impl->dsn~response-headers~1]
         http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
+        http.addFilterBefore(keys.filter(), AuthorizationFilter.class);
         if (!settings.isEnabled()) {
             return http.authorizeHttpRequests(all -> all.anyRequest().permitAll())
                     .logout(AbstractHttpConfigurer::disable).requestCache(AbstractHttpConfigurer::disable)

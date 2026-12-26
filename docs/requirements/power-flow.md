@@ -96,3 +96,75 @@ Covers:
 - `feat~power-flow~1`
 
 Needs: dsn
+
+### Calculations in Modules
+`req~calculations~1`
+
+Status: approved
+
+The server must let a user start a power flow for a selected context. More than one module can be available, and the user selects the module for each calculation.
+
+The server must tell the progress and the reason for a failure.
+
+Rationale: Different modules have different functions, and a user can compare their results.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
+### Result of a Calculation
+`req~calculation-results~1`
+
+Status: approved
+
+The server must keep the result of each calculation separate from the results of other calculations. It must not change the selected branch until the user accepts the result.
+
+The history must contain the module, its version, the parameters that the user changed, and the commit of the inputs.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
+### Parameters of a Module
+`req~calculation-parameters~1`
+
+Status: approved
+
+The user must see and change the parameters of a module before a calculation. The server must reject a value that the module does not permit.
+
+The server must remember the module and the parameters for each user.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
+### Limited Rights of a Module
+`req~calculation-rights~1`
+
+Status: approved
+
+A module must not have more rights than the user of the calculation. It must only be possible to read the inputs and to write the result of this calculation. After the end of the calculation, the module must have no access.
+
+Rationale: The modules come from different sources.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
+### Quick Repetition of a Calculation
+`req~calculation-speed~1`
+
+Status: approved
+
+If only steady state data (SSH) changed after the last calculation of the same grid, the PowSyBl module must not read the grid again.
+
+The user must see the values of the result before the server stores it.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn

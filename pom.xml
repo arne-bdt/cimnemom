@@ -28,6 +28,7 @@
     <opencgmes.version>1.5.0-cimnemom.3</opencgmes.version>
     <jelly.version>4.1.0</jelly.version>
     <powsybl.version>7.5.1</powsybl.version>
+    <powsybl.loadflow.version>3.0.2</powsybl.loadflow.version>
     <zstd.version>1.6.0-3</zstd.version>
     <!-- Each module has its sources in src/MODULE and its tests in tests/MODULE. -->
     <root>${maven.multiModuleProjectDirectory}</root>

@@ -9,13 +9,17 @@
     <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>cimnemom-powsybl</artifactId>
-  <description>PowSyBl reads the grid from the NMM service and returns its results. No other module uses it.</description>
+  <description>Calculates the power flow of a grid in the NMM service with PowSyBl. No other module uses it.</description>
 
   <properties>
     <module>powsybl</module>
   </properties>
 
   <dependencies>
+    <dependency>
+      <groupId>io.github.arne-bdt</groupId>
+      <artifactId>cimnemom-core</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.powsybl</groupId>
       <artifactId>powsybl-cgmes-conversion</artifactId>
@@ -86,8 +90,28 @@
     <dependency>
       <groupId>com.powsybl</groupId>
       <artifactId>powsybl-open-loadflow</artifactId>
-      <version>3.0.2</version>
-      <scope>test</scope>
+      <version>${powsybl.loadflow.version}</version>
     </dependency>
   </dependencies>
+
+  <build>
+    <resources>
+      <!-- The service tells the versions of its libraries. -->
+      <resource><directory>${root}/src/${module}/resources</directory><filtering>true</filtering></resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <classifier>app</classifier>
+          <mainClass>io.github.arnebdt.cimnemom.powsybl.PowsyblApplication</mainClass>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.cyclonedx</groupId>
+        <artifactId>cyclonedx-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
 </project>
