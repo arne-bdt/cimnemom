@@ -24,6 +24,7 @@ import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -95,13 +96,18 @@ class CimXmlController {
 
     private List<CimDatasetGraph> readArchive(InputStream in, CimXml cimXml) throws IOException {
         var models = new ArrayList<CimDatasetGraph>();
+        var jelly = new ArrayList<byte[]>();
         Archives.read(in, maxImportBytes, (name, content) -> {
             if (name.endsWith(".xml")) {
                 models.add(cimXml.read(content));
+            } else if (name.endsWith(".jelly")) {
+                jelly.add(content.readAllBytes());
             }
         });
+        // [impl->dsn~jelly-import~2]
+        jelly.parallelStream().map(content -> cimXml.readJelly(new ByteArrayInputStream(content))).toList().forEach(models::addAll);
         if (models.isEmpty()) {
-            throw new VersionException(Code.INVALID, "The archive contains no XML document.");
+            throw new VersionException(Code.INVALID, "The archive contains no XML document and no Jelly document.");
         }
         return models;
     }

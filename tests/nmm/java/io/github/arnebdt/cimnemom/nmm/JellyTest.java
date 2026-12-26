@@ -7,6 +7,8 @@ import java.io.ByteArrayOutputStream;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
@@ -76,7 +78,7 @@ class JellyTest extends GridTestBase {
             <urn:uuid:aaaaaaaa-0000-4000-8000-000000000009> a cim:SvVoltage ; cim:SvVoltage.v "400.5" ; cim:SvVoltage.angle "1.5"^^<http://www.w3.org/2001/XMLSchema#float> .
             """;
 
-    // [utest->dsn~jelly-import~1]
+    // [utest->dsn~jelly-import~2]
     @Test
     void aModelCanBeAListOfTriples() throws Exception {
         loadNorth();
@@ -89,6 +91,25 @@ class JellyTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml/log", null).body()).contains(id('7'));
         // The same model again is no change.
         assertThat(importJelly(jelly(HEADER.formatted(id('7'), TP))).statusCode()).isEqualTo(204);
+    }
+
+    // [utest->dsn~jelly-import~2]
+    @Test
+    void anArchiveCanContainManyResults() throws Exception {
+        loadNorth();
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            for (var number : new char[] {'7', '8'}) {
+                zip.putNextEntry(new ZipEntry(number + ".JELLY"));
+                zip.write(jelly(HEADER.formatted(id(number), TP).replace("T00:30", number == '7' ? "T00:30" : "T01:30")));
+            }
+        }
+        var response = load(out.toByteArray(), "application/zip");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        // One commit contains all of them.
+        for (var time : new String[] {T1, T2}) {
+            assertThat(query("SELECT ?v { GRAPH <cgmes:model:SV> { ?s <http://iec.ch/TC57/CIM100#SvVoltage.v> ?v } }", mas(NORTH) + "&scenarioTime=" + time)).contains("400.5");
+        }
     }
 
     /** A program reads the context as files, calculates, and sends the result. No exchanged model is necessary. */
@@ -141,7 +162,7 @@ class JellyTest extends GridTestBase {
         return item(report, profile).get("data").asString() + "#" + item(report, profile).get("revision").asString();
     }
 
-    // [utest->dsn~jelly-import~1]
+    // [utest->dsn~jelly-import~2]
     @Test
     void anIncorrectListIsAnError() throws Exception {
         assertProblem(importJelly(jelly("<urn:uuid:1> a cim:SvVoltage .")), 400, "invalid");

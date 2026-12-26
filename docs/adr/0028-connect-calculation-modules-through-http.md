@@ -35,8 +35,8 @@ We will use option 3. Option 2 stays possible, because the [export](../design/mo
 - The configuration contains a list of modules, each with a name and an address. A user selects a module for each calculation, and the service remembers it. A default for each dataset is possible later.
 - Each module describes itself: its name, its version, and its parameters with a type, a default, the permitted values and an explanation. The web interface makes the form from this description. Thus a new module needs no change of the web interface.
 - Each calculation puts its result into a temporary branch. Thus the results of two modules do not replace each other, and a user can compare them. The user then accepts one result, and this merges the branch.
-- The history of the branch contains the module, its version, all parameters and the commit of the inputs.
-- A calculation has one time. A list of times is the next step. A setting limits the number of calculations at the same time.
+- The history of the branch contains the module, its version, the changed parameters and the commit of the inputs.
+- A calculation has one time or a list of times. The results of all times are in the same temporary branch. A setting limits the number of calculations at the same time.
 
 ### PowSyBl
 
@@ -55,6 +55,8 @@ We measured a grid with 95 MB of EQ, SSH, TP and SV in CIMXML. The computer has 
 | – the power flow after this change, with the network cache of OpenLoadFlow | 0.11 s to 0.17 s |
 | Results as Jelly | 0.6 s |
 | Results from the module into the database in memory | 1.5 s |
+| 16 times of this grid, for networks in memory, with four calculations in parallel | 18.6 s |
+| – the same, but with one upload for each result | 27.5 s |
 
 The two networks are identical. All 432,804 lines of their XML form are the same.
 

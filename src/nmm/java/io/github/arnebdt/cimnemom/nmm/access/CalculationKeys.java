@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,35 +21,47 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * A key permits one module to do one calculation. The module gets the permissions of the user, but it can only read the data of one
  * dataset and write its result into one branch. The module does not get the access token of the user.
  */
-// [impl->dsn~calculation-keys~1]
+// [impl->dsn~calculation-keys~2]
 @Component
 public class CalculationKeys {
 
+    private static final List<String> SELECTORS = List.of("branch", "commit", "tag", "asOf");
     static final String HEADER = "Cimnemom-Calculation";
 
-    private record Key(User user, String dataset, String branch) {
+    private record Key(User user, String dataset, String commit, String branch) {
 
         /** Only these requests. A comparison of the complete path leaves no other form of the same address. */
         private boolean permits(HttpServletRequest request) {
             var path = request.getRequestURI();
             return switch (request.getMethod()) {
-                case "GET" -> path.equals(StoreClient.path(dataset, "/context")) || path.equals(StoreClient.path(dataset, "/version/changes"));
-                case "POST" -> path.equals(StoreClient.path(dataset, "/sparql"))
-                        || path.equals(StoreClient.path(dataset, "/cimxml")) && Arrays.equals(request.getParameterValues("branch"), new String[] {branch});
+                case "GET" -> (path.equals(StoreClient.path(dataset, "/context")) || path.equals(StoreClient.path(dataset, "/version/changes"))) && selects(request, "commit", commit);
+                // The body of a form could contain a second selection.
+                case "POST" -> path.equals(StoreClient.path(dataset, "/sparql")) && "application/sparql-query".equals(request.getContentType()) && selects(request, "commit", commit)
+                        || path.equals(StoreClient.path(dataset, "/cimxml")) && selects(request, "branch", branch);
                 default -> false;
             };
+        }
+
+        /** The request must select this version, and no other one. */
+        private static boolean selects(HttpServletRequest request, String name, String value) {
+            return SELECTORS.stream().allMatch(other -> Arrays.equals(request.getParameterValues(other), other.equals(name) ? new String[] {value} : null));
         }
     }
 
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Key> keys = new ConcurrentHashMap<>();
 
-    /** Make a key for the user of this request. */
-    public String create(User user, String dataset, String branch) {
+    /**
+     * Make a key for the user of this request.
+     *
+     * @param commit the only version that the module can read
+     * @param branch the only branch that the module can change
+     */
+    public String create(User user, String dataset, String commit, String branch) {
         var bytes = new byte[32];
         random.nextBytes(bytes);
         var key = HexFormat.of().formatHex(bytes);
-        keys.put(key, new Key(user, dataset, branch));
+        keys.put(key, new Key(user, dataset, commit, branch));
         return key;
     }
 

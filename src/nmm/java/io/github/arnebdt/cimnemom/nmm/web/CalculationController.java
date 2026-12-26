@@ -13,24 +13,33 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Calculations with external modules. */
-// [impl->dsn~calculation-interface~1]
+// [impl->dsn~calculation-interface~2]
 @RestController
 class CalculationController {
 
-    /** @param authority the authority of the result */
-    record Request(String module, String authority, Boolean incomplete, Map<String, String> parameters) {
+    /**
+     * @param authority     the authority of the result
+     * @param scenarioTimes the times for a calculation of more than one time, or null
+     */
+    record Request(String module, String authority, List<Instant> scenarioTimes, Boolean incomplete, Map<String, String> parameters) {
     }
 
     private final Calculations calculations;
@@ -61,10 +70,20 @@ class CalculationController {
         }
         var selector = Version.of(request).selector();
         var commit = store.resolve(dataset, selector);
+        var times = new ArrayList<Instant>();
+        if (body.scenarioTimes() == null || body.scenarioTimes().isEmpty()) {
+            times.add(context.scenarioTime());
+        } else if (context.scenarioTime() == null && !body.scenarioTimes().contains(null)) {
+            times.addAll(new TreeSet<>(body.scenarioTimes()));
+        } else {
+            throw new VersionException(Code.INVALID, "Use the parameter scenarioTime for one time, or the member scenarioTimes for more than one.");
+        }
+        // The result of an earlier calculation can add the grids of other authorities to the context.
+        var authority = body.authority() == null && context.authorities().size() == 1 ? context.authorities().getFirst() : body.authority();
         // An error in the selection is then an error of this request.
-        contexts.resolve(dataset, context);
+        contexts.resolve(dataset, new ContextRequest(context.selector(), context.authorities(), times.getFirst(), null, null, List.of()));
         var calculation = calculations.start(dataset, selector.commit() == null && selector.tag() == null && selector.asOf() == null ? selector.branch() : null, commit,
-                new Calculations.Request(body.module(), context.authorities(), context.scenarioTime(), body.authority(), Boolean.TRUE.equals(body.incomplete()),
+                new Calculations.Request(body.module(), context.authorities(), times, authority, Boolean.TRUE.equals(body.incomplete()),
                         body.parameters() == null ? Map.of() : body.parameters()));
         return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/calculations/" + calculation.id()))).body(calculation);
     }
@@ -75,10 +94,18 @@ class CalculationController {
         return calculations.list(dataset);
     }
 
-    /** With the parameter "after", the answer waits some seconds for a different status. */
+    /** The parameter "after" contains the member "change" of the last answer. Then the answer waits some seconds for a new status. */
     @Needs(Right.READ)
     @GetMapping("/{dataset}/calculations/{id}")
-    Calculation get(@PathVariable String dataset, @PathVariable UUID id, @RequestParam(required = false) ModuleClient.Status after) {
+    Calculation get(@PathVariable String dataset, @PathVariable UUID id, @RequestParam(required = false) Integer after) {
         return calculations.get(dataset, id, after);
+    }
+
+    /** Stop the calculation, and delete its results that nobody adopted. */
+    @Needs(Right.EDIT)
+    @DeleteMapping("/{dataset}/calculations/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@PathVariable String dataset, @PathVariable UUID id) {
+        calculations.delete(dataset, id);
     }
 }

@@ -1,7 +1,13 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import java.util.zip.ZipOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.Deflater;
+import java.io.UncheckedIOException;
+import java.io.ByteArrayOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
+import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -28,6 +34,8 @@ import org.apache.jena.riot.rowset.RowSetReaderRegistry;
 import org.apache.jena.sparql.exec.RowSet;
 import org.apache.jena.sparql.util.Context;
 import org.apache.jena.sys.JenaSystem;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,12 +50,17 @@ public final class NmmClient {
     /**
      * The data for a calculation.
      *
-     * @param branch       the branch, or null for the default branch
+     * @param commit       the version with the inputs, or null for the newest one of the branch
+     * @param branch       the branch for the results, or null for the default branch
      * @param authorities  the authorities, or an empty list for all
      * @param scenarioTime the time, or null if the dataset contains only one
      * @param isIncomplete true if a missing model is not an error, for example the boundary of a test grid
      */
-    public record Selection(String branch, List<String> authorities, Instant scenarioTime, boolean isIncomplete) {
+    public record Selection(String commit, String branch, List<String> authorities, Instant scenarioTime, boolean isIncomplete) {
+
+        public Selection(String branch, List<String> authorities, Instant scenarioTime, boolean isIncomplete) {
+            this(null, branch, authorities, scenarioTime, isIncomplete);
+        }
 
         String parameters() {
             var text = new StringBuilder();
@@ -67,7 +80,7 @@ public final class NmmClient {
     record Report(String commit, List<Item> models, List<Item> leftOut, List<Missing> missing) {
     }
 
-    record Item(String data, String profile, String mas, String revision, String reason) {
+    record Item(String data, String profile, String mas, Instant scenarioTime, String revision, String reason) {
 
         /** The name of the graph with the header and the objects. */
         String file() {
@@ -91,6 +104,7 @@ public final class NmmClient {
     private record Problem(String detail) {
     }
 
+    private static final Logger LOG = LoggerFactory.getLogger(NmmClient.class);
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
     /** The header with the key of a calculation. */
@@ -110,7 +124,7 @@ public final class NmmClient {
     }
 
     /** A client that can only read the data of one calculation, and only write its result. */
-    // [impl->dsn~calculation-keys~1]
+    // [impl->dsn~calculation-keys~2]
     static NmmClient forCalculation(HttpClient http, URI service, String dataset, String key, Duration timeout) {
         var header = Map.entry(CALCULATION, key);
         return new NmmClient(http, service, dataset, timeout, () -> header);
@@ -153,7 +167,7 @@ public final class NmmClient {
     }
 
     Report context(Selection selection) {
-        var response = send("/context?" + (selection.branch() == null ? "" : "branch=" + encode(selection.branch())) + selection.parameters(),
+        var response = send("/context?" + (selection.commit() != null ? "commit=" + encode(selection.commit()) : selection.branch() != null ? "branch=" + encode(selection.branch()) : "") + selection.parameters(),
                 HttpResponse.BodyHandlers.ofByteArray(), request -> request.header("Accept", "application/json"));
         if (response.statusCode() != 200) {
             throw new NmmException(response.statusCode(), reason(response.statusCode(), response.body()));
@@ -169,7 +183,8 @@ public final class NmmClient {
                         .POST(HttpRequest.BodyPublishers.ofString(query)));
         try (InputStream body = response.body()) {
             if (response.statusCode() != 200) {
-                throw new NmmException(response.statusCode(), reason(response.statusCode(), body.readAllBytes()) + " Query: " + query);
+                LOG.warn("The NMM service rejected this query: {}", query);
+                throw new NmmException(response.statusCode(), reason(response.statusCode(), body.readAllBytes()));
             }
             return reader.apply(RowSetReaderRegistry.getFactory(type).create(type).read(body, new Context()));
         } catch (IOException e) {
@@ -182,7 +197,7 @@ public final class NmmClient {
     }
 
     /** @return nothing if the newer commit does not contain the older one */
-    // [impl->dsn~powsybl-updates~2]
+    // [impl->dsn~powsybl-updates~3]
     Optional<Differences> differences(String older, String newer, String graph) {
         var response = send("/version/changes?commit=" + newer + "&since=" + older + "&graph=" + encode(graph), HttpResponse.BodyHandlers.ofInputStream(),
                 request -> request.header("Accept", "application/rdf-patch"));
@@ -211,13 +226,34 @@ public final class NmmClient {
         }
     }
 
-    /** Send new models to the newest commit of a branch. */
-    void send(Selection selection, byte[] jelly, String message) {
+    /** Send new models to the newest commit of a branch. All documents together are one commit. */
+    void send(Selection selection, List<byte[]> documents, String message) {
+        var isOne = documents.size() == 1;
+        var body = isOne ? documents.getFirst() : archive(documents);
         var response = send("/cimxml" + (selection.branch() == null ? "" : "?branch=" + encode(selection.branch())), HttpResponse.BodyHandlers.ofByteArray(),
-                request -> request.header("Content-Type", JellyLanguage.JELLY.getHeaderString()).header("SPARQL-VC-Message", message)
-                        .POST(HttpRequest.BodyPublishers.ofByteArray(jelly)));
+                request -> request.header("Content-Type", isOne ? JellyLanguage.JELLY.getHeaderString() : "application/zip").header(VersionHeaders.MESSAGE, VersionHeaders.encode(message))
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(body)));
         if (response.statusCode() >= 300) {
             throw new NmmException(response.statusCode(), reason(response.statusCode(), response.body()));
         }
+    }
+
+    String dataset() {
+        return dataset;
+    }
+
+    private static byte[] archive(List<byte[]> documents) {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            // The services are near each other. Thus a compression needs more time than it saves.
+            zip.setLevel(Deflater.NO_COMPRESSION);
+            for (int i = 0; i < documents.size(); i++) {
+                zip.putNextEntry(new ZipEntry(i + ".jelly"));
+                zip.write(documents.get(i));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out.toByteArray();
     }
 }

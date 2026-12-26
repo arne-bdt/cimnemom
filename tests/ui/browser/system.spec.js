@@ -1,12 +1,23 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
+import { gunzipSync, inflateRawSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
 import { supplyMap } from './map.js'
 
 const data = (name) => fileURLToPath(new URL(`data/${name}`, import.meta.url))
 const schema = (name) => fileURLToPath(new URL(`../../nmm/resources/schemas/cgmes-3.0/61970-600-2_${name}-AP-Voc-RDFS2020.rdf`, import.meta.url))
 const BREAKER = 'urn:uuid:30000000-0000-4000-8000-000000000001'
+
+/** One file of an archive. The list at the end of the archive contains the position of each file. */
+function unzip(archive, part) {
+  let entry = archive.indexOf('PK\x01\x02', 0, 'latin1')
+  for (; entry >= 0; entry = archive.indexOf('PK\x01\x02', entry + 1, 'latin1')) {
+    if (archive.toString('latin1', entry + 46, entry + 46 + archive.readUInt16LE(entry + 28)).includes(part)) break
+  }
+  const [size, at] = [archive.readUInt32LE(entry + 20), archive.readUInt32LE(entry + 42)]
+  const content = at + 30 + archive.readUInt16LE(at + 26) + archive.readUInt16LE(at + 28)
+  return inflateRawSync(archive.subarray(content, content + size)).toString()
+}
 
 /** The functions that all tests use. */
 function start(page, browserName) {
@@ -842,7 +853,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~1]
+// [utest->dsn~ui-calculation~2]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   const { problems, dataset, heading } = start(page, `flow-${browserName}`)
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
@@ -885,6 +896,18 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(button('Discard')).toBeVisible()
     await button('Discard').click()
     await expect(page.getByRole('heading', { name: 'Result', exact: true })).toHaveCount(0)
+  })
+  await test.step('calculate two times together', async () => {
+    const later = unzip(zip('grids'), 'Svedala_SSH').replace(/(FullModel rdf:about=")[^"]*/, '$1urn:uuid:30000000-0000-4000-8000-0000000000aa').replace(/(Model\.scenarioTime>)[^<]*/, '$12030-01-01T00:30:00Z')
+    await send('POST', `/${dataset}/cimxml`, later, 'application/xml')
+    await page.goto(`/?dataset=${dataset}&view=calculation&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
+    await page.getByLabel('Times').selectOption({ label: 'All 2 times' })
+    await button('Calculate the power flow').click()
+    await expect(page.getByText('2 of 2 times complete.')).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole('region', { name: 'Results of the times' }).getByRole('row')).toHaveCount(3)
+    await page.getByRole('button', { name: /^Open the result of 2030-01-01/ }).click()
+    await expect(page.getByText('You see the result of the power flow of')).toBeVisible()
+    expect(page.url()).toContain('scenarioTime=2030-01-01T00')
   })
   expect(problems).toEqual([])
 })

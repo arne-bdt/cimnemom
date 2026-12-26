@@ -196,7 +196,7 @@ class NmmNetworksTest {
         assertThat(without(others, lines)).as("only in the new network").isEmpty();
     }
 
-    // [utest->dsn~powsybl-updates~2]
+    // [utest->dsn~powsybl-updates~3]
     @Test
     void newValuesChangeTheSameNetwork() throws Exception {
         for (var files : List.of(Cgmes3Catalog.svedala().dataSource(), Cgmes3Catalog.microGrid().dataSource())) {
@@ -221,7 +221,7 @@ class NmmNetworksTest {
         }
     }
 
-    // [utest->dsn~powsybl-updates~2]
+    // [utest->dsn~powsybl-updates~3]
     @Test
     void aResultDoesNotChangeTheNetworkButNewEquipmentDoes() throws Exception {
         var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());

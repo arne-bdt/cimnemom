@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~1]
+// [utest->dsn~ui-calculation~2]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -30,13 +30,33 @@ describe('the calculations', () => {
     expect(['MAIN_CONNECTED', 'NONE', 'BE', 'ControlArea'].map(calculations.valueText)).toEqual(['Main connected', 'None', 'BE', 'ControlArea'])
   })
   it('tell each status until the end', async () => {
-    const answers = [{ id: '1', status: 'CALCULATING' }, { id: '1', status: 'DONE', result: { milliseconds: { load: 1234 } } }]
+    const run = (status, result) => [{ id: '2', status, result }]
+    const answers = [{ id: '1', status: 'CALCULATING', change: 2, runs: run('CALCULATING') }, { id: '1', status: 'DONE', change: 5, runs: run('DONE', { milliseconds: { load: 1234 } }) }]
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(answers.shift()))))
     const told = []
-    const last = await calculations.follow('/d', { id: '1', status: 'WAITING' }, (state) => told.push(calculations.statusText(state)))
+    const last = await calculations.follow('/d', { id: '1', status: 'WAITING', change: 0, runs: run('WAITING') }, (state) => told.push(calculations.statusText(state)))
     expect(told).toEqual(['calculates', 'complete'])
-    expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/d/calculations/1?after=WAITING', '/d/calculations/1?after=CALCULATING'])
-    expect(calculations.stepsOf(last)).toEqual([['Read the grid', '1.23 s']])
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/d/calculations/1?after=0', '/d/calculations/1?after=2'])
+    expect(calculations.stepsOf(last.runs[0])).toEqual([['Read the grid', '1.23 s']])
+  })
+  it('offer one time, a day, or all times', () => {
+    const grid = (scenarioTime, mas) => ({ kind: 'grid', data: { scenarioTime, mas } })
+    const entries = [grid('2026-01-01T10:30:00Z', 'a'), grid('2026-01-01T11:30:00Z', 'a'), grid('2026-01-02T10:30:00Z', 'a'), grid('2026-01-03T10:30:00Z', 'b')]
+    const selection = { mas: ['a'], scenarioTime: '' }
+    expect(calculations.timeChoices(selection, entries).map(({ times }) => times.length)).toEqual([0, 2, 3])
+    expect(calculations.timeChoices({ ...selection, mas: ['b'] }, entries)).toEqual([])
+  })
+  it('show the progress and the values of many times', () => {
+    const runs = [{ status: 'DONE', result: { values: [{ name: 'Status', value: 'Converged' }, { name: 'Balance', value: '-3.1', unit: 'MW' }] } }, { status: 'FAILED' }, { status: 'WAITING' }]
+    expect(calculations.progressOf({ runs })).toEqual({ all: 3, done: 2, failed: 1, text: '2 of 3 times complete, 1 without a result' })
+    expect(calculations.valuesOfRuns(runs).different).toEqual([{ name: 'Status', unit: undefined, isNumber: false }, { name: 'Balance', unit: 'MW', isNumber: true }])
+    const other = { status: 'DONE', result: { values: [{ name: 'Status', value: 'Converged' }, { name: 'Balance', value: '7', unit: 'MW' }] } }
+    const { same, different } = calculations.valuesOfRuns([...runs, other])
+    expect([same.map(({ value }) => value), different.map(({ name }) => name)]).toEqual([['Converged'], ['Balance']])
+    expect(runs.map((run) => calculations.valueOfRun(run, 'Balance'))).toEqual(['-3.1', '', ''])
+  })
+  it('do not use a choice that the grid does not contain any more', () => {
+    expect([calculations.authorityOf('b', ['a', 'b']), calculations.authorityOf('b', ['a']), calculations.authorityOf('c', ['a', 'b'])]).toEqual(['b', '', ''])
   })
   it('send the selected data', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')))
@@ -44,6 +64,11 @@ describe('the calculations', () => {
     const [path, { body }] = fetch.mock.calls[0]
     expect(path).toBe('/d/calculations?branch=work&mas=http%3A%2F%2Fx&scenarioTime=2026-01-01T00%3A30%3A00Z')
     expect(JSON.parse(body)).toEqual({ module: 'a', parameters: { steps: '3' }, incomplete: false })
-    expect([calculations.targetOf({ from: 'main' }), calculations.targetOf({ from: '01234567-89ab-7def-8123-456789abcdef' })]).toEqual(['main', null])
+    await calculations.startCalculation('/d', { at: '', mas: [], scenarioTime: '2026-01-01T00:30:00Z' }, [], { module: 'a', parameters: {}, times: ['x', 'y'], incomplete: false })
+    expect(fetch.mock.calls[1][0]).not.toContain('scenarioTime')
+    expect(JSON.parse(fetch.mock.calls[1][1].body).scenarioTimes).toEqual(['x', 'y'])
+    const target = (from) => calculations.targetOf({ from }, [{ branch: 'temporary-1' }])
+    // The result of a different calculation disappears. Thus it cannot get a result.
+    expect(['main', '01234567-89ab-7def-8123-456789abcdef', 'temporary-1', 'temporary-2'].map(target)).toEqual(['main', null, 'temporary-1', null])
   })
 })

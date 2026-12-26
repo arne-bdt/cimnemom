@@ -8,11 +8,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /** Keeps the networks of the last calculations in memory. A new calculation then reads only the differences. */
-// [impl->dsn~powsybl-networks~1]
+// [impl->dsn~powsybl-networks~2]
 final class WarmNetworks {
 
     /** A network that only one calculation uses at the same time. */
@@ -21,9 +20,8 @@ final class WarmNetworks {
         private final boolean hasLoadDetails;
         private LoadedNetwork loaded;
         private Instant used = Instant.now();
-        /** The last successful calculation with this network, and its parameters. */
+        /** The last successful calculation with this network, or null. */
         private LoadFlowResult result;
-        private Map<String, String> parameters;
 
         private Entry(String dataset, LoadedNetwork loaded, boolean hasLoadDetails) {
             this.dataset = dataset;
@@ -35,14 +33,12 @@ final class WarmNetworks {
             return loaded;
         }
 
-        /** The last result if it had the same parameters, or null. */
-        LoadFlowResult resultWith(Map<String, String> parameters) {
-            return parameters.equals(this.parameters) ? result : null;
+        LoadFlowResult result() {
+            return result;
         }
 
-        void setResult(LoadFlowResult result, Map<String, String> parameters) {
+        void setResult(LoadFlowResult result) {
             this.result = result;
-            this.parameters = parameters;
         }
 
         private boolean fits(String dataset, NmmClient.Selection selection, boolean needsLoadDetails) {
@@ -54,28 +50,35 @@ final class WarmNetworks {
     private final int limit;
     /** The networks that no calculation uses now. */
     private final List<Entry> idle = new ArrayList<>();
+    private int busy;
 
     WarmNetworks(int limit) {
         this.limit = limit;
     }
 
-    /** Get a network with the newest data of the selection. The caller must return it. After an error, the network can contain old and new values, and nobody can use it again. */
+    /**
+     * Get a network with the newest data of the selection. The caller must then call {@link #giveBack}, or {@link #discard} after an error:
+     * the network can then contain old and new values, and nobody can use it again.
+     */
     Entry take(NmmNetworks networks, String dataset, NmmClient.Selection selection, boolean needsLoadDetails) {
         var entry = find(dataset, selection, needsLoadDetails);
-        if (entry == null) {
-            entry = new Entry(dataset, networks.load(selection), needsLoadDetails);
-        } else {
-            var next = networks.update(entry.loaded, selection, ReportNode.NO_OP);
-            if (next.network() != entry.loaded.network()) {
-                entry.setResult(null, null);
+        try {
+            if (entry != null) {
+                entry.loaded = networks.updateIfPossible(entry.loaded, selection, ReportNode.NO_OP).orElse(null);
             }
-            entry.loaded = next;
+            if (entry == null || entry.loaded == null) {
+                // The memory of the old network is free before the service loads the new one.
+                entry = new Entry(dataset, networks.load(selection), needsLoadDetails);
+            }
+            if (!needsLoadDetails) {
+                // With this extension, OpenLoadFlow makes a new model of the grid after each change of a load.
+                entry.loaded.network().getLoads().forEach(load -> load.removeExtension(LoadDetail.class));
+            }
+            return entry;
+        } catch (RuntimeException | Error e) {
+            discard();
+            throw e;
         }
-        if (!needsLoadDetails) {
-            // With this extension, OpenLoadFlow makes a new model of the grid after each change of a load.
-            entry.loaded.network().getLoads().forEach(load -> load.removeExtension(LoadDetail.class));
-        }
-        return entry;
     }
 
     private synchronized Entry find(String dataset, NmmClient.Selection selection, boolean needsLoadDetails) {
@@ -84,18 +87,26 @@ final class WarmNetworks {
                 .max(Comparator.<Entry, Boolean>comparing(entry -> Objects.equals(entry.loaded.selection().scenarioTime(), selection.scenarioTime()))
                         .thenComparing(entry -> entry.used)).orElse(null);
         idle.remove(found);
-        if (found == null && idle.size() >= limit) {
-            // Make space before the new network, and not after it.
+        busy++;
+        makeSpace();
+        return found;
+    }
+
+    /** Networks in use also need memory. */
+    private void makeSpace() {
+        while (!idle.isEmpty() && idle.size() + busy > limit) {
             idle.stream().min(Comparator.comparing(entry -> entry.used)).ifPresent(idle::remove);
         }
-        return found;
     }
 
     synchronized void giveBack(Entry entry) {
         entry.used = Instant.now();
+        busy--;
         idle.add(entry);
-        while (idle.size() > limit) {
-            idle.stream().min(Comparator.comparing(other -> other.used)).ifPresent(idle::remove);
-        }
+        makeSpace();
+    }
+
+    synchronized void discard() {
+        busy--;
     }
 }

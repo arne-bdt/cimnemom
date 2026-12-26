@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import java.util.Comparator;
+import java.time.ZoneOffset;
 import com.powsybl.cgmes.conversion.CgmesImport.FictitiousSwitchesCreationMode;
 import com.powsybl.cgmes.conversion.CgmesImportPostProcessor;
 import com.powsybl.cgmes.conversion.CgmesImportPreProcessor;
@@ -106,6 +108,9 @@ public final class NmmNetworks {
     }
 
     private static LoadedNetwork loaded(Network network, NmmClient.Selection selection, Memory memory) {
+        // PowSyBl writes this time into the results. After an update, the network still has the time of its first data.
+        memory.report().models().stream().filter(item -> isHypothesis(item) && item.scenarioTime() != null).map(NmmClient.Item::scenarioTime).max(Comparator.naturalOrder())
+                .ifPresent(time -> network.setCaseDate(time.atZone(ZoneOffset.UTC)));
         var grids = memory.report().models().stream().filter(NmmClient.Item::isGrid).toList();
         return new LoadedNetwork(network, selection, memory.report().commit(), authority(grids),
                 grids.stream().filter(item -> List.of("EQ", "SSH", "TP").contains(item.profile())).map(NmmClient.Item::link).toList(),
@@ -172,18 +177,23 @@ public final class NmmNetworks {
      * <p>The voltages of the SV model are only start values. A new SV model alone does not change the network.
      * After an error, the network can contain old and new values. Then load it again.
      */
-    // [impl->dsn~powsybl-updates~2]
+    // [impl->dsn~powsybl-updates~3]
     public LoadedNetwork update(LoadedNetwork loaded, NmmClient.Selection selection, ReportNode messages) {
+        return updateIfPossible(loaded, selection, messages).orElseGet(() -> loaded.memory().reload().apply(this, selection));
+    }
+
+    /** @return nothing if the data needs a new network */
+    Optional<LoadedNetwork> updateIfPossible(LoadedNetwork loaded, NmmClient.Selection selection, ReportNode messages) {
         var old = loaded.memory();
         var report = client.context(selection);
         requireComplete(report, selection.isIncomplete());
         // The topological nodes are only a result if the grid has connectivity nodes. The module itself can have written them.
         var results = isNodeBreaker(loaded.network()) ? Set.of("SV", "TP") : Set.of("SV");
         if (!fixed(old.report(), results).equals(fixed(report, results)) || !authorities(old.report()).equals(authorities(report))) {
-            return old.reload().apply(this, selection);
+            return Optional.empty();
         }
         if (hypotheses(old.report()).equals(hypotheses(report))) {
-            return loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, old.store(), old.hypothesis(), old.reload()));
+            return Optional.of(loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, old.store(), old.hypothesis(), old.reload())));
         }
         var hypothesis = new HashMap<>(old.hypothesis());
         var changes = change(hypothesis, old.report(), report, selection);
@@ -204,7 +214,7 @@ public final class NmmNetworks {
                 config.createFictitiousSwitchesForDisconnectedTerminalsMode(mode);
             }
         }
-        return loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, store, hypothesis, old.reload()));
+        return Optional.of(loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, store, hypothesis, old.reload())));
     }
 
     /** The exact versions of all models that need a new network if they change. */
@@ -267,17 +277,25 @@ public final class NmmNetworks {
     /** Send the state of the network after a power flow. If a different user changed the inputs, the service keeps the result, but its contexts do not contain it. */
     // [impl->dsn~powsybl-results~2]
     public void sendResults(LoadedNetwork loaded, String authority, String message) {
-        client.send(loaded.selection(), results(loaded, authority), message);
+        client.send(loaded.selection(), List.of(results(loaded, authority)), message);
+    }
+
+    /** The authority of the result. It must be one of the authorities of the grid. */
+    static String owner(LoadedNetwork loaded, String authority) {
+        if (authority == null && loaded.authority() == null) {
+            throw new NmmException(0, "The network contains more than one authority. Give the authority of the result.");
+        }
+        if (authority != null && loaded.memory().report().models().stream().noneMatch(item -> item.isGrid() && item.mas().equals(authority))) {
+            throw new NmmException(0, "The grid contains no model of " + authority + ". Give a different authority for the result.");
+        }
+        return authority == null ? loaded.authority() : authority;
     }
 
     byte[] results(LoadedNetwork loaded, String authority) {
         var context = new CgmesExportContext(loaded.network());
         // PowSyBl cannot read these injections again if the grid has switches between connectivity nodes.
         context.setExportSvInjectionsForSlacks(false);
-        var owner = authority != null ? authority : loaded.authority();
-        if (owner == null) {
-            throw new NmmException(0, "The network contains more than one authority. Give the authority of the result.");
-        }
+        var owner = owner(loaded, authority);
         var out = new ByteArrayOutputStream();
         var quads = StreamRDFWriter.getWriterStream(out, JellyLanguage.JELLY);
         quads.start();

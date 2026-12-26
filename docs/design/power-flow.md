@@ -46,11 +46,11 @@ Covers:
 Needs: impl, utest
 
 ### Models in Jelly
-`dsn~jelly-import~1`
+`dsn~jelly-import~2`
 
 Status: approved
 
-`POST /{dataset}/cimxml` also accepts `application/x-jelly-rdf`. A document with triples is one full model. In a document with quads, each named graph is one full model, and the names of the graphs have no meaning. Each model contains one header and its objects.
+`POST /{dataset}/cimxml` also accepts `application/x-jelly-rdf`. A document with triples is one full model. In a document with quads, each named graph is one full model, and the names of the graphs have no meaning. Each model contains one header and its objects. A ZIP archive can contain many documents with the suffix `.jelly`, and one commit then contains all of them.
 
 The service then does the same as for CIMXML. If a value has no datatype, it gets the datatype of its property from the schema.
 
@@ -109,7 +109,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads Only the Changes
-`dsn~powsybl-updates~2`
+`dsn~powsybl-updates~3`
 
 Status: approved
 
@@ -124,6 +124,8 @@ A network in memory can get the values of a newer commit or of a different time.
 1. The module keeps all SSH statements in memory. It gets the [differences](versions.md) between the two commits. For a different time, or if the newer commit does not contain the older one, it reads all statements and compares them.
 2. It keeps the rows of the queries that PowSyBl uses for an update. It puts the new values into these rows.
 3. PowSyBl then does its usual update with these rows.
+
+The network also gets the scenario time of the new data, because PowSyBl writes this time into the results.
 
 The class `ChangedRows` puts a value into a row only if the query shows this value and does not use it for a different purpose. It also needs one old value and one new value for each object. In all other cases, the service answers the query again.
 
@@ -170,7 +172,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~1`
+`dsn~calculation-module-interface~2`
 
 Status: approved
 
@@ -181,49 +183,57 @@ Each module must supply this interface. It can use any language.
 | `GET /description` | The title, the version and the parameters |
 | `PUT /calculations/{id}` | Start a calculation. The answer is 202, or an error with the member `detail` if a parameter is not correct. |
 | `GET /calculations/{id}?after=STATUS` | The status, the reason for a failure, and the result. The answer waits for a maximum of 20 seconds until the status is different from `STATUS`. |
+| `DELETE /calculations/{id}` | Stop the calculation if it did not end. The answer is 204. |
 
 A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts.
 
-The request contains `dataset`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message` and `parameters`. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
+The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message` and `parameters`. The member `commit` is the version of the inputs, and `branch` gets the result. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
 
 The status is `WAITING`, `LOADING`, `CALCULATING`, `STORING`, `DONE` or `FAILED`. The result contains a list of values with their units, and the duration of each step. It is available from `STORING`. Thus the user does not wait for the storage.
+
+The service starts one calculation for each scenario time. The module decides how many of them operate at the same time.
 
 The module keeps the last 1000 calculations in memory. A module has no login. Only the NMM service can connect to it.
 
 Covers:
 - `req~calculations~1`
 - `req~calculation-speed~1`
+- `req~calculation-times~1`
 
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~1`
+`dsn~calculations~2`
 
 Status: approved
 
-The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this branch and writes its result into it. Thus a new commit in the source branch has no effect on a calculation.
+The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this commit and writes its results into the branch. Thus a new commit in the source branch has no effect on a calculation.
 
-The message of the commit contains the module, its version, the commit of the inputs, the time, the authorities and the changed parameters. To accept a result, the user merges the temporary branch.
+A calculation has one run for each scenario time, with a maximum of 1000. All runs use the same commit, the same branch and the same key. Each run has a status, a result, and a reason for a failure. One result is sufficient for the status `DONE` of the calculation.
 
-A calculation fails if the module does not answer, or after the time in `nmm.calculation-timeout`. The service keeps the last 1000 calculations in memory. A restart deletes this list and the temporary branches.
+The message of the commit contains the module, its version, the commit of the inputs, the times, the authorities and the changed parameters. To accept a result, the user merges the temporary branch.
+
+A run fails if the module does not answer three times, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch. The service keeps the last 1000 calculations in memory. A restart deletes this list and the temporary branches.
 
 Covers:
 - `req~calculations~1`
 - `req~calculation-results~1`
+- `req~calculation-times~1`
 
 Needs: impl, utest
 
 ### HTTP Interface for Calculations
-`dsn~calculation-interface~1`
+`dsn~calculation-interface~2`
 
 Status: approved
 
 | Request | Right | Function |
 |---|---|---|
 | `GET /modules` | READ | The [modules](#modules-in-the-configuration) |
-| `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `authority`, `incomplete` and `parameters`. |
+| `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `authority`, `incomplete` and `parameters`. For more than one time, it contains the list `scenarioTimes`. If the address selects one authority, `authority` is not necessary. |
 | `GET /{dataset}/calculations` | READ | The calculations of the user, from new to old |
-| `GET /{dataset}/calculations/{id}?after=STATUS` | READ | One calculation. The answer waits for a different status, as in the interface of a module. |
+| `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
+| `DELETE /{dataset}/calculations/{id}` | EDIT | Stop the calculation, and delete its temporary branch |
 
 A user can see only the own calculations. A context with a start time, a version or a list of models is an error.
 
@@ -233,14 +243,14 @@ Covers:
 Needs: impl, utest
 
 ### Keys for Calculations
-`dsn~calculation-keys~1`
+`dsn~calculation-keys~2`
 
 Status: approved
 
 The module does not get the login of the user. It gets a random key with 256 bits and sends it in the header `Cimnemom-Calculation`. A request with this key has the permissions of the user, but only these requests are possible:
 
-- `GET /{dataset}/context` and `GET /{dataset}/version/changes`
-- `POST /{dataset}/sparql`
+- `GET /{dataset}/context` and `GET /{dataset}/version/changes` with the commit of the inputs
+- `POST /{dataset}/sparql` with a query and the commit of the inputs
 - `POST /{dataset}/cimxml` with the temporary branch of the calculation
 
 The service rejects all other requests with the status 403, and the [security log](security-log.md) contains them. After the end of the calculation, the key is not valid, and the status is 401.
@@ -267,22 +277,26 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Networks in Memory
-`dsn~powsybl-networks~1`
+`dsn~powsybl-networks~2`
 
 Status: approved
 
-The module keeps the last used networks and their voltages in memory. A new calculation with the same dataset and the same authorities takes such a network and [reads only the changes](#powsybl-reads-only-the-changes). Only one calculation can use a network at the same time. The settings `powsybl.networks` and `powsybl.calculations` contain the limits.
+The module keeps the last used networks and their voltages in memory. A new calculation with the same dataset and the same authorities takes such a network and [reads only the changes](#powsybl-reads-only-the-changes). If possible, the network has the same scenario time. Only one calculation can use a network at the same time. The settings `powsybl.networks` and `powsybl.calculations` contain the limits.
 
 | Case | Reaction |
 |---|---|
 | No value changed | The module uses the result in memory. |
 | No solution from the last voltages | The module deletes the cache of OpenLoadFlow and starts again with a DC power flow. |
 | Still no solution | The status is `FAILED`, and the server stores no result. The network stays in memory. |
+| The user selected the start values | The module deletes the cache of OpenLoadFlow before the power flow. |
 | Error during an update | The module discards the network. |
+
+The storage of a result has its own thread, thus the next power flow does not wait for it. During an upload, the other results of the same calculation wait. The module then sends all of them in one archive. Two uploads into one branch at the same time disturb each other, because each one makes a commit.
 
 OpenLoadFlow makes a new model of the grid after each change of a load that has the extension `LoadDetail`. The module deletes this extension if the distribution key does not need it.
 
 Covers:
 - `req~calculation-speed~1`
+- `req~calculation-times~1`
 
 Needs: impl, utest

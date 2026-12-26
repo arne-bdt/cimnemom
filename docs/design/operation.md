@@ -31,7 +31,9 @@ Needs: impl, utest
 
 Status: approved
 
-One `Dockerfile` makes the images `cimnemom-store`, `cimnemom-nmm` and `cimnemom-powsybl`. The process has the user 10001 and does not need a writable file system, except `/tmp`. The file `compose.yaml` starts the three services and PostgreSQL. Only the NMM service has a port on the computer.
+One `Dockerfile` makes the images `cimnemom-store`, `cimnemom-nmm` and `cimnemom-powsybl`. The matrix library of PowSyBl was built for the C library glibc, but the images use Alpine Linux. The file `src/powsybl/native/threads.c` supplies the one function that is missing. Without it, the locks of the library have no effect.
+
+The process has the user 10001 and does not need a writable file system, except `/tmp`. The file `compose.yaml` starts the three services and PostgreSQL. Only the NMM service has a port on the computer.
 
 Covers:
 - `req~container-images~1`

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -24,6 +25,7 @@ class CalculationTest extends PermissionTestBase {
     private static final BlockingQueue<JsonNode> STARTED = new LinkedBlockingQueue<>();
     private static volatile String status;
     private static volatile int answer;
+    private static final BlockingQueue<String> STOPPED = new LinkedBlockingQueue<>();
 
     @DynamicPropertySource
     static void module(DynamicPropertyRegistry registry) throws IOException {
@@ -39,6 +41,11 @@ class CalculationTest extends PermissionTestBase {
                     STARTED.add(JsonMapper.shared().readTree(body));
                 }
                 text = answer < 300 ? "{}" : "{\"detail\":\"There is no parameter x.\"}";
+            } else if (exchange.getRequestMethod().equals("DELETE")) {
+                STOPPED.add(exchange.getRequestURI().getPath().replaceFirst(".*/", ""));
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
             } else {
                 try {
                     Thread.sleep(50);
@@ -62,6 +69,7 @@ class CalculationTest extends PermissionTestBase {
     @BeforeEach
     void reset() throws Exception {
         STARTED.clear();
+        STOPPED.clear();
         status = "CALCULATING";
         answer = 202;
         loadSecret();
@@ -95,8 +103,8 @@ class CalculationTest extends PermissionTestBase {
         assertThat(modules.get(1).toString()).contains("\"name\":\"test\"", "\"title\":\"Test\"", "\"initial\":\"true\"").doesNotContain("localhost");
     }
 
-    // [utest->dsn~calculations~1]
-    // [utest->dsn~calculation-interface~1]
+    // [utest->dsn~calculations~2]
+    // [utest->dsn~calculation-interface~2]
     @Test
     void eachCalculationHasItsOwnBranch() throws Exception {
         var commit = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
@@ -109,15 +117,53 @@ class CalculationTest extends PermissionTestBase {
         var id = first.get("id").asString();
         waitFor(BOSS, id, "CALCULATING");
         status = "DONE";
-        assertThat(json(as(BOSS, "GET", "/" + dataset + "/calculations/" + id + "?after=CALCULATING", null)).get("status").asString()).isEqualTo("DONE");
-        assertThat(waitFor(BOSS, id, "DONE").get("result").toString()).contains("Iterations");
+        assertThat(json(as(BOSS, "GET", "/" + dataset + "/calculations/" + id + "?after=" + waitFor(BOSS, id, "DONE").get("change").asInt(), null)).get("status").asString()).isEqualTo("DONE");
+        assertThat(waitFor(BOSS, id, "DONE").get("runs").get(0).get("result").toString()).contains("Iterations");
         assertThat(json(as(BOSS, "GET", "/" + dataset + "/calculations", null))).hasSize(2);
         // A calculation tells the names of its data. Thus only its author sees it.
         assertThat(json(as(ANNA, "GET", "/" + dataset + "/calculations", null))).isEmpty();
         assertProblem(as(ANNA, "GET", "/" + dataset + "/calculations/" + id, null), 404, "not_found");
+        assertProblem(as(ANNA, "DELETE", "/" + dataset + "/calculations/" + id, null), 404, "not_found");
+        // Without the calculation, there is no branch.
+        assertThat(as(BOSS, "DELETE", "/" + dataset + "/calculations/" + id, null).statusCode()).isEqualTo(204);
+        assertThat(json(as(BOSS, "GET", "/" + dataset + "/calculations", null))).hasSize(1);
+        assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + first.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculation-interface~1]
+    // [utest->dsn~calculations~2]
+    @Test
+    void aCalculationOfManyTimesHasOneBranch() throws Exception {
+        var path = "/" + dataset + "/calculations";
+        var body = "{\"module\":\"test\",\"scenarioTimes\":[\"" + T2 + "\",\"" + T1 + "\",\"" + T1 + "\"]}";
+        assertProblem(as(BOSS, "POST", path + "?scenarioTime=" + encode(T1), body, "Content-Type", JSON), 400, "invalid");
+        var calculation = json(as(BOSS, "POST", path + "?mas=" + encode(NORTH), body, "Content-Type", JSON));
+        assertThat(calculation.get("runs").findValuesAsString("scenarioTime")).containsExactly(T1, T2);
+        var requests = List.of(STARTED.poll(5, TimeUnit.SECONDS), STARTED.poll(5, TimeUnit.SECONDS));
+        assertThat(requests).extracting(request -> request.get("branch").asString()).containsOnly(calculation.get("branch").asString());
+        assertThat(requests).extracting(request -> request.get("commit").asString()).containsOnly(calculation.get("commit").asString());
+        assertThat(requests.getFirst().get("authority").asString()).isEqualTo(NORTH);
+        assertThat(requests.getFirst().get("message").asString()).contains("2 times from " + T1 + " to " + T2);
+        // The user stops it. The module then gets the identifiers of the two runs.
+        waitFor(BOSS, calculation.get("id").asString(), "CALCULATING");
+        assertThat(as(BOSS, "DELETE", path + "/" + calculation.get("id").asString(), null).statusCode()).isEqualTo(204);
+        assertThat(List.of(STOPPED.poll(5, TimeUnit.SECONDS), STOPPED.poll(5, TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrderElementsOf(calculation.get("runs").findValuesAsString("id"));
+    }
+
+    // [utest->dsn~calculations~2]
+    @Test
+    void aFailureDeletesTheBranch() throws Exception {
+        var calculation = start(BOSS);
+        status = "FAILED";
+        waitFor(BOSS, calculation.get("id").asString(), "FAILED");
+        for (int i = 0; i < 100 && as(BOSS, "GET", "/" + dataset + "/version/branches/" + calculation.get("branch").asString(), null).statusCode() == 200; i++) {
+            Thread.sleep(20);
+        }
+        assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + calculation.get("branch").asString(), null), 404, "not_found");
+        assertThat(waitFor(BOSS, calculation.get("id").asString(), "FAILED").get("branch").isNull()).isTrue();
+    }
+
+    // [utest->dsn~calculation-interface~2]
     @Test
     void rejectsACalculationThatCannotStart() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -132,7 +178,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(json(as(BOSS, "GET", path, null))).isEmpty();
     }
 
-    // [utest->dsn~calculation-keys~1]
+    // [utest->dsn~calculation-keys~2]
     @Test
     void aKeyPermitsOnlyOneCalculation() throws Exception {
         var calculation = start(ANNA);
@@ -142,11 +188,18 @@ class CalculationTest extends PermissionTestBase {
         var own = "/" + dataset;
         var branch = request.get("branch").asString();
         assertThat(calculation.toString()).contains(branch).doesNotContain(key);
+        var commit = request.get("commit").asString();
+        var sparql = own + "/sparql?commit=" + commit;
+        // The module can only read the version with the inputs.
+        for (var path : new String[] {own + "/context", own + "/context?branch=main", own + "/context?commit=" + commit + "&branch=main", own + "/context?commit=" + calculation.get("id").asString()}) {
+            assertThat(withKey(key, "GET", path, null, JSON)).as(path).isEqualTo(403);
+        }
+        assertThat(withKey(key, "POST", own + "/sparql?commit=" + commit, "query=ASK%7B%7D&branch=main", "application/x-www-form-urlencoded")).isEqualTo(403);
         var all = "SELECT * { GRAPH ?g { ?s ?p ?o } }";
-        assertThat(withKey(key, "GET", own + "/context?branch=" + branch, null, JSON)).isEqualTo(200);
-        assertThat(withKey(key, "POST", own + "/sparql", all, "application/sparql-query")).isEqualTo(200);
+        assertThat(withKey(key, "GET", own + "/context?commit=" + commit, null, JSON)).isEqualTo(200);
+        assertThat(withKey(key, "POST", sparql, all, "application/sparql-query")).isEqualTo(200);
         // The module has the permissions of the user, and not more.
-        assertThat(send("POST", own + "/sparql", all, "Cimnemom-Calculation", key, "Content-Type", "application/sparql-query").body()).contains("eq").doesNotContain("top secret");
+        assertThat(send("POST", sparql, all, "Cimnemom-Calculation", key, "Content-Type", "application/sparql-query").body()).contains("eq").doesNotContain("top secret");
         var document = model(id('9'), "CoreEquipment", NORTH, T1, 2, "new");
         for (var path : new String[] {own + "/cimxml", own + "/cimxml?branch=main", own + "/cimxml?branch=" + branch + "&branch=main", own + "/cimxml/?branch=" + branch,
                 own + "/update?branch=" + branch, own + "/version/merge", own + "/version/branches", own + "/calculations", "/" + dataset + "x/sparql", own + "/%73parql"}) {
@@ -163,6 +216,6 @@ class CalculationTest extends PermissionTestBase {
         status = "DONE";
         waitFor(ANNA, calculation.get("id").asString(), "DONE");
         Thread.sleep(100);
-        assertThat(withKey(key, "GET", own + "/context?branch=" + branch, null, JSON)).isEqualTo(401);
+        assertThat(withKey(key, "GET", own + "/context?commit=" + commit, null, JSON)).isEqualTo(401);
     }
 }

@@ -1,5 +1,9 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import java.util.regex.Pattern;
+import java.util.UUID;
+import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import com.powsybl.cgmes.conformity.Cgmes3Catalog;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.net.http.HttpClient;
@@ -14,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -43,23 +48,32 @@ class CalculationTest {
     }
 
     private static JsonNode calculate(String from, String members) throws Exception {
+        return calculate(dataset, from, members);
+    }
+
+    private static JsonNode calculate(String dataset, String from, String members) throws Exception {
         var state = send("POST", "/" + dataset + "/calculations" + from, "{\"module\":\"powsybl\",\"incomplete\":true" + members + "}", 202);
         while (!List.of("DONE", "FAILED").contains(state.get("status").asString())) {
-            state = send("GET", "/" + dataset + "/calculations/" + state.get("id").asString() + "?after=" + state.get("status").asString(), "", 200);
+            state = send("GET", "/" + dataset + "/calculations/" + state.get("id").asString() + "?after=" + state.get("change").asInt(), "", 200);
         }
         return state;
     }
 
-    // [utest->dsn~calculation-module-interface~1]
-    // [utest->dsn~powsybl-networks~1]
+    private static JsonNode run(JsonNode calculation) {
+        assertThat(calculation.get("runs")).hasSize(1);
+        return calculation.get("runs").get(0);
+    }
+
+    // [utest->dsn~calculation-module-interface~2]
+    // [utest->dsn~powsybl-networks~2]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {
         var module = send("GET", "/modules", "", 200).get(0);
         assertThat(module.get("version").asString()).matches("PowSyBl \\d.*, OpenLoadFlow \\d.*");
         var first = calculate("", "");
         assertThat(first.get("status").asString()).as(first.toString()).isEqualTo("DONE");
-        assertThat(first.get("result").get("converged").asBoolean()).isTrue();
-        assertThat(first.get("result").get("milliseconds").propertyNames()).containsExactly("load", "calculate", "store");
+        assertThat(run(first).get("result").get("converged").asBoolean()).isTrue();
+        assertThat(run(first).get("result").get("milliseconds").propertyNames()).containsExactly("load", "calculate", "store");
         var branch = first.get("branch").asString();
         // The result belongs to the same inputs, and the main branch did not change.
         var profiles = send("GET", "/" + dataset + "/context?branch=" + branch, "", 200).get("models").findValuesAsString("profile");
@@ -70,7 +84,7 @@ class CalculationTest {
         // The network is still in memory. A calculation can also start from a temporary branch, for example from an edit.
         var second = calculate("?branch=" + branch, ",\"parameters\":{\"useReactiveLimits\":\"false\"}");
         assertThat(second.get("status").asString()).as(second.toString()).isEqualTo("DONE");
-        assertThat(second.get("result").get("milliseconds").get("load").asLong()).isLessThan(first.get("result").get("milliseconds").get("load").asLong());
+        assertThat(run(second).get("result").get("milliseconds").get("load").asLong()).isLessThan(run(first).get("result").get("milliseconds").get("load").asLong());
 
         // Without a step, there is no solution. Then there is also no result.
         var tooFew = ",\"parameters\":{\"maxNewtonRaphsonIterations\":\"1\",\"voltageInitMode\":\"UNIFORM_VALUES\"}";
@@ -78,14 +92,56 @@ class CalculationTest {
         // The cache of OpenLoadFlow would tell a success now, because nothing changed.
         assertThat(calculate("", tooFew).get("status").asString()).isEqualTo("FAILED");
         assertThat(failed.get("status").asString()).isEqualTo("FAILED");
-        assertThat(failed.get("problem").asString()).contains("no solution");
-        assertThat(send("GET", "/" + dataset + "/version/branches/" + failed.get("branch").asString(), "", 200).get("commit")).isEqualTo(failed.get("commit"));
+        assertThat(run(failed).get("problem").asString()).contains("no solution");
         var last = calculate("", "");
         assertThat(last.get("status").asString()).isEqualTo("DONE");
         // A repetition without a change has the same values, and not zero.
-        assertThat(calculate("", "").get("result").get("values")).isEqualTo(last.get("result").get("values"));
+        assertThat(run(calculate("", "")).get("result").get("values")).isEqualTo(run(last).get("result").get("values"));
 
+        // If the user selects the start values, the calculation does not continue from the last result. Its balance must be the same.
+        var direct = run(calculate("", ",\"parameters\":{\"voltageInitMode\":\"DC_VALUES\"}")).get("result").get("values");
+        assertThat(direct.get(1).get("value").asInt()).isPositive();
+        assertThat(direct.get(2).get("value").asDouble()).isCloseTo(run(last).get("result").get("values").get(2).get("value").asDouble(), within(0.5));
+        assertThat(run(calculate("", "")).get("result").get("values")).isEqualTo(direct);
+
+        var wrong = calculate("", ",\"authority\":\"http://other.example/\"");
+        assertThat(run(wrong).get("problem").asString()).contains("contains no model of http://other.example/");
         assertThat(send("POST", "/" + dataset + "/calculations", "{\"module\":\"powsybl\",\"parameters\":{\"debugDir\":\"/tmp\"}}", 400).get("detail").asString()).contains("no parameter debugDir");
+    }
+
+    /** Each time has other loads. The results must belong to their time, although the module calculates two times at the same time. */
+    // [utest->dsn~powsybl-networks~2]
+    @Test
+    void calculatesManyTimesInParallel() throws Exception {
+        var source = Cgmes3Catalog.svedala().dataSource();
+        var several = SERVICES.datasetWith(source, ".*EQ.*xml");
+        var name = source.listNames(".*SSH.*xml").iterator().next();
+        String text;
+        try (var in = source.newInputStream(name)) {
+            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        var times = new ArrayList<String>();
+        for (int i = 0; i < 6; i++) {
+            var time = "2030-01-01T0" + i + ":30:00Z";
+            times.add(time);
+            double factor = 0.97 + i * 0.01;
+            var changed = Pattern.compile("(<cim:EnergyConsumer\\.p>)([^<]*)").matcher(text).replaceAll(found -> found.group(1) + Double.parseDouble(found.group(2)) * factor)
+                    .replaceFirst("(FullModel rdf:about=\")[^\"]*", "$1urn:uuid:" + UUID.randomUUID()).replaceFirst("(Model\\.scenarioTime>)[^<]*", "$1" + time);
+            assertThat(SERVICES.send("POST", "/" + several + "/cimxml", changed.getBytes(StandardCharsets.UTF_8), "application/xml").statusCode()).isEqualTo(201);
+        }
+        var state = calculate(several, "", ",\"scenarioTimes\":[\"" + String.join("\",\"", times) + "\"]");
+        assertThat(state.get("runs").findValuesAsString("status")).as(state.toString()).containsOnly("DONE").hasSize(6);
+        var balances = new ArrayList<Double>();
+        state.get("runs").forEach(run -> balances.add(run.get("result").get("values").get(2).get("value").asDouble()));
+        // More load needs more power from the generators.
+        assertThat(balances).isSorted().doesNotHaveDuplicates();
+        // The balance is the same as in a calculation that does not continue from a different time.
+        var alone = calculate(several, "?scenarioTime=" + times.get(4), ",\"parameters\":{\"voltageInitMode\":\"DC_VALUES\"}");
+        assertThat(run(alone).get("result").get("values").get(2).get("value").asDouble()).isCloseTo(balances.get(4), within(0.5));
+        for (var time : times) {
+            var models = send("GET", "/" + several + "/context?branch=" + state.get("branch").asString() + "&scenarioTime=" + time, "", 200);
+            assertThat(models.get("models").findValuesAsString("profile")).as(models.toString()).contains("SV", "TP", "SSH");
+        }
     }
 
     // [utest->dsn~powsybl-parameters~1]

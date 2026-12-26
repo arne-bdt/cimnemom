@@ -10,7 +10,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param nmmUrl       the address of the NMM service. A request cannot select a different address.
  * @param timeout      the time limit for one answer of the NMM service
- * @param calculations the number of calculations at the same time
+ * @param calculations the number of calculations at the same time. With 0, it is a third of the processors, but not less than 2.
  * @param networks     the number of networks that stay in memory for the next calculation
  * @param version      the versions of the libraries
  */
@@ -18,7 +18,11 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record PowsyblSettings(
         @DefaultValue("http://localhost:8080") URI nmmUrl,
         @DefaultValue("5m") Duration timeout,
-        @DefaultValue("2") int calculations,
+        @DefaultValue("0") int calculations,
         @DefaultValue("2") int networks,
         String version) {
+
+    public PowsyblSettings {
+        calculations = calculations > 0 ? calculations : Math.max(2, Runtime.getRuntime().availableProcessors() / 3);
+    }
 }

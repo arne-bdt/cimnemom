@@ -224,7 +224,7 @@ Covers:
 Needs: impl, utest
 
 ### Power Flow Page
-`dsn~ui-calculation~1`
+`dsn~ui-calculation~2`
 
 Status: approved
 
@@ -238,9 +238,14 @@ The page waits for each new status, and it shows the values of the result before
 - Adopt the result into the selected branch, or into the changes that nobody saved. If the user cannot change the branch, the page offers a new branch.
 - Discard the result.
 
+For many scenario times, the page offers one time, each day, and all times. It shows how many times are complete, and a table with one row for each time. A value that is the same for all times is above the table.
+
+The result of an earlier calculation is not a target, because the server deletes it after some time. If the connection stops, the page tries again.
+
 If the context contains more than one authority, the user selects the authority of the result. If models are missing, the user must permit this before the calculation starts.
 
 Covers:
 - `req~ui-calculation~1`
+- `req~calculation-times~1`
 
 Needs: impl, utest

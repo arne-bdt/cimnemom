@@ -1,9 +1,9 @@
 import { change, read } from './api.js'
-import { showAuthority, showTime, versionParameters, withTime } from './model.js'
+import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } from './model.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~1]
+// [impl->dsn~ui-calculation~2]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => status === 'DONE' || status === 'FAILED'
@@ -39,29 +39,62 @@ export function problemOfValue({ type, initial, values }, value) {
 /** MAIN_CONNECTED becomes "Main connected". */
 export const valueText = (value) => /^[A-Z][A-Z0-9_]*_[A-Z0-9_]*$|^[A-Z]{4,}$/.test(value) ? `${value[0]}${value.slice(1).toLowerCase().replaceAll('_', ' ')}` : value
 
-export function startCalculation(base, selection, entries, { module, parameters, authority, incomplete }) {
-  const { mas, scenarioTime } = withTime(selection, entries)
+/** @param times the times for a calculation of more than one time. With an empty list, the calculation uses the selected time. */
+export function startCalculation(base, selection, entries, { module, parameters, authority, incomplete, times = [] }) {
+  const { mas, scenarioTime } = times.length ? { mas: selection.mas, scenarioTime: '' } : withTime(selection, entries)
   const address = new URLSearchParams([...new URLSearchParams(versionParameters(selection.at)), ...mas.map((name) => ['mas', name]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []])
-  return change(`${base}/calculations?${address}`, { type: 'application/json', body: JSON.stringify({ module, parameters, ...authority ? { authority } : {}, incomplete }) })
+  return change(`${base}/calculations?${address}`, { type: 'application/json', body: JSON.stringify({ module, parameters, ...authority ? { authority } : {}, ...times.length ? { scenarioTimes: times } : {}, incomplete }) })
 }
 
 /** Tell each new status until the end. The service answers when the status changes, thus there is no delay. */
 export async function follow(base, calculation, tell, signal) {
   let state = calculation
   while (!isDone(state)) {
-    state = await read(`${base}/calculations/${state.id}?after=${state.status}`, signal)
+    state = await read(`${base}/calculations/${state.id}?after=${state.change}`, signal)
     tell(state)
+    // Many times end one after the other. The page then shows a group of changes and not each one.
+    if (state.runs.length > 5 && !isDone(state)) await new Promise((next) => setTimeout(next, 300))
   }
   return state
 }
+/** Stop a calculation, and delete its results. */
+export const discard = (base, { id }) => change(`${base}/calculations/${id}`, { method: 'DELETE' })
 
 const STATUS = { WAITING: 'waits', LOADING: 'reads the grid', CALCULATING: 'calculates', STORING: 'has a result, and the service stores it', DONE: 'complete', FAILED: 'failed' }
 export const statusText = ({ status }) => STATUS[status] ?? status
 export const statusKind = ({ status }) => ({ DONE: 'good', FAILED: 'missing' })[status] ?? 'outdated'
-export const inputsText = ({ request }) => [request.authorities.map(showAuthority).join(', ') || 'all authorities', request.scenarioTime && showTime(request.scenarioTime)].filter(Boolean).join(', ')
+const timesText = (times) => times.length > 1 ? `${times.length} times from ${showTime(times[0])} to ${showTime(times.at(-1))}` : times[0] && showTime(times[0])
+export const inputsText = ({ request }) => [request.authorities.map(showAuthority).join(', ') || 'all authorities', timesText(request.scenarioTimes)].filter(Boolean).join(', ')
+/** How many runs ended, and how many of them have no result. */
+export function progressOf({ runs }) {
+  const [done, failed] = [runs.filter(isDone).length, runs.filter((run) => run.status === 'FAILED').length]
+  return { all: runs.length, done, failed, text: `${done} of ${runs.length} times complete${failed ? `, ${failed} without a result` : ''}` }
+}
 export const parametersText = ({ request }) => Object.entries(request.parameters).map(([name, value]) => `${name} = ${value}`).join(', ') || 'usual values'
 const STEPS = { load: 'Read the grid', calculate: 'Calculate', store: 'Store the result' }
 export const stepsOf = ({ result }) => Object.entries(result?.milliseconds ?? {}).map(([name, time]) => [STEPS[name] ?? name, secondsText(time)])
 export const secondsText = (milliseconds) => `${(milliseconds / 1000).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`
-/** The branch that can get the result, or null if the input was a commit or a tag. */
-export const targetOf = ({ from }) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(from) ? null : from
+/**
+ * The branch that can get the result: a permanent branch, or the changes that the user did not save. It is null if the input was a commit,
+ * a tag, or the result of a different calculation, because this result disappears.
+ */
+export const targetOf = ({ from }, edits = []) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(from) || from.startsWith('temporary-') && !edits.some((edit) => edit.branch === from) ? null : from
+/** The authority that the user selected, if the grid still contains it. */
+export const authorityOf = (selected, owners) => owners.length > 1 && owners.includes(selected) ? selected : ''
+
+const dayOf = (time) => showTime(time).slice(0, 10)
+/** The choices for the times: the selected time, one day, or all times. */
+export function timeChoices(selection, entries) {
+  const all = scenarioTimes(entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas)))
+  if (all.length < 2) return []
+  const days = Object.entries(Object.groupBy(all, dayOf)).filter(([, times]) => times.length > 1 && times.length < all.length)
+  return [{ text: `Only ${showTime(withTime(selection, entries).scenarioTime)}`, times: [] }, ...days.map(([day, times]) => ({ text: `The ${times.length} times of ${day}`, times })), { text: `All ${all.length} times`, times: all }]
+}
+/** The values of many times. A value that is the same for all times needs no column. */
+export function valuesOfRuns(runs) {
+  const results = runs.filter((run) => run.result)
+  const all = [...new Map(results.flatMap((run) => run.result.values).map((item) => [item.name, item])).values()]
+  const isSame = ({ name, value }) => results.length > 1 && results.every((run) => valueOfRun(run, name) === value)
+  return { same: all.filter(isSame), different: all.filter((item) => !isSame(item)).map(({ name, value, unit }) => ({ name, unit, isNumber: /^-?[\d.]+$/.test(value) })) }
+}
+export const valueOfRun = (run, name) => run.result?.values.find((item) => item.name === name)?.value ?? ''

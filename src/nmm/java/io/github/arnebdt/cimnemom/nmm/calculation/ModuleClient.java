@@ -14,18 +14,21 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
-import tools.jackson.databind.JsonNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Sends requests to the modules for calculations. The configuration contains their names and addresses. */
 // [impl->dsn~calculation-modules~1]
 @Component
 public class ModuleClient {
 
-    /** The time for one answer. An answer about the status can wait for some seconds. */
-    private static final Duration TIMEOUT = Duration.ofSeconds(40);
+    /** An answer about the status can wait for some seconds. */
+    private static final Duration LONG = Duration.ofSeconds(40);
+    /** A module that is very slow must not stop the page with the other modules. */
+    private static final Duration SHORT = Duration.ofSeconds(4);
     private static final Logger LOG = LoggerFactory.getLogger(ModuleClient.class);
 
     /** The description of a parameter. The web interface makes a form from it. */
@@ -40,7 +43,7 @@ public class ModuleClient {
     }
 
     /** The inputs of a calculation. A module gets a key and not the login of the user. */
-    record Request(String dataset, String branch, List<String> authorities, Instant scenarioTime, String authority, boolean incomplete, String key, String message,
+    record Request(String dataset, String commit, String branch, List<String> authorities, Instant scenarioTime, String authority, boolean incomplete, String key, String message,
                    Map<String, String> parameters) {
     }
 
@@ -60,14 +63,20 @@ public class ModuleClient {
     }
 
     private final Map<String, URI> addresses;
-    private final RestClient client;
+    private final RestClient quick;
+    private final RestClient patient;
 
     ModuleClient(NmmSettings settings, RestClient.Builder builder) {
         addresses = settings.modules();
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3))
-                .proxy(HttpClient.Builder.NO_PROXY).build());
-        factory.setReadTimeout(TIMEOUT);
-        client = builder.requestFactory(factory).build();
+        var http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).proxy(HttpClient.Builder.NO_PROXY).build();
+        quick = client(builder, http, SHORT);
+        patient = client(builder, http, LONG);
+    }
+
+    private static RestClient client(RestClient.Builder builder, HttpClient http, Duration timeout) {
+        var factory = new JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(timeout);
+        return builder.clone().requestFactory(factory).build();
     }
 
     public List<Module> all() {
@@ -76,7 +85,7 @@ public class ModuleClient {
 
     Module describe(String name) {
         try {
-            var found = client.get().uri(address(name, "/description")).retrieve().body(Description.class);
+            var found = quick.get().uri(address(name, "/description")).retrieve().body(Description.class);
             return new Module(name, true, found.title(), found.version(), found.parameters());
         } catch (RestClientException e) {
             LOG.warn("The module {} does not answer: {}", name, e.getMessage());
@@ -94,17 +103,33 @@ public class ModuleClient {
 
     void start(String name, UUID id, Request request) {
         try {
-            client.put().uri(address(name, "/calculations/" + id)).body(request).retrieve().toBodilessEntity();
-        } catch (RestClientResponseException e) {
-            var detail = e.getResponseBodyAs(JsonNode.class);
-            throw new VersionException(Code.INVALID, detail == null ? "The module rejected the calculation." : detail.path("detail").asString("The module rejected the calculation."));
+            quick.put().uri(address(name, "/calculations/" + id)).body(request).retrieve().toBodilessEntity();
+        } catch (HttpClientErrorException e) {
+            throw new VersionException(Code.INVALID, detail(e));
         } catch (RestClientException e) {
             throw new VersionException(Code.NOT_LOADED, "The module " + name + " does not answer.");
         }
     }
 
+    private static String detail(HttpClientErrorException error) {
+        try {
+            return JsonMapper.shared().readTree(error.getResponseBodyAsByteArray()).path("detail").asString("The module rejected the calculation.");
+        } catch (JacksonException e) {
+            return "The module rejected the calculation.";
+        }
+    }
+
+    /** Tell the module that nobody needs the result. If it does not answer, this has no effect. */
+    void stop(String name, UUID id) {
+        try {
+            quick.delete().uri(address(name, "/calculations/" + id)).retrieve().toBodilessEntity();
+        } catch (RestClientException | VersionException e) {
+            LOG.warn("The module {} did not stop the calculation {}: {}", name, id, e.getMessage());
+        }
+    }
+
     /** Wait some seconds for a new status. */
     State get(String name, UUID id, Status after) {
-        return client.get().uri(address(name, "/calculations/" + id + "?after=" + after)).retrieve().body(State.class);
+        return patient.get().uri(address(name, "/calculations/" + id + "?after=" + after)).retrieve().body(State.class);
     }
 }

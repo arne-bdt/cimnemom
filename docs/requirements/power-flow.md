@@ -168,3 +168,17 @@ Covers:
 - `feat~power-flow~1`
 
 Needs: dsn
+
+### Calculation of Many Times
+`req~calculation-times~1`
+
+Status: approved
+
+The server must let the user select one scenario time, the times of one day, or all times for one calculation. The server must calculate more than one time in parallel. A failure of one time must not stop the others.
+
+Rationale: The data of a day has 96 times.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn

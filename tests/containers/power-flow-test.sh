@@ -10,17 +10,28 @@ curl -fsS -X PUT "$url/datasets/$name"
 for schema in tests/nmm/resources/schemas/cgmes-3.0/*.rdf; do send application/rdf+xml "$schema" schemas; done
 send application/zip src/demo/common.zip "cimxml?kind=common"
 send application/zip src/demo/grids.zip cimxml
-# The page of the calculation gives the identifier.
-address=$(curl -fsS -D - -o /dev/null -H "Content-Type: application/json" --data '{"module":"powsybl","authority":"http://svedala.sd/CGMES","parameters":{}}' "$url/$name/calculations" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')
-status=WAITING
-for _ in $(seq 60); do
-  answer=$(curl -fsS "$url$address?after=$status")
-  status=$(echo "$answer" | sed 's/.*"message":"[^"]*",//' | member status)
-  case $status in DONE | FAILED) break ;; esac
-done
-test "$status" = DONE || { echo "$answer"; exit 1; }
+start() { curl -fsS -D - -o /dev/null -H "Content-Type: application/json" --data "{\"module\":\"powsybl\",\"authority\":\"http://svedala.sd/CGMES\",\"parameters\":{$1}}" "$url/$name/calculations" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p'; }
+# Wait for the end of one calculation. Its last status is then in the variables.
+wait_for() {
+  change=-1
+  for _ in $(seq 60); do
+    answer=$(curl -fsS "$url$1?after=$change")
+    state=$(echo "$answer" | grep -o '"status":"[A-Z]*","change":[0-9]*')
+    status=$(echo "$state" | member status)
+    change=${state##*:}
+    case $status in DONE | FAILED) break ;; esac
+  done
+  test "$status" = DONE || { echo "$answer"; exit 1; }
+}
+wait_for "$(start "")"
 # The result is only in the branch of the calculation.
 branch=$(echo "$answer" | grep -o '"branch":"temporary-[^"]*"' | member branch)
 voltages() { curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:SV> { ?s <http://iec.ch/TC57/CIM100#SvVoltage.v> ?v } }" "$url/$name/sparql?branch=$1&mas=http://svedala.sd/CGMES" | tr -d '\r' | tail -1; }
 test "$(voltages "$branch")" -gt 0
+# The matrix library is native code. Without correct locks, many calculations at the same time stop the module.
+addresses=$(for _ in $(seq 24); do start '"voltageInitMode":"DC_VALUES"'; done)
+for address in $addresses; do
+  wait_for "$address"
+  curl -fsS -X DELETE "$url$address"
+done
 echo "The power flow operates correctly. The result contains $(voltages "$branch") voltages, and the branch main contains $(voltages main)."

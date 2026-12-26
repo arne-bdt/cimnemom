@@ -81,13 +81,20 @@ COPY tests/nmm/resources/schemas/cgmes-3.0 /demo/schemas
 USER 10001:10001
 ENTRYPOINT ["sh", "/demo/setup.sh"]
 
+FROM eclipse-temurin:25-jre-alpine AS threads
+RUN apk add --no-cache gcc musl-dev
+COPY src/powsybl/native/threads.c /
+RUN gcc -shared -fPIC -O2 -Wall -Werror -o /libthreads.so /threads.c
+
 FROM base AS powsybl
 LABEL org.opencontainers.image.title="cimnemom-powsybl" \
       org.opencontainers.image.description="Calculates power flows for cimnemom with PowSyBl" \
       org.opencontainers.image.licenses="Apache-2.0 AND MPL-2.0 AND LGPL-2.1-or-later"
-# The matrix library of PowSyBl is native code for a different C library. It uses only functions that Alpine Linux also has, and this library for C++.
+# The matrix library of PowSyBl is native code for a different C library. It uses only functions that Alpine Linux also has, this library for C++, and threads.c.
 USER root
 RUN apk add --no-cache libstdc++
+COPY --from=threads /libthreads.so /usr/lib/libthreads.so
+ENV LD_PRELOAD=/usr/lib/libthreads.so
 USER 10001:10001
 COPY --from=build /app/powsybl/dependencies/ /app/powsybl/spring-boot-loader/ /app/powsybl/snapshot-dependencies/ ./
 COPY --from=build /app/powsybl/application/ ./
