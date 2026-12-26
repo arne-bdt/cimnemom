@@ -116,7 +116,7 @@ Needs: impl, utest
 
 Status: approved
 
-`/{dataset}/sparql` and `/{dataset}/update` obey the SPARQL 1.1 Protocol. The formats for tables are JSON, XML, CSV and TSV. The formats for graphs are Turtle, N-Triples, RDF/XML and JSON-LD.
+`/{dataset}/sparql` and `/{dataset}/update` obey the SPARQL 1.1 Protocol. The formats for tables are JSON, XML, CSV and TSV. The formats for graphs are Turtle, N-Triples, RDF/XML and JSON-LD. A client can also request [Jelly](power-flow.md#results-in-jelly).
 
 Covers:
 - `req~sparql-query~1`

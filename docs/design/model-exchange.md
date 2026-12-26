@@ -197,7 +197,7 @@ Needs: impl, utest
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML and ZIP. In an archive, the service reads the full models first. It then tries the difference models until all are applied or none fits. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
+`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service reads the full models first. It then tries the difference models until all are applied or none fits. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models.
 

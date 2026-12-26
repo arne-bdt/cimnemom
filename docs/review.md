@@ -35,6 +35,10 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R242 | 2026-12-26 | The service applies rule sets to the grids of the future. This replaces R238. It examines agreed and planned projects together. | You agreed to complete M3. Planners must see a problem before the agreement. | `dsn~project-rules~1` |
 | R243 | 2026-12-26 | A new SSH starts no validation of the future grids. | It arrives every 15 minutes, and it does not describe the grid of a later year. | `dsn~project-rules~1` |
 | R244 | 2026-12-26 | A complete model in a project is a list of changes. An update removes the model and keeps the changes. | Otherwise it hides all later changes of the parent and of other projects. | `dsn~project-complete-models~1` |
+| R245 | 2026-12-26 | Calculation modules are programs of their own and use HTTP. You can operate more than one module, and each calculation gets its own temporary branch. | You asked for PowSyBl, Sparlectra and other modules at the same time. They use different languages. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
+| R246 | 2026-12-26 | The PowSyBl module keeps the queries of PowSyBl. | Our own queries save less than one second of approximately 6 s, and each new version can change them. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
+| R247 | 2026-12-26 | A result of a calculation is working data, and not an exchanged model. | Its inputs can contain changes that nobody exported. An export then gives the identifiers. | `dsn~working-data-links~1` |
+| R248 | 2026-12-26 | The module does not send the injections for slack nodes. | PowSyBl cannot read them again in a node-breaker grid. | `dsn~powsybl-results~1` |
 
 ## Questions
 

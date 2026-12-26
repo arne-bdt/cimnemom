@@ -205,7 +205,7 @@ These requirements are not in a milestone. Some of them are mandatory in the lis
 
 | Area | Reason and possible solution | NMM requirements (IDs) |
 |---|---|---|
-| Power flow | An external module calculates it, for example an adapter for PowSyBl. cimnemom supplies the case and stores the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
+| Power flow | [External modules](adr/0028-connect-calculation-modules-through-http.md) calculate it. The first one uses PowSyBl. cimnemom supplies the case and stores the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
 | Local work without a server | cimnemom is a server. A user can start a local instance, but there is no plan for automatic synchronization. | B3: WS-2, WS-3 |
 | Services of a supplier: security | These requirements apply to a company and its processes. An open project can only publish its development rules, test results and security reports. | S: SEC-22, SEC-23, SEC-24, SEC-25, SEC-31 |
 | Services of a supplier: support | A company that operates or sells cimnemom can supply incident management, service reports and training. | S: NF-6, NF-18, NF-26, NF-65. B5: NF-7, NF-8, NF-10, NF-16, NF-27, NF-48. B3: NF-11, NF-12, NF-13, NF-15, NF-17, NF-19, NF-33, NF-36. B1: NF-14, NF-20, NF-21, NF-32 |

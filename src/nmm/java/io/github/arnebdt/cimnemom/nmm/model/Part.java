@@ -42,11 +42,13 @@ public record Part(Kind kind, String profile, String owner, String time) {
         private final String model;
         private final String header;
         private final String info;
+        private final String file;
 
         Kind(String name) {
             model = "cgmes:" + name + ":";
             header = "cgmes:" + (name.equals("model") ? "" : name + "-") + "header:";
             info = "cgmes:" + name + "-info:";
+            file = "cgmes:" + (name.equals("model") ? "" : name + "-") + "file:";
         }
 
         /** Read the parameter of a request. The result is null if the client does not give a value. */
@@ -104,6 +106,12 @@ public record Part(Kind kind, String profile, String owner, String time) {
 
     public Node info() {
         return NodeFactory.createURI(kind.info + key());
+    }
+
+    /** The name of a graph with the header and the objects of one model, the same as in a file. */
+    // [impl->dsn~file-view~1]
+    public Node file() {
+        return NodeFactory.createURI(kind.file + key());
     }
 
     /** The name of the graph in a context. */

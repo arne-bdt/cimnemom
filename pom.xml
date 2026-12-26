@@ -18,6 +18,7 @@
     <module>src/core</module>
     <module>src/store</module>
     <module>src/nmm</module>
+    <module>src/powsybl</module>
   </modules>
 
   <properties>
@@ -26,6 +27,7 @@
     <!-- A build with changes that OpenCGMES has not published. lib/README.md contains its source. -->
     <opencgmes.version>1.5.0-cimnemom.3</opencgmes.version>
     <jelly.version>4.1.0</jelly.version>
+    <powsybl.version>7.5.1</powsybl.version>
     <zstd.version>1.6.0-3</zstd.version>
     <!-- Each module has its sources in src/MODULE and its tests in tests/MODULE. -->
     <root>${maven.multiModuleProjectDirectory}</root>
@@ -80,6 +82,11 @@
       <dependency>
         <groupId>eu.neverblink.jelly</groupId>
         <artifactId>jelly-jena</artifactId>
+        <version>${jelly.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>eu.neverblink.jelly</groupId>
+        <artifactId>jelly-jena-sparql</artifactId>
         <version>${jelly.version}</version>
       </dependency>
       <dependency>

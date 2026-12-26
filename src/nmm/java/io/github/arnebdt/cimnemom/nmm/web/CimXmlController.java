@@ -79,7 +79,7 @@ class CimXmlController {
      * @param disable the IRIs of the shapes that the store must ignore
      */
     @Needs(Right.EDIT)
-    @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP})
+    @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP, CimXml.JELLY})
     ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String mas,
                                 @RequestParam(required = false) String kind,
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
@@ -87,7 +87,9 @@ class CimXmlController {
         var version = Version.of(request);
         return Requests.response(dataset, imports.load(dataset, version, cimXml -> {
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
-            return Archives.isArchive(request.getContentType()) ? readArchive(in, cimXml) : List.of(cimXml.read(in));
+            var type = request.getContentType();
+            return Archives.isArchive(type) ? readArchive(in, cimXml)
+                    : MediaType.parseMediaType(type).equalsTypeAndSubtype(MediaType.parseMediaType(CimXml.JELLY)) ? cimXml.readJelly(in) : List.of(cimXml.read(in));
         }, mas, kind, shapes, disable));
     }
 

@@ -1,0 +1,68 @@
+# 28. Connect calculation modules through HTTP
+
+Date: 2026-12-26
+
+## Status
+
+Accepted. The [design](../design/power-flow.md) contains the parts that exist.
+
+## Context
+
+External modules calculate the power flow. The first one uses PowSyBl. The project owner also plans modules for Sparlectra and Power Grid Model. PowSyBl uses Java, Sparlectra uses Julia, and Power Grid Model uses C++ and Python.
+
+A user can select a different module for each dataset, and compare the results of two modules. The user must also see and change the parameters of each module. In a scenario, the user selects one time, some times or all times, and the calculations operate at the same time.
+
+The exchange must be quick. PowSyBl reads CGMES files with SPARQL in its own memory, and it writes its results only as XML.
+
+## Options
+
+1. A Java interface in the NMM service. This is quick, but it permits only Java, and an error in a module can stop the service.
+2. CIMXML files between the service and each module. Each program for CGMES can read them, but the service writes and the module reads XML for each calculation.
+3. HTTP with SPARQL queries and the binary format Jelly. Each module is a program of its own.
+
+## Decision
+
+We will use option 3. Option 2 stays possible, because the [export](../design/model-exchange.md) exists.
+
+### Data
+
+- A module reads a [context as files](../design/power-flow.md#one-graph-for-each-model). It selects one commit for all its queries.
+- A result is a list of statements in Jelly. It names the exact working data that the module used. Thus the service knows when a result is old.
+- A result is working data. Only an export makes an exchanged model from it.
+
+### Modules at the same time
+
+This part is the concept for the next step.
+
+- The configuration contains a list of modules, each with a name and an address. A dataset has a default module.
+- Each module describes itself: its name, its version, and its parameters with a type, a default, the permitted values and an explanation. The web interface makes the form from this description. Thus a new module needs no change of the web interface.
+- Each calculation puts its result into a temporary branch. Thus the results of two modules do not replace each other, and a user can compare them. The user then accepts one result, and this merges the branch.
+- The history of the branch contains the module, its version, all parameters and the commit of the inputs.
+- A calculation has a list of times. The module reports the progress for each time. A setting limits the number of calculations at the same time.
+
+### PowSyBl
+
+We use the conversion of PowSyBl with its own queries. We replace only its internal database. The tests compare the network with the network from the files.
+
+We measured a grid with 95 MB of EQ, SSH, TP and SV in CIMXML. The computer has 12 processor cores.
+
+| Measurement | Time |
+|---|---|
+| Network from the files, with the internal database of PowSyBl | 7.1 s to 9.8 s |
+| Network from the NMM service, first time | 9.1 s |
+| Network from the NMM service, later | 5.5 s to 6.6 s |
+| – all queries, at the same time | 1.8 s |
+| – only the conversion in PowSyBl | approximately 4 s |
+
+The two networks are identical. All 432,804 lines of their XML form are the same.
+
+We also examined if queries of our own are quicker. If a query names the graph and does not use the union of all graphs, it needs 86% to 30% of the time. But the conversion operates during the queries, thus the import becomes less than one second quicker. We keep the queries of PowSyBl, because each new version can change them.
+
+## Consequences
+
+- A module can use any language with HTTP and Jelly, or CIMXML.
+- An error in a module has no effect on the NMM service.
+- PowSyBl has the license MPL 2.0. Only the module contains it. The services do not.
+- Most of the time is now in PowSyBl. For many times of the same grid, a module can read the EQ data one time and then only the SSH data. This is a task for the next step.
+- The library for Jelly results is new. The usual formats stay available.
+- PowSyBl 7.5.1 has two errors that the module avoids. Its class for a row compares only the names of the columns, thus a set can lose rows. It writes injections for the slack nodes that it cannot read again in a node-breaker grid.

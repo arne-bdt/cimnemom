@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.store.query;
 
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.web.Access;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -78,7 +79,11 @@ final class ViewDataset extends DatasetGraphMapLink {
             // Nobody can change this graph, because nobody stores it.
             return new UnionGraph(name, List.of(view.more(name)), null);
         }
-        var graphs = parts.stream().map(part -> part.commit() == null ? storedGraph(part.graph()) : view.graph(state, part)).toList();
+        var graphs = new ArrayList<>(parts.stream().map(part -> part.commit() == null ? storedGraph(part.graph()) : view.graph(state, part)).toList());
+        if (!view.more(name).isEmpty()) {
+            graphs.add(view.more(name));
+            return new UnionGraph(name, graphs, null);
+        }
         boolean isNewest = parts.stream().allMatch(part -> part.commit() == null);
         return new UnionGraph(name, graphs, isNewest ? graphs : null);
     }

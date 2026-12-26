@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -99,6 +100,11 @@ public final class Importer {
         private boolean isNew() {
             return entry == null;
         }
+
+        /** The header refers to working data, and not to exchanged models. Then only an export makes an exchanged model from it. */
+        private boolean isWorkingData() {
+            return isNew() && model.values(model.form().dependency()).stream().anyMatch(Importer::isWorkingData);
+        }
     }
 
     private final State state;
@@ -124,6 +130,23 @@ public final class Importer {
         this.target = target;
         this.now = now;
         this.register = new Dependencies(reader::models);
+    }
+
+    /** Test if a dependency is the name of working data, for example cgmes:model:SSH:north:20260101T000000Z#COMMIT. */
+    private static boolean isWorkingData(String dependency) {
+        return Part.of(NodeFactory.createURI(dependency.split("#", 2)[0])).isPresent();
+    }
+
+    /** A calculation made the model for exactly this content. */
+    // [impl->dsn~working-data-links~1]
+    private Link workingDataLink(String dependency) {
+        var link = Link.of(NodeFactory.createURI(dependency));
+        // For hidden data, the answer is the same as for unknown data.
+        if (link.revision() == null || !reader.access().canRead(link.graph().getURI()) || !newest.containsKey(link.graph())
+                || !link.revision().equals(newest.get(link.graph()).revision()) && !reader.contains(link.revision())) {
+            throw new VersionException(Code.MODEL_CONFLICT, "The branch does not contain the working data " + dependency + ". Read the context again and repeat the calculation.");
+        }
+        return link;
     }
 
     /** The identifiers in the headers. One request to the register is quicker than many. */
@@ -164,7 +187,7 @@ public final class Importer {
             steps.add(step);
         }
         add(main, changes);
-        var entries = candidates.values().stream().filter(Candidate::isNew).map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
+        var entries = candidates.values().stream().filter(item -> item.isNew() && !item.isWorkingData()).map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
                 ExchangeLog.Type.IMPORT, item.model.header())).toList();
         return new Plan(steps, new Step(main, changes), entries, dataWithLinks(changes),
                 candidates.values().stream().map(item -> item.model.part().model().getURI()).distinct().toList());
@@ -289,7 +312,7 @@ public final class Importer {
 
     /** Test if a model must replace the data on the branch. If the branch contained a known model before, its data is newer. */
     private boolean replaces(Candidate candidate, WorkingData current) {
-        if (current == null) {
+        if (current == null || candidate.isWorkingData()) {
             return true;
         }
         if (!candidate.isNew() && (current.revision().equals(candidate.entry.revision())
@@ -392,6 +415,22 @@ public final class Importer {
         return authority == null || authority.isEmpty() ? target.authority() : authority;
     }
 
+    /**
+     * A program can name all data that it used. If a different link leads to some of this data, its commit is an exact dependency below the link.
+     * Then an export has only the usual dependencies, for example an SV that depends on TP and SSH.
+     */
+    // [impl->dsn~working-data-links~1]
+    private List<Link> moveIndirect(List<Link> links) {
+        var below = links.stream().map(link -> newest.get(link.graph())).filter(Objects::nonNull).flatMap(data -> data.links().stream()).map(Link::graph)
+                .collect(Collectors.toSet());
+        candidates.values().stream().filter(other -> links.stream().anyMatch(link -> link.graph().equals(other.part.model())))
+                .flatMap(other -> other.model.values(other.model.form().dependency()).stream()).filter(Importer::isWorkingData)
+                .forEach(id -> below.add(workingDataLink(id).graph()));
+        var indirect = links.stream().filter(link -> below.contains(link.graph())).toList();
+        links.removeAll(indirect);
+        return indirect;
+    }
+
     private void add(UUID commit, Changes changes) {
         for (var candidate : candidates.values()) {
             if (candidate.isNew() && candidate.commit.equals(commit)) {
@@ -400,6 +439,10 @@ public final class Importer {
                 var exported = new ArrayList<Register.Entry>();
                 var missing = new ArrayList<String>();
                 for (var id : model.values(model.form().dependency())) {
+                    if (isWorkingData(id)) {
+                        links.add(workingDataLink(id));
+                        continue;
+                    }
                     var other = candidates.get(id);
                     var entry = register.model(id);
                     if (other != null && other.isNew()) {
@@ -411,10 +454,15 @@ public final class Importer {
                         missing.add(id);
                     }
                 }
-                var indirect = register.exact(exported).entrySet().stream().map(item -> new Link(item.getKey(), item.getValue())).toList();
+                List<Link> indirect = register.exact(exported).entrySet().stream().map(item -> new Link(item.getKey(), item.getValue())).toList();
+                if (candidate.isWorkingData()) {
+                    indirect = new ArrayList<>(indirect);
+                    indirect.addAll(moveIndirect(links));
+                }
                 changes.graphs().putAll(Changes.replace(state, model.part().model(), model.content()).graphs());
                 changes.graphs().putAll(Changes.replace(state, model.part().info(),
-                        WorkingData.create(model.part(), model.header(), model.model(), target.authority(), commit, links, indirect, missing)).graphs());
+                        WorkingData.create(model.part(), model.header(), model.model(), !candidate.isWorkingData(), target.authority(), commit,
+                                links, indirect, missing)).graphs());
             }
         }
     }

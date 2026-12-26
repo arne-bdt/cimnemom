@@ -4,6 +4,7 @@
 !src/core
 !src/store
 !src/nmm
+!src/powsybl/pom.xml
 !src/ui
 !src/map
 !src/demo

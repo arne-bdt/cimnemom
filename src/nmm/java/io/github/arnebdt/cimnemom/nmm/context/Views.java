@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.context;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.RecentTexts;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.query.QueryException;
 import org.apache.jena.query.QueryFactory;
@@ -155,7 +157,24 @@ public class Views {
         });
         requireRead(dataset, names);
         names.removeIf(name -> !Part.isContextName(name));
+        if (!isUpdate && parameters.containsKey("view")) {
+            return files(dataset, parameters);
+        }
         return of(dataset, parameters, names, graphs.hasVariable(), "");
+    }
+
+    /** Each model is one named graph, and the default graph is the union of all models. A client can select other graphs. */
+    // [impl->dsn~file-view~1]
+    private View files(String dataset, Map<String, List<String>> parameters) {
+        if (!parameters.get("view").equals(List.of("files"))) {
+            throw new VersionException(Code.INVALID, "The parameter view has only the value files.");
+        }
+        var request = ContextRequest.of(parameters);
+        var context = contexts.resolve(dataset, request);
+        boolean isSelected = parameters.containsKey("default-graph-uri") || parameters.containsKey("named-graph-uri");
+        var more = isSelected ? "" : context.files().stream().map(Object::toString).map(StoreClient::encode)
+                .map(name -> "&default-graph-uri=" + name + "&named-graph-uri=" + name).collect(Collectors.joining());
+        return view(dataset, request, context, context.fileView(), more);
     }
 
     /** Write a query without comments and prefixes. Then a simple search finds all names of graphs. */
@@ -194,7 +213,7 @@ public class Views {
         var context = contexts.resolve(dataset, ContextRequest.of(parameters));
         var names = context.names();
         context.requireComplete(names.stream().map(Object::toString).toList());
-        return view(dataset, ContextRequest.of(parameters), context, StoreClient.graphParameters(names));
+        return view(dataset, ContextRequest.of(parameters), context, context.view(), StoreClient.graphParameters(names));
     }
 
     private View of(String dataset, Map<String, List<String>> parameters, Collection<String> names, boolean anyGraph, String more) {
@@ -216,11 +235,11 @@ public class Views {
             return View.NONE;
         }
         context.requireComplete(names);
-        return view(dataset, request, context, more);
+        return view(dataset, request, context, context.view(), more);
     }
 
-    private static View view(String dataset, ContextRequest request, Context context, String more) {
+    private static View view(String dataset, ContextRequest request, Context context, String header, String more) {
         var link = "<" + StoreClient.path(dataset, "/context?commit=" + context.commit() + request.query()) + ">; rel=\"describedby\"";
-        return new View(context.view(), context.commit(), link, more);
+        return new View(header, context.commit(), link, more);
     }
 }

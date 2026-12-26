@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.arne-bdt</groupId>
+    <artifactId>cimnemom</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>cimnemom-powsybl</artifactId>
+  <description>PowSyBl reads the grid from the NMM service and returns its results. No other module uses it.</description>
+
+  <properties>
+    <module>powsybl</module>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-cgmes-conversion</artifactId>
+      <version>${powsybl.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-iidm-impl</artifactId>
+      <version>${powsybl.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.jena</groupId>
+      <artifactId>jena-arq</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>eu.neverblink.jelly</groupId>
+      <artifactId>jelly-jena</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>eu.neverblink.jelly</groupId>
+      <artifactId>jelly-jena-sparql</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.github.arne-bdt</groupId>
+      <artifactId>cimnemom-nmm</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.github.arne-bdt</groupId>
+      <artifactId>cimnemom-store</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <!-- The import without this module. The tests compare the two networks. -->
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-triple-store-impl-rdf4j</artifactId>
+      <version>${powsybl.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-cgmes-conformity</artifactId>
+      <version>${powsybl.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-iidm-serde</artifactId>
+      <version>${powsybl.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-config-test</artifactId>
+      <version>${powsybl.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-open-loadflow</artifactId>
+      <version>3.0.2</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

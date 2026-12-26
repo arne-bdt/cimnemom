@@ -170,3 +170,12 @@ Status: approved
 A planner can prepare changes of the grid for a date in the future, and can see conflicts between these plans early.
 
 Needs: req
+
+### Power Flow with External Modules
+`feat~power-flow~1`
+
+Status: approved
+
+An engineer can calculate the power flow of a grid with an external module, and the server keeps the result together with its inputs.
+
+Needs: req

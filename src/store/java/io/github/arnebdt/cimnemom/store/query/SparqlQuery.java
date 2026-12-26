@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.store.query;
 
+import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
+import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
 import io.github.arnebdt.cimnemom.web.RecentTexts;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -14,9 +16,9 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFWriter;
 import org.apache.jena.riot.ResultSetMgr;
 import org.apache.jena.riot.resultset.ResultSetLang;
+import org.apache.jena.shared.impl.PrefixMappingImpl;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.exec.QueryExec;
-import org.apache.jena.shared.impl.PrefixMappingImpl;
 
 /** Executes a SPARQL query on one version of a dataset. */
 // [impl->dsn~sparql-query~1]
@@ -70,14 +72,15 @@ public final class SparqlQuery {
     }
 
     /** The formats for the result, with the preferred format first. */
+    // [impl->dsn~jelly-results~1]
     public List<Lang> formats() {
         if (query.isConstructQuad()) {
-            return List.of(Lang.TRIG, Lang.NQUADS, Lang.JSONLD);
+            return List.of(Lang.TRIG, Lang.NQUADS, Lang.JSONLD, JellyLanguage.JELLY);
         }
         if (query.isConstructType() || query.isDescribeType()) {
-            return List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD);
+            return List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD, JellyLanguage.JELLY);
         }
-        return List.of(ResultSetLang.RS_JSON, ResultSetLang.RS_XML, ResultSetLang.RS_CSV, ResultSetLang.RS_TSV);
+        return List.of(ResultSetLang.RS_JSON, ResultSetLang.RS_XML, ResultSetLang.RS_CSV, ResultSetLang.RS_TSV, JellySparqlLanguage.JELLY_SPARQL);
     }
 
     /**

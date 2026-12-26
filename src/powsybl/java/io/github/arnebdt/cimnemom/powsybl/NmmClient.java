@@ -1,0 +1,167 @@
+package io.github.arnebdt.cimnemom.powsybl;
+
+import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
+import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.apache.jena.riot.rowset.RowSetReaderRegistry;
+import org.apache.jena.sparql.exec.RowSet;
+import org.apache.jena.sparql.util.Context;
+import org.apache.jena.sys.JenaSystem;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The HTTP interface of one dataset of the NMM service. */
+// [impl->dsn~powsybl-queries~1]
+public final class NmmClient {
+
+    static {
+        JenaSystem.init();
+    }
+
+    /**
+     * The data for a calculation.
+     *
+     * @param branch       the branch, or null for the default branch
+     * @param authorities  the authorities, or an empty list for all
+     * @param scenarioTime the time, or null if the dataset contains only one
+     * @param isIncomplete true if a missing model is not an error, for example the boundary of a test grid
+     */
+    public record Selection(String branch, List<String> authorities, Instant scenarioTime, boolean isIncomplete) {
+
+        String parameters() {
+            var text = new StringBuilder();
+            authorities.forEach(authority -> text.append("&mas=").append(encode(authority)));
+            if (scenarioTime != null) {
+                text.append("&scenarioTime=").append(encode(scenarioTime.toString()));
+            }
+            return text.toString();
+        }
+    }
+
+    /**
+     * The selected data, from the report of the service.
+     *
+     * @param commit all queries read this commit. Thus a change during the import has no effect.
+     */
+    record Report(String commit, List<Item> models, List<Item> leftOut, List<Missing> missing) {
+    }
+
+    record Item(String data, String profile, String mas, String revision, String reason) {
+
+        /** The name of the graph with the header and the objects. */
+        String file() {
+            var parts = data.split(":", 3);
+            return parts[0] + ":" + (parts[1].equals("model") ? "" : parts[1] + "-") + "file:" + parts[2];
+        }
+
+        /** The exact content that the calculation used. */
+        String link() {
+            return data + "#" + revision;
+        }
+
+        boolean isGrid() {
+            return data.startsWith("cgmes:model:");
+        }
+    }
+
+    record Missing(String model, String neededBy) {
+    }
+
+    private record Problem(String detail) {
+    }
+
+    private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+
+    private final HttpClient http;
+    private final String dataset;
+    private final Supplier<String> token;
+    private final Duration timeout;
+
+    /**
+     * @param service the address of the service, for example https://nmm.example.org
+     * @param token   gives the access token for each request, or null if the service has no login
+     */
+    public NmmClient(HttpClient http, URI service, String dataset, Supplier<String> token, Duration timeout) {
+        this.http = http;
+        this.dataset = service.toString().replaceFirst("/$", "") + "/" + encode(dataset);
+        this.token = token;
+        this.timeout = timeout;
+    }
+
+    static String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+
+    private <T> HttpResponse<T> send(String path, HttpResponse.BodyHandler<T> handler, Consumer<HttpRequest.Builder> content) {
+        var request = HttpRequest.newBuilder(URI.create(dataset + path)).timeout(timeout);
+        var value = token == null ? null : token.get();
+        if (value != null) {
+            request.header("Authorization", "Bearer " + value);
+        }
+        content.accept(request);
+        try {
+            return http.send(request.build(), handler);
+        } catch (IOException e) {
+            throw new NmmException("The NMM service does not answer: " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new NmmException("The request to the NMM service was stopped.", e);
+        }
+    }
+
+    private static String reason(int status, byte[] body) {
+        try {
+            return "The NMM service returned the status " + status + ": " + JSON.readValue(body, Problem.class).detail();
+        } catch (RuntimeException e) {
+            return "The NMM service returned the status " + status + ".";
+        }
+    }
+
+    Report context(Selection selection) {
+        var response = send("/context?" + (selection.branch() == null ? "" : "branch=" + encode(selection.branch())) + selection.parameters(),
+                HttpResponse.BodyHandlers.ofByteArray(), request -> request.header("Accept", "application/json"));
+        if (response.statusCode() != 200) {
+            throw new NmmException(response.statusCode(), reason(response.statusCode(), response.body()));
+        }
+        return JSON.readValue(response.body(), Report.class);
+    }
+
+    /** Send a query. The reader gets the rows while they arrive. */
+    <T> T query(Report report, Selection selection, String query, Function<RowSet, T> reader) {
+        var type = JellySparqlLanguage.JELLY_SPARQL;
+        var response = send("/sparql?view=files&commit=" + report.commit() + selection.parameters(), HttpResponse.BodyHandlers.ofInputStream(),
+                request -> request.header("Accept", type.getHeaderString()).header("Content-Type", "application/sparql-query")
+                        .POST(HttpRequest.BodyPublishers.ofString(query)));
+        try (InputStream body = response.body()) {
+            if (response.statusCode() != 200) {
+                throw new NmmException(response.statusCode(), reason(response.statusCode(), body.readAllBytes()) + " Query: " + query);
+            }
+            return reader.apply(RowSetReaderRegistry.getFactory(type).create(type).read(body, new Context()));
+        } catch (IOException e) {
+            throw new NmmException("The answer of the NMM service ended too early.", e);
+        }
+    }
+
+    /** Send new models to the newest commit of a branch. */
+    void send(Selection selection, byte[] jelly, String message) {
+        var response = send("/cimxml" + (selection.branch() == null ? "" : "?branch=" + encode(selection.branch())), HttpResponse.BodyHandlers.ofByteArray(),
+                request -> request.header("Content-Type", JellyLanguage.JELLY.getHeaderString()).header("SPARQL-VC-Message", message)
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(jelly)));
+        if (response.statusCode() >= 300) {
+            throw new NmmException(response.statusCode(), reason(response.statusCode(), response.body()));
+        }
+    }
+}

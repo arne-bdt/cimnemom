@@ -102,7 +102,7 @@ class ModelHeadersTest {
         var header = graph(":m1 a md:FullModel ; md:Model.description 'd' ; md:Model.version '1' .");
         store.commit(branch, null, new NewCommit(id, null, false), INFO, state -> {
             var changes = Changes.replace(state, PART.model(), graph(":a :p 1"));
-            changes.graphs().putAll(Changes.replace(state, PART.info(), WorkingData.create(PART, header, node("m1"), null, id, List.of(), List.of(), List.of())).graphs());
+            changes.graphs().putAll(Changes.replace(state, PART.info(), WorkingData.create(PART, header, node("m1"), true, null, id, List.of(), List.of(), List.of())).graphs());
             return changes;
         });
     }

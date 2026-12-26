@@ -2,11 +2,12 @@
 
 See the diagrams [L2-Containers](../generated/diagrams.md#l2-containers), [L3-Store](../generated/diagrams.md#l3-store) and [L3-NMM](../generated/diagrams.md#l3-nmm).
 
-The Java code has three modules in `src/`:
+The Java code has four modules in `src/`:
 
 - `core`: the states, the changes, the database connection and the protection from web pages. The two services use it.
 - `store`: the SPARQL server with versions. It contains no code for CIM.
 - `nmm`: the service for network models. It uses the store only through HTTP. It contains no schema of CGMES.
+- `powsybl`: a library that connects [PowSyBl](../design/power-flow.md) with the NMM service. It is not a part of the services.
 
 The module `nmm` has one package for each task. The file `package-info.java` in each package tells its purpose. The packages have layers: a package uses only the packages below it. The test `PackagesTest` contains the permitted dependencies, and it fails after a different one.
 

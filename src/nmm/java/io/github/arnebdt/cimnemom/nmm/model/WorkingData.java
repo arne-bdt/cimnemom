@@ -105,13 +105,16 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
      * Make the information from the header of an imported model.
      *
      * @param header   the header. Its subject is the identifier of the model.
+     * @param isExchanged false if the header is not from an exchanged model
      * @param authority the authority from the client if the header contains none, or null
      */
-    public static Graph create(Part part, Graph header, Node model, String authority, UUID revision, Collection<Link> links, Collection<Link> indirect,
+    public static Graph create(Part part, Graph header, Node model, boolean isExchanged, String authority, UUID revision, Collection<Link> links, Collection<Link> indirect,
                         Collection<String> missing) {
         var form = CimHeaderForm.of(header, model).orElseThrow();
         var info = GraphMemFactory.createDefaultGraphSameTerm();
-        header.find().forEach(info::add);
+        if (isExchanged) {
+            header.find().forEach(info::add);
+        }
         var subject = part.model();
         // The received header stays also. Thus the two descriptions cannot use the same blank nodes.
         var blanks = new HashMap<Node, Node>();
@@ -121,8 +124,10 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
             info.add(subject, form.identity(), NodeFactory.createLiteralString(authority));
         }
         info.add(subject, REVISION, commit(revision));
-        info.add(subject, IMPORTED, model);
-        header.find(model, form.version(), Node.ANY).forEach(t -> info.add(subject, IMPORTED_VERSION, t.getObject()));
+        if (isExchanged) {
+            info.add(subject, IMPORTED, model);
+            header.find(model, form.version(), Node.ANY).forEach(t -> info.add(subject, IMPORTED_VERSION, t.getObject()));
+        }
         links.forEach(link -> info.add(subject, USES, link.node()));
         indirect.forEach(link -> info.add(subject, INDIRECT, link.node()));
         missing.forEach(id -> info.add(subject, MISSING, NodeFactory.createURI(id)));

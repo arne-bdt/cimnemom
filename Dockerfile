@@ -16,13 +16,14 @@ COPY lib/maven lib/maven
 COPY src/core/pom.xml src/core/
 COPY src/store/pom.xml src/store/
 COPY src/nmm/pom.xml src/nmm/
+COPY src/powsybl/pom.xml src/powsybl/
 COPY src/core/java src/core/java
 COPY src/store/java src/store/java
 COPY src/store/resources src/store/resources
 COPY src/nmm/java src/nmm/java
 COPY src/nmm/resources src/nmm/resources
 COPY --from=ui /build/dist/ui dist/ui
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -Dmaven.test.skip=true
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q package -pl src/store,src/nmm -am -Dmaven.test.skip=true
 # One layer for the libraries and one for the program. Most updates change only the small layer.
 RUN for m in store nmm; do \
       java -Djarmode=tools -jar dist/$m/cimnemom-$m-*-app.jar extract --layers --launcher --destination /app/$m || exit 1; \

@@ -109,6 +109,35 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         }
         var more = information();
         others.find().forEachRemaining(more::add);
+        return encode(graphs, more);
+    }
+
+    /** The names of the files. */
+    List<Node> files() {
+        return chosen.stream().map(item -> item.data().part().file()).toList();
+    }
+
+    /**
+     * One graph for each model, with its header and its objects. Programs that expect the files of an exchange can use it.
+     *
+     * <p>Data that changed after its last exchange has no exchanged model. Its header gets the name of the working data and the commit.
+     */
+    // [impl->dsn~file-view~1]
+    String fileView() {
+        var graphs = new LinkedHashMap<String, List<ViewHeader.Part>>();
+        var more = DatasetGraphFactory.create();
+        for (var item : chosen) {
+            var part = item.data().part();
+            graphs.put(part.file().getURI(), List.of(new ViewHeader.Part(part.model().getURI(), item.isNewest() ? null : item.data().revision())));
+            var header = item.model() != null ? item.model().headerGraph()
+                    : item.data().newHeader(new WorkingData.Link(part.model(), item.data().revision()).node());
+            header.find().forEach(t -> more.add(part.file(), t.getSubject(), t.getPredicate(), t.getObject()));
+        }
+        describe(more);
+        return encode(graphs, more);
+    }
+
+    private static String encode(Map<String, List<ViewHeader.Part>> graphs, DatasetGraph more) {
         var data = new ByteArrayOutputStream();
         RDFWriter.source(more).lang(Lang.NQUADS).output(data);
         return ViewHeader.encode(new ViewHeader.Content(graphs, Part.STARTS, data.toString(StandardCharsets.UTF_8)));

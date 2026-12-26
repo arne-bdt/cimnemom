@@ -7,6 +7,7 @@ import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import de.soptim.opencgmes.cimxml.sparql.core.LinkedCimDatasetGraph;
 import de.soptim.opencgmes.cimxml.writer.CimXmlWriter;
+import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -16,8 +17,10 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import javax.xml.stream.XMLStreamException;
@@ -27,7 +30,10 @@ import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
+import org.apache.jena.riot.system.StreamRDFBase;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.util.XML11Char;
 import org.apache.jena.vocabulary.RDF;
 
@@ -48,6 +54,8 @@ public final class CimXml {
             Map.entry(CimHeaderVocabulary.NS_MD, "md"),
             Map.entry(CimHeaderVocabulary.NS_DM, "dm"),
             Map.entry(RDF.getURI(), "rdf"));
+    /** The media type of a Jelly document. */
+    public static final String JELLY = "application/x-jelly-rdf";
     private final Schemas schemas;
     private final CimXmlParser parser;
 
@@ -84,6 +92,70 @@ public final class CimXml {
                     "The document needs a header and the namespace of CIM. The first element must be an md:FullModel, a dm:DifferenceModel, a dcat:Dataset or a dcatcim:DifferenceSet.");
         }
         return model;
+    }
+
+    /**
+     * Read full models from Jelly. A document with triples is one model, and it contains the same statements as a CIMXML document. In a
+     * document with quads, each graph is one model. A program can write it without XML, for example the result of a power flow.
+     */
+    // [impl->dsn~jelly-import~1]
+    public List<CimDatasetGraph> readJelly(InputStream in) {
+        if (schemas.isEmpty()) {
+            throw schemas.missing("this model");
+        }
+        var graphs = new LinkedHashMap<Node, Graph>();
+        try {
+            RDFParser.source(in).forceLang(JellyLanguage.JELLY).parse(new StreamRDFBase() {
+                @Override
+                public void triple(Triple triple) {
+                    add(Quad.defaultGraphIRI, triple);
+                }
+
+                @Override
+                public void quad(Quad quad) {
+                    add(quad.isDefaultGraph() ? Quad.defaultGraphIRI : quad.getGraph(), quad.asTriple());
+                }
+
+                private void add(Node graph, Triple triple) {
+                    graphs.computeIfAbsent(graph, name -> GraphMemFactory.createDefaultGraphSameTerm()).add(withDatatype(triple));
+                }
+            });
+        } catch (RuntimeException e) {
+            // The reader has no common class for its errors.
+            throw new VersionException(Code.INVALID, "This is not a correct Jelly document: " + e.getMessage());
+        }
+        if (graphs.isEmpty()) {
+            throw new VersionException(Code.INVALID, "The Jelly document contains no statements.");
+        }
+        return graphs.values().stream().map(this::document).toList();
+    }
+
+    private CimDatasetGraph document(Graph content) {
+        var models = Stream.of(CimHeaderVocabulary.TYPE_FULL_MODEL, CimHeaderVocabulary.TYPE_DATASET)
+                .flatMap(type -> content.find(Node.ANY, RDF.type.asNode(), type).mapWith(Triple::getSubject).toList().stream()).distinct().toList();
+        if (models.size() != 1) {
+            throw new VersionException(Code.INVALID, "Each model must contain one header with the class md:FullModel or dcat:Dataset, and not " + models.size() + ".");
+        }
+        var header = WorkingData.describe(content, models.getFirst());
+        header.find().toList().forEach(content::delete);
+        // OpenCGMES finds the version of CIM in the prefixes, and Jelly documents do not always contain them.
+        var used = schemas.list().stream().map(Schemas.Info::cim).filter(Objects::nonNull).distinct().toList();
+        used.stream().filter(space -> content.stream().anyMatch(t -> t.getPredicate().getURI().startsWith(space))).findFirst().or(() -> used.stream().findFirst())
+                .ifPresent(space -> List.of(content, header).forEach(graph -> graph.getPrefixMapping().setNsPrefix("cim", space)));
+        var document = new LinkedCimDatasetGraph(content);
+        document.addGraph(CimHeaderVocabulary.TYPE_FULL_MODEL, header);
+        return document;
+    }
+
+    /** A program does not always know the schemas. Thus a text gets the datatype of its property, the same as in CIMXML. */
+    private Triple withDatatype(Triple triple) {
+        var value = triple.getObject();
+        if (!value.isLiteral() || !XSDDatatype.XSDstring.equals(value.getLiteralDatatype())) {
+            return triple;
+        }
+        var type = schemas.datatype(triple.getPredicate());
+        return type == null || type.equals(XSDDatatype.XSDstring) ? triple
+                : Triple.create(triple.getSubject(), triple.getPredicate(), NodeFactory.createLiteralDT(value.getLiteralLexicalForm(), type));
     }
 
     /**

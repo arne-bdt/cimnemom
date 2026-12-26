@@ -119,7 +119,11 @@ public final class View {
     /** The graphs that a name shows. The result is empty if there is no such graph. */
     public List<Graph> graphs(DatasetState state, Node name) {
         if (names.containsKey(name)) {
-            return parts(name).stream().map(part -> graph(state, part)).toList();
+            var graphs = new ArrayList<>(parts(name).stream().map(part -> graph(state, part)).toList());
+            if (more.containsGraph(name)) {
+                graphs.add(more.getGraph(name));
+            }
+            return graphs;
         }
         if (!Quad.isDefaultGraph(name) && more.containsGraph(name)) {
             return List.of(more.getGraph(name));
@@ -144,7 +148,7 @@ public final class View {
             access.requireRead(name);
             return name;
         }
-        if (parts(name).size() != 1 || parts(name).getFirst().commit() != null) {
+        if (parts(name).size() != 1 || parts(name).getFirst().commit() != null || more.containsGraph(name)) {
             throw notWritable(name);
         }
         access.requireRead(parts(name).getFirst().graph());
@@ -157,7 +161,7 @@ public final class View {
             access.requireRead(name);
             return List.of(name);
         }
-        if (parts(name).isEmpty() || parts(name).stream().anyMatch(part -> part.commit() != null)) {
+        if (parts(name).isEmpty() || more.containsGraph(name) || parts(name).stream().anyMatch(part -> part.commit() != null)) {
             throw notWritable(name);
         }
         parts(name).forEach(part -> access.requireRead(part.graph()));
