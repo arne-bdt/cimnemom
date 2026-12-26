@@ -172,7 +172,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~2`
+`dsn~calculation-module-interface~3`
 
 Status: approved
 
@@ -190,6 +190,8 @@ A parameter has a name, a title, a description, a group, a type, the usual value
 The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message` and `parameters`. The member `commit` is the version of the inputs, and `branch` gets the result. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
 
 The status is `WAITING`, `LOADING`, `CALCULATING`, `STORING`, `DONE` or `FAILED`. The result contains a list of values with their units, and the duration of each step. It is available from `STORING`. Thus the user does not wait for the storage.
+
+If the module examines limits, the result also contains the list `violations` with a maximum of 50 entries, the largest ones first. An entry has the members `object` (the IRI), `name`, `kind`, `value`, `limit`, `unit`, `percent` and `permittedSeconds`. The usual kinds are `OVERLOAD`, `HIGH_VOLTAGE` and `LOW_VOLTAGE`. An empty list means that there is no violation. A result without this list tells that the module did not examine the limits.
 
 The service starts one calculation for each scenario time. The module decides how many of them operate at the same time.
 
@@ -273,6 +275,25 @@ The usual start value is `AUTOMATIC`. A calculation then continues from the last
 
 Covers:
 - `req~calculation-parameters~1`
+
+Needs: impl, utest
+
+### Limits in PowSyBl
+`dsn~powsybl-limits~1`
+
+Status: approved
+
+After a power flow with a solution, the module compares the result with the limits of the network. It does not calculate anything again.
+
+- **Loading:** the module examines each end of a line and a transformer. The current, the active power or the apparent power must not be more than the permanent limit. The entry contains the worst end.
+- **Time:** the entry contains the duration of the first limit for a short time that is above the value. Without such a limit, the duration is empty. If the value is above all of them, it is 0. A limit for a short time that is below the permanent limit has no effect, because the data is not correct.
+- **Voltage:** each bus must be in the limits of its voltage level.
+- **Sets of limits:** if PowSyBl selected a set, only this set applies. If not, all sets apply, for example those for summer and winter. Thus the module can tell too many violations, but not too few.
+
+The values of the result also contain the number of all violations and the highest loading.
+
+Covers:
+- `req~calculation-limits~1`
 
 Needs: impl, utest
 

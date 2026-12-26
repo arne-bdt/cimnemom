@@ -1,0 +1,23 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?machine ?assumed ?calculated ?bus ?angle
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?m a cim:SynchronousMachine ; cim:IdentifiedObject.name ?machine .
+    ?terminal cim:Terminal.ConductingEquipment ?m .
+  }
+  GRAPH cgmes:model:SSH { ?m cim:RotatingMachine.p ?assumed }
+  GRAPH cgmes:model:TP {
+    ?terminal cim:Terminal.TopologicalNode ?b .
+    ?b cim:IdentifiedObject.name ?bus .
+  }
+  GRAPH cgmes:model:SV {
+    ?flow cim:SvPowerFlow.Terminal ?terminal ; cim:SvPowerFlow.p ?calculated .
+    ?v cim:SvVoltage.TopologicalNode ?b ; cim:SvVoltage.angle ?angle .
+  }
+  FILTER (ABS(xsd:decimal(STR(?assumed)) - xsd:decimal(STR(?calculated))) > 0.01)
+}
+ORDER BY ?machine

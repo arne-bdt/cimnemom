@@ -30,7 +30,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /** Executes the calculations, and keeps their status in memory. */
-// [impl->dsn~calculation-module-interface~2]
+// [impl->dsn~calculation-module-interface~3]
 @Component
 class Calculations implements DisposableBean {
 
@@ -54,8 +54,11 @@ class Calculations implements DisposableBean {
     record Value(String name, String value, String unit) {
     }
 
-    /** @param milliseconds the duration of each step */
-    record Result(boolean converged, List<Value> values, Map<String, Long> milliseconds) {
+    /**
+     * @param violations   the violated limits, or null without a solution
+     * @param milliseconds the duration of each step
+     */
+    record Result(boolean converged, List<Value> values, List<Limits.Violation> violations, Map<String, Long> milliseconds) {
     }
 
     record State(UUID id, Status status, String message, Result result) {
@@ -157,7 +160,9 @@ class Calculations implements DisposableBean {
             next(id, Status.CALCULATING, null);
             var answer = calculate(entry, parameters, !values.containsKey(Parameters.START));
             measure(times, "calculate", start);
-            var result = new Result(answer.isFullyConverged(), values(answer, entry.loaded().network()), times);
+            // Without a solution, the voltages of the last step have no meaning.
+            var limits = answer.isFullyConverged() ? Limits.of(entry.loaded().network()) : null;
+            var result = new Result(answer.isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), times);
             if (!answer.isFullyConverged()) {
                 networks.giveBack(entry);
                 entry = null;
@@ -259,7 +264,7 @@ class Calculations implements DisposableBean {
         for (var item : items) {
             var times = new LinkedHashMap<>(item.result().milliseconds());
             measure(times, "store", start);
-            set(item.id(), Status.DONE, null, new Result(true, item.result().values(), times));
+            set(item.id(), Status.DONE, null, new Result(true, item.result().values(), item.result().violations(), times));
         }
     }
 
@@ -328,8 +333,15 @@ class Calculations implements DisposableBean {
         return LoadFlow.find("OpenLoadFlow").run(network, network.getVariantManager().getWorkingVariantId(), LocalComputationManager.getDefault(), parameters);
     }
 
-    private static List<Value> values(LoadFlowResult result, Network network) {
+    private static List<Value> values(LoadFlowResult result, Limits.Report limits, Network network) {
         var values = new ArrayList<Value>();
+        // A person needs these values first.
+        if (limits != null) {
+            values.add(new Value("Violated limits", String.valueOf(limits.count()), null));
+            if (limits.highest() != null) {
+                values.add(new Value("Highest loading", String.valueOf(limits.highest()), "%"));
+            }
+        }
         for (var part : result.getComponentResults()) {
             if (part.getStatus() == LoadFlowResult.ComponentResult.Status.NO_CALCULATION) {
                 continue;
@@ -349,8 +361,7 @@ class Calculations implements DisposableBean {
         if (bus == null) {
             return id;
         }
-        var level = bus.getVoltageLevel();
-        return level.getSubstation().map(substation -> substation.getNameOrId() + ", ").orElse("") + level.getNameOrId();
+        return Limits.nameOf(bus.getVoltageLevel());
     }
 
     private static void number(List<Value> values, String name, double value) {

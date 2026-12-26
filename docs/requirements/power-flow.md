@@ -169,6 +169,22 @@ Covers:
 
 Needs: dsn
 
+### Violated Limits
+`req~calculation-limits~1`
+
+Status: approved
+
+After a power flow, the user must see each object that violates a limit in the data. This is an overload, or a voltage outside of its limits. The user must see the value, the limit, and how long the equipment permits this value.
+
+For many times, the user must see the worst time of each object.
+
+Rationale: The first question after a power flow is if the grid is safe.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Calculation of Many Times
 `req~calculation-times~1`
 

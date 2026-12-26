@@ -34,6 +34,7 @@ export default {
         { text: 'Switch positions', link: '/switch-state' },
         { text: 'Topology', link: '/topology' },
         { text: 'Numbers, units and limits', link: '/numbers' },
+        { text: 'Power flow results', link: '/power-flow' },
       ] },
       { text: 'Exchange models', items: [
         { text: 'Boundaries', link: '/boundaries' },
@@ -48,6 +49,7 @@ export default {
       { text: 'Reference', items: [
         { text: 'SPARQL cookbook', link: '/cookbook' },
         { text: 'Bring your own grid', link: '/own-data' },
+        { text: 'Work with cimnemom', link: '/work-with-cimnemom' },
         { text: 'About the data', link: '/about-the-data' },
       ] },
     ],

@@ -1,0 +1,19 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?island ?reference (COUNT(?b) AS ?buses) (COUNT(?v) AS ?voltages)
+WHERE {
+  GRAPH cgmes:model:TP { ?b a cim:TopologicalNode }
+  OPTIONAL {
+    GRAPH cgmes:model:SV {
+      ?i cim:TopologicalIsland.TopologicalNodes ?b ;
+        cim:TopologicalIsland.AngleRefTopologicalNode ?r ;
+        cim:IdentifiedObject.name ?island .
+    }
+    GRAPH cgmes:model:TP { ?r cim:IdentifiedObject.name ?reference }
+  }
+  OPTIONAL { GRAPH cgmes:model:SV { ?v cim:SvVoltage.TopologicalNode ?b } }
+}
+GROUP BY ?island ?reference
+ORDER BY ?island

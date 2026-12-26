@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** A power flow from the request of a user to the result in the branch. All three services operate. */
 class CalculationTest {
 
+    private static final String BALANCE = "Distributed active power";
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final TestServices SERVICES = new TestServices();
     private static String dataset;
@@ -64,7 +65,11 @@ class CalculationTest {
         return calculation.get("runs").get(0);
     }
 
-    // [utest->dsn~calculation-module-interface~2]
+    private static JsonNode value(JsonNode values, String name) {
+        return values.valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow().get("value");
+    }
+
+    // [utest->dsn~calculation-module-interface~3]
     // [utest->dsn~powsybl-networks~2]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {
@@ -74,6 +79,9 @@ class CalculationTest {
         assertThat(first.get("status").asString()).as(first.toString()).isEqualTo("DONE");
         assertThat(run(first).get("result").get("converged").asBoolean()).isTrue();
         assertThat(run(first).get("result").get("milliseconds").propertyNames()).containsExactly("load", "calculate", "store");
+        // The limits come from the data. The values of the overload agree with a separate calculation in SPARQL.
+        assertThat(run(first).get("result").get("values").findValuesAsString("name")).contains("Violated limits", "Highest loading");
+        assertThat(run(first).get("result").get("violations").findValuesAsString("kind")).contains("OVERLOAD");
         var branch = first.get("branch").asString();
         // The result belongs to the same inputs, and the main branch did not change.
         var profiles = send("GET", "/" + dataset + "/context?branch=" + branch, "", 200).get("models").findValuesAsString("profile");
@@ -100,8 +108,8 @@ class CalculationTest {
 
         // If the user selects the start values, the calculation does not continue from the last result. Its balance must be the same.
         var direct = run(calculate("", ",\"parameters\":{\"voltageInitMode\":\"DC_VALUES\"}")).get("result").get("values");
-        assertThat(direct.get(1).get("value").asInt()).isPositive();
-        assertThat(direct.get(2).get("value").asDouble()).isCloseTo(run(last).get("result").get("values").get(2).get("value").asDouble(), within(0.5));
+        assertThat(value(direct, "Iterations").asInt()).isPositive();
+        assertThat(value(direct, BALANCE).asDouble()).isCloseTo(value(run(last).get("result").get("values"), BALANCE).asDouble(), within(0.5));
         assertThat(run(calculate("", "")).get("result").get("values")).isEqualTo(direct);
 
         var wrong = calculate("", ",\"authority\":\"http://other.example/\"");
@@ -132,12 +140,12 @@ class CalculationTest {
         var state = calculate(several, "", ",\"scenarioTimes\":[\"" + String.join("\",\"", times) + "\"]");
         assertThat(state.get("runs").findValuesAsString("status")).as(state.toString()).containsOnly("DONE").hasSize(6);
         var balances = new ArrayList<Double>();
-        state.get("runs").forEach(run -> balances.add(run.get("result").get("values").get(2).get("value").asDouble()));
+        state.get("runs").forEach(run -> balances.add(value(run.get("result").get("values"), BALANCE).asDouble()));
         // More load needs more power from the generators.
         assertThat(balances).isSorted().doesNotHaveDuplicates();
         // The balance is the same as in a calculation that does not continue from a different time.
         var alone = calculate(several, "?scenarioTime=" + times.get(4), ",\"parameters\":{\"voltageInitMode\":\"DC_VALUES\"}");
-        assertThat(run(alone).get("result").get("values").get(2).get("value").asDouble()).isCloseTo(balances.get(4), within(0.5));
+        assertThat(value(run(alone).get("result").get("values"), BALANCE).asDouble()).isCloseTo(balances.get(4), within(0.5));
         for (var time : times) {
             var models = send("GET", "/" + several + "/context?branch=" + state.get("branch").asString() + "&scenarioTime=" + time, "", 200);
             assertThat(models.get("models").findValuesAsString("profile")).as(models.toString()).contains("SV", "TP", "SSH");

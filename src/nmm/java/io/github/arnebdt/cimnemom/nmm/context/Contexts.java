@@ -132,8 +132,8 @@ public class Contexts {
 
     /** All data of a period as one context. It can contain the same data for more than one time. */
     // [impl->dsn~scenario-export~1]
-    public Context period(String dataset, Selector selector, UUID commit, Instant start, Instant end) {
-        var selection = between(dataset, selector, commit, List.of(), start, end);
+    public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
+        var selection = between(dataset, selector, commit, authorities, start, end);
         return new Context(commit, null, selection.data().values().stream()
                 .map(data -> new Chosen(data, selection.isNewest(data), "a part of the period", null, null)).toList(), List.of(), List.of(), false);
     }

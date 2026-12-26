@@ -254,7 +254,7 @@ public final class CimXml {
     }
 
     /** Apply a difference model to the model that it supersedes. */
-    // [impl->dsn~difference-model-import~5]
+    // [impl->dsn~difference-model-import~6]
     public Model difference(CimDatasetGraph document, Model base, Part.Target target) {
         var iri = model(document);
         if (base.model().equals(iri)) {

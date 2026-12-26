@@ -54,6 +54,20 @@ Covers:
 
 Needs: dsn
 
+### Keep the Changes of Other Differences
+`req~difference-keeps-changes~1`
+
+Status: approved
+
+If two difference models change the same earlier version, the server must not replace the changes of one with the other. The server must reject the second one and explain how a user can combine them.
+
+Rationale: Many source systems send only their own changes, for example one for each part of the grid.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### Reject an Identifier with Different Content
 `req~same-iri~2`
 
@@ -118,6 +132,32 @@ Needs: dsn
 Status: approved
 
 The server must export the working data of a context as full models.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Export a Period
+`req~export-period~1`
+
+Status: approved
+
+A client must be able to export the models of all scenario times of a period in one archive. The server must tell how many models of the period are not in the archive.
+
+Rationale: The exchange for one day contains 24 or 96 times.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Names of Exported Files
+`req~export-names~1`
+
+Status: approved
+
+The name of an exported file must tell the scenario time, the authority, the profile and the version of its model.
 
 Covers:
 - `feat~model-exchange~1`

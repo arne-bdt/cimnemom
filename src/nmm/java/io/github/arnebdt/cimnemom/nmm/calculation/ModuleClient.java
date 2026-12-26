@@ -56,7 +56,19 @@ public class ModuleClient {
     public record Value(String name, String value, String unit) {
     }
 
-    public record Result(boolean converged, List<Value> values, Map<String, Long> milliseconds) {
+    /**
+     * A limit that the result violates.
+     *
+     * @param object           the IRI of the object
+     * @param kind             OVERLOAD, HIGH_VOLTAGE or LOW_VOLTAGE. A module can have more kinds.
+     * @param percent          the value relative to the limit
+     * @param permittedSeconds how long the equipment permits this value, or null
+     */
+    public record Violation(String object, String name, String kind, double value, double limit, String unit, double percent, Integer permittedSeconds) {
+    }
+
+    /** @param violations null if the module does not examine limits */
+    public record Result(boolean converged, List<Value> values, List<Violation> violations, Map<String, Long> milliseconds) {
     }
 
     record State(UUID id, Status status, String message, Result result) {

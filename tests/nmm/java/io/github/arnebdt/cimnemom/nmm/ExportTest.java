@@ -4,6 +4,7 @@ import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import java.io.ByteArrayInputStream;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +106,8 @@ class ExportTest extends GridTestBase {
         var files = new LinkedHashMap<String, String>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.body()))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                files.put(entry.getName().replace(".xml", ""), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                var text = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
+                files.put(text.replaceAll("(?s)^.*?Model rdf:about=\"urn:uuid:([^\"]*).*$", "$1"), text);
             }
         }
         return files;
@@ -174,6 +176,30 @@ class ExportTest extends GridTestBase {
         var files = files(archive("?difference=true"));
         assertThat(files.values()).noneMatch(file -> file.contains("dm:DifferenceModel"));
         loadIntoNewDataset(archive("?difference=true").body());
+    }
+
+    // [utest->dsn~period-export~1]
+    // [utest->dsn~export-file-names~1]
+    @Test
+    void anExportContainsAllTimesOfAPeriod() throws Exception {
+        loadNorth();
+        load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh hour 2", EQ), model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "ssh hour 3", EQ));
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
+                "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        var period = bytes("/cimxml?scenarioTime=" + T1 + "&until=" + T2 + mas(NORTH));
+        assertThat(period.statusCode()).as(new String(period.body(), StandardCharsets.UTF_8)).isEqualTo(200);
+        // A model that belongs to more than one time is in the archive one time only.
+        assertThat(files(period).keySet()).contains(EQ, SSH1, SSH2, TP, SV).doesNotContain(SSH3);
+        var names = new ArrayList<String>();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(period.body()))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        assertThat(names).doesNotHaveDuplicates().allMatch(name -> name.matches("(\\d{8}T\\d{6}Z_)?[A-Za-z0-9.-]+(_[A-Za-z0-9.-]+)*_(EQ|SSH|TP|SV)_(boundary_)?001\\.xml"));
+        assertProblem(send("GET", "/" + dataset + "/cimxml?until=" + T2, null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/cimxml?scenarioTime=" + T2 + "&until=" + T1, null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/cimxml?scenarioTime=" + T1 + "&until=" + T2 + "&graph=cgmes:model:EQ", null), 400, "invalid");
     }
 
     // [utest->dsn~scenario-export~1]

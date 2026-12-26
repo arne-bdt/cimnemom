@@ -21,7 +21,7 @@ These five parts have the largest effect. The section [Proposals](#proposals) co
 | 4 | Export all hours of a day in one step, with usual file names | TSO |
 | 5 | New equipment with its terminals and nodes, and copies of equipment | TSO and DSO |
 
-The first two parts are more than a missing function. The present behavior can cause an incorrect grid without a message.
+The first two parts are more than a missing function. In the examined state, they can cause an incorrect grid without a message.
 
 ## Method
 
@@ -126,6 +126,8 @@ We recommend to keep this limit. The [guide of ENTSO-E](https://eepublicdownload
 
 The project owner decides which proposals become requirements. The effort is an estimate relative to the parts that exist.
 
+The experiments show the state before these changes. Since then, the first part of P1 (the server rejects the second difference), P3 and P4 are built.
+
 | Number | Proposal | Use cases | Effort |
 |---|---|---|---|
 | P1 | **Differences from the same base.** The server rejects the second one with an explanation. On request, it combines the two and shows only real conflicts, as it does for branches | D1, guide case 2 | small, then medium |
@@ -141,7 +143,7 @@ The project owner decides which proposals become requirements. The effort is an 
 | P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large |
 | P12 | **Phases and low voltage**: a schema with phases, a module that calculates unbalanced grids, and a view by region | D7 | large |
 
-We recommend P1 to P4 first. They are small, they remove two dangers, and they complete the daily work of a TSO. P5 to P7 follow. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
+We recommend P2 next, because it removes the second danger. P5 to P7 follow. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
 
 ## Experiments
 

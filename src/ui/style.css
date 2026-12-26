@@ -226,7 +226,7 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .point.left { flex-direction: row-reverse; margin-left: .45rem; transform: translateX(-100%); }
 .line-legend span { margin-left: .5rem; }
 .facts dt, .facts dd { line-height: 1.4; margin: 0; }
-.facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin-bottom: 1rem; font-size: .95rem; }
+.facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: .5rem 0 1rem; font-size: .95rem; }
 .numbered { list-style: decimal; padding-left: 1.75rem; margin-bottom: .75rem; }
 main h4 { font-size: .95rem; font-weight: 600; margin: .75rem 0 .25rem; }
 .finding-object { margin: 0 0 1rem .25rem; }

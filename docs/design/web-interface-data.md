@@ -226,7 +226,7 @@ Covers:
 Needs: impl, utest
 
 ### Power Flow Page
-`dsn~ui-calculation~2`
+`dsn~ui-calculation~3`
 
 Status: approved
 
@@ -242,12 +242,15 @@ The page waits for each new status, and it shows the values of the result before
 
 For many scenario times, the page offers one time, each day, and all times. It shows how many times are complete, and a table with one row for each time. A value that is the same for all times is above the table.
 
+The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time and the number of its times. The first 20 rows are visible. If the module did not examine the limits, there is no table.
+
 The result of an earlier calculation is not a target, because the server deletes it after some time. If the connection stops, the page tries again.
 
 If the context contains more than one authority, the user selects the authority of the result. If models are missing, the user must permit this before the calculation starts.
 
 Covers:
 - `req~ui-calculation~1`
+- `req~calculation-limits~1`
 - `req~calculation-times~1`
 
 Needs: impl, utest

@@ -1,0 +1,24 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?line ?end ?bus ?angle ?megawatt ?megavar
+WHERE {
+  VALUES ?line { "CL1" "FL11" }
+  GRAPH cgmes:model:EQ {
+    ?l a cim:ACLineSegment ; cim:IdentifiedObject.name ?line .
+    ?terminal cim:Terminal.ConductingEquipment ?l ;
+      cim:ACDCTerminal.sequenceNumber ?end .
+  }
+  GRAPH cgmes:model:TP {
+    ?terminal cim:Terminal.TopologicalNode ?b .
+    ?b cim:IdentifiedObject.name ?bus .
+  }
+  GRAPH cgmes:model:SV {
+    ?flow cim:SvPowerFlow.Terminal ?terminal ;
+      cim:SvPowerFlow.p ?megawatt ;
+      cim:SvPowerFlow.q ?megavar .
+    ?v cim:SvVoltage.TopologicalNode ?b ; cim:SvVoltage.angle ?angle .
+  }
+}
+ORDER BY ?line ?end

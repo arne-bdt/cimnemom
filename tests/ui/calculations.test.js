@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~2]
+// [utest->dsn~ui-calculation~3]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -54,6 +54,16 @@ describe('the calculations', () => {
     const { same, different } = calculations.valuesOfRuns([...runs, other])
     expect([same.map(({ value }) => value), different.map(({ name }) => name)]).toEqual([['Converged'], ['Balance']])
     expect(runs.map((run) => calculations.valueOfRun(run, 'Balance'))).toEqual(['-3.1', '', ''])
+  })
+  it('show each violated limit one time with its worst time', () => {
+    const problem = (object, kind, percent) => ({ object, name: object, kind, percent, value: percent, limit: 100, unit: 'A', permittedSeconds: 60 })
+    const run = (scenarioTime, violations, converged = true) => ({ scenarioTime, result: { converged, values: [], violations } })
+    const found = calculations.limitsOfRuns([run('t1', [problem('a', 'OVERLOAD', 105), problem('v', 'LOW_VOLTAGE', 60)]), run('t2', [problem('b', 'OVERLOAD', 107), problem('a', 'OVERLOAD', 120)]), run('t3', null, false), { status: 'WAITING' }])
+    expect(found.map(({ name, percent, time, times }) => [name, percent, time, times])).toEqual([['a', 120, 't2', 2], ['b', 107, 't2', 1], ['v', 60, 't1', 1]])
+    expect([{ kind: 'OVERLOAD' }, { kind: 'SHORT_CIRCUIT' }].map(calculations.problemText)).toEqual(['Overload', 'Short circuit'])
+    // No problem is different from "not examined".
+    expect([calculations.limitsOfRuns([run('t1', [])]), calculations.limitsOfRuns([run('t1', undefined)])]).toEqual([[], null])
+    expect(calculations.isShort([run('t1', Array(calculations.LARGEST).fill(problem('a', 'OVERLOAD', 105)))])).toBe(true)
   })
   it('do not use a choice that the grid does not contain any more', () => {
     expect([calculations.authorityOf('b', ['a', 'b']), calculations.authorityOf('b', ['a']), calculations.authorityOf('c', ['a', 'b'])]).toEqual(['b', '', ''])

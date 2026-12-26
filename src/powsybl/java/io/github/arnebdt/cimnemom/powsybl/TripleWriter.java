@@ -103,7 +103,7 @@ final class TripleWriter implements InvocationHandler {
         }
     }
 
-    private static Node identifier(String text) {
+    static Node identifier(String text) {
         var id = text.startsWith("#") ? text.substring(1) : text;
         return NodeFactory.createURI(id.contains(":") ? id : UUID + (id.startsWith("_") ? id.substring(1) : id));
     }

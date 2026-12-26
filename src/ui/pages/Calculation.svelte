@@ -16,6 +16,7 @@
   import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
+  import Violations from '../parts/Violations.svelte'
   let { selection, data, navigate, reload, settings } = $props()
   const setting = $derived(settingOf(settings.list, CALCULATION))
   const task = new Task(() => reload(), 'The data changed in a different window. The page shows the newest data now.')
@@ -92,8 +93,10 @@
     navigate({ calculation: calculation.id })
     follow(data.base, calculation, stop.signal)
   })
+  /** Each page then tells that the user sees a result, and how to go back. */
+  const remember = (item) => rememberGrid(item.branch, `the result of the power flow of ${model.showTime(item.created)}`, 'calculation')
   const open = (item, run, view) => {
-    rememberGrid(item.branch, `the result of the power flow of ${model.showTime(item.created)}`, 'calculation')
+    remember(item)
     navigate({ ...model.NO_DETAILS, view, at: `branch=${item.branch}`, into: '', mas: item.request.authorities, scenarioTime: run.scenarioTime ?? '' })
   }
   const adopt = (item, into, isNew) => task.run('Adopt', async () => {
@@ -204,7 +207,9 @@
       {/if}
     {/if}
     <Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => discard(shown)}>{calculations.isDone(shown) ? 'Discard' : 'Stop the calculation'}</Button>
+    <Violations runs={shown.runs} onopen={() => remember(shown)} linkOf={(item) => shown.status === 'DONE' && shown.branch ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : ''} />
     {#if progress.all > 1}
+      <h3>Times</h3>
       <Table label="Results of the times" columns={['Time', 'Status', ...values.different.map(({ name, unit, isNumber }) => ({ text: unit ? `${name} (${unit})` : name, isNumber })), '']}>
         {#each shown.runs as item (item.id)}
           <tr><th scope="row"><Time time={item.scenarioTime} /></th><td><span class={calculations.statusKind(item)}>{calculations.statusText(item)}</span>{item.problem ? ` – ${item.problem}` : ''}</td>

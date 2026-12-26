@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelExport;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelImport;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
@@ -138,15 +139,25 @@ class CimXmlController {
      *
      * @param graphs     the names of the graphs in the context, or null for all
      * @param difference if true, a model whose previous version is known becomes a difference model
+     * @param until      the last scenario time of an export with more than one time, or null
      */
     @Needs(Right.READ)
     @GetMapping("/{dataset}/cimxml")
     void export(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
-                @RequestParam(defaultValue = "false") boolean difference, HttpServletRequest request, HttpServletResponse response)
+                @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) String until, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         var version = Version.of(request).checkSaved();
         var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
+        if (until != null && graphs != null) {
+            throw new VersionException(Code.INVALID, "Use only one of the parameters until and graph.");
+        }
         exchanges.record(dataset, Type.EXPORT, version.info().author(), record -> {
+            if (until != null) {
+                var prepared = exports.period(dataset, context, Part.parseTime(until), difference, record);
+                response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));
+                writeArchive(prepared, response);
+                return null;
+            }
             var prepared = exports.context(dataset, context, graphs, difference, record);
             if (graphs != null && prepared.files().size() == 1) {
                 writeDocument(prepared, response);

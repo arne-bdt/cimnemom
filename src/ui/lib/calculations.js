@@ -3,7 +3,7 @@ import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } f
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~2]
+// [impl->dsn~ui-calculation~3]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => status === 'DONE' || status === 'FAILED'
@@ -96,5 +96,20 @@ export function valuesOfRuns(runs) {
   const all = [...new Map(results.flatMap((run) => run.result.values).map((item) => [item.name, item])).values()]
   const isSame = ({ name, value }) => results.length > 1 && results.every((run) => valueOfRun(run, name) === value)
   return { same: all.filter(isSame), different: all.filter((item) => !isSame(item)).map(({ name, value, unit }) => ({ name, unit, isNumber: /^-?[\d.]+$/.test(value) })) }
+}
+/** A module does not send more problems for one time. */
+export const LARGEST = 50
+export const isShort = (runs) => runs.some((run) => run.result?.violations?.length >= LARGEST)
+const PROBLEMS = { OVERLOAD: 'Overload', HIGH_VOLTAGE: 'Voltage too high', LOW_VOLTAGE: 'Voltage too low' }
+export const problemText = ({ kind }) => PROBLEMS[kind] ?? valueText(kind)
+/** The violated limits of all runs, with the worst time of each object. It is null if no module examined the limits. */
+export function limitsOfRuns(runs) {
+  const examined = runs.filter((run) => run.result?.converged && run.result.violations)
+  if (!examined.length) return null
+  const all = examined.flatMap((run) => run.result.violations.map((item) => ({ ...item, permittedSeconds: item.permittedSeconds ?? null, time: run.scenarioTime })))
+  const size = ({ percent }) => Math.abs(percent - 100)
+  const kinds = Object.keys(PROBLEMS)
+  return Object.values(Object.groupBy(all, (item) => `${item.kind} ${item.object}`)).map((items) => ({ ...items.reduce((a, b) => size(b) > size(a) ? b : a), times: items.length }))
+    .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || size(b) - size(a) || a.name.localeCompare(b.name))
 }
 export const valueOfRun = (run, name) => run.result?.values.find((item) => item.name === name)?.value ?? ''

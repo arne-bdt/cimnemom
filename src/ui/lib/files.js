@@ -9,8 +9,15 @@ export function importPath(base, branch, kind = '') {
   return `${base}/cimxml?${parameters}`
 }
 
-export function exportPath(base, context, isDifference) {
+/** @param times the times of a day or of all data. With an empty list, the export contains the selected time. */
+export function exportPath(base, context, isDifference, times = []) {
   const parameters = new URLSearchParams(context)
+  if (times.length) {
+    parameters.set('scenarioTime', times[0])
+    parameters.set('until', times.at(-1))
+    // These selections are for one time only.
+    for (const name of ['start', 'version']) parameters.delete(name)
+  }
   if (isDifference) parameters.set('difference', 'true')
   return `${base}/cimxml?${parameters}`
 }

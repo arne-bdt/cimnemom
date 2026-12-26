@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges.Exchange;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -16,9 +17,13 @@ import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.OutputStream;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
@@ -51,8 +56,15 @@ public class ModelExport {
      */
     public record File(Exporter.Exported model, Register.Entry previous, UUID source) {
 
+        /** A person must see the content of a file in its name, for example 20260101T003000Z_north.example_SSH_001.xml. */
+        // [impl->dsn~export-file-names~1]
         public String name() {
-            return model.entry().model().replaceFirst("^urn:uuid:", "").replaceAll("[^A-Za-z0-9._-]", "_") + ".xml";
+            var part = Part.of(NodeFactory.createURI(model.entry().graph())).orElseThrow();
+            var version = model.entry().version();
+            var words = Stream.of(part.time(), part.owner(), part.profile(), part.kind() == Part.Kind.GRID ? "" : part.kind().name().toLowerCase(Locale.ROOT),
+                    // Without a version, only the identifier makes the name unique.
+                    version == null ? model.entry().model().replaceFirst("^urn:uuid:", "") : version.matches("\\d{1,2}") ? "0".repeat(3 - version.length()) + version : version);
+            return words.filter(word -> !word.isEmpty()).map(word -> word.replaceAll("[^A-Za-z0-9._-]", "-")).collect(Collectors.joining("_")) + ".xml";
         }
     }
 
@@ -70,7 +82,7 @@ public class ModelExport {
         var commit = store.resolve(dataset, selector);
         record.commit = commit;
         var scenario = Scenario.of(dataset, store.graphOrEmpty(dataset, commit, Scenario.GRAPH));
-        var context = contexts.period(dataset, selector, commit, scenario.start(), scenario.end());
+        var context = contexts.period(dataset, selector, commit, List.of(), scenario.start(), scenario.end());
         var access = users.forReading(dataset);
         long others = workingData.of(dataset, commit).keySet().stream().filter(access::canRead).count() - context.chosen().size();
         if (others > 0) {
@@ -82,6 +94,32 @@ public class ModelExport {
                         model.before() == null ? null : model.before().item().source(commit))).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
         return new Prepared(dataset, context, cimXml, files, others);
+    }
+
+    /**
+     * Prepare the models of all contexts from the scenario time of the request until a different time.
+     *
+     * @param until      the last scenario time
+     * @param difference if true, a model whose previous version is known becomes a difference model
+     */
+    // [impl->dsn~period-export~1]
+    public Prepared period(String dataset, ContextRequest request, Instant until, boolean difference, Exchange record) {
+        if (request.scenarioTime() == null || request.start() != null || request.version() != null || request.scenarioTime().isAfter(until)) {
+            throw new VersionException(Code.INVALID, "The parameter until needs an earlier scenarioTime, and it does not operate with start, version or model.");
+        }
+        var commit = store.resolve(dataset, request.selector());
+        record.commit = commit;
+        var context = contexts.period(dataset, request.selector(), commit, request.authorities(), request.scenarioTime(), until.plusMillis(1));
+        var names = context.chosen().stream().map(item -> item.data().part().model()).collect(Collectors.toSet());
+        var access = users.forReading(dataset);
+        // A result that does not agree with its inputs is the usual reason.
+        long others = workingData.of(dataset, commit).values().stream().filter(data -> data.part().kind() == Part.Kind.GRID && access.canRead(data.part().model())
+                && !names.contains(data.part().model()) && (request.authorities().isEmpty() || request.authorities().contains(data.authority()))
+                && data.start() != null && !data.start().isBefore(request.scenarioTime()) && !data.start().isAfter(until)).count();
+        if (others > 0) {
+            record.detail = "The archive does not contain " + others + " models of the period, because they do not agree with the other data.";
+        }
+        return prepare(dataset, context, null, difference, record, others);
     }
 
     /**
@@ -104,6 +142,10 @@ public class ModelExport {
                 }
             }
         }
+        return prepare(dataset, context, graphs, difference, record, 0);
+    }
+
+    private Prepared prepare(String dataset, Context context, List<String> graphs, boolean difference, Exchange record, long others) {
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
         // Find a problem before the register changes and before the client gets the first model.
         var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
@@ -113,7 +155,7 @@ public class ModelExport {
             return new File(model, previous, previous == null ? null : previous.revision());
         }).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
-        return new Prepared(dataset, context, cimXml, files, 0);
+        return new Prepared(dataset, context, cimXml, files, others);
     }
 
     private void check(String dataset, Context context, Exporter.Exported model) {

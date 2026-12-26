@@ -1,0 +1,181 @@
+# Work with cimnemom
+
+This book talks about versions, merges, contexts and results that are too old. [cimnemom](https://github.com/arne-bdt/cimnemom) is the server that belongs to it, and it does these things every day. This page is a tour through its web interface. You do not need it to read the book.
+
+It is a young project and not ready for productive use. So take the tour with sample data.
+
+## Start the demo
+
+You need Docker with Compose and a copy of the [repository](https://github.com/arne-bdt/cimnemom). This command builds and starts everything. The first time needs patience.
+
+```sh
+docker compose -f compose.demo.yaml up --build --wait
+```
+
+Open `http://localhost:8080`. The demo contains the dataset `demo` with Svedala and Belgovia, some rules and three projects. It also has four users. The [README](https://github.com/arne-bdt/cimnemom#try-the-demo) lists them with their password.
+
+| User | Role | On this tour |
+|---|---|---|
+| `uma` | Model user | Reads |
+| `mona` | Modeler | Changes data in branches, and asks for a review |
+| `max` | Model manager | Approves changes for the branch `main` |
+| `ada` | Model administrator | Manages schemas, rules, datasets and permissions |
+
+Start as `mona`. To be `max` at the same time, open a private window.
+
+::: warning The demo and the examples of this book
+The demo has a login, and this book never sends a password or a token. So **Use my endpoint** does not operate with the demo. To [ask your own grid](./own-data), start cimnemom without a login on your computer.
+:::
+
+## Find your way
+
+The menu groups the pages by the type of work. Above each page, you select the **Dataset** and the **Version**. The version is usually a branch, and `main` is the one that all users share. The button "Help" explains the page and links to a chapter of this book.
+
+If you are lost, go to "Start". It shows your open work, the reviews that wait for you, and the problems in the data.
+
+## Bring in your data
+
+*The problem: a CIMXML file does not say which values are numbers, and models depend on each other.*
+
+In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Files" and follow this sequence:
+
+1. **A dataset.** Enter a name and select "Make a dataset". It is a container with a history of its own.
+2. **Schemas.** Select "Add schemas" and take the RDFS files of your profiles from [ENTSO-E](https://github.com/entsoe/CGMES-AP). They are the [dictionary](./dictionary): from them, the server knows types and units.
+3. **Common data and boundaries.** These are the objects that [all grids share](./boundaries).
+4. **Grids.** EQ, SSH, and then TP and SV if you have them. A ZIP archive with all of them is fine.
+
+For steps 3 and 4, use "Import models". Look at the field "Content" first. The usual value is "as the header tells". A CGMES 3.0 boundary with the older header `md:FullModel` can look like a grid. For such a file, select "boundary". For common data with this header, select "common data".
+
+Each file or archive becomes one **commit**: a version with an author, a time and a message. Nothing is overwritten. The page "History" lists all commits, and "Models" shows which model exists for which time.
+
+## Find and understand data
+
+*The problem: one breaker is in several files, and none of them tells the whole story.*
+
+There are three ways to an object:
+
+- **Search** for a name or an identifier. A star replaces any text, for example `T1*`. The key `/` starts the search on each page.
+- **Data** lists all types. Select one to see its objects. "Show as a table" gives you the columns that you want.
+- **Grid structure**, a view of "Data", goes from a region to its substations and voltage levels.
+
+The page of an object puts the [profiles](./profiles) together again. The first table is from the profile that creates the object, and the others add more values. A keyword such as EQ or SSH stands next to each value. Names with a dotted line have a description from the schema. At the end, you see which objects refer to this one.
+
+"Diagrams and map" shows the same objects as a picture, if the data contains [DL or GL](./exchange#a-drawing-and-a-map). With "Make a diagram", you get a new one from the connections in the data.
+
+## Change and save
+
+*The problem: a half-complete change must not disturb the others.*
+
+Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Apply". The old value stays visible next to the new one. Change as many objects as you need. For many equal changes, "Edit the table" is faster.
+
+Then select "See and save the changes". The page "Your changes" shows each changed object. You can undo each of them, or select "Discard …" for all. When you are satisfied, write a message and select "Save". All changes together become one commit.
+
+Only a model manager can change `main`. So the page asks `mona` for the name of a new branch. A [branch](./parallel-plans#do-it-every-day) is a line of versions with a name, next to `main`.
+
+What if somebody changed the same value before you saved? The server saves nothing and shows the two sides. You select the correct value. This is the [three-way merge](./parallel-plans#put-the-changes-together) with a person for the difficult part.
+
+## Validate
+
+*The problem: a value can have the correct type and still be nonsense.*
+
+Go to "Validation", select a rule set, and then "Validate the data". A **rule set** is a group of [SHACL shapes](./validate-the-breakers) for one task. The report groups the results, and each one leads to its object.
+
+The demo has a few example rules. One of them says that a limit for a short time must not be lower than the permanent one. You know this problem from [Numbers that lie](./numbers#is-the-line-overloaded).
+
+On the page "Rules", a model administrator adds the shapes of ENTSO-E or other ones. There you also select when a rule set runs. It can run in the background, or it can stop an action if it finds an error.
+
+A report without results does not mean that the grid is correct. It means that [these rules](./validity) found nothing.
+
+## Ask a second person
+
+*The problem: nobody finds their own mistakes.*
+
+After `mona` saves into her new branch, she sees the page "Review". It lists all changes of the branch. She enters a title and selects "Ask for a review". This makes a **change set**: a proposal with a status and a history of comments.
+
+Now it is the turn of `max`. The change set waits on his page "Start". He reads the changes and has two choices:
+
+- "Approve and merge" brings the changes into `main`.
+- "Reject" sends them back. It needs a comment with the reason.
+
+If `mona` changes her branch in the meantime, the page says so. Nobody approves something that they did not see.
+
+## Plan the grid of the future
+
+*The problem: a new substation is ready in three years. Its data must exist now, but not in the grid of today.*
+
+A **project** is a plan with a target date and a branch of its own. Go to "Projects" and look at the time line of the demo. The table compares each project with the other data. Two of its columns:
+
+- "Parent": did somebody change the same data in `main`?
+- "Other projects": do two plans change the same objects? In the demo, two projects give the substation Alfavik different names.
+
+Select "New project" for a plan of your own. "Open the data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Use the newest data of the parent". A model manager selects "Agree to the project", and merges it later, when the plan becomes real.
+
+And how does the grid look on a certain day? Enter a date below "Future grid" and select "Calculate". The server adds all agreed projects up to this date to `main`. You can also include the projects that are only planned. The result is a grid that you can open and validate, but nothing in `main` changes. The page also names each project that did not fit, with the reason.
+
+## Try something without a risk
+
+*The problem: "what if" questions need many changes that nobody wants to keep.*
+
+A **scenario** is a separate copy of the data for a period. It is a dataset of its own. Go to "Scenarios", enter a name, a start and an end, and select "Make the scenario". You can limit it to some authorities, and you can leave out profiles.
+
+Change what you like. The scenario has no effect on its source, and new data in the source has no effect on the scenario. "Compare" shows what you changed since the start, or what is different in a second scenario.
+
+So when do you use what?
+
+| You want to | Use |
+|---|---|
+| Correct or change the grid of today | A branch and a review |
+| Prepare a change for a later date | A project |
+| Study a day or a week with other assumptions | A scenario |
+
+## See which versions belong together
+
+*The problem: "take the newest file of each profile" [gives an incorrect picture](./model-header#the-result-that-is-too-old).*
+
+A dataset can hold many grids, hours and versions. The **context** is the part that applies to you now. Near the top of many pages, a line shows the authorities and the scenario time. Open it to change them. The server then does this:
+
+1. It takes the newest inputs for this time, for example EQ and SSH.
+2. It follows their links to the other models that they need, such as the boundary.
+3. It adds a result, such as TP or SV, only if it was made from exactly these inputs.
+
+If you change a load, the old SV disappears from the context. That is not an error. It is a voltage for a [state that nobody assumes any more](./power-flow#a-result-has-an-expiry-date). The page then warns you: "The data is not complete." The link "Show the reasons" opens the page "Context". It shows the selected models, those that were left out, those that are missing, and why.
+
+Do you want to see the old result with its old inputs? Select "Start from the newest SV" there. The server then starts at the result and takes exactly the versions that it used.
+
+## Calculate a power flow
+
+*The problem: the data changed, and the result does not fit any more.*
+
+Go to "Power flow". Select one grid and a time, and look at the parameters. The usual values are a good start. Then select "Calculate the power flow". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations.
+
+If the calculation [converged](./power-flow#did-it-converge), you read: "The power flow has a solution." The table "Violated limits" then answers the next question: which lines carry too much, and where is the voltage outside of its limits?
+
+At first, only you see the result.
+
+- "Open the result" shows it with all the usual pages.
+- "Adopt it into …" brings it into your changes, your branch or a new branch.
+- "Discard" forgets it.
+
+If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
+
+The history keeps the module, its version, the parameters that you changed, and the version of the inputs. So next year, you can still say where the numbers come from.
+
+## Send it to somebody
+
+*The problem: the receiver must know exactly what you sent.*
+
+Go to "Files" and look at "Export". Select the authorities and the time, and then "Export models". You get an archive with CIMXML files for all models of the context.
+
+Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
+
+With "Only the differences from the last exchanged version", you get [difference models](./differences). If you prefer a different RDF database, select JSON-LD or Jelly as the format.
+
+## Stop the demo
+
+```sh
+docker compose -f compose.demo.yaml down
+```
+
+Your changes stay for the next start. With the option `--volumes`, the command also deletes them.
+
+*Source: the [documentation of cimnemom](https://github.com/arne-bdt/cimnemom/tree/main/docs). The ideas of versions, change sets and projects are also in the ENTSO-E CIM-based Network Model Management Implementation Guide, version 1.0.*

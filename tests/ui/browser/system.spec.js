@@ -37,9 +37,12 @@ function start(page, browserName) {
       await page.getByLabel('Name of the new dataset').fill(dataset)
       await page.getByRole('button', { name: 'Make a dataset' }).click()
       await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+      await expect(page.getByText('Do these steps in this sequence:')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Import models' })).toBeDisabled()
       await page.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
       await done('SteadyStateHypothesis')
       await expect(table('Schemas').getByRole('row')).toHaveCount(3)
+      await expect(page.getByRole('button', { name: 'Import models' })).toBeEnabled()
     })
     await test.step('import models', async () => {
       await page.locator('#models').setInputFiles([data('eq.xml'), data('ssh.xml')])
@@ -853,7 +856,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~2]
+// [utest->dsn~ui-calculation~3]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   const { problems, dataset, heading } = start(page, `flow-${browserName}`)
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
@@ -881,6 +884,11 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await button('Calculate the power flow').click()
     await expect(page.getByText('The power flow has a solution.')).toBeVisible({ timeout: 60_000 })
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText('transformerVoltageControlOn = true')
+    const limits = page.getByRole('region', { name: 'Violated limits' })
+    await expect(limits.getByRole('row').nth(1)).toContainText('Overload')
+    await limits.getByRole('link').first().click({ timeout: 30_000 })
+    await expect(page.getByText(/^You see the result of the power flow of/)).toBeVisible()
+    await page.goBack()
   })
   await test.step('open and adopt the result', async () => {
     await button('Open the result').click({ timeout: 30_000 })
@@ -905,6 +913,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await button('Calculate the power flow').click()
     await expect(page.getByText('2 of 2 times complete.')).toBeVisible({ timeout: 60_000 })
     await expect(page.getByRole('region', { name: 'Results of the times' }).getByRole('row')).toHaveCount(3)
+    await expect(page.getByRole('region', { name: 'Violated limits' }).getByRole('columnheader', { name: 'Worst time' })).toBeVisible()
     await page.getByRole('button', { name: /^Open the result of 2030-01-01/ }).click()
     await expect(page.getByText('You see the result of the power flow of')).toBeVisible()
     expect(page.url()).toContain('scenarioTime=2030-01-01T00')

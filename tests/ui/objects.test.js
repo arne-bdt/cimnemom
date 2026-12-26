@@ -156,6 +156,7 @@ describe('the files', () => {
     expect([typeOf('a.ZIP'), typeOf('a.xml'), typeOf('a.rdf')]).toEqual(['application/zip', 'application/xml', 'application/xml'])
     expect(importPath('/g', 'my branch', 'common')).toBe('/g/cimxml?branch=my+branch&kind=common')
     expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true)).toBe('/g/cimxml?mas=a&difference=true')
+    expect(exportPath('/g', new URLSearchParams({ mas: 'a', scenarioTime: 'x', start: 'SV' }), false, ['1', '2', '3'])).toBe('/g/cimxml?mas=a&scenarioTime=1&until=3')
   })
   // [utest->dsn~ui-export~1]
   it('have an address for each type of export', () => {

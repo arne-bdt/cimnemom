@@ -21,12 +21,15 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -117,6 +120,8 @@ public final class Importer {
     /** All models of the request, by their identifiers. */
     private final Map<String, Model> models = new LinkedHashMap<>();
     private final Map<String, Candidate> candidates = new LinkedHashMap<>();
+    /** The model that each difference model of the request changes. */
+    private final Map<String, String> bases = new HashMap<>();
 
     /**
      * @param state  the newest commit of the branch
@@ -212,6 +217,7 @@ public final class Importer {
                     var model = cimXml.difference(document, base, target);
                     requireNoEdit(base, model);
                     add(model);
+                    bases.put(model.model().toString(), base.model().toString());
                     waiting.remove(document);
                     progress = true;
                 } catch (VersionException e) {
@@ -379,6 +385,9 @@ public final class Importer {
             requireSameAuthority(part, group, current);
             var last = group.getLast();
             boolean isNewest = replaces(last, current);
+            if (isNewest) {
+                requireNothingLost(last, group, current);
+            }
             int position = 0;
             for (var candidate : group) {
                 if (candidate == last && isNewest) {
@@ -396,6 +405,47 @@ public final class Importer {
             }
         });
         return beside;
+    }
+
+    /** Two difference models can change the same model. Each one contains only its own changes, and the changes of the other one would disappear. */
+    // [impl->dsn~difference-model-import~6]
+    private void requireNothingLost(Candidate last, List<Candidate> group, WorkingData current) {
+        var id = last.model.model().toString();
+        if (!bases.containsKey(id)) {
+            return;
+        }
+        var others = Stream.concat(group.stream().map(other -> other.model.model().toString()).filter(bases::containsKey),
+                current == null ? Stream.empty() : Stream.ofNullable(current.imported())).filter(other -> !other.equals(id) && !other.equals(bases.get(id))).toList();
+        // Usually, a difference model changes the present version. Then the service does not read the history.
+        if (others.isEmpty()) {
+            return;
+        }
+        var before = previousVersions(id);
+        others.stream().filter(other -> !before.contains(other))
+                .filter(other -> !Collections.disjoint(previousVersions(other), before)).findFirst().ifPresent(other -> {
+                    throw new VersionException(Code.MODEL_CONFLICT, "The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
+                            + " also comes from an earlier version, and its changes would disappear. Make a branch at the commit of the earlier version, import the difference model there, and merge the branches.");
+                });
+    }
+
+    /** The model and all models that it replaces, directly or through others. */
+    private Set<String> previousVersions(String id) {
+        var result = new LinkedHashSet<String>();
+        var next = new ArrayDeque<>(List.of(id));
+        while (!next.isEmpty()) {
+            var version = next.pop();
+            if (result.add(version)) {
+                Optional.ofNullable(bases.get(version)).ifPresent(next::add);
+                var model = models.get(version);
+                var entry = model == null ? register.model(version) : null;
+                if (model != null) {
+                    next.addAll(model.values(model.form().previous()));
+                } else if (entry != null) {
+                    next.addAll(entry.values(CimHeaderForm::previous));
+                }
+            }
+        }
+        return result;
     }
 
     /** The name of a graph contains a short form of the authority. Two authorities could have the same short form. */

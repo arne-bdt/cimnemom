@@ -99,15 +99,18 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~5`
+`dsn~difference-model-import~6`
 
 Status: approved
 
 The service finds the superseded model in the same request or in the register, and reads its content from its commit. All reverse differences and preconditions must be in this content, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile, no scenario time or no dependencies, the value of the old header stays. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
 
+A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The same applies to two difference models in one request. A full model always replaces the data, because it is complete.
+
 Covers:
 - `req~import-difference~2`
 - `req~difference-fits~2`
+- `req~difference-keeps-changes~1`
 
 Needs: impl, utest
 
@@ -189,6 +192,34 @@ The service compares the content of the exported model with the content of the m
 
 Covers:
 - `req~export-difference~2`
+
+Needs: impl, utest
+
+### Export of a Period
+`dsn~period-export~1`
+
+Status: approved
+
+With the parameter `until`, the export contains the models of all [contexts](contexts.md#resolution-of-a-context) from `scenarioTime` until this time, including both. A model for more than one time is in the archive one time. The parameter `mas` selects the authorities. The parameters `graph`, `start`, `version` and `model` do not operate together with `until`.
+
+The response header `Cimnemom-Left-Out` and the exchange log contain the number of the other models in the period. Usually, they are results that do not agree with their inputs.
+
+Covers:
+- `req~export-period~1`
+
+Needs: impl, utest
+
+### Names of Exported Files
+`dsn~export-file-names~1`
+
+Status: approved
+
+A name contains the scenario time, the short form of the authority, the profile and the version. The name of a boundary or common data also contains this word. An example is `20260101T003000Z_north.example_SSH_001.xml`. A model without a version has its identifier in the name.
+
+The [scenario export](scenarios.md) uses the same names. Some processes need names with more parts, for example the business process. The service does not know them.
+
+Covers:
+- `req~export-names~1`
 
 Needs: impl, utest
 

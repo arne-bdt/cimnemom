@@ -1,0 +1,36 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?line ?limit (ROUND(1000 * MAX(?square)) / 1000 AS ?loadingSquared)
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?patl cim:OperationalLimit.OperationalLimitSet
+      /cim:OperationalLimitSet.Terminal ?terminal ;
+      cim:OperationalLimit.OperationalLimitType ?type .
+    ?terminal cim:Terminal.ConductingEquipment ?l .
+    ?l a cim:ACLineSegment ; cim:IdentifiedObject.name ?line .
+  }
+  GRAPH cgmes:model:SSH { ?patl cim:CurrentLimit.value ?limit }
+  GRAPH cgmes:model:TP { ?terminal cim:Terminal.TopologicalNode ?bus }
+  GRAPH cgmes:model:SV {
+    ?flow cim:SvPowerFlow.Terminal ?terminal ;
+      cim:SvPowerFlow.p ?p ;
+      cim:SvPowerFlow.q ?q .
+    ?voltage cim:SvVoltage.TopologicalNode ?bus ; cim:SvVoltage.v ?v .
+  }
+  # Only the permanent limits, and not the limits for a short time
+  FILTER EXISTS {
+    GRAPH cgmes:model:EQ { ?type cim:OperationalLimitType.isInfiniteDuration true }
+  }
+  BIND (xsd:decimal(STR(?p)) AS ?mw)
+  BIND (xsd:decimal(STR(?q)) AS ?mvar)
+  BIND (xsd:decimal(STR(?v)) AS ?kv)
+  BIND (xsd:decimal(STR(?limit)) / 1000 AS ?ka)
+  # The square of the current, divided by the square of the limit
+  BIND ((?mw * ?mw + ?mvar * ?mvar) / (3 * ?kv * ?kv * ?ka * ?ka) AS ?square)
+}
+GROUP BY ?l ?line ?limit
+ORDER BY DESC(MAX(?square)) ?line
+LIMIT 10

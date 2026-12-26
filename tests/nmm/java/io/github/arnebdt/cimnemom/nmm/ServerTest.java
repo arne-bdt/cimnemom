@@ -478,12 +478,12 @@ class ServerTest extends ServerTestBase {
         var part = "cgmes:model:EQ";
         var model = send("GET", "/" + dataset + "/cimxml?graph=" + encode(part), null);
         assertThat(model.body()).contains("md:FullModel rdf:about=\"urn:uuid:" + M2, ">b<");
-        assertThat(model.headers().firstValue("Content-Disposition").orElseThrow()).contains(M2 + ".xml");
+        assertThat(model.headers().firstValue("Content-Disposition").orElseThrow()).contains("\"example.org_north_EQ_" + M2 + ".xml");
         var change = send("GET", "/" + dataset + "/cimxml?difference=true&graph=" + encode(part), null);
         assertThat(change.body()).contains("dm:DifferenceModel", ">a<", ">b<");
         var archive = client.send(request("GET", "/" + dataset + "/cimxml?difference=true", new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.body()))) {
-            assertThat(zip.getNextEntry().getName()).isEqualTo(M2 + ".xml");
+            assertThat(zip.getNextEntry().getName()).endsWith("EQ_" + M2 + ".xml");
             assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).contains("dm:DifferenceModel");
             assertThat(zip.getNextEntry()).isNull();
         }
@@ -622,13 +622,19 @@ class ServerTest extends ServerTestBase {
                 + "FILTER (?t < '2026-06-01T00:00:00Z'^^<http://www.w3.org/2001/XMLSchema#dateTimeStamp>) }", "")).isEqualTo("n\n1\n");
     }
 
+    private static String modelOf(String document) {
+        var id = java.util.regex.Pattern.compile("(?:FullModel|DifferenceModel|Dataset|DifferenceSet) rdf:about=\"urn:uuid:([^\"]*)").matcher(document);
+        assertThat(id.find()).isTrue();
+        return id.group(1) + ".xml";
+    }
+
     private List<String> entries(String parameters) throws Exception {
         var response = client.send(request("GET", "/" + dataset + "/cimxml" + parameters, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).isEqualTo(200);
         var names = new ArrayList<String>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(response.body()))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                names.add(entry.getName());
+                names.add(modelOf(new String(zip.readAllBytes(), StandardCharsets.UTF_8)));
             }
         }
         return names;
@@ -641,7 +647,7 @@ class ServerTest extends ServerTestBase {
         update("INSERT DATA { GRAPH <cgmes:model:EQ:example.org_south> { :x a <http://iec.ch/TC57/CIM100#Breaker> } }");
         var response = client.send(request("GET", "/" + dataset + "/cimxml?difference=true", new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
         try (var zip = new ZipInputStream(new ByteArrayInputStream(response.body()))) {
-            assertThat(zip.getNextEntry().getName()).isEqualTo(M1 + ".xml");
+            assertThat(zip.getNextEntry().getName()).endsWith("EQ_" + M1 + ".xml");
             assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).contains("md:FullModel");
             zip.getNextEntry();
             assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).contains("dm:DifferenceModel", "Supersedes rdf:resource=\"urn:uuid:" + M2);

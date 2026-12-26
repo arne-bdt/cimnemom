@@ -2,6 +2,7 @@
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { CONTENTS, may, mayChange, saveContent, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
+  import { timeChoices } from '../lib/calculations.js'
   import { describeFile, exportPath, FORMATS, importPath, loadPath, runSteps, save, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { createBranch, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
@@ -42,8 +43,12 @@
     event.target.value = ''
     if (steps.length) run(steps)
   }
+  /** One archive can contain many times, for example a day. */
+  let timeChoice = $state('')
+  const choices = $derived(timeChoices(selection, data.entries))
+  const times = $derived(choices.find(({ text }) => text === timeChoice) ?? choices[0])
   const exportFiles = () => run([['Export', async () => {
-    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference) : viewPath(data.base, parameters, format))
+    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times) : viewPath(data.base, parameters, format))
     save(file.name, file.content)
     return describeFile(file)
   }]])
@@ -174,6 +179,11 @@
       <Select size="sm" labelText="Format" bind:selected={format}>
         {#each FORMATS as [value, text] (value)}<SelectItem {value} {text} />{/each}
       </Select>
+      {#if format === 'cimxml' && choices.length}
+        <Select size="sm" labelText="Times" selected={times.text} on:update={(event) => { timeChoice = event.detail }}>
+          {#each choices as { text } (text)}<SelectItem value={text} {text} />{/each}
+        </Select>
+      {/if}
       {#if format === 'cimxml'}<Checkbox labelText="Only the differences from the last exchanged version" bind:checked={isDifference} />{/if}
       <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
     </section>

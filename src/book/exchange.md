@@ -13,9 +13,20 @@ A breaker was built in 1998 and will stay for decades. Its position changes on a
 
 Where two grids meet, a small extra model describes the common points. It is the [boundary](./boundaries). Older versions have a special profile for it, Equipment Boundary (EQBD).
 
-There are more profiles: Short Circuit (SC), Operation (OP), Dynamics (DY), Diagram Layout (DL) and Geographical Location (GL).
+There are more profiles: Short Circuit (SC), Operation (OP), Dynamics (DY), and [two for pictures](#a-drawing-and-a-map), Diagram Layout (DL) and Geographical Location (GL).
 
 The equipment stays the same for a long time. For the next hour, you send only a new SSH, TP and SV.
+
+## A drawing and a map
+
+EQ knows that a breaker is connected to a busbar. It does not know where to draw it. Two profiles add this:
+
+- **DL** is for drawings. A `cim:Diagram` contains diagram objects. Each of them can point to an object of the grid, and its points have an x and a y on the drawing. One breaker can be on many drawings, each time at a different place.
+- **GL** is for maps. A `cim:Location` belongs to an object of the grid, and its points are coordinates in the real world. A substation needs one point, and a line can have a long row of them. The location also names its coordinate system.
+
+So DL is about what is easy to read, and GL is about where things are. A power flow needs neither of them, because the length of a line is a value in EQ. The files are optional, and you can exchange them separately. Take care with GL: exact locations of a real grid are often confidential.
+
+The sample data of this book contains no DL and no GL. The drawings on these pages belong to the book, and not to the data.
 
 ## A label on each file
 
@@ -49,6 +60,6 @@ Svedala has everything for this story. It has the neighbour Belgovia, a boundary
 
 That is enough to ask real questions.
 
-*Sources: IEC 61970-600-1 and 600-2; ENTSO-E CGM Building Process Implementation Guide, version 2.0.*
+*Sources: IEC 61970-600-1 and 600-2, with the CGMES 3.0 vocabularies for DL and GL. ENTSO-E CGM Building Process Implementation Guide, version 2.0.*
 
 Next: [Everything is a triple](./what-is-rdf)
