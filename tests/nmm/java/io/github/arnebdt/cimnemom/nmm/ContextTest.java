@@ -388,4 +388,57 @@ class ContextTest extends GridTestBase {
         loadSecondSsh();
         assertProblem(send("GET", query + encode("<cgmes:model:SV>"), null), 409, "model_conflict");
     }
+
+    private JsonNode differences(String parameters, String with) throws Exception {
+        var response = send("GET", "/" + dataset + "/context/differences?" + parameters + "&with=" + encode(with), null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JsonMapper.shared().readTree(response.body());
+    }
+
+    private void power(String time, String values) throws Exception {
+        var response = send("POST", "/" + dataset + "/update?scenarioTime=" + time + mas(NORTH), "PREFIX cim: <http://iec.ch/TC57/CIM100#> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>"
+                + " INSERT DATA { GRAPH <cgmes:model:SSH> { " + values + " } }", "Content-Type", "application/sparql-update");
+        assertThat(response.statusCode()).as(response.body()).isLessThan(300);
+    }
+
+    // [utest->dsn~context-differences~1]
+    @Test
+    void aClientCanCompareTwoStates() throws Exception {
+        loadNorth();
+        load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh 2", EQ));
+        assertThat(differences("scenarioTime=" + T2 + mas(NORTH), "scenarioTime=" + T1 + mas(NORTH)).get("graphs").toString())
+                .contains("{\"graph\":\"cgmes:model:SV\",\"state\":\"MISSING\"}");
+        power(T1, "<urn:uuid:a> cim:EnergyConsumer.p \"10.1\"^^xsd:float . <urn:uuid:b> cim:EnergyConsumer.p \"5\"^^xsd:float . <urn:uuid:c> cim:EnergyConsumer.p \"1.0\"^^xsd:float . <urn:uuid:old> a cim:Switch ; cim:Switch.open true");
+        power(T2, "<urn:uuid:a> cim:EnergyConsumer.p \"10.3\"^^xsd:float . <urn:uuid:b> cim:EnergyConsumer.p \"-7\"^^xsd:float . <urn:uuid:c> cim:EnergyConsumer.p \"1\"^^xsd:float . <urn:uuid:new> a cim:Switch");
+        var second = "scenarioTime=" + T2 + mas(NORTH);
+        var result = differences(second, "scenarioTime=" + T1 + mas(NORTH));
+        assertThat(result.get("graphs").toString()).contains("{\"graph\":\"cgmes:model:EQ\",\"state\":\"SAME\"}", "{\"graph\":\"cgmes:model:SSH\",\"state\":\"DIFFERENT\"}");
+        var group = "{\"graph\":\"cgmes:model:SSH\",\"kind\":\"%s\",\"name\":\"http://iec.ch/TC57/CIM100#%s\",\"count\":%s}";
+        // The consumer c has the same number. An object that exists on one side has no different values.
+        assertThat(result.get("groups").toString()).contains(group.formatted("NEW", "Switch", 1), group.formatted("DELETED", "Switch", 1),
+                group.formatted("VALUE", "EnergyConsumer.p", "2,\"largest\":-12,\"sum\":-11.8")).doesNotContain("Switch.open");
+        assertThat(result.has("items")).isFalse();
+        var name = "&graph=cgmes:model:SSH&name=" + encode("http://iec.ch/TC57/CIM100#EnergyConsumer.p");
+        var items = differences(second + name, "scenarioTime=" + T1 + mas(NORTH)).get("items");
+        assertThat(items.size()).isEqualTo(2);
+        assertThat(items.get(0).get("object").asString()).isEqualTo("urn:uuid:b");
+        assertThat(items.get(0).get("before").get(0).get("value").asString()).isEqualTo("5");
+        assertThat(items.get(1).get("difference").asString()).isEqualTo("0.2");
+        assertThat(differences(second + name + "&offset=1&limit=1", "scenarioTime=" + T1 + mas(NORTH)).get("items").get(0).get("object").asString()).isEqualTo("urn:uuid:a");
+        assertThat(differences(second, second).get("groups").isEmpty()).isTrue();
+    }
+
+    // [utest->dsn~context-differences~1]
+    @Test
+    void aClientCanCompareTwoVersions() throws Exception {
+        loadNorth();
+        var first = context("mas=" + encode(NORTH)).get("commit").asString();
+        power(T1, "<urn:uuid:a> cim:EnergyConsumer.p \"10\"^^xsd:float");
+        var result = differences("mas=" + encode(NORTH), "commit=" + first + mas(NORTH));
+        assertThat(result.get("otherCommit").asString()).isEqualTo(first);
+        assertThat(result.get("groups").size()).isEqualTo(1);
+        assertThat(result.get("groups").get(0).get("count").asInt()).isEqualTo(1);
+        assertThat(send("GET", "/" + dataset + "/context/differences?with=" + encode("branch=nothing"), null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/" + dataset + "/context/differences?with=&name=x", null).statusCode()).isEqualTo(400);
+    }
 }

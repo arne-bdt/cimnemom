@@ -138,3 +138,7 @@ export function outagesOfRuns(runs) {
   return Object.values(Object.groupBy(all, (item) => item.object)).map((items) => ({ ...items.sort(compare)[0], times: items.length })).sort(compare)
 }
 export const valueOfRun = (run, name) => run.result?.values.find((item) => item.name === name)?.value ?? ''
+
+/** The newest older result for the same authorities and the same time, or undefined. */
+export const previousResult = (list, item, run) => list.filter((other) => other.branch && other.id !== item.id && other.created < item.created && `${other.request.authorities}` === `${item.request.authorities}`
+  && other.runs.some(({ status, scenarioTime }) => status === 'DONE' && scenarioTime === run.scenarioTime)).toSorted((a, b) => a.created < b.created ? 1 : -1)[0]

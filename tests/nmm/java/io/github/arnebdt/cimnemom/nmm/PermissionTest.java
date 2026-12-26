@@ -118,6 +118,8 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/models", List.of("models", "models?branch=work"));
         paths.put("/{dataset}/cimxml", List.of("cimxml?mas=" + encode(NORTH)));
         paths.put("/{dataset}/cimxml/log", List.of("cimxml/log"));
+        paths.put("/{dataset}/context/differences", List.of("context/differences?mas=" + encode(NORTH) + "&with=" + encode("branch=work&mas=" + encode(NORTH)),
+                "context/differences?mas=" + encode(NORTH) + "&graph=cgmes:model:SSH&name=" + encode("http://iec.ch/TC57/CIM100#IdentifiedObject.name") + "&with=" + encode("branch=work&mas=" + encode(NORTH))));
         paths.put("/{dataset}/context/data", List.of("context/data?format=jsonld&mas=" + encode(NORTH)));
         paths.put("/{dataset}/validations", List.of("validations", "validations?commit=" + changed));
         paths.put("/{dataset}/change-sets", List.of("change-sets"));

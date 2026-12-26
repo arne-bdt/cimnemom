@@ -11,6 +11,7 @@ import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
+import io.github.arnebdt.cimnemom.web.ViewHeader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -259,7 +260,15 @@ public class StoreClient {
 
     /** The result of a CONSTRUCT query. */
     public Graph construct(String dataset, UUID commit, String query) {
+        return construct(dataset, commit, null, query);
+    }
+
+    /** @param view the names of the graphs in the query as a {@link ViewHeader}, or null */
+    public Graph construct(String dataset, UUID commit, String view, String query) {
         var headers = new HttpHeaders();
+        if (view != null) {
+            headers.set(ViewHeader.NAME, view);
+        }
         headers.set(HttpHeaders.ACCEPT, Lang.NTRIPLES.getHeaderString());
         headers.set(HttpHeaders.CONTENT_TYPE, "application/sparql-query");
         try (var answer = send(HttpMethod.POST, path(dataset, "/sparql?commit=" + commit), headers, query.getBytes(StandardCharsets.UTF_8))) {

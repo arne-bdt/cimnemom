@@ -98,3 +98,10 @@ describe('the calculations', () => {
     expect(['main', '01234567-89ab-7def-8123-456789abcdef', 'temporary-1', 'temporary-2'].map(target)).toEqual(['main', null, 'temporary-1', null])
   })
 })
+
+it('a result has a previous result with the same authorities and the same time', () => {
+  const item = (id, created, scenarioTime, status = 'DONE', authorities = ['a']) => ({ id, created, branch: `temporary-${id}`, request: { authorities }, runs: [{ status, scenarioTime }] })
+  const list = [item('5', '05', 't1'), item('4', '04', 't2'), item('3', '03', 't1', 'FAILED'), item('2', '02', 't1'), item('1', '01', 't1'), item('0', '03', 't1', 'DONE', ['b'])]
+  expect(calculations.previousResult(list, list[0], list[0].runs[0]).id).toBe('2')
+  expect(calculations.previousResult(list, list[4], list[4].runs[0])).toBe(undefined)
+})

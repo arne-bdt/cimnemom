@@ -31,6 +31,7 @@ export const VIEWS = {
   calculation: { page: 'Calculation', title: 'Power flow', key: ['dataset'], help: 'Select the data and start the calculation. You see the result first in a copy. Then you can adopt it into the branch, or discard it. The page remembers your parameters.', book: 'power-flow' },
   scenarios: { page: 'Scenarios', title: 'Scenarios', help: 'A scenario is a separate copy of the data for a period. Your changes in it have no effect on the official data.', book: 'work-with-cimnemom' },
   compare: { page: 'Compare', title: 'Compare scenarios', area: 'scenarios', help: 'The page shows what is different between a scenario and its start, or between two scenarios.', book: 'work-with-cimnemom' },
+  differences: { page: 'Differences', title: 'Compare', key: ['dataset'], help: 'Select a second state: a different time, version or authority, or the result of a calculation. The table shows what is different. Select a line to see its objects, with the largest difference first.', book: 'work-with-cimnemom' },
   overview: { page: 'Overview', title: 'Models', reload: 'Models', isAll: true, help: 'A row is one authority and one profile. A column is one scenario time. Each cell shows the last exchanged version.', book: 'model-header' },
   validation: { page: 'Validation', title: 'Validation', key: ['dataset'], help: 'Select a rule set and start the validation. The report shows each object with a problem.', book: 'validate-the-breakers' },
   review: { page: 'Review', title: 'Review', key: ['dataset', 'at'], help: 'A change set asks a model manager to approve the changes of a branch. A decision needs only this page.', book: 'work-with-cimnemom' },
@@ -47,7 +48,7 @@ export const FIRST = 'start'
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
 
 /** The menu. The groups are the types of work, because one user usually does only some of them. */
-export const MENU = [['Work', ['start', 'objects', 'diagrams', 'projects', 'calculation', 'scenarios']], ['Check', ['overview', 'validation', 'review', 'context', 'history']], ['Manage', ['files', 'rules', 'permissions', 'settings']]]
+export const MENU = [['Work', ['start', 'objects', 'diagrams', 'projects', 'calculation', 'scenarios']], ['Check', ['overview', 'differences', 'validation', 'review', 'context', 'history']], ['Manage', ['files', 'rules', 'permissions', 'settings']]]
 export const areaOf = (view) => VIEWS[view].area ?? view
 
 /** The pages with a reload, and their names for the user. */

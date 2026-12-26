@@ -147,6 +147,24 @@ Covers:
 
 Needs: dsn
 
+### Compare Two States
+`req~compare-states~1`
+
+Status: approved
+
+A user must be able to compare two contexts of a dataset. They can have different scenario times, versions or authorities. One of them can also contain the result of a calculation.
+
+The server must show which properties have different values, and which objects exist only in one context. For numbers, the user must see the largest difference first.
+
+The server must also tell which profiles exist only in one context.
+
+Rationale: After a calculation without a solution, an engineer asks what is different from the last hour. The same question occurs after a new version, and for two results with different parameters.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
 ### Copy Data to a Different Time
 `req~time-copy~1`
 

@@ -68,6 +68,8 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R275 | 2026-12-27 | Outages (N-1) are a second function of a module. The result is a report without a branch. | It is the next question of an engineer after a power flow. An outage is not a state that somebody stores in a model. | `req~calculation-outages~1`, `dsn~powsybl-outages~1`, `dsn~calculation-module-interface~4` |
 | R276 | 2026-12-27 | The module changes the method of OpenLoadFlow for outages, and the exact method is the usual one. | The original method found no solution for 47 of 183 outages of a grid with a high load. All have one. The quick method needs a third of the time, and the user can select it. | `dsn~powsybl-outages~1` |
 | R277 | 2026-12-27 | Only the element itself fails, and not its complete protection zone. | Many models contain no breakers. A list of outages from the data, for example from the network code profiles, is a later step. | `dsn~powsybl-outages~1` |
+| R278 | 2026-12-27 | The page "Compare" is separate from the comparison of scenarios. | A scenario is a different dataset with an origin. Two states of one dataset have no origin, and the numbers are more important there. | `req~compare-states~1`, `dsn~ui-differences~1` |
+| R279 | 2026-12-27 | The store finds the differences with a SPARQL query, and the service makes the groups. | The graphs stay in the store. The query is portable. | `dsn~context-differences~1` |
 
 ## Questions
 

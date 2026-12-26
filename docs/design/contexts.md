@@ -214,6 +214,33 @@ Covers:
 
 Needs: impl, utest
 
+### Differences between Two Contexts
+`dsn~context-differences~1`
+
+Status: approved
+
+`GET /{dataset}/context/differences?scenarioTime=…&with=…` compares the context of the address with a second one. The parameter `with` contains the encoded parameters of the second context.
+
+| Member | Content |
+|---|---|
+| `graphs` | The state of each graph: `SAME`, `DIFFERENT`, `ADDED` (only in the first context) or `MISSING` (only in the second context) |
+| `groups` | One entry for each property with different values, and for each class with new or missing objects. For numbers, `largest` is the largest difference, and `sum` is the sum of all differences. |
+| `items` | The objects of one group with their values. The parameters `graph`, `kind` and `name` select the group. `offset` and `limit` select a part. |
+
+- **No work for equal data:** if the two contexts use the same version of a graph, the server does not read it. Usually, this applies to EQ.
+- **The store compares:** a query for each side finds the statements that the other side does not contain. Thus only the differences go to the service. With more than 500,000 of them, the service returns the status 413.
+- **Numbers:** the values 1 and 1.0 are equal. A difference is the first value minus the second value, as a decimal number.
+- **Objects:** an object is new if only the first context contains its class. Its properties are then not in the groups.
+- **Permissions:** the service first finds the two contexts for the user. Thus the result contains only data that the user can read.
+- **Memory:** the service keeps the last results, because a user opens more than one group.
+
+For two grids with 95 MB, the first answer needs approximately 2 to 4 seconds.
+
+Covers:
+- `req~compare-states~1`
+
+Needs: impl, utest
+
 ### Copy to a Different Time
 `dsn~time-copy~1`
 

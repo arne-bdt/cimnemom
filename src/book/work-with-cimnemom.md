@@ -162,6 +162,14 @@ To examine the [failure of single elements](./power-flow#what-if-a-line-fails), 
 
 If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
 
+### What changed since the last hour?
+
+Yesterday's calculation had a solution, and today's has none. Go to "Compare" and select the two times. The first table names each property that is different: the active power of 73 loads, for example, with a sum of +2,084 MW. Select the line, and the largest changes are at the top. This is usually where the search ends.
+
+The same page compares two versions, or the results of two calculations. Change one parameter, calculate again, and select "Compare the result".
+
+### Where the numbers come from
+
 The history keeps the module, its version, the parameters that you changed, and the version of the inputs. So next year, you can still say where the numbers come from.
 
 ## Send it to somebody

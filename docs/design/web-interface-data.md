@@ -240,6 +240,26 @@ Covers:
 
 Needs: impl, utest
 
+### Page for the Comparison
+`dsn~ui-differences~1`
+
+Status: approved
+
+The page "Compare" shows the [differences](contexts.md#differences-between-two-contexts) between the selected data and a second state. The user selects the version, the scenario time and the authority of the second state. The versions also contain the results of the user's calculations.
+
+Without a selection, the second state is the scenario time before the selected one. For a different version, it is the same time.
+
+The first table contains one line for each property. It shows a sum only for powers, because a sum of voltages has no meaning. The user selects a line, and the second table shows the objects with the two values.
+
+The names of the states contain only what is different, for example only the two times. The address contains all selections.
+
+The page for calculations opens this page for a result. The second state is then the result of the calculation before it, or the data before the calculation. For a time without a solution, it is the time before.
+
+Covers:
+- `req~compare-states~1`
+
+Needs: impl, utest
+
 ### Power Flow Page
 `dsn~ui-calculation~4`
 

@@ -929,6 +929,22 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByText('You see the result of the power flow of')).toBeVisible()
     expect(page.url()).toContain('scenarioTime=2030-01-01T00')
   })
+  // [utest->dsn~ui-differences~1]
+  await test.step('compare two times', async () => {
+    const other = unzip(zip('grids'), 'Svedala_SSH').replace(/(FullModel rdf:about=")[^"]*/, '$1urn:uuid:30000000-0000-4000-8000-0000000000ab').replace(/(<md:Model\.scenarioTime>)[^<]*/, '$12030-01-01T01:30:00Z')
+      .replace(/(<cim:EnergyConsumer\.p>)([^<]*)/g, (_, tag, value) => `${tag}${Number(value) + 1}`)
+    await send('POST', `/${dataset}/cimxml`, other, 'application/xml')
+    await page.goto(`/?dataset=${dataset}&view=differences&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
+    const groups = page.getByRole('region', { name: 'Differences', exact: true })
+    await expect(groups.getByRole('row')).toHaveCount(2)
+    await expect(groups.getByRole('row').nth(1)).toContainText(/Energy consumer.*SSH.*73.*1.*73.*MW/)
+    await groups.getByRole('button', { name: 'p', exact: true }).click()
+    const objects = page.getByRole('region', { name: 'Energy consumer: p' })
+    await expect(objects.getByRole('row')).toHaveCount(74)
+    await expect(objects.getByRole('row').nth(1)).toContainText('Conform load')
+    await page.getByLabel('and the scenario time').selectOption({ index: 2 })
+    await expect(page.getByText('These are the same data.')).toBeVisible()
+  })
   await test.step('examine the outages', async () => {
     await page.goto(`/?dataset=${dataset}&view=calculation&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
     await page.getByLabel('Calculation', { exact: true }).selectOption({ label: 'Outages (N-1)' })

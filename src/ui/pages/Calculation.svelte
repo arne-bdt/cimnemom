@@ -3,6 +3,7 @@
   import { may, mayChange, whoChanges } from '../lib/access.js'
   import * as calculations from '../lib/calculations.js'
   import { merge } from '../lib/changes.js'
+  import { writeOther } from '../lib/differences.js'
   import * as model from '../lib/model.js'
   import { rememberGrid } from '../lib/projects.js'
   import { createBranch, deleteBranch, problemOfBranch, readEdits } from '../lib/session.js'
@@ -100,6 +101,13 @@
   const open = (item, run, view) => {
     remember(item)
     navigate({ ...model.NO_DETAILS, view, at: `branch=${item.branch}`, into: '', mas: item.request.authorities, scenarioTime: run.scenarioTime ?? '' })
+  }
+  /** Compare a result with the previous one or with the data before the calculation. For a time without a solution, compare the inputs with the time before. */
+  const compare = (item, run) => {
+    if (item.branch) remember(item)
+    const previous = calculations.previousResult(newest, item, run)
+    navigate({ ...model.NO_DETAILS, view: 'differences', at: item.branch ? `branch=${item.branch}` : `commit=${item.commit}`, into: '', mas: item.request.authorities, scenarioTime: run.scenarioTime ?? '',
+      with: item.branch && run.status === 'DONE' ? writeOther({ at: previous ? `branch=${previous.branch}` : `commit=${item.commit}`, scenarioTime: run.scenarioTime ?? '', mas: [] }) : '' })
   }
   const adopt = (item, into, isNew) => task.run('Adopt', async () => {
     if (isNew) await createBranch(selection.dataset, into, item.from.startsWith('temporary-') ? item.commit : item.from)
@@ -210,6 +218,7 @@
         {#if progress.all === 1}
           <Button size="small" on:click={() => open(shown, run, 'objects')}>Open the result</Button>
           <Button size="small" kind="tertiary" on:click={() => open(shown, run, 'diagrams')}>Show it on a diagram</Button>
+          <Button size="small" kind="tertiary" on:click={() => compare(shown, run)}>Compare the result</Button>
         {/if}
         {#if isDirect}<Button size="small" kind="tertiary" disabled={Boolean(task.text)} on:click={() => adopt(shown, target, false)}>Adopt it into {isEdit ? 'your changes' : target}</Button>{/if}
       </div>
@@ -227,10 +236,10 @@
     {#if progress.all > 1}
       <h3>Times</h3>
       <Table label="Results of the times" columns={['Time', 'Status', ...values.different.map(({ name, unit, isNumber }) => ({ text: unit ? `${name} (${unit})` : name, isNumber })), '']}>
-        {#each shown.runs as item (item.id)}
+        {#each shown.runs as item, index (item.id)}
           <tr><th scope="row"><Time time={item.scenarioTime} /></th><td><span class={calculations.statusKind(item)}>{calculations.statusText(item)}</span>{item.problem ? ` – ${item.problem}` : ''}</td>
             {#each values.different as { name, isNumber } (name)}<td class={{ number: isNumber }}>{calculations.valueOfRun(item, name)}</td>{/each}
-            <td>{#if item.status === 'DONE' && shown.branch}<button type="button" class="plain" onclick={() => open(shown, item, 'objects')}>Open<span class="hidden"> the result of {model.showTime(item.scenarioTime)}</span></button>{/if}</td></tr>
+            <td>{#if item.status === 'DONE' && shown.branch}<button type="button" class="plain" onclick={() => open(shown, item, 'objects')}>Open<span class="hidden"> the result of {model.showTime(item.scenarioTime)}</span></button>{:else if item.status === 'FAILED' && index}<button type="button" class="plain" onclick={() => compare(shown, item)}>Compare<span class="hidden"> {model.showTime(item.scenarioTime)}</span> with the time before</button>{/if}</td></tr>
         {/each}
       </Table>
     {/if}

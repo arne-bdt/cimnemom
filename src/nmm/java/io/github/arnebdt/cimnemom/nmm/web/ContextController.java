@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
@@ -7,6 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.context.Differences;
 import io.github.arnebdt.cimnemom.nmm.exchange.TimeCopy;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
@@ -31,6 +33,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The report of a context, and the list of all working data. */
@@ -38,14 +41,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ContextController {
 
+    private static final int MOST_ITEMS = 1000;
+
     private final Contexts contexts;
     private final Users users;
     private final StoreClient store;
     private final WorkingDataCache workingData;
     private final Register register;
     private final TimeCopy copies;
+    private final Differences differences;
 
-    ContextController(Contexts contexts, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies) {
+    ContextController(Contexts contexts, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences) {
+        this.differences = differences;
         this.users = users;
         this.copies = copies;
         this.contexts = contexts;
@@ -59,6 +66,31 @@ class ContextController {
     ResponseEntity<Context.Report> context(@PathVariable String dataset, HttpServletRequest request) {
         var context = contexts.resolve(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())));
         return ResponseEntity.ok().eTag("\"" + context.commit() + "\"").body(context.report());
+    }
+
+    /** @param items the objects of the selected group, or null without a selection */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record DifferenceReport(UUID commit, UUID otherCommit, boolean limited, List<Differences.Compared> graphs, List<Differences.Group> groups, List<Differences.Item> items) {
+    }
+
+    /**
+     * Compare the context of the request with a different context of the same dataset.
+     *
+     * @param with the encoded parameters of the other context
+     * @param name the property or the class whose objects the client wants
+     */
+    // [impl->dsn~context-differences~1]
+    @Needs(Right.READ)
+    @GetMapping("/{dataset}/context/differences")
+    ResponseEntity<DifferenceReport> differences(@PathVariable String dataset, @RequestParam String with, @RequestParam(required = false) String graph,
+            @RequestParam(defaultValue = "VALUE") Differences.Kind kind, @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = "0") int offset, @RequestParam(defaultValue = "100") int limit, HttpServletRequest request) {
+        if (offset < 0 || limit < 0 || limit > MOST_ITEMS || (graph == null) != (name == null)) {
+            throw new VersionException(Code.INVALID, "Use the parameters graph and name together. The largest limit is " + MOST_ITEMS + ".");
+        }
+        var result = differences.between(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())), ContextRequest.of(ContextRequest.parameters(with)));
+        return ResponseEntity.ok(new DifferenceReport(result.commit(), result.otherCommit(), result.isLimited(), result.graphs(), result.groups(),
+                name == null ? null : result.items(graph, kind, name).stream().skip(offset).limit(limit).toList()));
     }
 
     /** @param scenarioTime the scenario time of the copy */
