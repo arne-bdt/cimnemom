@@ -42,7 +42,7 @@ class LoginTest extends PermissionTestBase {
     }
 
     // [utest->dsn~login~1]
-    // [utest->dsn~login-session~1]
+    // [utest->dsn~login-session~2]
     @Test
     void aBrowserGetsASession() throws Exception {
         var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
@@ -65,6 +65,25 @@ class LoginTest extends PermissionTestBase {
         assertThat(done.headers().firstValue("Location").orElseThrow()).contains("/?dataset=a");
         assertThat(done.headers().firstValue("Set-Cookie").orElseThrow()).contains("HttpOnly", "SameSite=Lax");
         assertThat(get(browser, "/session").body()).contains("\"user\":\"anna\"", "EDIT").doesNotContain("eyJ");
+        // [utest->dsn~login-notice~1]
+        assertThat(json(get(browser, "/session")).get("notice").isNull()).isTrue();
+        assertThat(as(ANNA, "PUT", "/notice", "{\"text\":\"x\"}", "Content-Type", JSON).statusCode()).isEqualTo(403);
+        assertThat(as(ADMIN, "PUT", "/notice", "{\"text\":\"" + "x".repeat(5001) + "\"}", "Content-Type", JSON).statusCode()).isEqualTo(400);
+        try {
+            for (var text : List.of("Only for work <b>", "A new text")) {
+                var body = "{\"text\":\"" + text + "\"}";
+                assertThat(as(ADMIN, "PUT", "/notice", body, "Content-Type", JSON).statusCode()).isEqualTo(200);
+                assertThat(json(get(browser, "/session")).get("notice").asString()).isEqualTo(text);
+                var answer = browser.send(HttpRequest.newBuilder(uri("/session/notice")).header("Content-Type", JSON).POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(answer.statusCode()).as(answer.body()).isEqualTo(204);
+                assertThat(json(get(browser, "/session")).get("notice").isNull()).isTrue();
+            }
+            // A program has no session, thus it gets no notice.
+            assertThat(json(as(ANNA, "GET", "/session", null)).get("notice").isNull()).isTrue();
+        } finally {
+            as(ADMIN, "PUT", "/notice", "{\"text\":\"\"}", "Content-Type", JSON);
+        }
         // The token is always almost at its end. Thus the new role has an effect immediately.
         var before = LOGIN.refreshes.get();
         LOGIN.roles = List.of("model-user");

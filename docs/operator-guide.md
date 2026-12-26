@@ -28,9 +28,39 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_LOGIN_CLIENT_ID` | NMM service | The name of cimnemom in the login server | `cimnemom` |
 | `NMM_LOGIN_CLIENT_SECRET` | NMM service | The password of cimnemom in the login server | none |
 | `NMM_LOGIN_PROTECTED_BRANCHES` | NMM service | The branches that only a model manager can change | `main` |
+| `SERVER_SERVLET_SESSION_TIMEOUT` | NMM service | The time without activity after which a session ends | `30m` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | the two services | More host names for the service | none |
 | `SECURITY_LOG_SYSLOG` | the two services | The host and the port of a syslog server for the [security log](#read-the-security-log) | only the standard output |
+
+## Know the initial configuration
+
+These parts operate after the start. The files `compose.yaml`, `compose.login.yaml` and `compose.tls.yaml` contain the complete configuration.
+
+| Container | File | Port in the container | Open for | Permanent data |
+|---|---|---|---|---|
+| `nmm` | `compose.yaml` | 8080 | This computer, port 8080. With encryption: no other computer | none |
+| `store` | `compose.yaml` | 8081 | The other containers | `graphs`, only a cache |
+| `database` | `compose.yaml` | 5432 | The other containers | `database` |
+| `login` | `compose.login.yaml` | 8080 | This computer, port 8180 | none |
+| `login-database` | `compose.login.yaml` | 5432 | The container `login` | `login-database` |
+| `proxy` | `compose.tls.yaml` | 443 | All computers | `certificates` |
+
+- Without the login, each person on this computer has all rights. With the login, a new person has no role.
+- `nmm` and `store` cannot write to their own files, and they have no rights of an administrator in the container.
+- All passwords are in the directory `secrets`. There is no initial password.
+- cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Files".
+- An administrator can write a notice in "Settings". Each user must confirm it after a login.
+
+## Use more than one installation
+
+Use a different installation for tests, for example before an update. Each one needs its own name and its own ports. With an own name, Compose also makes separate volumes. In a Linux shell:
+
+```text
+CIMNEMOM_PORT=8090 docker compose -p cimnemom-test up --build --detach --wait
+```
+
+Use a second copy of the repository, with its own directories `secrets` and `backups`. With the login, also set `CIMNEMOM_LOGIN_PORT=8190`, `CIMNEMOM_LOGIN_ADDRESS=http://localhost:8190` and `CIMNEMOM_ADDRESS=http://localhost:8090`. To fill the test installation with real data, [restore a backup](#save-and-restore-the-data) in it.
 
 ## Add the login
 

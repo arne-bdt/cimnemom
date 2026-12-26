@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.LoginSettings;
+import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.SecurityEvents;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
@@ -89,6 +90,11 @@ public class NmmApplication {
     @Bean
     DatasetSources datasetSources(Storage storage) {
         return storage.database().<DatasetSources>map(DatasetSources.Postgres::new).orElseGet(DatasetSources.Memory::new);
+    }
+
+    @Bean
+    OfficialDatasets officialDatasets(Storage storage) {
+        return storage.database().<OfficialDatasets>map(OfficialDatasets.Postgres::new).orElseGet(OfficialDatasets.Memory::new);
     }
 
     @Bean

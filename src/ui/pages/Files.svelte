@@ -1,6 +1,6 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
-  import { may, mayChange, whoChanges } from '../lib/access.js'
+  import { CONTENTS, may, mayChange, saveContent, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { describeFile, exportPath, FORMATS, importPath, loadPath, runSteps, save, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
@@ -67,6 +67,11 @@
       return 'The branch is ready.'
     }]])
   }
+  const setContent = (content) => run([[`Mark ${data.dataset} as ${CONTENTS[content][0].toLowerCase()}`, async () => {
+    await saveContent(data.dataset, content)
+    return CONTENTS[content][1]
+  }]])
+  const otherContent = $derived(data.session.content === 'OFFICIAL' ? 'TEST' : 'OFFICIAL')
   const setLoaded = (ref, isLoaded) => run([[`${isLoaded ? 'Unload' : 'Load'} the branch ${ref.name}`, async () => {
     await change(loadPath(data.dataset, ref.name, isLoaded), { author })
     return isLoaded ? 'The branch is not in the memory. Its data stays in the database.' : 'The branch is ready.'
@@ -133,6 +138,16 @@
       </Select>
       {#if format === 'cimxml'}<Checkbox labelText="Only the differences from the last exchanged version" bind:checked={isDifference} />{/if}
       <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
+    </section>
+  {/if}
+
+  {#if CONTENTS[data.session.content]}
+    <section>
+      <h2>Type of the data</h2>
+      <p>The dataset {data.dataset} contains: <strong>{CONTENTS[data.session.content][0]}</strong>. {CONTENTS[data.session.content][1]}</p>
+      {#if may('CONFIGURE') && data.session.content !== 'SCENARIO'}
+        <Button size="small" kind="tertiary" disabled={Boolean(task)} on:click={() => setContent(otherContent)}>Mark as {CONTENTS[otherContent][0].toLowerCase()}</Button>
+      {/if}
     </section>
   {/if}
 

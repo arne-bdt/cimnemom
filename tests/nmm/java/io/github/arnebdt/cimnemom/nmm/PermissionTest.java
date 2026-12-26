@@ -130,17 +130,19 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/datasets", List.of());
         paths.put("/session", List.of());
         paths.put("/settings", List.of());
+        paths.put("/notice", List.of());
         paths.put("/permissions", List.of());
         paths.put("/permissions/history", List.of());
 
         // A new path must also be in this list.
         var known = new TreeSet<String>();
         mappings.getHandlerMethods().forEach((mapping, method) -> {
-            if (method.getBeanType().getPackage().equals(PermissionTest.class.getPackage())
+            if (method.getBeanType().getName().startsWith(PermissionTest.class.getPackageName() + ".")
                     && (mapping.getMethodsCondition().getMethods().isEmpty() || mapping.getMethodsCondition().getMethods().stream().anyMatch(item -> item.name().equals("GET")))) {
                 known.addAll(mapping.getPatternValues());
             }
         });
+        assertThat(known).hasSizeGreaterThan(20);
         assertThat(paths.keySet()).containsAll(known);
 
         for (var list : paths.values()) {
@@ -162,6 +164,33 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ANNA, "GET", "/" + dataset + "/context?mas=" + encode(NORTH), null).body()).contains("\"limited\":true");
         assertThat(as(BOSS, "GET", "/" + dataset + "/context?mas=" + encode(NORTH), null).body()).contains("\"limited\":false");
         assertThat(as(BOSS, "GET", "/" + dataset + "/" + paths.get("/{dataset}/sparql").getFirst(), null).body()).contains("top secret");
+    }
+
+    private String content(String name) throws Exception {
+        return json(as(ADMIN, "GET", "/session?dataset=" + name, null)).get("content").asString();
+    }
+
+    // [utest->dsn~official-data~1]
+    @Test
+    void anAdministratorMarksOfficialData() throws Exception {
+        loadSecret();
+        assertThat(content(dataset)).isEqualTo("TEST");
+        var path = "/datasets/" + dataset + "/content";
+        for (var user : List.of(ANNA, BOSS, READER)) {
+            assertDenied(as(user, "PUT", path, "\"OFFICIAL\"", "Content-Type", JSON));
+        }
+        assertThat(events(() -> as(ADMIN, "PUT", path, "\"OFFICIAL\"", "Content-Type", JSON))).hasSize(1).first().asString().startsWith("configuration-change success admin");
+        assertThat(content(dataset)).isEqualTo("OFFICIAL");
+        assertProblem(as(ADMIN, "PUT", path, "\"SCENARIO\"", "Content-Type", JSON), 400, "invalid");
+        // A scenario of official data is not official.
+        var name = dataset + "-study";
+        json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON));
+        assertThat(content(name)).isEqualTo("SCENARIO");
+        assertProblem(as(ADMIN, "PUT", "/datasets/" + name + "/content", "\"OFFICIAL\"", "Content-Type", JSON), 400, "invalid");
+        // A new dataset with the same name starts as test data.
+        assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
+        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset, "").statusCode()).isLessThan(300);
+        assertThat(content(dataset)).isEqualTo("TEST");
     }
 
     private byte[] bytes(String user, String path) throws Exception {

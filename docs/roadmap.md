@@ -27,16 +27,13 @@ The order of the milestones follows one idea. First, cimnemom stores and supplie
 | M6 | Topology and operating cases |
 | M7 | Web interface |
 | M8 | Integration, extension and large models |
+| M9 | Graphical editor |
 
 ## M1: Versioned model store
 
 Goal: A client can import, change, query, check and export network models, and each version stays available.
 
-M1 has no roles and no approval. Use M1 only for tests until M2 is complete.
-
-M1 is in progress. These functions are not complete:
-
-- The server does not store the difference between official data and test data.
+The functions of M1 operate.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -61,7 +58,7 @@ M1 is in progress. These functions are not complete:
 
 Goal: An organization can operate cimnemom safely, and only authorized persons can change official data.
 
-[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate. The [encrypted access](design/operation.md#encrypted-access), the parts lists and the [weekly test for vulnerabilities](design/operation.md#known-vulnerabilities) also operate.
+[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. These are the open parts of M2. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate. The [encrypted access](design/operation.md#encrypted-access), the parts lists and the [weekly test for vulnerabilities](design/operation.md#known-vulnerabilities) also operate.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -86,6 +83,8 @@ Goal: A planner can describe future changes as projects and get the network mode
 | Types and versions | It supports types, versions, views and the division of a project. | B5: NP-51, NP-63, NP-69, NP-76. B3: IF-28 |
 | Conflicts | It finds conflicts between projects when a date or a relation changes. It can check the resulting model. | B5: NP-67. B3: NP-68 |
 | Additional project data | It supports alternatives, attached files, search and an archive. It follows the CIM standard for projects when that standard is available. | B5: NF-35. B3: NP-59, NP-60, NP-61, NP-80. B1: NP-81 |
+
+The plan for projects is in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). It is a proposal.
 
 ## M4: Frames, boundaries and model changes
 
@@ -136,7 +135,7 @@ Goal: A user without SPARQL knowledge can find, read and change model data in a 
 
 Steps W1 to W7 are complete, with the limits in the table. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
-The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. It does not include a graphical network editor. Thus the requirement for graphical navigation is in the section about different tools.
+The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. The graphical editor follows with M9.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -184,6 +183,16 @@ Goal: cimnemom operates as the central model source for many systems and for Eur
 | Upgrades | A new release keeps the data, the settings and the interfaces. A migration script converts the models and the schemas of a dataset to a new CIM version. See [ADR 12](adr/0012-keep-the-schemas-in-the-datasets.md). | S: NF-61, NF-71, NF-79, NF-80, NF-90. B5: IF-47 |
 | Conformity | It passes the ENTSO-E conformity tests that apply to its functions. | S: MV-25 |
 
+## M9: Graphical editor
+
+Goal: A user can change the grid and its diagrams in a drawing.
+
+The editor is a module of cimnemom. It uses the same diagrams, forms, temporary branches and permissions as the web interface.
+
+| Area | What cimnemom does | NMM requirements (IDs) |
+|---|---|---|
+| Graphical editing | It lets a user place, connect and move objects in a diagram. It stores the diagram as DL data. | S: MV-67, MV-74, WS-46, WS-71. B5: MV-59, MV-72, WS-40, WS-42, WS-47, WS-48. B3: MV-68, MV-69, WS-41, WS-43, WS-69. B1: WS-45 |
+
 ### Events and faster queries
 
 The project owner added these functions. They are not in the requirements list. Clients get [messages about changes](design/contexts.md#messages-about-changes) of a context. After a message, many clients can send the same query. Then the store [shares the result](design/sparql-access.md#shared-results) and uses [recent queries](design/sparql-access.md#recent-queries) again.
@@ -196,8 +205,7 @@ These requirements are not in a milestone. Some of them are mandatory in the lis
 
 | Area | Reason and possible solution | NMM requirements (IDs) |
 |---|---|---|
-| Power flow | A calculation engine is a different product. cimnemom can export a case to an external engine and import the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
-| Graphical editing | A diagram editor is a different product. cimnemom shows and makes diagrams, and it stores them as DL data. An external tool can use SPARQL or CIMXML to read and change this data. | S: MV-67, MV-74, WS-46, WS-71. B5: MV-59, MV-72, WS-40, WS-42, WS-47, WS-48. B3: MV-68, MV-69, WS-41, WS-43, WS-69. B1: WS-45 |
+| Power flow | An external module calculates it, for example an adapter for PowSyBl. cimnemom supplies the case and stores the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
 | Local work without a server | cimnemom is a server. A user can start a local instance, but there is no plan for automatic synchronization. | B3: WS-2, WS-3 |
 | Services of a supplier: security | These requirements apply to a company and its processes. An open project can only publish its development rules, test results and security reports. | S: SEC-22, SEC-23, SEC-24, SEC-25, SEC-31 |
 | Services of a supplier: support | A company that operates or sells cimnemom can supply incident management, service reports and training. | S: NF-6, NF-18, NF-26, NF-65. B5: NF-7, NF-8, NF-10, NF-16, NF-27, NF-48. B3: NF-11, NF-12, NF-13, NF-15, NF-17, NF-19, NF-33, NF-36. B1: NF-14, NF-20, NF-21, NF-32 |

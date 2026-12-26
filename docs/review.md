@@ -20,18 +20,20 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R227 | 2026-12-26 | The first page shows the work of the user, the problems and the grids. The table with the models has its own menu entry. | The table answers a question of data managers, and not of planners. | [Start page](design/web-interface-data.md#start-page) |
 | R228 | 2026-12-26 | The demo contains two calculated diagrams and three example rules, but no map. | ReliCapGrid has no locations. Invented locations look like facts. | `src/demo` |
 | R229 | 2026-12-26 | You decided: the forms have one group for each profile. The heading shows the number of changed values and stays visible. | You asked for this. It helps users to find their way in a long form. | [Form](design/web-interface-editing.md#form) |
+| R230 | 2026-12-26 | You decided: an external module calculates the power flow, and the graphical editor is a module of cimnemom. | This answers Q3. | [Roadmap](roadmap.md) |
+| R231 | 2026-12-26 | A model administrator marks a dataset as official. All other datasets are test data or scenarios. | This answers Q13. A wrong mark can only be too careful. | `dsn~official-data~1` |
+| R232 | 2026-12-26 | A user confirms the notice one time for each session and each text. The operator selects the period for the end of a session. | The NMM list needs the two functions. | `dsn~login-notice~1`, `dsn~login-session~2` |
+| R233 | 2026-12-26 | You decided: a project is a branch with a target date. ADR 27 contains the proposal for the details, and nobody implemented it. | You want to see the concept first. | [ADR 27](adr/0027-keep-each-project-in-a-branch.md) |
 
 ## Questions
 
 | Number | Date | Question | What the agent did until there is an answer |
 |---|---|---|---|
 | Q2 | 2026-12-23 | Can the GitHub token get write permission for pull requests and Actions? | The agent merges branches after CI passes. |
-| Q3 | 2026-12-23 | Power flow and graphical editing are mandatory in the NMM list. Can cimnemom leave them to other tools? | The roadmap contains them as tasks for other tools. |
 | Q7 | 2026-12-23 | Must the server store an effective time in addition to the commit time? | The scenario time is a part of the key of working data. The parameter `asOf` selects the time of the commit. There is no third time. |
 | Q9 | 2026-12-23 | Can you examine the six prepared branches for OpenCGMES and make the pull requests? They contain Jena 6.4, the header `dcat:Dataset`, functions for headers, DX-PROF, and two corrections. | The branches are on your fork. The texts are in your local folder `resources/external_repositories/`. cimnemom uses its own build until there is a release. |
 | Q10 | 2026-12-23 | The ENTSO-E documents disagree about the sign of `ControlArea.netInterchange`. Which sign must the book explain? | The book does not contain this property. |
 | Q11 | 2026-12-23 | Can the agent report two errors to Comunica and one to shacl-engine? Comunica repeats rows with `FROM` and `CONSTRUCT`. shacl-engine ignores subclasses that are only in the data. | The examples avoid these cases. |
-| Q13 | 2026-12-24 | Is a separate dataset sufficient to keep test data apart from official data, or must the server know the type of a dataset? | Each dataset is separate, and the server does not know its type. |
 | Q14 | 2026-12-24 | Must GitHub publish the container images, and under which names? The store can become an artefact with its own name. | The images are `cimnemom-store` and `cimnemom-nmm`. Each user builds them. |
 | Q15 | 2026-12-24 | Is the scheme `cgmes:` in the graph names correct for you? It is short, but it is not a registered scheme. | The services and the book use it. |
 | Q16 | 2026-12-24 | Do you need files for Kubernetes, for example a Helm chart? | The project contains only a Compose file. |

@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSet;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
@@ -62,6 +63,29 @@ class PermissionTablesTest {
         assertThat(sources.get("sTudy")).contains("grid");
         assertThat(sources.get("LATE")).contains("grid");
         assertThat(sources.get("gone")).isEmpty();
+    }
+
+    // [utest->dsn~official-data~1]
+    @Test
+    void keepsTheOfficialDatasets() {
+        var memory = new OfficialDatasets.Memory();
+        mark(memory);
+        assertThat(memory.contains("grid")).isTrue();
+        try (var database = open()) {
+            mark(new OfficialDatasets.Postgres(database));
+        }
+        try (var database = open()) {
+            var official = new OfficialDatasets.Postgres(database);
+            assertThat(official.contains("grid")).isTrue();
+            assertThat(official.contains("old")).isFalse();
+        }
+    }
+
+    private static void mark(OfficialDatasets official) {
+        official.set("Grid", true);
+        official.set("GRID", true);
+        official.set("old", true);
+        official.set("Old", false);
     }
 
     // [utest->dsn~user-settings~2]

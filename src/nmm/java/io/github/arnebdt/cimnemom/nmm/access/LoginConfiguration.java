@@ -210,7 +210,7 @@ class LoginConfiguration implements WebMvcConfigurer {
      * Finds the user of a session. The roles come from the access token, which is valid only for some minutes. Thus a change in
      * Keycloak has an effect after this time, also in an open session.
      */
-    // [impl->dsn~login-session~1]
+    // [impl->dsn~login-session~2]
     private static final class SessionUser extends OncePerRequestFilter {
         private final HttpSessionOAuth2AuthorizedClientRepository clients;
         private final DefaultOAuth2AuthorizedClientManager manager;

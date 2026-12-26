@@ -135,7 +135,7 @@ This list contains the older decisions of agents. The [review list](review.md) c
 | R129 | 2026-12-25 | The context first selects the versions and then leaves out hidden data. The report tells that it is limited. | Two users must not get different versions for the same request. | `dsn~permission-enforcement~1` |
 | R130 | 2026-12-25 | A user cannot see if hidden data exists. The error is the same in the two cases. | The name of a secret profile can be a secret. | `dsn~permission-enforcement~1` |
 | R131 | 2026-12-25 | A report of a validation is visible only if the user can read all of its data. | A result contains values of the data. | `dsn~permission-enforcement~1` |
-| R132 | 2026-12-25 | The tokens stay in the service, and the browser gets a cookie. A change of a role applies after 5 minutes or less. | A script in the browser cannot read the tokens. | `dsn~login-session~1` |
+| R132 | 2026-12-25 | The tokens stay in the service, and the browser gets a cookie. A change of a role applies after 5 minutes or less. | A script in the browser cannot read the tokens. | `dsn~login-session~2` |
 | R133 | 2026-12-25 | The creator of a scenario can delete it. All other datasets need an administrator. | A scenario is the work of one person. | `dsn~scenario-permissions~1` |
 | R134 | 2026-12-25 | With a login, the server uses the login name as the author. This answers Q4. | A client could write a different name. | `dsn~login-author~1` |
 | R135 | 2026-12-25 | The agent added the terms permission, role and protected branch to the glossary. | The documents need them. | [Glossary](glossary.md) |

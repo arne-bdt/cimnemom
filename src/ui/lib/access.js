@@ -3,7 +3,7 @@ import { change, read } from './api.js'
 /** The user of the page, and the permissions of all users. */
 
 /** Without a login, the user has all rights. */
-const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'], grants: [], protectedBranches: [] }
+const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'], grants: [], protectedBranches: [], notice: null, content: null }
 let session = LOCAL
 export const getSession = () => session
 export const setSession = (value) => { session = value ?? LOCAL }
@@ -15,6 +15,20 @@ export async function logout() {
   const { location: address } = await change('/logout')
   location.assign(address)
 }
+// [impl->dsn~login-notice~1]
+export const readNotice = async (signal) => (await read('/notice', signal)).text
+export const saveNotice = (text) => change('/notice', { method: 'PUT', type: 'application/json', body: JSON.stringify({ text }) })
+/** The session remembers the text. After a change of the text, the user must read it again. */
+export const confirmNotice = (text) => change('/session/notice', { type: 'application/json', body: JSON.stringify({ text }) })
+
+// [impl->dsn~official-data~1]
+/** What a dataset contains: the name for the users, and its explanation */
+export const CONTENTS = {
+  OFFICIAL: ['Official data', 'The data that your organization uses for its work.'],
+  TEST: ['Test data', 'Data for tests and exercises. It is not official.'],
+  SCENARIO: ['Scenario', 'An isolated copy for a study. It is never official.'],
+}
+export const saveContent = (dataset, content) => change(`/datasets/${encodeURIComponent(dataset)}/content`, { method: 'PUT', type: 'application/json', body: JSON.stringify(content) })
 export const may = (right) => session.rights.includes(right)
 /** The server makes the decision for each change. The page only hides actions that cannot succeed. */
 const isProtected = (branch) => session.protectedBranches.includes(branch)

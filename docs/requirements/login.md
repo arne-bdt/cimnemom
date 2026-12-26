@@ -41,13 +41,27 @@ Covers:
 Needs: dsn
 
 ### End of a Session
-`req~session-end~1`
+`req~session-end~2`
 
 Status: approved
 
-The session of a user must end after a logout, after 30 minutes without activity, or when an administrator ends it.
+The session of a user must end after a logout, after a period without activity, or when an administrator ends it. An operator must select the period. The default is 30 minutes.
 
 After an administrator changes the roles of a user, the change must have an effect in 5 minutes or less.
+
+Covers:
+- `feat~login~1`
+
+Needs: dsn
+
+### Notice after the Login
+`req~login-notice~1`
+
+Status: approved
+
+A model administrator can write a notice. After a login, the server must show it to each user of the web interface. The user can continue only after a confirmation.
+
+If the administrator changes the text, each user must read the new text, also in an open session.
 
 Covers:
 - `feat~login~1`

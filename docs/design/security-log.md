@@ -12,6 +12,7 @@ The services write each event with the logger `security`. One request makes a ma
 | Action | When |
 |---|---|
 | `login`, `logout`, `session-end` | A browser logs in or out, or its session ends. A failed login also has the action `login`. |
+| `notice` | A user confirms the notice after a login. |
 | `authentication` | A program sends a token that is not valid. |
 | `access-denied` | A request gets the status 403, or it names a dataset that the user cannot see. |
 | `permission-change` | An administrator changes the permissions. |

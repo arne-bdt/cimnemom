@@ -3,6 +3,7 @@
   import { may } from '../lib/access.js'
   import { APPEARANCE, AUTOMATIC, COLUMNS, NAMES } from '../lib/settings.js'
   import Problem from '../parts/Problem.svelte'
+  import NoticeForm from '../parts/NoticeForm.svelte'
   import SettingField from '../parts/SettingField.svelte'
   /** The settings of the user, and the defaults for all users. */
   let { data, settings } = $props()
@@ -26,6 +27,9 @@
     </div>
   {/each}
 </section>
+{#if may('CONFIGURE') && data.session.login}
+  <section aria-label="Notice"><h2>Notice for all users</h2><NoticeForm /></section>
+{/if}
 {#if may('CONFIGURE')}
   <section aria-label="Defaults for all users">
     <h2>Defaults for all users</h2>

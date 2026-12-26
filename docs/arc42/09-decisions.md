@@ -30,3 +30,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0024](../adr/0024-move-dx-prof-to-opencgmes.md) | Accepted | OpenCGMES reads, derives and examines descriptions of profiles. The NMM service keeps the rule sets and executes the validations. |
 | [0025](../adr/0025-separate-the-views-and-share-diagrams.md) | Accepted | Diagrams and the map are packages with a contract. A diagram of more than one authority is common data. |
 | [0026](../adr/0026-read-large-graphs-from-files.md) | Accepted | The store reads large graphs, first SV, from compact temporary files. PostgreSQL stays the only permanent store. |
+| [0027](../adr/0027-keep-each-project-in-a-branch.md) | Proposed | A project is a branch with a target date. The service examines open projects against their parent and against each other. |

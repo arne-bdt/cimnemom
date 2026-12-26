@@ -6,10 +6,11 @@
   import Card from './parts/Card.svelte'
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
+  import Notice from './parts/Notice.svelte'
   import Updates from './parts/Updates.svelte'
   import { eventsAddress } from './lib/refresh.js'
   import { APPEARANCE, NAMES, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
-  import { logout, readSession, setSession } from './lib/access.js'
+  import { CONTENTS, confirmNotice, logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { FIRST, VIEWS, bookOf, keyOf } from './lib/views.js'
@@ -177,8 +178,8 @@
 
 <Header platformName="cimnemom" href="?" expansionBreakpoint={0} uiShellAriaLabel="cimnemom">
   {#snippet skipToContent()}<SkipToContent />{/snippet}
-  <button type="button" class="user opener" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}>Menu</button>
-  {#if data?.datasets.length}
+  {#if !session?.notice}<button type="button" class="user opener" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}>Menu</button>{/if}
+  {#if data?.datasets.length && !session?.notice}
     <form class="find" role="search" onsubmit={find}>
       <input type="search" bind:this={searchField} bind:value={searched} aria-label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find an object (key /)" />
     </form>
@@ -188,6 +189,9 @@
       <button class="user" type="button" onclick={() => logout().catch((error) => { problem = error })}>Log out</button>{/if}
   </HeaderUtilities>
 </Header>
+{#if session?.notice}
+<Content><Notice text={session.notice} confirm={async () => { await confirmNotice(session.notice); reloads++ }} {logout} /></Content>
+{:else}
 <Menu {selection} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
 
 <Content>
@@ -196,6 +200,7 @@
       <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : FIRST })}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
+      {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
       <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '' })}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
@@ -239,3 +244,4 @@
   {/if}
 </Content>
 <Card />
+{/if}

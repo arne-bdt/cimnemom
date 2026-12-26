@@ -2,6 +2,20 @@
 
 The terms are in the [glossary](../glossary.md). The decision is in [ADR 15](../adr/0015-keep-each-scenario-in-its-own-dataset.md).
 
+### Official Data and Test Data
+`req~official-data~1`
+
+Status: approved
+
+The server must know if a dataset contains official data or test data, and show this to each user. Only a model administrator can mark a dataset as official. A new dataset must start as test data, and a scenario must never be official.
+
+Rationale: A user must not use test data for the daily work.
+
+Covers:
+- `feat~scenarios~1`
+
+Needs: dsn
+
 ### Time Resolution of a Profile
 `req~time-resolution~1`
 

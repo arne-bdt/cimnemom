@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.web;
 
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
+import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSets;
@@ -38,6 +39,7 @@ class DatasetController {
 
     private final Users users;
     private final DatasetSources sources;
+    private final OfficialDatasets official;
     private final StoreClient store;
     private final Register register;
     private final ExchangeLog exchanges;
@@ -45,7 +47,8 @@ class DatasetController {
     private final ChangeSets sets;
 
     DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, Users users,
-                      DatasetSources sources, ChangeSets sets) {
+                      DatasetSources sources, OfficialDatasets official, ChangeSets sets) {
+        this.official = official;
         this.sets = sets;
         this.sources = sources;
         this.users = users;
@@ -85,6 +88,7 @@ class DatasetController {
         validations.delete(name);
         sets.delete(name);
         sources.delete(name);
+        official.set(name, false);
     }
 
     private static String path(String name) {

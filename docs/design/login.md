@@ -26,7 +26,7 @@ Covers:
 Needs: impl, utest
 
 ### Sessions of a Browser
-`dsn~login-session~1`
+`dsn~login-session~2`
 
 Status: approved
 
@@ -34,10 +34,32 @@ The tokens stay in the memory of the service. The browser only gets a session co
 
 An access token is valid for 5 minutes. Then the service gets a new one, and its roles apply immediately. If the login server closed the session, the user must log in again. `POST /logout` ends the session in the two services and returns the next address as JSON.
 
+A session ends after 30 minutes without a request. The setting `SERVER_SERVLET_SESSION_TIMEOUT` changes this period. The login server has its own period: if its session is still open, the next login needs no password.
+
 A session exists in one instance of the NMM service. With more than one instance, the platform must send all requests of a session to the same instance.
 
 Covers:
-- `req~session-end~1`
+- `req~session-end~2`
+
+Needs: impl, utest
+
+### Notice for a Session
+`dsn~login-notice~1`
+
+Status: approved
+
+| Request | Function |
+|---|---|
+| `GET /notice` | The text of the notice, or an empty text |
+| `PUT /notice` | Change the text. This needs the right "Configure". The maximum is 5,000 characters. |
+| `POST /session/notice` | The user confirms the text in the body. The [security log](security-log.md) contains this. |
+
+`GET /session` returns the text in the member `notice` until the user confirmed it. The session keeps the confirmed text. Thus a new text or a new login shows the notice again. The web interface then shows only the notice, "I accept" and "Log out".
+
+A program with a token has no session, thus it gets no notice. The notice gives information. It does not replace a permission.
+
+Covers:
+- `req~login-notice~1`
 
 Needs: impl, utest
 

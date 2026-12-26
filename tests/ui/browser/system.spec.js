@@ -109,6 +109,13 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(page.getByRole('group', { name: 'Preview', exact: true })).toContainText('Voltage level')
     await page.mouse.move(0, 0)
   })
+  // [utest->dsn~official-data~1]
+  await test.step('mark the data as official', async () => {
+    await page.goto(`/?dataset=${dataset}&view=files`)
+    await expect(page.locator('.bar')).toContainText('Test data')
+    await page.getByRole('button', { name: 'Mark as official data' }).click()
+    await expect(page.locator('.bar')).toContainText('Official data')
+  })
   await test.step('see the result of the last selection, also if an older request is slow', async () => {
     let isFirst = true
     // This query gets the descriptions of the types. It is the last part of the list.
@@ -760,4 +767,24 @@ test('a user sees that the data changed, and can let the view reload automatical
     await expect(page.locator('details.selection > summary')).toContainText('2026-01-01 02:30 +01:00')
   })
   expect(problems).toEqual([])
+})
+
+// [utest->dsn~login-notice~1]
+test('a user must confirm the notice before the work', async ({ page }) => {
+  let isConfirmed = false
+  const text = 'Only for work.\nWe record all changes <b>'
+  await page.route('**/session*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), notice: isConfirmed ? null : text } })
+  })
+  await page.route('**/session/notice', async (route) => {
+    isConfirmed = route.request().postDataJSON().text === text
+    await route.fulfill({ status: 204 })
+  })
+  await page.goto('/?view=settings')
+  await expect(page.getByRole('heading', { name: 'Before you continue' })).toBeVisible()
+  await expect(page.getByText('We record all changes <b>')).toBeVisible()
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await page.getByRole('button', { name: 'I accept' }).click()
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
 })
