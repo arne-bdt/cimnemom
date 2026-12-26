@@ -2,7 +2,6 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.nmm.ModelChanges.MergeRequest;
 import io.github.arnebdt.cimnemom.nmm.ModelChanges.Merged;
-import io.github.arnebdt.cimnemom.nmm.ModelChanges.Result;
 import io.github.arnebdt.cimnemom.nmm.ModelChanges.RevertRequest;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -27,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The interfaces of the store, for the clients of this service. Reads go to the store without a change. Each change of
@@ -37,8 +35,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 class StoreController {
 
-    private static final List<String> REQUEST_HEADERS = List.of(HttpHeaders.ACCEPT, HttpHeaders.CONTENT_TYPE, HttpHeaders.IF_MATCH,
-            VersionHeaders.AUTHOR, VersionHeaders.MESSAGE);
     private static final List<String> ANSWER_HEADERS = List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.CONTENT_LENGTH, HttpHeaders.ETAG,
             HttpHeaders.LOCATION, VersionHeaders.BRANCH, VersionHeaders.MESSAGE, VersionHeaders.RESULT, VersionHeaders.FROM, VersionHeaders.BASES);
 
@@ -48,44 +44,22 @@ class StoreController {
     private final ChangeSets sets;
     private final Validations validations;
     private final Views views;
-    private final JsonMapper json;
     private final long maxBytes;
 
-    StoreController(StoreClient store, ModelChanges changes, ChangeSets sets, Validations validations, Views views, JsonMapper json, NmmSettings settings, Users users) {
+    StoreController(StoreClient store, ModelChanges changes, ChangeSets sets, Validations validations, Views views, NmmSettings settings, Users users) {
         this.sets = sets;
         this.users = users;
         this.store = store;
         this.changes = changes;
         this.validations = validations;
         this.views = views;
-        this.json = json;
         this.maxBytes = settings.maxImportSize().toBytes();
-    }
-
-    /** The headers for the store. All other headers of the client stay here. */
-    static HttpHeaders headers(HttpServletRequest request) {
-        var headers = new HttpHeaders();
-        for (var name : REQUEST_HEADERS) {
-            var value = request.getHeader(name);
-            if (value != null) {
-                headers.set(name, value);
-            }
-        }
-        if (headers.getContentType() != null && MediaType.APPLICATION_JSON.equalsTypeAndSubtype(headers.getContentType())) {
-            // This service writes the JSON again, and always with UTF-8.
-            headers.setContentType(MediaType.APPLICATION_JSON);
-        }
-        if (headers.getContentType() == null && request.getRequestURI().endsWith("/data")) {
-            // The store uses the same type. The HTTP client would select a different type.
-            headers.set(HttpHeaders.CONTENT_TYPE, "text/turtle");
-        }
-        return headers;
     }
 
     /** The headers for a request that the store does with the permissions of the user. */
     // [impl->dsn~permission-enforcement~1]
     private HttpHeaders userHeaders(HttpServletRequest request) {
-        var headers = headers(request);
+        var headers = Requests.headers(request);
         StoreClient.limit(headers, users.forReading(Users.requested()));
         return headers;
     }
@@ -148,7 +122,7 @@ class StoreController {
     @Needs({Right.EDIT, Right.CONFIGURE})
     @PostMapping("/{dataset}/version/branches")
     ResponseEntity<StoreClient.Ref> createBranch(@PathVariable String dataset, HttpServletRequest request) throws IOException {
-        var headers = headers(request);
+        var headers = Requests.headers(request);
         var author = Version.of(request).info().author();
         var body = changes.prepareBranch(dataset, body(request), author);
         try (var answer = store.send(HttpMethod.POST, path(request), headers, body)) {
@@ -200,7 +174,7 @@ class StoreController {
         var body = body(request);
         var isGraph = request.getRequestURI().endsWith("/data");
         var isPatch = request.getRequestURI().endsWith("/version/commits");
-        return response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(), request.getQueryString(),
+        return Requests.response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(), request.getQueryString(),
                 merged(request), userHeaders(request), body,
                 () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, body)));
     }
@@ -216,14 +190,14 @@ class StoreController {
     @PostMapping("/{dataset}/version/merge")
     ResponseEntity<Merged> merge(@PathVariable String dataset, @RequestBody MergeRequest body, HttpServletRequest request) {
         rejectTrial(request);
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(sets.merge(dataset, body, userHeaders(request), json::writeValueAsBytes));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(sets.merge(dataset, body, userHeaders(request)));
     }
 
     @Needs({Right.EDIT, Right.CONFIGURE})
     @PostMapping("/{dataset}/version/revert")
     ResponseEntity<Commit> revert(@PathVariable String dataset, @RequestBody RevertRequest body, HttpServletRequest request) {
         rejectTrial(request);
-        return response(dataset, changes.revert(dataset, body, userHeaders(request), json::writeValueAsBytes));
+        return Requests.response(dataset, changes.revert(dataset, body, userHeaders(request)));
     }
 
     /** The commit that the client merged itself. Only RDF Patch supports this, thus the body is not a form. */
@@ -235,13 +209,6 @@ class StoreController {
         if (VersionHeaders.isTrial(request)) {
             throw new VersionException(Code.INVALID, "This service does not support the parameter trial for a merge or a revert.");
         }
-    }
-
-    static ResponseEntity<Commit> response(String dataset, Result result) {
-        var etag = "\"" + result.branch() + "\"";
-        return result.commit() == null ? ResponseEntity.noContent().eTag(etag).build()
-                : ResponseEntity.created(URI.create(StoreClient.path(dataset, "/version/commits/" + result.commit().id())))
-                        .eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());
     }
 
     /** Validate data. Without the parameter "graph", the store validates all models and all headers of the context. */

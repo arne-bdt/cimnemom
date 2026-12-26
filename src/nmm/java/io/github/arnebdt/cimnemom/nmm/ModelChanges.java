@@ -13,13 +13,13 @@ import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
@@ -75,7 +75,7 @@ class ModelChanges {
         this.validations = validations;
     }
 
-    /** After some attempts, only one client at a time can try. Otherwise many clients stop each other. */
+    /** After some attempts, only one client at a time can try. Otherwise many clients stop each other. A lock exists only for a dataset with this problem. */
     private static final ConcurrentHashMap<String, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
 
     /**
@@ -85,10 +85,15 @@ class ModelChanges {
      */
     static <T> T repeat(String dataset, HttpHeaders headers, Supplier<T> action) {
         var expected = headers.getFirst(HttpHeaders.IF_MATCH);
-        if (expected != null && !expected.strip().equals("*")) {
+        return repeat(dataset, expected != null && !expected.strip().equals("*"), action);
+    }
+
+    /** @param isExpected if true, the client told the commit that it expects, and there is no second attempt */
+    static <T> T repeat(String dataset, boolean isExpected, Supplier<T> action) {
+        if (isExpected) {
             return action.get();
         }
-        var lock = LOCKS.computeIfAbsent(dataset.toLowerCase(), name -> new ReentrantLock());
+        ReentrantLock lock = null;
         try {
             for (int attempt = 1; ; attempt++) {
                 try {
@@ -101,13 +106,14 @@ class ModelChanges {
                         throw StoreException.busy();
                     }
                 }
-                if (attempt >= ATTEMPTS_WITHOUT_LOCK && !lock.isHeldByCurrentThread()) {
+                if (attempt >= ATTEMPTS_WITHOUT_LOCK && lock == null) {
+                    lock = LOCKS.computeIfAbsent(dataset.toLowerCase(Locale.ROOT), name -> new ReentrantLock());
                     lock.lock();
                 }
                 LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(attempt * 5_000_000L));
             }
         } finally {
-            if (lock.isHeldByCurrentThread()) {
+            if (lock != null) {
                 lock.unlock();
             }
         }
@@ -136,7 +142,7 @@ class ModelChanges {
                 if (merged != null) {
                     users.requireOwnMerge(dataset, branch);
                 }
-                return complete(dataset, trial, headers, changes, Set.of(), merged == null ? "" : "&merged=" + StoreClient.encode(merged),
+                return complete(dataset, trial, headers, changes, Set.of(), CommitOptions.NONE.withMerged(merged),
                         users.forChange(dataset, branch));
             }
         });
@@ -152,16 +158,16 @@ class ModelChanges {
      * @param unchanged working data that comes from a different commit without a change
      * @param access    the permissions for this branch
      */
-    private Result complete(String dataset, Answer trial, HttpHeaders headers, Changes changes, Set<Part> unchanged, String parameters,
+    private Result complete(String dataset, Answer trial, HttpHeaders headers, Changes changes, Set<Part> unchanged, CommitOptions options,
                             Access access) {
-        if (changes.isEmpty() && parameters.isEmpty()) {
+        if (changes.isEmpty() && !options.isMerge()) {
             return new Result(trial.commit(), null);
         }
         var id = Uuid7.create(Instant.now());
         ModelHeaders.update(new RemoteState(store, dataset, trial.commit()), changes, id, unchanged);
         var info = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)),
                 VersionHeaders.decode(trial.header(VersionHeaders.MESSAGE)));
-        return commit(dataset, trial.header(VersionHeaders.BRANCH), trial.commit(), info, changes, "&id=" + id + parameters, access);
+        return commit(dataset, trial.header(VersionHeaders.BRANCH), trial.commit(), info, changes, options.withId(id), access);
     }
 
     private static List<Trigger> triggers(String branch, boolean isMerge) {
@@ -170,21 +176,20 @@ class ModelChanges {
     }
 
     /** Make a commit with the permissions of the user. */
-    Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, String parameters) {
-        return commit(dataset, branch, head, info, changes, parameters, users.forChange(dataset, branch));
+    Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options) {
+        return commit(dataset, branch, head, info, changes, options, users.forChange(dataset, branch));
     }
 
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
     // [impl->dsn~validation-gate~1]
-    private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, String parameters, Access access) {
-        var isBeside = parameters.contains("&beside=true");
-        var triggers = triggers(branch, parameters.contains("&merged="));
-        var required = isBeside ? List.<RuleSets.RuleSet>of() : validations.required(dataset, head, triggers);
+    private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access) {
+        var triggers = triggers(branch, options.isMerge());
+        var required = options.isBeside() ? List.<RuleSets.RuleSet>of() : validations.required(dataset, head, triggers);
         Result result;
-        try (var answer = store.commit(dataset, branch, head, info, changes, required.isEmpty() ? parameters : parameters + "&beside=true", access)) {
+        try (var answer = store.commit(dataset, branch, head, info, changes, required.isEmpty() ? options : options.beside(), access)) {
             result = new Result(answer.commit(), answer.status() == 201 ? answer.json(Commit.class) : null);
         }
-        if (result.commit() == null || isBeside) {
+        if (result.commit() == null || options.isBeside()) {
             return result;
         }
         var id = result.commit().id();
@@ -211,12 +216,8 @@ class ModelChanges {
         }
     }
 
-    /**
-     * Merge a version into a branch.
-     *
-     * @param json writes a request for the store
-     */
-    Merged merge(String dataset, MergeRequest request, HttpHeaders headers, Function<Object, byte[]> json) {
+    /** Merge a version into a branch. */
+    Merged merge(String dataset, MergeRequest request, HttpHeaders headers) {
         if (request.ours() != null) {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
@@ -228,7 +229,7 @@ class ModelChanges {
         // [impl->dsn~protected-branches~1]
         var access = users.isProtected(request.from()) && !users.isProtected(request.into()) ? Access.ALL : users.forMerge(dataset, request.into());
         var path = StoreClient.path(dataset, "/version/merge");
-        var body = json.apply(new MergeRequest(request.into(), request.from(), Part.INFOS));
+        var body = JSON.writeValueAsBytes(new MergeRequest(request.into(), request.from(), Part.INFOS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
@@ -251,7 +252,7 @@ class ModelChanges {
                 }
                 var changes = StoreClient.changes(trial);
                 var unchanged = mergeInfos(dataset, trial, changes);
-                var merged = complete(dataset, trial, headers, changes, unchanged, "&merged=" + trial.header(VersionHeaders.FROM), access);
+                var merged = complete(dataset, trial, headers, changes, unchanged, CommitOptions.NONE.withMerged(trial.header(VersionHeaders.FROM)), access);
                 merges.add(merged.commit().id());
                 return new Merged(result, users.forReading(dataset).visible(merged.commit()));
             }
@@ -290,15 +291,15 @@ class ModelChanges {
         return JSON.writeValueAsBytes(new NewBranch(branch.name(), from.toString(), false));
     }
 
-    Result revert(String dataset, RevertRequest request, HttpHeaders headers, Function<Object, byte[]> json) {
+    Result revert(String dataset, RevertRequest request, HttpHeaders headers) {
         if (request.ours() != null) {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
-        var body = json.apply(new RevertRequest(request.branch(), request.commit(), Part.INFOS));
+        var body = JSON.writeValueAsBytes(new RevertRequest(request.branch(), request.commit(), Part.INFOS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(StoreClient.path(dataset, "/version/revert")), headers, body)) {
                 var changes = StoreClient.changes(trial);
-                return complete(dataset, trial, headers, changes, mergeInfos(dataset, trial, changes), "", users.forChange(dataset, trial.header(VersionHeaders.BRANCH)));
+                return complete(dataset, trial, headers, changes, mergeInfos(dataset, trial, changes), CommitOptions.NONE, users.forChange(dataset, trial.header(VersionHeaders.BRANCH)));
             }
         });
     }

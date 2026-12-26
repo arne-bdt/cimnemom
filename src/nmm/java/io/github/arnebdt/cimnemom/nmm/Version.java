@@ -30,6 +30,16 @@ record Version(Selector selector, UUID expected, Commit.Info info) {
         return this;
     }
 
+    /** The description of the commit. A client that sends no message gets a message from this service. */
+    Commit.Info info(String message) {
+        return info.message().isEmpty() ? new Commit.Info(info.author(), message) : info;
+    }
+
+    /** The data that a change starts from. If the expected commit is not the newest commit, the store rejects the change. */
+    RemoteState start(StoreClient store, String dataset) {
+        return new RemoteState(store, dataset, expected != null ? expected : store.head(dataset, branch()));
+    }
+
     String branch() {
         if (selector.branch() == null || selector.asOf() != null) {
             throw new VersionException(Code.INVALID, "You can change only a branch. Use the parameter branch.");

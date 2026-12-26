@@ -12,7 +12,6 @@ import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -20,14 +19,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.zip.ZipException;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +38,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class ValidationController {
 
-    private static final String ZIP = "application/zip";
     private static final int MAX_REPORTS = 1000;
 
     /** All facts about the profiles and the shapes of one version. */
@@ -98,22 +93,18 @@ class ValidationController {
 
     /** Add one description or an archive with descriptions. A new description replaces the description with the same short name. */
     @Needs(Right.CONFIGURE)
-    @PostMapping(path = "/{dataset}/profiles", consumes = {"application/rdf+xml", "application/xml", "text/xml", "text/turtle", ZIP})
+    @PostMapping(path = "/{dataset}/profiles", consumes = {"application/rdf+xml", "application/xml", "text/xml", "text/turtle", Archives.ZIP})
     ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
         var version = Version.of(request);
         var found = new TreeMap<String, ProfProfile>();
         var type = MediaType.parseMediaType(request.getContentType());
         var in = new LimitedInputStream(request.getInputStream(), maxBytes);
-        if (MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(type)) {
-            try {
-                CimXmlController.readArchive(in, 0, new AtomicLong(maxBytes), (name, content) -> {
-                    if (name.endsWith(".rdf") || name.endsWith(".ttl")) {
-                        read(content, name.endsWith(".ttl") ? Lang.TURTLE : Lang.RDFXML, name, found);
-                    }
-                });
-            } catch (ZipException | EOFException e) {
-                throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
-            }
+        if (Archives.isArchive(request.getContentType())) {
+            Archives.read(in, maxBytes, (name, content) -> {
+                if (name.endsWith(".rdf") || name.endsWith(".ttl")) {
+                    read(content, name.endsWith(".ttl") ? Lang.TURTLE : Lang.RDFXML, name, found);
+                }
+            });
         } else {
             read(in, type.getSubtype().equals("turtle") ? Lang.TURTLE : Lang.RDFXML, "the request", found);
         }
@@ -146,15 +137,10 @@ class ValidationController {
     }
 
     private ResponseEntity<Commit> commit(String dataset, Version version, String message, Edit edit) {
-        var info = version.info().message().isEmpty() ? new Commit.Info(version.info().author(), message) : version.info();
-        var headers = new HttpHeaders();
-        if (version.expected() != null) {
-            headers.setIfMatch("\"" + version.expected() + "\"");
-        }
-        return StoreController.response(dataset, ModelChanges.repeat(dataset, headers, () -> {
-            var state = new RemoteState(store, dataset, version.expected() != null ? version.expected() : store.head(dataset, version.branch()));
+        return Requests.response(dataset, ModelChanges.repeat(dataset, version.expected() != null, () -> {
+            var state = version.start(store, dataset);
             var result = edit.of(state);
-            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), info, result, "");
+            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), version.info(message), result, CommitOptions.NONE);
         }));
     }
 
@@ -199,7 +185,7 @@ class ValidationController {
         var commit = store.resolve(dataset, version.selector());
         // The background knows no user. Thus examine here if the user can read data of this context.
         contexts.resolve(dataset, context);
-        var report = validations.start(dataset, commit, version.selector().branch(), new Validations.Scope(context.authorities(), context.scenarioTime()),
+        var report = validations.start(dataset, commit, version.selector().branch(), new ValidationScopes.Scope(context.authorities(), context.scenarioTime()),
                 validations.rules(dataset, commit).get(rules), Trigger.MANUAL, version.info().author());
         return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/validations/" + report.id()))).body(report);
     }

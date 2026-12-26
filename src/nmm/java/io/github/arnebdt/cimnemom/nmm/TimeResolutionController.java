@@ -55,16 +55,15 @@ class TimeResolutionController {
         }
         var slots = TimeSlots.of("UTC".equals(settings.timeZone()) ? null : settings.timeZone(), settings.profiles());
         var version = Version.of(request);
-        var info = version.info().message().isEmpty() ? new Commit.Info(version.info().author(), "Set the time resolutions") : version.info();
-        return StoreController.response(dataset, ModelChanges.repeat(dataset, StoreController.headers(request), () -> {
-            var state = new RemoteState(store, dataset, version.expected() != null ? version.expected() : store.head(dataset, version.branch()));
+        return Requests.response(dataset, ModelChanges.repeat(dataset, version.expected() != null, () -> {
+            var state = version.start(store, dataset);
             var known = schemas.of(state).schemas();
             slots.profiles().keySet().stream().filter(profile -> !known.contains(profile)).findFirst().ifPresent(profile -> {
                 throw known.missing("the profile " + profile);
             });
             var result = Changes.replace(state, TimeSlots.GRAPH, slots.graph());
             return result.isEmpty() ? new ModelChanges.Result(state.commit(), null)
-                    : changes.commit(dataset, version.branch(), state.commit(), info, result, "");
+                    : changes.commit(dataset, version.branch(), state.commit(), version.info("Set the time resolutions"), result, CommitOptions.NONE);
         }));
     }
 }

@@ -81,7 +81,7 @@ class Users {
         }
         // An earlier version of this service made the dataset.
         try {
-            var next = Scenarios.source(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Scenarios.GRAPH));
+            var next = Scenario.source(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Scenario.GRAPH));
             var source = next == null ? dataset : next.equalsIgnoreCase(dataset) ? null : source(next);
             if (source != null) {
                 sources.add(dataset, source);
@@ -146,7 +146,7 @@ class Users {
 
     /** A scenario is independent of the official data. Thus its branches need no approval. */
     private boolean isProtected(String dataset, String branch) {
-        return isProtected(branch) && store.graphOrEmpty(dataset, store.head(dataset, branch), Scenarios.GRAPH).isEmpty();
+        return isProtected(branch) && store.graphOrEmpty(dataset, store.head(dataset, branch), Scenario.GRAPH).isEmpty();
     }
 
     /** A merge can also hide a change that somebody approves later. Thus the changes in the commit are not important here. */

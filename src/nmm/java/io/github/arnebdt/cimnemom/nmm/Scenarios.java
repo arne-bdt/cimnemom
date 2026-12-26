@@ -2,7 +2,6 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.version.Changes;
-import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -14,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -42,39 +40,8 @@ class Scenarios {
     record Request(String name, String start, String end, List<String> mas, List<String> omit) {
     }
 
-    /** The origin of a scenario. */
-    record Scenario(String name, String source, UUID sourceCommit, Instant start, Instant end, List<String> mas) {
-
-        Graph graph() {
-            var graph = GraphFactory.createDefaultGraph();
-            graph.add(GRAPH, SOURCE, NodeFactory.createLiteralString(source));
-            graph.add(GRAPH, SOURCE_COMMIT, WorkingData.commit(sourceCommit));
-            graph.add(GRAPH, START, NodeFactory.createLiteralDT(start.toString(), XSDDatatype.XSDdateTime));
-            graph.add(GRAPH, END, NodeFactory.createLiteralDT(end.toString(), XSDDatatype.XSDdateTime));
-            mas.forEach(authority -> graph.add(GRAPH, AUTHORITY, NodeFactory.createLiteralString(authority)));
-            return graph;
-        }
-
-        static Scenario of(String name, Graph graph) {
-            if (List.of(SOURCE, SOURCE_COMMIT, START, END).stream().anyMatch(property -> WorkingData.value(graph, GRAPH, property) == null)) {
-                throw new VersionException(Code.NOT_FOUND, "The dataset " + name + " is not a scenario.");
-            }
-            return new Scenario(name, WorkingData.value(graph, GRAPH, SOURCE),
-                    Selector.parseId(WorkingData.value(graph, GRAPH, SOURCE_COMMIT).replaceFirst("^urn:uuid:", "")),
-                    Part.parseTime(WorkingData.value(graph, GRAPH, START)), Part.parseTime(WorkingData.value(graph, GRAPH, END)),
-                    WorkingData.values(graph, GRAPH, AUTHORITY));
-        }
-    }
-
     /** The shapes and their settings. */
     private static final List<String> COPIED = List.of(ProfileCatalog.SHAPES, ProfileDescription.START, RuleSets.GRAPH.getURI());
-    static final Node GRAPH = NodeFactory.createURI("cgmes:scenario");
-    private static final Node CREATOR = WorkingData.property("creator");
-    private static final Node SOURCE = WorkingData.property("source");
-    private static final Node SOURCE_COMMIT = WorkingData.property("sourceCommit");
-    private static final Node START = WorkingData.property("start");
-    private static final Node END = WorkingData.property("end");
-    private static final Node AUTHORITY = WorkingData.property("authority");
 
     private final Users users;
     private final StoreClient store;
@@ -97,7 +64,7 @@ class Scenarios {
     @GetMapping("/{dataset}/scenario")
     ResponseEntity<Scenario> get(@PathVariable String dataset, HttpServletRequest request) {
         var commit = store.resolve(dataset, Version.of(request).selector());
-        return ResponseEntity.ok().eTag("\"" + commit + "\"").body(Scenario.of(dataset, store.graphOrEmpty(dataset, commit, GRAPH)));
+        return ResponseEntity.ok().eTag("\"" + commit + "\"").body(Scenario.of(dataset, store.graphOrEmpty(dataset, commit, Scenario.GRAPH)));
     }
 
     /** Make a scenario from the data of the selected version. */
@@ -124,9 +91,7 @@ class Scenarios {
         var selected = contexts.between(dataset, version.selector(), commit, scenario.mas(), scenario.start(), scenario.end());
         selected.data().values().removeIf(data -> omit.contains(data.part().profile()));
         var content = copy(dataset, commit, selected, id);
-        var origin = scenario.graph();
-        origin.add(GRAPH, CREATOR, NodeFactory.createLiteralString(version.info().author()));
-        put(content.changes(), GRAPH, origin);
+        put(content.changes(), Scenario.GRAPH, scenario.graph(version.info().author()));
         var graphs = selected.data().keySet().stream().map(Node::getURI).toList();
         var models = register.graphs(dataset, graphs).stream()
                 .filter(entry -> entry.revision().equals(selected.data().get(Dependencies.link(entry).graph()).revision()))
@@ -139,21 +104,10 @@ class Scenarios {
             throw new VersionException(Code.INVALID, "The source of the scenario " + dataset + " is not known. Load its branch main first.");
         }
         datasets.create(scenario.name(), source);
-        var info = version.info().message().isEmpty()
-                ? new Commit.Info(version.info().author(), "Make a scenario from " + dataset + " at the commit " + commit) : version.info();
+        var info = version.info("Make a scenario from " + dataset + " at the commit " + commit);
         store.copy(scenario.name(), Selector.MAIN, store.head(scenario.name(), Selector.MAIN), id, info, content);
         register.add(scenario.name(), models);
         return ResponseEntity.created(URI.create(StoreClient.path(scenario.name(), "/scenario"))).body(scenario);
-    }
-
-    /** The dataset that a scenario comes from, or null if the graph describes no scenario. */
-    static String source(Graph graph) {
-        return graph.isEmpty() ? null : WorkingData.value(graph, GRAPH, SOURCE);
-    }
-
-    /** Tell if a user made this dataset as a scenario. */
-    static boolean isCreator(Graph graph, String user) {
-        return !graph.isEmpty() && user.equals(WorkingData.value(graph, GRAPH, CREATOR));
     }
 
     /** The store copies the data. This service makes only the information about the data. */

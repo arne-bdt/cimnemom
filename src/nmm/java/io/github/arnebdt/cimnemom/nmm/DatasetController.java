@@ -60,10 +60,10 @@ class DatasetController {
     @DeleteMapping("/datasets/{name}")
     ResponseEntity<Void> delete(@PathVariable String name, HttpServletRequest request) {
         var user = users.current();
-        if (!user.has(Right.CONFIGURE) && !Scenarios.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Scenarios.GRAPH), user.name())) {
+        if (!user.has(Right.CONFIGURE) && !Scenario.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Scenario.GRAPH), user.name())) {
             throw new VersionException(Code.FORBIDDEN, "You can delete only the scenarios that you made. A model administrator can delete each dataset.");
         }
-        store.send(HttpMethod.DELETE, path(name), StoreController.headers(request), null).close();
+        store.send(HttpMethod.DELETE, path(name), Requests.headers(request), null).close();
         forget(name);
         return ResponseEntity.noContent().build();
     }
@@ -86,7 +86,7 @@ class DatasetController {
     ResponseEntity<Void> load(@PathVariable String name, @RequestParam(required = false) String branch, HttpServletRequest request) {
         var function = request.getRequestURI().endsWith("/unload") ? "/unload" : "/load";
         var parameter = branch == null ? "" : "?branch=" + StoreClient.encode(branch);
-        store.send(HttpMethod.POST, path(name) + function + parameter, StoreController.headers(request), new byte[0]).close();
+        store.send(HttpMethod.POST, path(name) + function + parameter, Requests.headers(request), new byte[0]).close();
         return ResponseEntity.noContent().build();
     }
 
@@ -102,7 +102,7 @@ class DatasetController {
             users.require(Right.APPROVE, "delete commits");
         }
         var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "?data=" + data);
-        try (var answer = store.send(HttpMethod.DELETE, path, StoreController.headers(request), null)) {
+        try (var answer = store.send(HttpMethod.DELETE, path, Requests.headers(request), null)) {
             if (!new Selector(name, null, null, null).isTemporary()) {
                 sets.branchDeleted(dataset, name, Version.of(request).info().author());
             }

@@ -8,15 +8,11 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
-import java.io.EOFException;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.zip.ZipException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class SchemaController {
 
-    private static final String ZIP = "application/zip";
+    private static final String MESSAGE = "Load the schemas";
 
     private final StoreClient store;
     private final ModelChanges changes;
@@ -52,10 +48,10 @@ class SchemaController {
     /** Make a dataset. It contains the schemas from the directory of the operator, if there is one. */
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}")
-    ResponseEntity<Void> create(@PathVariable String name, HttpServletRequest request) {
+    ResponseEntity<Void> create(@PathVariable String name) {
         datasets.create(name, null);
         if (!newSchemas.isEmpty()) {
-            add(name, Selector.MAIN, null, new Commit.Info("cimnemom", "Load the schemas"), newSchemas.profiles(), request);
+            add(name, new Version(new Selector(Selector.MAIN, null, null, null), null, new Commit.Info("cimnemom", MESSAGE)), newSchemas.profiles());
         }
         return ResponseEntity.created(URI.create("/" + StoreClient.encode(name) + "/version/refs")).build();
     }
@@ -71,41 +67,35 @@ class SchemaController {
 
     /** Add one RDFS file or an archive with RDFS files. A new schema replaces the schema with the same short name. */
     @Needs(Right.CONFIGURE)
-    @PostMapping(path = "/{dataset}/schemas", consumes = {"application/rdf+xml", "application/xml", "text/xml", ZIP})
+    @PostMapping(path = "/{dataset}/schemas", consumes = {"application/rdf+xml", "application/xml", "text/xml", Archives.ZIP})
     ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
         var version = Version.of(request);
         var in = new LimitedInputStream(request.getInputStream(), maxBytes);
         var found = new ArrayList<CimProfile>();
-        if (MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(request.getContentType()))) {
-            try {
-                CimXmlController.readArchive(in, 0, new AtomicLong(maxBytes), (name, content) -> {
-                    if (name.endsWith(".rdf")) {
-                        Schemas.read(content, name).ifPresent(found::add);
-                    }
-                });
-            } catch (ZipException | EOFException e) {
-                throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
-            }
+        if (Archives.isArchive(request.getContentType())) {
+            Archives.read(in, maxBytes, (name, content) -> {
+                if (name.endsWith(".rdf")) {
+                    Schemas.read(content, name).ifPresent(found::add);
+                }
+            });
         } else {
             Schemas.read(in, "the request").ifPresent(found::add);
         }
         if (found.isEmpty()) {
             throw new VersionException(Code.INVALID, "The request contains no RDFS file with classes.");
         }
-        var info = version.info().message().isEmpty() ? new Commit.Info(version.info().author(), "Load the schemas") : version.info();
-        return StoreController.response(dataset, add(dataset, version.branch(), version.expected(), info, found, request));
+        return Requests.response(dataset, add(dataset, version, found));
     }
 
     // [impl->dsn~schema-versions~1]
-    private Result add(String dataset, String branch, UUID expected, Commit.Info info, Collection<CimProfile> added,
-                       HttpServletRequest request) {
-        return ModelChanges.repeat(dataset, StoreController.headers(request), () -> {
-            var state = new RemoteState(store, dataset, expected != null ? expected : store.head(dataset, branch));
+    private Result add(String dataset, Version version, Collection<CimProfile> added) {
+        return ModelChanges.repeat(dataset, version.expected() != null, () -> {
+            var state = version.start(store, dataset);
             var before = cache.of(state).schemas();
             var after = before.with(added);
             CimXml.requireProfiles(state, before, after);
             var result = after.changes(state);
-            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, branch, state.commit(), info, result, "");
+            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), version.info(MESSAGE), result, CommitOptions.NONE);
         });
     }
 }

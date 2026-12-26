@@ -1,8 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import de.soptim.opencgmes.cimvocabcheck.core.prof.InstanceGraphs;
 import de.soptim.opencgmes.cimvocabcheck.core.prof.ValidationPlan;
-import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
 import io.github.arnebdt.cimnemom.nmm.RuleSets.Mode;
 import io.github.arnebdt.cimnemom.nmm.RuleSets.RuleSet;
 import io.github.arnebdt.cimnemom.nmm.RuleSets.Severity;
@@ -11,43 +9,32 @@ import io.github.arnebdt.cimnemom.nmm.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.ValidationLog.Report;
 import io.github.arnebdt.cimnemom.nmm.ValidationLog.Status;
 import io.github.arnebdt.cimnemom.nmm.ValidationLog.Step;
+import io.github.arnebdt.cimnemom.nmm.ValidationScopes.Scope;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
-import org.apache.jena.riot.RDFWriter;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
-import org.apache.jena.vocabulary.RDF;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -65,11 +52,6 @@ class Validations implements DisposableBean {
     private static final Logger LOG = LoggerFactory.getLogger(Validations.class);
     /** The start of the names of graphs that contain only the subclasses of one schema. */
     private static final String INHERITANCE = "cgmes:inheritance:";
-    static final Node SHAPES_OF_RESULT = WorkingData.property("shapes");
-
-    private static Node sh(String name) {
-        return NodeFactory.createURI("http://www.w3.org/ns/shacl#" + name);
-    }
 
     /** The rules do not permit the action. */
     static final class RulesException extends RuntimeException {
@@ -91,37 +73,25 @@ class Validations implements DisposableBean {
         }
     }
 
-    /** The data for one validation: some authorities at one time. */
-    record Scope(List<String> mas, Instant time) {
-
-        ContextRequest request(UUID commit) {
-            return new ContextRequest(new Selector(null, commit, null, null), mas, time, null, null, List.of());
-        }
-    }
-
     private record Job(String dataset, Report report, RuleSet rules) {
     }
 
     private final StoreClient store;
     private final Contexts contexts;
-    private final WorkingDataCache workingData;
-    private final SchemaCache schemas;
+    private final ValidationScopes scopes;
     private final ProfileCache profiles;
     private final ValidationLog log;
-    private final String solution;
     private final ExecutorService workers;
     /** The requests to the store. A thread of a worker waits for them. */
     private final ExecutorService requests;
     private final Map<UUID, Job> waiting = new ConcurrentHashMap<>();
 
-    Validations(StoreClient store, Contexts contexts, WorkingDataCache workingData, SchemaCache schemas, ProfileCache profiles, ValidationLog log, NmmSettings settings) {
+    Validations(StoreClient store, Contexts contexts, ValidationScopes scopes, ProfileCache profiles, ValidationLog log, NmmSettings settings) {
         this.store = store;
         this.contexts = contexts;
-        this.workingData = workingData;
-        this.schemas = schemas;
+        this.scopes = scopes;
         this.profiles = profiles;
         this.log = log;
-        this.solution = settings.solutionProfile();
         this.workers = Executors.newFixedThreadPool(settings.validationThreads(), Thread.ofPlatform().name("validation-", 0).daemon().factory());
         this.requests = Executors.newFixedThreadPool(settings.validationThreads(), Thread.ofPlatform().name("validation-request-", 0).daemon().factory());
     }
@@ -192,10 +162,10 @@ class Validations implements DisposableBean {
                 replaceWaiting(dataset, branch);
             }
             var rules = rules(dataset, before).rules().stream().filter(rule -> rule.mode(triggers) == Mode.BACKGROUND).toList();
-            var scopes = rules.isEmpty() ? List.<Scope>of() : scopes(dataset, before, commit);
+            var parts = rules.isEmpty() ? List.<Scope>of() : scopes.changed(dataset, before, commit);
             for (var rule : rules) {
                 var trigger = triggers.stream().filter(item -> rule.mode(item) == Mode.BACKGROUND).findFirst().orElseThrow();
-                scopes.forEach(scope -> start(dataset, commit, branch, scope, rule, trigger, author));
+                parts.forEach(scope -> start(dataset, commit, branch, scope, rule, trigger, author));
             }
         } catch (RuntimeException e) {
             LOG.error("The server cannot start the validation of the commit {} of {}", commit, dataset, e);
@@ -210,8 +180,8 @@ class Validations implements DisposableBean {
             }
             var rules = rules(dataset, commit).rules().stream().filter(rule -> rule.mode(Trigger.BRANCH) == Mode.BACKGROUND).toList();
             if (!rules.isEmpty() && ProfileCache.hasShapes(new RemoteState(store, dataset, commit))) {
-                var scopes = allScopes(dataset, commit);
-                rules.forEach(rule -> scopes.forEach(scope -> start(dataset, commit, branch, scope, rule, Trigger.BRANCH, author)));
+                var parts = scopes.all(dataset, commit);
+                rules.forEach(rule -> parts.forEach(scope -> start(dataset, commit, branch, scope, rule, Trigger.BRANCH, author)));
             }
         } catch (RuntimeException e) {
             LOG.error("The server cannot start the validation of the branch {} of {}", branch, dataset, e);
@@ -231,12 +201,12 @@ class Validations implements DisposableBean {
      */
     // [impl->dsn~validation-gate~1]
     void require(String dataset, String branch, UUID before, UUID commit, List<RuleSet> rules, List<Trigger> triggers, String author) {
-        var scopes = before == null ? allScopes(dataset, commit) : scopes(dataset, before, commit);
+        var parts = before == null ? scopes.all(dataset, commit) : scopes.changed(dataset, before, commit);
         var stopped = new ArrayList<Report>();
         var reasons = new LinkedHashSet<String>();
         for (var rule : rules) {
             var trigger = triggers.stream().filter(item -> rule.mode(item) == Mode.REQUIRED).findFirst().orElseThrow();
-            for (var scope : scopes) {
+            for (var scope : parts) {
                 var report = run(dataset, create(commit, branch, scope, rule, trigger, author), rule);
                 long count = blocking(dataset, report, rule).size();
                 if (report.status() == Status.VIOLATIONS && rule.onlyNew() && before != null) {
@@ -268,95 +238,6 @@ class Validations implements DisposableBean {
         return blocking(dataset, report, rule).stream().filter(item -> !old.contains(item)).count();
     }
 
-    /** The results that can stop an action. Two results are equal if they tell the same about the same object. */
-    private Set<List<String>> blocking(String dataset, Report report, RuleSet rule) {
-        var results = results(dataset, report.id());
-        var found = new HashSet<List<String>>();
-        results.find(Node.ANY, RDF.type.asNode(), sh("ValidationResult")).mapWith(t -> t.getSubject()).filterKeep(node -> severity(results, node).compareTo(rule.severity()) <= 0)
-                .forEach(node -> {
-                    var key = new ArrayList<String>();
-                    for (var property : List.of(sh("focusNode"), sh("resultPath"), sh("value"), sh("sourceShape"), sh("resultMessage"), SHAPES_OF_RESULT)) {
-                        key.add(results.find(node, property, Node.ANY).mapWith(t -> t.getObject().isBlank() ? "" : t.getObject().toString()).toList().stream().sorted().toList().toString());
-                    }
-                    found.add(key);
-                });
-        return found;
-    }
-
-    private static Severity severity(Graph results, Node node) {
-        var value = WorkingData.value(results, node, sh("resultSeverity"));
-        return value == null || value.endsWith("Violation") ? Severity.VIOLATION : value.endsWith("Warning") ? Severity.WARNING : Severity.INFO;
-    }
-
-    // Find the data
-
-    /** The authorities and the times whose data changed between two commits. */
-    List<Scope> scopes(String dataset, UUID before, UUID commit) {
-        var old = workingData.of(dataset, before);
-        return scopes(workingData.of(dataset, commit), workingData.of(dataset, commit).values().stream()
-                .filter(data -> old.get(data.part().model()) == null || !Objects.equals(old.get(data.part().model()).revision(), data.revision())).toList());
-    }
-
-    private List<Scope> allScopes(String dataset, UUID commit) {
-        var all = workingData.of(dataset, commit);
-        return scopes(all, all.values());
-    }
-
-    private static List<Scope> scopes(Map<Node, WorkingData> all, Collection<WorkingData> changed) {
-        var times = new TreeMap<String, Set<Instant>>();
-        var grids = all.values().stream().filter(data -> data.part().kind() == Part.Kind.GRID && data.authority() != null).toList();
-        // A boundary has an effect on each grid.
-        boolean isShared = changed.stream().anyMatch(data -> data.part().kind() != Part.Kind.GRID);
-        for (var data : isShared ? grids : changed.stream().filter(grids::contains).toList()) {
-            var newest = grids.stream().filter(item -> item.authority().equals(data.authority())).map(WorkingData::start).filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
-            var own = times.computeIfAbsent(data.authority(), name -> new HashSet<>());
-            // The data of one hour has an effect only on this hour. All other changes are also visible in the newest data.
-            if (changed.contains(data) && data.start() != null) {
-                own.add(data.start());
-            }
-            if (newest != null && (isShared || data.start() == null)) {
-                own.add(newest);
-            }
-        }
-        var scopes = new ArrayList<Scope>();
-        times.forEach((authority, own) -> {
-            if (own.isEmpty()) {
-                scopes.add(new Scope(List.of(authority), null));
-            } else {
-                new TreeSet<>(own).forEach(time -> scopes.add(new Scope(List.of(authority), time)));
-            }
-        });
-        return scopes;
-    }
-
-    private InstanceGraphs data(Context context, RemoteState state) {
-        var known = schemas.of(state).schemas();
-        var own = new TreeMap<String, Set<String>>();
-        var headers = new TreeSet<String>();
-        var shared = new TreeSet<String>();
-        for (var item : context.chosen()) {
-            var part = item.data().part();
-            if (item.model() != null) {
-                headers.add(part.headerInContext().getURI());
-            }
-            if (item.isNewest() && !state.contains(part.model())) {
-                // A model can contain only a header.
-                continue;
-            }
-            var graph = part.modelInContext().getURI();
-            var names = new TreeSet<String>();
-            for (var property : List.of(ModelHeaders.PROFILE, CimHeaderVocabulary.PREDICATE_CONFORMS_TO)) {
-                WorkingData.values(item.data().info(), part.model(), property).forEach(iri -> known.find(iri).ifPresent(names::add));
-            }
-            names.add(part.profile());
-            names.forEach(name -> own.computeIfAbsent(name, n -> new TreeSet<>()).add(graph));
-            if (part.kind() != Part.Kind.GRID) {
-                shared.add(graph);
-            }
-        }
-        return new InstanceGraphs(own, headers, shared, own.containsKey(solution));
-    }
-
     // Validate
 
     private record Answer(Step step, Graph results) {
@@ -370,7 +251,7 @@ class Validations implements DisposableBean {
             var context = contexts.resolveAll(dataset, new Scope(report.mas(), report.scenarioTime()).request(report.commit()));
             var catalog = profiles.of(state);
             var unknown = rules.shapes().stream().filter(name -> catalog.sets().stream().noneMatch(set -> set.name().equals(name))).toList();
-            var plan = catalog.plan(data(context, state), rules::contains);
+            var plan = catalog.plan(scopes.graphs(context, state), rules::contains);
             var used = plan.runs().stream().flatMap(run -> run.schemas().stream()).distinct().toList();
             var more = DatasetGraphFactory.create();
             used.forEach(name -> catalog.inheritance(List.of(name)).forEach(t ->
@@ -389,7 +270,7 @@ class Validations implements DisposableBean {
             plan.skipped().forEach(item -> steps.add(new Step(item.shapes().name(), item.shapes().profiles(), List.of(), List.of(), null, ProfileCatalog.reason(item), false)));
             unknown.forEach(name -> steps.add(new Step(name, List.of(), List.of(), List.of(), null, "The dataset has no shapes with this name.", true)));
             var counts = new HashMap<Severity, Integer>();
-            results.find(Node.ANY, RDF.type.asNode(), sh("ValidationResult")).forEach(t -> counts.merge(severity(results, t.getSubject()), 1, Integer::sum));
+            ValidationResults.nodes(results).forEach(node -> counts.merge(ValidationResults.severity(results, node), 1, Integer::sum));
             boolean isStopped = counts.keySet().stream().anyMatch(severity -> severity.compareTo(rules.severity()) <= 0);
             long errors = steps.stream().filter(Step::isError).count();
             boolean isEmpty = plan.runs().isEmpty();
@@ -398,7 +279,7 @@ class Validations implements DisposableBean {
                     report.created(), now(), counts.getOrDefault(Severity.VIOLATION, 0), counts.getOrDefault(Severity.WARNING, 0), counts.getOrDefault(Severity.INFO, 0),
                     errors > 0 ? errors + " sets of shapes gave no report." : isEmpty ? "No set of shapes applies to this data." : null,
                     context.chosen().stream().map(item -> item.data().part().model().getURI()).toList(), steps);
-            log.put(dataset, done, compress(results));
+            log.put(dataset, done, ValidationResults.write(results));
             return done;
         } catch (InterruptedException e) {
             // The server stops. The next start continues.
@@ -431,8 +312,8 @@ class Validations implements DisposableBean {
             try (var answer = store.send(HttpMethod.POST, StoreClient.path(dataset, address.toString()), headers, new byte[0])) {
                 var results = GraphMemFactory.createDefaultGraph();
                 RDFParser.source(answer.body()).lang(Lang.NTRIPLES).parse(results);
-                var nodes = results.find(Node.ANY, RDF.type.asNode(), sh("ValidationResult")).mapWith(t -> t.getSubject()).toList();
-                nodes.forEach(node -> results.add(node, SHAPES_OF_RESULT, NodeFactory.createURI(set.id())));
+                var nodes = ValidationResults.nodes(results);
+                nodes.forEach(node -> results.add(node, ValidationResults.SHAPES, NodeFactory.createURI(set.id())));
                 return new Answer(new Step(set.name(), set.profiles(), run.graphs(), run.missing(), nodes.size(), null, false), results);
             }
         } catch (RuntimeException e) {
@@ -440,39 +321,13 @@ class Validations implements DisposableBean {
         }
     }
 
-    // Results
-
-    Graph results(String dataset, UUID id) {
-        var graph = GraphMemFactory.createDefaultGraph();
-        log.results(dataset, id).ifPresent(bytes -> {
-            try (var in = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
-                RDFParser.source(in).lang(Lang.NTRIPLES).parse(graph);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        });
-        return graph;
+    private Set<List<String>> blocking(String dataset, Report report, RuleSet rule) {
+        return ValidationResults.blocking(ValidationResults.read(log.results(dataset, report.id()).orElse(new byte[0])), rule);
     }
 
-    /** The results as N-Triples. */
+    /** The results of a validation as N-Triples. */
     byte[] text(String dataset, UUID id) {
-        return log.results(dataset, id).map(bytes -> {
-            try (var in = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
-                return in.readAllBytes();
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }).orElse(new byte[0]);
-    }
-
-    private static byte[] compress(Graph graph) {
-        var out = new ByteArrayOutputStream();
-        try (var zip = new GZIPOutputStream(out)) {
-            RDFWriter.source(graph).lang(Lang.NTRIPLES).output(zip);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return out.toByteArray();
+        return ValidationResults.text(log.results(dataset, id).orElse(new byte[0]));
     }
 
     private static Instant now() {

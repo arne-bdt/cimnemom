@@ -307,16 +307,15 @@ class StoreClient {
     /**
      * Make a commit.
      *
-     * @param expected   the commit that the changes apply to. If it is not the newest commit, the store rejects the request.
-     * @param parameters more parameters, for example "&merged=ID", or an empty text
-     * @param access     the permissions of the user
+     * @param expected the commit that the changes apply to. If it is not the newest commit, the store rejects the request.
+     * @param access   the permissions of the user
      */
-    Answer commit(String dataset, String branch, UUID expected, Commit.Info info, Changes changes, String parameters, Access access) {
+    Answer commit(String dataset, String branch, UUID expected, Commit.Info info, Changes changes, CommitOptions options, Access access) {
         var headers = headers(VersionHeaders.CHANGES, expected, info);
         limit(headers, access);
         var patch = new ByteArrayOutputStream();
         Blobs.writeChanges(changes, patch);
-        return send(HttpMethod.POST, path(dataset, "/version/commits?branch=" + encode(branch) + parameters), headers, patch.toByteArray());
+        return send(HttpMethod.POST, path(dataset, "/version/commits?branch=" + encode(branch) + options.parameters()), headers, patch.toByteArray());
     }
 
     private static HttpHeaders headers(String type, UUID expected, Commit.Info info) {

@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 
@@ -93,10 +92,9 @@ class ChangeSets {
      * Add a step to the history.
      *
      * @param headers the headers of the request, with the permissions of the user
-     * @param json    writes a request for the store
      */
     // [impl->dsn~change-set-status~1]
-    ChangeSet change(String dataset, UUID id, Step step, HttpHeaders headers, Function<Object, byte[]> json) {
+    ChangeSet change(String dataset, UUID id, Step step, HttpHeaders headers) {
         var title = text(step.title(), "title", MAX_TITLE);
         var comment = text(step.comment(), "comment", MAX_COMMENT);
         var set = get(dataset, id);
@@ -106,7 +104,7 @@ class ChangeSets {
         requireStep(set, step.status());
         UUID commit = null;
         if (step.status() == Status.APPROVED) {
-            return approve(dataset, set, step.commit(), title, comment, headers, json);
+            return approve(dataset, set, step.commit(), title, comment, headers);
         } else if (step.status() == Status.REJECTED) {
             if (comment == null) {
                 throw new VersionException(Code.INVALID, "A rejection needs a comment that tells the reason.");
@@ -138,7 +136,7 @@ class ChangeSets {
 
     /** Merge exactly the commit that the user read. */
     // [impl->dsn~change-set-approval~1]
-    private ChangeSet approve(String dataset, ChangeSet set, UUID commit, String title, String comment, HttpHeaders headers, Function<Object, byte[]> json) {
+    private ChangeSet approve(String dataset, ChangeSet set, UUID commit, String title, String comment, HttpHeaders headers) {
         if (commit == null) {
             throw new VersionException(Code.INVALID, "An approval needs the member commit with the version that you read.");
         }
@@ -149,7 +147,7 @@ class ChangeSets {
         if (new Commit.Info(null, VersionHeaders.decode(headers.getFirst(VersionHeaders.MESSAGE))).message().isEmpty()) {
             headers.set(VersionHeaders.MESSAGE, VersionHeaders.encode(title == null ? set.title() : title));
         }
-        var merged = changes.merge(dataset, new MergeRequest(set.into(), commit.toString(), null), headers, json);
+        var merged = changes.merge(dataset, new MergeRequest(set.into(), commit.toString(), null), headers);
         return approved(dataset, set.id(), new Entry(Instant.now(), author(headers), title, Status.APPROVED, commit, comment), merged);
     }
 
@@ -160,13 +158,13 @@ class ChangeSets {
 
     /** Merge a version that the client names. If it is a branch with a change set, the merge is also the approval. */
     // [impl->dsn~change-set-approval~1]
-    Merged merge(String dataset, MergeRequest request, HttpHeaders headers, Function<Object, byte[]> json) {
+    Merged merge(String dataset, MergeRequest request, HttpHeaders headers) {
         var set = current(dataset, request.from(), request.into());
         set.filter(found -> found.status() != Status.IN_REVIEW).ifPresent(found -> {
             throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + found.branch() + " has a change set with the status " + found.status()
                     + ". It must have the status IN_REVIEW before the merge.");
         });
-        var merged = changes.merge(dataset, request, headers, json);
+        var merged = changes.merge(dataset, request, headers);
         set.ifPresent(found -> approved(dataset, found.id(), new Entry(Instant.now(), author(headers), null, Status.APPROVED, null, null), merged));
         return merged;
     }

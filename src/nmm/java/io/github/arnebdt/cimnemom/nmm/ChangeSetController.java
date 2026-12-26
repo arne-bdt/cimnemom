@@ -63,10 +63,10 @@ class ChangeSetController {
     @Needs(value = Right.EDIT, action = "review")
     @PostMapping("/{id}")
     ChangeSet change(@PathVariable String dataset, @PathVariable UUID id, @RequestBody Step step, HttpServletRequest http) {
-        var headers = StoreController.headers(http);
+        var headers = Requests.headers(http);
         // The member commit has this function here.
         headers.remove(HttpHeaders.IF_MATCH);
         StoreClient.limit(headers, users.forReading(dataset));
-        return sets.change(dataset, id, step, headers, json::writeValueAsBytes);
+        return sets.change(dataset, id, step, headers);
     }
 }
