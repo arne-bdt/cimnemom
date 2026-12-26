@@ -39,6 +39,8 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R246 | 2026-12-26 | The PowSyBl module keeps the queries of PowSyBl. | Our own queries save less than one second of approximately 6 s, and each new version can change them. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
 | R247 | 2026-12-26 | A result of a calculation is working data, and not an exchanged model. | Its inputs can contain changes that nobody exported. An export then gives the identifiers. | `dsn~working-data-links~1` |
 | R248 | 2026-12-26 | The module does not send the injections for slack nodes. | PowSyBl cannot read them again in a node-breaker grid. | `dsn~powsybl-results~1` |
+| R249 | 2026-12-26 | The PowSyBl module keeps a network in memory and reads only new SSH values. Other changes give a new network. | Users expect the result almost immediately. The import of a large grid needs 5 s to 11 s, and this update less than 1 s. | `req~powsybl-update~1`, `dsn~powsybl-updates~1` |
+| R250 | 2026-12-26 | PowSyBl keeps its library KLU. | CSparseJ was slower with the matrix of a real grid, and the matrix calculations are only 16% of a power flow. | [ADR 28](adr/0028-connect-calculation-modules-through-http.md) |
 
 ## Questions
 

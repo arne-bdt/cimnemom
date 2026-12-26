@@ -76,11 +76,15 @@ class NmmNetworksTest {
 
     /** Import the files of a test model. The library of PowSyBl contains them. */
     static String datasetWith(ReadOnlyDataSource files) throws Exception {
+        return datasetWith(files, ".*xml");
+    }
+
+    private static String datasetWith(ReadOnlyDataSource files, String names) throws Exception {
         var dataset = "d" + UUID.randomUUID();
         assertThat(send("PUT", "/datasets/" + dataset, new byte[0], "text/plain").statusCode()).isEqualTo(201);
         var zip = new ByteArrayOutputStream();
         try (var out = new ZipOutputStream(zip)) {
-            for (var name : files.listNames(".*xml")) {
+            for (var name : files.listNames(names)) {
                 out.putNextEntry(new ZipEntry(name));
                 try (var in = files.newInputStream(name)) {
                     in.transferTo(out);
@@ -167,5 +171,69 @@ class NmmNetworksTest {
         send("PUT", "/datasets/" + dataset, new byte[0], "text/plain");
         assertThatThrownBy(() -> service(dataset).load(ALL)).isInstanceOf(NmmException.class);
         assertThatThrownBy(() -> service("absent").load(ALL)).isInstanceOf(NmmException.class).hasMessageContaining("404");
+    }
+
+    /** Change the first model of a profile. The text SSH or EQ in a name of a graph becomes the complete name. */
+    private static void change(String dataset, NmmNetworks.LoadedNetwork loaded, String profile, String update) throws Exception {
+        var text = "PREFIX cim: <http://iec.ch/TC57/CIM100#> WITH <" + profile + "> " + update;
+        for (var name : List.of("SSH", "EQ")) {
+            var link = loaded.used().stream().filter(item -> item.startsWith("cgmes:model:" + name + ":")).sorted().findFirst().orElseThrow();
+            text = text.replace("<" + name + ">", "<" + link.replaceFirst("#.*", "") + ">");
+        }
+        var response = send("POST", "/" + dataset + "/update", text.getBytes(StandardCharsets.UTF_8), "application/sparql-update");
+        assertThat(response.statusCode()).as(text + response.body()).isEqualTo(201);
+    }
+
+    private static List<String> withoutNumbers(Network network) {
+        return lines(network).stream().map(line -> line.replaceAll(" node[s12]?=\"[^\"]*\"", "")).toList();
+    }
+
+    /** PowSyBl gives numbers to its nodes in the sequence in which it makes switches. Thus the numbers of a new switch can be different. */
+    private static void assertSameState(Network actual, Network expected) {
+        var lines = withoutNumbers(actual);
+        var others = withoutNumbers(expected);
+        assertThat(lines).hasSameSizeAs(others);
+        assertThat(without(lines, others)).as("only in the updated network").isEmpty();
+        assertThat(without(others, lines)).as("only in the new network").isEmpty();
+    }
+
+    // [utest->dsn~powsybl-updates~1]
+    @Test
+    void newValuesChangeTheSameNetwork() throws Exception {
+        for (var files : List.of(Cgmes3Catalog.svedala().dataSource(), Cgmes3Catalog.microGrid().dataSource())) {
+            // The old results do not agree with new values. Thus a new network does not contain them.
+            var dataset = datasetWith(files, ".*_(EQ|SSH|EQBD|EQ_BD|TPBD|TP_BD)(_.*)?\\.xml");
+            var service = service(dataset);
+            var loaded = service.load(ALL);
+            for (var update : List.of(
+                    "DELETE { ?s cim:EnergyConsumer.p ?p } INSERT { ?s cim:EnergyConsumer.p ?n } WHERE { ?s cim:EnergyConsumer.p ?p BIND(?p * 1.25 + 1 AS ?n) }",
+                    "DELETE { ?s cim:RotatingMachine.p ?p } INSERT { ?s cim:RotatingMachine.p ?n } WHERE { ?s cim:RotatingMachine.p ?p BIND(?p * 0.5 AS ?n) }",
+                    "DELETE { ?s cim:TapChanger.step ?p } INSERT { ?s cim:TapChanger.step ?n } WHERE { ?s cim:TapChanger.step ?p BIND(?p + 1 AS ?n) }",
+                    // A disconnected terminal can need a new switch in PowSyBl.
+                    "DELETE { ?s cim:ACDCTerminal.connected ?p } INSERT { ?s cim:ACDCTerminal.connected false } WHERE { { SELECT * { ?s cim:ACDCTerminal.connected ?p . ?load cim:EnergyConsumer.p ?any . GRAPH <EQ> { ?s cim:Terminal.ConductingEquipment ?load } FILTER(?p) } ORDER BY ?s LIMIT 1 } }")) {
+                change(dataset, loaded, "SSH", update);
+                var updated = service.update(loaded, ALL, ReportNode.NO_OP);
+                assertThat(updated.network()).as(update).isSameAs(loaded.network());
+                assertThat(updated.commit()).isNotEqualTo(loaded.commit());
+                assertThat(updated.used()).isNotEqualTo(loaded.used());
+                assertSameState(updated.network(), service.load(ALL).network());
+                loaded = updated;
+            }
+        }
+    }
+
+    // [utest->dsn~powsybl-updates~1]
+    @Test
+    void aResultDoesNotChangeTheNetworkButNewEquipmentDoes() throws Exception {
+        var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());
+        var service = service(dataset);
+        var loaded = service.load(ALL);
+        assertThat(LoadFlow.run(loaded.network()).isFullyConverged()).isTrue();
+        service.sendResults(loaded, null, "Power flow");
+        var updated = service.update(loaded, ALL, ReportNode.NO_OP);
+        assertThat(updated.network()).isSameAs(loaded.network());
+        assertThat(updated.commit()).isNotEqualTo(loaded.commit());
+        change(dataset, loaded, "EQ", "DELETE { ?s cim:ACLineSegment.r ?p } INSERT { ?s cim:ACLineSegment.r ?n } WHERE { ?s cim:ACLineSegment.r ?p BIND(?p * 2 AS ?n) }");
+        assertThat(service.update(updated, ALL, ReportNode.NO_OP).network()).isNotSameAs(loaded.network());
     }
 }

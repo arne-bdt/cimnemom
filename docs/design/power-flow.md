@@ -100,6 +100,34 @@ Covers:
 
 Needs: impl, utest
 
+### PowSyBl Reads Only the Changes
+`dsn~powsybl-updates~1`
+
+Status: approved
+
+A network in memory can get the values of a newer commit or of a different time. The module compares the [report](contexts.md#report) with the report of the last import:
+
+| Difference | Result |
+|---|---|
+| SSH data | The same network with new values |
+| SV data. In a grid with connectivity nodes, also TP data | None. The network keeps its voltages as start values |
+| All other data, or different authorities | A new network |
+
+1. The module reads all SSH statements and compares them with the statements that it read before.
+2. It keeps the rows of the queries that PowSyBl uses for an update. It puts the new values into these rows.
+3. PowSyBl then does its usual update with these rows.
+
+The class `ChangedRows` puts a value into a row only if the query shows this value and does not use it for a different purpose. It also needs one old value and one new value for each object. In all other cases, the service answers the query again.
+
+PowSyBl makes a switch for each terminal that is not connected, and its search for these switches is slow. The module omits this step if no terminal has a new connection status.
+
+If an error occurs, the network can contain old and new values. The client must then load it again.
+
+Covers:
+- `req~powsybl-update~1`
+
+Needs: impl, utest
+
 ### PowSyBl Sends Its Results
 `dsn~powsybl-results~1`
 

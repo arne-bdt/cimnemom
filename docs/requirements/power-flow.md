@@ -71,6 +71,20 @@ Covers:
 
 Needs: dsn
 
+### New Values for a Loaded Network
+`req~powsybl-update~1`
+
+Status: approved
+
+If only steady state data (SSH) changed, the PowSyBl module must put the new values into the network that it loaded before. The network must be the same as a new network from the server, without the results of earlier calculations.
+
+Rationale: Users repeat a calculation many times with small changes, and they expect the result almost immediately.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Result of PowSyBl
 `req~powsybl-result~1`
 

@@ -24,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.Var;
 import org.apache.jena.sparql.exec.RowSet;
@@ -82,6 +83,22 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
             }
             return new Row(key.toString(), bag);
         }).sorted(Comparator.comparing(Row::key)).map(Row::bag).toList());
+    }
+
+    /**
+     * Use the results of an earlier commit. The changes are all differences between the models of the two commits.
+     * Only the queries that cannot show them go to the service again.
+     */
+    // [impl->dsn~powsybl-updates~1]
+    void reuse(NmmTripleStore earlier, ChangedRows changes) {
+        earlier.results.entrySet().parallelStream().filter(entry -> entry.getValue().isDone() && !entry.getValue().isCompletedExceptionally()).forEach(entry ->
+                changes.apply(entry.getKey(), entry.getValue().join(), this::text).ifPresent(rows -> results.putIfAbsent(entry.getKey(),
+                        CompletableFuture.completedFuture(rows == entry.getValue().join() || entry.getKey().contains("ORDER BY") ? rows : sort(rows)))));
+    }
+
+    /** Forget all other results. The network contains their data. */
+    void keep(Collection<String> queries) {
+        results.keySet().retainAll(queries.stream().map(query -> adapt(adjustedQuery(query))).collect(Collectors.toSet()));
     }
 
     static String adapt(String query) {

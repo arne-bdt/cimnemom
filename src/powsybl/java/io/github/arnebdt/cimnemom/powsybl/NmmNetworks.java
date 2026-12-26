@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import com.powsybl.cgmes.conversion.CgmesImport.FictitiousSwitchesCreationMode;
 import com.powsybl.cgmes.conversion.CgmesImportPostProcessor;
 import com.powsybl.cgmes.conversion.CgmesImportPreProcessor;
 import com.powsybl.cgmes.conversion.Conversion;
@@ -21,8 +22,12 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.xml.stream.XMLStreamWriter;
@@ -45,7 +50,13 @@ public final class NmmNetworks {
      *
      * @param used the links to the working data. The results contain them.
      */
-    public record LoadedNetwork(Network network, NmmClient.Selection selection, String commit, String authority, List<String> used, boolean hasTopology) {
+    public record LoadedNetwork(Network network, NmmClient.Selection selection, String commit, String authority, List<String> used, boolean hasTopology,
+                                Memory memory) {
+    }
+
+    /** The answers of the service, for the next update of the network. */
+    record Memory(Conversion.Config config, String cim, NmmClient.Report report, NmmTripleStore store, Set<Triple> hypothesis,
+                  Function<NmmClient.Selection, LoadedNetwork> reload) {
     }
 
     private final NmmClient client;
@@ -72,17 +83,103 @@ public final class NmmNetworks {
         var store = new NmmTripleStore(client, selection, report, THREADS);
         var cim = namespace(report, selection);
         var model = new CgmesModelTripleStore(cim, store, "");
+        var hypothesis = CompletableFuture.supplyAsync(() -> hypothesis(report, selection));
         try (store) {
             // The queries with a parameter need the result of a different query.
-            var catalog = new QueryCatalog("CIM" + CgmesNamespace.CIM_LIST.stream().filter(item -> item.getNamespace().equals(cim)).findFirst().orElseThrow().getVersion() + ".sparql");
+            var name = "CIM" + CgmesNamespace.CIM_LIST.stream().filter(item -> item.getNamespace().equals(cim)).findFirst().orElseThrow().getVersion();
+            var catalog = new QueryCatalog(name + ".sparql");
             store.answerWithGraphs(catalog.get("graph"));
             store.prepare(catalog.values().stream().filter(query -> !query.isBlank() && !query.contains("{0}")).toList());
             var network = new Conversion(model, config, before, after, factory).convert(messages);
-            var grids = report.models().stream().filter(NmmClient.Item::isGrid).toList();
-            return new LoadedNetwork(network, selection, report.commit(), authority(grids),
-                    grids.stream().filter(item -> List.of("EQ", "SSH", "TP").contains(item.profile())).map(NmmClient.Item::link).toList(),
-                    grids.stream().anyMatch(item -> item.profile().equals("TP")));
+            store.keep(new QueryCatalog(name + "-update.sparql").values().stream().filter(query -> !query.isBlank()).toList());
+            return loaded(network, selection, new Memory(config, cim, report, store, hypothesis.join(), next -> load(next, config, before, after, factory, messages)));
+        } catch (CompletionException e) {
+            throw e.getCause() instanceof NmmException cause ? cause : e;
         }
+    }
+
+    private static LoadedNetwork loaded(Network network, NmmClient.Selection selection, Memory memory) {
+        var grids = memory.report().models().stream().filter(NmmClient.Item::isGrid).toList();
+        return new LoadedNetwork(network, selection, memory.report().commit(), authority(grids),
+                grids.stream().filter(item -> List.of("EQ", "SSH", "TP").contains(item.profile())).map(NmmClient.Item::link).toList(),
+                grids.stream().anyMatch(item -> item.profile().equals("TP")), memory);
+    }
+
+    /** All statements of the SSH models. */
+    private Set<Triple> hypothesis(NmmClient.Report report, NmmClient.Selection selection) {
+        var result = new HashSet<Triple>();
+        for (var item : report.models()) {
+            if (item.isGrid() && item.profile().equals("SSH")) {
+                client.query(report, selection, "SELECT ?s ?p ?o { GRAPH <" + item.file() + "> { ?s ?p ?o } }", rows -> {
+                    rows.forEachRemaining(row -> result.add(Triple.create(row.get("s"), row.get("p"), row.get("o"))));
+                    return null;
+                });
+            }
+        }
+        // The header is different in each version.
+        var headers = result.stream().filter(triple -> triple.getObject().isURI() && triple.getObject().getURI().equals(FULL_MODEL)).map(Triple::getSubject).collect(Collectors.toSet());
+        result.removeIf(triple -> headers.contains(triple.getSubject()));
+        return result;
+    }
+
+    /**
+     * Read the newest data, or the data of a different time. If only SSH data changed, the result contains the same network with new values.
+     * Then a calculation can continue from its last result. In all other cases, the result contains a new network.
+     *
+     * <p>The voltages of the SV model are only start values. A new SV model alone does not change the network.
+     * After an error, the network can contain old and new values. Then load it again.
+     */
+    // [impl->dsn~powsybl-updates~1]
+    public LoadedNetwork update(LoadedNetwork loaded, NmmClient.Selection selection, ReportNode messages) {
+        var old = loaded.memory();
+        var report = client.context(selection);
+        requireComplete(report, selection.isIncomplete());
+        // The topological nodes are only a result if the grid has connectivity nodes. The module itself can have written them.
+        var results = isNodeBreaker(loaded.network()) ? Set.of("SV", "TP") : Set.of("SV");
+        if (!fixed(old.report(), results).equals(fixed(report, results)) || !authorities(old.report()).equals(authorities(report))) {
+            return old.reload().apply(selection);
+        }
+        if (hypotheses(old.report()).equals(hypotheses(report))) {
+            return loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, old.store(), old.hypothesis(), old.reload()));
+        }
+        var hypothesis = hypothesis(report, selection);
+        var changes = ChangedRows.between(old.hypothesis(), hypothesis);
+        var store = new NmmTripleStore(client, selection, report, THREADS);
+        try (store) {
+            var model = new CgmesModelTripleStore(old.cim(), store, "");
+            model.setQueryCatalog("-update");
+            store.reuse(old.store(), changes);
+            var config = old.config();
+            var mode = config.getCreateFictitiousSwitchesForDisconnectedTerminalsMode();
+            if (!changes.contain(old.cim() + "ACDCTerminal.connected")) {
+                // PowSyBl made these switches before. Its search for them needs more time than all other steps.
+                config.createFictitiousSwitchesForDisconnectedTerminalsMode(FictitiousSwitchesCreationMode.NEVER);
+            }
+            try {
+                new Conversion(model, config).update(loaded.network(), messages);
+            } finally {
+                config.createFictitiousSwitchesForDisconnectedTerminalsMode(mode);
+            }
+        }
+        return loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, store, hypothesis, old.reload()));
+    }
+
+    /** The exact versions of all models that need a new network if they change. */
+    private static Set<String> fixed(NmmClient.Report report, Set<String> results) {
+        return report.models().stream().filter(item -> !item.isGrid() || !item.profile().equals("SSH") && !results.contains(item.profile()))
+                .map(NmmClient.Item::link).collect(Collectors.toSet());
+    }
+
+    private static Set<String> hypotheses(NmmClient.Report report) {
+        return report.models().stream().filter(item -> item.isGrid() && item.profile().equals("SSH")).map(NmmClient.Item::link).collect(Collectors.toSet());
+    }
+
+    private static Set<String> authorities(NmmClient.Report report) {
+        return report.models().stream().filter(item -> item.isGrid() && item.profile().equals("SSH")).map(NmmClient.Item::mas).collect(Collectors.toSet());
+    }
+
+    private static boolean isNodeBreaker(Network network) {
+        return new CgmesExportContext(network).getTopologyKind() == CgmesTopologyKind.NODE_BREAKER;
     }
 
     /** A network without some of its data can give a result that looks correct. */

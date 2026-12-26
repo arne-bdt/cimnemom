@@ -53,6 +53,8 @@ We measured a grid with 95 MB of EQ, SSH, TP and SV in CIMXML. The computer has 
 | Network from the NMM service, later | 5.5 s to 6.6 s |
 | – all queries, at the same time | 1.8 s |
 | – only the conversion in PowSyBl | approximately 4 s |
+| New values of all loads, for a network in memory | 0.6 s to 0.7 s |
+| – the power flow after this change, with the network cache of OpenLoadFlow | 0.12 s to 0.17 s |
 
 The two networks are identical. All 432,804 lines of their XML form are the same.
 
@@ -63,6 +65,8 @@ We also examined if queries of our own are quicker. If a query names the graph a
 - A module can use any language with HTTP and Jelly, or CIMXML.
 - An error in a module has no effect on the NMM service.
 - PowSyBl has the license MPL 2.0. Only the module contains it. The services do not.
-- Most of the time is now in PowSyBl. For many times of the same grid, a module can read the EQ data one time and then only the SSH data. This is a task for the next step.
+- Most of the time is now in PowSyBl. Thus the module [keeps the network in memory](../design/power-flow.md#powsybl-reads-only-the-changes) and reads only new SSH values.
+- PowSyBl solves its equations with the library KLU. It keeps the sequence of the unknowns between two iterations. We measured CSparseJ 1.1.1 with the same matrix, and it was slower in each step. All matrix calculations need only 16% of the time of a power flow, thus a different library has almost no effect.
+- A calculation that starts from the voltages of an SV model can fail, because the model does not always agree with the SSH data. The module then needs a second attempt with a different start.
 - The library for Jelly results is new. The usual formats stay available.
 - PowSyBl 7.5.1 has two errors that the module avoids. Its class for a row compares only the names of the columns, thus a set can lose rows. It writes injections for the slack nodes that it cannot read again in a node-breaker grid.
