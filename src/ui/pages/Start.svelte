@@ -6,7 +6,8 @@
   import { readChangeSets } from '../lib/reviews.js'
   import { countText, isDone, statusKind, statusSentence } from '../lib/rules.js'
   import { readEdits } from '../lib/session.js'
-  import { problemsOf, reviewsOf } from '../lib/start.js'
+  import { cellOf, readProjects } from '../lib/projects.js'
+  import { problemsOf, projectsOf, reviewsOf } from '../lib/start.js'
   import Loader from '../parts/Loader.svelte'
   import Marks from '../parts/Marks.svelte'
   import Time from '../parts/Time.svelte'
@@ -18,8 +19,8 @@
   const load = $derived.by(() => {
     const { base, commit } = data
     return async (signal) => {
-      const [sets, reports] = await Promise.all([readChangeSets(base, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal)])
-      return { reviews: reviewsOf(sets, getSession(), mayMerge), report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
+      const [sets, projects, reports] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal)])
+      return { projects: projectsOf(projects), hasProjects: projects.length > 0, reviews: reviewsOf(sets, getSession(), mayMerge), report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
     }
   })
   const edits = $derived(readEdits().filter((edit) => edit.dataset === data.dataset))
@@ -45,7 +46,7 @@
   </form>
   <div class="tiles">
     <Loader {load}>
-      {#snippet children({ reviews, report })}
+      {#snippet children({ projects, hasProjects, reviews, report })}
         <section class="tile">
           <h2>Your work</h2>
           {#if edits.length}<ul>{#each edits as edit (edit.branch)}<li><a href={link({ view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue your changes for {edit.into}</a></li>{/each}</ul>{/if}
@@ -55,6 +56,12 @@
         {#if may('APPROVE')}<section class="tile">
           <h2>Waiting for your review</h2>
           {#if reviews.waiting.length}{@render sets(reviews.waiting)}{:else}<p class="quiet">No change waits for your decision.</p>{/if}
+        </section>{/if}
+        {#if hasProjects}<section class="tile">
+          <h2>Projects</h2>
+          {#if projects.length}<ul>{#each projects.slice(0, MOST) as { project, checks } (project.id)}{const cell = $derived(cellOf(checks.counts))}<li><a href={link({ view: 'project', project: project.id })}>{project.title}</a> <span class="quiet">{project.target}</span> <span class={cell.style}>{cell.text}</span></li>{/each}</ul>
+          {:else}<p class="quiet">All open projects agree with the newest data.</p>{/if}
+          <p><a href={link({ view: 'projects' })}>All projects</a></p>
         </section>{/if}
         <section class="tile">
           <h2>Problems in the data</h2>

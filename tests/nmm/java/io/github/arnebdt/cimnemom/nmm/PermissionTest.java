@@ -101,6 +101,13 @@ class PermissionTest extends PermissionTestBase {
         var changed = json(update(BOSS, "work", insert(SECRET, "2"))).get("id").asString();
         json(as(BOSS, "POST", "/" + dataset + "/validations?rules=profiles&mas=" + encode(NORTH), ""));
         var set = json(as(BOSS, "POST", "/" + dataset + "/change-sets", "{\"branch\":\"work\",\"title\":\"x\",\"status\":\"IN_REVIEW\"}", "Content-Type", JSON)).get("id").asString();
+        var plan = json(as(BOSS, "POST", "/" + dataset + "/projects", "{\"branch\":\"work\",\"title\":\"x\",\"target\":\"2030-01-01\"}", "Content-Type", JSON)).get("id").asString();
+        // The project and its parent change the same secret value.
+        for (var branch : List.of("work", "main")) {
+            json(update(BOSS, branch, "PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH <" + SECRET + "> { ?s cim:IdentifiedObject.name ?n } } INSERT { GRAPH <" + SECRET
+                    + "> { ?s cim:IdentifiedObject.name \"top secret " + branch + "\" } } WHERE { GRAPH <" + SECRET + "> { ?s a ?t ; cim:IdentifiedObject.name ?n } }"));
+        }
+        assertThat(json(as(BOSS, "GET", "/" + dataset + "/projects/" + plan, null)).get("checks").toString()).contains("SSH:example");
         var all = "SELECT%20*%20%7B%7B%3Fs%20%3Fp%20%3Fo%7D%20UNION%20%7BGRAPH%20%3Fg%20%7B%3Fs%20%3Fp%20%3Fo%7D%7D%7D";
         var paths = new LinkedHashMap<String, List<String>>();
         paths.put("/{dataset}/sparql", List.of("sparql?query=" + all, "sparql?mas=" + encode(NORTH) + "&query=" + all, "sparql?branch=work&query=" + all));
@@ -115,6 +122,8 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/validations", List.of("validations", "validations?commit=" + changed));
         paths.put("/{dataset}/change-sets", List.of("change-sets"));
         paths.put("/{dataset}/change-sets/{id}", List.of("change-sets/" + set));
+        paths.put("/{dataset}/projects", List.of("projects"));
+        paths.put("/{dataset}/projects/{id}", List.of("projects/" + plan));
         paths.put("/{dataset}/schemas", List.of());
         paths.put("/{dataset}/profiles", List.of());
         paths.put("/{dataset}/profiles/{name}", List.of());

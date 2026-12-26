@@ -1,9 +1,10 @@
 import { marks } from './model.js'
+import { cellOf, isOpen as isOpenProject } from './projects.js'
 import { isOpen } from './reviews.js'
 
 /** Functions for the first page. */
 
-// [impl->dsn~ui-start~1]
+// [impl->dsn~ui-start~2]
 /**
  * The change sets that are important for the user.
  * @param mayMerge tells if the user can change a branch
@@ -15,6 +16,10 @@ export function reviewsOf(sets, session, mayMerge) {
   return { own: session.login ? sets.filter((set) => !set.closed && isOwn(set) && (isOpen(set) || set.status === 'REJECTED')) : sets.filter((set) => !set.closed && set.status === 'DRAFT'),
     waiting: sets.filter((set) => !set.closed && set.status === 'IN_REVIEW' && mayMerge(set.into) && (!isOwn(set) || approvesOwn)) }
 }
+
+/** The open projects that need work: a conflict, a newer model of the parent, or a target date in the past. */
+export const projectsOf = (views) => views.filter(({ project, checks }) => isOpenProject(project) && (cellOf(checks?.counts).style === 'missing' || checks?.counts?.MODEL || checks?.counts?.DATES))
+  .toSorted((a, b) => a.project.target.localeCompare(b.project.target))
 
 const TEXTS = { missing: 'need other models that nobody imported', outdated: 'were made for an older version of other data', edited: 'changed after the last exchange' }
 /** The number of models with each mark. The most important mark is first. */

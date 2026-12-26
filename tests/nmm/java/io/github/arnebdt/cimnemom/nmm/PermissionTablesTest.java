@@ -6,6 +6,8 @@ import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSet;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
+import io.github.arnebdt.cimnemom.nmm.project.Project;
+import io.github.arnebdt.cimnemom.nmm.project.ProjectLog;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Instant;
@@ -201,5 +203,54 @@ class PermissionTablesTest {
         assertThat(log.list("grid", null, ChangeSet.Status.DRAFT, 10)).hasSize(2);
         assertThat(log.list("grid", null, null, 1)).hasSize(1);
         assertThatThrownBy(() -> log.update("grid", UUID.randomUUID(), current -> current)).hasMessageContaining("There is no change set");
+    }
+
+    private static Project project(UUID id, String branch) {
+        return JsonMapper.shared().readValue("""
+                {"id":"%s","branch":"%s","title":"Süd","target":"2030-01-01","parent":"main","needs":[],"status":"PLANNED","closed":false,"author":"anna",
+                "created":"2026-01-01T00:00:00Z","changedBy":"anna","changed":"2026-01-01T00:00:00Z","history":[]}""".formatted(id, branch), Project.class);
+    }
+
+    private static Project withStatus(Project old, String status, boolean isClosed) {
+        var node = (tools.jackson.databind.node.ObjectNode) JsonMapper.shared().valueToTree(old);
+        return JsonMapper.shared().treeToValue(node.put("status", status).put("closed", isClosed), Project.class);
+    }
+
+    // [utest->dsn~project-records~1]
+    @Test
+    void keepsTheProjects() {
+        var ids = Stream.generate(UUID::randomUUID).limit(3).sorted(Comparator.comparing(UUID::toString)).toList();
+        projects(new ProjectLog.Memory(), ids);
+        try (var database = open()) {
+            projects(new ProjectLog.Postgres(database), ids);
+        }
+        try (var database = open()) {
+            var log = new ProjectLog.Postgres(database);
+            assertThat(log.list("grid")).extracting(Project::id).containsExactlyElementsOf(ids);
+            assertThat(log.get("grid", ids.get(1))).contains(project(ids.get(1), "b"));
+            log.delete("Grid", ids.get(1));
+            assertThat(log.list("grid")).hasSize(2);
+            log.delete("GRID");
+            assertThat(log.list("grid")).isEmpty();
+            assertThat(log.datasets()).isEmpty();
+        }
+    }
+
+    private static void projects(ProjectLog log, List<UUID> ids) {
+        log.add("Grid", project(ids.get(0), "a"));
+        log.add("grid", project(ids.get(1), "b"));
+        assertThatThrownBy(() -> log.add("GRID", project(ids.get(2), "a"))).isInstanceOf(VersionException.class).hasMessageContaining("has a project");
+        assertThat(log.datasets()).containsExactly("grid");
+        assertThat(log.ofBranch("GRID", "a")).contains(project(ids.get(0), "a"));
+        assertThat(log.ofBranch("other", "a")).isEmpty();
+        assertThatThrownBy(() -> log.update("grid", ids.get(0), current -> {
+            throw new VersionException(VersionException.Code.PRECONDITION_FAILED, "late");
+        })).hasMessageContaining("late");
+        // After the deletion of the branch, a new project can use its name.
+        log.update("grid", ids.get(0), current -> withStatus(current, "CANCELLED", true));
+        log.add("grid", project(ids.get(2), "a"));
+        assertThat(log.ofBranch("grid", "a")).contains(project(ids.get(2), "a"));
+        assertThat(log.list("GRID")).hasSize(3);
+        assertThatThrownBy(() -> log.update("grid", UUID.randomUUID(), current -> current)).hasMessageContaining("There is no project");
     }
 }

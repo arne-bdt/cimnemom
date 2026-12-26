@@ -22,6 +22,7 @@ import org.springframework.util.unit.DataSize;
  * @param validationThreads the number of validations at the same time
  * @param maxImportSize     the size limit for the content of one request after decompression
  * @param eventInterval     the time between two examinations of the branches for the clients that subscribed to a context
+ * @param projectInterval   the time between two examinations of the open projects
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -34,5 +35,6 @@ public record NmmSettings(
         @DefaultValue("SV") String solutionProfile,
         @DefaultValue("2") int validationThreads,
         @DefaultValue("4GB") DataSize maxImportSize,
-        @DefaultValue("1s") Duration eventInterval) {
+        @DefaultValue("1s") Duration eventInterval,
+        @DefaultValue("5s") Duration projectInterval) {
 }

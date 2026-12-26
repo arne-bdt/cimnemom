@@ -769,6 +769,78 @@ test('a user sees that the data changed, and can let the view reload automatical
   expect(problems).toEqual([])
 })
 
+// [utest->dsn~ui-projects~1]
+test('a planner can see and solve the conflicts of projects', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, area, files } = start(page, browserName)
+  const STATION = 'urn:uuid:10000000-0000-4000-8000-000000000001'
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const send = async (path, body, type = 'application/json') => { const answer = await page.request.post(`/${dataset}/${path}`, { data: body, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
+  let graph
+  const rename = (branch, name) => send(`update?branch=${branch}`, `PREFIX cim: <http://iec.ch/TC57/CIM100#> WITH <${graph}> DELETE { <${STATION}> cim:IdentifiedObject.name ?n } INSERT { <${STATION}> cim:IdentifiedObject.name '${name}' } WHERE { <${STATION}> cim:IdentifiedObject.name ?n }`, 'application/sparql-update')
+  await files()
+  graph = (await (await page.request.get(`/${dataset}/models`)).json()).map((entry) => entry.data.data).find((name) => name.includes(':EQ:'))
+  await test.step('make a project', async () => {
+    await area('Projects')
+    await expect(page.getByText('There are no open projects.')).toBeVisible()
+    await button('New project').click()
+    await page.getByLabel('Title', { exact: true }).fill('Wind park')
+    await page.getByLabel('Target date').fill('2050-06-30')
+    await page.getByLabel('Type', { exact: true }).fill('Wind')
+    await button('Make the project').click()
+    await expect(heading('Wind park')).toBeVisible()
+    await expect(page.getByText('project-wind-park', { exact: true })).toBeVisible()
+  })
+  await test.step('see a conflict with a different project', async () => {
+    await send('projects', { title: 'New name', branch: 'new-name', target: '2049-01-01' })
+    await rename('project-wind-park', 'Wind Station')
+    await rename('new-name', 'New Station')
+    await page.reload()
+    await expect(table('Values of Wind Station')).toContainText(/Name\s*Wind Station\s*New Station/)
+    await page.getByRole('link', { name: 'All projects' }).click()
+    const row = table('Projects').getByRole('row').filter({ hasText: 'Wind park' })
+    await expect(row).toContainText('1 conflict')
+    await expect(page.getByRole('region', { name: 'Time line' })).toContainText('2050-06-30')
+  })
+  await test.step('a page of an object shows the projects that change it', async () => {
+    await page.goto(`/?dataset=${dataset}&view=object&object=${STATION}`)
+    await expect(page.getByText('2 open projects change this object')).toBeVisible()
+    await page.getByRole('link', { name: 'Wind park', exact: true }).click()
+  })
+  await test.step('decide about a conflict with the parent', async () => {
+    await rename('main', 'Main Station')
+    await page.reload()
+    await expect(page.getByText('1 conflict must have a decision')).toBeVisible()
+    await expect(button('Use the newest data of the parent')).toBeDisabled()
+    const conflict = table('Values of Wind Station').or(table('Values of Main Station')).first()
+    await expect(conflict).toContainText(/North Station\s*Wind Station\s*Main Station/)
+    await conflict.getByText('Project', { exact: true }).click()
+    await button('Use the newest data of the parent').click()
+    await expect(page.getByRole('heading', { name: 'The parent has newer data' })).toHaveCount(0)
+  })
+  await test.step('agree to the project', async () => {
+    await page.getByLabel('Comment').fill('The date is good.')
+    await button('Agree to the project').click()
+    await expect(button('Set back to planned')).toBeVisible()
+    await expect(page.getByText('The date is good.')).toBeVisible()
+  })
+  await test.step('calculate the grid of the future and open it', async () => {
+    await page.getByRole('link', { name: 'All projects' }).click()
+    await page.getByLabel('Date', { exact: true }).fill('2051-01-01')
+    await button('Calculate').click()
+    const result = page.getByRole('status', { name: 'Result' })
+    await expect(result).toContainText('The grid of 2051-01-01 contains 1 project')
+    await page.getByText('Also projects that are only planned').click()
+    await button('Calculate').click()
+    await expect(result).toContainText(/Not in the grid: 1 project/)
+    await result.getByRole('link', { name: 'Open the data' }).click()
+    await expect(page.getByText('You see the grid of 2051-01-01.')).toBeVisible()
+    await page.goto(`${page.url()}&object=${STATION}`.replace('view=objects', 'view=object'))
+    await expect(heading('Wind Station')).toBeVisible()
+    await expect(button('Edit')).toHaveCount(0)
+  })
+  expect(problems).toEqual([])
+})
+
 // [utest->dsn~login-notice~1]
 test('a user must confirm the notice before the work', async ({ page }) => {
   let isConfirmed = false
@@ -787,4 +859,6 @@ test('a user must confirm the notice before the work', async ({ page }) => {
   await expect(page.getByRole('navigation')).toHaveCount(0)
   await page.getByRole('button', { name: 'I accept' }).click()
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+  // A request can still be open at the end of the test.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

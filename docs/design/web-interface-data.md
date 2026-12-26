@@ -3,7 +3,7 @@
 The requirements are in [web-interface-data.md](../requirements/web-interface-data.md). The general design is in [web-interface.md](web-interface.md).
 
 ### Start Page
-`dsn~ui-start~1`
+`dsn~ui-start~2`
 
 Status: approved
 
@@ -11,6 +11,7 @@ The page has these parts:
 
 - The changes that the user did not save, and the reviews that wait for this user.
 - The last validation of the version, and the models that are outdated or that need unknown models.
+- The open [projects](projects.md) with a conflict, with an older model than their parent, or with a problem of their dates.
 - The authorities and the newest scenario time.
 
 Each entry is a link to the page with the next step.

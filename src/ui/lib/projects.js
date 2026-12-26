@@ -1,0 +1,146 @@
+import { may, mayMerge } from './access.js'
+import { change, read } from './api.js'
+import { counted } from './names.js'
+
+/** Projects: plans for the grid with a target date. Each project is a branch. */
+
+export const STATUSES = { PLANNED: 'planned', AGREED: 'agreed', IN_OPERATION: 'in operation', CANCELLED: 'cancelled' }
+/** Each check is a column in the list. */
+export const CHECKS = [['PARENT', 'Parent', 'The parent and the project changed the same data.'], ['MODEL', 'New model', 'The parent has a newer model than the project.'],
+  ['PROJECTS', 'Other projects', 'Two open projects change the same objects.'], ['DATES', 'Dates', 'The target date is in the past, or a necessary project is later.']]
+export const TODAY = () => new Date().toISOString().slice(0, 10)
+const pathOf = (base, ...parts) => [`${base}/projects`, ...parts.map(encodeURIComponent)].join('/')
+const post = (path, body, options) => change(path, { ...options, type: 'application/json', body: JSON.stringify(body) })
+
+// [impl->dsn~ui-projects~1]
+export const readProjects = (base, wanted = {}, signal) => read(`${pathOf(base)}${Object.keys(wanted).length ? `?${new URLSearchParams(wanted)}` : ''}`, signal)
+export const readProject = (base, id, signal) => read(pathOf(base, id), signal)
+export const createProject = (base, step, options) => post(pathOf(base), step, options)
+export const changeProject = (base, id, step, options) => post(pathOf(base, id), step, options)
+export const deleteProject = (base, id, options) => change(pathOf(base, id), { ...options, method: 'DELETE' })
+/** Use the newest data of the parent. */
+export const updateProject = (base, id, choices, options) => post(pathOf(base, id, 'update'), { choices }, options)
+export const readGrid = (base, request) => post(pathOf(base, 'grid'), request)
+
+export const isOpen = (project) => !project.closed && (project.status === 'PLANNED' || project.status === 'AGREED')
+/** The service examines the projects in the background. Until then, a page cannot tell that there are no findings. */
+export const isIncomplete = ({ checks }) => Boolean(checks && !checks.problem && (checks.isOld || checks.isWaiting))
+/** Do an action again while a result is not complete. */
+export const again = (views, action) => () => {
+  if (!views.some(isIncomplete)) return
+  const timer = setTimeout(action, 3000)
+  return () => clearTimeout(timer)
+}
+export const isEditable = (project) => !project.closed && project.status !== 'IN_OPERATION'
+
+const KINDS = [['CONFLICT', 'conflict', 'missing', '✖'], ['WARNING', 'warning', 'outdated', '▲'], ['INFO', 'note', 'edited', 'ℹ']]
+/** The most important result of a check, for one cell of the list. */
+export function cellOf(counts, name) {
+  const [key, text, style, sign] = KINDS.find(([severity]) => name ? counts?.[name]?.[severity] : Object.values(counts ?? {}).some((check) => check[severity])) ?? []
+  if (!key) return { style: 'good', sign: '●', text: 'none' }
+  const count = (name ? [counts[name]] : Object.values(counts)).reduce((sum, check) => sum + (check[key] ?? 0), 0)
+  return { style, sign, text: counted(count, text) }
+}
+
+/** Projects in groups, and in a group by date. Projects without a group come last. */
+export function groupsOf(views) {
+  const compare = (a, b) => a.project.target.localeCompare(b.project.target) || a.project.title.localeCompare(b.project.title, 'en')
+  const groups = Object.groupBy(views, ({ project }) => project.group ?? '')
+  return Object.entries(groups).sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b, 'en')).map(([name, list]) => ({ name, list: list.toSorted(compare) }))
+}
+
+const dayOf = (date) => Date.parse(date) / 86_400_000
+/**
+ * The positions for the time line. All positions are percentages of the width.
+ * @returns rows: headings of groups, and projects. links: from a project that must be ready first to the one that needs it.
+ */
+export function timeLine(views, today = TODAY()) {
+  const dates = [today, ...views.map(({ project }) => project.target)].sort()
+  const first = Number(dates[0].slice(0, 4))
+  const last = Number(dates.at(-1).slice(0, 4)) + 1
+  const [start, end] = [dayOf(`${first}-01-01`), dayOf(`${last}-01-01`)]
+  const at = (date) => (dayOf(date) - start) / (end - start) * 100
+  const step = Math.ceil((last - first) / 10)
+  const ticks = []
+  for (let year = first; year < last; year += step) ticks.push({ year, x: at(`${year}-01-01`) })
+  const groups = groupsOf(views)
+  const rows = groups.flatMap(({ name, list }) => [...groups.length > 1 ? [{ heading: name || 'Without a group' }] : [], ...list.map((view) => ({ ...view, x: at(view.project.target) }))])
+  const index = new Map(rows.map((row, i) => [row.project?.id, i]))
+  const byBranch = new Map(views.map(({ project }) => [project.branch, project.id]))
+  const links = rows.flatMap((row, to) => row.project ? [...new Set([...row.project.needs, byBranch.get(row.project.parent)])].filter((id) => id && index.has(id))
+    .map((id) => ({ from: { x: rows[index.get(id)].x, row: index.get(id) }, to: { x: row.x, row: to }, isLate: rows[index.get(id)].x > row.x })) : [])
+  return { rows, ticks, links, today: at(today) }
+}
+
+/** The steps that the user can do now. The server examines each step again. */
+export function stepsOf({ project, isChangedAfterAgreement }) {
+  if (!may('EDIT') || !isEditable(project)) return []
+  if (project.status === 'CANCELLED') return [{ status: 'PLANNED', text: 'Plan it again' }]
+  return [...mayMerge(project.parent) && (project.status === 'PLANNED' || isChangedAfterAgreement) ? [{ status: 'AGREED', text: project.status === 'PLANNED' ? 'Agree to the project' : 'Agree to the new version' }] : [],
+    ...project.status === 'AGREED' ? [{ status: 'PLANNED', text: 'Set back to planned' }] : [], { status: 'CANCELLED', text: 'Cancel the project' }]
+}
+
+const TEXTS = {
+  VALUE: 'The parent and the project changed this value.',
+  DELETED_IN_PARENT: 'The parent deleted this object, and the project changes it.',
+  DELETED_IN_PROJECT: 'The project deletes this object, and the parent changed it.',
+  GRAPH: 'The parent and the project changed this complete model.',
+  MISSING_OBJECT: 'The project refers to an object that the parent deleted.',
+  STILL_USED: 'The project deletes this object, and the parent refers to it.',
+  NEWER_MODEL: 'The parent has a newer model.',
+  OTHER_VALUE: 'The two projects give this property different values.',
+  OTHER_DELETES: 'The other project deletes an object that this project uses.',
+  OTHER_USES: 'This project deletes an object that the other project uses.',
+  OTHER_GRAPH: 'The two projects change this complete model.',
+  SAME_OBJECT: 'The two projects change different properties of this object.',
+  DUE: 'The target date is in the past. Merge the project, or select a new date.',
+  NEEDS_LATER: 'This project needs a project with a later target date.',
+  NEEDS_CANCELLED: 'This project needs a project that is cancelled.',
+}
+export const textOf = (finding) => TEXTS[finding.kind] ?? finding.kind
+
+export const keyOf = ({ graph, subject, predicate }) => [graph, subject ?? '', predicate ?? ''].join(' ')
+/** The conflicts with the parent. The user decides about each of them. */
+export const decisionsOf = (findings) => findings.filter((finding) => finding.check === 'PARENT' && finding.severity === 'CONFLICT')
+/** @param answers PROJECT or PARENT for each key */
+export const choicesOf = (decisions, answers) => decisions.map((finding) => ({ graph: finding.graph, subject: finding.subject, predicate: finding.predicate, use: answers[keyOf(finding)] }))
+
+/** The findings of one check, with all findings about the same object together. */
+export function objectsOf(findings) {
+  const objects = new Map()
+  for (const finding of findings) {
+    const key = [finding.with ?? '', finding.graph ?? '', finding.subject ?? '', finding.subject ? '' : finding.kind].join(' ')
+    if (!objects.has(key)) objects.set(key, { key, iri: finding.subject, graph: finding.graph, with: finding.with, findings: [] })
+    objects.get(key).findings.push(finding)
+  }
+  return [...objects.values()]
+}
+
+const NAMES = { title: 'title', description: 'description', target: 'target date', responsible: 'responsible person', type: 'type', group: 'group', parent: 'parent', needs: 'necessary projects' }
+export function entryText(entry, i) {
+  const values = Object.entries(entry.values ?? {}).map(([name, value]) => name === 'needs' || name === 'description' ? `changed the ${NAMES[name]}` : value ? `set the ${NAMES[name]} to "${value}"` : `cleared the ${NAMES[name]}`)
+  const status = entry.status && (i ? `set the status "${STATUSES[entry.status]}"` : 'made the project')
+  return [status, ...values].filter(Boolean).join(', ') || (entry.comment ? 'wrote a comment' : 'moved the agreement to the newest version')
+}
+
+const FIELDS = ['title', 'description', 'target', 'responsible', 'type', 'group', 'parent']
+export const formOf = (project = {}) => ({ ...Object.fromEntries(FIELDS.map((name) => [name, project[name] ?? ''])), parent: project.parent ?? 'main', needs: project.needs ?? [] })
+export const problemOf = (form) => !form.title.trim() ? 'Enter a title.' : !/^\d{4}-\d{2}-\d{2}$/.test(form.target) ? 'Select a target date.' : ''
+/** Only the changed members. A member that is not in the request keeps its value. */
+export function stepFrom(form, project = null) {
+  const old = project ? formOf(project) : { ...formOf(), parent: '' }
+  const step = Object.fromEntries(FIELDS.map((name) => [name, form[name].trim()]).filter(([name, value]) => value !== old[name]))
+  return form.needs.toSorted().join() === old.needs.toSorted().join() ? step : { ...step, needs: form.needs }
+}
+
+// [impl->dsn~ui-projects~1]
+const GRIDS = 'cimnemom.grids'
+/** The names of the calculated grids. The server only knows the names of their branches. */
+export function gridName(branch, storage = sessionStorage) {
+  try { return JSON.parse(storage.getItem(GRIDS))?.[branch] ?? null } catch { return null }
+}
+export function rememberGrid(branch, name, storage = sessionStorage) {
+  let grids = {}
+  try { grids = JSON.parse(storage.getItem(GRIDS)) ?? {} } catch { /* The page starts with an empty list. */ }
+  storage.setItem(GRIDS, JSON.stringify({ ...grids, [branch]: name }))
+}

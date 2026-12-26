@@ -22,6 +22,7 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
 | `NMM_SOLUTION_PROFILE` | NMM service | The short name of the profile with the result of a power flow | `SV` |
 | `NMM_VALIDATION_THREADS` | NMM service | The number of validations at the same time | `2` |
+| `NMM_PROJECT_INTERVAL` | NMM service | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
 | `NMM_LOGIN_ISSUER` | NMM service | The address of the login server and its realm. It starts the login. | no login |
 | `NMM_LOGIN_INTERNAL_ISSUER` | NMM service | The same realm at an address that only the service uses | `NMM_LOGIN_ISSUER` |

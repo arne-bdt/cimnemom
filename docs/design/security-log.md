@@ -17,7 +17,7 @@ The services write each event with the logger `security`. One request makes a ma
 | `access-denied` | A request gets the status 403, or it names a dataset that the user cannot see. |
 | `permission-change` | An administrator changes the permissions. |
 | `configuration-change` | A request needs the right "Configure" or "Approve" and changes something, for example a schema or a tag. |
-| `merge`, `review`, `deletion` | A merge, a step of a [review](reviews.md), or the deletion of a branch or a dataset |
+| `merge`, `review`, `project`, `deletion` | A merge, a step of a [review](reviews.md) or a [project](projects.md), or the deletion of a branch or a dataset |
 | `start`, `stop` | A service is ready, or it stops as planned. |
 
 The log does not contain usual reads and edits. The [history](versions.md) already contains the author of each commit. It also does not contain each valid token of a program, because Keycloak records the token when it supplies it.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Make the users of the demo and load the sample data. A second start changes nothing.
-# [impl->dsn~demo~2]
+# [impl->dsn~demo~3]
 set -eu
 keycloak="http://login:8080"
 service="http://nmm:8080"
@@ -50,6 +50,8 @@ fi
 if ! nmm "$service/demo/models" | grep -q '"cgmes:model:DL:svedala'; then
   nmm -o /dev/null -H "Content-Type: application/zip" --data-binary @/demo/diagrams.zip "$service/demo/cimxml"
 fi
+# The projects are only for a new demo. A user can delete them.
+if [ "$(nmm "$service/demo/projects")" = "[]" ] && ! nmm "$service/demo/version/branches" | grep -q '"wind-park"'; then . /demo/projects.sh; fi
 # If the rules exist, the user can already have different ones.
 if ! nmm "$service/demo/profiles" | grep -q '"cgmes:shapes:'; then
   nmm -o /dev/null -X PUT -H "Content-Type: text/turtle" --data-binary @/demo/rules.ttl "$service/demo/data?branch=main&graph=cgmes:shapes:demo"

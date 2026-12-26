@@ -24,6 +24,14 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R231 | 2026-12-26 | A model administrator marks a dataset as official. All other datasets are test data or scenarios. | This answers Q13. A wrong mark can only be too careful. | `dsn~official-data~1` |
 | R232 | 2026-12-26 | A user confirms the notice one time for each session and each text. The operator selects the period for the end of a session. | The NMM list needs the two functions. | `dsn~login-notice~1`, `dsn~login-session~2` |
 | R233 | 2026-12-26 | You decided: a project is a branch with a target date. ADR 27 contains the proposal for the details, and nobody implemented it. | You want to see the concept first. | [ADR 27](adr/0027-keep-each-project-in-a-branch.md) |
+| R234 | 2026-12-26 | You accepted ADR 27. A person merges a project. Findings only warn until the merge. Stages are a group with one date for each project. The agent wrote and approved the requirements and the design. | You answered "3x yes". | [Projects](design/projects.md) |
+| R235 | 2026-12-26 | An update puts the changes of a project after the newest commit of its parent. The branch then moves there. | The store keeps only the own changes of each project. A disadvantage is that the history of the branch then contains the commits of the parent. | `dsn~project-update~1` |
+| R236 | 2026-12-26 | A newer model in the parent stops the merge of a project. All other findings except conflicts only warn. | Without this limit, the newest model does not contain the project, and nobody sees it. | `dsn~project-update~1` |
+| R237 | 2026-12-26 | The future grid is a temporary branch that a user asks for. It is not a parameter of each request, as the first draft of the ADR said. | All functions operate on it without a change. | `dsn~future-grid~1` |
+| R238 | 2026-12-26 | The service does not apply rule sets to the future grids in the background. | Each validation of a large grid needs much time. The user can start it on the page of the grid. | [ADR 27](adr/0027-keep-each-project-in-a-branch.md) |
+| R239 | 2026-12-26 | If an update needs no decision, the agreement also applies to the new version. | The project itself did not change. If not, each import needs a new agreement for all projects. | `dsn~project-update~1` |
+| R240 | 2026-12-26 | The glossary has the new terms "project", "finding" and "future grid". | The approved concept uses them. | [Glossary](glossary.md) |
+| R241 | 2026-12-26 | The demo contains three example projects. Two of them change the same name. | A user sees a conflict immediately. The changes are only examples. | `src/demo/projects.sh` |
 
 ## Questions
 

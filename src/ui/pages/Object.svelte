@@ -19,6 +19,7 @@
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Table from '../parts/Table.svelte'
   import Path from '../parts/Path.svelte'
+  import ProjectHint from '../parts/ProjectHint.svelte'
   import Profile from '../parts/Profile.svelte'
   import Term from '../parts/Term.svelte'
   import Values from '../parts/Values.svelte'
@@ -66,6 +67,7 @@
       <h1>{object.name || names.get(selection.object)?.label || localName(selection.object)}</h1>
       <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })}>{terms.mode === 'cim' ? localName(object.type) : readable(object.type)}</a> <Term iri={object.type} isIcon />{:else}No type{/if} <code>{selection.object}</code> <Copy text={selection.object} /></p>
       <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit></p>
+      <ProjectHint {selection} {data} />
       {#if localName(object.type ?? '') === 'Substation' && may('EDIT') && (isEdit(selection) || branchOf(selection))}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'draw', with: selection.object })}>Make a diagram of this substation</a></p>{/if}
       {const place = $derived(placeOf(object))}
       {#if place || isOnMap || diagrams.length}

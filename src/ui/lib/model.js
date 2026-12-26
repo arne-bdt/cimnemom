@@ -2,9 +2,9 @@ import { FIRST, VIEWS } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
-const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow']
+const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow', 'project']
 /** The parameters that belong to one page. A link to a different page does not keep them. */
-export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', sort: '', with: '', profile: '', report: '', mode: '', flow: '' }
+export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', sort: '', with: '', profile: '', report: '', mode: '', flow: '', project: '' }
 /** With more columns, the table is not readable. The user then selects a day. */
 export const MAX_TIMES = 48
 

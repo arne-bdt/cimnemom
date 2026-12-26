@@ -38,8 +38,10 @@ public class ChangeSets {
     private final ModelChanges changes;
     private final StoreClient store;
     private final Users users;
+    private final BranchGuard guard;
 
-    public ChangeSets(ChangeSetLog log, ModelChanges changes, StoreClient store, Users users) {
+    public ChangeSets(ChangeSetLog log, ModelChanges changes, StoreClient store, Users users, BranchGuard guard) {
+        this.guard = guard;
         this.log = log;
         this.changes = changes;
         this.store = store;
@@ -149,7 +151,9 @@ public class ChangeSets {
         if (new Commit.Info(null, VersionHeaders.decode(headers.getFirst(VersionHeaders.MESSAGE))).message().isEmpty()) {
             headers.set(VersionHeaders.MESSAGE, VersionHeaders.encode(title == null ? set.title() : title));
         }
+        guard.beforeMerge(dataset, set.branch(), set.into());
         var merged = changes.merge(dataset, new MergeRequest(set.into(), commit.toString(), null), headers);
+        guard.merged(dataset, set.branch(), set.into(), merged.commit().id(), author(headers));
         return approved(dataset, set.id(), new Entry(Instant.now(), author(headers), title, Status.APPROVED, commit, comment), merged);
     }
 
@@ -166,7 +170,11 @@ public class ChangeSets {
             throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + found.branch() + " has a change set with the status " + found.status()
                     + ". It must have the status IN_REVIEW before the merge.");
         });
+        if (request.from() != null && request.into() != null) {
+            guard.beforeMerge(dataset, request.from(), request.into());
+        }
         var merged = changes.merge(dataset, request, headers);
+        guard.merged(dataset, request.from(), request.into(), merged.commit().id(), author(headers));
         set.ifPresent(found -> approved(dataset, found.id(), new Entry(Instant.now(), author(headers), null, Status.APPROVED, null, null), merged));
         return merged;
     }
@@ -184,6 +192,7 @@ public class ChangeSets {
     /** Close the change sets of a branch that somebody deleted. A new branch can have the same name. */
     // [impl->dsn~change-set-status~1]
     public void branchDeleted(String dataset, String branch, String author) {
+        guard.branchDeleted(dataset, branch, author);
         for (var set : log.list(dataset, null, null, ALL)) {
             if ((set.branch().equals(branch) || set.into().equals(branch)) && set.status() != Status.APPROVED && !set.closed()) {
                 log.update(dataset, set.id(), current -> current.status() == Status.APPROVED ? current
@@ -195,5 +204,6 @@ public class ChangeSets {
 
     public void delete(String dataset) {
         log.delete(dataset);
+        guard.datasetDeleted(dataset);
     }
 }

@@ -161,3 +161,12 @@ Status: approved
 An operator can see who used the system in which way, and can find attacks.
 
 Needs: req
+
+### Projects
+`feat~projects~1`
+
+Status: approved
+
+A planner can prepare changes of the grid for a date in the future, and can see conflicts between these plans early.
+
+Needs: req

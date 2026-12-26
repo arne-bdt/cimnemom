@@ -60,6 +60,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
 | `/{dataset}/shacl` | Validate with SHACL |
 | `/{dataset}/change-sets` | Propose, comment, approve and reject the changes of a branch ([reviews](design/reviews.md)) |
+| `/{dataset}/projects` | Plan changes for a date, find their conflicts, and get the grid of the future ([projects](design/projects.md)) |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
 
 To read an old version, add `?commit=`, `?tag=`, `?branch=` or `?asOf=` to a request. The [design](design/versions.md) contains the details.

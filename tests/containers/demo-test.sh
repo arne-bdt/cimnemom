@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test the demo: the users, their roles, the data, and a second start. It must operate at the usual ports.
-# [utest->dsn~demo~2]
+# [utest->dsn~demo~3]
 set -eu
 app="http://localhost:${CIMNEMOM_PORT:-8080}"
 work=$(mktemp -d)
@@ -21,6 +21,7 @@ models() { curl -fsS -b "$work/uma" "$app/demo/models" | grep -o '"data":"cgmes:
 for name in common:EQ boundary:EQ model:EQ:svedala model:SSH:svedala model:SV:belgovia model:DL:svedala; do models | grep -q "cgmes:$name" || fail "The data does not contain $name."; done
 if curl -fsS -b "$work/uma" "$app/demo/models" | grep -q '"missing":\["'; then fail "The data refers to unknown models."; fi
 curl -fsS -b "$work/uma" "$app/demo/profiles" | grep -q '"cgmes:shapes:demo"' || fail "The dataset does not contain the rules."
+[ "$(curl -fsS -b "$work/uma" "$app/demo/projects" | grep -o '"branch":"[a-z0-9-]*"' | sort -u | wc -l)" = 3 ] || fail "The dataset does not contain the three projects."
 version() { curl -fsS -b "$work/uma" "$app/demo/version/branches/main"; }
 before=$(version)
 demo restart demo

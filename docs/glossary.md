@@ -18,6 +18,8 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | dataset | A set of graphs with one common history | - |
 | difference model | A CIMXML file that contains only the changes between two models | - |
 | event | A new commit, or a change of a branch or a tag, that the store never changes | - |
+| finding | Something that a check found in a project, for example a conflict | - |
+| future grid | A branch together with the projects up to a date, as a temporary branch | - |
 | full model | A CIMXML file that contains all data of a model | - |
 | header | The data about a model, for example its identifier, profiles and time | - |
 | input | Working data that a person or a different system supplies, for example EQ and SSH | - |
@@ -32,6 +34,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | NMM service | The service for network models, their headers and their files | - |
 | operator | The person who installs and configures the server | - |
 | permission | An entry that lets a role, a group or a user do operations on the data of an authority and a profile | - |
+| project | A plan for a change of the grid, with a target date and a branch of its own | - |
 | profile | A selection of CIM classes and properties for one purpose | - |
 | protected branch | A branch that only a model manager can change | - |
 | register | The list that connects each exchanged model with its working data and its commit | - |

@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -30,6 +31,7 @@ import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.core.Quad;
@@ -239,6 +241,38 @@ public class StoreClient {
     /** The commits of an author that one version contains and a different version does not contain. */
     public List<Commit> commitsSince(String dataset, UUID commit, UUID since, String author) {
         return List.of(get(path(dataset, "/version/commits?commit=" + commit + "&since=" + since + "&author=" + encode(author)), Commit[].class));
+    }
+
+    /**
+     * The changes of a version since its newest common commit with a different version.
+     *
+     * @param base the common commit
+     */
+    public record Since(UUID version, UUID base, Changes changes) {
+    }
+
+    public Since changesSince(String dataset, UUID version, UUID other) {
+        try (var answer = send(HttpMethod.GET, path(dataset, "/version/changes?commit=" + version + "&since=" + other), new HttpHeaders(), null)) {
+            return new Since(version, UUID.fromString(answer.header(VersionHeaders.BASES)), Changes.read(answer.body()));
+        }
+    }
+
+    /** The result of a CONSTRUCT query. */
+    public Graph construct(String dataset, UUID commit, String query) {
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.ACCEPT, Lang.NTRIPLES.getHeaderString());
+        headers.set(HttpHeaders.CONTENT_TYPE, "application/sparql-query");
+        try (var answer = send(HttpMethod.POST, path(dataset, "/sparql?commit=" + commit), headers, query.getBytes(StandardCharsets.UTF_8))) {
+            var graph = GraphState.newGraph();
+            RDFParser.source(answer.body()).forceLang(Lang.NTRIPLES).parse(graph);
+            return graph;
+        }
+    }
+
+    /** The newest commit, up to a commit, that changed a graph. The result is empty if the graph never existed. */
+    public Optional<UUID> lastChange(String dataset, UUID commit, Node graph) {
+        var name = Quad.isDefaultGraph(graph) ? NodeFactory.createURI(Commit.DEFAULT_GRAPH) : graph;
+        return Stream.of(get(path(dataset, "/version/history?limit=1&commit=" + commit + graphParameters(List.of(name))), Commit[].class)).findFirst().map(Commit::id);
     }
 
     /** The newest commit, up to a commit, that changed one of the graphs. */

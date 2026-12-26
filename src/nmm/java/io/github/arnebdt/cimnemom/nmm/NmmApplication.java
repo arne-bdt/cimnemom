@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.access.SecurityEvents;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
+import io.github.arnebdt.cimnemom.nmm.project.ProjectLog;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
@@ -105,6 +106,11 @@ public class NmmApplication {
     @Bean
     ChangeSetLog changeSetLog(Storage storage) {
         return storage.database().<ChangeSetLog>map(ChangeSetLog.Postgres::new).orElseGet(ChangeSetLog.Memory::new);
+    }
+
+    @Bean
+    ProjectLog projectLog(Storage storage) {
+        return storage.database().<ProjectLog>map(ProjectLog.Postgres::new).orElseGet(ProjectLog.Memory::new);
     }
 
     /** The schemas for new datasets. */

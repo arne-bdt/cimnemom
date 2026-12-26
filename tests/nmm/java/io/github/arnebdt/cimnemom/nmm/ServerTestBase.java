@@ -52,6 +52,7 @@ abstract class ServerTestBase {
         registry.add("nmm.database.url", () -> "memory:");
         registry.add("nmm.max-import-size", () -> "4MB");
         registry.add("nmm.event-interval", () -> "100ms");
+        registry.add("nmm.project-interval", () -> "500ms");
     }
 
     @BeforeEach

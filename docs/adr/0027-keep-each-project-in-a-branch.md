@@ -4,7 +4,7 @@ Date: 2026-12-26
 
 ## Status
 
-Proposed
+Accepted. The [design](../design/projects.md) contains the details.
 
 ## Context
 
@@ -46,7 +46,8 @@ At the target date, nothing changes automatically, because dates often move. The
 | Other projects | Two open projects change the same property, or one deletes what the other uses. |
 | Same object | Two projects change different properties of one object. This is only information. |
 | Dates | A project is ready before a project that it needs, or its target date is in the past. |
-| Rules | The grid breaks a rule set after the project, in the sequence of the target dates. |
+
+The service does not apply rule sets in the background. A user can apply them to the grid of the future.
 
 The service keeps an index with the changed objects and properties of each open project. It compares only projects that have an entry in common. Thus wind park A and transformer B need no comparison.
 
@@ -60,19 +61,19 @@ An import with a later scenario time makes a new graph. A usual merge puts the c
 
 ### Grid of the future
 
-A request can contain a date, for example `planned=2030-06-30`. The service uses the parent and adds all agreed projects with a target date up to this date. It uses the sequence of the relations and the dates. A request can also contain a list of projects, or include planned projects. The result is a temporary branch. Thus all queries, tables, diagrams and rules operate on it. The service calculates it again after a change of an input. A scenario keeps a copy, and thus it does not change.
+A client asks for the grid of a date, for example 2030-06-30. The service uses the parent and adds all agreed projects with a target date up to this date. It uses the sequence of the relations and the dates. The client can also send a list of projects, or include planned projects. The result is a temporary branch. Thus all queries, tables, diagrams and rules operate on it. After a change of an input, the client asks for a new one. A scenario keeps a copy, and thus it does not change.
 
 ### Overviews
 
 - **Time line**: all projects with their target dates, relations and findings, in groups for grids or types.
 - **List**: one line for each project, with one column for each type of check.
 - **Project**: the changes, the findings with the values of all sides, and the action "Use the newest data of the parent".
-- **All other pages**: a selection of the date in the future. An object shows the open projects that change it, also in the form for changes.
+- **All other pages**: they can show the grid of the future. An object shows the open projects that change it, also in the form for changes.
 
 ## Consequences
 
 - Reviews, permissions, history, forms and diagrams operate for projects without a new concept.
 - Planners see conflicts when they occur, and not at the merge.
-- The store must keep the branches of all open projects in memory. They share the data of their parent. We must measure this with 200 projects for a large grid.
+- The store must keep the branches of all open projects in memory. They share the data of their parent. A [test with 200 projects](../design/projects.md#checks-in-the-background) needed only little memory.
 - The transfer to a newer model needs stable identifiers. If a source gives new identifiers to the same objects, the service cannot transfer the changes.
 - Text about a project is visible to all users of the dataset.

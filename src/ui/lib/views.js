@@ -26,6 +26,8 @@ export const VIEWS = {
   diagram: { page: 'Drawing', title: 'Diagram', area: 'diagrams', reload: 'Diagram', key: ['object'], help: 'Select a part of the drawing to see its data. The list of colors also selects parts.', book: 'topology' },
   map: { page: 'Drawing', title: 'Map', area: 'diagrams', reload: 'Map', help: 'Select a part of the map to see its data. The list of colors also selects parts.' },
   draw: { page: 'Generate', title: 'New diagram', area: 'diagrams', help: 'The page makes a diagram from the connections in the data. You see the result before you save it.', book: 'topology' },
+  projects: { page: 'Projects', title: 'Projects', key: ['dataset'], help: 'Each project has a target date and a branch of its own. The columns show if its changes agree with the parent and with the other open projects. Below the list, you can calculate the grid for a date in the future.', book: 'parallel-plans' },
+  project: { page: 'Project', title: 'Project', area: 'projects', key: ['project'], help: 'Open the data of the project to change it. If the parent has newer data, select the correct side for each conflict. A model manager agrees to the project and later merges it.', book: 'parallel-plans' },
   scenarios: { page: 'Scenarios', title: 'Scenarios', help: 'A scenario is a separate copy of the data for a period. Your changes in it have no effect on the official data.', book: 'parallel-plans' },
   compare: { page: 'Compare', title: 'Compare scenarios', area: 'scenarios', help: 'The page shows what is different between a scenario and its start, or between two scenarios.', book: 'parallel-plans' },
   overview: { page: 'Overview', title: 'Models', reload: 'Models', isAll: true, help: 'A row is one authority and one profile. A column is one scenario time. Each cell shows the last exchanged version.', book: 'validity' },
@@ -44,7 +46,7 @@ export const FIRST = 'start'
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
 
 /** The menu. The groups are the types of work, because one user usually does only some of them. */
-export const MENU = [['Work', ['start', 'objects', 'diagrams', 'scenarios']], ['Check', ['overview', 'validation', 'review', 'context', 'history']], ['Manage', ['files', 'rules', 'permissions', 'settings']]]
+export const MENU = [['Work', ['start', 'objects', 'diagrams', 'projects', 'scenarios']], ['Check', ['overview', 'validation', 'review', 'context', 'history']], ['Manage', ['files', 'rules', 'permissions', 'settings']]]
 export const areaOf = (view) => VIEWS[view].area ?? view
 
 /** The pages with a reload, and their names for the user. */

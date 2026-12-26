@@ -78,8 +78,10 @@ public class ModelChanges {
     private final StoreClient store;
 
     private final Validations validations;
+    private final BranchGuard guard;
 
-    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges) {
+    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard) {
+        this.guard = guard;
         this.merges = merges;
         this.users = users;
         this.store = store;
@@ -194,6 +196,9 @@ public class ModelChanges {
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
     // [impl->dsn~validation-gate~1]
     private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access) {
+        if (!options.isBeside()) {
+            guard.beforeChange(dataset, branch);
+        }
         var triggers = triggers(branch, options.isMerge());
         var required = options.isBeside() ? List.<RuleSets.RuleSet>of() : validations.required(dataset, head, triggers);
         Result result;
@@ -251,14 +256,7 @@ public class ModelChanges {
                 if (!result.equals("NEW_COMMIT")) {
                     // The branch only moves. Use the exact commit, because its branch can have a new commit now.
                     var from = UUID.fromString(trial.header(VersionHeaders.FROM));
-                    var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
-                    var triggers = triggers(request.into(), true);
-                    var required = validations.required(dataset, trial.commit(), triggers);
-                    if (!required.isEmpty()) {
-                        validations.require(dataset, request.into(), trial.commit(), from, required, triggers, author);
-                    }
-                    var moved = move(dataset, request.into(), trial.commit(), from, author, access);
-                    validations.changed(dataset, request.into(), trial.commit(), from, triggers, author);
+                    var moved = advance(dataset, request.into(), trial.commit(), from, headers, access);
                     return new Merged(moved.result(), users.forReading(dataset).visible(moved.commit()));
                 }
                 var changes = StoreClient.changes(trial);
@@ -268,6 +266,81 @@ public class ModelChanges {
                 return new Merged(result, users.forReading(dataset).visible(merged.commit()));
             }
         });
+    }
+
+    /** Move a branch to a later commit after the validations that this branch needs. */
+    private Merged advance(String dataset, String branch, UUID head, UUID to, HttpHeaders headers, Access access) {
+        guard.beforeChange(dataset, branch);
+        var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
+        var triggers = triggers(branch, true);
+        var required = validations.required(dataset, head, triggers);
+        if (!required.isEmpty()) {
+            validations.require(dataset, branch, head, to, required, triggers, author);
+        }
+        var moved = move(dataset, branch, head, to, author, access);
+        validations.changed(dataset, branch, head, to, triggers, author);
+        return moved;
+    }
+
+    /**
+     * What a calculation puts on top of a commit.
+     *
+     * @param unchanged working data that comes from the other commit without a change
+     */
+    public record Content(Changes changes, Set<Part> unchanged) {
+    }
+
+    /**
+     * Put the changes of a branch on top of the newest commit of a different branch, and move the first branch there. The new commit
+     * contains only these changes. Thus the database does not store the data of the other branch again.
+     *
+     * @param head        the newest commit of the branch
+     * @param base        the other branch
+     * @param baseHead    the newest commit of the other branch
+     * @param isAutomatic true if no person decided about a conflict
+     */
+    // [impl->dsn~project-update~1]
+    public UUID putOnTop(String dataset, String branch, UUID head, String base, UUID baseHead, Content content, boolean isAutomatic, HttpHeaders headers) {
+        var id = Uuid7.create(Instant.now());
+        ModelHeaders.update(new RemoteState(store, dataset, baseHead), content.changes(), id, content.unchanged());
+        var info = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), VersionHeaders.decode(headers.getFirst(VersionHeaders.MESSAGE)));
+        commit(dataset, base, baseHead, info, content.changes(), CommitOptions.NONE.withMerged(head.toString()).withId(id).beside(), users.forChange(dataset, branch));
+        if (isAutomatic) {
+            merges.add(id);
+        }
+        // The other branch can contain data that the user cannot change. Somebody else put it there.
+        advance(dataset, branch, head, id, headers, Access.ALL);
+        return id;
+    }
+
+    /** Move a branch without changes of its own to the newest commit of a different branch. */
+    public void follow(String dataset, String branch, UUID head, UUID to, HttpHeaders headers) {
+        advance(dataset, branch, head, to, headers, Access.ALL);
+    }
+
+    /** Add the changes of a different commit to a temporary branch that this service calculates. The permissions apply when a user reads it. */
+    // [impl->dsn~future-grid~1]
+    public UUID addCalculated(String dataset, String branch, UUID head, UUID from, Content content, String message) {
+        var id = Uuid7.create(Instant.now());
+        ModelHeaders.update(new RemoteState(store, dataset, head), content.changes(), id, content.unchanged());
+        try (var answer = store.commit(dataset, branch, head, new Commit.Info("cimnemom", message), content.changes(),
+                CommitOptions.NONE.withMerged(from.toString()).withId(id), Access.ALL)) {
+            return answer.commit();
+        }
+    }
+
+    /** Make a branch at the newest commit of a different branch. */
+    public UUID createBranch(String dataset, String name, String from, HttpHeaders headers) {
+        var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
+        var body = prepareBranch(dataset, JSON.writeValueAsBytes(new NewBranch(name, from, false)), author);
+        var send = new HttpHeaders();
+        send.setContentType(MediaType.APPLICATION_JSON);
+        send.set(VersionHeaders.AUTHOR, VersionHeaders.encode(author));
+        try (var answer = store.send(HttpMethod.POST, StoreClient.path(dataset, "/version/branches"), send, body)) {
+            var commit = answer.json(StoreClient.Ref.class).commit();
+            validations.branched(dataset, name, commit, author);
+            return commit;
+        }
     }
 
     private record NewBranch(String name, String from, Boolean temporary) {

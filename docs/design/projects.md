@@ -1,0 +1,169 @@
+# Design: Projects
+
+The requirements are in [projects.md](../requirements/projects.md). The concept is in [ADR 27](../adr/0027-keep-each-project-in-a-branch.md).
+
+### Records of Projects
+`dsn~project-records~1`
+
+Status: approved
+
+The NMM service keeps the projects in the table `project`. The store does not know them. One row contains the complete project as JSON, together with its history.
+
+| Request | Effect |
+|---|---|
+| `GET /{dataset}/projects` | All projects with their status and the number of findings. The parameter `branch` selects the project of a branch. The parameter `object` selects the open projects that change this object. |
+| `GET /{dataset}/projects/{id}` | One project with all findings, examined at this time |
+| `POST /{dataset}/projects` | A new project. It needs the members `title` and `target`. |
+| `POST /{dataset}/projects/{id}` | One new entry in the history. Only the members in the request change, and an empty text clears a member. |
+| `DELETE /{dataset}/projects/{id}` | The description goes away. The branch and its changes stay. |
+| `POST /{dataset}/projects/{id}/update` | [The newest data of the parent](#update-of-a-project) |
+| `POST /{dataset}/projects/grid` | [The grid of the future](#calculation-of-the-future-grid) |
+
+The members of a request are `title`, `description`, `target`, `responsible`, `type`, `group`, `parent`, `needs`, `status`, `commit` and `comment`. A new project can also have the member `branch`. If this branch does not exist, the service makes it from the parent. Without this member, the service makes a name from the title. A branch can have only one project. The branch `main`, protected branches and temporary branches cannot be a project.
+
+If somebody deletes the branch, the project stays with the member `closed`. If somebody deletes the dataset, the service deletes its projects. A scenario starts without projects. All users of the dataset can read the text of a project.
+
+Covers:
+- `req~project-records~1`
+
+Needs: impl, utest
+
+### Changes of the Project Status
+`dsn~project-status~1`
+
+Status: approved
+
+| From | To | Who |
+|---|---|---|
+| `PLANNED` | `AGREED` | A user who can merge into the parent |
+| `PLANNED`, `AGREED` | `CANCELLED` | A user with the right "Edit" |
+| `AGREED`, `CANCELLED` | `PLANNED` | A user with the right "Edit" |
+| `PLANNED`, `AGREED` | `IN_OPERATION` | Only a merge of the branch into the parent |
+
+An agreement contains the commit that the user read. If it is not the newest commit of the branch, the answer has the status 412. A later commit does not change the status, but the project then shows that its branch changed after the agreement.
+
+The interface `BranchGuard` connects the projects with the changes of data. It stops a change of a branch with a project in operation. It also stops the merge of a cancelled project. After a merge, the projects with this branch as their parent get the parent of the merged project.
+
+Covers:
+- `req~project-status~1`
+
+Needs: impl, utest
+
+### Transfer of Changes
+`dsn~project-transfer~1`
+
+Status: approved
+
+The usual [merge](versions.md#three-way-merge) compares graphs with the same name. A newer model has a different name. Thus the service calculates the transfer itself:
+
+1. It reads the changes of the project since the common commit.
+2. For each changed graph, it finds the newest model with the same authority and profile in the parent.
+3. For each changed property of an object, it compares three sets of values: from the common commit, from the project and from the newest model.
+4. If only the project changed the values, the newest model gets them. If the two sides changed them in different ways, it is a conflict.
+
+If one side deleted an object that the other side changed, the complete object is one conflict. A graph that is not a model is one conflict for the complete graph.
+
+The service reads only the changed objects and not the complete graphs. The identifiers of the objects must stay the same in the newer model.
+
+Covers:
+- `req~project-update~1`
+
+Needs: impl, utest
+
+### Update of a Project
+`dsn~project-update~1`
+
+Status: approved
+
+The service makes a commit after the newest commit of the parent. It contains the transferred changes and names the old commit of the project as merged. Then the branch of the project moves to this commit. Thus the store keeps only the changes of the project, also after many updates. After an update, the history of the branch starts with the history of the parent. If a user reverts the commit of an update, the branch loses the changes of the project.
+
+If a conflict has no decision, the answer has the status 409 with the list of the conflicts, and nothing changes. The member `choices` contains the decisions. Each one names the graph, the object, the property and the side `PROJECT` or `PARENT`.
+
+If the update needed no decision, an agreement also applies to the new commit. Otherwise a new agreement is necessary.
+
+While the parent has a newer model, a merge into the parent gets the status 412. The user first updates the project.
+
+Covers:
+- `req~project-update~1`
+
+Needs: impl, utest
+
+### Checks in the Background
+`dsn~project-checks~1`
+
+Status: approved
+
+Every 5 seconds, the service compares the newest commits of the open projects and their parents with the last results. It calculates only the results with a new commit. The operator can change this time. The results are only in memory, because the service can calculate them again.
+
+A finding has a kind, a severity and the values of all sides. The severity `CONFLICT` needs a decision of a person. `WARNING` needs attention, and `INFO` is only information. The findings are in four groups:
+
+| Check | Findings |
+|---|---|
+| `PARENT` | [Conflicts of the transfer](#transfer-of-changes), and links to objects that the other side deleted |
+| `MODEL` | The parent has a newer model |
+| `PROJECTS` | [Conflicts with other projects](#comparison-of-projects) |
+| `DATES` | A target date in the past, or a necessary project that is later or cancelled |
+
+A result contains the commits that it applies to. The member `isOld` tells that a newer commit exists. The member `isWaiting` tells that the service did not yet examine a different open project. Then the comparison with other projects is not complete.
+
+The service leaves out each finding about a graph that the user cannot read. The member `isLimited` tells this. An answer contains a maximum of 1000 findings.
+
+A test used one model of 80 MB as CIMXML and 200 open projects. All checks needed 7 s after the start and 4 s after an import of a newer model. The list needed less than 0.1 s. The 200 branches needed less than 10 MB in the store.
+
+Covers:
+- `req~project-checks~1`
+
+Needs: impl, utest
+
+### Comparison of Projects
+`dsn~project-comparison~1`
+
+Status: approved
+
+For each open project, the service keeps an index of its changed objects, properties and links. It compares only projects with an entry in common. The comparison uses the authority and the profile and not the name of the graph. Thus it also finds a conflict between projects that start from different models.
+
+The service does not compare a project with its own parent project, because the parent check already does this.
+
+Covers:
+- `req~project-checks~1`
+
+Needs: impl, utest
+
+### Calculation of the Future Grid
+`dsn~future-grid~1`
+
+Status: approved
+
+The request contains `date` or a list of `projects`. The member `planned` includes projects without an agreement. The member `from` selects the branch at the start, and the default is `main`.
+
+The service sorts the projects by their relations and then by their target dates. It [transfers](#transfer-of-changes) the changes of one project after the other. An agreed project supplies the version with the agreement. If a project has a conflict, or if a necessary project is not in the grid, the service leaves it out.
+
+The result is a [temporary branch](versions.md#temporary-branches). Thus queries, tables, diagrams and rule sets operate on it. The answer also contains the included projects, and the reason for each project that is not in the grid.
+
+If no input changed, the service supplies the same branch again. It keeps the last 20 results. With 80 projects in the grid and 120 projects with a conflict, the calculation needed 3 s for the model above.
+
+Covers:
+- `req~future-grid~1`
+
+Needs: impl, utest
+
+### Pages of the Projects
+`dsn~ui-projects~1`
+
+Status: approved
+
+| Page | Content |
+|---|---|
+| List of projects | A time line, a table with one column for each check, a form for a new project, and the calculation of the future grid |
+| Project | The description, the findings with the values of all sides, the next steps and the history |
+
+The time line shows a shape and a color for the most important finding, and the table contains the same information as text. If a result is not complete, the page reads it again after 3 seconds.
+
+If the parent has newer data, the page of the project shows each conflict with a selection of the correct side. The button "Use the newest data of the parent" sends the decisions. A merge into `main` uses the [review page](web-interface-editing.md#review-page).
+
+The page and the form of an object show the open projects that change this object. While a user reads a calculated grid, each page tells this. Nobody can edit the calculated grid.
+
+Covers:
+- `req~ui-projects~1`
+
+Needs: impl, utest

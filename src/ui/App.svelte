@@ -12,6 +12,7 @@
   import { APPEARANCE, NAMES, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
   import { CONTENTS, confirmNotice, logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
+  import { gridName } from './lib/projects.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { FIRST, VIEWS, bookOf, keyOf } from './lib/views.js'
 
@@ -139,6 +140,8 @@
   const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
   const isGone = $derived(data?.problem?.code === 'not_found' && isEdit(selection))
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
+  /** The name of a calculated grid of the future, or null. */
+  const grid = $derived(!isEdit(selection) && selection.at.startsWith('branch=temporary-') ? gridName(selection.at.slice(7)) : null)
   /** The changes that the user did not save, if the user does not edit now. */
   const openEdits = $derived.by(() => { void data; void address; return isEdit(selection) ? [] : readEdits().filter((edit) => edit.dataset === data?.dataset) })
   /** While the data of a different version loads, the messages would not agree with the page. */
@@ -148,7 +151,7 @@
   const versions = $derived.by(() => {
     const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${ref.type} ${ref.name}${ref.loaded === false ? ' (not loaded)' : ''}` }))
     const key = selection.at || 'branch=main'
-    return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `your changes for ${selection.into}` : key.replace('=', ' ') }]
+    return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `your changes for ${selection.into}` : grid ?? key.replace('=', ' ') }]
   })
   // [impl->dsn~ui-pages~1]
   let isMenuOpen = $state(false)
@@ -216,6 +219,9 @@
     <div class="editing" role="status">You edit a copy of the branch {selection.into}. Other users see your changes only after you save them.
       {#if selection.view !== 'changes'}<a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes' })}>See and save the changes</a>{/if}</div>
   {/if}
+  {#if data && grid}
+    <div class="editing" role="status">You see {grid}. It is a calculation, thus you cannot change it. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'projects', at: '', into: '' })}>Show the projects</a></div>
+  {/if}
   {#each openEdits as edit (edit.branch)}
     <div class="editing">You did not save your changes for the branch {edit.into}.
       <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue</a></div>
@@ -225,6 +231,9 @@
     <Loading withOverlay={false} small description="Loading" />
   {:else if problem}
     <Problem error={problem} />
+  {:else if grid && data.problem?.code === 'not_found'}
+    <h1>This grid does not exist now</h1>
+    <p>The server keeps a calculated grid for one day. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'projects', at: '', into: '' })}>Calculate it again</a></p>
   {:else if isGone}
     <h1>These changes do not exist now</h1>
     <p>The server keeps changes in its memory until you save them. It deletes them after one day without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>

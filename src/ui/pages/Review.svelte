@@ -4,6 +4,7 @@
   import { changesSince, describeChanges, merge } from '../lib/changes.js'
   import * as model from '../lib/model.js'
   import { MAX_TITLE, addStep, propose, readChangeSet, readChangeSets } from '../lib/reviews.js'
+  import { readProjects } from '../lib/projects.js'
   import { branchOf, readAuthor } from '../lib/session.js'
   import ChangeList from '../parts/ChangeList.svelte'
   import ChangeSet from '../parts/ChangeSet.svelte'
@@ -26,8 +27,8 @@
     const [now, name] = [data, branch]
     return async (signal) => {
       if (!name || name === INTO) return { sets: await readChangeSets(now.base, signal) }
-      const [{ changes, others, commit, common }, set] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal)])
-      return { commit, others, set, result: changes && await describeChanges(now.base, changes, common, commit, await now.schema(), signal, now.entries.map((entry) => entry.data.data)) }
+      const [{ changes, others, commit, common }, set, projects] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal), readProjects(now.base, { branch: name }, signal)])
+      return { commit, others, set, project: projects[0]?.project, result: changes && await describeChanges(now.base, changes, common, commit, await now.schema(), signal, now.entries.map((entry) => entry.data.data)) }
     }
   })
   const without = (sets) => [...names].filter((name) => name !== INTO && !sets.some((set) => set.branch === name && !set.closed))
@@ -80,6 +81,7 @@
     {:else}
       {const isNew = $derived(!content.set || content.set.status === 'APPROVED' && !isEmpty(content))}
       <p><a href={link({ view: 'review', at: '' })}>All change sets</a></p>
+      {#if content.project}<p>This is the branch of the project <a href={link({ view: 'project', project: content.project.id })}>{content.project.title}</a>, with the target date {content.project.target}.</p>{/if}
       {#if problem}<Problem error={problem} />{/if}
       {#if isBusy}<InlineLoading description="Send …" />{/if}
       {#if !isNew}<ChangeSet set={content.set} commit={content.commit} {isBusy} run={(wanted, text) => step(content, wanted, text)} />{/if}

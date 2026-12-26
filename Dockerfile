@@ -73,7 +73,7 @@ LABEL org.opencontainers.image.title="cimnemom-demo" \
       org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
       org.opencontainers.image.licenses="Apache-2.0 AND CC-BY-SA-4.0"
 RUN apk upgrade --no-cache && apk add --no-cache curl && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
-COPY src/demo/setup.sh src/demo/LICENSE.txt src/demo/rules.ttl src/demo/*.zip /demo/
+COPY src/demo/setup.sh src/demo/projects.sh src/demo/LICENSE.txt src/demo/rules.ttl src/demo/*.zip /demo/
 COPY tests/nmm/resources/schemas/cgmes-3.0 /demo/schemas
 USER 10001:10001
 ENTRYPOINT ["sh", "/demo/setup.sh"]

@@ -204,3 +204,35 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .content { border: 1px solid; border-radius: 1rem; padding: .1rem .6rem; font-size: .75rem; }
 .content.official { font-weight: 600; border-width: 2px; }
 .notice { white-space: pre-line; max-width: 45rem; margin: 1rem 0; }
+
+/* The projects: a time line with one row for each project, and the findings of the checks. */
+.projects-line { max-height: 32rem; overflow: auto; margin-bottom: .5rem; border: 1px solid var(--cds-border-subtle-01); padding: .5rem; }
+.projects-line:focus-visible { outline: 2px solid var(--cds-focus); }
+.line-body { position: relative; }
+.line-row { display: grid; grid-template-columns: 14rem minmax(20rem, 1fr); height: 30px; align-items: center; gap: 1rem; padding-right: 1rem; }
+.line-row > a, .line-row > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; line-height: 1.5rem; }
+.line-row > div { position: relative; height: 100%; }
+.line-body svg { position: absolute; left: 15rem; width: calc(100% - 16rem); top: 0; overflow: visible; pointer-events: none; }
+.line-body svg .year { stroke: var(--cds-border-subtle-01); }
+.line-body svg .today { stroke: var(--cds-text-primary); stroke-width: 2; }
+.line-body svg .needs { stroke: var(--cds-text-secondary); stroke-dasharray: 4 3; }
+.line-body svg .late { stroke: var(--missing); stroke-dasharray: none; }
+.line-row.years { position: sticky; top: -.5rem; z-index: 1; height: 1.5rem; background: var(--cds-background); }
+.years div span { position: absolute; font-size: .75rem; color: var(--cds-text-secondary); }
+.point { position: absolute; top: 0; height: 30px; display: flex; align-items: center; gap: .35rem; margin-left: -.45rem; white-space: nowrap; }
+.point > span:first-child { width: .9rem; text-align: center; background: var(--cds-background); }
+.point .date { font-size: .8rem; color: var(--cds-text-primary); background: var(--cds-background); padding: 0 .2rem; }
+.point.planned .date { color: var(--cds-text-secondary); font-style: italic; }
+.point.left { flex-direction: row-reverse; margin-left: .45rem; transform: translateX(-100%); }
+.line-legend span { margin-left: .5rem; }
+.facts dt, .facts dd { line-height: 1.4; margin: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin-bottom: 1rem; font-size: .95rem; }
+.numbered { list-style: decimal; padding-left: 1.75rem; margin-bottom: .75rem; }
+main h4 { font-size: .95rem; font-weight: 600; margin: .75rem 0 .25rem; }
+.finding-object { margin: 0 0 1rem .25rem; }
+.finding-object p { margin-bottom: .35rem; }
+@media (max-width: 42rem) {
+  .line-row { grid-template-columns: 8rem minmax(13rem, 1fr); }
+  .line-body svg { left: 9rem; width: calc(100% - 10rem); }
+  .years div span:nth-child(even) { display: none; }
+}

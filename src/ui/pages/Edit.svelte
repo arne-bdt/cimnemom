@@ -15,6 +15,7 @@
   import LinkField from '../parts/LinkField.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
+  import ProjectHint from '../parts/ProjectHint.svelte'
   import Findings from '../parts/Findings.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
   import Profile from '../parts/Profile.svelte'
@@ -133,6 +134,7 @@
         {const form = $derived(formOf(result))}
         <h1>{isNew ? title : `Edit ${result.name || localName(selection.object)}`}</h1>
         <p><Term iri={result.type} /> <code>{form.object}</code></p>
+        {#if !isNew}<ProjectHint {selection} {data} />{/if}
         {#if isNew && result.targets.length > 1}
           <Select size="sm" labelText="Working data for the new object" selected={form.place} on:update={(event) => { if (event.detail !== form.place) { home = event.detail; entered = new Map() } }}>
             {#if !form.place}<SelectItem value="" text="Select the working data" />{/if}
