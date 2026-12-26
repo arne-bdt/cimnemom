@@ -4,6 +4,7 @@ The terms are in the [glossary](../glossary.md). The decision is in [ADR 18](../
 
 More requirements of the web interface:
 
+- [Names, Units and Profiles](web-interface-names.md)
 - [Pages with Data](web-interface-data.md)
 - [Pages for Changes](web-interface-editing.md)
 - [Pages for the Validation](web-interface-validation.md)
@@ -104,6 +105,22 @@ The web interface must remember the automatic reload for each user and each view
 A reload must keep the position in the view and the text that the user entered. The web interface must not reload a page on which the user edits data.
 
 Rationale: Other users and automatic imports change the data at all times. One user wants to see each change immediately, and a different user wants to read without interruptions.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Way through the Pages
+`req~ui-pages~1`
+
+Status: approved
+
+The web interface must have a menu with groups for the different types of work. On each page, it must supply help about this page. It must let a user search for an object from each page.
+
+All functions must be available on a small screen and with the keyboard.
+
+Rationale: Users with different tasks use different pages. A new user must find the next step without a course.
 
 Covers:
 - `feat~web-interface~1`

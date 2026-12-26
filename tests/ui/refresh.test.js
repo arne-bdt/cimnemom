@@ -3,7 +3,7 @@ import { isLoading, startLoading } from '../../src/ui/lib/loading.js'
 import { readSelection } from '../../src/ui/lib/model.js'
 import { changedProfiles, eventsAddress, subscribe } from '../../src/ui/lib/refresh.js'
 
-// [utest->dsn~ui-refresh~2]
+// [utest->dsn~ui-refresh~3]
 describe('the messages for a page', () => {
   const address = (search) => eventsAddress('/grid', readSelection(search))
   it('are about the same data as the page', () => {
@@ -20,7 +20,7 @@ describe('the messages for a page', () => {
   })
 })
 
-// [utest->dsn~ui-refresh~2]
+// [utest->dsn~ui-refresh~3]
 describe('the automatic reload', () => {
   it('waits for all parts of the page', () => {
     const [first, second] = [startLoading(), startLoading()]
@@ -32,7 +32,7 @@ describe('the automatic reload', () => {
   })
 })
 
-// [utest->dsn~ui-refresh~2]
+// [utest->dsn~ui-refresh~3]
 describe('a subscription', () => {
   let sources
   class Source extends EventTarget {

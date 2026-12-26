@@ -1,6 +1,6 @@
 import { change, query, readPatchSince } from './api.js'
 import { inGraphs, iri } from '@cimnemom/cim'
-import { namesQuery, propertiesQuery, readObjects, readProperties, LINK_LIMIT } from './objects.js'
+import { namesQuery, readObjects, LINK_LIMIT } from './objects.js'
 import { changedObjects, readPatch } from './patch.js'
 import { updateOf } from './edit.js'
 
@@ -8,23 +8,28 @@ import { updateOf } from './edit.js'
 
 export const MAX_OBJECTS = 200
 
-/** The names at a commit. The stored graphs have their full names, thus no context is necessary. */
-export async function namesAt(base, commit, objects, classes, signal) {
-  if (!commit || !objects.length) return new Map()
-  const rows = await query(base, new URLSearchParams({ commit }), namesQuery([...new Set(objects.map(({ iri }) => iri))], [...new Set(objects.map(({ graph }) => graph))], classes), signal)
-  return readObjects(rows, classes)
+const MAX_GRAPHS = 200
+async function namesIn(base, commit, iris, graphs, classes, signal) {
+  if (!commit || !iris.length || !graphs.length) return new Map()
+  return readObjects(await query(base, new URLSearchParams({ commit }), namesQuery(iris, graphs, classes), signal), classes)
 }
+/** The names at a commit. The stored graphs have their full names, thus no context is necessary. */
+export const namesAt = (base, commit, objects, classes, signal) =>
+  namesIn(base, commit, [...new Set(objects.map(({ iri }) => iri))], [...new Set(objects.map(({ graph }) => graph))], classes, signal)
 
 // [impl->dsn~ui-changes~1]
-/** The changed objects with their names, their states and the units of their properties. */
-export async function describeChanges(base, changes, before, after, classes, signal) {
+/**
+ * The changed objects with their names and their states.
+ * @param graphs the stored graphs of the page. They contain the names of the objects to which the values refer.
+ */
+export async function describeChanges(base, changes, before, after, classes, signal, graphs = []) {
   const objects = changedObjects(changes)
   const shown = objects.slice(0, MAX_OBJECTS)
-  const properties = [...new Set(shown.flatMap((object) => object.properties.map(({ property }) => property)))]
-  const [now, old, info] = await Promise.all([namesAt(base, after, shown, classes, signal), namesAt(base, before, shown, classes, signal),
-    properties.length ? query(base, new URLSearchParams({ commit: after }), propertiesQuery(properties), signal).then(readProperties) : new Map()])
-  return { count: objects.length, info, objects: shown.map((object) => ({ ...object, ...(now.get(object.iri) ?? old.get(object.iri)), graph: object.graph,
-    state: !old.has(object.iri) ? 'new' : !now.has(object.iri) ? 'deleted' : 'changed' })) }
+  const targets = [...new Set(shown.flatMap((object) => object.properties.flatMap(({ before, after }) => [...before, ...after])).filter((value) => value.type === 'uri' && /^urn:uuid:/i.test(value.value)).map(({ value }) => value))].slice(0, MAX_OBJECTS)
+  const [now, old, ...names] = await Promise.all([namesAt(base, after, shown, classes, signal), namesAt(base, before, shown, classes, signal),
+    ...targets.length && graphs.length <= MAX_GRAPHS ? [before, after].map((commit) => namesIn(base, commit, targets, graphs, classes, signal)) : []])
+  return { count: objects.length, names: new Map([...old, ...now, ...names.flatMap((map) => [...map])]),
+    objects: shown.map((object) => ({ ...object, ...(now.get(object.iri) ?? old.get(object.iri)), graph: object.graph, state: !old.has(object.iri) ? 'new' : !now.has(object.iri) ? 'deleted' : 'changed' })) }
 }
 
 /** The changes of a branch since its newest common commit with a different branch. If there are too many, the list is null. */

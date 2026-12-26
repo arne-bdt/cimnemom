@@ -158,3 +158,17 @@ Covers:
 - `feat~permissions~1`
 
 Needs: dsn
+
+### Changed Fields
+`req~ui-changed-fields~1`
+
+Status: approved
+
+The form must mark each changed field, and it must show the old value next to it. The web interface must let a user go back to the old value of one field.
+
+Rationale: A user sees an incorrect input before the user saves it.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

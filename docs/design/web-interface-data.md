@@ -2,7 +2,25 @@
 
 The requirements are in [web-interface-data.md](../requirements/web-interface-data.md). The general design is in [web-interface.md](web-interface.md).
 
-### Overview Page
+### Start Page
+`dsn~ui-start~1`
+
+Status: approved
+
+The page has these parts:
+
+- The changes that the user did not save, and the reviews that wait for this user.
+- The last validation of the version, and the models that are outdated or that need unknown models.
+- The authorities and the newest scenario time.
+
+Each entry is a link to the page with the next step.
+
+Covers:
+- `req~ui-start~1`
+
+Needs: impl, utest
+
+### Page with the Models
 `dsn~ui-overview~1`
 
 Status: approved
@@ -69,25 +87,55 @@ The third condition is necessary for one class only: `cim:Equipment` in SSH of C
 The page shows an object with the type and the name from the profile that creates it. If a graph contains a class that its schema does not know, the page uses this graph only if no other graph creates the object.
 
 Covers:
-- `req~ui-types~1`
+- `req~ui-types~2`
 - `req~ui-object~1`
 
 Needs: impl, utest
 
 ### List of the Types
-`dsn~ui-types~1`
+`dsn~ui-types~2`
 
 Status: approved
 
-The page reads the [report](contexts.md#report) of the context and counts the objects for each graph and type. It shows each type with the number from the [profile that creates its objects](#profile-that-creates-an-object). Types that no profile creates here are in a second table.
+The page reads the [report](contexts.md#report) of the context and counts the objects for each graph and type. It shows each type with the number from the [profile that creates its objects](#profile-that-creates-an-object). The list also contains the concrete classes of the schemas without objects. The filter for a profile also finds the classes that the profile only describes. Types that no profile creates here are in a second table.
 
 If the user selected no scenario time, the page uses the newest one. A table of objects shows 50 lines and is sorted by name.
 
 If the context left data out, or if a model is missing, each page about objects shows a warning with a link to the reasons. The queries then use the available data. For this, they select the graphs with a text and not with an IRI, because the service [rejects](contexts.md#errors-instead-of-gaps) the names of graphs with gaps.
 
 Covers:
-- `req~ui-types~1`
+- `req~ui-types~2`
 - `req~ui-incorrect-objects~1`
+
+Needs: impl, utest
+
+### Grid Structure
+`dsn~ui-structure~1`
+
+Status: approved
+
+The package `@cimnemom/hierarchy` contains the queries and the names of the containers in CGMES 3.0. Its [contract](web-interface-diagrams.md#packages-for-the-views) tells what it needs. If the schemas or the data do not contain these names, the page shows the reason and a link to the list of the types.
+
+The left side shows the regions as a tree. The page reads the containers below a region or substation only when the user opens it. A list with different types has one group for each type, for example substations and lines. A container without a region, or with a region that is not in the context, is in a separate list.
+
+The right side shows the containers directly below the selected one, and its equipment. For a substation, this includes the equipment of its voltage levels and bays. It shows 500 lines at most. The address contains the selected container.
+
+Covers:
+- `req~ui-structure~1`
+
+Needs: impl, utest
+
+### Path of an Object
+`dsn~ui-path~1`
+
+Status: approved
+
+Above the name of the object, the page shows its containers as links. It follows the first link to a container in each object, and it stops after eight steps. Without this path, the page is still complete.
+
+Objects without a container use the object to which they belong, for example the terminal of a power flow.
+
+Covers:
+- `req~ui-path~1`
 
 Needs: impl, utest
 
@@ -98,7 +146,7 @@ Status: approved
 
 A text without wildcards can be at each position in the name. With `*` or `?`, the pattern must agree with the complete name. Upper case and lower case are equal. If the text is a UUID or an IRI, the page looks for the object with this identifier. A search on the page of a type finds only objects of this type.
 
-The page shows 200 objects at most, and it tells the user if there are more.
+If objects have the same name, the parts of diagrams and maps are after the other objects. The page shows 200 objects at most, and it tells the user if there are more.
 
 Covers:
 - `req~ui-search~1`

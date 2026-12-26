@@ -8,6 +8,7 @@
   import Background from '@cimnemom/map/Background.svelte'
   import Source from '@cimnemom/map/Source.svelte'
   import * as model from '../lib/model.js'
+  import { counted } from '../lib/names.js'
   import { openContext, readAvailable, readNames, reasonOf } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
@@ -116,7 +117,7 @@
       {const absent = $derived(Object.entries(result.functions).filter(([name, item]) => !item.isAvailable && name !== mode))}
       {#if absent.length}<details class="quiet"><summary>Not available with this data: {absent.map(([, item]) => item.title).join(', ')}</summary>
         <ul>{#each absent as [name, item] (name)}<li>{item.title}: {reasonOf(item, result.report)}</li>{/each}</ul></details>{/if}
-      <p role="status">{result.items.length.toLocaleString('en')} parts.{isMap && !result.hasDegrees ? ` The map has no longitude and latitude, because the program does not know the coordinate system ${result.system || 'without a name'}.` : ''}{result.hidden ? ` ${result.hidden} locations use a different coordinate system and are not visible.` : ''}{result.skipped ? ` ${result.skipped} points have no correct numbers.` : ''}</p>
+      <p role="status">{counted(result.items.length, 'part')}.{isMap && !result.hasDegrees ? ` The map has no longitude and latitude, because the program does not know the coordinate system ${result.system || 'without a name'}.` : ''}{result.hidden ? ` ${result.hidden} locations use a different coordinate system and are not visible.` : ''}{result.skipped ? ` ${result.skipped} points have no correct numbers.` : ''}</p>
       <!-- The old picture stays until the new one is ready. Thus a reload does not change the visible area. -->
       {const calculate = $derived(((mode, needsFlow) => () => dress(result, mode, needsFlow))(mode, needsFlow))}
       {#key selection.mas.join()}<Loader load={calculate}>{#snippet children(drawn)}

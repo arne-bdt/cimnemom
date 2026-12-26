@@ -4,7 +4,10 @@
   import { sendChanges } from '../lib/changes.js'
   import * as edit from '../lib/edit.js'
   import * as model from '../lib/model.js'
-  import { factsQuery, identifier, linkCountsQuery, propertiesQuery, readFacts, readProperties, readSearch, searchQuery } from '../lib/objects.js'
+  import { ofProperty, readFindings } from '../lib/findings.js'
+  import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
+  import { factsQuery, identifier, linkCountsQuery, readFacts, readSearch, searchQuery } from '../lib/objects.js'
+  import { useTerms } from '../lib/terms.svelte.js'
   import { homes, localName } from '@cimnemom/cim'
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
@@ -12,8 +15,14 @@
   import LinkField from '../parts/LinkField.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
+  import Findings from '../parts/Findings.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
+  import Profile from '../parts/Profile.svelte'
+  import Term from '../parts/Term.svelte'
+  import Values from '../parts/Values.svelte'
   let { selection, data, navigate, reload } = $props()
+  const terms = useTerms()
+  const titleOf = (type) => terms.mode === 'cim' ? localName(type) : readable(type)
 
   const isNew = $derived(!selection.object)
   const branch = $derived(selection.at.slice('branch='.length))
@@ -43,14 +52,14 @@
       const fields = edit.readFields(await query(now.base, version, edit.fieldsQuery(edit.classesOf(classes, type)), signal))
       const all = [...fields.values()].flatMap((profile) => [...profile.values()])
       const enumerations = [...new Set(all.filter((field) => field.kind === 'choice').map((field) => field.range))]
-      const properties = [...new Set([...all.map((field) => field.property), ...facts.map((fact) => fact.property)])]
-      const [choiceRows, propertyRows, names, users] = await Promise.all([
+      const [choiceRows, findings, names, users] = await Promise.all([
         enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
-        properties.length ? query(now.base, version, propertiesQuery(properties), signal) : [],
+        wanted.object ? readFindings(now.base, context.report.commit, wanted.object, signal) : [],
         readNames(context, [...new Set(facts.filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value))]),
         wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : []])
+      await terms.load(all.map((field) => field.property))
       const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
-      return { context, classes, models, facts, type, targets, fields, choices, names, info: readProperties(propertyRows), name: readFacts(rows, classes).name,
+      return { context, classes, models, facts, type, targets, fields, choices, names, findings, name: readFacts(rows, classes).name,
         links: users.reduce((sum, row) => sum + Number(row.count?.value ?? 0), 0) }
     }
   })
@@ -78,6 +87,7 @@
     if (identity) changes.push({ isAdded: true, graph: place, subject: object, property: identity.property, value: { type: 'literal', value: object.slice('urn:uuid:'.length) } })
     return { place, object, list, keyOf, inputOf, problems, missing, changes }
   }
+  const forget = (key) => { const next = new Map(entered); next.delete(key); entered = next }
   const enter = (key, value) => { entered = new Map([...entered, [key, value]]) }
 
   async function send(result, changes, message, next) {
@@ -93,7 +103,7 @@
     }
     isBusy = false
   }
-  const title = $derived(isNew ? selection.type ? `New ${localName(selection.type)}` : 'New object' : 'Edit')
+  const title = $derived(isNew ? selection.type ? `New ${titleOf(selection.type)}` : 'New object' : 'Edit')
 </script>
 
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
@@ -112,8 +122,8 @@
         <ContextForm entries={data.entries} {selection} {navigate} isShort />
         <div class="filter"><Search size="sm" bind:value={filter} labelText="Filter the types" placeholder="Filter the types" /></div>
         <ul class="types" aria-label="Types">
-          {#each result.choice.filter((type) => localName(type).toLowerCase().includes(filter.trim().toLowerCase())) as type (type)}
-            <li><a href={model.writeSelection({ ...selection, type })} title={type}>{localName(type)}</a></li>
+          {#each result.choice.filter((type) => `${localName(type)} ${readable(type)}`.toLowerCase().includes(filter.trim().toLowerCase())) as type (type)}
+            <li><a href={model.writeSelection({ ...selection, type })}>{titleOf(type)}</a> <Term iri={type} isIcon /></li>
           {:else}<li>The profiles of this context create no such type.</li>{/each}
         </ul>
       {:else if result.isEmpty}
@@ -122,41 +132,53 @@
       {:else}
         {const form = $derived(formOf(result))}
         <h1>{isNew ? title : `Edit ${result.name || localName(selection.object)}`}</h1>
-        <p>{localName(result.type)} <code>{form.object}</code></p>
+        <p><Term iri={result.type} /> <code>{form.object}</code></p>
         {#if isNew && result.targets.length > 1}
           <Select size="sm" labelText="Working data for the new object" selected={form.place} on:update={(event) => { if (event.detail !== form.place) { home = event.detail; entered = new Map() } }}>
             {#if !form.place}<SelectItem value="" text="Select the working data" />{/if}
             {#each result.targets as item (item.data)}<SelectItem value={item.data} text={item.data} />{/each}
           </Select>
         {/if}
-        {#each form.list as section (section.graph)}
-          <section>
-            <h2>{section.profile}{section.isHome ? '' : ': more values'}</h2>
-            <p class="quiet"><code>{section.graph}</code></p>
+        {const labels = $derived(namesOfProperties(form.list.flatMap((section) => section.fields.map((field) => field.property)), terms.mode))}
+        {const general = $derived(result.findings.filter(({ path }) => !path.length || !labels.has(path[0])))}
+        {#if general.length}<section class="problem"><h2>Results of the validation</h2><Findings findings={general} {selection} /></section>{/if}
+        {const changedIn = $derived((section) => isNew ? 0 : section.fields.filter((field) => edit.isDifferent(field, form.inputOf(section, field))).length)}
+        {#if form.list.length > 1}
+          <nav class="groups" aria-label="Profiles">{#each form.list as section, i (section.graph)}<a href={`#profile-${i}`} onclick={(event) => { event.preventDefault(); const group = document.getElementById(`profile-${i}`); group.open = true; group.scrollIntoView(); group.querySelector('summary').focus({ preventScroll: true }) }}><Profile of={section.profile} />{' '}{counted(section.fields.length, 'property', 'properties')}{#if changedIn(section)}, {changedIn(section)} changed{/if}</a>{/each}</nav>
+        {/if}
+        {#each form.list as section, i (section.graph)}
+          <details class="group" open id={`profile-${i}`}>
+            <summary><h2><Profile of={section.profile} />{' '}{section.isHome ? (isNew ? 'creates the object' : 'creates this object') : 'adds more values'}</h2>{#if changedIn(section)}<span class="count">{changedIn(section)} changed</span>{/if}<code class="quiet">{section.graph}</code></summary>
             <div class="fields">
               {#each section.fields as field (field.property)}
                 {const key = $derived(form.keyOf(section, field))}
-                {const info = $derived(result.info.get(field.property))}
-                {const label = $derived(`${field.name}${info?.unit ? ` in ${info.unit}` : ''}${field.isRequired && field.kind !== 'fixed' ? ' (necessary)' : ''}`)}
-                <div title={info?.comment}>
+                {const term = $derived(terms.get(field.property))}
+                {const label = $derived(`${labels.get(field.property)}${term?.unit ? ` in ${term.unit.text}` : ''}${field.isRequired && field.kind !== 'fixed' ? ' (necessary)' : ''}`)}
+                {const isChanged = $derived(!isNew && edit.isDifferent(field, form.inputOf(section, field)))}
+                {const findings = $derived(ofProperty(result.findings, field.property))}
+                <div class={['field', isChanged && 'changed']}>
+                  <Term iri={field.property} name={labels.get(field.property)} isIcon />
                   {#if field.kind === 'link'}
                     <LinkField id={key} {label} value={form.inputOf(section, field)} names={result.names} find={find(result, field)} isMany={field.isMany} onchange={(value) => enter(key, value)} />
                   {:else if field.kind === 'choice' || field.datatype.endsWith('#boolean')}
                     <Select size="sm" labelText={label} selected={form.inputOf(section, field)} on:update={(event) => event.detail !== form.inputOf(section, field) && enter(key, event.detail)}>
                       <SelectItem value="" text="no value" />
-                      {#each field.kind === 'choice' ? result.choices.get(field.range) : ['true', 'false'] as value (value)}<SelectItem {value} text={field.kind === 'choice' ? localName(value).replace(/^.*\./, '') : value} />{/each}
+                      {#each field.kind === 'choice' ? result.choices.get(field.range) : ['true', 'false'] as value (value)}<SelectItem {value} text={field.kind === 'choice' ? choiceName(value) : value} />{/each}
                     </Select>
+                    {#if field.kind === 'choice' && form.inputOf(section, field) && terms.get(form.inputOf(section, field))?.comment}<p class="quiet">{terms.get(form.inputOf(section, field)).comment}</p>{/if}
                   {:else if field.kind === 'value'}
                     <TextInput size="sm" labelText={label} value={form.inputOf(section, field)} invalid={form.problems.has(key)} invalidText={form.problems.get(key) ?? ''} on:input={(event) => enter(key, `${event.detail ?? ''}`)} />
                   {:else}
-                    <TextInput size="sm" readonly labelText={field.name} value={isNew && field.name === 'IdentifiedObject.mRID' ? form.object.slice(9) : field.before.map((value) => value.value).join(', ')} />
+                    <TextInput size="sm" readonly labelText={labels.get(field.property)} value={isNew && field.name === 'IdentifiedObject.mRID' ? form.object.slice(9) : field.before.map((value) => value.value).join(', ')} />
                   {/if}
+                  {#if isChanged}<p class="before">Before: <Values values={field.before} property={field.property} names={result.names} empty="no value" /> <button type="button" class="copy" onclick={() => forget(key)}>Restore<span class="hidden">{' '}{labels.get(field.property)}</span></button></p>{/if}
+                  <Findings {findings} {selection} />
                 </div>
               {/each}
             </div>
-          </section>
+          </details>
         {/each}
-        {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => field.name).join(', ')}. You can add them later.</p>{/if}
+        {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => labels.get(field.property)).join(', ')}. You can add them later.</p>{/if}
         {#if problem}<Problem error={problem} />{/if}
         <div class="row">
           <Button disabled={isBusy || form.problems.size > 0 || !form.changes.length} on:click={() => send(result, form.changes, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Apply'}</Button>
@@ -165,7 +187,7 @@
         </div>
         {#if isDeleting}
           <InlineNotification kind="warning" lowContrast hideCloseButton title={`Delete ${result.name || 'this object'}?`}
-            subtitle={`This deletes its values in ${new Set(result.facts.map((fact) => fact.graph)).size} graphs of this context. ${result.links ? `${result.links} links to this object stay, and they are then incorrect.` : 'No other object refers to it.'}`} />
+            subtitle={`This deletes its values in ${counted(new Set(result.facts.map((fact) => fact.graph)).size, 'graph')} of this context. ${result.links ? `${counted(result.links, 'link')} to this object ${result.links === 1 ? 'stays, and it is' : 'stay, and they are'} then incorrect.` : 'No other object refers to it.'}`} />
           <div class="row">
             <Button kind="danger" disabled={isBusy} on:click={() => send(result, result.facts.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), `Delete ${localName(result.type)} ${result.name}`, { view: 'changes' })}>Delete</Button>
             <Button kind="secondary" on:click={() => { isDeleting = false }}>Keep the object</Button>

@@ -13,7 +13,7 @@ export const manyFactsQuery = (objects, graphs) => `SELECT ?object ?graph ?prope
   ${inGraphs(graphs, '?object ?property ?value')}
 }`
 
-// [impl->dsn~ui-table~1]
+// [impl->dsn~ui-table~2]
 /**
  * One row for each object. A row has the same sections as the form of this object, thus the two pages change the same graphs.
  *
@@ -89,7 +89,7 @@ export function tableChanges(rows, texts, choices) {
   return { changes, problems }
 }
 
-// [impl->dsn~ui-csv~1]
+// [impl->dsn~ui-csv~2]
 /** Read a table from a CSV file or from a spreadsheet. The separator is the one of the characters comma, semicolon and tab that the first line contains. */
 export function readTable(text, separator = undefined) {
   const content = text.replace(/^\ufeff/, '')
@@ -117,7 +117,10 @@ const FORMULA = /^[=+@\t\r]|^-(?![\d.])/
 export const writeCell = (value) => `"${(FORMULA.test(value) || /^'+[=+@\t\r-]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`
 const readCell = (value) => /^'+[=+@\t\r-]/.test(value) ? value.slice(1) : value
 
-export const writeTable = (rows, columns) => `\ufeff${[['Identifier', ...columns.map(({ name }) => name)],
+/** The first cell of a line with the units. The import ignores this line. */
+const UNIT = 'Unit'
+/** @param unitOf gives the unit of a column. Without this function, the file has no line with units. */
+export const writeTable = (rows, columns, unitOf = null) => `\ufeff${[['Identifier', ...columns.map(({ name }) => name)], ...unitOf ? [[UNIT, ...columns.map(unitOf)]] : [],
   ...rows.map((row) => [row.object, ...columns.map(({ property }) => row.cells.has(property) ? textOf(row.cells.get(property).field) : '')])]
   .map((row) => row.map(writeCell).join(',')).join('\r\n')}\r\n`
 
@@ -132,9 +135,12 @@ export function decode(bytes) {
 
 /** The objects and the new texts of a CSV file. The first column has the identifiers, and the first line has the names of the properties. */
 export function readCsv(text, columns) {
-  const [head = [], ...lines] = readTable(text)
+  const [head = [], ...content] = readTable(text)
+  const lines = content[0]?.[0]?.trim() === UNIT ? content.slice(1) : content
   if (head[0]?.trim().toLowerCase() !== 'identifier') return { problems: ['The first column must have the name "Identifier".'], objects: [], texts: new Map() }
   const problems = []
+  /** The number of the first line with an object. */
+  const first = 2 + content.length - lines.length
   const properties = head.slice(1).map((name) => {
     const found = columns.find((column) => column.name === name.trim() || column.property === name.trim())
     if (!found) problems.push(`The objects of this type have no property "${name}".`)
@@ -146,8 +152,8 @@ export function readCsv(text, columns) {
   const texts = new Map()
   for (const [i, line] of lines.entries()) {
     const object = identifier(line[0] ?? '')
-    if (!object) problems.push(`Line ${i + 2} has no identifier.`)
-    else if (objects.has(object)) problems.push(`Line ${i + 2} has the same identifier as a line before it.`)
+    if (!object) problems.push(`Line ${i + first} has no identifier.`)
+    else if (objects.has(object)) problems.push(`Line ${i + first} has the same identifier as a line before it.`)
     else {
       objects.add(object)
       // A line that is too short does not delete values.

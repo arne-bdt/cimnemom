@@ -152,7 +152,7 @@ Needs: dsn
 
 Status: approved
 
-One command must start a complete system with a login, one user for each role, and sample data. It must not need a preparation, and it must not change the data of a different installation.
+One command must start a complete system with a login, one user for each role, and sample data with a diagram and rules. It must not need a preparation, and it must not change the data of a different installation.
 
 Because the passwords are public, only the same computer can connect to the demo.
 

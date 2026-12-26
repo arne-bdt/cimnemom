@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { available, explain, foundQuery, knownQuery, namesOf, readClasses, readFound, readKnown } from '@cimnemom/cim'
 import * as diagrams from '@cimnemom/diagrams'
 import * as drawing from '@cimnemom/drawing'
+import * as hierarchy from '@cimnemom/hierarchy'
 import * as maps from '@cimnemom/map'
 import { CLASSES } from '../../src/ui/packages/drawing/symbols.js'
 
@@ -34,7 +35,7 @@ function problems(folder, code, file) {
   })
 }
 
-// [utest->dsn~view-packages~1]
+// [utest->dsn~view-packages~2]
 describe('the packages of the web interface', () => {
   it('use only their own files and the entry points of their dependencies', () => {
     for (const name of names) for (const file of files(join(PACKAGES, name))) expect(problems(join(PACKAGES, name), readFileSync(file, 'utf8'), file), file).toEqual([])
@@ -62,7 +63,7 @@ const NS = 'http://test/cim#'
 const uri = (value) => ({ type: 'uri', value })
 const classesOf = (...items) => readClasses(items.map(([profile, name]) => ({ graph: uri(`cgmes:schema:${profile}`), class: uri(NS + name), concrete: { value: 'true' }, described: { value: 'false' } })))
 const classes = classesOf(['DL', 'Diagram'], ['GL', 'Location'], ['EQ', 'Substation'])
-const PARTS = { drawing, diagrams, map: maps }
+const PARTS = { drawing, diagrams, map: maps, hierarchy }
 
 // [utest->dsn~package-contracts~1]
 describe('the contract of a package', () => {
@@ -70,7 +71,8 @@ describe('the contract of a package', () => {
   const source = { namespace: NS, graphs: ['cgmes:model:X'] }
   /** How to call each query. A new query without an entry here is an error. */
   const CALLS = { structureQuery: [classes, ['cgmes:model:X']], resultsQuery: [classes, ['cgmes:model:X']], diagramsQuery: [source], diagramItemsQuery: [source, 'urn:d'], diagramPointsQuery: [source, 'urn:d'],
-    placesQuery: [source, 'urn:o'], diagramQuery: [{ namespace: NS, graph: 'cgmes:model:DL:a', id: 'urn:d' }], locationsQuery: [source], positionsQuery: [source], objectPositionsQuery: [source] }
+    placesQuery: [source, 'urn:o'], diagramQuery: [{ namespace: NS, graph: 'cgmes:model:DL:a', id: 'urn:d' }], locationsQuery: [source], positionsQuery: [source], objectPositionsQuery: [source],
+    rootsQuery: [classes, ['cgmes:model:X']], lostQuery: [classes, ['cgmes:model:X']], childrenQuery: [classes, ['cgmes:model:X'], 'urn:o'], childCountsQuery: [classes, ['cgmes:model:X'], ['urn:o']], parentQuery: [classes, ['cgmes:model:X'], 'urn:o'], contentQuery: [classes, ['cgmes:model:X'], 'urn:o', 10] }
   it('contains all names of all queries', () => {
     const done = []
     for (const [name, part] of Object.entries(PARTS)) for (const [key, value] of Object.entries(part)) if (key.endsWith('Query')) {
@@ -118,5 +120,30 @@ describe('the comparison of a contract with the data', () => {
     more.set("http://other#Substation", new Map())
     expect(knownQuery(more, [contract])).toContain('<http://test/cim#B.z> <http://other#A.x>')
     expect(foundQuery(more, ['cgmes:model:EQ'], [contract])).not.toContain('B.z')
+  })
+})
+
+// [utest->dsn~ui-structure~1]
+describe('the structure of a grid', () => {
+  const row = (id, type, name) => ({ object: uri(id), type: uri(NS + type), ...name && { name: { type: 'literal', value: name } } })
+  it('sorts the containers from the top to the bottom, and then by name', () => {
+    const children = hierarchy.readChildren([row('l', 'Line', 'A'), row('x', 'Unknown', 'A'), row('s10', 'Substation', 'S10'), row('s2', 'Substation', 'S2'), {}], [{ object: uri('s2'), count: { value: '3' } }])
+    expect(children.map(({ iri, count }) => [iri, count])).toEqual([['s2', 3], ['s10', 0], ['l', 0], ['x', 0]])
+  })
+  it('knows the containers of each version of CIM', () => {
+    expect(hierarchy.isContainer('http://other#VoltageLevel')).toBe(true)
+    expect(hierarchy.isContainer(`${NS}Breaker`)).toBe(false)
+    expect(hierarchy.isContainer(undefined)).toBe(false)
+  })
+  it('shows the equipment with its container', () => {
+    const [item] = hierarchy.readContent([{ ...row('b', 'Breaker', 'B'), graph: uri('cgmes:model:EQ'), container: uri('v'), containerName: { value: 'V' } }, {}])
+    expect(item).toEqual({ iri: 'b', type: `${NS}Breaker`, name: 'B', graph: 'cgmes:model:EQ', container: { iri: 'v', type: '', name: 'V' } })
+  })
+  it('tells why it is not available', () => {
+    const showWith = (known, found = []) => available(hierarchy.contract, readKnown(known.map((name) => ({ graph: uri('cgmes:schema:EQ'), name: uri(NS + name) }))), new Set(found)).show
+    expect(explain(showWith([]))).toBe('The dataset has no schema with GeographicalRegion, Substation or Line. It is usually in the profile EQ.')
+    expect(explain(showWith(['Substation']))).toBe('This context contains no data of the profile EQ with Substation.')
+    // A grid without regions has a structure, too.
+    expect(showWith(['Substation'], ['Substation']).isAvailable).toBe(true)
   })
 })

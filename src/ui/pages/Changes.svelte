@@ -7,6 +7,7 @@
   import * as model from '../lib/model.js'
   import { localName } from '@cimnemom/cim'
   import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
+  import { Task } from '../lib/task.svelte.js'
   import { openContext, readNames } from '../lib/view.js'
   import ChangeList from '../parts/ChangeList.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -14,6 +15,8 @@
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
   import Table from '../parts/Table.svelte'
+  import Term from '../parts/Term.svelte'
+  import Values from '../parts/Values.svelte'
   let { selection, data, navigate, reload } = $props()
 
   const branch = $derived(selection.at.slice('branch='.length))
@@ -25,8 +28,8 @@
   let isRejected = $state(false)
   const isDirect = $derived(mayChange(selection.into) && !isRejected)
   const branchProblem = $derived(isDirect ? '' : problemOfBranch(newBranch.trim(), data.refs))
-  let task = $state('')
-  let problem = $state.raw(null)
+  const task = new Task(() => reload(), 'The data changed in a different window. The page shows the newest changes now.')
+  const run = (text, action) => task.run(text, action)
   let conflicts = $state.raw(null)
   let answers = $state({})
   let isDiscarding = $state(false)
@@ -38,7 +41,7 @@
       if (!isEdit(wanted)) return { isEdit: false }
       const [{ changes, others, commit, common }, context] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal)])
       if (!changes) return { isEdit: true, commit, isTooMuch: true }
-      const result = await describeChanges(now.base, changes, common, commit, context.classes, signal)
+      const result = await describeChanges(now.base, changes, common, commit, context.classes, signal, now.entries.map((entry) => entry.data.data))
       // A deleted object can have links from other objects, and a new link can have an incorrect target.
       const targets = [...new Set([...result.objects.filter((object) => object.state === 'deleted').map((object) => object.iri),
         ...changes.filter((change) => change.isAdded && change.value.type === 'uri' && /^urn:uuid:/.test(change.value.value)).map((change) => change.value.value)])]
@@ -50,17 +53,6 @@
     }
   })
 
-  async function run(text, action) {
-    task = text
-    problem = null
-    try {
-      await action()
-    } catch (error) {
-      problem = error.code === 'precondition_failed' ? new Error('The data changed in a different window. The page shows the newest changes now.') : error
-      if (error.code === 'precondition_failed') reload()
-    }
-    task = ''
-  }
   const options = () => ({ author: author.trim(), message: message.trim() })
 
   const undo = (object, content) => run('Undo', async () => {
@@ -70,7 +62,7 @@
   })
   const discard = () => run('Discard', async () => {
     await discardEdit(selection.dataset, branch)
-    navigate({ ...model.NO_DETAILS, view: 'overview', at: `branch=${selection.into}`, into: '' })
+    navigate({ ...model.NO_DETAILS, view: 'start', at: `branch=${selection.into}`, into: '' })
   })
   const save = () => run('Save', async () => {
     if (!data.session.login) writeAuthor(author)
@@ -94,8 +86,8 @@
       const [mine, theirs] = await Promise.all([changesSince(data.base, branch, selection.into), changesSince(data.base, selection.into, branch)])
       if (!mine.changes || !theirs.changes) throw error
       const found = readConflicts(error.conflicts, mine.changes, theirs.changes)
-      const names = await describeChanges(data.base, found.objects.flatMap((object) => object.deletedBy === 'mine' ? object.theirs : object.mine), mine.common, mine.commit, await data.schema())
-      conflicts = { ...found, commit: mine.commit, names: new Map(names.objects.map((object) => [object.iri, object])) }
+      const names = await describeChanges(data.base, found.objects.flatMap((object) => object.deletedBy === 'mine' ? object.theirs : object.mine), mine.common, mine.commit, await data.schema(), undefined, data.entries.map((entry) => entry.data.data))
+      conflicts = { ...found, commit: mine.commit, names: names.names }
       answers = {}
     }
   })
@@ -114,15 +106,16 @@
     conflicts = null
     reload()
   })
-  const show = (values) => values.map((value) => value.type === 'uri' ? localName(value.value) : value.value).join(', ') || 'no value'
   const nameOf = (object) => conflicts.names.get(object.iri)?.name || localName(object.iri)
 </script>
 
 <svelte:head><title>Changes – {selection.dataset} – cimnemom</title></svelte:head>
 
+{#snippet side(item, key)}<Values values={item[key]} property={item.property} names={conflicts.names} empty="no value" />{/snippet}
+
 <h1>Your changes</h1>
-<div aria-live="polite">{#if task}<InlineLoading description={`${task} …`} />{/if}</div>
-{#if problem}<Problem error={problem} />{/if}
+<div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
+{#if task.problem}<Problem error={task.problem} />{/if}
 
 {#if conflicts}
   <section class="problem">
@@ -138,9 +131,9 @@
       {:else}
         <Table label={`Conflicts of ${nameOf(object)}`} columns={['Property', 'Before', 'Correct value']}>
           {#each object.properties as item (item.key)}
-            <tr><th scope="row" title={item.property}>{localName(item.property)}</th><td class="text">{show(item.before)}</td>
+            <tr><th scope="row"><Term iri={item.property} /></th><td class="text">{@render side(item, 'before')}</td>
               <td class="text"><RadioButtonGroup hideLegend legendText={localName(item.property)} orientation="vertical" bind:selected={answers[item.key]}>
-                <RadioButton labelText={`You: ${show(item.mine)}`} value="mine" /><RadioButton labelText={`Branch ${selection.into}: ${show(item.theirs)}`} value="theirs" />
+                <RadioButton value="mine">{#snippet labelChildren()}You: {@render side(item, 'mine')}{/snippet}</RadioButton><RadioButton value="theirs">{#snippet labelChildren()}Branch {selection.into}: {@render side(item, 'theirs')}{/snippet}</RadioButton>
               </RadioButtonGroup></td></tr>
           {/each}
         </Table>
@@ -149,7 +142,7 @@
     {#if conflicts.others.length}
       <p>This page cannot solve the conflicts in the information of these models: {#each conflicts.others as graph (graph)}<code>{graph}</code>{' '}{/each}</p>
     {:else}
-      <Button size="small" disabled={Boolean(task) || questions(conflicts.objects).some((key) => !answers[key])} on:click={solve}>Use the selected values</Button>
+      <Button size="small" disabled={Boolean(task.text) || questions(conflicts.objects).some((key) => !answers[key])} on:click={solve}>Use the selected values</Button>
     {/if}
     <Button size="small" kind="ghost" on:click={() => { conflicts = null }}>Cancel</Button>
   </section>
@@ -158,7 +151,7 @@
 <Loader {load}>
   {#snippet children(content)}
     {#if !content.isEdit}
-      <p>You do not edit a branch at this time. Open an object and select "Edit".</p>
+      <p>You do not edit a branch at this time. <a href={link({ view: 'objects' })}>Open an object</a> and select "Edit".</p>
     {:else}
       {#if content.isTooMuch}
         <p>There are too many changes for a list. You can save or discard them.</p>
@@ -173,7 +166,7 @@
         <section class="problem">
           <h2>Incorrect links</h2>
           <p>After your changes, these links refer to objects that do not exist in this context:</p>
-          <ul>{#each content.broken as item}<li><ObjectLink {selection} object={item.object} />: {localName(item.property)} <code>{item.target}</code></li>{/each}</ul>
+          <ul>{#each content.broken as item}<li><ObjectLink {selection} object={item.object} />: <Term iri={item.property} /> <code>{item.target}</code></li>{/each}</ul>
         </section>
       {/if}
       {#if content.isTooMuch || content.result.count || content.others.length}
@@ -184,20 +177,20 @@
             {#if !data.session.login}<TextInput size="sm" labelText="Your name" bind:value={author} />{/if}
             {#if !isDirect}<TextInput size="sm" labelText="Name of the new branch" helperText={newBranch ? branchProblem : ''} bind:value={newBranch} />{/if}
             <TextInput size="sm" labelText="Message" placeholder="What did you change, and why?" bind:value={message} />
-            <Button size="small" disabled={Boolean(task) || Boolean(conflicts) || Boolean(branchProblem)} on:click={save}>Save</Button>
+            <Button size="small" disabled={Boolean(task.text) || Boolean(conflicts) || Boolean(branchProblem)} on:click={save}>Save</Button>
           </div>
         </section>
       {/if}
       {#if isDiscarding}
         <p class="problem">This deletes all of your changes. You cannot undo it.
-          <Button size="small" kind="danger" disabled={Boolean(task)} on:click={discard}>Discard all changes</Button> <Button size="small" kind="ghost" on:click={() => { isDiscarding = false }}>Keep them</Button></p>
+          <Button size="small" kind="danger" disabled={Boolean(task.text)} on:click={discard}>Discard all changes</Button> <Button size="small" kind="ghost" on:click={() => { isDiscarding = false }}>Keep them</Button></p>
       {:else}
         <Button size="small" kind="danger-tertiary" on:click={() => { isDiscarding = true }}>Discard …</Button>
       {/if}
       {#if content.result?.count}
         <h2>Changed objects</h2>
         <ChangeList result={content.result} linkOf={(object) => link({ view: 'object', object: object.iri })}>
-          {#snippet action(object)}<Button size="small" kind="ghost" disabled={Boolean(task)} on:click={() => undo(object, content)}>Undo the changes of {object.name || localName(object.iri)}</Button>{/snippet}
+          {#snippet action(object)}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => undo(object, content)}>Undo the changes of {object.name || localName(object.iri)}</Button>{/snippet}
         </ChangeList>
       {/if}
     {/if}

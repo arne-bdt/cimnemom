@@ -1,0 +1,54 @@
+/** All pages of the web interface. This table is the only location that lists them. */
+
+const BOOK = 'https://arne-bdt.github.io/cimnemom/'
+
+/**
+ *   page     the file in the directory "pages"
+ *   title    the name in the menu and in the settings
+ *   area     the entry of the menu, if it is a different page
+ *   isFree   the page operates without the data of a version, for example while a branch is not loaded
+ *   isGlobal the page also operates without a dataset
+ *   key      if one of these parts of the selection changes, the page starts again. Its inputs belong to one object only.
+ *   reload   the name for the automatic reload. Without it, the page never reloads itself, because the user enters data there.
+ *   isAll    the page shows all data of a branch, and not one context
+ *   help     what the user can do here
+ *   book     the chapter of the book with more information
+ */
+// [impl->dsn~ui-pages~1]
+export const VIEWS = {
+  start: { page: 'Start', title: 'Start', help: 'Find an object, or continue your work. The page also shows the reviews that wait for you, and the problems in the data.', book: 'why-cim' },
+  objects: { page: 'Objects', title: 'Data', reload: 'Types and search', help: 'Select a type to see its objects, or select "Grid structure" to go from a region to its substations and lines. A star replaces each text in a search, for example T1*. Move the pointer to a name with a dotted line to see its description, or select it.', book: 'objects' },
+  structure: { page: 'Structure', title: 'Grid structure', area: 'objects', reload: 'Grid structure', key: ['dataset', 'at'], help: 'Open a region, a substation or a voltage level to see what it contains. This view needs data with the classes of CGMES 3.0.', book: 'topology' },
+  object: { page: 'Object', title: 'Object', area: 'objects', reload: 'One object', key: ['object'], help: 'The first table shows the values from the profile that creates the object. The other tables show more values from other profiles. A keyword such as EQ or SSH names the profile of each value. Names with a dotted line have a description.', book: 'profiles' },
+  table: { page: 'Many', title: 'Table', area: 'objects', reload: 'Table of objects', key: ['type', 'at'], help: 'Select the columns that you need. The page remembers them for each type. To change values, select "Edit the table". You can paste cells from a spreadsheet, or exchange a CSV file.', book: 'numbers' },
+  edit: { page: 'Edit', title: 'Edit', area: 'objects', key: ['object', 'type', 'at'], help: 'You change a copy of the data. A changed field shows its old value. Other users see your changes only after you save them.', book: 'objects' },
+  diagrams: { page: 'Diagrams', title: 'Diagrams and map', reload: 'List of diagrams', help: 'Open a diagram or the map, or make a diagram from the data of a grid.' },
+  diagram: { page: 'Drawing', title: 'Diagram', area: 'diagrams', reload: 'Diagram', key: ['object'], help: 'Select a part of the drawing to see its data. The list of colors also selects parts.', book: 'topology' },
+  map: { page: 'Drawing', title: 'Map', area: 'diagrams', reload: 'Map', help: 'Select a part of the map to see its data. The list of colors also selects parts.' },
+  draw: { page: 'Generate', title: 'New diagram', area: 'diagrams', help: 'The page makes a diagram from the connections in the data. You see the result before you save it.', book: 'topology' },
+  scenarios: { page: 'Scenarios', title: 'Scenarios', help: 'A scenario is a separate copy of the data for a period. Your changes in it have no effect on the official data.', book: 'parallel-plans' },
+  compare: { page: 'Compare', title: 'Compare scenarios', area: 'scenarios', help: 'The page shows what is different between a scenario and its start, or between two scenarios.', book: 'parallel-plans' },
+  overview: { page: 'Overview', title: 'Models', reload: 'Models', isAll: true, help: 'A row is one authority and one profile. A column is one scenario time. Each cell shows the last exchanged version.', book: 'validity' },
+  validation: { page: 'Validation', title: 'Validation', key: ['dataset'], help: 'Select a rule set and start the validation. The report shows each object with a problem.', book: 'validate-the-breakers' },
+  review: { page: 'Review', title: 'Review', key: ['dataset', 'at'], help: 'A change set asks a model manager to approve the changes of a branch. A decision needs only this page.', book: 'parallel-plans' },
+  changes: { page: 'Changes', title: 'Your changes', area: 'review', help: 'These changes are only in your copy. Save them to give them to other users, or discard them.', book: 'parallel-plans' },
+  context: { page: 'Context', title: 'Context', reload: 'Context', help: 'The page tells which models belong together, which ones the service left out, and why.', book: 'assembly' },
+  history: { page: 'History', title: 'History', reload: 'History', isFree: true, isAll: true, key: ['graph'], help: 'All commits, imports and exports, starting with the newest one.', book: 'validity' },
+  commit: { page: 'Commit', title: 'Commit', area: 'history', isFree: true, key: ['commit'], help: 'One version of the data, with the objects that it changed.', book: 'validity' },
+  files: { page: 'Files', title: 'Files', isFree: true, isGlobal: true, help: 'Import and export models, and manage the datasets, branches and schemas.', book: 'exchange' },
+  rules: { page: 'Rules', title: 'Rules', help: 'A rule set contains shapes (SHACL) for one task. You select which actions start its validation.', book: 'validate-the-breakers' },
+  permissions: { page: 'Permissions', title: 'Permissions', isFree: true, isGlobal: true, help: 'A permission lets a role, a group or a user do operations on the data of an authority and a profile.' },
+  settings: { page: 'Settings', title: 'Settings', isFree: true, isGlobal: true, help: 'Your settings apply to all pages.' },
+}
+export const FIRST = 'start'
+export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
+
+/** The menu. The groups are the types of work, because one user usually does only some of them. */
+export const MENU = [['Work', ['start', 'objects', 'diagrams', 'scenarios']], ['Check', ['overview', 'validation', 'review', 'context', 'history']], ['Manage', ['files', 'rules', 'permissions', 'settings']]]
+export const areaOf = (view) => VIEWS[view].area ?? view
+
+/** The pages with a reload, and their names for the user. */
+export const RELOADS = Object.fromEntries(Object.entries(VIEWS).filter(([, view]) => view.reload).map(([name, view]) => [name, view.reload]))
+
+/** A page keeps its state while this text stays the same. The content of one object is never visible below the address of a different one. */
+export const keyOf = (selection) => JSON.stringify([selection.view, ...(VIEWS[selection.view].key ?? []).map((name) => selection[name])])

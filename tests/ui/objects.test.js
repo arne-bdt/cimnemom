@@ -36,12 +36,28 @@ describe('the profile that creates an object', () => {
   })
 })
 
-// [utest->dsn~ui-types~1]
+// [utest->dsn~ui-types~2]
 it('counts each object one time, although more than one profile contains it', () => {
   const count = (graph, type, number) => ({ graph: uri(graph), type: uri(CIM + type), count: literal(`${number}`) })
   const types = objects.readTypes([count(SSH, 'Breaker', 7), count(EQ, 'Breaker', 7), count(SSH, 'Equipment', 3), count(EQ, 'Line', 2), count('cgmes:boundary:EQ', 'Line', 4)], classes)
   expect(types.map(({ name, graphs, count, isCreated }) => [name, graphs, count, isCreated])).toEqual([
     ['Breaker', [EQ], 7, true], ['Equipment', [SSH], 3, false], ['Line', [EQ, 'cgmes:boundary:EQ'], 6, true]])
+  // The list contains each concrete class, also without objects. A class that a profile only describes needs an object.
+  expect(objects.allTypes(types.filter(({ name }) => name !== 'Line'), classes).map(({ name, count, creators, describers, isCreated }) => [name, count, creators, describers, isCreated])).toEqual([
+    ['Analog', 0, ['OP'], [], true], ['Breaker', 7, ['EQ'], ['SSH'], true], ['Equipment', 3, ['SSH'], ['SSH'], false], ['Line', 0, ['EQ', 'EQBD'], [], true], ['TopologicalNode', 0, ['TP'], [], true]])
+  expect(objects.allTypes([], classes).map(({ name }) => name)).not.toContain('Equipment')
+})
+
+// [utest->dsn~ui-profiles~1]
+it('names the profile that supplies the values of each property', () => {
+  const cell = (graph, property) => ({ graph: uri(graph), object: uri('urn:a'), property: uri(CIM + property), value: literal('1') })
+  const fields = new Map([['EQ', new Map([[`${CIM}x`, {}], [`${CIM}name`, {}]])], ['SC', new Map([[`${CIM}x`, {}]])]])
+  const sources = objects.readSources([cell(EQ, 'name'), cell(SSH, 'name'), cell(SSH, 'open')], [EQ], fields)
+  expect([...sources].map(([property, profiles]) => [property.slice(CIM.length), [...profiles]])).toEqual([['name', ['EQ']], ['open', ['SSH']], ['x', ['EQ', 'SC']]])
+})
+
+it('shows no HTML in a description', () => {
+  expect(objects.readComment('Open: &lt;ul&gt; &lt;li&gt;a &lt; b&lt;/li&gt; &lt;/ul&gt;')).toBe('Open: • a < b')
 })
 
 // [utest->dsn~ui-search~1]
@@ -90,9 +106,12 @@ describe('the facts of an object', () => {
     expect(objects.readFacts([fact(EQ, NAME, literal('x'))], classes)).toMatchObject({ type: '', isCreated: false, name: 'x' })
   })
   it('have units from the schema', () => {
-    const property = (name, more) => ({ property: uri(CIM + name), graph: uri('cgmes:schema:EQ'), ...more })
-    const result = objects.readProperties([property('p', { unit: literal('W'), multiplier: literal('M') }), property('r', { unit: literal('ohm') }), property('n', { unit: literal('none'), comment: literal('&lt;EU&gt;') })])
-    expect([...result.values()].map(({ unit }) => unit)).toEqual(['MW', 'Ω', ''])
+    const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
+    const property = (name, more) => ({ item: uri(CIM + name), kind: uri(`${RDF}Property`), graph: uri('cgmes:schema:EQ'), ...more })
+    const result = objects.readTerms([property('p', { part: literal('unit'), fixed: literal('W') }), property('p', { part: literal('multiplier'), fixed: literal('M') }), property('r', { part: literal('unit'), fixed: literal('ohm') }), property('n', { part: literal('unit'), fixed: literal('none'), comment: literal('&lt;EU&gt;') }), property('n', { graph: uri('cgmes:schema:DY') }), property('c', { datatype: uri(`${CIM}PerCent`) }), { item: uri(`${CIM}Kind.a`), kind: uri(`${CIM}Kind`), graph: uri('cgmes:schema:EQ') }])
+    expect([...result.values()].map(({ unit }) => unit?.text)).toEqual(['MW', 'Ω', undefined, '%', undefined])
+    expect(result.get(`${CIM}n`).profiles).toEqual(['DY', 'EQ'])
+    expect(result.get(`${CIM}Kind.a`).kind).toBe('value')
     expect(result.get(`${CIM}n`).comment).toBe('<EU>')
   })
 })

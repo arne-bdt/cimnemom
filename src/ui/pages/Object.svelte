@@ -1,20 +1,32 @@
 <script>
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
-  import { factsQuery, linkCountsQuery, linksQuery, propertiesQuery, readFacts, readProperties } from '../lib/objects.js'
+  import { ofProperty, readFindings } from '../lib/findings.js'
+  import { namesOfProperties, readable } from '../lib/names.js'
+  import { factsQuery, linkCountsQuery, linksQuery, readFacts } from '../lib/objects.js'
+  import { useTerms } from '../lib/terms.svelte.js'
   import { placesQuery } from '@cimnemom/diagrams'
+  import { isContainer } from '@cimnemom/hierarchy'
   import { localName, sourcesOf } from '@cimnemom/cim'
   import { branchOf, isEdit } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
+  import Copy from '../parts/Copy.svelte'
+  import Findings from '../parts/Findings.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Table from '../parts/Table.svelte'
-  import Value from '../parts/Value.svelte'
+  import Path from '../parts/Path.svelte'
+  import Profile from '../parts/Profile.svelte'
+  import Term from '../parts/Term.svelte'
+  import Values from '../parts/Values.svelte'
   let { selection, data, navigate } = $props()
+  const terms = useTerms()
   let title = $state('Object')
+  /** The container of the object in the grid structure. */
+  const placeOf = (object) => isContainer(object.type) ? selection.object : object.groups.flatMap((group) => group.properties).find(({ name }) => name === 'Equipment.EquipmentContainer')?.values[0].value
 
   const load = $derived.by(() => {
     const [now, wanted] = [data, selection]
@@ -28,12 +40,12 @@
         iris: linkRows.filter((other) => other.property.value === row.property.value && other.s.type === 'uri').map((other) => other.s.value) }))
         .sort((a, b) => localName(a.property).localeCompare(localName(b.property), 'en'))
       const iris = [...new Set([...factRows.filter((row) => row.value.type === 'uri').map((row) => row.value.value), ...linkRows.filter((row) => row.s.type === 'uri').map((row) => row.s.value)])]
-      const properties = [...new Set(factRows.map((row) => row.property.value))]
       const isUsedBy = (name) => users.some((item) => localName(item.property) === name)
-      const [names, propertyRows, places] = await Promise.all([readNames(context, iris), properties.length ? ask(propertiesQuery(properties)) : [],
+      const [names, findings, places] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
         isUsedBy('DiagramObject.IdentifiedObject') ? Promise.all(sourcesOf(classes, graphs, 'DiagramObject').map((source) => ask(placesQuery(source, wanted.object)))) : []])
-      title = object.name || localName(wanted.object)
-      return { report, object: factRows.length ? object : null, users, names, properties: readProperties(propertyRows),
+      await terms.load([...new Set(factRows.map((row) => row.property.value))])
+      title = object.name || names.get(wanted.object)?.label || localName(wanted.object)
+      return { report, context, object: factRows.length ? object : null, users, names, findings,
         diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })
@@ -43,18 +55,21 @@
 
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
 <Loader {load}>
-  {#snippet children({ report, object, users, names, properties, diagrams, isOnMap })}
+  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap })}
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
       <p role="status">This context contains no facts about <code>{selection.object}</code>. {#if users?.length}Other objects refer to it.{/if}</p>
     {:else}
-      <h1>{object.name || localName(selection.object)}</h1>
-      <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })} title={object.type}>{localName(object.type)}</a>{:else}No type{/if} <code>{selection.object}</code></p>
+      {const labels = $derived(namesOfProperties(object.groups.flatMap((group) => group.properties.map(({ property }) => property)), terms.mode))}
+      <Path {context} {object} {selection} />
+      <h1>{object.name || names.get(selection.object)?.label || localName(selection.object)}</h1>
+      <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })}>{terms.mode === 'cim' ? localName(object.type) : readable(object.type)}</a> <Term iri={object.type} isIcon />{:else}No type{/if} <code>{selection.object}</code> <Copy text={selection.object} /></p>
       <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit></p>
       {#if localName(object.type ?? '') === 'Substation' && may('EDIT') && (isEdit(selection) || branchOf(selection))}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'draw', with: selection.object })}>Make a diagram of this substation</a></p>{/if}
-      {#if isOnMap || diagrams.length}
-        <ul class="pages">{#if isOnMap}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'map', with: selection.object })}>Show on the map</a></li>{/if}
+      {const place = $derived(placeOf(object))}
+      {#if place || isOnMap || diagrams.length}
+        <ul class="pages">{#if place}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'structure', object: place })}>Show in the grid structure</a></li>{/if}{#if isOnMap}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'map', with: selection.object })}>Show on the map</a></li>{/if}
           {#each diagrams as diagram (diagram.id)}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagram', object: diagram.id, with: selection.object })}>Show on the diagram {diagram.name}</a></li>{/each}</ul>
       {/if}
       <Gaps {report} {selection} />
@@ -62,28 +77,29 @@
       {#if object.contradictions.length}
         <section class="problem">
           <h2>Different values</h2>
-          <ul>{#each object.contradictions as item}<li>{item.name}: <code>{item.graph}</code> contains {item.values.map((value) => value.value).join(', ')}, but <code>{item.firstGraph}</code> contains a different value.</li>{/each}</ul>
+          <ul>{#each object.contradictions as item}<li><Term iri={item.property} />: <code>{item.graph}</code> contains <Values values={item.values} property={item.property} {names} {selection} />, but <code>{item.firstGraph}</code> contains <Values values={object.groups.flatMap((group) => group.properties).find(({ property }) => property === item.property)?.values ?? []} property={item.property} {names} {selection} />.</li>{/each}</ul>
         </section>
       {/if}
+      {const general = $derived(findings.filter(({ path }) => !path.length || !labels.has(path[0])))}
+      {#if general.length}<section class="problem"><h2>Results of the validation</h2><Findings findings={general} {selection} /></section>{/if}
       {#each object.groups as group (group.graph)}
-        <h2>{group.profile}{group.isHome ? '' : ': more values'}</h2>
-        <p class="quiet"><code>{group.graph}</code>{group.isHome ? ' creates this object.' : ' describes this object.'}</p>
-        <Table label={`Values from ${group.graph}`} columns={['Property', 'Value', 'Description']}>
+        <h2><Profile of={group.profile} />{' '}{group.isHome ? 'creates this object' : 'adds more values'} <code class="quiet">{group.graph}</code></h2>
+        <div class="by-profile"><Table label={`Values from ${group.graph}`} columns={['Property', 'Profile', 'Value', 'Description']}>
           {#each group.properties as item (item.property)}
-            <tr><th scope="row" title={item.property}>{item.name}</th>
-              <td class="text">{#each item.values as value}<div><Value {value} info={properties.get(item.property)} {names} {selection} /></div>{/each}</td>
-              <td class="text"><div class="short" title={properties.get(item.property)?.comment}>{properties.get(item.property)?.comment ?? ''}</div></td></tr>
+            <tr><th scope="row"><Term iri={item.property} name={labels.get(item.property)} /></th><td><Profile of={group.profile} /></td>
+              <td class="text"><Values values={item.values} property={item.property} {names} {selection} hasTypes /><Findings findings={ofProperty(findings, item.property)} {selection} /></td>
+              <td class="text"><div class="short">{terms.get(item.property)?.comment ?? ''}</div></td></tr>
           {/each}
-        </Table>
+        </Table></div>
       {/each}
     {/if}
     {#if users?.length}
       <h2>Objects that refer to this object</h2>
       {#each users as { property, count, iris } (property)}
         <details open={count <= 20}>
-          <summary><strong title={property}>{localName(property)}</strong> <span class="quiet">{count.toLocaleString('en')}</span></summary>
+          <summary><strong title={property}>{terms.mode === 'cim' ? localName(property) : `${readable(names.get(iris[0])?.type ?? property)}: ${readable(property)}`}</strong> <span class="quiet">{count.toLocaleString('en')}</span></summary>
           <ul>
-            {#each iris as iri (iri)}<li><ObjectLink {selection} object={names.get(iri) ?? { iri, name: '' }} /> <span class="quiet">{localName(names.get(iri)?.type ?? '')}</span></li>{/each}
+            {#each iris as iri (iri)}<li><ObjectLink {selection} object={names.get(iri) ?? { iri, name: '' }} /> <span class="quiet">{names.has(iri) ? readable(names.get(iri).type) : ''}</span></li>{/each}
             {#if iris.length < count}<li class="quiet">and {(count - iris.length).toLocaleString('en')} more</li>{/if}
           </ul>
         </details>

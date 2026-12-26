@@ -1,5 +1,5 @@
 # The additions of the demo. The file compose.demo.yaml contains the complete system.
-# [impl->dsn~demo~1]
+# [impl->dsn~demo~2]
 services:
   # Makes the users and loads the data, one time. Then it only tells that the demo is ready.
   demo:

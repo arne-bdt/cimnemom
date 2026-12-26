@@ -1,40 +1,21 @@
 <script>
-  import { Content, Header, HeaderNav, HeaderNavItem, HeaderUtilities, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
-  import { read, readWithCommit } from './lib/api.js'
+  import { Content, Header, HeaderUtilities, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
+  import { query, read, readWithCommit } from './lib/api.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from '@cimnemom/cim'
-  import { query } from './lib/api.js'
+  import Card from './parts/Card.svelte'
+  import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
   import Updates from './parts/Updates.svelte'
   import { eventsAddress } from './lib/refresh.js'
-  import Overview from './pages/Overview.svelte'
-  import Objects from './pages/Objects.svelte'
-  import ObjectPage from './pages/Object.svelte'
-  import Context from './pages/Context.svelte'
-  import History from './pages/History.svelte'
-  import Commit from './pages/Commit.svelte'
-  import Files from './pages/Files.svelte'
-  import Edit from './pages/Edit.svelte'
-  import Changes from './pages/Changes.svelte'
-  import Scenarios from './pages/Scenarios.svelte'
-  import Compare from './pages/Compare.svelte'
-  import Many from './pages/Many.svelte'
-  import Diagrams from './pages/Diagrams.svelte'
-  import Drawing from './pages/Drawing.svelte'
-  import Generate from './pages/Generate.svelte'
-  import Validation from './pages/Validation.svelte'
-  import Rules from './pages/Rules.svelte'
-  import Permissions from './pages/Permissions.svelte'
-  import Settings from './pages/Settings.svelte'
-  import Review from './pages/Review.svelte'
-  import { APPEARANCES } from './lib/theme.js'
-  import { APPEARANCE, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
+  import { APPEARANCE, NAMES, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
   import { logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit } from './lib/session.js'
+  import { makeTerms } from './lib/terms.svelte.js'
+  import { FIRST, VIEWS, bookOf, keyOf } from './lib/views.js'
 
-  const PAGES = { overview: Overview, objects: Objects, object: ObjectPage, context: Context, history: History, commit: Commit, files: Files, edit: Edit, changes: Changes, validation: Validation, rules: Rules, permissions: Permissions, settings: Settings, review: Review, scenarios: Scenarios, compare: Compare, table: Many, diagrams: Diagrams, diagram: Drawing, map: Drawing, draw: Generate }
-  const NAVIGATION = [['overview', 'Overview'], ['objects', 'Objects'], ['diagrams', 'Diagrams'], ['validation', 'Validation'], ['review', 'Review'], ['scenarios', 'Scenarios'], ['context', 'Context'], ['history', 'History'], ['files', 'Files']]
-  const AREA = { rules: 'validation', object: 'objects', commit: 'history', edit: 'objects', changes: 'review', table: 'objects', diagram: 'diagrams', map: 'diagrams', draw: 'diagrams', compare: 'scenarios' }
+  const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
+  const terms = makeTerms()
 
   /** @type {{ appearance: string, setAppearance: (value: string) => void }} */
   let { appearance, setAppearance } = $props()
@@ -43,7 +24,8 @@
   let settingProblem = $state.raw(null)
   const chosenAppearance = $derived(settingList ? settingOf(settingList, APPEARANCE).value : appearance)
   $effect(() => { setAppearance(chosenAppearance) })
-  // [impl->dsn~ui-settings~1]
+  $effect(() => { terms.mode = settingOf(settingList, NAMES).value })
+  // [impl->dsn~ui-settings~2]
   async function changeSetting(action) {
     settingProblem = null
     try {
@@ -85,6 +67,7 @@
   function navigate(change) {
     history.pushState(null, '', model.writeSelection({ ...selection, ...change }))
     address = location.search
+    terms.close()
   }
 
   /** Links inside the application do not load the page again. */
@@ -94,6 +77,7 @@
     event.preventDefault()
     history.pushState(null, '', anchor.getAttribute('href'))
     address = location.search
+    terms.close()
     scrollTo(0, 0)
   }
 
@@ -109,6 +93,7 @@
 
   async function load(dataset, at, signal) {
     isBusy = true
+    let version
     const next = { datasets: [], dataset, at, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null }
     try {
       next.session = await readSession(dataset, signal)
@@ -125,7 +110,7 @@
       }
       if (next.dataset) {
         next.base = `/${encodeURIComponent(next.dataset)}`
-        const version = new URLSearchParams(model.versionParameters(at))
+        version = new URLSearchParams(model.versionParameters(at))
         next.refs = await read(`${next.base}/version/refs`, signal)
         try {
           const { commit, content } = await readWithCommit(`${next.base}/models?${version}`, signal)
@@ -138,6 +123,7 @@
         let classes
         next.schema = () => classes ??= query(next.base, version, CLASSES).then(readClasses)
       }
+      if (next.dataset) terms.use(next, version)
       data = next
       problem = null
     } catch (error) {
@@ -147,8 +133,8 @@
     isBusy = false
   }
 
-  /** The history and the list of the branches are always available. */
-  const needsData = $derived(!['files', 'history', 'commit', 'permissions', 'settings'].includes(selection.view))
+  const view = $derived(VIEWS[selection.view])
+  const needsData = $derived(!view.isFree)
   const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
   const isGone = $derived(data?.problem?.code === 'not_found' && isEdit(selection))
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
@@ -156,47 +142,71 @@
   const openEdits = $derived.by(() => { void data; void address; return isEdit(selection) ? [] : readEdits().filter((edit) => edit.dataset === data?.dataset) })
   /** While the data of a different version loads, the messages would not agree with the page. */
   const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(data.base, selection) : null)
-  const Page = $derived(PAGES[selection.view])
+  const Page = $derived(files[`./pages/${view.page}.svelte`])
   const current = $derived(data && { ...selection, dataset: data.dataset })
   const versions = $derived.by(() => {
     const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${ref.type} ${ref.name}${ref.loaded === false ? ' (not loaded)' : ''}` }))
     const key = selection.at || 'branch=main'
     return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `your changes for ${selection.into}` : key.replace('=', ' ') }]
   })
+  // [impl->dsn~ui-pages~1]
+  let isMenuOpen = $state(false)
+  let hasHelp = $state(false)
+  let searched = $state('')
+  let searchField = $state(null)
+  const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
+  function find(event) {
+    event.preventDefault()
+    if (!searched.trim()) return
+    navigate({ ...model.NO_DETAILS, view: 'objects', search: searched.trim() })
+    searched = ''
+    searchField.blur()
+  }
+  /** The key "/" moves to the search, but not while the user writes. */
+  function onkeydown(event) {
+    if (event.key === 'Escape' && isMenuOpen) isMenuOpen = false
+    const isShortcut = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest?.('input, textarea, select, [contenteditable]') || event.key === 'k' && (event.ctrlKey || event.metaKey)
+    if (!isShortcut || !searchField) return
+    event.preventDefault()
+    searchField.focus()
+  }
 </script>
 
-<svelte:window onpopstate={() => { address = location.search }} />
+<svelte:window onpopstate={() => { address = location.search; terms.close() }} {onkeydown} />
 <svelte:document onclick={follow} />
 
 <Header platformName="cimnemom" href="?" expansionBreakpoint={0} uiShellAriaLabel="cimnemom">
   {#snippet skipToContent()}<SkipToContent />{/snippet}
-  <HeaderNav aria-label="Pages">
-    {#each NAVIGATION as [view, text] (view)}
-      <HeaderNavItem href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view })} {text} isSelected={(AREA[selection.view] ?? selection.view) === view} />
-    {/each}
-  </HeaderNav>
+  <button type="button" class="user opener" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}>Menu</button>
+  {#if data?.datasets.length}
+    <form class="find" role="search" onsubmit={find}>
+      <input type="search" bind:this={searchField} bind:value={searched} aria-label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find an object (key /)" />
+    </form>
+  {/if}
   <HeaderUtilities>
-    <a class="user" href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'permissions' })}>{session?.login ? session.name : 'Permissions'}</a>
-    {#if session?.login}<button class="user" type="button" onclick={() => logout().catch((error) => { problem = error })}>Log out</button>{/if}
+    {#if session?.login}<a class="user name" href={link({ view: 'settings' })} title="Your settings">{session.name}</a>
+      <button class="user" type="button" onclick={() => logout().catch((error) => { problem = error })}>Log out</button>{/if}
   </HeaderUtilities>
 </Header>
+<Menu {selection} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
 
 <Content>
   <div class="bar">
     {#if data?.datasets.length}
-      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : 'overview' })}>
+      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : FIRST })}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
       <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '' })}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
-      <span class="quiet">Times: {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
     {/if}
-    <Select inline size="sm" labelText="Appearance" disabled={!settingOf(settingList, APPEARANCE).canChange} selected={chosenAppearance} on:update={(event) => event.detail !== chosenAppearance && settings.save(APPEARANCE, event.detail)}>
-      {#each Object.entries(APPEARANCES) as [value, text] (value)}<SelectItem {value} {text} />{/each}
-    </Select>
-    <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'settings' })}>Settings</a>
+    {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
+    <button type="button" class="help" aria-expanded={hasHelp} onclick={() => { hasHelp = !hasHelp }}>Help</button>
   </div>
+  {#if hasHelp}
+    <section class="editing" aria-label="Help"><p>{view.help}</p>
+      <p class="quiet">Names with a dotted line have a description. The key / starts a search.{#if bookOf(selection.view)}{' '}<a href={bookOf(selection.view)} target="_blank" rel="noreferrer">Read more in the book</a>{/if}</p></section>
+  {/if}
   {#if data && isEdit(selection) && !isGone}
     <div class="editing" role="status">You edit a copy of the branch {selection.into}. Other users see your changes only after you save them.
       {#if selection.view !== 'changes'}<a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes' })}>See and save the changes</a>{/if}</div>
@@ -205,7 +215,6 @@
     <div class="editing">You did not save your changes for the branch {edit.into}.
       <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue</a></div>
   {/each}
-  {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
   {#if settingProblem && selection.view !== 'settings'}<Problem error={settingProblem} />{/if}
   {#if isBusy && !data}
     <Loading withOverlay={false} small description="Loading" />
@@ -213,19 +222,20 @@
     <Problem error={problem} />
   {:else if isGone}
     <h1>These changes do not exist now</h1>
-    <p>The server keeps changes in its memory until you save them. It deletes them after one day without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'overview', at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
+    <p>The server keeps changes in its memory until you save them. It deletes them after one day without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
   {:else if needsData && !isLoaded}
     <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
     <p>Its data is in the database, but not in the memory of the server. <a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a></p>
   {:else if needsData && data.problem}
     <Problem error={data.problem} />
-  {:else if !data.datasets.length && !['files', 'permissions', 'settings'].includes(selection.view)}
+  {:else if !data.datasets.length && !view.isGlobal}
     <h1>Welcome</h1>
     <p>There is no dataset. {#if session?.rights.includes('CONFIGURE')}<a href="?view=files">Make the first dataset and import files</a>.{:else}A model administrator can make the first dataset.{/if}</p>
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
-    {#key `${selection.view} ${selection.object} ${selection.commit} ${selection.graph} ${selection.view === 'edit' ? selection.type + selection.at : ['validation', 'review'].includes(selection.view) ? selection.dataset + (selection.view === 'review' ? selection.at : '') : selection.view === 'table' ? selection.type + selection.at : ''}`}
+    {#key keyOf(selection)}
       <div aria-busy={isBusy}><Page selection={current} {data} {navigate} {settings} reload={() => reloads++} /></div>
     {/key}
   {/if}
 </Content>
+<Card />

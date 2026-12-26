@@ -2,6 +2,20 @@
 
 The general requirements are in [web-interface.md](web-interface.md).
 
+### Start Page
+`req~ui-start~1`
+
+Status: approved
+
+The first page must show the open work of the user, the problems in the data and the available grids. It must let a user search for an object.
+
+Rationale: A user continues with a task, and does not start with a function of the program.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Overview of the Working Data
 `req~ui-overview~1`
 
@@ -48,15 +62,47 @@ Covers:
 Needs: dsn
 
 ### Types of Objects
-`req~ui-types~1`
+`req~ui-types~2`
 
 Status: approved
 
-The web interface must show the types of the objects in a context. For each type, it must show the number of objects and the description from the schema.
+The web interface must show a sorted list of all concrete classes in the schemas. For each class, it must show the profiles, the number of objects in the context, and the description from the schema.
+
+The web interface must let a user select the classes of one profile, and only the classes with objects.
 
 It must count each object one time, also if more than one profile contains it.
 
 Rationale: A user sees what a model contains before the user searches for one object.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Navigation through the Structure of a Grid
+`req~ui-structure~1`
+
+Status: approved
+
+The web interface must let a user go from a region to its sub-regions, substations, voltage levels and bays. It must also show lines and other containers that are not in a substation. For each container, it must show the equipment.
+
+This navigation can need the classes of CGMES 3.0. If it is not available, the web interface must tell the reason.
+
+Rationale: A planner knows where the equipment is. The list of the classes does not answer this question.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Location of an Object
+`req~ui-path~1`
+
+Status: approved
+
+The web interface must show the containers of an object, from the region to the object.
+
+Rationale: Two objects frequently have the same name in different substations.
 
 Covers:
 - `feat~web-interface~1`

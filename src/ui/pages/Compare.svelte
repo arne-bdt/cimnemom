@@ -3,11 +3,12 @@
   import { read } from '../lib/api.js'
   import { changesOf, namesAt } from '../lib/changes.js'
   import * as model from '../lib/model.js'
+  import { counted, readable } from '../lib/names.js'
   import { compareChanges } from '../lib/scenarios.js'
-  import { localName } from '@cimnemom/cim'
-  import { inParallel } from '../lib/shapes.js'
+  import { localName, profileOf } from '@cimnemom/cim'
+  import { inParallel } from '../lib/tasks.js'
   import Loader from '../parts/Loader.svelte'
-  import Table from '../parts/Table.svelte'
+  import PropertyTable from '../parts/PropertyTable.svelte'
   let { selection, data, navigate } = $props()
   const MAX_OBJECTS = 200
   let isAll = $state(false)
@@ -36,10 +37,9 @@
       // The first version has the names of deleted objects, and the newest versions have the names of new objects.
       const names = await Promise.all(sides.flatMap((side) => [side.common, side.commit].map((commit) => namesAt(side.base, commit, objects.slice(0, 1000), classes, signal))))
       const nameOf = (iri) => names.map((map) => map.get(iri)).filter(Boolean).at(-1)
-      return { origin, others, wanted, objects: objects.map((object) => ({ ...object, name: nameOf(object.iri)?.name ?? '', type: nameOf(object.iri)?.type ?? '' })) }
+      return { origin, others, wanted, names: new Map(names.flatMap((map) => [...map])), objects: objects.map((object) => ({ ...object, name: nameOf(object.iri)?.name ?? '', type: nameOf(object.iri)?.type ?? '' })) }
     }
   })
-  const show = (values) => values.map((value) => value.type === 'uri' ? localName(value.value) : value.value).join(', ') || '–'
   const visible = (objects, wanted) => objects.map((object) => ({ ...object, properties: object.properties.filter((item) => isAll || !wanted || item.isDifferent) })).filter((object) => object.properties.length)
 </script>
 
@@ -47,7 +47,7 @@
 
 <h1>Compare the scenario {data.dataset}</h1>
 <Loader {load}>
-  {#snippet children({ origin, others, wanted, objects })}
+  {#snippet children({ origin, others, wanted, names, objects })}
     {const list = $derived(visible(objects, wanted))}
     <p>This scenario was made from {origin.source}, commit {origin.sourceCommit.slice(-8)}.</p>
     <Select inline size="sm" labelText="Compare with" selected={wanted?.name ?? ''} on:update={(event) => event.detail !== (wanted?.name ?? '') && navigate({ with: event.detail })}>
@@ -58,16 +58,12 @@
       <Checkbox labelText="Also show equal changes" bind:checked={isAll} />
       {#if wanted.sourceCommit !== origin.sourceCommit}<p class="problem">The two scenarios were made from different versions of {origin.source}. This page shows only the changes in the scenarios.</p>{/if}
     {/if}
-    <p role="status">{list.length ? `${list.length.toLocaleString('en')} objects are different.` : 'There are no differences.'}</p>
+    <p role="status">{list.length ? `${counted(list.length, 'object is', 'objects are')} different.` : 'There are no differences.'}</p>
     {#if list.length > MAX_OBJECTS}<p>These are the first {MAX_OBJECTS} objects.</p>{/if}
     {#each list.slice(0, MAX_OBJECTS) as object (`${object.graph} ${object.iri}`)}
-      <h3><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, ...model.contextOf(data.entries, object.graph), view: 'object', object: object.iri })}>{object.name || localName(object.iri)}</a> <span class="quiet">{localName(object.type)}</span></h3>
+      <h3><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, ...model.contextOf(data.entries, object.graph), view: 'object', object: object.iri })}>{object.name || localName(object.iri)}</a> <span class="quiet">{object.type ? readable(object.type) : ''}</span></h3>
       <p class="quiet"><code>{object.graph}</code></p>
-      <Table label={`Differences of ${object.name || object.iri}`} columns={['Property', 'At the start', data.dataset, ...wanted ? [wanted.name] : []]}>
-        {#each object.properties as item (item.property)}
-          <tr><th scope="row" title={item.property}>{localName(item.property)}</th><td class="text">{show(item.before)}</td><td class="text">{show(item.here)}</td>{#if wanted}<td class="text">{show(item.there)}</td>{/if}</tr>
-        {/each}
-      </Table>
+      <PropertyTable label={`Differences of ${object.name || object.iri}`} profile={profileOf(object.graph)} properties={object.properties} sides={[['before', 'At the start'], ['here', data.dataset], ...wanted ? [['there', wanted.name]] : []]} {names} />
     {/each}
   {/snippet}
 </Loader>

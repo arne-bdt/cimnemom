@@ -55,8 +55,8 @@
 <svelte:document onvisibilitychange={() => { isVisible = !document.hidden }} />
 
 <div class="updates">
-  <Checkbox labelText="Reload this view automatically" checked={isAutomatic} disabled={!setting.canChange} on:check={(event) => event.detail !== isAutomatic && choose(event.detail)} />
-  {#if !setting.canChange && settings.list}<span class="quiet">(An administrator selected this for all users.)</span>{/if}
+  <Checkbox labelText="Reload automatically" checked={isAutomatic} disabled={!setting.canChange} on:check={(event) => event.detail !== isAutomatic && choose(event.detail)} />
+  {#if !setting.canChange && settings.list}<span class="quiet">(set by an administrator)</span>{/if}
   {#if !isConnected}<span class="problem">The connection for messages about changes is interrupted. The page tries again.</span>
   {:else if isAutomatic && reloaded}<span class="quiet">{reloaded}</span>{/if}
 </div>

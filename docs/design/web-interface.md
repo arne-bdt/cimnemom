@@ -1,9 +1,10 @@
 # Design: Web Interface
 
-The code is in `src/ui`. The web interface uses the same HTTP interfaces as other clients. For objects, it uses SPARQL. Thus each user can do the same queries in a different program. The pages contain no list of classes or profiles: all of this information comes from the schemas of the dataset. Only the [packages for the views](web-interface-diagrams.md#packages-for-the-views) know some classes, and their contracts name them.
+The code is in `src/ui`. The web interface uses the same HTTP interfaces as other clients. For objects, it uses SPARQL. Thus each user can do the same queries in a different program. The pages contain no list of classes or profiles: all of this information comes from the schemas of the dataset. There are two exceptions. A list proposes the [usual columns](web-interface-names.md#usual-columns). The [packages for the views](web-interface-diagrams.md#packages-for-the-views) know some classes, and their contracts name them.
 
 More designs of the web interface:
 
+- [Names, Units and Profiles](web-interface-names.md)
 - [Pages with Data](web-interface-data.md)
 - [Pages for Changes](web-interface-editing.md)
 - [Pages for the Validation](web-interface-validation.md)
@@ -95,7 +96,7 @@ Covers:
 Needs: impl, utest
 
 ### Reload after a Change
-`dsn~ui-refresh~2`
+`dsn~ui-refresh~3`
 
 Status: approved
 
@@ -103,8 +104,8 @@ A page subscribes to the [messages about changes](contexts.md#messages-about-cha
 
 | Page | Messages |
 |---|---|
-| Overview, history | All working data of the branch |
-| Types, objects, tables, context, diagrams, map | The selected context |
+| Models, history | All working data of the branch |
+| Types, objects, tables, grid structure, context, diagrams, map | The selected context |
 
 A tag, a commit and a temporary branch have no messages. The pages for files, rules, validation, reviews and changes also have none, because the user enters data there.
 
@@ -112,7 +113,7 @@ The page sends the commit of the data that it shows. Thus it also learns about a
 
 After a change, a notice names the profiles. It has the buttons "Reload", "Always reload this view automatically" and "Not now". The last button closes the notice until the next change.
 
-The switch "Reload this view automatically" is always visible on these pages. If it is on, the page reloads without a notice and shows the time of the last reload. There are 5 seconds or more between two automatic reloads, and a reload waits until the page is complete.
+The switch "Reload automatically" is always visible on these pages. If it is on, the page reloads without a notice and shows the time of the last reload. There are 5 seconds or more between two automatic reloads, and a reload waits until the page is complete.
 
 The choice is a [setting](settings.md#settings-in-the-service) of the user, for each type of page. It applies to all datasets.
 
@@ -128,13 +129,13 @@ Covers:
 Needs: impl, utest
 
 ### Settings Page
-`dsn~ui-settings~1`
+`dsn~ui-settings~2`
 
 Status: approved
 
 The page "Settings" shows each setting of the user and tells if it is the default. With one button, the default applies again. A model administrator also sees the defaults for all users.
 
-The controls on the other pages change the same settings: the appearance in the header area and the switch for the automatic reload. If an administrator does not permit a change, the controls are not active, and the page tells the reason.
+The controls on the other pages change the same settings: the switch for the automatic reload and the selection of the columns. If an administrator does not permit a change, the controls are not active, and the page tells the reason.
 
 The application reads the settings one time, before it shows the first page. It shows a change immediately and then sends it. If this fails, it shows the error and the value of the service.
 
@@ -143,5 +144,21 @@ Without a login, the browser puts its own values over the defaults of the servic
 Covers:
 - `req~user-settings~1`
 - `req~default-settings~1`
+
+Needs: impl, utest
+
+### Menu, Help and Search
+`dsn~ui-pages~1`
+
+Status: approved
+
+The file `src/ui/lib/views.js` is the only list of the pages. It contains the name, the help and the chapter of the book for each page. The menu has the groups "Work", "Check" and "Manage".
+
+The search in the header operates on all pages. The key `/` moves the cursor to it. On a small screen, a button opens the menu.
+
+The page "Data" contains the [types](web-interface-data.md#list-of-the-types) and the [grid structure](web-interface-data.md#grid-structure).
+
+Covers:
+- `req~ui-pages~1`
 
 Needs: impl, utest

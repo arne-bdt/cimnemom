@@ -1,20 +1,15 @@
 import { profileOf } from '@cimnemom/cim'
 import { contextParameters, versionParameters } from './model.js'
 import { branchOf } from './session.js'
+import { VIEWS } from './views.js'
 
 /** The messages of the service about changes, and the pages that load again automatically. */
 
-/** The pages with a reload, and their names for the user. */
-export const VIEWS = { overview: 'Overview', objects: 'Types and search', object: 'One object', table: 'Table of objects', context: 'Context', diagrams: 'List of diagrams', diagram: 'Diagram', map: 'Map', history: 'History' }
-/** These pages show data of a branch, and the user enters nothing that a reload could destroy. */
-const ALL_DATA = ['overview', 'history']
-
-// [impl->dsn~ui-refresh~2]
+// [impl->dsn~ui-refresh~3]
 /** The address of the messages for a page. It is null if the page cannot change, or if a reload is not useful. */
 export function eventsAddress(base, selection) {
-  if (!branchOf(selection)) return null
-  const isAll = ALL_DATA.includes(selection.view)
-  if (!Object.hasOwn(VIEWS, selection.view)) return null
+  const { reload, isAll } = VIEWS[selection.view]
+  if (!reload || !branchOf(selection)) return null
   const parameters = isAll ? new URLSearchParams(versionParameters(selection.at)) : contextParameters(selection)
   return `${base}/${isAll ? 'models' : 'context'}/events?${parameters}`
 }

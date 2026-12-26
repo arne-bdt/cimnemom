@@ -16,7 +16,7 @@ describe('the address', () => {
     expect(`${model.contextParameters(selection)}`).toBe('branch=work&mas=a&mas=b&scenarioTime=2026-01-01T00%3A30%3A00Z&start=SV')
   })
   it('ignores incorrect values', () => {
-    expect(model.readSelection('?view=other').view).toBe('overview')
+    expect(model.readSelection('?view=other').view).toBe('start')
     expect(model.versionParameters('')).toEqual([])
     expect(model.versionParameters('other=x')).toEqual([])
     expect(model.versionParameters('tag=a=b')).toEqual([['tag', 'a=b']])
@@ -85,7 +85,7 @@ it('shows times in the time zone of the user', () => {
   expect(model.showTime(null)).toBe('')
 })
 
-// [utest->dsn~ui-types~1]
+// [utest->dsn~ui-types~2]
 it('uses the newest scenario time if the user selected none', () => {
   const selection = model.readSelection('')
   const entries = [entry('SSH', '2026-01-01T01:30:00Z'), entry('SSH', '2026-01-01T00:30:00Z')]

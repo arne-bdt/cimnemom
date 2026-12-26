@@ -5,3 +5,8 @@ License: Creative Commons Attribution-ShareAlike 4.0 International, https://crea
 Portions of this work are based on the Svedala model of Svenska kraftnaet.
 The files did not change. tools/demo_data.py put them into the archives.
 ENTSO-E supplies the models "as is", without any warranty. ENTSO-E did not check cimnemom and does not endorse it.
+
+The archive diagrams.zip contains two diagrams of the Svedala model. The web interface of cimnemom calculated them from the connections in this model.
+They contain names and identifiers of the model. Thus they have the same license and the same sources.
+
+The file rules.ttl is a part of cimnemom. It contains no data of ENTSO-E.

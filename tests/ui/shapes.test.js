@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as shapes from '../../src/ui/lib/shapes.js'
+import { inParallel } from '../../src/ui/lib/tasks.js'
 
 const SH = 'http://www.w3.org/ns/shacl#'
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
@@ -39,9 +40,9 @@ ${result('b1', 'urn:a', 'Warning', 'urn:s1', 'high', `_:b1 <${SH}resultPath> <ur
     expect(groups.map(({ severity, results, newCount }) => [severity, results.length, newCount])).toEqual([['Violation', 2, 1], ['Warning', 1, 0]])
   })
   it('writes a table without formulas', () => {
-    const [head, first] = shapes.reportTable(results, new Map([['urn:a', { name: 'A "1"', type: 'http://x#Line' }]])).split('\r\n')
+    const [head, first] = shapes.reportTable(results, new Map([['urn:a', { name: 'A "1"', type: 'http://x#Line' }]]), (property) => property === 'urn:p' ? 'MW' : '').split('\r\n')
     expect(head).toContain('"Severity","Name"')
-    expect(first).toBe('"Warning","A ""1""","Line","urn:a","urn:p","\'=1","high","urn:s1","Names"')
+    expect(first).toBe('"Warning","A ""1""","Line","urn:a","urn:p","\'=1","MW","high","urn:s1","Names"')
   })
   it('continues with the other sets after an error', async () => {
     let now = 0
@@ -53,7 +54,7 @@ ${result('b1', 'urn:a', 'Warning', 'urn:s1', 'high', `_:b1 <${SH}resultPath> <ur
       if (i === 1) throw new Error('slow')
       return i
     }
-    const answers = await shapes.inParallel([0, 1, 2, 3, 4].map(task))
+    const answers = await inParallel([0, 1, 2, 3, 4].map(task))
     expect(answers.map(({ value, error }) => value ?? error.message)).toEqual([0, 'slow', 2, 3, 4])
     expect(most).toBe(3)
   })

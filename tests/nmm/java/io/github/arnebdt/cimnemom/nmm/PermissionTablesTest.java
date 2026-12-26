@@ -64,7 +64,7 @@ class PermissionTablesTest {
         assertThat(sources.get("gone")).isEmpty();
     }
 
-    // [utest->dsn~user-settings~1]
+    // [utest->dsn~user-settings~2]
     @Test
     void keepsTheSettings() {
         settings(new SettingsStore.Memory());

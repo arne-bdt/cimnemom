@@ -1,0 +1,75 @@
+<script>
+  import { Button, Search } from 'carbon-components-svelte'
+  import { getSession, may, mayMerge } from '../lib/access.js'
+  import { read } from '../lib/api.js'
+  import * as model from '../lib/model.js'
+  import { readChangeSets } from '../lib/reviews.js'
+  import { countText, isDone, statusKind, statusSentence } from '../lib/rules.js'
+  import { readEdits } from '../lib/session.js'
+  import { problemsOf, reviewsOf } from '../lib/start.js'
+  import Loader from '../parts/Loader.svelte'
+  import Marks from '../parts/Marks.svelte'
+  import Time from '../parts/Time.svelte'
+  /** The tasks of the user: find an object, continue the work, review changes, and see the problems in the data. */
+  let { selection, data, navigate } = $props()
+  const MOST = 5
+  let text = $state('')
+  const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
+  const load = $derived.by(() => {
+    const { base, commit } = data
+    return async (signal) => {
+      const [sets, reports] = await Promise.all([readChangeSets(base, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal)])
+      return { reviews: reviewsOf(sets, getSession(), mayMerge), report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
+    }
+  })
+  const edits = $derived(readEdits().filter((edit) => edit.dataset === data.dataset))
+  const problems = $derived(problemsOf(data.entries))
+  const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))].sort())
+  const newest = $derived(model.scenarioTimes(data.entries).at(-1) ?? '')
+</script>
+
+<svelte:head><title>{selection.dataset} – cimnemom</title></svelte:head>
+
+{#snippet sets(list)}
+  <ul>{#each list.slice(0, MOST) as set (set.id)}<li><a href={link({ view: 'review', at: `branch=${set.branch}` })}>{set.title}</a> <span class="quiet">{set.author}, <Time time={set.changed} /></span></li>{/each}</ul>
+  {#if list.length > MOST}<p><a href={link({ view: 'review', at: '' })}>Show all {list.length}</a></p>{/if}
+{/snippet}
+
+<h1>{selection.dataset}</h1>
+{#if !data.entries.length}
+  <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{:else}A modeler can import the first files.{/if}</p>
+{:else}
+  <form class="search" onsubmit={(event) => { event.preventDefault(); if (text.trim()) navigate({ view: 'objects', search: text.trim() }) }}>
+    <Search bind:value={text} labelText="Name or identifier" placeholder="Name or identifier of an object, for example T1*" />
+    <Button type="submit" size="field">Search</Button>
+  </form>
+  <div class="tiles">
+    <Loader {load}>
+      {#snippet children({ reviews, report })}
+        <section class="tile">
+          <h2>Your work</h2>
+          {#if edits.length}<ul>{#each edits as edit (edit.branch)}<li><a href={link({ view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue your changes for {edit.into}</a></li>{/each}</ul>{/if}
+          {#if reviews.own.length}{@render sets(reviews.own)}{/if}
+          {#if !edits.length && !reviews.own.length}<p class="quiet">You have no open changes.{may('EDIT') ? ' To change data, open an object and select "Edit".' : ''}</p>{/if}
+        </section>
+        {#if may('APPROVE')}<section class="tile">
+          <h2>Waiting for your review</h2>
+          {#if reviews.waiting.length}{@render sets(reviews.waiting)}{:else}<p class="quiet">No change waits for your decision.</p>{/if}
+        </section>{/if}
+        <section class="tile">
+          <h2>Problems in the data</h2>
+          {#if problems.length}<ul>{#each problems as { type, count, text } (type)}<li><Marks marks={[{ type }]} /> <a href={link({ view: 'overview' })}>{count} {count === 1 ? 'model' : 'models'}</a> {text}</li>{/each}</ul>{/if}
+          {#if report}<p><span class={statusKind(report)}>{statusSentence(report)}</span>: <a href={link({ view: 'validation', report: report.id })}>{countText(report)}</a>, <Time time={report.created} /></p>
+          {:else}<p class="quiet">Nobody validated this version. <a href={link({ view: 'validation' })}>Validate the data</a></p>{/if}
+          {#if !problems.length}<p class="quiet">All models are complete and up to date.</p>{/if}
+        </section>
+      {/snippet}
+    </Loader>
+    <section class="tile">
+      <h2>Grids</h2>
+      <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], scenarioTime: newest })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
+      <p><a href={link({ view: 'structure', mas: [], scenarioTime: newest })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], scenarioTime: newest })}>All types</a>{' '}<a href={link({ view: 'diagrams' })}>Diagrams and map</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
+      {#if newest}<p class="quiet">Newest scenario time: <Time time={newest} /></p>{/if}
+    </section>
+  </div>
+{/if}

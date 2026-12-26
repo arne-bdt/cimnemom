@@ -27,7 +27,7 @@
     return async (signal) => {
       if (!name || name === INTO) return { sets: await readChangeSets(now.base, signal) }
       const [{ changes, others, commit, common }, set] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal)])
-      return { commit, others, set, result: changes && await describeChanges(now.base, changes, common, commit, await now.schema(), signal) }
+      return { commit, others, set, result: changes && await describeChanges(now.base, changes, common, commit, await now.schema(), signal, now.entries.map((entry) => entry.data.data)) }
     }
   })
   const without = (sets) => [...names].filter((name) => name !== INTO && !sets.some((set) => set.branch === name && !set.closed))
@@ -72,7 +72,7 @@
   {#snippet children(content)}
     {#if content.sets}
       <p>A change set proposes the changes of a branch for the branch {INTO}. A model manager reads them, and then approves or rejects them.</p>
-      {#if content.sets.length}<ChangeSets sets={content.sets} branches={names} {link} />{:else}<p role="status">There are no change sets.</p>{/if}
+      {#if content.sets.length}<ChangeSets sets={content.sets} branches={names} {link} />{:else}<p role="status">There are no change sets. To make one, open an object, select "Edit", and save your changes into a new branch. Then ask for a review.</p>{/if}
       {#if without(content.sets).length}
         <h2>Branches without a change set</h2>
         <ul>{#each without(content.sets) as name (name)}<li><a href={link({ view: 'review', at: `branch=${name}` })}>{name}</a></li>{/each}</ul>

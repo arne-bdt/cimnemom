@@ -5,12 +5,19 @@
   import * as edit from '../lib/edit.js'
   import { save } from '../lib/files.js'
   import * as model from '../lib/model.js'
-  import { ROWS, allObjectsQuery, propertiesQuery, readProperties, readSearch, searchQuery } from '../lib/objects.js'
-  import { localName } from '@cimnemom/cim'
+  import { keyProperties } from '../lib/keys.js'
+  import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
+  import { ROWS, allObjectsQuery, readSearch, searchQuery } from '../lib/objects.js'
+  import { COLUMNS, settingOf } from '../lib/settings.js'
+  import { useTerms } from '../lib/terms.svelte.js'
+  import { isNumeric, scaleOf } from '../lib/units.js'
+  import { localName, profileOf } from '@cimnemom/cim'
   import { isEdit, readAuthor } from '../lib/session.js'
-  import { inParallel } from '../lib/shapes.js'
+  import { Task } from '../lib/task.svelte.js'
+  import { inParallel } from '../lib/tasks.js'
   import * as table from '../lib/table.js'
   import { openContext, readNames } from '../lib/view.js'
+  import Columns from '../parts/Columns.svelte'
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -18,19 +25,23 @@
   import Problem from '../parts/Problem.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
   import Table from '../parts/Table.svelte'
-  let { selection, data, navigate, reload } = $props()
+  import Term from '../parts/Term.svelte'
+  import Values from '../parts/Values.svelte'
+  let { selection, data, navigate, reload, settings } = $props()
+  const terms = useTerms()
+  const title = $derived(terms.mode === 'cim' ? localName(selection.type) : readable(selection.type))
+  let hasUnits = $state(false)
   const MAX_COLUMNS = 8
 
   const page = $derived(Math.max(0, Number.parseInt(selection.page, 10) || 0))
   const canEdit = $derived(isEdit(selection))
   let texts = $state.raw(new Map())
-  let chosen = $state.raw(null)
   let search = $state('')
   // A reload gives a new selection with the same content. The text of the user must stay.
   const searched = $derived(selection.search)
   $effect(() => { search = searched })
-  let task = $state('')
-  let problem = $state.raw(null)
+  const task = new Task(() => reload(), 'The data changed after you opened this table, for example in a different window. The page shows the newest data now.')
+  const run = (text, action) => { ready = ''; return task.run(text, action) }
   let notes = $state.raw([])
   let ready = $state('')
   let pending = $state.raw(null)
@@ -69,13 +80,22 @@
         return new Map(enumerations.map((name) => [name, found.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
       }
       const links = [...new Set(rows.flatMap((row) => [...row.cells.values()].filter(({ field }) => field.kind === 'link').flatMap(({ field }) => field.before.map((value) => value.value))))]
-      const [choices, propertyRows, names] = await Promise.all([readChoices(columns),
-        columns.length ? query(now.base, version, propertiesQuery(columns.map((column) => column.property)), signal) : [], readNames(context, links)])
-      return { context, objects, isComplete: all.length <= table.MAX_ROWS, rows, columns, choices, names, info: readProperties(propertyRows), readRows, readChoices }
+      const [choices, names] = await Promise.all([readChoices(columns), readNames(context, [...links, ...rows.map((row) => row.object)])])
+      await terms.load(columns.map((column) => column.property))
+      return { context, objects, isComplete: all.length <= table.MAX_ROWS, rows, columns, choices, names, readRows, readChoices }
     }
   })
 
-  const visible = (columns) => chosen ? columns.filter((column) => chosen.has(column.property)) : columns.filter((column) => column.count && column.kind !== 'fixed').slice(0, MAX_COLUMNS)
+  const chosen = $derived(settingOf(settings.list, COLUMNS).value[selection.type])
+  const isName = (column) => column.name === 'IdentifiedObject.name'
+  function visible(columns) {
+    if (chosen) return columns.filter((column) => canEdit && isName(column) || chosen.includes(column.property))
+    const used = columns.filter((column) => column.count && column.kind !== 'fixed')
+    const first = keyProperties(used.map((column) => column.property), MAX_COLUMNS)
+    return used.filter((column) => canEdit && isName(column) || first.includes(column.property))
+  }
+  const scaleFor = (rows, column) => scaleOf(canEdit ? [] : rows.flatMap((row) => row.cells.get(column.property)?.field.before.map(({ value }) => value) ?? []), terms.get(column.property)?.unit)
+  const nameOf = (result, row) => ({ ...result.names.get(row.object), iri: row.object, name: row.sections[0].fields.find((field) => field.name === 'IdentifiedObject.name')?.before[0]?.value })
   const cellKey = (row, column) => `${row.object} ${column.property}`
   const textAt = (row, column) => texts.get(cellKey(row, column)) ?? table.textOf(row.cells.get(column.property).field)
   const enter = (key, value) => { texts = new Map([...texts, [key, value]]); ready = '' }
@@ -88,31 +108,20 @@
     ready = ''
   }
 
-  async function run(text, action) {
-    task = text
-    problem = null
-    ready = ''
-    try {
-      await action()
-    } catch (error) {
-      problem = error.code === 'precondition_failed' ? new Error('The data changed after you opened this table, for example in a different window. The page shows the newest data now.') : error
-      if (error.code === 'precondition_failed') reload()
-    }
-    task = ''
-  }
   const apply = (result, changes) => run('Apply', async () => {
     const count = new Set(changes.map((change) => change.subject)).size
-    await sendChanges(data.base, selection.at.slice('branch='.length), changes, { author: readAuthor(), message: `Change ${count} objects of the type ${localName(selection.type)}`, expected: result.context.report.commit })
+    await sendChanges(data.base, selection.at.slice('branch='.length), changes, { author: readAuthor(), message: `Change ${counted(count, 'object')} of the type ${localName(selection.type)}`, expected: result.context.report.commit })
     texts = new Map()
     pending = null
-    ready = `${count.toLocaleString('en')} objects have new values.`
+    ready = `${counted(count, 'object has', 'objects have')} new values.`
     reload()
   })
   const exportCsv = (result) => run('Export', async () => {
     const rows = await result.readRows(result.objects)
     const columns = chosen ? visible(table.columnsOf(rows)) : table.columnsOf(rows).filter((column) => column.count)
-    save(`${localName(selection.type)}.csv`, table.writeTable(rows, columns), 'text/csv')
-    ready = result.isComplete ? `The file contains ${rows.length.toLocaleString('en')} objects.` : `The file contains only the first ${rows.length.toLocaleString('en')} objects. Search for a name to select fewer objects.`
+    if (hasUnits) await terms.load(columns.map((column) => column.property))
+    save(`${localName(selection.type)}.csv`, table.writeTable(rows, columns, hasUnits ? ({ property }) => terms.get(property)?.unit?.text ?? '' : null), 'text/csv')
+    ready = result.isComplete ? `The file contains ${counted(rows.length, 'object')}.` : `The file contains only the first ${rows.length.toLocaleString('en')} objects. Search for a name to select fewer objects.`
   })
   function importCsv(event, result) {
     const [file] = event.target.files
@@ -136,17 +145,19 @@
   }
 </script>
 
-<svelte:head><title>{localName(selection.type)} as a table – {selection.dataset} – cimnemom</title></svelte:head>
+<svelte:head><title>{title} as a table – {selection.dataset} – cimnemom</title></svelte:head>
 <svelte:window onbeforeunload={(event) => { if (texts.size) event.preventDefault() }} />
 
-<h1>{localName(selection.type)} as a table</h1>
-<p><a href={link({ view: 'objects', search: '', page: '' })}>List of the objects</a></p>
+{#snippet columnHeader({ property, title, scale, source })}<Term iri={property} name={title} unit={scale.text} profile={source} />{/snippet}
+
+<nav class="path" aria-label="Path"><ol><li><a href={link({ view: 'objects', type: '', search: '', page: '' })}>All types</a></li><li><a href={link({ view: 'objects', search: '', page: '' })}>{title}</a></li></ol></nav>
+<h1>{title} as a table</h1>
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
 <div aria-live="polite">
-  {#if task}<InlineLoading description={`${task} …`} />{/if}
+  {#if task.text}<InlineLoading description={`${task.text} …`} />{/if}
   {#if ready}<InlineNotification kind="success" lowContrast hideCloseButton focusOnOpen={false} title="Ready" subtitle={ready} />{/if}
 </div>
-{#if problem}<Problem error={problem} />{/if}
+{#if task.problem}<Problem error={task.problem} />{/if}
 
 <Loader {load}>
   {#snippet children(result)}
@@ -155,46 +166,45 @@
       <p>No profile in this context creates objects of this type.</p>
     {:else}
       {const columns = $derived(visible(result.columns))}
+      {const labels = $derived(namesOfProperties(result.columns.map((column) => column.property), terms.mode))}
       {const entered = $derived(table.tableChanges(result.rows, texts, result.choices))}
       <form class="search" onsubmit={(event) => { event.preventDefault(); navigate({ search: search.trim(), page: '' }) }}>
         <Search bind:value={search} disabled={texts.size > 0} labelText="Search for a name" placeholder="Name, for example T1*" />
         <Button type="submit" size="field" disabled={texts.size > 0}>Search</Button>
       </form>
-      <details class="selection"><summary>Columns: {columns.length} of {result.columns.length}</summary>
-        <div class="choices">{#each result.columns as column (column.property)}<Checkbox labelText={column.name} checked={columns.includes(column)}
-          on:check={(event) => { if (event.detail !== columns.includes(column)) chosen = new Set(event.detail ? [...columns.map((item) => item.property), column.property] : columns.map((item) => item.property).filter((item) => item !== column.property)) }} />{/each}</div>
-      </details>
+      <Columns type={selection.type} all={result.columns.map((column) => column.property)} shown={columns.map((column) => column.property)} names={labels} {settings} />
       <div class="row">
         {#if canEdit}
-          <Button size="small" disabled={Boolean(task) || !entered.changes.length || entered.problems.size > 0} on:click={() => apply(result, entered.changes)}>Apply</Button>
-          <Button size="small" kind="ghost" disabled={Boolean(task) || !texts.size} on:click={() => { texts = new Map() }}>Cancel</Button>
+          <Button size="small" disabled={Boolean(task.text) || !entered.changes.length || entered.problems.size > 0} on:click={() => apply(result, entered.changes)}>Apply</Button>
+          <Button size="small" kind="ghost" disabled={Boolean(task.text) || !texts.size} on:click={() => { texts = new Map() }}>Cancel</Button>
         {:else}<StartEdit {selection} {navigate} change={{}}>Edit the table</StartEdit>{/if}
-        <Button size="small" kind="tertiary" disabled={Boolean(task) || !result.objects.length} on:click={() => exportCsv(result)}>Export as CSV</Button>
-        {#if canEdit}<label class="bx--btn bx--btn--tertiary bx--btn--sm picker" for="csv" aria-disabled={Boolean(task)}>Import a CSV file</label>
-          <input class="hidden" id="csv" type="file" accept=".csv,.txt" disabled={Boolean(task) || texts.size > 0} onchange={(event) => importCsv(event, result)} />{/if}
+        <Button size="small" kind="tertiary" disabled={Boolean(task.text) || !result.objects.length} on:click={() => exportCsv(result)}>Export as CSV</Button>
+        {#if columns.length}<Checkbox labelText="Add a line with the units" bind:checked={hasUnits} />{/if}
+        {#if canEdit}<label class="bx--btn bx--btn--tertiary bx--btn--sm picker" for="csv" aria-disabled={Boolean(task.text)}>Import a CSV file</label>
+          <input class="hidden" id="csv" type="file" accept=".csv,.txt" disabled={Boolean(task.text) || texts.size > 0} onchange={(event) => importCsv(event, result)} />{/if}
       </div>
       {#if notes.length}<section class="problem" role="alert"><h2>The file was not imported</h2><ul>{#each notes as note}<li>{note}</li>{/each}</ul></section>{/if}
       {#if pending}
         <section class="problem"><h2>{pending.name}</h2>
-          {#if pending.count}<p>This file changes {pending.count.toLocaleString('en')} objects. An empty cell deletes a value.</p><Button size="small" disabled={Boolean(task)} on:click={() => apply(result, pending.changes)}>Apply the file</Button>{:else}<p>This file contains no new values.</p>{/if}
+          {#if pending.count}<p>This file changes {counted(pending.count, 'object')}. An empty cell deletes a value.</p><Button size="small" disabled={Boolean(task.text)} on:click={() => apply(result, pending.changes)}>Apply the file</Button>{:else}<p>This file contains no new values.</p>{/if}
           <Button size="small" kind="ghost" on:click={() => { pending = null }}>Close</Button></section>
       {/if}
-      {#if entered.problems.size}<p class="missing" role="alert">{entered.problems.size} cells have an incorrect value: {[...new Set(entered.problems.values())].join(' ')}</p>{/if}
-      <p role="status">{result.isComplete ? '' : 'More than '}{result.objects.length.toLocaleString('en')} objects. This is page {page + 1} of {Math.max(1, Math.ceil(result.objects.length / ROWS))}.</p>
-      <Table label="Objects as a table" columns={['Object', ...columns.map((column) => `${column.name}${result.info.get(column.property)?.unit ? ` in ${result.info.get(column.property).unit}` : ''}`)]}>
+      {#if entered.problems.size}<p class="missing" role="alert">{counted(entered.problems.size, 'cell has', 'cells have')} an incorrect value: {[...new Set(entered.problems.values())].join(' ')}</p>{/if}
+      <p role="status">{result.isComplete ? '' : 'More than '}{counted(result.objects.length, 'object')}. This is page {page + 1} of {Math.max(1, Math.ceil(result.objects.length / ROWS))}.</p>
+      <Table label="Objects as a table" columns={['Object', ...columns.map((column) => ({ header: columnHeader, property: column.property, source: [...new Set(result.rows.map((row) => row.cells.get(column.property)?.key).filter(Boolean).map(profileOf))], title: labels.get(column.property), scale: scaleFor(result.rows, column), isNumber: !canEdit && isNumeric(column.datatype) }))]}>
         {#each result.rows as row, i (row.object)}
-          <tr><th scope="row"><ObjectLink {selection} object={{ iri: row.object, name: row.sections[0].fields.find((field) => field.name === 'IdentifiedObject.name')?.before[0]?.value }} /></th>
+          <tr><th scope="row"><ObjectLink {selection} object={nameOf(result, row)} /></th>
             {#each columns as column, j (column.property)}
               {const field = $derived(row.cells.get(column.property)?.field)}
               {const key = $derived(cellKey(row, column))}
-              <td>{#if !field}<span class="quiet">–</span>
-                {:else if !canEdit || field.kind === 'fixed'}{field.kind === 'link' ? field.before.map((value) => result.names.get(value.value)?.name || value.value).join(', ') : table.textOf(field)}
-                {:else}<input class={['cell', textAt(row, column) !== table.textOf(field) && 'changed']} aria-label={`${column.name} of row ${i + 1}`} aria-invalid={entered.problems.has(key)} title={entered.problems.get(key) ?? (field.kind === 'link' ? field.before.map((value) => result.names.get(value.value)?.name ?? '').join(', ') : '')}
+              <td class={{ number: !canEdit && isNumeric(column.datatype) }}>{#if !field}<span class="quiet">–</span>
+                {:else if !canEdit || field.kind === 'fixed'}<Values values={field.before} property={column.property} names={result.names} {selection} scale={scaleFor(result.rows, column)} />
+                {:else}<input class={['cell', textAt(row, column) !== table.textOf(field) && 'changed']} aria-label={`${labels.get(column.property)} of row ${i + 1}`} aria-invalid={entered.problems.has(key)} title={entered.problems.get(key) ?? (field.kind === 'link' ? field.before.map((value) => result.names.get(value.value)?.name ?? '').join(', ') : '')}
                   list={field.kind === 'choice' ? `choices-${j}` : field.datatype.endsWith('#boolean') ? 'choices-boolean' : undefined} value={textAt(row, column)} oninput={(event) => enter(key, event.currentTarget.value)} onpaste={(event) => paste(event, result, columns, i, j)} />{/if}</td>
             {/each}</tr>
         {/each}
       </Table>
-      {#each columns as column, j (column.property)}{#if column.kind === 'choice'}<datalist id={`choices-${j}`}>{#each result.choices.get(column.range) ?? [] as value (value)}<option value={localName(value).replace(/^.*\./, '')}></option>{/each}</datalist>{/if}{/each}
+      {#each columns as column, j (column.property)}{#if column.kind === 'choice'}<datalist id={`choices-${j}`}>{#each result.choices.get(column.range) ?? [] as value (value)}<option value={choiceName(value)}></option>{/each}</datalist>{/if}{/each}
       <datalist id="choices-boolean"><option value="true"></option><option value="false"></option></datalist>
       {#if texts.size}<p class="quiet">Apply or cancel your inputs to see a different page.</p>{:else}
         <nav class="pages" aria-label="Pages of the table">

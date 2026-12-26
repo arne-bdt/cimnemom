@@ -15,7 +15,7 @@
       const path = `${base}/version/commits/${encodeURIComponent(id)}`
       const commit = await read(path, signal)
       if (commit.additions + commit.deletions > MAX_STATEMENTS) return { commit, result: null }
-      return { commit, result: await describeChanges(base, readPatch(await readText(`${path}/changes`, signal)), commit.parents[0], commit.id, await schema(), signal) }
+      return { commit, result: await describeChanges(base, readPatch(await readText(`${path}/changes`, signal)), commit.parents[0], commit.id, await schema(), signal, data.entries.map((entry) => entry.data.data)) }
     }
   })
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })

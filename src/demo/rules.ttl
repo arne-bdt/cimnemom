@@ -1,0 +1,39 @@
+# Example rules for the demo. They are not from ENTSO-E. Each of them finds something in the sample data, or guards a value that a user can change.
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix : <http://example.org/demo-rules#> .
+
+<http://example.org/demo-rules> a owl:Ontology ; dcterms:title "Example rules of the demo"@en ; owl:versionInfo "1.0" ;
+  sh:declare [ sh:prefix "cim" ; sh:namespace "http://iec.ch/TC57/CIM100#"^^xsd:anyURI ] .
+
+:Line a sh:NodeShape ;
+  sh:targetClass cim:ACLineSegment ;
+  sh:property :LineResistance, :LineLength .
+
+:LineResistance a sh:PropertyShape ;
+  sh:path cim:ACLineSegment.r ;
+  sh:minInclusive 0 ;
+  sh:message "The resistance of a line cannot be negative." .
+
+:LineLength a sh:PropertyShape ;
+  sh:path cim:Conductor.length ;
+  sh:minInclusive 0.05 ;
+  sh:severity sh:Warning ;
+  sh:message "The line is shorter than 50 m. Is the unit correct?" .
+
+:ShortTimeLimit a sh:NodeShape ;
+  sh:targetClass cim:OperationalLimitSet ;
+  sh:severity sh:Warning ;
+  sh:sparql [
+    sh:prefixes <http://example.org/demo-rules> ;
+    sh:message "The short-time limit is lower than the permanent limit." ;
+    sh:select """SELECT DISTINCT $this ?value WHERE {
+      ?short cim:OperationalLimit.OperationalLimitSet $this ; cim:CurrentLimit.normalValue ?value ;
+        cim:OperationalLimit.OperationalLimitType/cim:OperationalLimitType.isInfiniteDuration false .
+      ?long cim:OperationalLimit.OperationalLimitSet $this ; cim:CurrentLimit.normalValue ?permanent ;
+        cim:OperationalLimit.OperationalLimitType/cim:OperationalLimitType.isInfiniteDuration true .
+      FILTER(?value < ?permanent)
+    }""" ] .

@@ -17,6 +17,7 @@
     "@cimnemom/cim": "*",
     "@cimnemom/diagrams": "*",
     "@cimnemom/drawing": "*",
+    "@cimnemom/hierarchy": "*",
     "@cimnemom/map": "*",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "carbon-components-svelte": "0.114.15",

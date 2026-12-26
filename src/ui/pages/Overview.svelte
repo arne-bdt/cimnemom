@@ -13,13 +13,13 @@
   const isFirst = (index) => index === 0 || view.rows[index - 1].authority !== view.rows[index].authority || view.rows[index - 1].kind !== view.rows[index].kind
 </script>
 
-<svelte:head><title>Overview – {selection.dataset} – cimnemom</title></svelte:head>
+<svelte:head><title>Models – {selection.dataset} – cimnemom</title></svelte:head>
 
 {#snippet cell(entry)}
   <a href={link({ view: 'history', graph: entry.data.data })}>{model.versionLabel(entry)}</a> <Marks marks={model.marks(entry)} />
 {/snippet}
 
-<h1>Overview</h1>
+<h1>Models</h1>
 {#if !data.entries.length}
   <p>This dataset contains no models. <a href={link({ view: 'files' })}>Import files</a> first.</p>
 {:else}

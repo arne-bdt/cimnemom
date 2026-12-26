@@ -28,8 +28,8 @@ Open `http://localhost:8080`. The password of each user is `cimnemom-demo`:
 
 | User | Role | Examples |
 |---|---|---|
-| `uma` | model user | See the grids, the diagrams and the map |
-| `mona` | modeler | Change a line, save the change into a new branch, and ask for a review |
+| `uma` | model user | Open Data and go through the structure of the grid. See the diagram of Svedala |
+| `mona` | modeler | Validate the data. Change the resistance of a line, save it into a new branch, and ask for a review |
 | `max` | model manager | Approve or reject the change of Mona |
 | `ada` | model administrator | Change the permissions, and select the default settings for all users |
 

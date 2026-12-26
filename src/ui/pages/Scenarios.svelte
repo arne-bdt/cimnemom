@@ -6,7 +6,7 @@
   import * as model from '../lib/model.js'
   import { defaultPeriod, problemOf, requestOf, toLocal, toUtc } from '../lib/scenarios.js'
   import { isEdit, readAuthor } from '../lib/session.js'
-  import { inParallel } from '../lib/shapes.js'
+  import { inParallel } from '../lib/tasks.js'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'

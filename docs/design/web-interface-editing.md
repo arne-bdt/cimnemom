@@ -24,7 +24,7 @@ Needs: impl, utest
 
 Status: approved
 
-A query reads all properties of the class and of its parents from the schemas of the dataset. The sections of the form are the same as on the object page. The first section is the graph that [creates the object](web-interface-data.md#profile-that-creates-an-object). A profile that only describes objects of this class has a section with the properties that are not in the first one. It can also be empty.
+A query reads all properties of the class and of its parents from the schemas of the dataset. The form has one group for each profile, and the user can close a group. The heading tells how many values of the group the user changed. The groups are the same as on the object page. The first group is the graph that [creates the object](web-interface-data.md#profile-that-creates-an-object). A profile that only describes objects of this class has a group with the properties that are not in the first one. It can also be empty.
 
 | Property in the schema | Input |
 |---|---|
@@ -140,11 +140,11 @@ Covers:
 Needs: impl, utest
 
 ### Table with Many Objects
-`dsn~ui-table~1`
+`dsn~ui-table~2`
 
 Status: approved
 
-Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 5,000 objects at most and shows 50 on each page. It shows the first eight columns with values, and the user can select different ones.
+Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 5,000 objects at most and shows 50 on each page. It shows eight of the [usual columns](web-interface-names.md#usual-columns), and the user can select different ones.
 
 A link is an identifier in the table, and the page shows the name of the object when the pointer is on it. Text from a spreadsheet goes to the selected cell and to the cells to the right of it and below it. The user must apply or cancel the inputs before the next page.
 
@@ -156,11 +156,11 @@ Covers:
 Needs: impl, utest
 
 ### CSV Files
-`dsn~ui-csv~1`
+`dsn~ui-csv~2`
 
 Status: approved
 
-The first column has the name `Identifier`. The other columns have the names of the properties. The export contains the columns that the user selected, or all columns with values.
+The first column has the name `Identifier`. The other columns have the names of the properties. The export contains the columns that the user selected, or all columns with values. If the user selects this option, the second line contains the units. The import ignores this line.
 
 The import accepts a comma, a semicolon or a tab as the separator. An empty cell deletes the value. A column or a cell that is absent changes nothing. The import makes no new objects. It rejects a file that does not use UTF-8, because the names could become incorrect. If the context does not contain an object, this is an error.
 
@@ -184,5 +184,17 @@ The user sometimes cannot change the original branch, or the server rejects the 
 
 Covers:
 - `req~ui-review~2`
+
+Needs: impl, utest
+
+### Marks in the Form
+`dsn~ui-changed-fields~1`
+
+Status: approved
+
+A changed field has a colored line at its left side and the text "Before:" with the old value. The button "Restore" puts the old value back into the field.
+
+Covers:
+- `req~ui-changed-fields~1`
 
 Needs: impl, utest

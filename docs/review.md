@@ -12,6 +12,14 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R219 | 2026-12-26 | Each function that is not from the Spring framework must tell its right. Before, this test applied only to one package. | A class in a new package had no protection. The tests found this before the change was complete. | `RightsInterceptor` |
 | R220 | 2026-12-26 | The context calculation completes the register in one step with a name of its own. It writes only if an import stopped between its commit and the register. | Reading a context wrote data at a location that a reader of the code did not expect. | `ContextResolution` |
 | R221 | 2026-12-26 | The designs of the web interface are in five files. The README links to a guide for operators and a guide for clients. | The files were too long to find information. | [Web interface](design/web-interface.md) |
+| R222 | 2026-12-26 | You decided: the menu entry has the name "Data", and each property shows the keyword of its profile. The list of the types contains all concrete classes. | You asked for these changes after the first draft. | [Pages with data](design/web-interface-data.md) |
+| R223 | 2026-12-26 | The grid structure is a package with its own contract. It is a second view on the page "Data". Without regions, it still shows the substations and lines. | It depends on CGMES 3.0, but the other pages must operate with each schema. | [Grid structure](design/web-interface-data.md#grid-structure) |
+| R224 | 2026-12-26 | The filter for a profile also finds the classes that the profile only describes, for example a breaker in SSH. | SSH and TP create only a small number of objects. A strict filter finds nearly nothing. | `allTypes` |
+| R225 | 2026-12-26 | The pages contain a list of usual properties. It decides only the first columns, the preview and the path. | The schemas do not tell which properties are important. | `src/ui/lib/keys.js` |
+| R226 | 2026-12-26 | Tables use one prefix for a complete column, for example mS. A form always uses the unit of the schema. | Different prefixes in one column are difficult to compare. In a form, the user enters the stored value. | [Units](design/web-interface-names.md#units-and-numbers) |
+| R227 | 2026-12-26 | The first page shows the work of the user, the problems and the grids. The table with the models has its own menu entry. | The table answers a question of data managers, and not of planners. | [Start page](design/web-interface-data.md#start-page) |
+| R228 | 2026-12-26 | The demo contains two calculated diagrams and three example rules, but no map. | ReliCapGrid has no locations. Invented locations look like facts. | `src/demo` |
+| R229 | 2026-12-26 | You decided: the forms have one group for each profile. The heading shows the number of changed values and stays visible. | You asked for this. It helps users to find their way in a long form. | [Form](design/web-interface-editing.md#form) |
 
 ## Questions
 

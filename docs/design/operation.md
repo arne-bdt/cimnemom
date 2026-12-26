@@ -137,7 +137,7 @@ Covers:
 Needs: impl
 
 ### Demo System
-`dsn~demo~1`
+`dsn~demo~2`
 
 Status: approved
 
@@ -147,12 +147,12 @@ The container `demo` uses the image from the target `demo` in the `Dockerfile`. 
 
 1. It makes one user for each role in Keycloak.
 2. It makes a program with a login of its own.
-3. It makes the dataset `demo`, and loads the schemas of CGMES 3.0 and two grids from ReliCapGrid.
+3. It makes the dataset `demo`, and loads the schemas of CGMES 3.0, two grids from ReliCapGrid, two diagrams and some rules.
 4. It then ends the access of this program, because this program has all rights.
 
 A second start does only the steps that are not complete. The container then continues without work, because `docker compose up --wait` needs a container that operates.
 
-`tools/demo_data.py` makes the archives with the grids. The license of the data is in `src/demo/LICENSE.txt`.
+`tools/demo_data.py` makes the archives with the grids. The diagrams come from the web interface, because ReliCapGrid contains none. The rules in `src/demo/rules.ttl` are only examples. The license of the data is in `src/demo/LICENSE.txt`.
 
 Covers:
 - `req~demo~1`

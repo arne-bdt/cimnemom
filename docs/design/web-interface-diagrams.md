@@ -290,17 +290,18 @@ Covers:
 Needs: impl, utest
 
 ### Packages for the Views
-`dsn~view-packages~1`
+`dsn~view-packages~2`
 
 Status: approved
 
-The folder `src/ui/packages` contains four npm packages:
+The folder `src/ui/packages` contains five npm packages:
 
 | Package | Content | Uses |
 |---|---|---|
 | `@cimnemom/cim` | Read schemas, write queries, compare a contract with the data | - |
 | `@cimnemom/drawing` | Symbols, voltages, results of a power flow and the picture | `cim` |
 | `@cimnemom/diagrams` | Read and calculate diagrams | `cim`, `drawing` |
+| `@cimnemom/hierarchy` | Read the regions, substations and other containers | `cim` |
 | `@cimnemom/map` | Read locations, draw the background | `cim`, `drawing` |
 
 `@cimnemom/drawing` is separate, because the diagrams and the map use the same picture. Each package has an entry point `index.js` without components, thus a program with Node.js can use it. The components and the styles are separate entry points.

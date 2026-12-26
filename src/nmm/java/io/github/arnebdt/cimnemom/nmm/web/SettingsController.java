@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The settings of the user for the web interface, and the defaults for all users. */
-// [impl->dsn~user-settings~1]
+// [impl->dsn~user-settings~2]
 @RestController
 class SettingsController {
 
@@ -31,7 +31,16 @@ class SettingsController {
         APPEARANCE("appearance", "\"system\"", value -> value.isString() && Set.of("system", "light", "dark").contains(value.asString())),
         /** The types of pages that load again after each change of their data. */
         AUTOMATIC_RELOAD("automatic-reload", "[]", value -> value.isArray() && value.size() <= 50
-                && value.valueStream().allMatch(item -> item.isString() && item.asString().matches("[a-z]{1,30}")));
+                && value.valueStream().allMatch(item -> item.isString() && item.asString().matches("[a-z]{1,30}"))),
+        /** Short names, or the names of the schemas. */
+        NAMES("names", "\"readable\"", value -> value.isString() && Set.of("readable", "cim").contains(value.asString())),
+        /** The properties that the tables show, for each type. The keys and the values are IRIs. */
+        COLUMNS("columns", "{}", value -> value.isObject() && value.size() <= 200 && value.propertyStream().allMatch(type -> isIri(type.getKey())
+                && type.getValue().isArray() && type.getValue().size() <= 50 && type.getValue().valueStream().allMatch(item -> item.isString() && isIri(item.asString()))));
+
+        private static boolean isIri(String text) {
+            return text.length() <= 300 && text.matches("[A-Za-z][A-Za-z0-9+.-]*:[^\\s<>\"{}|^`\\\\]*");
+        }
 
         private final String id;
         private final JsonNode initial;

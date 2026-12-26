@@ -77,29 +77,9 @@ export function groupResults(results) {
 }
 
 /** A table for other programs. A text that a spreadsheet can execute as a formula gets an apostrophe. */
-export function reportTable(results, names) {
+export function reportTable(results, names, unitOf = () => '') {
   const cell = (value = '') => `"${(/^[=+@\t\r]|^-(?![\d.])/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`
   const rows = results.map((result) => [result.severity, names.get(result.object?.value)?.name, localName(names.get(result.object?.value)?.type ?? ''), result.object?.value, result.path.map(localName).join(' / '),
-    result.value?.value, result.message, result.shape, shapesName(result.graph)])
-  return `\ufeff${[['Severity', 'Name', 'Type', 'Identifier', 'Property', 'Value', 'Message', 'Shape', 'Set of shapes'], ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`
-}
-
-/** Do the tasks with a limit for the number of tasks at the same time. Each result is a value or an error. */
-export async function inParallel(tasks, report = () => {}, limit = 3) {
-  const results = new Array(tasks.length)
-  let next = 0
-  let ready = 0
-  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, async () => {
-    while (next < tasks.length) {
-      const index = next++
-      try {
-        results[index] = { value: await tasks[index]() }
-      } catch (error) {
-        if (error.name === 'AbortError') throw error
-        results[index] = { error }
-      }
-      report(++ready)
-    }
-  }))
-  return results
+    result.value?.value, unitOf(result.path.at(-1)), result.message, result.shape, shapesName(result.graph)])
+  return `\ufeff${[['Severity', 'Name', 'Type', 'Identifier', 'Property', 'Value', 'Unit', 'Message', 'Shape', 'Set of shapes'], ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`
 }

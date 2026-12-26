@@ -1,6 +1,7 @@
 <script>
   import { Button, InlineLoading, TextInput } from 'carbon-components-svelte'
   import { localName } from '@cimnemom/cim'
+  import { counted, readable } from '../lib/names.js'
   /** Select the objects to which a property refers. The user searches for a name or an identifier. */
   let { id, label, helper, value, names, find, isMany, onchange } = $props()
   let isOpen = $state(false)
@@ -9,7 +10,7 @@
   let problem = $state('')
   let isBusy = $state(false)
   let more = $state.raw(new Map())
-  const nameOf = (iri) => (more.get(iri) ?? names.get(iri))?.name || localName(iri)
+  const nameOf = (iri) => (more.get(iri) ?? names.get(iri))?.name || (more.get(iri) ?? names.get(iri))?.label || localName(iri)
   async function search(event) {
     event.preventDefault()
     isBusy = true
@@ -44,9 +45,9 @@
     {#if isBusy}<InlineLoading description="Searching …" />{/if}
     {#if problem}<p class="missing" role="alert">{problem}</p>{/if}
     {#if found}
-      <p role="status">{found.objects.length ? `${Math.min(20, found.objects.length)} of ${found.isComplete ? '' : 'more than '}${found.objects.length} objects` : 'No object was found.'}</p>
+      <p role="status">{found.objects.length ? `${Math.min(20, found.objects.length)} of ${found.isComplete ? '' : 'more than '}${counted(found.objects.length, 'object')}` : 'No object was found.'}</p>
       <ul class="results">{#each found.objects.slice(0, 20) as object (object.iri)}
-        <li><Button kind="ghost" size="small" title={object.iri} on:click={() => select(object)}>{object.name || localName(object.iri)} ({localName(object.type)})</Button></li>
+        <li><Button kind="ghost" size="small" title={object.iri} on:click={() => select(object)}>{object.name || object.label || localName(object.iri)} ({readable(object.type)})</Button></li>
       {/each}</ul>
     {/if}
   {:else}

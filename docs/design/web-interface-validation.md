@@ -45,3 +45,17 @@ Covers:
 - `req~ui-validation~2`
 
 Needs: impl, utest
+
+### Results on the Object Page
+`dsn~ui-findings~1`
+
+Status: approved
+
+The page reads the newest complete report of each rule set about the commit. It does not read a report with more than 5,000 results. It shows the results for the object, with the severity and the message. A result with a path is at its property. All other results are at the top of the page.
+
+If there is no such report, the page shows nothing. It does not start a validation.
+
+Covers:
+- `req~ui-findings~1`
+
+Needs: impl, utest

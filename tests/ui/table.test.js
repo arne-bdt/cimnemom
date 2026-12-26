@@ -24,7 +24,7 @@ const choices = new Map([[`${CIM}Kind`, [`${CIM}Kind.oil`, `${CIM}Kind.air`]]])
 const cell = (object, name) => `${object} ${CIM}${name}`
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.property.split('#')[1].replace(/^.*\./, '')} ${c.value.value.replace(CIM, '')}`)
 
-// [utest->dsn~ui-table~1]
+// [utest->dsn~ui-table~2]
 describe('the table', () => {
   it('has one row for each object that exists, and the name first', () => {
     expect(rows.map(({ object }) => object)).toEqual([A, B])
@@ -51,7 +51,7 @@ describe('the table', () => {
   })
 })
 
-// [utest->dsn~ui-csv~1]
+// [utest->dsn~ui-csv~2]
 describe('a CSV file', () => {
   it('has all separators, quotation marks and line ends', () => {
     expect(table.readTable('\ufeffa;"b;1"\r\n"c ""d""";"e\nf"\r\n\r\n')).toEqual([['a', 'b;1'], ['c "d"', 'e\nf']])

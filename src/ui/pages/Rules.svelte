@@ -4,6 +4,7 @@
   import { runSteps, save } from '../lib/files.js'
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
+  import { counted } from '../lib/names.js'
   import * as rules from '../lib/rules.js'
   import { localName } from '@cimnemom/cim'
   import { branchOf, readAuthor } from '../lib/session.js'
@@ -138,9 +139,9 @@
       <Table label="Profiles" columns={['Profile', 'Description', 'Needs', 'Shapes', 'Findings', 'Action']}>
         {#each profiles as profile (profile.name)}
           <tr><th scope="row">{profile.name}</th><td>{profile.isDescribed ? 'in the dataset' : 'made by the service'}</td><td>{profile.needs.join(', ')}</td><td class="number">{profile.shapes.length}</td>
-            <td class="text">{#if profile.findings.length}<details><summary>{profile.findings.length} findings</summary><ul>{#each profile.findings as { code, severity, text }}<li><span class={severity === 'error' ? 'missing' : severity === 'warning' ? 'outdated' : 'quiet'}>{code}</span> {text}</li>{/each}</ul></details>{/if}</td>
-            <td><Button kind="ghost" size="small" aria-label={`Save the description of ${profile.name} as a file`} on:click={() => saveFile(profile.name, false)}>Save as a file</Button>
-              {#if branch}<Button kind="ghost" size="small" aria-label={`Make the description of ${profile.name}`} disabled={Boolean(task)} on:click={() => keep(profile.name)}>{profile.isDescribed ? 'Make again' : 'Keep in the dataset'}</Button>{/if}</td></tr>
+            <td class="text">{#if profile.findings.length}<details><summary>{counted(profile.findings.length, 'finding')}</summary><ul>{#each profile.findings as { code, severity, text }}<li><span class={severity === 'error' ? 'missing' : severity === 'warning' ? 'outdated' : 'quiet'}>{code}</span> {text}</li>{/each}</ul></details>{/if}</td>
+            <td><Button kind="ghost" size="small" aria-label={`Save as a file: ${profile.name}`} on:click={() => saveFile(profile.name, false)}>Save as a file</Button>
+              {#if branch}<Button kind="ghost" size="small" aria-label={`${profile.isDescribed ? 'Make again' : 'Keep in the dataset'}: ${profile.name}`} disabled={Boolean(task)} on:click={() => keep(profile.name)}>{profile.isDescribed ? 'Make again' : 'Keep in the dataset'}</Button>{/if}</td></tr>
         {/each}
       </Table>
       {#if branch}

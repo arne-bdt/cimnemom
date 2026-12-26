@@ -1,0 +1,17 @@
+{
+  "package": "@cimnemom/hierarchy",
+  "title": "Grid structure",
+  "functions": {
+    "show": {
+      "title": "Grid structure",
+      "needs": [
+        {"any": ["GeographicalRegion", "Substation", "Line"], "profiles": ["EQ"]}
+      ],
+      "uses": [
+        {"profiles": ["EQ"], "names": ["SubGeographicalRegion", "VoltageLevel", "Bay", "DCLine", "DCConverterUnit", "EquivalentNetwork",
+          "SubGeographicalRegion.Region", "Substation.Region", "Line.Region", "VoltageLevel.Substation", "Bay.VoltageLevel", "DCLine.Region", "DCConverterUnit.Substation",
+          "Equipment.EquipmentContainer", "EquivalentEquipment.EquivalentNetwork", "IdentifiedObject.name"]}
+      ]
+    }
+  }
+}

@@ -111,7 +111,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await anna.getByRole('link', { name: 'Breaker', exact: true }).click()
     await anna.getByRole('link', { name: 'Breaker <b>1</b>' }).click()
     await anna.getByRole('button', { name: 'Edit', exact: true }).click()
-    await anna.getByLabel('IdentifiedObject.name').first().fill('Breaker of Anna')
+    await anna.getByLabel('Name (necessary)', { exact: true }).fill('Breaker of Anna')
     await anna.getByRole('button', { name: /^Apply/ }).click()
     // The page opens the object after the server has the change.
     await expect(anna.getByRole('heading', { name: 'Breaker of Anna', level: 1 })).toBeVisible()
@@ -193,7 +193,7 @@ test('a user of a different login service gets the role model user', async ({ br
   await expect(own).toContainText('read')
 })
 
-// [utest->dsn~ui-settings~1]
+// [utest->dsn~ui-settings~2]
 test('the settings of a user apply on each computer, and an administrator selects the defaults', async ({ browser, baseURL, browserName }) => {
   // The defaults apply to all users. Thus only one browser can change them at the same time.
   test.skip(browserName !== 'chromium', 'One browser is sufficient.')
@@ -227,7 +227,7 @@ test('the settings of a user apply on each computer, and an administrator select
   const second = await open(annaName, '/?view=settings')
   await theme(second, 'g100')
   await expect(own(second).getByLabel('Map', { exact: true })).toBeChecked()
-  await expect(own(second).getByLabel('Overview', { exact: true })).not.toBeChecked()
+  await expect(own(second).getByLabel('Models', { exact: true })).not.toBeChecked()
 
   const admin = await open(adminName, '/?view=settings')
   await expect(own(admin).getByLabel('Map', { exact: true })).not.toBeChecked()

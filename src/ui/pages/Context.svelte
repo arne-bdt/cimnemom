@@ -2,6 +2,7 @@
   // [impl->dsn~ui-context~1]
   import { read } from '../lib/api.js'
   import * as model from '../lib/model.js'
+  import { counted } from '../lib/names.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Legend from '../parts/Legend.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -44,7 +45,7 @@
 <ContextForm entries={data.entries} {selection} {navigate} />
 <Loader {load}>
   {#snippet children(report)}
-    <p role="status">The context contains {report.models.length} models. {report.leftOut.length} were left out, and {report.missing.length} are missing.</p>
+    <p role="status">The context contains {counted(report.models.length, 'model')}. Left out: {report.leftOut.length}. Missing: {report.missing.length}.</p>
     {#if report.missing.length}
       <section class="problem">
         <h2>Missing models</h2>

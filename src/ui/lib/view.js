@@ -1,7 +1,8 @@
 import { available, explain, foundQuery, knownQuery, readFound, readKnown } from '@cimnemom/cim'
 import { query, read } from './api.js'
 import * as model from './model.js'
-import { namesQuery, readObjects } from './objects.js'
+import { nameFrom } from './names.js'
+import { namesQuery, readObjects, readTargets, targetsQuery } from './objects.js'
 
 /** What the pages about objects need for their queries: the context, its graphs and the classes of the schemas. */
 export async function openContext(data, selection, signal) {
@@ -12,12 +13,23 @@ export async function openContext(data, selection, signal) {
 }
 
 const BLOCK = 200
-/** The names of many objects. The queries are small, thus one address or one time limit is not a problem. */
-export async function readNames(context, iris) {
+/** Small queries, thus one address or one time limit is not a problem. */
+async function inBlocks(context, iris, sparql) {
   const blocks = []
   for (let start = 0; start < iris.length; start += BLOCK) blocks.push(iris.slice(start, start + BLOCK))
-  const rows = await Promise.all(blocks.map((block) => context.ask(namesQuery(block, context.graphs, context.classes))))
-  return readObjects(rows.flat(), context.classes)
+  return (await Promise.all(blocks.map((block) => context.ask(sparql(block, context.graphs, context.classes))))).flat()
+}
+// [impl->dsn~ui-names~1]
+/** The names of many objects. An object without a name gets a label from the object to which it refers. */
+export async function readNames(context, iris) {
+  const found = readObjects(await inBlocks(context, iris, namesQuery), context.classes)
+  const nameless = [...found.values()].filter((object) => !object.name)
+  // A drawing or a report can contain thousands of them, and there the labels are not visible.
+  if (nameless.length && nameless.length <= 2 * BLOCK) {
+    const targets = readTargets(await inBlocks(context, nameless.map((object) => object.iri), targetsQuery))
+    for (const object of nameless) if (targets.has(object.iri)) found.set(object.iri, { ...object, label: nameFrom(object.type, targets.get(object.iri)) })
+  }
+  return found
 }
 
 const schemas = new WeakMap()

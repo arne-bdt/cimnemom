@@ -18,7 +18,7 @@ class UserSettingsTest extends PermissionTestBase {
         return as(user, "PUT", "/settings/" + path, value, "Content-Type", JSON);
     }
 
-    // [utest->dsn~user-settings~1]
+    // [utest->dsn~user-settings~2]
     @Test
     void eachUserHasOwnSettings() throws Exception {
         var guest = LOGIN.token("guest", List.of());
@@ -34,11 +34,18 @@ class UserSettingsTest extends PermissionTestBase {
         }
         assertProblem(set(ANNA, "appearance", "\"pink\""), 400, "invalid");
         assertProblem(set(ANNA, "unknown", "1"), 404, "not_found");
+        assertThat(set(ANNA, "names", "\"cim\"").statusCode()).isEqualTo(200);
+        assertProblem(set(ANNA, "names", "\"short\""), 400, "invalid");
+        assertThat(set(ANNA, "columns", "{\"http://iec.ch/TC57/CIM100#Breaker\":[\"http://iec.ch/TC57/CIM100#Switch.open\"]}").statusCode()).isEqualTo(200);
+        assertThat(setting(ANNA, "columns").get("value").size()).isEqualTo(1);
+        for (var wrong : List.of("[]", "{\"Breaker\":[]}", "{\"urn:a\":\"urn:b\"}", "{\"urn:a\":[1]}", "{\"urn:a\":[\"urn:<b>\"]}")) {
+            assertProblem(set(ANNA, "columns", wrong), 400, "invalid");
+        }
         assertThat(as(ANNA, "DELETE", "/settings/" + name, null).statusCode()).isEqualTo(200);
         assertThat(setting(ANNA, name).get("isOwn").asBoolean()).isFalse();
     }
 
-    // [utest->dsn~user-settings~1]
+    // [utest->dsn~user-settings~2]
     @Test
     void anAdministratorSelectsDefaultsAndWhoCanChangeThem() throws Exception {
         var path = "appearance/default";

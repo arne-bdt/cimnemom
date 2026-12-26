@@ -1,5 +1,5 @@
 /** The entry point for programs without a document. The component is in Picture.svelte. */
-// [impl->dsn~view-packages~1]
+// [impl->dsn~view-packages~2]
 export { default as contract } from './contract.json' with { type: 'json' }
 export { lineFlow, readResults, readStructure, readSupply, resultsQuery, structureQuery } from './electric.js'
 export { MAX_POINTS, around, boxOf, describe, isVisible, labelsOf, middle, pointsOf, sizeOf, zoom } from './geometry.js'

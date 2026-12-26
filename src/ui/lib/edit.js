@@ -7,7 +7,7 @@ const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 
 /** All properties of the classes in each profile, with the properties of their parents. */
 export const fieldsQuery = (types) => `${PREFIXES}
-SELECT DISTINCT ?graph ?property ?comment ?multiplicity ?used ?datatype ?primitive ?isPrimitive ?range ?isEnumeration ?isCompound ?unit ?multiplier WHERE {
+SELECT DISTINCT ?graph ?property ?comment ?multiplicity ?used ?datatype ?primitive ?isPrimitive ?range ?isEnumeration ?isCompound WHERE {
   GRAPH ?graph {
     VALUES ?class { ${types.map(iri).join(' ')} }
     ?class rdfs:subClassOf* ?domain .
@@ -18,9 +18,8 @@ SELECT DISTINCT ?graph ?property ?comment ?multiplicity ?used ?datatype ?primiti
     OPTIONAL { ?property rdfs:range ?range }
     OPTIONAL { ?property cims:dataType ?datatype .
       BIND(EXISTS { ?datatype cims:stereotype "Primitive" } AS ?isPrimitive)
-      OPTIONAL { ?v rdfs:domain ?datatype ; rdfs:label ?vl ; cims:dataType ?primitive FILTER(STR(?vl) = "value") }
-      OPTIONAL { ?u rdfs:domain ?datatype ; rdfs:label ?ul ; cims:isFixed ?unit FILTER(STR(?ul) = "unit") }
-      OPTIONAL { ?m rdfs:domain ?datatype ; rdfs:label ?ml ; cims:isFixed ?multiplier FILTER(STR(?ml) = "multiplier") } }
+    }
+    OPTIONAL { ?property cims:dataType/^rdfs:domain ?v . ?v cims:dataType ?primitive ; rdfs:label ?vl . FILTER(STR(?vl) = "value") }
     BIND(EXISTS { ?property rdfs:range ?e . ?e cims:stereotype uml:enumeration } AS ?isEnumeration)
     BIND(EXISTS { ?property (rdfs:range|cims:dataType) ?c . ?c cims:stereotype "Compound" } AS ?isCompound)
   }
@@ -165,6 +164,10 @@ export function termsOf(field, entered) {
   if (field.before[0]?.value === value) return field.before
   return [{ type: 'literal', value, ...field.datatype !== `${XSD}string` && { datatype: field.datatype }, ...field.before[0]?.['xml:lang'] && { 'xml:lang': field.before[0]['xml:lang'] } }]
 }
+
+// [impl->dsn~ui-changed-fields~1]
+/** The input of the user is different from the data. */
+export const isDifferent = (field, input) => field.kind !== 'fixed' && JSON.stringify([input].flat().filter(Boolean)) !== JSON.stringify(field.before.map(({ value }) => value).filter(Boolean))
 
 // [impl->dsn~ui-form-changes~1]
 /**

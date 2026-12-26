@@ -1,6 +1,6 @@
 #!/bin/sh
 # Make the users of the demo and load the sample data. A second start changes nothing.
-# [impl->dsn~demo~1]
+# [impl->dsn~demo~2]
 set -eu
 keycloak="http://login:8080"
 service="http://nmm:8080"
@@ -46,6 +46,13 @@ if ! nmm "$service/demo/models" | grep -q '"cgmes:model:EQ:svedala'; then
   for file in /demo/schemas/*.rdf; do nmm -o /dev/null -H "Content-Type: application/rdf+xml" --data-binary "@$file" "$service/demo/schemas"; done
   nmm -o /dev/null -H "Content-Type: application/zip" --data-binary @/demo/common.zip "$service/demo/cimxml?kind=common"
   nmm -o /dev/null -H "Content-Type: application/zip" --data-binary @/demo/grids.zip "$service/demo/cimxml"
+fi
+if ! nmm "$service/demo/models" | grep -q '"cgmes:model:DL:svedala'; then
+  nmm -o /dev/null -H "Content-Type: application/zip" --data-binary @/demo/diagrams.zip "$service/demo/cimxml"
+fi
+# If the rules exist, the user can already have different ones.
+if ! nmm "$service/demo/profiles" | grep -q '"cgmes:shapes:'; then
+  nmm -o /dev/null -X PUT -H "Content-Type: text/turtle" --data-binary @/demo/rules.ttl "$service/demo/data?branch=main&graph=cgmes:shapes:demo"
 fi
 remove_program
 trap - EXIT

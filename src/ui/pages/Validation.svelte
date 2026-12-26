@@ -8,6 +8,9 @@
   import { localName } from '@cimnemom/cim'
   import { branchOf, isEdit, readAuthor } from '../lib/session.js'
   import * as shapes from '../lib/shapes.js'
+  import { counted, readable } from '../lib/names.js'
+  import { query } from '../lib/api.js'
+  import { useTerms } from '../lib/terms.svelte.js'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
@@ -16,8 +19,11 @@
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
   import Table from '../parts/Table.svelte'
+  import Term from '../parts/Term.svelte'
+  import Values from '../parts/Values.svelte'
   let { selection, data, navigate, reload } = $props()
   const SHOWN = 50
+  const terms = useTerms()
   let wanted = $state('')
   let isStarting = $state(false)
   let problem = $state.raw(null)
@@ -27,8 +33,8 @@
   const load = $derived.by(() => {
     const [now, current] = [data, { ...selection }]
     return async (signal) => {
-      const [opened, list] = await Promise.all([openContext(now, current, signal), rules.readRules(now.base, current.at, signal)])
-      return { opened, list }
+      const [opened, list, sets] = await Promise.all([openContext(now, current, signal), rules.readRules(now.base, current.at, signal), query(now.base, new URLSearchParams(model.versionParameters(current.at)), shapes.SHAPES, signal)])
+      return { opened, list, hasShapes: shapes.readShapes(sets).length > 0 }
     }
   })
   const start = async (list) => {
@@ -57,7 +63,7 @@
       try {
         const results = shapes.markNew(await read(report), await read(before))
         const groups = shapes.groupResults(results)
-        const shown = [...new Set(groups.flatMap((group) => [...group.results.filter((item) => item.isNew).slice(0, SHOWN), ...group.results.slice(0, SHOWN)]).flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))]
+        const shown = [...new Set(groups.flatMap((group) => [...group.results.filter((item) => item.isNew).slice(0, SHOWN), ...group.results.slice(0, SHOWN)]).flatMap((item) => [item.object, item.value].filter((term) => term?.type === 'uri' && !/^https?:/.test(term.value)).map(({ value }) => value)))]
         const opened = await openContext({ ...now, at }, place, signal)
         return { report, hasOld: Boolean(before), results, groups, opened, names: await readNames(opened, shown), place }
       } catch (error) {
@@ -70,7 +76,9 @@
   /** The table contains the names of all objects, and not only of the objects on the page. */
   async function saveTable({ opened, results }) {
     const names = await readNames(opened, [...new Set(results.flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))])
-    save('validation.csv', shapes.reportTable(results, names), 'text/csv')
+    const properties = [...new Set(results.map((item) => item.path.at(-1)).filter((path) => path && !path.startsWith('^')))]
+    await terms.load(properties)
+    save('validation.csv', shapes.reportTable(results, names, (property) => terms.get(property)?.unit?.text ?? ''), 'text/csv')
   }
   const saveReport = async (report) => save('validation.nt', (await download(`${data.base}/validations/${report.id}/report`)).content)
   const setOff = async (report, shape) => {
@@ -84,7 +92,6 @@
       problem = error
     }
   }
-  const showValue = (value) => !value || value.type === 'bnode' ? '' : value.type === 'uri' ? localName(value.value) : value.value
   const KINDS = { Violation: 'missing', Warning: 'outdated', Info: 'edited' }
 </script>
 
@@ -100,7 +107,7 @@
       {const steps = $derived(rules.splitSteps(report.steps))}
       {const visible = $derived((group) => content.hasOld && isOnlyNew ? group.results.filter((item) => item.isNew) : group.results)}
       {#if report.id !== reportId}<InlineLoading description="Validation …" />{/if}
-      <p role="status"><strong class={rules.statusKind(report)}>The data {rules.statusText(report)}</strong>: {rules.countText(report)} from {steps.used.length} sets of shapes{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
+      <p role="status"><strong class={rules.statusKind(report)}>{rules.statusSentence(report)}</strong>{report.status === 'NOTHING' ? '. Add shapes for the profiles of this data' : `: ${rules.countText(report)} from ${counted(steps.used.length, 'set', 'sets')} of shapes`}{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
       <dl>
         <dt>Rule set</dt><dd>{report.ruleSet}</dd>
         <dt>Commit</dt><dd><a href={link({ view: 'commit', commit: report.commit })}><code>{report.commit.slice(-8)}</code></a></dd>
@@ -124,7 +131,7 @@
             <Table label={`Results of ${localName(group.shape) || group.message}`} columns={['Object', 'Type', 'Property', 'Value']}>
               {#each list.slice(0, SHOWN) as item}
                 <tr><th scope="row">{#if item.object?.type === 'uri'}<ObjectLink selection={isEdit(selection) ? selection : content.place} object={content.names.get(item.object.value) ?? { iri: item.object.value, name: '' }} />{:else}{item.object?.value ?? ''}{/if}</th>
-                  <td>{localName(content.names.get(item.object?.value)?.type ?? '')}</td><td>{item.path.map((step) => step.startsWith('^') ? `^${localName(step)}` : localName(step)).join(' / ')}</td><td class="text">{showValue(item.value)}</td></tr>
+                  <td>{content.names.has(item.object?.value) ? readable(content.names.get(item.object.value).type) : ''}</td><td>{#each item.path as step, i}{i ? ' / ' : ''}{step.startsWith('^') ? 'used by ' : ''}<Term iri={step.replace(/^\^/, '')} />{/each}</td><td class="text">{#if item.value && item.value.type !== 'bnode'}<Values values={[item.value]} property={item.path.at(-1)?.replace(/^\^/, '') ?? ''} names={content.names} selection={content.place} />{/if}</td></tr>
               {/each}
             </Table>
             {#if list.length > SHOWN}<p class="quiet">and {(list.length - SHOWN).toLocaleString('en')} more</p>{/if}
@@ -132,7 +139,7 @@
         {/each}
       {/if}
       <details>
-        <summary>{steps.used.length} sets of shapes used, {steps.skipped.length} not used</summary>
+        <summary>{counted(steps.used.length, 'set')} of shapes used, {steps.skipped.length} not used</summary>
         <Table label="Sets of shapes of this report" columns={['Set', 'Profiles', 'Results', 'Data', 'Remark']}>
           {#each [...steps.used, ...steps.failed, ...steps.skipped] as step (step.shapes)}
             <tr><th scope="row">{step.shapes}</th><td>{step.profiles.join(', ') || 'all'}</td><td class="number">{step.results?.toLocaleString('en') ?? ''}</td><td class="text">{step.graphs.join(' ')}</td>
@@ -146,9 +153,11 @@
   <h1>Validation</h1>
   <ContextForm entries={data.entries} {selection} {navigate} isShort />
   <Loader {load}>
-    {#snippet children({ opened, list })}
+    {#snippet children({ opened, list, hasShapes })}
       <Gaps report={opened.report} {selection} />
-      {#if list.length}
+      {#if !hasShapes}
+        <p role="status">This dataset has no shapes, thus a validation has nothing to examine. {#if may('CONFIGURE')}<a href={link({ view: 'rules' })}>Add shapes</a>, for example the shapes of ENTSO-E.{:else}A model administrator can add them.{/if}</p>
+      {:else if list.length}
         <div class="row">
           <Select size="sm" labelText="Rule set" selected={list.some((rule) => rule.name === wanted) ? wanted : list[0].name} on:update={(event) => { wanted = event.detail }}>
             {#each list as rule (rule.name)}<SelectItem value={rule.name} text={rule.title || rule.name} />{/each}

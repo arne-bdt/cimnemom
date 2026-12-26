@@ -5,7 +5,11 @@ import { change, read } from './api.js'
 const KEY = 'cimnemom.settings'
 export const APPEARANCE = 'appearance'
 export const AUTOMATIC = 'automatic-reload'
-const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [] }
+/** "readable" or "cim" */
+export const NAMES = 'names'
+/** The columns that the user selected, for each type */
+export const COLUMNS = 'columns'
+const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [], [NAMES]: 'readable', [COLUMNS]: {} }
 
 function readOwn(storage) {
   try {
@@ -15,7 +19,7 @@ function readOwn(storage) {
 }
 const isSameType = (one, other) => typeof one === typeof other && Array.isArray(one) === Array.isArray(other)
 
-// [impl->dsn~ui-settings~1]
+// [impl->dsn~ui-settings~2]
 /** Put the values of the browser over the defaults of the service. */
 export function withOwn(settings, storage) {
   const own = readOwn(storage)

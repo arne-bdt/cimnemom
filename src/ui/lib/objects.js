@@ -1,4 +1,5 @@
 import { PREFIXES, commonProperties, homes, inGraphs, iri, localName, profileOf, rank, text } from '@cimnemom/cim'
+import { unitOf } from './units.js'
 
 /** Queries for objects, and functions that change the results into the content of the pages. */
 
@@ -20,7 +21,6 @@ export const typesQuery = (graphs) => `SELECT ?graph ?type (COUNT(?s) AS ?count)
 }
 GROUP BY ?graph ?type`
 
-// [impl->dsn~ui-types~1]
 /** The types with the number of their objects. A type that no profile creates here has isCreated = false. */
 export function readTypes(rows, classes) {
   const types = new Map()
@@ -36,21 +36,84 @@ export function readTypes(rows, classes) {
   }).sort((a, b) => compare(a.name, b.name) || compare(a.type, b.type))
 }
 
-export const commentsQuery = (iris) => `${PREFIXES}
-SELECT ?item (MIN(?text) AS ?comment) WHERE {
-  VALUES ?item { ${list(iris)} }
-  GRAPH ?graph { ?item rdfs:comment ?text }
-  FILTER(STRSTARTS(STR(?graph), "cgmes:schema:"))
+// [impl->dsn~ui-types~2]
+/**
+ * All concrete classes of the schemas, also without objects.
+ * The members "creators" and "describers" are the profiles that create the objects, and the profiles that only add values.
+ */
+export function allTypes(types, classes) {
+  const all = new Map(types.map((item) => [item.type, { ...item, creators: [...new Set(item.graphs.map(profileOf))], describers: [] }]))
+  for (const [type, profiles] of classes) {
+    const concrete = [...profiles].filter(([, entry]) => entry.concrete)
+    const creators = concrete.filter(([, entry]) => !entry.described).map(([profile]) => profile).sort(compare)
+    if (!creators.length && !all.has(type)) continue
+    all.set(type, { type, name: localName(type), graphs: [], count: 0, isCreated: true, ...all.get(type), ...creators.length && { creators },
+      describers: concrete.filter(([, entry]) => entry.described).map(([profile]) => profile).sort(compare) })
+  }
+  return [...all.values()].sort((a, b) => compare(a.name, b.name) || compare(a.type, b.type))
 }
-GROUP BY ?item`
 
-/** One page of the objects of a type, sorted by name. One more row than necessary tells if there is a next page. */
-export const objectsQuery = ({ type, graphs }, classes, page = 0) => `SELECT ?object (MIN(?n) AS ?name) (MIN(?d) AS ?description) WHERE {
+// [impl->dsn~ui-columns~1]
+/**
+ * One page of the objects of a type. One more row than necessary tells if there is a next page.
+ * @param sort the property, or "description". An empty text means the name.
+ * @param all  all graphs of the context, because a different profile can contain the property
+ */
+export function objectsQuery({ type, graphs }, classes, page = 0, { sort = '', isDown = false, all = graphs } = {}) {
+  const key = !sort ? 'LCASE(MIN(STR(?n)))' : sort === 'description' ? 'LCASE(MIN(STR(?d)))' : 'MIN(?v)'
+  return `SELECT ?object (MIN(?n) AS ?name) (MIN(?d) AS ?description) WHERE {
   ${inGraphs(graphs, `?object a ${iri(type)} . ${optional(classes, 'name', '?n')} ${optional(classes, 'description', '?d')}`)}
+  ${sort && sort !== 'description' ? `OPTIONAL { ${inGraphs(all, `?object ${iri(sort)} ?v`).replaceAll('?graph', '?other')} }` : ''}
 }
 GROUP BY ?object
-ORDER BY LCASE(MIN(STR(?n))) ?object
+ORDER BY ${isDown ? `DESC(${key})` : key} ?object
 LIMIT ${ROWS + 1} OFFSET ${page * ROWS}`
+}
+
+/** Some properties of the objects on one page. */
+export const cellsQuery = (objects, properties, graphs) => `SELECT ?graph ?object ?property ?value WHERE {
+  VALUES ?object { ${list(objects)} } VALUES ?property { ${list(properties)} }
+  ${inGraphs(graphs, '?object ?property ?value')}
+}`
+/** The values for each object and property. If more than one profile contains the property, the profile that creates the object applies. */
+export function readCells(rows, homes = []) {
+  const cells = new Map()
+  for (const row of rows.toSorted((a, b) => homes.includes(b.graph.value) - homes.includes(a.graph.value))) {
+    const key = `${row.object.value} ${row.property.value}`
+    if (!cells.has(key)) cells.set(key, { graph: row.graph.value, values: [] })
+    if (cells.get(key).graph === row.graph.value) cells.get(key).values.push(row.value)
+  }
+  return new Map([...cells].map(([key, { values }]) => [key, values]))
+}
+// [impl->dsn~ui-profiles~1]
+/** The profiles that supply the values of each property. If the objects do not get a value, the schemas decide. */
+export function readSources(rows, homes = [], fields = new Map()) {
+  const sources = new Map()
+  for (const property of new Set(rows.map((row) => row.property.value))) {
+    const graphs = [...new Set(rows.filter((row) => row.property.value === property).map((row) => row.graph.value))]
+    const home = graphs.filter((graph) => homes.includes(graph))
+    sources.set(property, [...new Set((home.length ? home : graphs).map(profileOf))].sort(compare))
+  }
+  for (const [profile, properties] of fields) for (const property of properties.keys()) {
+    if (!sources.has(property) || sources.get(property).isPossible) sources.set(property, Object.assign([...sources.get(property) ?? [], profile], { isPossible: true }))
+  }
+  return sources
+}
+
+/** The objects to which objects without a name refer. */
+export const targetsQuery = (iris, graphs, classes) => `SELECT ?object ?property (MIN(?n) AS ?name) WHERE {
+  VALUES ?object { ${list(iris)} }
+  ${inGraphs(graphs, '?object ?property ?target . FILTER(ISIRI(?target))')}
+  ${inGraphs(graphs, `VALUES ?np { ${list(commonProperties(classes, 'name'))} } ?target ?np ?n`).replaceAll('?graph', '?other')}
+}
+GROUP BY ?object ?property`
+export function readTargets(rows) {
+  const targets = new Map()
+  for (const row of rows.filter((item) => item.object && item.name).toSorted((a, b) => compare(localName(a.property.value), localName(b.property.value)))) {
+    if (!targets.has(row.object.value)) targets.set(row.object.value, row.name.value)
+  }
+  return targets
+}
 
 /** The identifiers of many objects, sorted by name. Use only the graphs that create the objects: an object without a name in one graph has no smallest name. */
 export const allObjectsQuery = (type, graphs, classes, limit) => `SELECT ?object WHERE {
@@ -80,9 +143,11 @@ export const searchQuery = (search, graphs, classes, type = '') => `SELECT ?grap
 }
 LIMIT ${SEARCH_LIMIT}`
 
+/** The symbol of a breaker has the same name as the breaker. The user usually wants the breaker. */
+const isPicture = ({ graph }) => ['DL', 'GL'].includes(profileOf(graph))
 export function readSearch(rows, classes) {
   const objects = readObjects(rows, classes)
-  return { objects: [...objects.values()].sort((a, b) => compare(a.name, b.name) || compare(a.iri, b.iri)), isComplete: rows.length < SEARCH_LIMIT }
+  return { objects: [...objects.values()].sort((a, b) => compare(a.name, b.name) || isPicture(a) - isPicture(b) || compare(a.iri, b.iri)), isComplete: rows.length < SEARCH_LIMIT }
 }
 
 export const namesQuery = (iris, graphs, classes) => `SELECT ?graph ?object ?type ?name WHERE {
@@ -108,36 +173,43 @@ export const factsQuery = (object, graphs) => `SELECT ?graph ?property ?value WH
   ${inGraphs(graphs, `${iri(object)} ?property ?value`)}
 }`
 
-export const propertiesQuery = (properties) => `${PREFIXES}
-SELECT ?property ?graph ?comment ?unit ?multiplier ?isEnumeration WHERE {
-  VALUES ?property { ${list(properties)} }
+/**
+ * The descriptions of classes, properties and values of enumerations. The parts of a data type are in rows of their own: with a filter for each part,
+ * this query needs 20 times more time.
+ */
+export const termsQuery = (names) => `${PREFIXES}
+SELECT ?item ?graph ?kind ?comment ?datatype ?part ?fixed ?range ?stereotype WHERE {
+  VALUES ?item { ${list(names)} }
   GRAPH ?graph {
-    ?property a rdf:Property .
-    OPTIONAL { ?property rdfs:comment ?comment }
-    OPTIONAL { ?property cims:dataType ?type .
-      OPTIONAL { ?u rdfs:domain ?type ; rdfs:label ?ul ; cims:isFixed ?unit FILTER(STR(?ul) = "unit") }
-      OPTIONAL { ?m rdfs:domain ?type ; rdfs:label ?ml ; cims:isFixed ?multiplier FILTER(STR(?ml) = "multiplier") } }
-    BIND(EXISTS { ?property rdfs:range ?range . ?range cims:stereotype uml:enumeration } AS ?isEnumeration)
+    ?item a ?kind .
+    OPTIONAL { ?item rdfs:comment ?comment }
+    OPTIONAL { ?item cims:dataType ?datatype }
+    OPTIONAL { ?item cims:dataType/^rdfs:domain ?p . ?p cims:isFixed ?fixed ; rdfs:label ?part }
+    OPTIONAL { ?item rdfs:range ?range . OPTIONAL { ?range cims:stereotype ?stereotype } }
   }
   FILTER(STRSTARTS(STR(?graph), "cgmes:schema:"))
 }`
 
-/** Some descriptions in the RDFS files contain HTML entities. */
-export const readComment = (comment = '') => comment.replace(/&(lt|gt|quot|amp);/g, (_, name) => ({ lt: '<', gt: '>', quot: '"', amp: '&' })[name])
+/** Some descriptions in the RDFS files contain HTML entities, and entities for the elements of a list. */
+export const readComment = (comment = '') => comment.replace(/&(lt|gt|quot|amp);/g, (_, name) => ({ lt: '<', gt: '>', quot: '"', amp: '&' })[name]).replace(/<\/?(ul|ol|p|br|b|i)\s*\/?>/gi, ' ').replace(/<li>/gi, ' • ').replace(/<\/li>/gi, '').replace(/ {2,}/g, ' ').trim()
 
-const SYMBOLS = { ohm: 'Ω', deg: '°', degC: '°C', Vs: 'V·s', none: '' }
-
-export function readProperties(rows) {
-  const properties = new Map()
+// [impl->dsn~ui-terms~1]
+export function readTerms(rows) {
+  const terms = new Map()
   for (const row of rows) {
-    const key = row.property.value
-    if (properties.has(key)) continue
-    const unit = row.unit?.value ?? 'none'
-    const multiplier = row.multiplier?.value ?? 'none'
-    properties.set(key, { comment: readComment(row.comment?.value), isEnumeration: row.isEnumeration?.value === 'true',
-      unit: unit === 'none' ? '' : `${multiplier === 'none' ? '' : multiplier}${SYMBOLS[unit] ?? unit}` })
+    const key = row.item.value
+    if (!terms.has(key)) {
+      const kind = localName(row.kind.value)
+      terms.set(key, { kind: kind === 'Property' ? 'property' : kind === 'Class' ? 'class' : 'value', comment: readComment(row.comment?.value), profiles: [], isEnumeration: false,
+        datatype: localName(row.datatype?.value ?? ''), range: row.range?.value ?? '', parts: {} })
+    }
+    const term = terms.get(key)
+    const profile = profileOf(row.graph.value)
+    if (!term.profiles.includes(profile)) term.profiles.push(profile)
+    if (row.stereotype?.value.endsWith('#enumeration')) term.isEnumeration = true
+    if (row.part) term.parts[row.part.value] ??= row.fixed.value
   }
-  return properties
+  return new Map([...terms].map(([key, { parts, ...term }]) => [key, { ...term, profiles: term.profiles.sort(compare), unit: unitOf(parts.unit, parts.multiplier, term.datatype) }]))
 }
 
 export const linkCountsQuery = (object, graphs) => `SELECT ?property (COUNT(DISTINCT ?s) AS ?count) WHERE {

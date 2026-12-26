@@ -1,6 +1,7 @@
 <script>
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
+  import { counted } from '../lib/names.js'
   import { sourcesOf } from '@cimnemom/cim'
   import { contract as diagramContract, diagramsQuery } from '@cimnemom/diagrams'
   import { contract as mapContract, locationsQuery } from '@cimnemom/map'
@@ -31,7 +32,7 @@
 <Loader {load}>
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
-    {#if result.locations}<p><a href={link({ view: 'map' })}>Show the map</a> with {result.locations.toLocaleString('en')} objects.</p>{:else}<p>There is no map. {reasonOf(result.functions.map.show, result.report)}</p>{/if}
+    {#if result.locations}<p><a href={link({ view: 'map' })}>Show the map</a> with {counted(result.locations, 'object')}.</p>{:else}<p>There is no map. {reasonOf(result.functions.map.show, result.report)}</p>{/if}
     {#if may('EDIT') && (isEdit(selection) || branchOf(selection))}
       {#if result.functions.diagrams.make.isAvailable}<p><a href={link({ view: 'draw' })}>Make a diagram</a> from the data of the grid.</p>
       {:else}<p>You cannot make a diagram. {reasonOf(result.functions.diagrams.make, result.report)}</p>{/if}

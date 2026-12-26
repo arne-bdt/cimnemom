@@ -8,7 +8,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Keeps the settings of the users for the web interface, and the defaults of the administrators. */
-// [impl->dsn~user-settings~1]
+// [impl->dsn~user-settings~2]
 public interface SettingsStore {
 
     /**

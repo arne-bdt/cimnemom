@@ -48,12 +48,16 @@ export function startValidation(base, selection, entries, rules, author) {
 export const isDone = (report) => !['QUEUED', 'RUNNING'].includes(report.status)
 
 const STATUS = { QUEUED: 'waits', RUNNING: 'operates', CONFORMS: 'conforms', VIOLATIONS: 'does not conform', INCOMPLETE: 'not complete', FAILED: 'failed', NOTHING: 'no shapes apply', REPLACED: 'replaced by a newer change' }
+const SENTENCES = { CONFORMS: 'The data conforms to the rules', VIOLATIONS: 'The data does not conform to the rules', INCOMPLETE: 'The validation is not complete', FAILED: 'The validation failed',
+  NOTHING: 'No rules apply to this data', REPLACED: 'A newer change replaced this validation', QUEUED: 'The validation waits', RUNNING: 'The validation operates' }
+/** The result as a sentence. */
+export const statusSentence = (report) => SENTENCES[report.status] ?? report.status
 export const statusText = (report) => STATUS[report.status] ?? report.status
 /** The class for the color. The text always tells the same. */
 export const statusKind = (report) => ({ CONFORMS: 'good', VIOLATIONS: 'missing', FAILED: 'missing', INCOMPLETE: 'outdated' })[report.status] ?? 'quiet'
 const TRIGGER = { EDIT: 'edit', COMMIT: 'commit', BRANCH: 'new branch', MERGE: 'merge', MANUAL: 'request of a user' }
 export const triggerText = (report) => TRIGGER[report.trigger] ?? report.trigger
-export const countText = ({ violations, warnings, infos }) => [[violations, 'violation'], [warnings, 'warning'], [infos, 'info']].filter(([count]) => count).map(([count, name]) => `${count.toLocaleString('en')} ${name}${count === 1 ? '' : 's'}`).join(', ') || 'none'
+export const countText = ({ violations, warnings, infos }) => [[violations, 'violation'], [warnings, 'warning'], [infos, 'info']].filter(([count]) => count).map(([count, name]) => `${count.toLocaleString('en')} ${name}${count === 1 ? '' : 's'}`).join(', ') || 'no results'
 
 const pause = (time, signal) => new Promise((resolve, reject) => {
   const timer = setTimeout(resolve, time)

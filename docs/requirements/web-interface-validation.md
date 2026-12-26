@@ -48,3 +48,18 @@ Covers:
 - `feat~validation~1`
 
 Needs: dsn
+
+### Results at the Object
+`req~ui-findings~1`
+
+Status: approved
+
+The page of an object and its form must show the results of the last validation, each one at the property with the problem.
+
+Rationale: The user then corrects the value where the user sees it.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn
