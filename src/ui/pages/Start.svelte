@@ -38,7 +38,7 @@
 
 <h1>{selection.dataset}</h1>
 {#if !data.entries.length}
-  <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{:else}A modeler can import the first files.{/if}</p>
+  <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{#if !may('CONFIGURE')} A model administrator adds them.{/if}{:else if may('CONFIGURE')}First, <a href={link({ view: 'files' })}>add the schemas</a> of the profiles (RDFS files). Then a modeler can import the first files.{:else}A modeler can import the first files.{/if}</p>
 {:else}
   <form class="search" onsubmit={(event) => { event.preventDefault(); if (text.trim()) navigate({ view: 'objects', search: text.trim() }) }}>
     <Search bind:value={text} labelText="Name or identifier" placeholder="Name or identifier of an object, for example T1*" />

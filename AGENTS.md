@@ -26,8 +26,9 @@ Read only the file that you need for the task.
 | What are the parts of the system? | `docs/architecture/workspace.dsl` |
 | Why did we make a decision? | `docs/arc42/09-decisions.md`, then one ADR |
 | What does a term mean? | `docs/glossary.md` |
-| What is not decided? | `docs/arc42/11-risks.md` |
+| What is not decided? | The questions in `docs/review.md`. The risks are in `docs/arc42/11-risks.md`. |
 | What did an agent decide? | `docs/review.md`, and `docs/review-archive.md` for older decisions |
+| What do grid engineers need, and what is missing? | `docs/studies/` |
 | Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
 | All other architecture topics | `docs/arc42/` |
 
@@ -41,7 +42,7 @@ Do not read `docs/generated/`. It contains only output from the C4 model.
 1. Each fact has one location. Link to the fact. Do not copy it.
 2. Do not implement an item that does not have `Status: approved`.
 3. An agent can accept an ADR. An agent can approve an item only when the user permits it. Record each decision in `docs/review.md`.
-4. Do not invent a requirement. Add an open question to `docs/arc42/11-risks.md` and ask.
+4. Do not invent a requirement. Add an open question to `docs/review.md` and ask.
 5. If you change the meaning of an item, increase its revision number and set `Status: proposed`.
 6. Change the requirement, design, code and tests in the same pull request.
 7. Write all documents in Simplified Technical English. Use the `asd-ste100` skill for difficult text.

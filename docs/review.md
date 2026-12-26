@@ -59,6 +59,8 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R266 | 2026-12-26 | A selected start value now applies to each calculation. The user can stop a calculation. | An error: a new calculation with the start value "DC" used old values and showed a balance of 0 MW. | `dsn~powsybl-networks~2` |
 | R267 | 2026-12-26 | PowSyBl puts the topological nodes of a CGMES 3.0 boundary into the voltage level of the line. The module does not show its error message. | This has no effect on the voltages. A correction in PowSyBl is better than a correction in the module. | `dsn~powsybl-results~2` |
 | R268 | 2026-12-26 | The PowSyBl image stays on Alpine Linux, and a small C file supplies a missing function. | An error in R261: the locks of the matrix library had no effect, and parallel calculations stopped the process. Images with glibc (Wolfi, distroless) have known vulnerabilities without a correction. With the file, 480 parallel calculations had no error. | `dsn~container-images~1` |
+| R269 | 2026-12-26 | The page "Files" shows the sequence of a first import, and an import needs a schema. | A new user imported models first and got an error. The page now also names the role that can do each step. | `dsn~ui-files~1` |
+| R270 | 2026-12-26 | The store and the modules send no security events to a syslog server with Compose. | They have no connection to other computers, and this is safer. Docker can send their logs. | `dsn~security-log-transport~1` |
 
 ## Questions
 
@@ -77,3 +79,4 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | Q21 | 2026-12-24 | Must a schema with a new version enter a dataset before a migration exists, if models use the old version? | The service rejects it. A new dataset can use the new version. |
 | Q24 | 2026-12-24 | In which form does the master data contain the headers of time series: a profile of its own, or properties in EQ? Which database supplies the values, and with which interface? | The server can omit a profile in a scenario. A client can replace each header with an update. There is no module for time series. |
 | Q25 | 2026-12-24 | A scenario and its source can export the same authority, profile and time with the same version number and different content. Must a scenario use a different numbering? | Each dataset counts its versions separately. The identifiers are always different. |
+| Q26 | 2026-12-26 | The [study about TSO and DSO](studies/tso-dso-use-cases.md#proposals) contains twelve proposals. Is their sequence correct for you, and do you know an engineer of each side for a short interview? | The agent starts with P1 to P4, because they remove two dangers and are small. |

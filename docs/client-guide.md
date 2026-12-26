@@ -45,10 +45,10 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | Path | Function |
 |---|---|
 | `/datasets` | List the datasets. Make a dataset with `PUT /datasets/{name}`. |
-| `/{dataset}/sparql` | SPARQL queries |
+| `/{dataset}/sparql` | SPARQL queries. With `view=files`, each model is [one graph with its header](design/power-flow.md#one-graph-for-each-model) |
 | `/{dataset}/update` | SPARQL updates |
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
-| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import |
+| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. The parameter `shapes` validates an import. An import can also have the format [Jelly](design/power-flow.md#models-in-jelly) |
 | `/{dataset}/context` | The report about a context |
 | `/{dataset}/context/data` | All graphs of a context as a file for [other RDF databases](#use-the-data-in-a-different-database) |
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
@@ -59,6 +59,9 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/cimxml/log` | List the imports and exports |
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
 | `/{dataset}/shacl` | Validate with SHACL |
+| `/{dataset}/profiles`, `/{dataset}/rule-sets`, `/{dataset}/validations` | Add SHACL files, select rules, and start a validation in the background ([validation](design/validation.md)) |
+| `/modules`, `/{dataset}/calculations` | List the modules for calculations. Start a power flow, and read its result ([power flow](design/power-flow.md#http-interface-for-calculations)) |
+| `/session`, `/settings`, `/{dataset}/permissions` | The user, the [settings](design/settings.md) and the [permissions](design/login.md) |
 | `/{dataset}/change-sets` | Propose, comment, approve and reject the changes of a branch ([reviews](design/reviews.md)) |
 | `/{dataset}/projects` | Plan changes for a date, find their conflicts, and get the grid of the future ([projects](design/projects.md)) |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |

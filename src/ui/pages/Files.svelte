@@ -76,10 +76,19 @@
     await change(loadPath(data.dataset, ref.name, isLoaded), { author })
     return isLoaded ? 'The branch is not in the memory. Its data stays in the database.' : 'The branch is ready.'
   }]])
-  const loadSchemas = $derived.by(() => {
+  /** The list is null while the page does not know it. The section with the schemas then waits, because its place depends on the list. */
+  let known = $state.raw({ place: '', list: null })
+  const place = $derived(`${data.base} ${branch}`)
+  const schemas = $derived(known.place === place ? known.list : null)
+  let schemaProblem = $state.raw(null)
+  const hasSchemas = $derived(schemas === null || schemas.length > 0)
+  $effect(() => {
     void changes
-    const path = `${data.base}/schemas?${new URLSearchParams({ branch })}`
-    return (signal) => read(path, signal)
+    if (!data.dataset || data.problem || !isLoaded) return
+    const [request, now] = [new AbortController(), place]
+    read(`${data.base}/schemas?${new URLSearchParams({ branch })}`, request.signal).then((list) => { known = { place: now, list }; schemaProblem = null })
+      .catch((error) => { if (error.name !== 'AbortError') schemaProblem = error })
+    return () => request.abort()
   })
   const loadLog = $derived.by(() => {
     void changes
@@ -91,10 +100,37 @@
 
 <svelte:head><title>Files – {selection.dataset || 'new dataset'} – cimnemom</title></svelte:head>
 
-{#snippet picker(id, label, accept, path)}
-  <p><label class="bx--btn bx--btn--primary bx--btn--sm picker" for={id} aria-disabled={Boolean(task)}>{label}</label>
-    <input class="hidden" {id} type="file" multiple {accept} disabled={Boolean(task)} onchange={(event) => choose(event, path)} /></p>
+{#snippet picker(id, label, accept, path, isReady = true)}
+  <p><label class="bx--btn bx--btn--primary bx--btn--sm picker" for={id} aria-disabled={Boolean(task) || !isReady}>{label}</label>
+    <input class="hidden" {id} type="file" multiple {accept} disabled={Boolean(task) || !isReady} onchange={(event) => choose(event, path)} /></p>
 {/snippet}
+
+{#snippet schemaSection()}
+  {#if !data.problem && isLoaded}
+    <section>
+      <h2>Schemas</h2>
+      {#if schemas && !hasSchemas}
+        <p>This dataset has no schemas. Do these steps in this sequence:</p>
+        <ol class="steps">
+          <li><strong>Add the schemas.</strong> The RDFS files tell the server how to read the models. You find them in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">ENTSO-E Application Profiles Library</a>.{#if !may('CONFIGURE')} Only a model administrator can do this step.{/if}</li>
+          <li><strong>Import the common data and the boundaries</strong>, if your grids use them.{@render modeler()}</li>
+          <li><strong>Import the grids.</strong>{@render modeler()}</li>
+        </ol>
+      {:else}<p>The RDFS files tell the server how to read the models. You find them in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">ENTSO-E Application Profiles Library</a>.{#if !may('CONFIGURE')} Only a model administrator can add them.{/if}</p>{/if}
+      {#if isBranch && may('CONFIGURE')}{@render picker('schemas', 'Add schemas', '.rdf,.zip', `${data.base}/schemas?${new URLSearchParams({ branch })}`)}{/if}
+      {#if schemaProblem}<p class="problem">{schemaProblem.message}</p>{/if}
+      {#if schemas?.length}
+        <Table label="Schemas" columns={['Profile', 'Title', 'Release']}>
+          {#each schemas as schema (schema.name)}<tr><th scope="row">{schema.name}</th><td>{schema.title}</td><td>{schema.release}</td></tr>{/each}
+        </Table>
+        <h2>Time resolutions</h2>
+        <p>A model is valid for a period around its scenario time. Select one period for each profile.</p>
+        <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} {schemas} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(task)} {run} {author} />
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+{#snippet modeler()}{#if !may('EDIT')} Only a modeler can do this step.{/if}{/snippet}
 
 <h1>Files</h1>
 <div aria-live="polite">
@@ -109,19 +145,21 @@
 </section>{/if}
 
 {#if data.dataset}
+  {#if !hasSchemas}{@render schemaSection()}{/if}
   {#if isBranch && !mayChange(branch)}
     <section><h2>Import</h2><p role="status">{may('EDIT') ? `${whoChanges(branch)} Select or make a different branch.` : 'Your role does not permit an import.'}</p></section>
   {:else if isBranch}
     <section>
       <h2>Import into the branch {branch}</h2>
-      <p>Select CIMXML files or ZIP archives. Each file or archive becomes one commit.</p>
+      <p>Select CIMXML files or ZIP archives. Each file or archive becomes one commit. For a boundary or common data of CGMES 3.0 with the older header <code>md:FullModel</code>, select the content. The header does not contain it.</p>
       <div class="row">
         <Select size="sm" labelText="Content" bind:selected={kind}>
           <SelectItem value="" text="as the header tells" /><SelectItem value="grid" text="grid" /><SelectItem value="boundary" text="boundary" /><SelectItem value="common" text="common data" />
         </Select>
         <TextInput size="sm" labelText="Message" placeholder="automatic" bind:value={message} />
       </div>
-      {@render picker('models', 'Import models', '.xml,.zip,.cimx', importPath(data.base, branch, kind))}
+      {@render picker('models', 'Import models', '.xml,.zip,.cimx', importPath(data.base, branch, kind), hasSchemas)}
+      {#if !hasSchemas}<p class="quiet">You can import models after the dataset has schemas.</p>{/if}
     </section>
   {:else}
     <section><h2>Import</h2><p>Select a branch as the version to import files.</p></section>
@@ -168,25 +206,7 @@
     {/if}
   </section>
 
-  {#if !data.problem && isLoaded}
-    <section>
-      <h2>Schemas</h2>
-      <p>The RDFS files tell the server how to read the models. Add them before the first import. You find them in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">ENTSO-E Application Profiles Library</a>.</p>
-      {#if isBranch && may('CONFIGURE')}{@render picker('schemas', 'Add schemas', '.rdf,.zip', `${data.base}/schemas?${new URLSearchParams({ branch })}`)}{/if}
-      <Loader load={loadSchemas}>
-        {#snippet children(schemas)}
-          {#if schemas.length}
-            <Table label="Schemas" columns={['Profile', 'Title', 'Release']}>
-              {#each schemas as schema (schema.name)}<tr><th scope="row">{schema.name}</th><td>{schema.title}</td><td>{schema.release}</td></tr>{/each}
-            </Table>
-            <h2>Time resolutions</h2>
-            <p>A model is valid for a period around its scenario time. Select one period for each profile.</p>
-            <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} {schemas} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(task)} {run} {author} />
-          {:else}<p>This dataset has no schemas.</p>{/if}
-        {/snippet}
-      </Loader>
-    </section>
-  {/if}
+  {#if schemas?.length || schemaProblem}{@render schemaSection()}{/if}
 
   <section>
     <h2>Last imports and exports</h2>

@@ -10,6 +10,8 @@ Set these environment variables for the services in `compose.yaml`.
 |---|---|---|---|
 | `STORE_DATABASE_URL` | store | The JDBC address of the database. `memory:` keeps no data. | none |
 | `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
+| `STORE_REFRESH_INTERVAL` | store | The time between two searches for new commits of a different store with the same database | `1s` |
+| `STORE_VOCABULARY` | store | The start of the names of the graphs with schemas, for the search for [unknown names in a query](design/validation.md) | `cgmes:schema:` |
 | `STORE_SNAPSHOT_RETENTION` | store | The time after which the store can delete an old snapshot | `7d` |
 | `STORE_TEMPORARY_BRANCH_TIMEOUT` | store | The time without use after which the store discards a temporary branch | `24h` |
 | `STORE_FILES_DIRECTORY` | store | A directory for large graphs that are not in the memory of the store. Each store needs its own directory. The data in it is a copy of the data in the database, thus protect it equally. | all graphs in memory, but `compose.yaml` sets it |
@@ -17,6 +19,8 @@ Set these environment variables for the services in `compose.yaml`.
 | `STORE_FILES_GRAPHS` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
+| `NMM_STORE_TIMEOUT` | NMM service | The time limit for an answer of the store | `5m` |
+| `NMM_EVENT_INTERVAL` | NMM service | The time between two searches for [changes of a context](design/contexts.md#messages-about-changes) | `1s` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
 | `NMM_MAP_DIRECTORY` | NMM service | A directory with the file `map.pmtiles` for the [background of the map](#add-a-background-for-the-map) | no background |
 | `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
@@ -25,6 +29,7 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_MODULES_NAME` | NMM service | The address of a [module for calculations](design/power-flow.md#interface-of-a-module). Replace `NAME` with the name of the module. | none, but `compose.yaml` adds PowSyBl |
 | `NMM_CALCULATION_TIMEOUT` | NMM service | The time limit for one calculation | `30m` |
 | `POWSYBL_NMM_URL` | PowSyBl module | The address of the NMM service | `http://localhost:8080` |
+| `POWSYBL_TIMEOUT` | PowSyBl module | The time limit for an answer of the NMM service | `5m` |
 | `POWSYBL_CALCULATIONS` | PowSyBl module | The number of calculations at the same time | a third of the processors, but not less than 2 |
 | `POWSYBL_NETWORKS` | PowSyBl module | The number of networks that stay in memory for the next calculation | `2` |
 | `NMM_PROJECT_INTERVAL` | NMM service | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` |
@@ -37,7 +42,7 @@ Set these environment variables for the services in `compose.yaml`.
 | `SERVER_SERVLET_SESSION_TIMEOUT` | NMM service | The time without activity after which a session ends | `30m` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | all services | More host names for the service | none |
-| `SECURITY_LOG_SYSLOG` | the two services | The host and the port of a syslog server for the [security log](#read-the-security-log) | only the standard output |
+| `SECURITY_LOG_SYSLOG` | all services. `compose.yaml` supplies it only to the NMM service | The host and the port of a syslog server for the [security log](#read-the-security-log) | only the standard output |
 
 ## Know the initial configuration
 
@@ -174,6 +179,8 @@ The [security log](design/security-log.md) shows logins, rejected requests, chan
 ```text
 docker compose logs --no-log-prefix nmm store | grep '"logger":"security"'
 ```
+
+With Compose, only the NMM service has a connection to other computers. The NMM service examines each request of a client, thus its events are the most important ones. To send the log of the store or of a module also, use a [logging driver of Docker](https://docs.docker.com/engine/logging/configure/). Docker then sends it, and the container does not need a connection.
 
 Keycloak writes the events about passwords and accounts into its own log with the name `org.keycloak.events`. It can also send them to a [syslog server](https://www.keycloak.org/server/logging). The events contain names and network addresses of persons. Thus select who can read them and when your log system deletes them.
 

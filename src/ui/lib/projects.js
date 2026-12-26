@@ -113,7 +113,7 @@ export const textOf = (finding) => finding.kind === 'RULE' ? `${finding.message 
 export function rulesText(rules) {
   if (!rules || rules.status === 'OFF') return 'No rule set applies to open projects. A model administrator can change this on the page "Rules".'
   if (rules.status === 'WAITING') return 'The service did not yet apply the rules to the grid with this project.'
-  if (rules.status === 'LEFT_OUT') return 'The grid of the future does not contain this project, because it has a conflict or because a necessary project is not in the grid.'
+  if (rules.status === 'LEFT_OUT') return 'The future grid does not contain this project, because it has a conflict or because a necessary project is not in the grid.'
   return [`This applies to the grid of ${rules.date}, with all open projects up to this date.`, rules.status === 'INCOMPLETE' && 'Some rules gave no result.',
     rules.isOld && 'There is newer data, and the service examines it now.'].filter(Boolean).join(' ')
 }

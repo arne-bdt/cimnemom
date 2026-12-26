@@ -39,7 +39,7 @@ Everybody knows these passwords. Thus the demo accepts only connections from you
 
 ## Start cimnemom
 
-You need Docker with Compose. The system has three containers: the NMM service, the store and PostgreSQL.
+You need Docker with Compose. The guide for operators lists the [containers](docs/operator-guide.md#know-the-initial-configuration).
 
 First, write a password for the database into the file `secrets/database-password`. In PowerShell:
 
@@ -59,7 +59,7 @@ The address is `http://localhost:8080`. To use a different port, set the environ
 
 The program contains no CIM schemas. [Load them](docs/client-guide.md#first-steps) before the first import.
 
-The start page is the web interface. The [guide for operators](docs/operator-guide.md) contains all settings. It also tells how to add a login, encrypt the connections, save the data and add a map. The [guide for clients](docs/client-guide.md) shows the HTTP interfaces.
+The start page is the web interface. The [guide for operators](docs/operator-guide.md) contains the settings. It also tells how to add a login, encrypt the connections, save the data and add a map. The [guide for clients](docs/client-guide.md) shows the HTTP interfaces.
 
 ## Documentation
 

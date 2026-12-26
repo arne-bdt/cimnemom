@@ -234,10 +234,10 @@
     <Problem error={problem} />
   {:else if grid && data.problem?.code === 'not_found'}
     <h1>This result does not exist now</h1>
-    <p>The server keeps a calculated result for one day. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>Calculate it again</a></p>
+    <p>The server keeps a calculated result only for some time. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>Calculate it again</a></p>
   {:else if isGone}
     <h1>These changes do not exist now</h1>
-    <p>The server keeps changes in its memory until you save them. It deletes them after one day without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
+    <p>The server keeps changes in its memory until you save them. It deletes them after some time without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
   {:else if needsData && !isLoaded}
     <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
     <p>Its data is in the database, but not in the memory of the server. <a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a></p>

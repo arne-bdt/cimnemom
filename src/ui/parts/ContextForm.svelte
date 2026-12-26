@@ -25,11 +25,11 @@
     {#each times as time (time)}<SelectItem value={time} text={showTime(time)} />{/each}
   </Select>
   {#if !isShort}
-    <Select size="sm" labelText="Start" selected={selection.start} on:update={(event) => event.detail !== selection.start && navigate({ start: event.detail, version: '' })}>
+    <Select size="sm" labelText="Begin with" helperText="The server takes the newest data of this profile, and the data that it depends on." selected={selection.start} on:update={(event) => event.detail !== selection.start && navigate({ start: event.detail, version: '' })}>
       <SelectItem value="" text="newest inputs" />
       {#each profiles as profile (profile)}<SelectItem value={profile} text={`newest ${profile} and its inputs`} />{/each}
     </Select>
-    <TextInput size="sm" labelText="Exchanged version" value={selection.version} on:change={(event) => navigate({ version: `${event.detail ?? ''}`.trim(), start: '' })} />
+    <TextInput size="sm" labelText="Exchanged version" helperText="The version in the header of a file. The server takes the models with this version, and the data that they depend on." value={selection.version} on:change={(event) => navigate({ version: `${event.detail ?? ''}`.trim(), start: '' })} />
   {/if}
 </form>
 {/snippet}

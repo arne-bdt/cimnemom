@@ -194,6 +194,8 @@ Without a login, the user enters a name on this page. The browser keeps it and s
 
 An export uses the parameters of the context.
 
+If the dataset has no schemas, the page starts with the three steps of a first import: schemas, common data and boundaries, grids. It names the role that can do each step, and an import is not possible before the first step.
+
 Covers:
 - `req~ui-files~1`
 

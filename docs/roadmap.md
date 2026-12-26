@@ -11,7 +11,9 @@ Each requirement in the list has a priority:
 - **B3**: medium
 - **B1**: low
 
-This page is a plan. It is not a specification. The approved items in [the requirements](requirements/features.md) tell you what cimnemom must do. A milestone can change until its items have the status `approved`.
+This page is a plan. It is not a specification. The approved items in [the requirements](requirements/features.md) tell you what cimnemom must do. A milestone can change until its items have the status `approved`. The tables describe the goal of a milestone. The text above each table tells which parts operate now and which parts are open.
+
+The study [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases.md) compares the present state with the work of grid engineers. It also proposes the next parts.
 
 The order of the milestones follows one idea. First, cimnemom stores and supplies correct data through standard interfaces. Then it adds control, planning functions and a web interface.
 
@@ -33,7 +35,7 @@ The order of the milestones follows one idea. First, cimnemom stores and supplie
 
 Goal: A client can import, change, query, check and export network models, and each version stays available.
 
-The functions of M1 operate.
+The functions of M1 operate, with one open part. The export compares a model with the last exchanged model, but a user cannot select a different version for this.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -75,6 +77,8 @@ Goal: An organization can operate cimnemom safely, and only authorized persons c
 
 Goal: A planner can describe future changes as projects and get the network model for a future date.
 
+[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts are open: attached files, alternatives, the division of a project, different views of a project, and a search in the text of projects.
+
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
 | Projects | It stores a power system project (PSP) as change sets with dates and properties. Users can create, change and delete projects. After a project is part of the working data, nobody can change the project. | S: NP-62, NP-79, WS-30 |
@@ -84,11 +88,12 @@ Goal: A planner can describe future changes as projects and get the network mode
 | Conflicts | It finds conflicts between projects when a date or a relation changes. It can check the resulting model. | B5: NP-67. B3: NP-68 |
 | Additional project data | It supports alternatives, attached files, search and an archive. It follows the CIM standard for projects when that standard is available. | B5: NF-35. B3: NP-59, NP-60, NP-61, NP-80. B1: NP-81 |
 
-[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts of M3 are open: attached files, alternatives, and a search in the text of projects.
 
 ## M4: Frames, boundaries and model changes
 
 Goal: Model authorities can divide a network model into frames and change their parts independently.
+
+These parts operate: [boundaries](design/contexts.md), new objects with permanent identifiers, and a [warning before a change breaks a link](design/web-interface-editing.md). A user can test names with own SHACL rules. All other parts are open.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -105,6 +110,8 @@ Goal: Model authorities can divide a network model into frames and change their 
 
 Goal: Many users can prepare changes at the same time without an effect on shared data.
 
+[Branches and temporary branches](design/versions.md) operate as work areas. A user can update them from their parent and solve conflicts. A comparison of two selected work areas is open. Rules for a view, shared temporary branches and a summary of a work area are also open.
+
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
 | Workspaces | It gives each user one or more separate work areas. Data becomes shared only after a commit. | S: WS-1, WS-4, WS-7, WS-12. B5: WS-5 |
@@ -120,7 +127,7 @@ Goal: Many users can prepare changes at the same time without an effect on share
 
 Goal: A user can prepare the input for power system studies from a stored model.
 
-The [scenarios](requirements/scenarios.md) are the first part of M6. The module for time series is not available.
+The [scenarios](requirements/scenarios.md) operate. The [power flow](design/power-flow.md) also calculates the electrical nodes, but there is no function that calculates only these nodes. The bus-branch export, the data from time series and the cases are open.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -133,7 +140,7 @@ The [scenarios](requirements/scenarios.md) are the first part of M6. The module 
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
-Steps W1 to W7 are complete, with the limits in the table. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
+Steps W1 to W7 are complete, with the limits in the table of the steps. Two parts are open: values in per unit, and views that an administrator adds. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
 The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. The graphical editor follows with M9.
 
@@ -164,13 +171,13 @@ The sequence has three rules. A step first uses functions that the server alread
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
 | W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. Make diagrams from the grid, and see voltages, loadings and flows. Add a local background to the map. | – |
 
-Views for projects follow with M3. Views for frames follow with M4.
-
-W1 to W4, W6 and W7 are complete. W1 includes the pages that existed before. The server does not show the progress of long tasks.
+The pages for [projects](design/projects.md#pages-of-the-projects) and for the [power flow](design/web-interface-data.md#power-flow-page) operate also. Views for frames follow with M4.
 
 ## M8: Integration, extension and large models
 
 Goal: cimnemom operates as the central model source for many systems and for European network models.
+
+These parts operate: [messages about changes](design/contexts.md#messages-about-changes), the [interface for modules](design/power-flow.md#interface-of-a-module), and measurements for operators. All other parts are open.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|

@@ -83,7 +83,7 @@
       {/if}
       {#if views.some(({ project }) => isOpen(project))}
         <section>
-          <h2>Grid of the future</h2>
+          <h2>Future grid</h2>
           <p>The service adds the agreed projects with a target date up to this date to the branch main. The result changes no data.</p>
           <form class="row" onsubmit={calculate}>
             <div class="bx--form-item"><label class="bx--label" for="grid-date">Date</label><input class="bx--text-input bx--text-input--sm" id="grid-date" type="date" required bind:value={date} /></div>

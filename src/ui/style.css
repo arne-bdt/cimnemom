@@ -242,3 +242,6 @@ fieldset.parameters legend { font-weight: 600; margin-bottom: .5rem; }
 .parameter .bx--form-item:not(.bx--checkbox-wrapper) { max-width: 20rem; }
 button.plain { padding: 0; border: 0; background: none; color: var(--cds-link-primary); font: inherit; text-decoration: underline; cursor: pointer; }
 details.selection > .filter { margin-top: .5rem; }
+.steps { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0 1rem; }
+.steps li { margin: 0.25rem 0; line-height: 1.4; }
+.picker[aria-disabled='true'] { background: var(--cds-button-disabled); color: var(--cds-text-on-color-disabled); cursor: not-allowed; }

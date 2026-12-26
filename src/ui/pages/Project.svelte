@@ -87,7 +87,7 @@
     <div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
     <p><strong>{STATUSES[project.status]}</strong> – target date <strong>{project.target}</strong> – for the branch {project.parent}</p>
     {#if project.closed}<p class="problem">Somebody deleted the branch of this project. Nobody can change it now.</p>{/if}
-    {#if isChangedAfterAgreement}<p class="problem">The branch changed after the agreement. The grid of the future contains the version with the agreement.</p>{/if}
+    {#if isChangedAfterAgreement}<p class="problem">The branch changed after the agreement. The future grid contains the version with the agreement.</p>{/if}
     {#if isEditing}
       <ProjectForm {project} {others} {branches} isBusy={Boolean(task.text)} text="Save" send={save(view)} cancel={() => { isEditing = false }} />
     {:else}
