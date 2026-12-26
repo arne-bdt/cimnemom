@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAmount;
 import java.util.Comparator;
+import java.util.Collection;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -90,6 +91,22 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
     /** The resolution of some data, or null. Boundaries and common data always apply to all times after their start. */
     public Resolution of(WorkingData data) {
         return data.part().kind() == Part.Kind.GRID ? profiles.get(data.part().profile()) : null;
+    }
+
+    /**
+     * Tell if some data describes the grid and not the operation at one time. Only this data is important for a grid of the future.
+     *
+     * @param results the short names of the profiles whose data comes from a calculation
+     */
+    // [impl->dsn~project-complete-models~1]
+    public boolean isStructure(WorkingData data, Collection<String> results) {
+        if (data.part().kind() != Part.Kind.GRID) {
+            return true;
+        }
+        var resolution = of(data);
+        return !results.contains(data.part().profile()) && (resolution == Resolution.GLOBAL
+                // Without a resolution, data that needs other data of the grid can apply to one time only, for example SSH.
+                || resolution == null && data.links().stream().noneMatch(link -> link.part().kind() == Part.Kind.GRID));
     }
 
     public boolean isGlobal(WorkingData data) {

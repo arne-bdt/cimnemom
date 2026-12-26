@@ -47,7 +47,7 @@ At the target date, nothing changes automatically, because dates often move. The
 | Same object | Two projects change different properties of one object. This is only information. |
 | Dates | A project is ready before a project that it needs, or its target date is in the past. |
 
-The service does not apply rule sets in the background. A user can apply them to the grid of the future.
+The service also applies [rule sets](../design/projects.md#rules-for-the-future-grids) to the grids of the future.
 
 The service keeps an index with the changed objects and properties of each open project. It compares only projects that have an entry in common. Thus wind park A and transformer B need no comparison.
 

@@ -81,6 +81,39 @@ Covers:
 
 Needs: dsn
 
+### Rules for Open Projects
+`req~project-rules~1`
+
+Status: approved
+
+An administrator must be able to select rule sets for the open projects. The server must apply them in the background to the grid of each target date. This grid contains all open projects up to this date.
+
+If a date brings a new result, the server must show it as a finding at the projects that cause it. Problems that the grid already has are not findings of a project.
+
+Rationale: Two projects can each conform to the rules, and together they do not.
+
+Covers:
+- `feat~projects~1`
+- `feat~validation~1`
+
+Needs: dsn
+
+### Complete Models in a Project
+`req~project-complete-models~1`
+
+Status: approved
+
+A user must be able to change the grid in a different program and import the complete model into a project. The server must use the differences between this model and the model of the parent as the changes of the project.
+
+An imported complete model must not hide later changes of the parent or of other projects.
+
+Rationale: Many planning tools can only export complete models.
+
+Covers:
+- `feat~projects~1`
+
+Needs: dsn
+
 ### Grid of the Future
 `req~future-grid~1`
 

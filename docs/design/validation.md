@@ -161,7 +161,7 @@ Covers:
 Needs: impl, utest
 
 ### Rule Sets
-`dsn~rule-sets~1`
+`dsn~rule-sets~2`
 
 Status: approved
 
@@ -174,10 +174,11 @@ The graph `cgmes:rule-sets` contains the rule sets of a dataset. `GET` and `PUT 
 | `shapes` | The names of more sets of shapes |
 | `disabled` | The IRIs of shapes that the validation ignores |
 | `edit`, `commit`, `branch`, `merge` | `OFF`, `BACKGROUND` or `REQUIRED` |
+| `project` | `OFF` or `BACKGROUND`, for the [open projects](projects.md#rules-for-the-future-grids) |
 | `onlyNew` | Only new results stop an action. This is the default. |
 | `severity` | The lowest severity that stops an action |
 
-`edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit in the background with all sets that apply. A scenario gets a copy. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
+`edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit and the open projects in the background with all sets that apply. A scenario gets a copy. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
 
 Covers:
 - `req~rule-sets~1`

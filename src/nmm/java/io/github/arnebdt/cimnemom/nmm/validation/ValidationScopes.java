@@ -50,7 +50,7 @@ public class ValidationScopes {
     }
 
     /** The authorities and the times whose data changed between two commits. */
-    List<Scope> changed(String dataset, UUID before, UUID commit) {
+    public List<Scope> changed(String dataset, UUID before, UUID commit) {
         var old = workingData.of(dataset, before);
         return scopes(workingData.of(dataset, commit), workingData.of(dataset, commit).values().stream()
                 .filter(data -> old.get(data.part().model()) == null || !Objects.equals(old.get(data.part().model()).revision(), data.revision())).toList());

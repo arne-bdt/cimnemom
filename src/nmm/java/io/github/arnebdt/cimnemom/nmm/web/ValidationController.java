@@ -172,7 +172,7 @@ class ValidationController {
     }
 
     /** Replace all rule sets. */
-    // [impl->dsn~rule-sets~1]
+    // [impl->dsn~rule-sets~2]
     @Needs(Right.CONFIGURE)
     @PutMapping("/{dataset}/rule-sets")
     ResponseEntity<Commit> rules(@PathVariable String dataset, @RequestBody RuleSets rules, HttpServletRequest request) {

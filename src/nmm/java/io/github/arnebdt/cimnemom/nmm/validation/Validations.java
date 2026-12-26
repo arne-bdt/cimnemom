@@ -254,40 +254,9 @@ public class Validations implements DisposableBean {
         var report = start;
         log.put(dataset, report.with(Status.RUNNING, null, null), null);
         try {
-            var state = new RemoteState(store, dataset, report.commit());
-            var context = contexts.resolveAll(dataset, new Scope(report.mas(), report.scenarioTime()).request(report.commit()));
-            var catalog = profiles.of(state);
-            var unknown = rules.shapes().stream().filter(name -> catalog.sets().stream().noneMatch(set -> set.name().equals(name))).toList();
-            var plan = catalog.plan(scopes.graphs(context, state), rules::contains);
-            var used = plan.runs().stream().flatMap(run -> run.schemas().stream()).distinct().toList();
-            var more = DatasetGraphFactory.create();
-            used.forEach(name -> catalog.inheritance(List.of(name)).forEach(t ->
-                    more.add(NodeFactory.createURI(INHERITANCE + name), t.getSubject(), t.getPredicate(), t.getObject())));
-            var view = context.view(more);
-            var answers = new ArrayList<Future<Answer>>();
-            for (var run : plan.runs()) {
-                answers.add(requests.submit(() -> validate(dataset, report.commit(), view, run, rules)));
-            }
-            var steps = new ArrayList<Step>();
-            var results = GraphMemFactory.createDefaultGraph();
-            for (var answer : answers) {
-                steps.add(answer.get().step());
-                answer.get().results().find().forEach(results::add);
-            }
-            plan.skipped().forEach(item -> steps.add(new Step(item.shapes().name(), item.shapes().profiles(), List.of(), List.of(), null, ProfileCatalog.reason(item), false)));
-            unknown.forEach(name -> steps.add(new Step(name, List.of(), List.of(), List.of(), null, "The dataset has no shapes with this name.", true)));
-            var counts = new HashMap<Severity, Integer>();
-            ValidationResults.nodes(results).forEach(node -> counts.merge(ValidationResults.severity(results, node), 1, Integer::sum));
-            boolean isStopped = counts.keySet().stream().anyMatch(severity -> severity.compareTo(rules.severity()) <= 0);
-            long errors = steps.stream().filter(Step::isError).count();
-            boolean isEmpty = plan.runs().isEmpty();
-            var done = new Report(report.id(), report.commit(), report.branch(), report.ruleSet(), report.trigger(),
-                    isStopped ? Status.VIOLATIONS : errors > 0 ? Status.INCOMPLETE : isEmpty ? Status.NOTHING : Status.CONFORMS, report.mas(), report.scenarioTime(), report.author(),
-                    report.created(), now(), counts.getOrDefault(Severity.VIOLATION, 0), counts.getOrDefault(Severity.WARNING, 0), counts.getOrDefault(Severity.INFO, 0),
-                    errors > 0 ? errors + " sets of shapes gave no report." : isEmpty ? "No set of shapes applies to this data." : null,
-                    context.chosen().stream().map(item -> item.data().part().model().getURI()).toList(), steps);
-            log.put(dataset, done, ValidationResults.write(results));
-            return done;
+            var done = examine(dataset, report, rules);
+            log.put(dataset, done.report(), ValidationResults.write(done.results()));
+            return done.report();
         } catch (InterruptedException e) {
             // The server stops. The next start continues.
             Thread.currentThread().interrupt();
@@ -298,6 +267,64 @@ public class Validations implements DisposableBean {
             log.put(dataset, failed, null);
             return failed;
         }
+    }
+
+    private record Done(Report report, Graph results) {
+    }
+
+    /** What a validation found in data that nobody keeps, for example in the grid of the future. */
+    public record Examined(Report report, List<ValidationResults.Result> results) {
+    }
+
+    /** Validate a commit now, and do not keep a report. */
+    // [impl->dsn~project-rules~1]
+    public Examined examine(String dataset, UUID commit, Scope scope, RuleSet rules) throws InterruptedException {
+        var report = create(commit, null, scope, rules, Trigger.PROJECT, "cimnemom");
+        try {
+            var done = examine(dataset, report, rules);
+            return new Examined(done.report(), ValidationResults.list(done.results(), rules));
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            LOG.warn("The validation of the commit {} of {} failed", commit, dataset, e);
+            return new Examined(report.with(Status.FAILED, message(e), now()), List.of());
+        }
+    }
+
+    private Done examine(String dataset, Report report, RuleSet rules) throws Exception {
+        var state = new RemoteState(store, dataset, report.commit());
+        var context = contexts.resolveAll(dataset, new Scope(report.mas(), report.scenarioTime()).request(report.commit()));
+        var catalog = profiles.of(state);
+        var unknown = rules.shapes().stream().filter(name -> catalog.sets().stream().noneMatch(set -> set.name().equals(name))).toList();
+        var plan = catalog.plan(scopes.graphs(context, state), rules::contains);
+        var used = plan.runs().stream().flatMap(run -> run.schemas().stream()).distinct().toList();
+        var more = DatasetGraphFactory.create();
+        used.forEach(name -> catalog.inheritance(List.of(name)).forEach(t ->
+                more.add(NodeFactory.createURI(INHERITANCE + name), t.getSubject(), t.getPredicate(), t.getObject())));
+        var view = context.view(more);
+        var answers = new ArrayList<Future<Answer>>();
+        for (var run : plan.runs()) {
+            answers.add(requests.submit(() -> validate(dataset, report.commit(), view, run, rules)));
+        }
+        var steps = new ArrayList<Step>();
+        var results = GraphMemFactory.createDefaultGraph();
+        for (var answer : answers) {
+            steps.add(answer.get().step());
+            answer.get().results().find().forEach(results::add);
+        }
+        plan.skipped().forEach(item -> steps.add(new Step(item.shapes().name(), item.shapes().profiles(), List.of(), List.of(), null, ProfileCatalog.reason(item), false)));
+        unknown.forEach(name -> steps.add(new Step(name, List.of(), List.of(), List.of(), null, "The dataset has no shapes with this name.", true)));
+        var counts = new HashMap<Severity, Integer>();
+        ValidationResults.nodes(results).forEach(node -> counts.merge(ValidationResults.severity(results, node), 1, Integer::sum));
+        boolean isStopped = counts.keySet().stream().anyMatch(severity -> severity.compareTo(rules.severity()) <= 0);
+        long errors = steps.stream().filter(Step::isError).count();
+        boolean isEmpty = plan.runs().isEmpty();
+        var done = new Report(report.id(), report.commit(), report.branch(), report.ruleSet(), report.trigger(),
+                isStopped ? Status.VIOLATIONS : errors > 0 ? Status.INCOMPLETE : isEmpty ? Status.NOTHING : Status.CONFORMS, report.mas(), report.scenarioTime(), report.author(),
+                report.created(), now(), counts.getOrDefault(Severity.VIOLATION, 0), counts.getOrDefault(Severity.WARNING, 0), counts.getOrDefault(Severity.INFO, 0),
+                errors > 0 ? errors + " sets of shapes gave no report." : isEmpty ? "No set of shapes applies to this data." : null,
+                context.chosen().stream().map(item -> item.data().part().model().getURI()).toList(), steps);
+        return new Done(done, results);
     }
 
     private Answer validate(String dataset, UUID commit, String view, ValidationPlan.Run run, RuleSet rules) {

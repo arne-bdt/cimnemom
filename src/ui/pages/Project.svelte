@@ -4,7 +4,7 @@
   import { merge, namesAt } from '../lib/changes.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
-  import { CHECKS, STATUSES, again, cellOf, changeProject, choicesOf, decisionsOf, deleteProject, entryText, isEditable, isIncomplete, isOpen, keyOf, readProject, readProjects, stepsOf, updateProject } from '../lib/projects.js'
+  import { CHECKS, STATUSES, again, cellOf, changeProject, choicesOf, decisionsOf, deleteProject, entryText, isEditable, isIncomplete, isOpen, keyOf, readProject, readProjects, rulesText, stepsOf, updateProject } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { useTerms } from '../lib/terms.svelte.js'
@@ -125,17 +125,18 @@
       {/if}
       {#each CHECKS as [name, text, meaning] (name)}
         {const own = $derived(findings.filter((finding) => finding.check === name && !decisions.includes(finding)))}
-        {const cell = $derived(cellOf(checks?.counts, name))}
+        {const cell = $derived(cellOf(checks?.counts, name, checks?.rules))}
         {#if own.length}
           <details open={own.length <= 20 && own.some(({ severity }) => severity !== 'INFO')}>
             <summary><strong>{text}</strong> <span class={cell.style}><span aria-hidden="true">{cell.sign}</span> {cell.text}</span> <span class="quiet">{meaning}</span></summary>
+            {#if name === 'RULES'}<p class="quiet">{rulesText(checks?.rules)}</p>{/if}
             {#each Object.entries(Object.groupBy(own.slice(0, MAX_SHOWN), (finding) => finding.with ?? '')) as [id, list] (id)}
               {#if id && name === 'PROJECTS'}<h3>Project <a href={linkTo(id)}>{titleOf(id)}</a></h3>{:else if id}<p><a href={linkTo(id)}>{titleOf(id)}</a></p>{/if}
               <ProjectFindings findings={list} {names} link={(iri) => link({ view: 'object', object: iri, at: `branch=${project.branch}`, into: '' })} other={() => id ? titleOf(id) : `Branch ${project.parent}`} />
             {/each}
             {#if own.length > MAX_SHOWN}<p>These are the first {MAX_SHOWN} of {own.length} findings.</p>{/if}
           </details>
-        {:else if !decisions.length || name !== 'PARENT'}<p><strong>{text}</strong> <span class="good"><span aria-hidden="true">●</span> none</span></p>{/if}
+        {:else if !decisions.length || name !== 'PARENT'}<p><strong>{text}</strong> <span class={cell.style}><span aria-hidden="true">{cell.sign}</span> {cell.text}</span>{#if name === 'RULES'} <span class="quiet">{rulesText(checks?.rules)}</span>{/if}</p>{/if}
       {/each}
       {#if checks?.isLimited}<p class="quiet">The list is not complete. It has too many entries, or you cannot read some of the data.</p>{/if}
       {#if checks?.time}<p class="quiet">Last check: <Time time={checks.time} /></p>{/if}

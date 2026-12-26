@@ -32,6 +32,9 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R239 | 2026-12-26 | If an update needs no decision, the agreement also applies to the new version. | The project itself did not change. If not, each import needs a new agreement for all projects. | `dsn~project-update~1` |
 | R240 | 2026-12-26 | The glossary has the new terms "project", "finding" and "future grid". | The approved concept uses them. | [Glossary](glossary.md) |
 | R241 | 2026-12-26 | The demo contains three example projects. Two of them change the same name. | A user sees a conflict immediately. The changes are only examples. | `src/demo/projects.sh` |
+| R242 | 2026-12-26 | The service applies rule sets to the grids of the future. This replaces R238. It examines agreed and planned projects together. | You agreed to complete M3. Planners must see a problem before the agreement. | `dsn~project-rules~1` |
+| R243 | 2026-12-26 | A new SSH starts no validation of the future grids. | It arrives every 15 minutes, and it does not describe the grid of a later year. | `dsn~project-rules~1` |
+| R244 | 2026-12-26 | A complete model in a project is a list of changes. An update removes the model and keeps the changes. | Otherwise it hides all later changes of the parent and of other projects. | `dsn~project-complete-models~1` |
 
 ## Questions
 

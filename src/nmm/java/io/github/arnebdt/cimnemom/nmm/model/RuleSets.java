@@ -19,7 +19,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.apache.jena.vocabulary.RDF;
 
 /** The rule sets of a dataset. An administrator defines them, and they have versions, the same as the models. */
-// [impl->dsn~rule-sets~1]
+// [impl->dsn~rule-sets~2]
 public record RuleSets(List<RuleSet> rules) {
 
     public static final Node GRAPH = NodeFactory.createURI("cgmes:rule-sets");
@@ -43,6 +43,8 @@ public record RuleSets(List<RuleSet> rules) {
         BRANCH,
         /** A merge, for example "Save" in the web interface. */
         MERGE,
+        /** The open projects together, in the grid of each target date. */
+        PROJECT,
         /** A user or a program asks for the validation. This is always possible. */
         MANUAL;
 
@@ -66,7 +68,7 @@ public record RuleSets(List<RuleSet> rules) {
      * @param onlyNew  if true, only results that the old data does not have stop an action
      */
     public record RuleSet(String name, String title, Boolean profiles, List<String> shapes, List<String> disabled, Mode edit, Mode commit, Mode branch, Mode merge,
-                   Boolean onlyNew, Severity severity) {
+                   Mode project, Boolean onlyNew, Severity severity) {
 
         public RuleSet {
             title = title == null ? "" : title;
@@ -77,6 +79,7 @@ public record RuleSets(List<RuleSet> rules) {
             commit = Objects.requireNonNullElse(commit, Mode.OFF);
             branch = Objects.requireNonNullElse(branch, Mode.OFF);
             merge = Objects.requireNonNullElse(merge, Mode.OFF);
+            project = Objects.requireNonNullElse(project, Mode.OFF);
             onlyNew = onlyNew == null || onlyNew;
             severity = Objects.requireNonNullElse(severity, Severity.VIOLATION);
         }
@@ -87,6 +90,7 @@ public record RuleSets(List<RuleSet> rules) {
                 case COMMIT -> commit;
                 case BRANCH -> branch;
                 case MERGE -> merge;
+                case PROJECT -> project;
                 case MANUAL -> Mode.OFF;
             };
         }
@@ -101,9 +105,9 @@ public record RuleSets(List<RuleSet> rules) {
         }
     }
 
-    /** Without a decision of an administrator, the server validates each commit in the background with all shapes that apply. */
+    /** Without a decision of an administrator, the server validates each commit and the open projects in the background with all shapes that apply. */
     static final RuleSets DEFAULT = new RuleSets(List.of(new RuleSet("profiles", "All shapes for the profiles of the data", true, null, null,
-            Mode.OFF, Mode.BACKGROUND, Mode.OFF, Mode.OFF, true, Severity.VIOLATION)));
+            Mode.OFF, Mode.BACKGROUND, Mode.OFF, Mode.OFF, Mode.BACKGROUND, true, Severity.VIOLATION)));
 
     public RuleSets {
         if (rules == null) {
@@ -116,6 +120,9 @@ public record RuleSets(List<RuleSet> rules) {
             }
             if (!names.add(rule.name())) {
                 throw new VersionException(Code.INVALID, "Two rule sets have the name " + rule.name() + ".");
+            }
+            if (rule.project() == Mode.REQUIRED) {
+                throw new VersionException(Code.INVALID, "The member project can be OFF or BACKGROUND. Findings about projects never stop an action.");
             }
             for (var iri : rule.disabled()) {
                 if (!iri.contains(":") || iri.matches(".*[\\s<>\"{}|^`\\\\].*")) {
@@ -145,7 +152,7 @@ public record RuleSets(List<RuleSet> rules) {
                             "true".equals(WorkingData.value(graph, node, ALL)),
                             WorkingData.values(graph, node, SHAPES).stream().map(iri -> iri.replaceFirst("^" + ProfileCatalog.SHAPES, "")).toList(),
                             WorkingData.values(graph, node, DISABLED), modes.get(Trigger.EDIT), modes.get(Trigger.COMMIT), modes.get(Trigger.BRANCH),
-                            modes.get(Trigger.MERGE), !"false".equals(WorkingData.value(graph, node, ONLY_NEW)), value(Severity.class, graph, node, SEVERITY));
+                            modes.get(Trigger.MERGE), modes.get(Trigger.PROJECT), !"false".equals(WorkingData.value(graph, node, ONLY_NEW)), value(Severity.class, graph, node, SEVERITY));
                 }).toList());
     }
 
@@ -172,7 +179,8 @@ public record RuleSets(List<RuleSet> rules) {
             graph.add(node, SEVERITY, text(rule.severity()));
             rule.shapes().forEach(name -> graph.add(node, SHAPES, NodeFactory.createURI(ProfileCatalog.SHAPES + name)));
             rule.disabled().forEach(iri -> graph.add(node, DISABLED, NodeFactory.createURI(iri)));
-            Map.of(Trigger.EDIT, rule.edit(), Trigger.COMMIT, rule.commit(), Trigger.BRANCH, rule.branch(), Trigger.MERGE, rule.merge())
+            Map.of(Trigger.EDIT, rule.edit(), Trigger.COMMIT, rule.commit(), Trigger.BRANCH, rule.branch(), Trigger.MERGE, rule.merge(),
+                            Trigger.PROJECT, rule.project())
                     .forEach((trigger, mode) -> graph.add(node, trigger.property(), text(mode)));
         }
         return graph;

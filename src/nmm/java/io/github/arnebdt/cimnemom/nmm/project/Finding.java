@@ -17,15 +17,21 @@ import org.apache.jena.graph.Node;
  * @param project the values in the project
  * @param other   the values in the parent or in the other project
  * @param with    the other project, or null
+ * @param message the text of a rule, or null
+ * @param rules   the title of the rule set, or null
  */
-// [impl->dsn~project-checks~1]
+// [impl->dsn~project-checks~2]
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Finding(Kind kind, String graph, String from, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other,
-               UUID with) {
+               UUID with, String message, String rules) {
+
+    Finding(Kind kind, String graph, String from, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other, UUID with) {
+        this(kind, graph, from, subject, predicate, before, project, other, with, null, null);
+    }
 
     /** The check that found it. Each check is one column in the list of the projects. */
     public enum Check {
-        PARENT, MODEL, PROJECTS, DATES
+        PARENT, MODEL, PROJECTS, RULES, DATES
     }
 
     public enum Severity {
@@ -49,6 +55,12 @@ public record Finding(Kind kind, String graph, String from, String subject, Stri
         STILL_USED(Check.PARENT, Severity.WARNING),
         /** The parent has a newer model. The change of the project is in the older one. */
         NEWER_MODEL(Check.MODEL, Severity.WARNING),
+        /** The project contains a complete model. The service uses only its differences. */
+        COMPLETE_MODEL(Check.MODEL, Severity.INFO),
+        /** The parent changed the model that the complete model of the project replaces. */
+        COMPLETE_MODEL_OLD(Check.MODEL, Severity.WARNING),
+        /** The complete model of the project has too few objects or values in common with the model of the parent. */
+        DIFFERENT_MODEL(Check.PARENT, Severity.WARNING),
         OTHER_VALUE(Check.PROJECTS, Severity.CONFLICT),
         /** The other project deletes an object that this project changes or uses. */
         OTHER_DELETES(Check.PROJECTS, Severity.CONFLICT),
@@ -57,6 +69,8 @@ public record Finding(Kind kind, String graph, String from, String subject, Stri
         OTHER_GRAPH(Check.PROJECTS, Severity.CONFLICT),
         /** The two projects change different properties of one object. */
         SAME_OBJECT(Check.PROJECTS, Severity.INFO),
+        /** The grid with this project does not conform to a rule, and the grid without it does. */
+        RULE(Check.RULES, Severity.WARNING),
         /** The target date is in the past. */
         DUE(Check.DATES, Severity.WARNING),
         /** A project that must be ready before has a later date. */

@@ -5,7 +5,9 @@ import { shapesName } from './shapes.js'
 /** Rule sets, descriptions of profiles, and the validations that the service does. */
 
 // [impl->dsn~ui-rules~1]
-export const TRIGGERS = [['edit', 'Changes in an edit'], ['commit', 'Each commit on a branch'], ['branch', 'New branches'], ['merge', '"Save" and other merges']]
+export const TRIGGERS = [['edit', 'Changes in an edit'], ['commit', 'Each commit on a branch'], ['branch', 'New branches'], ['merge', '"Save" and other merges'], ['project', 'Open projects together']]
+/** The service examines the grid of the future only in the background, because a finding about a project never stops an action. */
+export const modesOf = (trigger) => trigger === 'project' ? MODES.filter(([mode]) => mode !== 'REQUIRED') : MODES
 export const MODES = [['OFF', 'no validation'], ['BACKGROUND', 'in the background'], ['REQUIRED', 'before the action']]
 export const SEVERITIES = [['VIOLATION', 'violations'], ['WARNING', 'violations and warnings'], ['INFO', 'all results']]
 export const modeText = (mode) => MODES.find(([key]) => key === mode)?.[1] ?? mode
@@ -13,7 +15,7 @@ export const modeText = (mode) => MODES.find(([key]) => key === mode)?.[1] ?? mo
 export const newRule = (rules) => {
   let number = rules.length + 1
   while (rules.some((rule) => rule.name === `rules-${number}`)) number++
-  return { name: `rules-${number}`, title: '', profiles: true, shapes: [], disabled: [], edit: 'OFF', commit: 'BACKGROUND', branch: 'OFF', merge: 'OFF', onlyNew: true, severity: 'VIOLATION' }
+  return { name: `rules-${number}`, title: '', profiles: true, shapes: [], disabled: [], edit: 'OFF', commit: 'BACKGROUND', branch: 'OFF', merge: 'OFF', project: 'OFF', onlyNew: true, severity: 'VIOLATION' }
 }
 
 /** The reason why the service would reject this rule set, or an empty text. */

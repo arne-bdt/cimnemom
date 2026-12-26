@@ -1,0 +1,146 @@
+package io.github.arnebdt.cimnemom.nmm.project;
+
+import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Since;
+import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.GraphChange;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
+import org.springframework.stereotype.Component;
+
+/**
+ * A planner can change the grid in a different program and import the complete model into the project. Then the project contains a
+ * new graph with a later scenario time, and this graph hides each later change of the parent. This class finds what the planner
+ * changed: the differences between the new graph and the newest graph of the parent at the start of the project.
+ */
+// [impl->dsn~project-complete-models~1]
+@Component
+class CompleteModels {
+
+    /** With more differences, the two models probably do not use the same identifiers. */
+    private static final int MAX_DIFFERENCES = 100_000;
+
+    /**
+     * The changes of a project without its complete models.
+     *
+     * @param since     the changes. The differences of a complete model are changes of the older graph.
+     * @param replaced  the older graph for each complete model
+     * @param different the older graph for each complete model that is too different. Its changes stay as they are.
+     */
+    record Prepared(Since since, Map<Node, Node> replaced, Map<Node, Node> different) {
+    }
+
+    private final StoreClient store;
+    private final WorkingDataCache workingData;
+    private final List<String> resultProfiles;
+
+    CompleteModels(StoreClient store, WorkingDataCache workingData, NmmSettings settings) {
+        this.store = store;
+        this.workingData = workingData;
+        this.resultProfiles = settings.resultProfiles();
+    }
+
+    Prepared prepare(String dataset, Since project) {
+        var series = new HashMap<String, Part>();
+        for (var entry : project.changes().graphs().entrySet()) {
+            var part = Part.of(entry.getKey()).filter(item -> item.model().equals(entry.getKey())).orElse(null);
+            if (part != null && !entry.getValue().additions().isEmpty() && entry.getValue().deletions().isEmpty()
+                    && workingData.of(dataset, project.base(), part.model()) == null) {
+                // Only the newest one is visible.
+                series.merge(part.series(), part, (a, b) -> a.time().compareTo(b.time()) > 0 ? a : b);
+            }
+        }
+        if (series.isEmpty()) {
+            return new Prepared(project, Map.of(), Map.of());
+        }
+        var before = workingData.of(dataset, project.base()).values();
+        var slots = workingData.slots(dataset, project.version());
+        var graphs = new HashMap<>(project.changes().graphs());
+        var replaced = new HashMap<Node, Node>();
+        var different = new HashMap<Node, Node>();
+        for (var part : series.values()) {
+            var own = workingData.of(dataset, project.version(), part.model());
+            var old = before.stream().filter(data -> data.part().series().equals(part.series())).max(Comparator.comparing(CompleteModels::start)).orElse(null);
+            if (own == null || old == null || !start(own).isAfter(start(old)) || !slots.isStructure(own, resultProfiles)
+                    || workingData.of(dataset, project.version(), old.part().model()) == null) {
+                continue;
+            }
+            var change = differences(dataset, project, old.part().model(), part.model());
+            if (change == null) {
+                different.put(part.model(), old.part().model());
+                continue;
+            }
+            graphs.keySet().removeIf(graph -> Part.of(graph).filter(item -> item.series().equals(part.series())
+                    && workingData.of(dataset, project.base(), item.model()) == null).isPresent());
+            graphs.put(old.part().model(), change);
+            replaced.put(part.model(), old.part().model());
+        }
+        var changes = new Changes();
+        changes.graphs().putAll(graphs);
+        return new Prepared(new Since(project.version(), project.base(), changes), replaced, different);
+    }
+
+    static Instant start(WorkingData data) {
+        return data.start() == null ? Instant.MIN : data.start();
+    }
+
+    /** The changes that make the old graph at the start of the project equal to the new graph, or null if there are too many. */
+    private GraphChange differences(String dataset, Since project, Node old, Node now) {
+        var subjects = new HashSet<Node>();
+        for (var pair : List.of(List.of(old, now), List.of(now, old))) {
+            var found = store.construct(dataset, project.version(), "CONSTRUCT { ?s ?p ?o } { GRAPH <" + pair.get(0).getURI()
+                    + "> { ?s ?p ?o } FILTER NOT EXISTS { GRAPH <" + pair.get(1).getURI() + "> { ?s ?p ?o } } } LIMIT " + (MAX_DIFFERENCES + 1));
+            if (found.size() > MAX_DIFFERENCES) {
+                return null;
+            }
+            found.find().forEach(t -> subjects.add(t.getSubject()));
+        }
+        // The planner can also change the old graph in the project. Thus compare with its content at the start.
+        var own = project.changes().graphs().get(old);
+        if (own != null) {
+            own.additions().forEach(t -> subjects.add(t.getSubject()));
+            own.deletions().forEach(t -> subjects.add(t.getSubject()));
+        }
+        subjects.removeIf(node -> !Transfer.isSafe(node));
+        var before = objects(new Transfer.Reader(store, dataset, project.base()).objects(old, subjects));
+        var after = objects(project.changes().graphs().get(now).additions().stream().filter(t -> subjects.contains(t.getSubject())).toList());
+        var change = new GraphChange();
+        after.forEach((key, values) -> values.stream().filter(value -> !hasEqual(before.getOrDefault(key, Set.of()), value))
+                .forEach(value -> change.add(Triple.create(key.get(0), key.get(1), value))));
+        before.forEach((key, values) -> values.stream().filter(value -> !hasEqual(after.getOrDefault(key, Set.of()), value))
+                .forEach(value -> change.delete(Triple.create(key.get(0), key.get(1), value))));
+        return change;
+    }
+
+    private static Map<List<Node>, Set<Node>> objects(Collection<Triple> triples) {
+        return triples.stream().collect(Collectors.groupingBy(t -> List.of(t.getSubject(), t.getPredicate()), Collectors.mapping(Triple::getObject, Collectors.toSet())));
+    }
+
+    /** Many programs write a number in a different form, for example 10.0 and not 10. */
+    private static boolean hasEqual(Set<Node> values, Node value) {
+        return values.contains(value) || value.isLiteral() && values.stream().anyMatch(value::sameValueAs);
+    }
+
+    /** Tell if the target changed a graph that a complete model of the project replaces. */
+    boolean isOutdated(String dataset, Prepared project, UUID target) {
+        return List.of(project.replaced(), project.different()).stream().flatMap(models -> models.values().stream()).anyMatch(old -> {
+            var before = workingData.of(dataset, project.since().base(), old);
+            var current = workingData.of(dataset, target, old);
+            return before != null && current != null && before.revision() != null && !before.revision().equals(current.revision());
+        });
+    }
+}

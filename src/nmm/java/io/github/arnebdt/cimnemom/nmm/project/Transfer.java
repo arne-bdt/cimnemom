@@ -7,10 +7,10 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.project.Finding.Kind;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Since;
+import io.github.arnebdt.cimnemom.nmm.project.CompleteModels.Prepared;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -69,9 +69,11 @@ public class Transfer {
 
     private final StoreClient store;
     private final WorkingDataCache workingData;
+    private final CompleteModels models;
     private final List<String> resultProfiles;
 
-    Transfer(StoreClient store, WorkingDataCache workingData, NmmSettings settings) {
+    Transfer(StoreClient store, WorkingDataCache workingData, CompleteModels models, NmmSettings settings) {
+        this.models = models;
         this.store = store;
         this.workingData = workingData;
         this.resultProfiles = settings.resultProfiles();
@@ -79,18 +81,28 @@ public class Transfer {
 
     /** @param target the version that gets the changes */
     public Result calculate(String dataset, Since project, UUID target, Collection<Choice> choices) {
-        return calculate(dataset, project, target, workingData.of(dataset, target), choices);
+        return calculate(dataset, prepare(dataset, project), target, workingData.of(dataset, target), choices);
+    }
+
+    /** Find the changes in the complete models of the project. */
+    Prepared prepare(String dataset, Since project) {
+        return models.prepare(dataset, project);
     }
 
     /** @param now all working data of the target. A caller with many projects does not read it again for each of them. */
-    Result calculate(String dataset, Since project, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices) {
+    Result calculate(String dataset, Prepared project, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices) {
         return new Calculation(dataset, project, target, now, choices).result();
     }
 
-    /** Tell if the target has a newer model for some changes of the project. A usual merge would put these changes into the older model. */
-    boolean needsNewerModel(String dataset, Since project, UUID target) {
+    /**
+     * Tell if the target has newer data that a usual merge does not combine with the project: a newer model, or changes in a model that a
+     * complete model of the project replaces.
+     */
+    boolean needsNewerModel(String dataset, Since since, UUID target) {
         var now = workingData.of(dataset, target);
-        return project.changes().graphs().entrySet().stream().filter(entry -> !entry.getValue().isEmpty()).flatMap(entry -> Part.of(entry.getKey()).stream())
+        var prepared = prepare(dataset, since);
+        var project = prepared.since();
+        return models.isOutdated(dataset, prepared, target) || project.changes().graphs().entrySet().stream().filter(entry -> !entry.getValue().isEmpty()).flatMap(entry -> Part.of(entry.getKey()).stream())
                 .anyMatch(part -> {
                     var old = workingData.of(dataset, project.base(), part.model());
                     return old != null && newest(now, part).filter(data -> isLater(data, old)).isPresent();
@@ -98,15 +110,11 @@ public class Transfer {
     }
 
     private static Optional<WorkingData> newest(Map<Node, WorkingData> all, Part part) {
-        return all.values().stream().filter(data -> data.part().series().equals(part.series())).max(Comparator.comparing(Transfer::start));
-    }
-
-    private static Instant start(WorkingData data) {
-        return data.start() == null ? Instant.MIN : data.start();
+        return all.values().stream().filter(data -> data.part().series().equals(part.series())).max(Comparator.comparing(CompleteModels::start));
     }
 
     private static boolean isLater(WorkingData one, WorkingData other) {
-        return start(one).isAfter(start(other));
+        return CompleteModels.start(one).isAfter(CompleteModels.start(other));
     }
 
     /** The values of each property of each object. */
@@ -121,28 +129,41 @@ public class Transfer {
     }
 
     /** Identifiers come from imported files. Only a correct IRI can be in a query. */
-    private static boolean isSafe(Node node) {
+    static boolean isSafe(Node node) {
         return node.isURI() && node.getURI().chars().noneMatch(c -> c <= ' ' || "<>\"{}|^`\\".indexOf(c) >= 0);
     }
 
-    /** Execute a query for many objects in parts. The text %s stands for the objects. */
-    private List<Triple> construct(String dataset, UUID commit, Collection<Node> objects, String query) {
-        var found = new ArrayList<Triple>();
-        var list = objects.stream().filter(Transfer::isSafe).distinct().toList();
-        for (int i = 0; i < list.size(); i += OBJECTS_IN_QUERY) {
-            store.construct(dataset, commit, query.replace("%s", values(list.subList(i, Math.min(list.size(), i + OBJECTS_IN_QUERY))))).find().forEach(found::add);
+    /** Reads some objects of one version. */
+    record Reader(StoreClient store, String dataset, UUID commit) {
+
+        /** Execute a query for many objects in parts. The text %s stands for the objects. */
+        List<Triple> construct(Collection<Node> objects, String query) {
+            var found = new ArrayList<Triple>();
+            var list = objects.stream().filter(Transfer::isSafe).distinct().toList();
+            for (int i = 0; i < list.size(); i += OBJECTS_IN_QUERY) {
+                store.construct(dataset, commit, query.replace("%s", values(list.subList(i, Math.min(list.size(), i + OBJECTS_IN_QUERY))))).find().forEach(found::add);
+            }
+            return found;
         }
-        return found;
+
+        List<Triple> objects(Node graph, Collection<Node> subjects) {
+            return construct(subjects, "CONSTRUCT { ?s ?p ?o } { GRAPH <" + graph.getURI() + "> { VALUES ?s { %s } ?s ?p ?o } }");
+        }
+    }
+
+    private List<Triple> construct(String dataset, UUID commit, Collection<Node> objects, String query) {
+        return new Reader(store, dataset, commit).construct(objects, query);
     }
 
     private Map<Node, Map<Node, Set<Node>>> objects(String dataset, UUID commit, Node graph, Collection<Node> subjects) {
-        return index(construct(dataset, commit, subjects, "CONSTRUCT { ?s ?p ?o } { GRAPH <" + graph.getURI() + "> { VALUES ?s { %s } ?s ?p ?o } }"));
+        return index(new Reader(store, dataset, commit).objects(graph, subjects));
     }
 
     /** One calculation. */
     private final class Calculation {
         private final String dataset;
         private final Since project;
+        private final Prepared prepared;
         private final UUID target;
         private final Map<List<String>, Side> choices = new HashMap<>();
         private final Map<Node, WorkingData> now;
@@ -151,10 +172,11 @@ public class Transfer {
         private final List<Finding> findings = new ArrayList<>();
         private final Set<Node> deleted = new HashSet<>();
 
-        Calculation(String dataset, Since project, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices) {
+        Calculation(String dataset, Prepared prepared, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices) {
             this.now = now;
             this.dataset = dataset;
-            this.project = project;
+            this.prepared = prepared;
+            this.project = prepared.since();
             this.target = target;
             choices.forEach(choice -> this.choices.put(key(choice.graph(), choice.subject(), choice.predicate()), choice.use()));
         }
@@ -187,6 +209,7 @@ public class Transfer {
                     sources.computeIfAbsent(to, p -> new ArrayList<>()).add(part);
                 }
             });
+            findCompleteModels();
             sources.forEach((to, from) -> {
                 if (from.equals(List.of(to)) && isSame(to)) {
                     copy(to);
@@ -195,10 +218,40 @@ public class Transfer {
                     from.forEach(part -> merge(part, to, done));
                 }
             });
+            moveLinks(sources);
             findReferences();
             changes.graphs().values().removeIf(GraphChange::isEmpty);
             return new Result(new Content(changes, unchanged), findings.stream().distinct()
                     .sorted(Comparator.comparing(Finding::kind).thenComparing(f -> f.graph() + " " + f.subject() + " " + f.predicate())).toList());
+        }
+
+        // [impl->dsn~project-complete-models~1]
+        private void findCompleteModels() {
+            prepared.replaced().forEach((model, old) -> {
+                var part = Part.of(old).orElseThrow();
+                // A newer model has a finding of its own.
+                boolean isNew = newest(now, part).filter(data -> isLater(data, before(old))).isPresent();
+                findings.add(Finding.ofGraph(isNew || isSame(part) ? Kind.COMPLETE_MODEL : Kind.COMPLETE_MODEL_OLD, old, model, null));
+            });
+            prepared.different().forEach((model, old) -> findings.add(Finding.ofGraph(Kind.DIFFERENT_MODEL, old, model, null)));
+        }
+
+        /** Other data of the project can refer to a complete model that is not in the result. */
+        private void moveLinks(Map<Part, List<Part>> sources) {
+            var moved = new HashMap<Node, Node>();
+            prepared.replaced().forEach((model, old) -> moved.put(model, sources.entrySet().stream()
+                    .filter(entry -> entry.getValue().stream().anyMatch(part -> part.model().equals(old))).map(entry -> entry.getKey().model()).findFirst().orElse(old)));
+            changes.graphs().forEach((graph, change) -> {
+                for (var t : List.copyOf(change.additions())) {
+                    var next = t.getPredicate().equals(WorkingData.USES) ? moved.get(WorkingData.Link.of(t.getObject()).graph()) : null;
+                    if (next != null) {
+                        change.additions().remove(t);
+                        change.add(Triple.create(t.getSubject(), t.getPredicate(), new WorkingData.Link(next, project.base()).node()));
+                        // The service finds the commit for the link when it makes the revision.
+                        Part.of(graph).ifPresent(unchanged::remove);
+                    }
+                }
+            });
         }
 
         /** The working data that gets the changes. The result is null if there is nothing to compare. */

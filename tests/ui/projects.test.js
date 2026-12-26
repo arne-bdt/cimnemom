@@ -102,3 +102,12 @@ test('the start page shows the projects that need work', () => {
     view({ id: 'c' }, { checks: { counts: { PROJECTS: { INFO: 1 } } } }), view({ id: 'd', status: 'CANCELLED' }, { checks: { counts: { DATES: { WARNING: 1 } } } })]
   expect(projectsOf(list).map(({ project }) => project.id)).toEqual(['b', 'a'])
 })
+
+test('the results of the rules tell their state', () => {
+  const cell = (status, counts) => projects.cellOf(counts, 'RULES', { status }).text
+  expect(['OFF', 'WAITING', 'DONE', 'LEFT_OUT', 'INCOMPLETE'].map((status) => cell(status))).toEqual(['off', 'waits', 'none', 'not in the grid', 'not complete'])
+  expect(cell('DONE', { RULES: { WARNING: 2 } })).toBe('2 warnings')
+  expect(projects.textOf({ kind: 'RULE', message: 'The name is bad.', rules: 'Names' })).toBe('The name is bad. (Names)')
+  expect(projects.rulesText({ status: 'DONE', date: '2030-01-01', isOld: true })).toMatch(/2030-01-01.*newer data/)
+  expect([{ status: 'OFF', isOld: true }, { status: 'DONE', isOld: true }, { status: 'DONE', isOld: false }].map((rules) => projects.isRuling({ checks: { rules } }))).toEqual([false, true, false])
+})

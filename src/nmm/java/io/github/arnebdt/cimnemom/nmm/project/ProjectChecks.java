@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** Compares the open projects with their parents and with each other, in the background. */
-// [impl->dsn~project-checks~1]
+// [impl->dsn~project-checks~2]
 @Component
 public class ProjectChecks {
 
@@ -64,24 +64,27 @@ public class ProjectChecks {
      * @param isWaiting true if the service did not yet examine the newest version of a different open project. Then the comparison is not complete.
      * @param isLimited true if the user cannot see all findings, or if there are too many
      * @param problem  the reason why the service cannot compare the versions, or null
+     * @param rules    tells to which grid the results of the rule sets apply
      * @param counts   the number of the findings for each check and each severity
      * @param findings the findings, or null in a list of projects
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Result(UUID commit, UUID parent, Instant time, boolean isOld, boolean isWaiting, boolean isLimited, String problem,
-                  Map<Check, Map<Severity, Long>> counts, List<Finding> findings) {
+                  ProjectRules.State rules, Map<Check, Map<Severity, Long>> counts, List<Finding> findings) {
     }
 
     private final ProjectLog log;
     private final StoreClient store;
     private final WorkingDataCache workingData;
     private final Transfer transfer;
+    private final ProjectRules rules;
     private final NmmSettings settings;
     private final Map<Key, Own> known = new ConcurrentHashMap<>();
     private final Map<Key, Object> locks = new ConcurrentHashMap<>();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("project-checks").daemon().factory());
 
-    ProjectChecks(ProjectLog log, StoreClient store, WorkingDataCache workingData, Transfer transfer, NmmSettings settings) {
+    ProjectChecks(ProjectLog log, StoreClient store, WorkingDataCache workingData, Transfer transfer, ProjectRules rules, NmmSettings settings) {
+        this.rules = rules;
         this.log = log;
         this.store = store;
         this.workingData = workingData;
@@ -144,9 +147,10 @@ public class ProjectChecks {
 
     private Own calculate(String dataset, UUID head, UUID parent) {
         try {
-            var changes = store.changesSince(dataset, head, parent);
+            var prepared = transfer.prepare(dataset, store.changesSince(dataset, head, parent));
+            var changes = prepared.since();
             var index = ProjectIndex.of(changes.changes(), part -> workingData.of(dataset, changes.base(), part.model()) == null || workingData.of(dataset, head, part.model()) == null);
-            return new Own(head, parent, Instant.now(), transfer.calculate(dataset, changes, parent, List.of()).findings(), index, null);
+            return new Own(head, parent, Instant.now(), transfer.calculate(dataset, prepared, parent, workingData.of(dataset, parent), List.of()).findings(), index, null);
         } catch (StoreException | VersionException e) {
             // For example, nobody loaded the branch.
             return new Own(head, parent, Instant.now(), List.of(), ProjectIndex.EMPTY, e instanceof StoreException error ? error.detail() : e.getMessage());
@@ -194,13 +198,15 @@ public class ProjectChecks {
                 findings.addAll(ProjectIndex.compare(new ProjectIndex.Entry(project.id(), own.index()), entries,
                         (one, other) -> isAncestor(byId.get(one), byId.get(other), byBranch) || isAncestor(byId.get(other), byId.get(one), byBranch)));
             }
+            var ruled = rules.of(dataset, project, all, heads, access);
+            findings.addAll(ruled.findings());
             var visible = findings.stream().filter(finding -> finding.graph() == null || access.canRead(finding.graph())).toList();
             var counts = new TreeMap<Check, Map<Severity, Long>>();
             visible.forEach(finding -> counts.computeIfAbsent(finding.check(), check -> new TreeMap<>()).merge(finding.severity(), 1L, Long::sum));
             boolean isOld = waiting.contains(project.id());
             results.put(project.id(), new Result(own == null ? null : own.commit(), own == null ? null : own.parent(), own == null ? null : own.time(),
                     isOld, waiting.size() > (isOld ? 1 : 0),
-                    visible.size() < findings.size() || hasFindings && visible.size() > MAX_FINDINGS, own == null ? null : own.problem(), counts,
+                    visible.size() < findings.size() || ruled.isLimited() || hasFindings && visible.size() > MAX_FINDINGS, own == null ? null : own.problem(), ruled.state(), counts,
                     hasFindings ? visible.stream().sorted((a, b) -> a.severity().compareTo(b.severity())).limit(MAX_FINDINGS).toList() : null));
         }
         return results;

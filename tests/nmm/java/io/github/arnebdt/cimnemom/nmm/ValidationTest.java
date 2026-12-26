@@ -120,7 +120,7 @@ class ValidationTest extends GridTestBase {
     }
 
     // [utest->dsn~validation-interface~1]
-    // [utest->dsn~rule-sets~1]
+    // [utest->dsn~rule-sets~2]
     @Test
     void validatesForOneTask() throws Exception {
         putSshShapes();
@@ -221,7 +221,7 @@ class ValidationTest extends GridTestBase {
         assertThat(edit()).isNotEmpty();
     }
 
-    // [utest->dsn~rule-sets~1]
+    // [utest->dsn~rule-sets~2]
     @Test
     void keepsTheRuleSetsWithTheVersions() throws Exception {
         assertThat(send("GET", "/" + dataset + "/rule-sets", null).body()).contains("\"name\":\"profiles\"", "\"commit\":\"BACKGROUND\"");

@@ -90,7 +90,7 @@
             <TextInput size="sm" labelText="Short name" value={form.rule.name} on:input={(event) => put({ name: `${event.detail ?? ''}`.trim() })} />
             <TextInput size="sm" labelText="Title" value={form.rule.title} on:input={(event) => put({ title: `${event.detail ?? ''}` })} />
             {#each rules.TRIGGERS as [key, name] (key)}
-              <Select size="sm" labelText={name} selected={form.rule[key]} on:update={(event) => event.detail !== form.rule[key] && put({ [key]: event.detail })}>{#each rules.MODES as [value, label] (value)}<SelectItem {value} text={label} />{/each}</Select>
+              <Select size="sm" labelText={name} selected={form.rule[key]} on:update={(event) => event.detail !== form.rule[key] && put({ [key]: event.detail })}>{#each rules.modesOf(key) as [value, label] (value)}<SelectItem {value} text={label} />{/each}</Select>
             {/each}
             <Select size="sm" labelText="These results stop an action" selected={form.rule.severity} on:update={(event) => event.detail !== form.rule.severity && put({ severity: event.detail })}>{#each rules.SEVERITIES as [value, label] (value)}<SelectItem {value} text={label} />{/each}</Select>
           </div>

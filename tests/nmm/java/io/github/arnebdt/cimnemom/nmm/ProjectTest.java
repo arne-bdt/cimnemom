@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Projects in branches: their status, their comparison with the parent and with other projects, and the grid of the future. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
-        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "nmm.project-interval=300ms"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ProjectTest extends GridTestBase {
 
     private static final String OLD = "cgmes:model:EQ:example.org_north:20260101T003000Z";
@@ -165,7 +165,7 @@ class ProjectTest extends GridTestBase {
 
     // [utest->dsn~project-transfer~1]
     // [utest->dsn~project-update~1]
-    // [utest->dsn~project-checks~1]
+    // [utest->dsn~project-checks~2]
     @Test
     void theChangesGoIntoANewerModelOfTheParent() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -243,7 +243,7 @@ class ProjectTest extends GridTestBase {
     }
 
     // [utest->dsn~project-comparison~1]
-    // [utest->dsn~project-checks~1]
+    // [utest->dsn~project-checks~2]
     @Test
     void openProjectsAreComparedWithEachOther() throws Exception {
         var a = project("a", "2030-01-01", "");
@@ -281,7 +281,7 @@ class ProjectTest extends GridTestBase {
         assertThat(kinds(get(b))).contains("DUE");
     }
 
-    // [utest->dsn~project-checks~1]
+    // [utest->dsn~project-checks~2]
     @Test
     void theServiceExaminesProjectsInTheBackground() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -332,5 +332,114 @@ class ProjectTest extends GridTestBase {
         assertThat(grid.get("projects").toString()).isEqualTo("[\"" + conflict + "\",\"" + step + "\"]");
         assertProblem(post("/projects/grid", "{}"), 400, "invalid");
         assertThat(names(NEW, "main")).isEqualTo("n Station A Station B eq 2");
+    }
+
+    /** A complete model from a different program, with a later time than the model in the dataset. */
+    private void importModel(String branch, String id, String time, String stations) throws Exception {
+        var response = load(zip(model(id, "CoreEquipment", NORTH, time, 5, "eq")), "application/zip", "branch=" + branch);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        update(branch, insert("cgmes:model:EQ:example.org_north:" + time.replaceAll("[-:]", ""), stations));
+    }
+
+    // [utest->dsn~project-complete-models~1]
+    @Test
+    void aCompleteModelIsAListOfChanges() throws Exception {
+        var a = project("a", "2030-01-01", "");
+        var b = project("b", "2031-01-01", "");
+        importModel("a", id('8'), "2027-01-01T00:30:00Z", station(STATION, "A by a") + station(OTHER_STATION, "Station B") + station(WIND, "Wind"));
+        importModel("b", id('9'), "2027-02-01T00:30:00Z", station(STATION, "Station A") + station(OTHER_STATION, "B by b"));
+        // The two complete models have no conflict, because they change different objects.
+        assertThat(kinds(get(a))).containsExactly("COMPLETE_MODEL");
+        assertThat(kinds(get(b))).containsExactly("COMPLETE_MODEL");
+        var grid = json(post("/projects/grid", "{'date':'2031-12-31','planned':true}"));
+        assertThat(names(OLD, grid.get("branch").asString())).isEqualTo("n A by a B by b Wind eq");
+
+        // A usual merge would hide this change of the parent.
+        update("main", set(OLD, STATION, "IdentifiedObject.description", "new"));
+        assertThat(kinds(get(a))).containsExactly("COMPLETE_MODEL_OLD");
+        assertProblem(merge("a"), 412, "precondition_failed");
+        json(post("/projects/" + a + "/update", "{}"));
+        assertThat(kinds(get(a))).isEmpty();
+        assertThat(names(OLD, "a")).isEqualTo("n A by a Station B Wind eq");
+        assertThat(query("SELECT ?g { GRAPH ?g { <" + WIND + "> ?p ?o } } LIMIT 5", "&branch=a")).doesNotContain("2027");
+        assertThat(merge("a").statusCode()).isEqualTo(200);
+
+        // The parent now has the changes of the first project, and it gets a newer model.
+        load(model(id('7'), "CoreEquipment", NORTH, T2, 2, "eq"));
+        update("main", insert(NEW, station(STATION, "A by a") + station(OTHER_STATION, "B by main")));
+        assertThat(kinds(get(b))).containsExactly("VALUE", "NEWER_MODEL", "COMPLETE_MODEL");
+        assertProblem(merge("b"), 412, "precondition_failed");
+        json(post("/projects/" + b + "/update", ("{'choices':[{'graph':'" + NEW + "','subject':'" + OTHER_STATION + "','predicate':'" + CIM + "IdentifiedObject.name','use':'PROJECT'}]}")));
+        assertThat(names(NEW, "b")).isEqualTo("n A by a B by b eq");
+    }
+
+    // [utest->dsn~project-complete-models~1]
+    @Test
+    void otherDataFollowsTheChangesOfACompleteModel() throws Exception {
+        var id = project("a", "2030-01-01", "");
+        var time = "2027-01-01T00:30:00Z";
+        var response = load(zip(model(id('8'), "CoreEquipment", NORTH, time, 5, "eq new"), model(id('9'), "SteadyStateHypothesis", NORTH, time, 5, "ssh new", id('8'))),
+                "application/zip", "branch=a");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        update("a", insert("cgmes:model:EQ:example.org_north:20270101T003000Z", station(STATION, "Station A") + station(OTHER_STATION, "Station B")));
+        update("main", set(OLD, STATION, "IdentifiedObject.description", "new"));
+        json(post("/projects/" + id + "/update", "{}"));
+        var info = query("SELECT ?o { GRAPH <cgmes:model-info:SSH:example.org_north:20270101T003000Z> { ?s <https://arne-bdt.github.io/cimnemom/vocabulary#uses> ?o } }", "&branch=a");
+        assertThat(info).contains(OLD + "#" + head("a")).doesNotContain("EQ:example.org_north:2027");
+    }
+
+    private void putNameRule(String rules) throws Exception {
+        assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), """
+                @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> .
+                <http://example.org/Names> a sh:NodeShape ; sh:targetClass cim:Substation ; sh:property <http://example.org/Name> .
+                <http://example.org/Name> sh:path cim:IdentifiedObject.name ; sh:pattern "^[^!]*$" ; sh:message "The name is bad." .
+                """, "Content-Type", TURTLE).statusCode()).isBetween(200, 204);
+        assertThat(send("PUT", "/" + dataset + "/rule-sets", rules.replace('\'', '"'), "Content-Type", "application/json").statusCode()).isEqualTo(201);
+    }
+
+    private JsonNode rules(String id) throws Exception {
+        for (int i = 0; ; i++) {
+            var checks = get(id).get("checks");
+            var rules = checks.get("rules");
+            if (!rules.get("isOld").asBoolean() && !rules.get("status").asString().equals("WAITING")) {
+                return checks;
+            }
+            assertThat(i).as(rules.toString()).isLessThan(600);
+            Thread.sleep(50);
+        }
+    }
+
+    // [utest->dsn~project-rules~1]
+    @Test
+    void theRulesApplyToTheGridOfTheFuture() throws Exception {
+        update("main", set(OLD, OTHER_STATION, "IdentifiedObject.name", "old problem!"));
+        putNameRule("{'rules':[{'name':'names','title':'Names','shapes':['names'],'project':'BACKGROUND'}]}");
+        var good = project("good", "2030-01-01", "");
+        var bad = project("bad", "2031-01-01", "");
+        var conflict = project("conflict", "2032-01-01", "");
+        update("good", set(OLD, STATION, "IdentifiedObject.name", "good"));
+        update("bad", insert(OLD, station(WIND, "bad!")));
+        update("conflict", set(OLD, STATION, "IdentifiedObject.name", "other"));
+
+        assertThat(rules(good).get("rules").get("status").asString()).isEqualTo("DONE");
+        assertThat(kinds(get(good))).doesNotContain("RULE");
+        var checks = rules(bad);
+        assertThat(checks.get("rules").get("date").asString()).isEqualTo("2031-01-01");
+        assertThat(checks.get("counts").get("RULES").get("WARNING").asInt()).isEqualTo(1);
+        var finding = checks.get("findings").get(0);
+        assertThat(finding.get("subject").asString()).isEqualTo(WIND);
+        assertThat(finding.get("message").asString()).isEqualTo("The name is bad.");
+        assertThat(finding.get("rules").asString()).isEqualTo("Names");
+        assertThat(rules(conflict).get("rules").get("status").asString()).isEqualTo("LEFT_OUT");
+
+        // A necessary project with a later date moves the project to this date.
+        json(post("/projects/" + bad, "{'needs':['" + project("later", "2035-01-01", "") + "']}"));
+        assertThat(rules(bad).get("rules").get("date").asString()).isEqualTo("2035-01-01");
+        update("bad", set(OLD, WIND, "IdentifiedObject.name", "corrected"));
+        assertThat(rules(bad).get("counts").has("RULES")).isFalse();
+
+        putNameRule("{'rules':[{'name':'names','shapes':['names'],'project':'OFF'}]}");
+        assertThat(rules(bad).get("rules").get("status").asString()).isEqualTo("OFF");
+        assertProblem(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"a\",\"project\":\"REQUIRED\"}]}", "Content-Type", "application/json"), 400, "invalid");
     }
 }

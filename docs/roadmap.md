@@ -84,7 +84,7 @@ Goal: A planner can describe future changes as projects and get the network mode
 | Conflicts | It finds conflicts between projects when a date or a relation changes. It can check the resulting model. | B5: NP-67. B3: NP-68 |
 | Additional project data | It supports alternatives, attached files, search and an archive. It follows the CIM standard for projects when that standard is available. | B5: NF-35. B3: NP-59, NP-60, NP-61, NP-80. B1: NP-81 |
 
-[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts of M3 are open: attached files, alternatives, a search in the text of projects, and rule sets in the background.
+[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts of M3 are open: attached files, alternatives, and a search in the text of projects.
 
 ## M4: Frames, boundaries and model changes
 

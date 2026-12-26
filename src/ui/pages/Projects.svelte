@@ -73,7 +73,7 @@
             <tr><th scope="row" class="text"><a href={linkTo(project)}>{project.title}</a></th><td>{project.target}</td>
               <td>{STATUSES[project.status]}{#if isChangedAfterAgreement}<br /><span class="outdated">changed later</span>{/if}</td>
               {#each CHECKS as [name] (name)}
-                {const cell = $derived(cellOf(checks?.counts, name))}
+                {const cell = $derived(cellOf(checks?.counts, name, checks?.rules))}
                 <td>{#if !isOpen(project)}–{:else if checks?.problem}<span class="missing" title={checks.problem}>not possible</span>{:else if !checks?.commit}<span class="quiet">waits</span>{:else}<span class={cell.style}><span aria-hidden="true">{cell.sign}</span> {cell.text}</span>{#if checks.isOld || checks.isWaiting && name === 'PROJECTS'}{' '}<span class="quiet">(waits)</span>{/if}{/if}</td>
               {/each}
               <td>{project.type ?? ''}</td><td>{project.group ?? ''}</td><td>{project.responsible ?? ''}</td></tr>

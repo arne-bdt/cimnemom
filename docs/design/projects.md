@@ -89,19 +89,20 @@ Covers:
 Needs: impl, utest
 
 ### Checks in the Background
-`dsn~project-checks~1`
+`dsn~project-checks~2`
 
 Status: approved
 
 Every 5 seconds, the service compares the newest commits of the open projects and their parents with the last results. It calculates only the results with a new commit. The operator can change this time. The results are only in memory, because the service can calculate them again.
 
-A finding has a kind, a severity and the values of all sides. The severity `CONFLICT` needs a decision of a person. `WARNING` needs attention, and `INFO` is only information. The findings are in four groups:
+A finding has a kind, a severity and the values of all sides. The severity `CONFLICT` needs a decision of a person. `WARNING` needs attention, and `INFO` is only information. The findings are in five groups:
 
 | Check | Findings |
 |---|---|
 | `PARENT` | [Conflicts of the transfer](#transfer-of-changes), and links to objects that the other side deleted |
 | `MODEL` | The parent has a newer model |
 | `PROJECTS` | [Conflicts with other projects](#comparison-of-projects) |
+| `RULES` | [Results of the rule sets](#rules-for-the-future-grids) |
 | `DATES` | A target date in the past, or a necessary project that is later or cancelled |
 
 A result contains the commits that it applies to. The member `isOld` tells that a newer commit exists. The member `isWaiting` tells that the service did not yet examine a different open project. Then the comparison with other projects is not complete.
@@ -112,6 +113,52 @@ A test used one model of 80 MB as CIMXML and 200 open projects. All checks neede
 
 Covers:
 - `req~project-checks~1`
+
+Needs: impl, utest
+
+### Rules for the Future Grids
+`dsn~project-rules~1`
+
+Status: approved
+
+A rule set has the member [`project`](validation.md#rule-sets) with the value `OFF` or `BACKGROUND`. For each branch with projects, the service calculates one future grid with all open projects. The projects with the same date are one stage. If a necessary project is later, its date applies.
+
+For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
+
+The service does this for one grid at a time and writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no other data of the grid.
+
+The member `rules` tells the status and the date of the grid:
+
+| Status | Meaning |
+|---|---|
+| `OFF` | No rule set applies to projects |
+| `WAITING` | The service did not yet examine the project |
+| `DONE` | The findings are complete |
+| `LEFT_OUT` | The future grid does not contain the project |
+| `INCOMPLETE` | Some shapes gave no result |
+
+A user sees a finding only with the right to read all data that the rules used. The service keeps a maximum of 1000 findings for each project.
+
+A test used one model of 80 MB as CIMXML, one set of shapes, and 20 projects with 5 dates. The first examination needed 9 s. After the change of one date, it needed 7 s.
+
+Covers:
+- `req~project-rules~1`
+
+Needs: impl, utest
+
+### Complete Models
+`dsn~project-complete-models~1`
+
+Status: approved
+
+An imported complete model usually has a later scenario time, thus it is a new graph in the project. The service compares it with the newest graph of the same series at the start of the project. The differences become changes of this older graph. The [transfer](#transfer-of-changes), the comparison of projects and the future grid use only these changes. After an update, the project contains the changes and not the complete model. Links to the complete model then refer to the model of the parent.
+
+Two numbers with the same value are equal, also in a different form. If there are more than 100,000 differences, the service does not use them. The finding `DIFFERENT_MODEL` tells this. A usual cause is new identifiers.
+
+If the parent changed its model, a merge gets the status 412, and the user first updates the project. This applies only to the [structure](#rules-for-the-future-grids) of the grid. Operating data applies to one time, thus it stays as it is.
+
+Covers:
+- `req~project-complete-models~1`
 
 Needs: impl, utest
 
@@ -136,7 +183,7 @@ Status: approved
 
 The request contains `date` or a list of `projects`. The member `planned` includes projects without an agreement. The member `from` selects the branch at the start, and the default is `main`.
 
-The service sorts the projects by their relations and then by their target dates. It [transfers](#transfer-of-changes) the changes of one project after the other. An agreed project supplies the version with the agreement. If a project has a conflict, or if a necessary project is not in the grid, the service leaves it out.
+The service sorts the projects by their relations and then by their target dates. On the same date, agreed projects are first. It [transfers](#transfer-of-changes) the changes of one project after the other. An agreed project supplies the version with the agreement. If a project has a conflict, or if a necessary project is not in the grid, the service leaves it out.
 
 The result is a [temporary branch](versions.md#temporary-branches). Thus queries, tables, diagrams and rule sets operate on it. The answer also contains the included projects, and the reason for each project that is not in the grid.
 
@@ -157,7 +204,7 @@ Status: approved
 | List of projects | A time line, a table with one column for each check, a form for a new project, and the calculation of the future grid |
 | Project | The description, the findings with the values of all sides, the next steps and the history |
 
-The time line shows a shape and a color for the most important finding, and the table contains the same information as text. If a result is not complete, the page reads it again after 3 seconds.
+The time line shows a shape and a color for the most important finding, and the table contains the same information as text. The page of a project tells to which grid the results of the rules apply. If a result is not complete, the page reads it again after 3 seconds.
 
 If the parent has newer data, the page of the project shows each conflict with a selection of the correct side. The button "Use the newest data of the parent" sends the decisions. A merge into `main` uses the [review page](web-interface-editing.md#review-page).
 

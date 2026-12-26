@@ -29,7 +29,7 @@ class PackagesTest {
             Map.entry("context", List.of("access", "cache", "config", "model", "register", "store")),
             Map.entry("validation", List.of("cache", "config", "context", "model", "store")),
             Map.entry("change", List.of("access", "context", "model", "store", "validation")),
-            Map.entry("project", List.of("access", "cache", "change", "config", "model", "store")),
+            Map.entry("project", List.of("access", "cache", "change", "config", "model", "store", "validation")),
             Map.entry("exchange", List.of("access", "cache", "change", "context", "model", "register", "store")),
             Map.entry("web", List.of("access", "cache", "change", "config", "context", "exchange", "model", "project", "register", "settings", "store", "validation")));
 

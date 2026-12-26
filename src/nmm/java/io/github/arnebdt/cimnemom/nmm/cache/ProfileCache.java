@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 public class ProfileCache {
 
     private static final int MAX_SIZE = 8;
+    private static final List<String> STARTS = List.of(ProfileCatalog.SHAPES, ProfileDescription.START);
 
     private record Key(String dataset, SchemaCache.Key schemas, UUID commit, List<Node> graphs) {
     }
@@ -42,11 +43,19 @@ public class ProfileCache {
         return state.graphNames().stream().anyMatch(name -> name.toString().startsWith(ProfileCatalog.SHAPES));
     }
 
-    public ProfileCatalog of(RemoteState state) {
-        var starts = List.of(ProfileCatalog.SHAPES, ProfileDescription.START);
-        var graphs = state.graphNames().stream().filter(name -> starts.stream().anyMatch(name.toString()::startsWith))
+    /** A value that is equal for all versions with the same schemas, shapes and descriptions. */
+    public Object version(RemoteState state) {
+        return key(state);
+    }
+
+    private Key key(RemoteState state) {
+        var graphs = state.graphNames().stream().filter(name -> STARTS.stream().anyMatch(name.toString()::startsWith))
                 .sorted((a, b) -> a.toString().compareTo(b.toString())).toList();
-        var key = new Key(state.dataset(), schemas.key(state), graphs.isEmpty() ? null : store.lastChange(state.dataset(), state.commit(), graphs), graphs);
+        return new Key(state.dataset(), schemas.key(state), graphs.isEmpty() ? null : store.lastChange(state.dataset(), state.commit(), graphs), graphs);
+    }
+
+    public ProfileCatalog of(RemoteState state) {
+        var key = key(state);
         synchronized (catalogs) {
             var known = catalogs.get(key);
             if (known != null) {
@@ -55,7 +64,7 @@ public class ProfileCache {
         }
         var descriptions = new TreeMap<String, ProfProfile>();
         var shapes = new TreeMap<String, Graph>();
-        store.graphsWith(state.dataset(), state.commit(), starts).forEach((name, graph) -> {
+        store.graphsWith(state.dataset(), state.commit(), STARTS).forEach((name, graph) -> {
             if (name.toString().startsWith(ProfileCatalog.SHAPES)) {
                 shapes.put(name.toString(), graph);
             } else {

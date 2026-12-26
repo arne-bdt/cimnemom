@@ -41,8 +41,8 @@ class ProjectGuard implements BranchGuard {
             }
             var target = store.head(dataset, into);
             if (project.isOpen() && transfer.needsNewerModel(dataset, store.changesSince(dataset, store.head(dataset, branch), target), target)) {
-                throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + into + " has a newer model than the project \"" + project.title()
-                        + "\". After a merge, the newer model would not contain the project. First use the newest data of the parent in the project.");
+                throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + into + " has newer data than the project \"" + project.title()
+                        + "\". After a merge, one of the two would not be visible. First use the newest data of the parent in the project.");
             }
         });
     }

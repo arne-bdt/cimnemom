@@ -7,7 +7,8 @@ import { counted } from './names.js'
 export const STATUSES = { PLANNED: 'planned', AGREED: 'agreed', IN_OPERATION: 'in operation', CANCELLED: 'cancelled' }
 /** Each check is a column in the list. */
 export const CHECKS = [['PARENT', 'Parent', 'The parent and the project changed the same data.'], ['MODEL', 'New model', 'The parent has a newer model than the project.'],
-  ['PROJECTS', 'Other projects', 'Two open projects change the same objects.'], ['DATES', 'Dates', 'The target date is in the past, or a necessary project is later.']]
+  ['PROJECTS', 'Other projects', 'Two open projects change the same objects.'],
+  ['RULES', 'Rules', 'The grid of the target date does not conform to a rule, and the grid before does.'], ['DATES', 'Dates', 'The target date is in the past, or a necessary project is later.']]
 export const TODAY = () => new Date().toISOString().slice(0, 10)
 const pathOf = (base, ...parts) => [`${base}/projects`, ...parts.map(encodeURIComponent)].join('/')
 const post = (path, body, options) => change(path, { ...options, type: 'application/json', body: JSON.stringify(body) })
@@ -25,9 +26,12 @@ export const readGrid = (base, request) => post(pathOf(base, 'grid'), request)
 export const isOpen = (project) => !project.closed && (project.status === 'PLANNED' || project.status === 'AGREED')
 /** The service examines the projects in the background. Until then, a page cannot tell that there are no findings. */
 export const isIncomplete = ({ checks }) => Boolean(checks && !checks.problem && (checks.isOld || checks.isWaiting))
+/** The rules need more time than the other checks. */
+export const isRuling = ({ checks }) => Boolean(checks?.rules && checks.rules.status !== 'OFF' && checks.rules.isOld)
+const RULINGS = { OFF: ['quiet', '–', 'off'], WAITING: ['quiet', '…', 'waits'], LEFT_OUT: ['quiet', '–', 'not in the grid'], INCOMPLETE: ['outdated', '▲', 'not complete'] }
 /** Do an action again while a result is not complete. */
 export const again = (views, action) => () => {
-  if (!views.some(isIncomplete)) return
+  if (!views.some((view) => isIncomplete(view) || isRuling(view))) return
   const timer = setTimeout(action, 3000)
   return () => clearTimeout(timer)
 }
@@ -35,8 +39,12 @@ export const isEditable = (project) => !project.closed && project.status !== 'IN
 
 const KINDS = [['CONFLICT', 'conflict', 'missing', '✖'], ['WARNING', 'warning', 'outdated', '▲'], ['INFO', 'note', 'edited', 'ℹ']]
 /** The most important result of a check, for one cell of the list. */
-export function cellOf(counts, name) {
+export function cellOf(counts, name, rules) {
   const [key, text, style, sign] = KINDS.find(([severity]) => name ? counts?.[name]?.[severity] : Object.values(counts ?? {}).some((check) => check[severity])) ?? []
+  if (!key && name === 'RULES' && RULINGS[rules?.status]) {
+    const [ruled, mark, words] = RULINGS[rules.status]
+    return { style: ruled, sign: mark, text: words }
+  }
   if (!key) return { style: 'good', sign: '●', text: 'none' }
   const count = (name ? [counts[name]] : Object.values(counts)).reduce((sum, check) => sum + (check[key] ?? 0), 0)
   return { style, sign, text: counted(count, text) }
@@ -88,6 +96,9 @@ const TEXTS = {
   MISSING_OBJECT: 'The project refers to an object that the parent deleted.',
   STILL_USED: 'The project deletes this object, and the parent refers to it.',
   NEWER_MODEL: 'The parent has a newer model.',
+  COMPLETE_MODEL: 'The project contains a complete model. The service uses only its differences to the model of the parent.',
+  COMPLETE_MODEL_OLD: 'The parent changed this model. The complete model of the project does not contain these changes.',
+  DIFFERENT_MODEL: 'The project contains a complete model with too many differences. Possibly its objects have new identifiers. The service cannot combine it with changes of the parent.',
   OTHER_VALUE: 'The two projects give this property different values.',
   OTHER_DELETES: 'The other project deletes an object that this project uses.',
   OTHER_USES: 'This project deletes an object that the other project uses.',
@@ -97,7 +108,15 @@ const TEXTS = {
   NEEDS_LATER: 'This project needs a project with a later target date.',
   NEEDS_CANCELLED: 'This project needs a project that is cancelled.',
 }
-export const textOf = (finding) => TEXTS[finding.kind] ?? finding.kind
+export const textOf = (finding) => finding.kind === 'RULE' ? `${finding.message ?? 'The data does not conform to a rule.'} (${finding.rules})` : TEXTS[finding.kind] ?? finding.kind
+/** Why there are no findings of the rule sets, or for which grid they are. */
+export function rulesText(rules) {
+  if (!rules || rules.status === 'OFF') return 'No rule set applies to open projects. A model administrator can change this on the page "Rules".'
+  if (rules.status === 'WAITING') return 'The service did not yet apply the rules to the grid with this project.'
+  if (rules.status === 'LEFT_OUT') return 'The grid of the future does not contain this project, because it has a conflict or because a necessary project is not in the grid.'
+  return [`This applies to the grid of ${rules.date}, with all open projects up to this date.`, rules.status === 'INCOMPLETE' && 'Some rules gave no result.',
+    rules.isOld && 'There is newer data, and the service examines it now.'].filter(Boolean).join(' ')
+}
 
 export const keyOf = ({ graph, subject, predicate }) => [graph, subject ?? '', predicate ?? ''].join(' ')
 /** The conflicts with the parent. The user decides about each of them. */

@@ -20,10 +20,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.Triple;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -37,6 +42,9 @@ public class FutureGrids {
 
     /** Each result needs memory in the store. */
     private static final int MAX_GRIDS = 20;
+    /** If two projects have the same date, the agreed one is more important. */
+    private static final Comparator<Project> ORDER = Comparator.comparing(Project::target).thenComparing(project -> project.status() != Status.AGREED)
+            .thenComparing(project -> project.id().toString());
 
     /**
      * What a client asks for.
@@ -71,6 +79,27 @@ public class FutureGrids {
         }
     }
 
+    /**
+     * One project in a result.
+     *
+     * @param commit  the version of the result with this project and all projects before
+     * @param models  the working data that the project changes there
+     * @param objects the objects that the project changes there
+     */
+    record Step(UUID project, UUID commit, Set<Node> models, Set<Node> objects) {
+    }
+
+    private record Calculated(Grid grid, List<Step> steps) {
+    }
+
+    /**
+     * The grid with all open projects, also those without an agreement.
+     *
+     * @param dates the date when the grid contains each project. It is later than the target date if a necessary project is later.
+     */
+    record Stages(UUID start, List<Step> steps, Map<UUID, LocalDate> dates, Set<UUID> leftOut) {
+    }
+
     /** The versions that a result depends on. */
     private record Key(String dataset, UUID start, Map<UUID, UUID> commits, List<UUID> sequence, Map<UUID, List<UUID>> needs) {
     }
@@ -83,7 +112,7 @@ public class FutureGrids {
     private final Transfer transfer;
     private final ModelChanges changes;
     private final WorkingDataCache workingData;
-    private final Map<Key, Grid> grids = new LinkedHashMap<>(16, 0.75f, true);
+    private final Map<Key, Calculated> grids = new LinkedHashMap<>(16, 0.75f, true);
     private final Map<String, Object> locks = new ConcurrentHashMap<>();
 
     FutureGrids(ProjectLog log, StoreClient store, Transfer transfer, ModelChanges changes, WorkingDataCache workingData) {
@@ -100,13 +129,13 @@ public class FutureGrids {
             throw new VersionException(Code.INVALID, "The request needs the member date or projects.");
         }
         var all = log.list(dataset);
-        var byId = all.stream().collect(Collectors.toMap(Project::id, Function.identity()));
+        var byId = byId(all);
         if (request.projects() != null) {
             request.projects().stream().filter(id -> !byId.containsKey(id)).findFirst().ifPresent(id -> {
                 throw ProjectLog.unknown(id);
             });
         }
-        var byBranch = all.stream().filter(project -> !project.closed()).collect(Collectors.toMap(Project::branch, Function.identity()));
+        var byBranch = byBranch(all);
         var heads = store.branches(dataset);
         if (!heads.containsKey(from)) {
             throw new VersionException(Code.NOT_FOUND, "There is no branch " + from);
@@ -114,8 +143,33 @@ public class FutureGrids {
         var selected = all.stream().filter(Project::isOpen).filter(project -> heads.containsKey(project.branch()) && isBelow(project, from, byBranch))
                 .filter(project -> request.projects() != null ? request.projects().contains(project.id())
                         : !project.target().isAfter(request.date()) && (project.status() == Status.AGREED || Boolean.TRUE.equals(request.planned())))
-                .sorted(Comparator.comparing(Project::target).thenComparing(project -> project.id().toString())).toList();
+                .sorted(ORDER).toList();
+        return calculate(dataset, heads, from, sequence(selected, byId, byBranch), byId, byBranch).grid().visible(access);
+    }
+
+    private static Map<UUID, Project> byId(List<Project> all) {
+        return all.stream().collect(Collectors.toMap(Project::id, Function.identity()));
+    }
+
+    private static Map<String, Project> byBranch(List<Project> all) {
+        return all.stream().filter(project -> !project.closed()).collect(Collectors.toMap(Project::branch, Function.identity()));
+    }
+
+    /** Add all open projects to a branch, in the sequence in which the grid will contain them. */
+    // [impl->dsn~project-rules~1]
+    Stages stages(String dataset, List<Project> all, Map<String, StoreClient.Ref> heads, String from) {
+        var byId = byId(all);
+        var byBranch = byBranch(all);
+        var selected = all.stream().filter(Project::isOpen).filter(project -> heads.containsKey(project.branch()) && isBelow(project, from, byBranch)).sorted(ORDER).toList();
+        var dates = new HashMap<UUID, LocalDate>();
         var sequence = sequence(selected, byId, byBranch);
+        sequence.forEach(project -> dates.put(project.id(), needs(project, byId, byBranch).stream().map(other -> dates.get(other.id())).filter(Objects::nonNull)
+                .filter(date -> date.isAfter(project.target())).max(Comparator.naturalOrder()).orElse(project.target())));
+        var result = calculate(dataset, heads, from, sequence.stream().sorted(Comparator.comparing(project -> dates.get(project.id()))).toList(), byId, byBranch);
+        return new Stages(heads.get(from).commit(), result.steps(), dates, result.grid().leftOut().stream().map(LeftOut::project).collect(Collectors.toSet()));
+    }
+
+    private Calculated calculate(String dataset, Map<String, StoreClient.Ref> heads, String from, List<Project> sequence, Map<UUID, Project> byId, Map<String, Project> byBranch) {
         var commits = new HashMap<UUID, UUID>();
         sequence.forEach(project -> commits.put(project.id(), project.status() == Status.AGREED ? project.agreed() : heads.get(project.branch()).commit()));
         var needs = new HashMap<UUID, List<UUID>>();
@@ -126,7 +180,7 @@ public class FutureGrids {
             var known = known(dataset, key);
             var grid = known != null ? known : calculate(dataset, key, sequence, byBranch);
             remember(key, grid);
-            return grid.visible(access);
+            return grid;
         }
     }
 
@@ -166,20 +220,20 @@ public class FutureGrids {
     }
 
     /** A result that still exists and that nobody changed. The store deletes a branch that nobody used for one day. */
-    private Grid known(String dataset, Key key) {
-        Grid grid;
+    private Calculated known(String dataset, Key key) {
+        Calculated grid;
         synchronized (grids) {
             grid = grids.get(key);
         }
         try {
-            return grid != null && store.head(dataset, grid.branch()).equals(grid.commit()) ? grid : null;
+            return grid != null && store.head(dataset, grid.grid().branch()).equals(grid.grid().commit()) ? grid : null;
         } catch (StoreException e) {
             return null;
         }
     }
 
-    private void remember(Key key, Grid grid) {
-        var old = new HashMap<Key, Grid>();
+    private void remember(Key key, Calculated grid) {
+        var old = new HashMap<Key, Calculated>();
         synchronized (grids) {
             grids.put(key, grid);
             var iterator = grids.entrySet().iterator();
@@ -189,7 +243,7 @@ public class FutureGrids {
                 iterator.remove();
             }
         }
-        old.forEach((oldKey, oldGrid) -> delete(oldKey.dataset(), oldGrid.branch()));
+        old.forEach((oldKey, oldGrid) -> delete(oldKey.dataset(), oldGrid.grid().branch()));
     }
 
     private void delete(String dataset, String branch) {
@@ -200,7 +254,7 @@ public class FutureGrids {
         }
     }
 
-    private Grid calculate(String dataset, Key key, List<Project> sequence, Map<String, Project> byBranch) {
+    private Calculated calculate(String dataset, Key key, List<Project> sequence, Map<String, Project> byBranch) {
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         String branch;
@@ -212,6 +266,7 @@ public class FutureGrids {
             var head = key.start();
             var now = new HashMap<>(workingData.of(dataset, head));
             var added = new ArrayList<UUID>();
+            var steps = new ArrayList<Step>();
             var leftOut = new ArrayList<LeftOut>();
             for (var project : sequence) {
                 var missing = key.needs().get(project.id()).stream().filter(id -> !added.contains(id)).findFirst();
@@ -222,7 +277,7 @@ public class FutureGrids {
                 var commit = key.commits().get(project.id());
                 var parent = byBranch.get(project.parent());
                 var since = store.changesSince(dataset, commit, parent == null || parent.status() == Status.IN_OPERATION ? key.start() : key.commits().get(parent.id()));
-                var result = transfer.calculate(dataset, since, head, now, List.of());
+                var result = transfer.calculate(dataset, transfer.prepare(dataset, since), head, now, List.of());
                 if (!result.conflicts().isEmpty()) {
                     leftOut.add(new LeftOut(project.id(), Reason.CONFLICT, null, result.conflicts()));
                     continue;
@@ -242,8 +297,11 @@ public class FutureGrids {
                     }
                 }
                 added.add(project.id());
+                var models = result.content().changes().graphs().keySet().stream().flatMap(graph -> Part.of(graph).stream()).map(Part::model).collect(Collectors.toSet());
+                steps.add(new Step(project.id(), head, models, models.stream().map(result.content().changes().graphs()::get).filter(Objects::nonNull)
+                        .flatMap(change -> Stream.concat(change.additions().stream(), change.deletions().stream())).map(Triple::getSubject).collect(Collectors.toSet())));
             }
-            return new Grid(branch, head, added, leftOut);
+            return new Calculated(new Grid(branch, head, added, leftOut), steps);
         } catch (RuntimeException e) {
             delete(dataset, branch);
             throw e;
