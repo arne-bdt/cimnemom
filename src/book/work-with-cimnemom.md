@@ -168,6 +168,12 @@ The table names a transformer with 143 % of its limit. Open it, select "Make a c
 
 All this happens in your own copy of the data. If the idea is good, make a [project](#plan-the-grid-of-the-future) from it. If not, discard it.
 
+### Where is space for a solar park?
+
+Somebody wants to connect 20 MW. Where can the grid carry it? Select "Capacity for connections" as the calculation, and "GENERATION" as the new connection. The module tries each voltage level: it adds power until the first line, transformer or voltage leaves its limits. The table shows the free capacity in megawatts, and what stops you.
+
+Read the numbers with care. Each one assumes that nobody else connects anything. Two parks that each fit alone possibly do not fit together. And all elements are in service: with one [failed line](./power-flow#what-if-a-line-fails), there is less space.
+
 ### What changed since the last hour?
 
 Yesterday's calculation had a solution, and today's has none. Go to "Compare" and select the two times. The first table names each property that is different: the active power of 73 loads, for example, with a sum of +2,084 MW. Select the line, and the largest changes are at the top. This is usually where the search ends.

@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~4]
+// [utest->dsn~ui-calculation~5]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -80,6 +80,15 @@ describe('the calculations', () => {
     expect(found.map(calculations.outageProblem)).toEqual(['No solution', '2 violated limits', 'Load without a supply'])
     // No problem is different from "not examined".
     expect([calculations.outagesOfRuns([run('t1', [])]), calculations.outagesOfRuns([run('t1', undefined)])]).toEqual([[], null])
+  })
+  it('show the smallest capacity of each place', () => {
+    const place = (name, capacity, change) => ({ object: 'level', name, capacity, limit: null, isUnknown: false, ...change })
+    const run = (scenarioTime, capacities) => ({ scenarioTime, result: { converged: true, capacities } })
+    const found = calculations.capacitiesOfRuns([run('t1', [place('bus 1', 20), place('bus 2', 5, { limit: { kind: 'OVERLOAD' } })]), run('t2', [place('bus 1', 10, { isUnknown: true }), place('bus 2', 7), place('bus 3', 500)]), { status: 'WAITING' }])
+    expect(found.map(({ name, capacity, time }) => [name, capacity, time])).toEqual([['bus 2', 5, 't1'], ['bus 1', 10, 't2'], ['bus 3', 500, 't2']])
+    expect(found.map(calculations.capacityReason)).toEqual(['Overload', 'No solution with more power', 'The largest examined power'])
+    expect(calculations.capacitiesOfRuns([run('t1', undefined)])).toBe(null)
+    expect(['POWER_FLOW', 'CAPACITY', undefined].map((name) => calculations.isReport({ request: { function: name } }))).toEqual([false, true, false])
   })
   it('do not use a choice that the grid does not contain any more', () => {
     expect([calculations.authorityOf('b', ['a', 'b']), calculations.authorityOf('b', ['a']), calculations.authorityOf('c', ['a', 'b'])]).toEqual(['b', '', ''])

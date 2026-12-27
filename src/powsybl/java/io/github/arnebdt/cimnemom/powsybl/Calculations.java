@@ -31,12 +31,12 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /** Executes the calculations, and keeps their status in memory. */
-// [impl->dsn~calculation-module-interface~4]
+// [impl->dsn~calculation-module-interface~5]
 @Component
 class Calculations implements DisposableBean {
 
     /** An older client sends no function. Then it is a power flow. */
-    enum Function { POWER_FLOW, OUTAGES }
+    enum Function { POWER_FLOW, OUTAGES, CAPACITY }
 
     enum Status { WAITING, LOADING, CALCULATING, STORING, DONE, FAILED;
         boolean isDone() {
@@ -46,7 +46,7 @@ class Calculations implements DisposableBean {
 
     /**
      * @param commit      the version with the inputs
-     * @param branch      the branch for the result. Outages have no result for the model, thus they need no branch.
+     * @param branch      the branch for the result. Only a power flow has a result for the model, thus the other functions need no branch.
      * @param authority   the authority of the result, or null if the grid has only one
      * @param incomplete  true if a missing model is not an error
      * @param key         the permission for the requests of this calculation
@@ -55,7 +55,7 @@ class Calculations implements DisposableBean {
                    Map<String, String> parameters, Function function) {
 
         private boolean isPowerFlow() {
-            return function != Function.OUTAGES;
+            return function == null || function == Function.POWER_FLOW;
         }
     }
 
@@ -64,10 +64,11 @@ class Calculations implements DisposableBean {
 
     /**
      * @param violations   the violated limits, or null without a solution
-     * @param outages      the outages with a problem, or null for a power flow
+     * @param outages      the outages with a problem, or null for a different function
+     * @param capacities   the free capacity of each place, or null for a different function
      * @param milliseconds the duration of each step
      */
-    record Result(boolean converged, List<Value> values, List<Limits.Violation> violations, List<Outages.Outage> outages, Map<String, Long> milliseconds) {
+    record Result(boolean converged, List<Value> values, List<Limits.Violation> violations, List<Outages.Outage> outages, List<Capacities.Capacity> capacities, Map<String, Long> milliseconds) {
     }
 
     /** @param message the reason for a failure, or the progress */
@@ -112,6 +113,9 @@ class Calculations implements DisposableBean {
             throw new VersionException(Code.INVALID, "The members dataset, commit and key are mandatory, and branch for a power flow.");
         }
         var parameters = Parameters.examine(request.parameters() == null ? Map.of() : request.parameters());
+        if (request.function() == Function.CAPACITY) {
+            Parameters.capacities(parameters);
+        }
         var state = new State(id, Status.WAITING, null, null);
         if (!states.add(id, state)) {
             throw new VersionException(Code.EXISTS, "There is already a calculation " + id + ".");
@@ -177,7 +181,7 @@ class Calculations implements DisposableBean {
             start = measure(times, "calculate", start);
             // Without a solution, the voltages of the last step have no meaning.
             var limits = answer.isFullyConverged() ? Limits.of(entry.loaded().network()) : null;
-            var result = new Result(answer.isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), null, times);
+            var result = new Result(answer.isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), null, null, times);
             if (!answer.isFullyConverged()) {
                 networks.giveBack(entry);
                 entry = null;
@@ -186,16 +190,14 @@ class Calculations implements DisposableBean {
             }
             if (!request.isPowerFlow()) {
                 next(id, Status.CALCULATING, result);
-                var report = outages(id, entry.loaded().network(), parameters, values);
-                measure(times, "outages", start);
+                var report = examine(id, request.function(), entry.loaded().network(), parameters, values, result);
+                measure(times, request.function() == Function.OUTAGES ? "outages" : "capacity", start);
                 // The analysis used variants of the network. The next power flow starts without the old cache.
                 deleteCache(entry.loaded().network());
                 entry.setResult(null);
                 networks.giveBack(entry);
                 entry = null;
-                var all = new ArrayList<>(report.values());
-                result.values().stream().filter(value -> value.name().equals(VIOLATED) || value.name().equals(HIGHEST)).map(value -> new Value(value.name() + " without an outage", value.value(), value.unit())).forEach(all::add);
-                set(id, Status.DONE, null, new Result(true, all, result.violations(), report.outages(), times));
+                set(id, Status.DONE, null, report);
                 return;
             }
             // The user sees the values of the result while the service stores it.
@@ -224,10 +226,28 @@ class Calculations implements DisposableBean {
         }
     }
 
+    /** Calculate many cases of the grid. The result contains only a report. */
     // [impl->dsn~powsybl-outages~2]
-    private Outages.Report outages(UUID id, Network network, LoadFlowParameters parameters, Map<String, String> values) {
+    // [impl->dsn~powsybl-capacity~1]
+    private Result examine(UUID id, Function function, Network network, LoadFlowParameters parameters, Map<String, String> values, Result base) {
+        if (function == Function.OUTAGES) {
+            var report = Outages.examine(network, parameters, Parameters.outages(values), cases, progress(id, "outages"));
+            return new Result(true, withBase(report.values(), base, " without an outage"), base.violations(), report.outages(), null, base.milliseconds());
+        }
+        var report = Capacities.examine(network, parameters, Parameters.capacities(values), cases, progress(id, "places"));
+        return new Result(true, withBase(report.values(), base, " without a new connection"), base.violations(), null, report.capacities(), base.milliseconds());
+    }
+
+    private static List<Value> withBase(List<Value> values, Result base, String text) {
+        var all = new ArrayList<>(values);
+        base.values().stream().filter(value -> value.name().equals(VIOLATED) || value.name().equals(HIGHEST)).map(value -> new Value(value.name() + text, value.value(), value.unit())).forEach(all::add);
+        return all;
+    }
+
+    /** Tells the user how many cases are complete, and stops the calculation if the user does not need it. */
+    private Outages.Progress progress(UUID id, String name) {
         var last = new AtomicLong(System.nanoTime());
-        return Outages.examine(network, parameters, Parameters.outages(values), cases, (done, all) -> {
+        return (done, all) -> {
             if (isDone(id)) {
                 throw new CancellationException();
             }
@@ -235,9 +255,9 @@ class Calculations implements DisposableBean {
             long before = last.get();
             // Each new message wakes the clients that wait. Thus not each outage has one.
             if (now - before > 1_000_000_000L && last.compareAndSet(before, now)) {
-                states.change(id, old -> old.status().isDone() ? old : new State(id, old.status(), done + " of " + all + " outages", old.result()));
+                states.change(id, old -> old.status().isDone() ? old : new State(id, old.status(), done + " of " + all + " " + name, old.result()));
             }
-        });
+        };
     }
 
     /** A result that the service must store. */
@@ -309,7 +329,7 @@ class Calculations implements DisposableBean {
         for (var item : items) {
             var times = new LinkedHashMap<>(item.result().milliseconds());
             measure(times, "store", start);
-            set(item.id(), Status.DONE, null, new Result(true, item.result().values(), item.result().violations(), null, times));
+            set(item.id(), Status.DONE, null, new Result(true, item.result().values(), item.result().violations(), null, null, times));
         }
     }
 

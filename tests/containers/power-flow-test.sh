@@ -29,7 +29,7 @@ branch=$(echo "$answer" | grep -o '"branch":"temporary-[^"]*"' | member branch)
 voltages() { curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:SV> { ?s <http://iec.ch/TC57/CIM100#SvVoltage.v> ?v } }" "$url/$name/sparql?branch=$1&mas=http://svedala.sd/CGMES" | tr -d '\r' | tail -1; }
 test "$(voltages "$branch")" -gt 0
 # The matrix library is native code. Without correct locks, many calculations at the same time stop the module.
-addresses=$(for _ in $(seq 24); do start '"voltageInitMode":"DC_VALUES"'; done; for _ in 1 2 3; do start "" OUTAGES; done)
+addresses=$(for _ in $(seq 24); do start '"voltageInitMode":"DC_VALUES"'; done; for function in CAPACITY OUTAGES OUTAGES OUTAGES; do start "" "$function"; done)
 for address in $addresses; do
   wait_for "$address"
   curl -fsS -X DELETE "$url$address"

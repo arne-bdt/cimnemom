@@ -203,6 +203,22 @@ Covers:
 
 Needs: dsn
 
+### Capacity for Connections
+`req~calculation-capacity~1`
+
+Status: approved
+
+The server must let a user calculate how much power a new connection can have at each voltage level. The new connection is a load or a generation. The user must have a selection by nominal voltage, and control of the largest power and of the power factor.
+
+The user must see the power, and the first limit that more power violates. The places with the smallest power must be first.
+
+Rationale: A distribution system operator gets many requests for new connections, for example for solar plants, heat pumps and charging stations. The table gives a first answer without a study for each request.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Calculation of Many Times
 `req~calculation-times~1`
 

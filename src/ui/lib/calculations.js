@@ -4,7 +4,7 @@ import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } f
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~4]
+// [impl->dsn~ui-calculation~5]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => status === 'DONE' || status === 'FAILED'
@@ -19,9 +19,10 @@ export function valuesOf(module, setting) {
 export const changedValues = (module, values) => Object.fromEntries(module.parameters.filter((item) => values[item.name] !== item.initial).map((item) => [item.name, values[item.name]]))
 export const withValues = (setting, module, values) => ({ module: module.name, parameters: { ...setting.parameters, [module.name]: changedValues(module, values) } })
 
-const FUNCTIONS = { POWER_FLOW: 'Power flow', OUTAGES: 'Outages (N-1)' }
+const FUNCTIONS = { POWER_FLOW: 'Power flow', OUTAGES: 'Outages (N-1)', CAPACITY: 'Capacity for connections' }
 export const functionText = (name) => FUNCTIONS[name] ?? valueText(name)
-export const isOutages = ({ request }) => request.function === 'OUTAGES'
+/** Only a power flow has a result that a user can open. The other functions give a report. */
+export const isReport = ({ request }) => Boolean(request.function) && request.function !== 'POWER_FLOW'
 /** The module with only the parameters of one function. The setting of the user keeps the others. */
 export const forFunction = (module, name) => ({ ...module, parameters: module.parameters.filter((item) => !item.function || item.function === name) })
 
@@ -78,7 +79,7 @@ export function progressOf({ runs }) {
   return { all: runs.length, done, failed, text: `${done} of ${runs.length} times complete${failed ? `, ${failed} without a result` : ''}` }
 }
 export const parametersText = ({ request }) => Object.entries(request.parameters).map(([name, value]) => `${name} = ${value}`).join(', ') || 'usual values'
-const STEPS = { load: 'Read the grid', calculate: 'Calculate', store: 'Store the result', outages: 'Examine the outages' }
+const STEPS = { load: 'Read the grid', calculate: 'Calculate', store: 'Store the result', outages: 'Examine the outages', capacity: 'Examine the places' }
 export const stepsOf = ({ result }) => Object.entries(result?.milliseconds ?? {}).map(([name, time]) => [STEPS[name] ?? name, secondsText(time)])
 export const secondsText = (milliseconds) => `${(milliseconds / 1000).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`
 /**
@@ -137,6 +138,19 @@ export function outagesOfRuns(runs) {
   const all = examined.flatMap((run) => run.result.outages.map((item) => ({ ...item, time: run.scenarioTime })))
   return Object.values(Object.groupBy(all, (item) => item.object)).map((items) => ({ ...items.sort(compare)[0], times: items.length })).sort(compare)
 }
+/** A module does not send more places for one time. */
+export const MOST_PLACES = 2000
+export const hasMorePlaces = (runs) => runs.some((run) => run.result?.capacities?.length >= MOST_PLACES)
+/** The free capacity of each place, at the time when it is the smallest. It is null if no run examined places. */
+export function capacitiesOfRuns(runs) {
+  const examined = runs.filter((run) => run.result?.capacities)
+  if (!examined.length) return null
+  const compare = (a, b) => a.capacity - b.capacity || a.name.localeCompare(b.name)
+  const all = examined.flatMap((run) => run.result.capacities.map((item) => ({ ...item, time: run.scenarioTime })))
+  // A voltage level can have more than one bus. The name then tells which one it is.
+  return Object.values(Object.groupBy(all, (item) => `${item.object} ${item.name}`)).map((items) => items.sort(compare)[0]).sort(compare)
+}
+export const capacityReason = ({ limit, isUnknown }) => limit ? problemText(limit) : isUnknown ? 'No solution with more power' : 'The largest examined power'
 export const valueOfRun = (run, name) => run.result?.values.find((item) => item.name === name)?.value ?? ''
 
 /** The newest older result for the same authorities and the same time, or undefined. */

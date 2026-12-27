@@ -867,7 +867,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~4]
+// [utest->dsn~ui-calculation~5]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   const { problems, dataset, heading } = start(page, `flow-${browserName}`)
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
@@ -980,6 +980,20 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await outages.getByRole('row').nth(1).getByRole('link').first().click()
     await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Power flow')
     expect(page.url()).toContain('commit')
+  })
+  await test.step('find the free capacity', async () => {
+    await page.goto(`/?dataset=${dataset}&view=calculation&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
+    await page.getByLabel('Calculation', { exact: true }).selectOption({ label: 'Capacity for connections' })
+    await page.getByText(/^Parameters: /).click()
+    await page.getByPlaceholder('Find a parameter').fill('capacity')
+    await page.getByLabel('Lowest nominal voltage (kV)').fill('100')
+    await button('Calculate the capacity').click()
+    const places = page.getByRole('region', { name: 'Free capacity' })
+    await expect(places.getByRole('row').nth(1)).toContainText(/Overload|voltage/, { timeout: 60_000 })
+    await page.getByLabel('Find a place').fill('STORFORS')
+    await expect(places.getByRole('row').nth(1)).toContainText('STORFORS')
+    await places.getByRole('link', { name: /STORFORS/ }).first().click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('STORFORS')
   })
   expect(problems).toEqual([])
 })

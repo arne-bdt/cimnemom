@@ -20,7 +20,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 /** The parameters of a calculation: their description, their examination, and their effect in PowSyBl. */
-// [impl->dsn~powsybl-parameters~2]
+// [impl->dsn~powsybl-parameters~3]
 final class Parameters {
 
     enum Type { BOOLEAN, INTEGER, NUMBER, TEXT, LIST }
@@ -50,6 +50,17 @@ final class Parameters {
             "Outages", Type.NUMBER, "0", null, false, Calculations.Function.OUTAGES);
     private static final Parameter OUTAGE_QUICK = new Parameter("outageQuick", "Quick calculation", "A generator at its reactive limit keeps this state after an outage. This needs a third of the time. "
             + "In a grid with a high load, some results are then not exact.", "Outages", Type.BOOLEAN, "false", null, false, Calculations.Function.OUTAGES);
+
+    private static final Parameter CAPACITY_KIND = new Parameter("capacityKind", "New connection", "LOAD takes power from the grid. GENERATION supplies power, for example from a solar plant.",
+            "Capacity", Type.TEXT, "LOAD", List.of("LOAD", "GENERATION"), false, Calculations.Function.CAPACITY);
+    private static final Parameter CAPACITY_MAXIMUM = new Parameter("capacityMaximum", "Largest power (MW)", "The module does not examine more power than this at one place.",
+            "Capacity", Type.NUMBER, "500", null, false, Calculations.Function.CAPACITY);
+    private static final Parameter CAPACITY_FACTOR = new Parameter("capacityPowerFactor", "Power factor", "The active power divided by the apparent power. With the value 1, the new connection has no reactive power.",
+            "Capacity", Type.NUMBER, "1", null, false, Calculations.Function.CAPACITY);
+    private static final Parameter CAPACITY_LOWEST = new Parameter("capacityMinNominalVoltage", "Lowest nominal voltage (kV)", "The module does not examine places with a lower nominal voltage.",
+            "Capacity", Type.NUMBER, "0", null, false, Calculations.Function.CAPACITY);
+    private static final Parameter CAPACITY_HIGHEST = new Parameter("capacityMaxNominalVoltage", "Highest nominal voltage (kV)", "The module does not examine places with a higher nominal voltage.",
+            "Capacity", Type.NUMBER, "2000", null, false, Calculations.Function.CAPACITY);
 
     /** These parameters write files, or the module itself controls them. */
     private static final Set<String> HIDDEN = Set.of("debugDir", "reportedFeatures", "networkCacheEnabled", "networkCacheScope", "networkVariantPoolSize",
@@ -98,9 +109,7 @@ final class Parameters {
     private static Map<String, Parameter> all() {
         var result = new LinkedHashMap<String, Parameter>();
         COMMON.forEach((name, common) -> result.put(name, common.parameter()));
-        result.put(OUTAGE_KINDS.name(), OUTAGE_KINDS);
-        result.put(OUTAGE_VOLTAGE.name(), OUTAGE_VOLTAGE);
-        result.put(OUTAGE_QUICK.name(), OUTAGE_QUICK);
+        List.of(OUTAGE_KINDS, OUTAGE_VOLTAGE, OUTAGE_QUICK, CAPACITY_KIND, CAPACITY_MAXIMUM, CAPACITY_FACTOR, CAPACITY_LOWEST, CAPACITY_HIGHEST).forEach(item -> result.put(item.name(), item));
         for (var item : new OpenLoadFlowProvider().getSpecificParameters()) {
             if (!HIDDEN.contains(item.getName())) {
                 var initial = item.getDefaultValue();
@@ -175,6 +184,23 @@ final class Parameters {
         var kinds = Arrays.stream(values.getOrDefault(OUTAGE_KINDS.name(), OUTAGE_KINDS.initial()).split(",")).filter(name -> !name.isEmpty()).map(Outages.Kind::valueOf).collect(Collectors.toSet());
         return new Outages.Options(kinds, Double.parseDouble(values.getOrDefault(OUTAGE_VOLTAGE.name(), OUTAGE_VOLTAGE.initial())),
                 Boolean.parseBoolean(values.getOrDefault(OUTAGE_QUICK.name(), OUTAGE_QUICK.initial())));
+    }
+
+    static Capacities.Options capacities(Map<String, String> values) {
+        double maximum = number(values, CAPACITY_MAXIMUM);
+        double factor = number(values, CAPACITY_FACTOR);
+        if (!(maximum > 0)) {
+            throw new VersionException(Code.INVALID, "The largest power must be more than 0.");
+        }
+        if (!(factor > 0 && factor <= 1)) {
+            throw new VersionException(Code.INVALID, "The power factor must be more than 0, and not more than 1.");
+        }
+        return new Capacities.Options(values.getOrDefault(CAPACITY_KIND.name(), CAPACITY_KIND.initial()).equals("GENERATION"), maximum, factor, number(values, CAPACITY_LOWEST),
+                number(values, CAPACITY_HIGHEST));
+    }
+
+    private static double number(Map<String, String> values, Parameter parameter) {
+        return Double.parseDouble(values.getOrDefault(parameter.name(), parameter.initial()));
     }
 
     /** Only these keys need the extension of the loads that stops the fast repetition of a calculation. */

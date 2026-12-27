@@ -143,7 +143,7 @@ The experiments show the state before these changes. Since then, the first part 
 | P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large |
 | P12 | **Phases and low voltage**: a schema with phases, a module that calculates unbalanced grids, and a view by region | D7 | large |
 
-P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. P5 answers the next question after a power flow. P7 shows why two hours or two results are different. With P6, new equipment is a copy of similar equipment. We recommend P8 and P9 next. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
+P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. P5 answers the next question after a power flow. P7 shows why two hours or two results are different. With P6, new equipment is a copy of similar equipment. P9 answers requests for new connections. We recommend P8 next. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
 
 ## Experiments
 
@@ -163,6 +163,7 @@ We used the two demo grids of ReliCapGrid on one computer with 12 processor core
 | Put a second transformer in parallel to one with a load of 143 % (P6, later) | One copy of 9 objects. The next power flow has no overload there |
 | Outages of 167 elements (P5, measured later) | 1.2 s. 16 outages violate a limit |
 | Outages of 8880 elements of a grid with 95 MB, 4 threads | 523 s with the exact method, 193 s with the quick one. Both find the same number of problems |
+| Free capacity of 107 places (P9, measured later) | 3 to 7 s. We compared 122 results with separate power flows, and all agree |
 
 ## Open points
 

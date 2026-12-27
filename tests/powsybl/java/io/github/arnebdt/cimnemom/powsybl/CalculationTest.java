@@ -69,7 +69,7 @@ class CalculationTest {
         return values.valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow().get("value");
     }
 
-    // [utest->dsn~calculation-module-interface~4]
+    // [utest->dsn~calculation-module-interface~5]
     // [utest->dsn~powsybl-networks~2]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {
@@ -120,7 +120,7 @@ class CalculationTest {
     // [utest->dsn~powsybl-outages~2]
     @Test
     void outagesGiveAReportAndChangeNothing() throws Exception {
-        assertThat(send("GET", "/modules", "", 200).get(0).get("functions").toString()).isEqualTo("[\"POWER_FLOW\",\"OUTAGES\"]");
+        assertThat(send("GET", "/modules", "", 200).get(0).get("functions").toString()).isEqualTo("[\"POWER_FLOW\",\"OUTAGES\",\"CAPACITY\"]");
         var before = run(calculate("", "")).get("result").get("values");
         var state = calculate("", ",\"function\":\"OUTAGES\",\"parameters\":{\"outageKinds\":\"LINE,TRANSFORMER\"}");
         assertThat(state.get("status").asString()).as(state.toString()).isEqualTo("DONE");
@@ -135,6 +135,18 @@ class CalculationTest {
         var after = run(calculate("", "")).get("result").get("values");
         assertThat(value(after, BALANCE).asDouble()).isCloseTo(value(before, BALANCE).asDouble(), within(0.5));
         assertThat(value(after, "Highest loading").asDouble()).isCloseTo(value(before, "Highest loading").asDouble(), within(0.1));
+    }
+
+    // [utest->dsn~powsybl-capacity~1]
+    @Test
+    void theCapacityIsAReport() throws Exception {
+        var state = calculate("", ",\"function\":\"CAPACITY\",\"parameters\":{\"capacityKind\":\"GENERATION\",\"capacityMinNominalVoltage\":\"100\"}");
+        assertThat(state.get("status").asString()).as(state.toString()).isEqualTo("DONE");
+        assertThat(state.get("branch").isNull()).isTrue();
+        var result = run(state).get("result");
+        assertThat(value(result.get("values"), "Examined places").asInt()).isEqualTo(result.get("capacities").size()).isPositive();
+        assertThat(result.get("capacities").get(0).propertyNames()).containsExactly("object", "name", "nominalVoltage", "capacity", "limit", "isUnknown");
+        assertThat(run(calculate("", "")).get("status").asString()).isEqualTo("DONE");
     }
 
     /** Each time has other loads. The results must belong to their time, although the module calculates two times at the same time. */
@@ -172,7 +184,7 @@ class CalculationTest {
         }
     }
 
-    // [utest->dsn~powsybl-parameters~2]
+    // [utest->dsn~powsybl-parameters~3]
     @Test
     void examinesTheParameters() {
         var all = Parameters.descriptions();

@@ -33,7 +33,7 @@ public class ModuleClient {
 
     /** What a module can calculate. */
     public enum Function {
-        POWER_FLOW("Power flow"), OUTAGES("Outages (N-1)");
+        POWER_FLOW("Power flow"), OUTAGES("Outages (N-1)"), CAPACITY("Capacity for connections");
 
         private final String title;
 
@@ -102,10 +102,23 @@ public class ModuleClient {
     }
 
     /**
-     * @param violations null if the module does not examine limits
-     * @param outages    null for a power flow
+     * The free capacity of one place.
+     *
+     * @param object         the IRI of the voltage level
+     * @param nominalVoltage in kV
+     * @param capacity       the power of a new connection in MW
+     * @param limit          the first limit that more power violates, or null
+     * @param isUnknown      true if there is no solution for more power
      */
-    public record Result(boolean converged, List<Value> values, List<Violation> violations, List<Outage> outages, Map<String, Long> milliseconds) {
+    public record Capacity(String object, String name, double nominalVoltage, double capacity, Violation limit, boolean isUnknown) {
+    }
+
+    /**
+     * @param violations null if the module does not examine limits
+     * @param outages    null for a different function
+     * @param capacities null for a different function
+     */
+    public record Result(boolean converged, List<Value> values, List<Violation> violations, List<Outage> outages, List<Capacity> capacities, Map<String, Long> milliseconds) {
     }
 
     /** @param message the reason for a failure, or the progress */

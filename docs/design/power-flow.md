@@ -172,7 +172,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~4`
+`dsn~calculation-module-interface~5`
 
 Status: approved
 
@@ -187,15 +187,17 @@ Each module must supply this interface. It can use any language.
 
 A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts. If the parameter has the member `function`, only this function uses it.
 
-The functions are `POWER_FLOW` and `OUTAGES`. A module without the list `functions` has only the power flow.
+The functions are `POWER_FLOW`, `OUTAGES` and `CAPACITY`. A module without the list `functions` has only the power flow.
 
-The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message`, `parameters` and `function`. The member `commit` is the version of the inputs, and `branch` gets the result. Outages have no result for the model, thus `branch` is then empty. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
+The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message`, `parameters` and `function`. The member `commit` is the version of the inputs, and `branch` gets the result. Only a power flow has a result for the model. For the other functions, `branch` is empty. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
 
 The status is `WAITING`, `LOADING`, `CALCULATING`, `STORING`, `DONE` or `FAILED`. The result contains a list of values with their units, and the duration of each step. It is available from `STORING`. Thus the user does not wait for the storage. While a long calculation operates, the message of the status can tell the progress.
 
 If the module examines limits, the result also contains the list `violations` with a maximum of 50 entries, the largest ones first. An entry has the members `object` (the IRI), `name`, `kind`, `value`, `limit`, `unit`, `percent` and `permittedSeconds`. The usual kinds are `OVERLOAD`, `HIGH_VOLTAGE` and `LOW_VOLTAGE`. An empty list means that there is no violation. A result without this list tells that the module did not examine the limits.
 
 For outages, the result also contains the list `outages` with a maximum of 100 entries, the most serious ones first. An entry has the members `object` (the IRI), `name`, `kind`, `status`, `lostLoad`, `lostGeneration`, `count` and `violations`. The status is `SOLVED` or `NO_SOLUTION`. The list `violations` contains a maximum of 10 of the `count` violations. The violations of the result are those without an outage.
+
+For the capacity, the result also contains the list `capacities` with a maximum of 2000 entries, the smallest ones first. An entry has the members `object` (the IRI of the voltage level), `name`, `nominalVoltage`, `capacity`, `limit` and `isUnknown`. The member `limit` is the first violation with more power. It is empty if the place can carry the largest examined power. If `isUnknown` is true, more power has no solution.
 
 The service starts one calculation for each scenario time. The module decides how many of them operate at the same time.
 
@@ -267,13 +269,13 @@ Covers:
 Needs: impl, utest
 
 ### Parameters of PowSyBl
-`dsn~powsybl-parameters~2`
+`dsn~powsybl-parameters~3`
 
 Status: approved
 
 The module describes ten parameters of PowSyBl with explanations of its own. The parameters of OpenLoadFlow come from its library with the mark `advanced`. Thus a new version of the library shows its new parameters without a change of the module.
 
-Three parameters are only for outages: the types of the elements, the lowest nominal voltage, and the quick calculation.
+Three parameters are only for outages: the types of the elements, the lowest nominal voltage, and the quick calculation. Five parameters are only for the capacity: load or generation, the largest power, the power factor, and the lowest and highest nominal voltage.
 
 These parameters are not available: files for tests, the network cache, and the lists of switches and transformers for this cache. The module controls them.
 
@@ -321,6 +323,26 @@ This needs approximately three times the time. With the parameter `outageQuick`,
 
 Covers:
 - `req~calculation-outages~1`
+
+Needs: impl, utest
+
+### Capacity with PowSyBl
+`dsn~powsybl-capacity~1`
+
+Status: approved
+
+The module first calculates the power flow of the grid. Then it adds a load without power to each bus of the selected voltage levels. For each bus, it searches the largest power. Each step calculates a power flow, and makes the possible range smaller. Two powers above the same limit tell approximately where the limit is. Thus most places need five steps. The search ends when the error is less than 2 % or 0.1 MW.
+
+- **Generation:** a new generation is a load with negative power. It does not control the voltage.
+- **Balance:** the generators compensate the new power, as they do in the power flow.
+- **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. A limit that is already violated only ends the search if the value becomes worse. The tolerance is 1 % for a loading and 0.1 % for a voltage.
+- **Places:** only the largest synchronous part of the grid. If an open switch divides a voltage level, each part is a place. The name then contains the busbars.
+- **Threads:** the search uses the threads and the prepared equations of the examination of [outages](#outages-with-powsybl).
+
+The result applies to one new connection at a time. Two new connections can have less power together. The calculation does not examine the failure of an element.
+
+Covers:
+- `req~calculation-capacity~1`
 
 Needs: impl, utest
 

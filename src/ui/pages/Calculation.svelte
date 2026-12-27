@@ -13,6 +13,7 @@
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
+  import Capacities from '../parts/Capacities.svelte'
   import Outages from '../parts/Outages.svelte'
   import Parameters from '../parts/Parameters.svelte'
   import Problem from '../parts/Problem.svelte'
@@ -172,11 +173,12 @@
           </Select>
         {/if}
       </div>
-      {#if !isFlow}<p>The module examines what happens if one element fails: each line, each transformer and each generator. The result is a report, and the data stays the same.</p>{/if}
+      {#if name === 'CAPACITY'}<p>The module adds a new connection at each voltage level, one after the other. It increases the power until a limit is violated. The result is a report, and the data stays the same. It does not examine the failure of an element.</p>
+      {:else if !isFlow}<p>The module examines what happens if one element fails: each line, each transformer and each generator. The result is a report, and the data stays the same.</p>{/if}
       <Parameters module={form} {values} onchange={(next) => { edited = { ...edited, [module.name]: next } }} />
       {#if isMissing}<Checkbox labelText="Calculate without the missing models" bind:checked={isIncomplete} />{/if}
       <div class="row">
-        <Button size="small" disabled={Boolean(task.text) || hasProblem || isFlow && owners.length > 1 && !owner || isMissing && !isIncomplete} on:click={() => start(module, name, values, isFlow ? owner : '', isMissing && isIncomplete)}>{isFlow ? 'Calculate the power flow' : 'Calculate the outages'}</Button>
+        <Button size="small" disabled={Boolean(task.text) || hasProblem || isFlow && owners.length > 1 && !owner || isMissing && !isIncomplete} on:click={() => start(module, name, values, isFlow ? owner : '', isMissing && isIncomplete)}>{isFlow ? 'Calculate the power flow' : name === 'CAPACITY' ? 'Calculate the capacity' : 'Calculate the outages'}</Button>
         <span class="quiet">{module.title}, {module.version}</span>
       </div>
     {/if}
@@ -194,7 +196,8 @@
   {const progress = $derived(calculations.progressOf(shown))}
   {const run = $derived(shown.runs[0])}
   {const values = $derived(calculations.valuesOfRuns(shown.runs))}
-  {const outages = $derived(calculations.isOutages(shown) ? calculations.outagesOfRuns(shown.runs) : null)}
+  {const outages = $derived(calculations.outagesOfRuns(shown.runs))}
+  {const capacities = $derived(calculations.capacitiesOfRuns(shown.runs))}
   {const inputs = $derived((item) => link({ view: 'object', object: item.object, at: `commit=${shown.commit}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? run.scenarioTime ?? '' }))}
   <section aria-label="Result">
     <h2>Result</h2>
@@ -202,7 +205,7 @@
       {#if progress.all > 1}{#if calculations.isDone(shown)}<strong class={progress.failed ? 'missing' : 'good'}>{progress.text}.</strong>{/if}
       {:else if shown.status === 'FAILED'}<strong class="missing">There is no result.</strong> {run.problem}
       {:else if outages}<strong class={outages.length ? 'missing' : 'good'}>{outages.length ? 'Some outages cause a problem.' : 'No outage causes a problem.'}</strong>
-      {:else if run.result?.converged && !calculations.isOutages(shown)}<strong class="good">The power flow has a solution.</strong>{/if}</div>
+      {:else if run.result?.converged && !calculations.isReport(shown)}<strong class="good">The power flow has a solution.</strong>{/if}</div>
     <dl class="facts">
       {#each progress.all === 1 ? run.result?.values ?? [] : values.same as { name, value, unit }, index (index)}<div><dt>{name}</dt><dd>{value}{unit ? ` ${unit}` : ''}</dd></div>{/each}
       {#if progress.all === 1}
@@ -232,7 +235,8 @@
     {/if}
     <Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => discard(shown)}>{calculations.isDone(shown) ? 'Discard' : 'Stop the calculation'}</Button>
     {#if outages}<Outages runs={shown.runs} linkOf={inputs} />{/if}
-    <Violations runs={shown.runs} title={calculations.isOutages(shown) ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} linkOf={(item) => calculations.isOutages(shown) ? inputs(item) : shown.status === 'DONE' && shown.branch ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : ''} />
+    {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} hasMore={calculations.hasMorePlaces(shown.runs)} linkOf={inputs} />{/if}
+    <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} linkOf={(item) => calculations.isReport(shown) ? inputs(item) : shown.status === 'DONE' && shown.branch ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : ''} />
     {#if progress.all > 1}
       <h3>Times</h3>
       <Table label="Results of the times" columns={['Time', 'Status', ...values.different.map(({ name, unit, isNumber }) => ({ text: unit ? `${name} (${unit})` : name, isNumber })), '']}>
