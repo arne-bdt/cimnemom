@@ -4,10 +4,10 @@ import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } f
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~6]
+// [impl->dsn~ui-calculation~7]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
-export const isDone = ({ status }) => status === 'DONE' || status === 'FAILED'
+export const isDone = ({ status }) => ['DONE', 'FAILED', 'STOPPED'].includes(status)
 
 /** The setting of the user: the module, and for each module only the parameters that are different from the usual values. */
 export const chosenModule = (modules, setting) => modules.find((module) => module.available && module.name === setting.module) ?? modules.find((module) => module.available) ?? null
@@ -21,6 +21,8 @@ export const withValues = (setting, module, values) => ({ module: module.name, p
 
 const FUNCTIONS = { POWER_FLOW: 'Power flow', OUTAGES: 'Outages (N-1)', CAPACITY: 'Capacity for connections' }
 export const functionText = (name) => FUNCTIONS[name] ?? valueText(name)
+/** The function and the start identify a calculation for the user. */
+export const titleOf = (name, created) => `${functionText(name)} of ${showTime(created)}`
 /** Only a power flow has a result that a user can open. The other functions give a report. */
 export const isReport = ({ request }) => Boolean(request.function) && request.function !== 'POWER_FLOW'
 /** The module with only the parameters of one function. The setting of the user keeps the others. */
@@ -54,10 +56,18 @@ export function startCalculation(base, selection, entries, { module, parameters,
   return change(`${base}/calculations?${address}`, { type: 'application/json', body: JSON.stringify({ module, ...name ? { function: name } : {}, parameters, ...authority ? { authority } : {}, ...times.length ? { scenarioTimes: times } : {}, incomplete }) })
 }
 
+/** Wait until the user sees the window. A hidden window sends no requests, thus it does not keep the session open. */
+const whenVisible = (signal) => new Promise((next) => {
+  if (!globalThis.document?.hidden) return next()
+  const examine = () => { if (document.hidden && !signal?.aborted) return; document.removeEventListener('visibilitychange', examine); next() }
+  document.addEventListener('visibilitychange', examine)
+  signal?.addEventListener('abort', examine, { once: true })
+})
 /** Tell each new status until the end. The service answers when the status changes, thus there is no delay. */
 export async function follow(base, calculation, tell, signal) {
   let state = calculation
   while (!isDone(state)) {
+    await whenVisible(signal)
     state = await read(`${base}/calculations/${state.id}?after=${state.change}`, signal)
     tell(state)
     // Many times end one after the other. The page then shows a group of changes and not each one.
@@ -65,17 +75,20 @@ export async function follow(base, calculation, tell, signal) {
   }
   return state
 }
-/** Stop a calculation, and delete its results. */
+/** Stop a calculation. Its entry stays in the list. */
+export const stop = (base, { id }) => change(`${base}/calculations/${id}/stop`)
+/** Delete a calculation and its results. */
 export const discard = (base, { id }) => change(`${base}/calculations/${id}`, { method: 'DELETE' })
 
-const STATUS = { WAITING: 'waits', LOADING: 'reads the grid', CALCULATING: 'calculates', STORING: 'has a result, and the service stores it', DONE: 'complete', FAILED: 'failed' }
+const STATUS = { WAITING: 'waits', LOADING: 'reads the grid', CALCULATING: 'calculates', STORING: 'has a result, and the service stores it', DONE: 'complete', FAILED: 'failed', STOPPED: 'stopped' }
 export const statusText = ({ status }) => STATUS[status] ?? status
 export const statusKind = ({ status }) => ({ DONE: 'good', FAILED: 'missing' })[status] ?? 'outdated'
 const timesText = (times) => times.length > 1 ? `${times.length} times from ${showTime(times[0])} to ${showTime(times.at(-1))}` : times[0] && showTime(times[0])
 export const inputsText = ({ request }) => [request.authorities.map(showAuthority).join(', ') || 'all authorities', timesText(request.scenarioTimes)].filter(Boolean).join(', ')
 /** How many runs ended, and how many of them have no result. */
 export function progressOf({ runs }) {
-  const [done, failed] = [runs.filter(isDone).length, runs.filter((run) => run.status === 'FAILED').length]
+  const failed = runs.filter((run) => run.status === 'FAILED').length
+  const done = failed + runs.filter((run) => run.status === 'DONE').length
   return { all: runs.length, done, failed, text: `${done} of ${runs.length} times complete${failed ? `, ${failed} without a result` : ''}` }
 }
 export const parametersText = ({ request }) => Object.entries(request.parameters).map(([name, value]) => `${name} = ${value}`).join(', ') || 'usual values'
@@ -125,7 +138,7 @@ const hasMore = (runs, list, name) => runs.some((run) => run.result?.[list] && N
 export const hasMoreOutages = (runs) => hasMore(runs, 'outages', 'Outages with a problem')
 export const hasMorePlaces = (runs) => hasMore(runs, 'capacities', 'Examined places')
 /** The list of the service contains no reports, because they can be large. The page then reads the calculation again. */
-export const needsReport = (calculation) => isReport(calculation) && calculation.status === 'DONE' && !calculation.runs.some((run) => run.result?.outages || run.result?.capacities)
+export const needsReport = (calculation) => isReport(calculation) && isDone(calculation) && calculation.runs.some((run) => run.status === 'DONE') && !calculation.runs.some((run) => run.result?.outages || run.result?.capacities)
 export const readCalculation = (base, { id }, signal) => read(`${base}/calculations/${id}`, signal)
 const KINDS = { LINE: 'Line', TRANSFORMER: 'Transformer', GENERATOR: 'Generator' }
 export const outageKind = ({ kind }) => KINDS[kind] ?? valueText(kind)
@@ -158,3 +171,35 @@ export const valueOfRun = (run, name) => run.result?.values.find((item) => item.
 /** The newest older result for the same authorities and the same time, or undefined. */
 export const previousResult = (list, item, run) => list.filter((other) => other.branch && other.id !== item.id && other.created < item.created && `${other.request.authorities}` === `${item.request.authorities}`
   && other.runs.some(({ status, scenarioTime }) => status === 'DONE' && scenarioTime === run.scenarioTime)).toSorted((a, b) => a.created < b.created ? 1 : -1)[0]
+/** The page does not follow the other calculations. Thus it reads the list again, because one of them possibly ended. */
+export const readPrevious = async (base, item, run) => previousResult(await readCalculations(base), item, run)
+
+// [impl->dsn~ui-calculation-overview~1]
+export const readOverview = (signal) => read('/calculations', signal)
+export const baseOf = ({ dataset }) => `/${encodeURIComponent(dataset)}`
+/** The words for the status of a calculation in the overview, with their styles. */
+export const STATES = { waiting: '', running: '', successful: 'good', failed: 'missing', stopped: 'outdated' }
+export const stateOf = ({ status }) => ({ WAITING: 'waiting', DONE: 'successful', FAILED: 'failed', STOPPED: 'stopped' })[status] ?? 'running'
+const RUNNING = { LOADING: 'reads the grid', STORING: 'stores the result' }
+/** What follows the word for the status: the progress, or the reason of a failure. */
+export function detailOf({ status, progress, problem, times }) {
+  const count = `${times.done + times.failed} of ${times.all} times`
+  if (status === 'FAILED') return problem ? `: ${problem}` : ''
+  if (status === 'DONE') return times.failed ? `, ${times.failed} of ${times.all} times failed` : ''
+  if (status === 'STOPPED') return times.all > 1 ? ` after ${count}` : ''
+  if (status === 'WAITING') return ''
+  const step = times.all > 1 ? count : progress ?? RUNNING[status]
+  return step ? `, ${step}` : ''
+}
+/** The choices of the filter: each status with the number of its calculations. */
+export const stateChoices = (list) => [['', `All (${list.length})`], ...Object.keys(STATES).map((state) => [state, `${state[0].toUpperCase()}${state.slice(1)} (${list.filter((item) => stateOf(item) === state).length})`])]
+/** The data of a calculation. For many times, the days are sufficient, because a longer text makes each row of the overview higher. */
+export const dataText = ({ authorities, times }) => [authorities.map(showAuthority).join(', ') || 'all authorities', times.all > 1 ? `${times.all} times, ${[...new Set([times.first, times.last].map(dayOf))].join(' to ')}` : times.first && showTime(times.first)].filter(Boolean).join(', ')
+/** The calculations that ended after the last answer, for a screen reader. */
+export const endsOf = (before, after) => after.filter((item) => isDone(item) && before.some((old) => old.id === item.id && !isDone(old))).map((item) => `${titleOf(item.function, item.created)}: ${stateOf(item)}.`).join(' ')
+/** Hours, minutes and seconds, for example 0:01:20 */
+export function durationText(milliseconds) {
+  const seconds = Math.round(milliseconds / 1000)
+  const two = (number) => String(number).padStart(2, '0')
+  return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`
+}

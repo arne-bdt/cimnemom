@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Calculations with external modules. */
-// [impl->dsn~calculation-interface~4]
+// [impl->dsn~calculation-interface~5]
 @RestController
 class CalculationController {
 
@@ -59,6 +59,13 @@ class CalculationController {
     @GetMapping("/modules")
     List<ModuleClient.Module> modules() {
         return modules.all();
+    }
+
+    /** The own calculations in all datasets. */
+    @Needs(Right.READ)
+    @GetMapping("/calculations")
+    List<Calculations.Summary> overview() {
+        return calculations.overview();
     }
 
     /** Start a calculation. The parameters of the address select the inputs, in the same way as for a context. */
@@ -102,7 +109,14 @@ class CalculationController {
         return calculations.get(dataset, id, after);
     }
 
-    /** Stop the calculation, and delete its results that nobody adopted. */
+    /** Stop the calculation. Its entry stays, but not its stored results. */
+    @Needs(Right.EDIT)
+    @PostMapping("/{dataset}/calculations/{id}/stop")
+    Calculation stop(@PathVariable String dataset, @PathVariable UUID id) {
+        return calculations.stop(dataset, id);
+    }
+
+    /** Stop the calculation, and delete its entry and its results that nobody adopted. */
     @Needs(Right.EDIT)
     @DeleteMapping("/{dataset}/calculations/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

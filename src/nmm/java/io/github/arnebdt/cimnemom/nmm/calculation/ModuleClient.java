@@ -67,9 +67,10 @@ public class ModuleClient {
                    Map<String, String> parameters, Function function) {
     }
 
-    public enum Status { WAITING, LOADING, CALCULATING, STORING, DONE, FAILED;
+    /** A module does not use STOPPED. The service sets it when the user stops the calculation. */
+    public enum Status { WAITING, LOADING, CALCULATING, STORING, DONE, FAILED, STOPPED;
         public boolean isDone() {
-            return this == DONE || this == FAILED;
+            return this == DONE || this == FAILED || this == STOPPED;
         }
     }
 

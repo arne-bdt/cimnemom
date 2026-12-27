@@ -277,7 +277,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~6`
+`dsn~ui-calculation~7`
 
 Status: approved
 
@@ -293,6 +293,10 @@ The page waits for each new status, and it shows the values of the result before
 - Adopt the result into the selected branch, or into the changes that nobody saved. If the user cannot change the branch, the page offers a new branch.
 - Discard the result.
 
+The heading of the result tells the function and the start of the calculation. The facts below it contain the module, the data and the parameters. The form above it is for the next calculation, thus it can show a different function.
+
+While the calculation operates, the user can stop it. The page then shows the values of the complete times. The user can discard a stopped calculation, but cannot open or adopt it.
+
 For many scenario times, the page offers one time, each day, and all times. It shows how many times are complete, and a table with one row for each time. A value that is the same for all times is above the table.
 
 The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time and the number of its times. The first 20 rows are visible. If the module did not examine the limits, there is no table.
@@ -302,6 +306,10 @@ For outages, the page shows a table with the element that fails, the problem, th
 For the capacity, the page shows a table with the voltage level, the free capacity, and the object with the first violated limit. The table also tells why more power is not possible. The user can find a place by its name, and change the sequence. For many times, each place has one row with its smallest capacity.
 
 The list of calculations contains no reports, because they can be large. The page reads a report when the user looks at it. If a list is not complete, the page tells it.
+
+The page follows only the calculation that the user sees, because a browser permits only some open requests to one service. A hidden window does not ask for news. Before a comparison with the previous result, the page reads the list again. Thus it also finds a result that ended while the user looked at a different calculation.
+
+A screen reader tells only the start and the end of a calculation. The progress is next to this text, because it can change some times each second.
 
 The result of an earlier calculation is not a target, because the server deletes it after some time. If the connection stops, the page tries again.
 
@@ -313,5 +321,33 @@ Covers:
 - `req~calculation-outages~1`
 - `req~calculation-capacity~1`
 - `req~calculation-times~1`
+
+Needs: impl, utest
+
+### Overview of the Calculations
+`dsn~ui-calculation-overview~1`
+
+Status: approved
+
+The page "Your calculations" shows the [overview](power-flow.md#http-interface-for-calculations) of all datasets, with the newest calculation first. It also operates if no branch is loaded.
+
+A row shows the function, the status, the action, the start, the duration, the dataset and the data. For many times, the data contains the number of the times, and the first and the last day. The name of the function opens the calculation on the page "Calculations". That page needs the branch main of the dataset. If the branch is not loaded, the page tells this, and where the calculation stays.
+
+| Word | Status of the service | Text after the word |
+|---|---|---|
+| waiting | `WAITING` | - |
+| running | `LOADING`, `CALCULATING`, `STORING` | The step or the message of the module. For many times: how many of them are complete. |
+| successful | `DONE` | How many times failed |
+| failed | `FAILED` | The reason |
+| stopped | `STOPPED` | How many times were complete |
+
+A filter selects one status and shows the number of its calculations. The action is "Stop" for an open calculation, and "Discard" for all others. The second part of a double click has no effect. The first 50 rows are visible, and a button shows all.
+
+While a calculation is open and the window is visible, the page asks for news each 5 seconds. Other pages do not ask, and they show no message. Otherwise a long calculation keeps the [session](login.md) open without an activity of the user.
+
+After a stop, the focus stays at the same place. If the row disappears, the focus goes to the heading. A screen reader tells which calculation ended.
+
+Covers:
+- `req~calculation-overview~1`
 
 Needs: impl, utest

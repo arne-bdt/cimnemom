@@ -19,6 +19,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 [aria-busy='true'] { opacity: .6; }
 .bar, form.row, .row { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: end; margin-bottom: 1rem; }
 .bar > *, .row > * { flex: 0 1 auto; width: auto; }
+.row.centered { align-items: center; }
 .quiet { color: var(--cds-text-secondary); font-size: .9em; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* The position keeps the hidden texts for screen readers inside of the table. */
@@ -26,6 +27,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .scroll td, .scroll tbody th { white-space: nowrap; vertical-align: top; }
 .scroll tbody th { font-weight: 600; text-align: left; }
 .scroll .text { white-space: normal; min-width: 12rem; }
+.scroll .text.wide { min-width: 18rem; }
 .scroll .number { text-align: right; font-variant-numeric: tabular-nums; }
 .short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .mark { white-space: nowrap; font-size: .9em; }

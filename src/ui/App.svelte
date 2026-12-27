@@ -241,6 +241,7 @@
   {:else if needsData && !isLoaded}
     <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
     <p>Its data is in the database, but not in the memory of the server. {#if session?.rights.includes('EDIT') || session?.rights.includes('CONFIGURE')}<a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a>{:else}Ask a modeler to load the branch.{/if}</p>
+    {#if selection.calculation}<p>The page shows your calculation after somebody loads the branch. The calculation stays in <a href={link({ view: 'calculations' })}>your calculations</a> until the next start of the server.</p>{/if}
   {:else if needsData && data.problem}
     <Problem error={data.problem} />
   {:else if !data.datasets.length && !view.isGlobal}

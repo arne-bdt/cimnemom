@@ -170,6 +170,8 @@ To examine the [failure of single elements](./power-flow#what-if-a-line-fails), 
 
 If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
 
+A whole day needs some time, and you do not have to wait on this page. "Your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
+
 ### Would a second transformer help?
 
 In the demo, the table names the transformer CT31_T401 of Svedala with more than 100 % of its limit. Open it, select "Make a copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.

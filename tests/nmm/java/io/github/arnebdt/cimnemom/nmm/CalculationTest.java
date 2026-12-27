@@ -1,17 +1,26 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.arnebdt.cimnemom.nmm.calculation.Calculations;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -27,6 +36,13 @@ class CalculationTest extends PermissionTestBase {
     private static volatile int answer;
     private static volatile String functions;
     private static final BlockingQueue<String> STOPPED = new LinkedBlockingQueue<>();
+    /** The status of a run that is different from the others. */
+    private static final Map<String, String> SINGLE = new ConcurrentHashMap<>();
+    private static volatile Duration startTime;
+    private static volatile Duration stopTime;
+
+    @Autowired
+    private Calculations calculations;
 
     @DynamicPropertySource
     static void module(DynamicPropertyRegistry registry) throws IOException {
@@ -41,24 +57,23 @@ class CalculationTest extends PermissionTestBase {
                 if (answer < 300) {
                     STARTED.add(JsonMapper.shared().readTree(body));
                 }
+                pause(startTime);
                 text = answer < 300 ? "{}" : "{\"detail\":\"There is no parameter x.\"}";
             } else if (exchange.getRequestMethod().equals("DELETE")) {
                 STOPPED.add(exchange.getRequestURI().getPath().replaceFirst(".*/", ""));
+                pause(stopTime);
                 exchange.sendResponseHeaders(204, -1);
                 exchange.close();
                 return;
             } else {
-                try {
-                    Thread.sleep(50);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                text = "{\"id\":\"" + exchange.getRequestURI().getPath().replaceFirst(".*/", "") + "\",\"status\":\"" + status
+                pause(Duration.ofMillis(50));
+                var id = exchange.getRequestURI().getPath().replaceFirst(".*/", "");
+                text = "{\"id\":\"" + id + "\",\"status\":\"" + SINGLE.getOrDefault(id, status)
                         + "\",\"result\":{\"converged\":true,\"values\":[{\"name\":\"Iterations\",\"value\":\"3\"}],\"milliseconds\":{\"load\":5}}}";
             }
             var bytes = text.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(exchange.getRequestMethod().equals("PUT") ? answer : 200, bytes.length);
+            exchange.sendResponseHeaders(exchange.getRequestMethod().equals("PUT") ? answer : text.contains("\"GONE\"") ? 404 : 200, bytes.length);
             exchange.getResponseBody().write(bytes);
             exchange.close();
         });
@@ -67,8 +82,21 @@ class CalculationTest extends PermissionTestBase {
         registry.add("nmm.modules.absent", () -> "http://localhost:1");
     }
 
+    private static void pause(Duration duration) {
+        try {
+            Thread.sleep(duration);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     @BeforeEach
     void reset() throws Exception {
+        // The calculations of the test before must not send a stop later.
+        calculations.destroy();
+        SINGLE.clear();
+        startTime = Duration.ZERO;
+        stopTime = Duration.ZERO;
         STARTED.clear();
         STOPPED.clear();
         status = "CALCULATING";
@@ -105,8 +133,8 @@ class CalculationTest extends PermissionTestBase {
         assertThat(modules.get(1).toString()).contains("\"name\":\"test\"", "\"title\":\"Test\"", "\"initial\":\"true\"").doesNotContain("localhost");
     }
 
-    // [utest->dsn~calculations~4]
-    // [utest->dsn~calculation-interface~4]
+    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculation-interface~5]
     @Test
     void eachCalculationHasItsOwnBranch() throws Exception {
         var commit = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
@@ -132,7 +160,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + first.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~4]
+    // [utest->dsn~calculations~5]
     @Test
     void aCalculationOfManyTimesHasOneBranch() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -152,7 +180,152 @@ class CalculationTest extends PermissionTestBase {
                 .containsExactlyInAnyOrderElementsOf(calculation.get("runs").findValuesAsString("id"));
     }
 
-    // [utest->dsn~calculations~4]
+    // [utest->dsn~calculations~5]
+    @Test
+    void tellsThatTheModuleForgotTheCalculation() throws Exception {
+        var id = start(BOSS).get("id").asString();
+        waitFor(BOSS, id, "CALCULATING");
+        status = "GONE";
+        assertThat(waitFor(BOSS, id, "FAILED").get("runs").get(0).get("problem").asString()).contains("does not know this calculation");
+    }
+
+    private JsonNode startTimes(int number) throws Exception {
+        var times = IntStream.range(0, number).mapToObj(i -> "\"" + Instant.parse(T1).plus(Duration.ofHours(i)) + "\"").collect(Collectors.joining(","));
+        return json(as(BOSS, "POST", "/" + dataset + "/calculations?mas=" + encode(NORTH), "{\"module\":\"test\",\"scenarioTimes\":[" + times + "]}", "Content-Type", JSON));
+    }
+
+    private JsonNode stop(String id) throws Exception {
+        return json(as(BOSS, "POST", "/" + dataset + "/calculations/" + id + "/stop", ""));
+    }
+
+    private void assertNoBranch(JsonNode calculation) throws Exception {
+        assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + calculation.get("branch").asString(), null), 404, "not_found");
+    }
+
+    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculation-interface~5]
+    // [utest->dsn~calculation-keys~2]
+    @Test
+    void aStoppedCalculationStaysInTheList() throws Exception {
+        var calculation = startTimes(2);
+        var id = calculation.get("id").asString();
+        var runs = calculation.get("runs").findValuesAsString("id");
+        var key = STARTED.poll(5, TimeUnit.SECONDS).get("key").asString();
+        SINGLE.put(runs.getFirst(), "DONE");
+        waitFor(BOSS, id, "CALCULATING");
+        while (json(as(BOSS, "GET", "/" + dataset + "/calculations/" + id, null)).findValuesAsString("status").stream().noneMatch("DONE"::equals)) {
+            Thread.sleep(20);
+        }
+        assertDenied(as(READER, "POST", "/" + dataset + "/calculations/" + id + "/stop", ""));
+        assertProblem(as(ANNA, "POST", "/" + dataset + "/calculations/" + id + "/stop", ""), 404, "not_found");
+        // The user does not wait for a module that does not answer.
+        stopTime = Duration.ofSeconds(3);
+        var begin = Instant.now();
+        var stopped = stop(id);
+        assertThat(Duration.between(begin, Instant.now())).isLessThan(Duration.ofSeconds(2));
+        assertThat(stopped.get("status").asString()).isEqualTo("STOPPED");
+        assertThat(stopped.get("branch").isNull()).isTrue();
+        assertThat(stopped.get("runs").findValuesAsString("status")).containsExactly("DONE", "STOPPED");
+        assertThat(stopped.get("runs").get(0).get("result").toString()).contains("Iterations");
+        assertNoBranch(calculation);
+        assertThat(withKey(key, "GET", "/" + dataset + "/context?commit=" + calculation.get("commit").asString(), null, JSON)).isEqualTo(401);
+        assertThat(STOPPED.poll(5, TimeUnit.SECONDS)).isEqualTo(runs.getLast());
+        // A module tells a failure after a stop. This changes nothing.
+        status = "FAILED";
+        Thread.sleep(300);
+        assertThat(stop(id)).isEqualTo(stopped);
+        assertThat(STOPPED).isEmpty();
+        assertThat(as(BOSS, "DELETE", "/" + dataset + "/calculations/" + id, null).statusCode()).isEqualTo(204);
+        assertProblem(as(BOSS, "GET", "/" + dataset + "/calculations/" + id, null), 404, "not_found");
+    }
+
+    // [utest->dsn~calculations~5]
+    @Test
+    void aUserCanStopDuringTheStart() throws Exception {
+        startTime = Duration.ofMillis(300);
+        var own = "/" + dataset + "/calculations";
+        // Other requests use the token of the test at the same time.
+        var request = request("POST", own + "?mas=" + encode(NORTH), ("{\"module\":\"test\",\"scenarioTimes\":[\"" + T1 + "\",\"" + T2 + "\",\"2026-01-01T02:30:00Z\",\"2026-01-01T03:30:00Z\"]}").getBytes(StandardCharsets.UTF_8),
+                "Content-Type", JSON);
+        assertThat(token).isEqualTo(BOSS);
+        var starting = CompletableFuture.supplyAsync(() -> client.sendAsync(request, java.net.http.HttpResponse.BodyHandlers.ofString()).join());
+        assertThat(STARTED.poll(5, TimeUnit.SECONDS)).isNotNull();
+        var found = json(as(BOSS, "GET", own, null));
+        assertThat(found).hasSize(1);
+        var calculation = found.get(0);
+        assertThat(stop(calculation.get("id").asString()).get("status").asString()).isEqualTo("STOPPED");
+        assertNoBranch(calculation);
+        assertThat(json(starting.get(5, TimeUnit.SECONDS)).get("status").asString()).isEqualTo("STOPPED");
+        // The module gets no more runs, and it gets one more stop for the run that started at the same time.
+        assertThat(STARTED).hasSizeLessThan(2);
+        assertThat(STOPPED.stream().filter(calculation.get("runs").get(0).get("id").asString()::equals)).hasSizeGreaterThan(1);
+    }
+
+    // [utest->dsn~calculations~5]
+    @Test
+    void theEndOfTheServiceStopsOpenCalculations() throws Exception {
+        var ended = start(BOSS);
+        SINGLE.put(ended.get("runs").get(0).get("id").asString(), "DONE");
+        waitFor(BOSS, ended.get("id").asString(), "DONE");
+        var open = startTimes(50);
+        // With this delay, the module needs more time than the limit of the service.
+        stopTime = Duration.ofSeconds(3);
+        var begin = Instant.now();
+        calculations.destroy();
+        assertThat(Duration.between(begin, Instant.now())).isBetween(Duration.ofSeconds(5), Duration.ofSeconds(8));
+        // The first requests did not wait for each other.
+        assertThat(STOPPED).hasSizeGreaterThanOrEqualTo(20);
+        assertNoBranch(open);
+        assertThat(as(BOSS, "GET", "/" + dataset + "/version/branches/" + ended.get("branch").asString(), null).statusCode()).isEqualTo(200);
+    }
+
+    // [utest->dsn~calculation-interface~5]
+    @Test
+    void theOverviewContainsAllDatasets() throws Exception {
+        var first = dataset;
+        var waiting = startTimes(2).get("id").asString();
+        dataset = first + "-second";
+        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset, "").statusCode()).isLessThan(300);
+        loadSecret();
+        status = "FAILED";
+        var failed = start(BOSS);
+        waitFor(BOSS, failed.get("id").asString(), "FAILED");
+        var all = overview(BOSS);
+        assertThat(all).extracting(item -> item.get("dataset").asString()).startsWith(dataset, first);
+        var newest = all.getFirst();
+        assertThat(newest.toString()).contains("\"function\":\"POWER_FLOW\"", "\"status\":\"FAILED\"", "\"from\":\"main\"", NORTH).doesNotContain("runs", "Iterations");
+        assertThat(newest.get("times").toString()).startsWith("{\"all\":1,\"waiting\":0,\"active\":0,\"done\":0,\"failed\":1,\"stopped\":0");
+        assertThat(newest.get("ended").isNull()).isFalse();
+        assertThat(all.get(1).get("id").asString()).isEqualTo(waiting);
+        assertThat(all.get(1).get("times").get("last").asString()).isEqualTo(T2);
+        assertThat(overview(ANNA)).noneMatch(item -> item.get("dataset").asString().startsWith(first));
+        // Without a permission, the dataset does not exist for the user.
+        grant(entries(entry("user:boss", dataset, "EQ", ALL, true)));
+        assertThat(overview(BOSS)).extracting(item -> item.get("dataset").asString()).contains(dataset).doesNotContain(first);
+        grant(GRANTS);
+        assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
+        assertThat(overview(BOSS)).extracting(item -> item.get("dataset").asString()).contains(first).doesNotContain(dataset);
+        dataset = first;
+    }
+
+    private List<JsonNode> overview(String user) throws Exception {
+        return json(as(user, "GET", "/calculations", null)).valueStream().toList();
+    }
+
+    // [utest->dsn~calculations~5]
+    @Test
+    void theDurationDoesNotIncludeTheQueue() throws Exception {
+        status = "WAITING";
+        var id = start(BOSS).get("id").asString();
+        Thread.sleep(1000);
+        assertThat(overview(BOSS).getFirst().get("started").isNull()).isTrue();
+        assertThat(overview(BOSS).getFirst().get("milliseconds").asLong()).isGreaterThanOrEqualTo(1000);
+        status = "DONE";
+        waitFor(BOSS, id, "DONE");
+        assertThat(overview(BOSS).getFirst().get("milliseconds").asLong()).isLessThan(1000);
+    }
+
+    // [utest->dsn~calculations~5]
     // [utest->dsn~calculation-keys~2]
     @Test
     void outagesHaveNoBranch() throws Exception {
@@ -173,7 +346,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "POST", "/" + dataset + "/calculations", body, "Content-Type", JSON), 400, "invalid");
     }
 
-    // [utest->dsn~calculations~4]
+    // [utest->dsn~calculations~5]
     @Test
     void aFailureDeletesTheBranch() throws Exception {
         var calculation = start(BOSS);
@@ -186,7 +359,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(waitFor(BOSS, calculation.get("id").asString(), "FAILED").get("branch").isNull()).isTrue();
     }
 
-    // [utest->dsn~calculation-interface~4]
+    // [utest->dsn~calculation-interface~5]
     @Test
     void rejectsACalculationThatCannotStart() throws Exception {
         var path = "/" + dataset + "/calculations";

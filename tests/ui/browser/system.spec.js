@@ -967,9 +967,9 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~6]
+// [utest->dsn~ui-calculation~7]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
-  const { problems, dataset, heading } = start(page, `flow-${browserName}`)
+  const { problems, dataset, heading, table, area } = start(page, `flow-${browserName}`)
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
   const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
   const button = (name) => page.getByRole('button', { name, exact: true })
@@ -1014,7 +1014,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByText('Parameters: 2 values changed')).toBeVisible()
     await expect(button('Discard')).toBeVisible()
     await button('Discard').click()
-    await expect(page.getByRole('heading', { name: 'Result', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Result', exact: true })).toHaveCount(0)
   })
   await test.step('calculate two times together', async () => {
     // With one scenario time, there is nothing to compare.
@@ -1106,7 +1106,90 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await places.getByRole('link', { name: /STORFORS/ }).first().click()
     await expect(page.getByRole('heading', { level: 1 })).toContainText('STORFORS')
   })
+  // [utest->dsn~ui-calculation-overview~1]
+  await test.step('see all calculations', async () => {
+    await page.goto(`/?dataset=${dataset}`)
+    await area('Your calculations')
+    await expect(heading('Your calculations')).toBeVisible()
+    const row = table('Your calculations').getByRole('row').nth(1)
+    await expect(row).toContainText(/^Capacity for connections.*successful.*Discard.*0:00:\d\d/)
+    await page.getByLabel('Status', { exact: true }).selectOption('failed')
+    await expect(page.getByText('No calculation has this status.')).toBeVisible()
+    await page.getByLabel('Status', { exact: true }).selectOption('')
+    await row.getByRole('link').click()
+    await expect(page.getByRole('region', { name: 'Free capacity' })).toBeVisible()
+    // The form is for the next calculation. Thus the result tells which calculation it is.
+    await expect(page.getByLabel('Calculation', { exact: true })).toHaveValue('POWER_FLOW')
+    await expect(page.getByRole('heading', { name: /^Result: Capacity for connections of \d{4}-/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText(/Module\s*powsybl/)
+  })
+  await test.step('the progress is on one line with the status', async () => {
+    // The calculation is complete. Here, the service tells that it still operates.
+    const [newest] = await (await page.request.get(`/${dataset}/calculations`)).json()
+    const open = { ...newest, status: 'CALCULATING', runs: newest.runs.map((run) => ({ ...run, status: 'CALCULATING', result: null })) }
+    await page.route(`**/${dataset}/calculations`, (route) => route.fulfill({ json: [open] }))
+    await page.route(`**/${dataset}/calculations/*`, () => {})
+    await page.reload()
+    const middle = async (text) => { const { y, height } = await page.getByText(text, { exact: true }).boundingBox(); return y + height / 2 }
+    await expect(page.getByText('The module calculates', { exact: true })).toBeVisible()
+    expect(Math.abs(await middle('The module calculates') - await middle('The calculation is not complete.'))).toBeLessThan(3)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
   expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-calculation-overview~1]
+// [utest->dsn~ui-calculation~7]
+test('a user can stop and discard calculations in the overview', async ({ page }) => {
+  const { problems, heading, table } = start(page, 'overview')
+  const times = { all: 1000, waiting: 688, active: 0, done: 312, failed: 0, stopped: 0, first: '2026-01-01T00:30:00Z', last: '2026-02-11T15:30:00Z' }
+  const item = (id, status, change) => ({ id, dataset: 'grid', module: 'powsybl', function: 'POWER_FLOW', status, progress: null, problem: null, created: '2026-01-01T09:30:00Z', started: null, ended: null, milliseconds: 80_000, authorities: ['http://svedala.sd/CGMES'], from: 'main', times, ...change })
+  let list = [item('1', 'CALCULATING'), item('2', 'FAILED', { problem: 'The grid has no generator.', times: { ...times, all: 1, failed: 1 } })]
+  let reads = 0
+  await page.route('**/calculations', (route) => { reads++; return route.fulfill({ json: list }) })
+  await page.route('**/grid/calculations/1/stop', (route) => { list = [{ ...list[0], status: 'STOPPED' }, list[1]]; return route.fulfill({ json: {} }) })
+  await page.route('**/grid/calculations/1', (route) => { list = [list[1]]; return route.fulfill({ status: 204 }) })
+  await page.goto('/?view=calculations')
+  const rows = table('Your calculations').getByRole('row')
+  // On a usual screen, a row has two lines at most.
+  await expect(rows.nth(1).getByRole('cell').last()).toHaveText('svedala.sd/CGMES, 1000 times, 2026-01-01 to 2026-02-11')
+  expect((await rows.nth(1).boundingBox()).height).toBeLessThan(50)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(rows.nth(1)).toContainText('running, 312 of 1000 times')
+  await expect(rows.nth(1)).toContainText('0:01:20')
+  await expect(rows.nth(2)).toContainText('failed: The grid has no generator.')
+  // The table moves sideways, and not the page.
+  const box = await table('Your calculations').boundingBox()
+  expect(box.x + box.width).toBeLessThanOrEqual(320)
+  const stop = page.getByRole('button', { name: /^Stop Power flow of 2026-01-01/ })
+  // A double click stops the calculation, but does not discard it.
+  await stop.dblclick()
+  const discard = rows.nth(1).getByRole('button', { name: /^Discard/ })
+  await expect(rows.nth(1)).toContainText('stopped after 312 of 1000 times')
+  await expect(rows).toHaveCount(3)
+  await expect(page.getByRole('status').filter({ hasText: /Power flow of .*: stopped\./ })).toHaveCount(1)
+  // Without an open calculation, the page does not ask again.
+  const before = reads
+  await page.waitForTimeout(6000)
+  expect(reads).toBe(before)
+  await discard.focus()
+  await page.keyboard.press('Enter')
+  await expect(rows).toHaveCount(2)
+  await expect(heading('Your calculations')).toBeFocused()
+  expect(problems).toEqual([])
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+// [utest->dsn~ui-calculation~7]
+test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
+  await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))
+  await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))
+  await page.route('**/asleep/models*', (route) => route.fulfill({ status: 409, json: { detail: 'The branch main is not loaded.', code: 'not_loaded' } }))
+  await page.goto('/?view=calculation&dataset=asleep&calculation=1')
+  await expect(page.getByRole('heading', { name: 'The branch main is not loaded' })).toBeVisible()
+  await expect(page.getByText('The page shows your calculation after somebody loads the branch.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'your calculations', exact: true })).toBeVisible()
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
 test('the settings operate if the user cannot read the dataset', async ({ page }) => {

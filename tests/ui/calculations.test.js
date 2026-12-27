@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~6]
+// [utest->dsn~ui-calculation~7]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -49,6 +49,7 @@ describe('the calculations', () => {
   it('show the progress and the values of many times', () => {
     const runs = [{ status: 'DONE', result: { values: [{ name: 'Status', value: 'Converged' }, { name: 'Balance', value: '-3.1', unit: 'MW' }] } }, { status: 'FAILED' }, { status: 'WAITING' }]
     expect(calculations.progressOf({ runs })).toEqual({ all: 3, done: 2, failed: 1, text: '2 of 3 times complete, 1 without a result' })
+    expect(calculations.progressOf({ runs: [runs[0], { status: 'STOPPED' }] }).text).toBe('1 of 2 times complete')
     expect(calculations.valuesOfRuns(runs).different).toEqual([{ name: 'Status', unit: undefined, isNumber: false }, { name: 'Balance', unit: 'MW', isNumber: true }])
     const other = { status: 'DONE', result: { values: [{ name: 'Status', value: 'Converged' }, { name: 'Balance', value: '7', unit: 'MW' }] } }
     const { same, different } = calculations.valuesOfRuns([...runs, other])
@@ -91,12 +92,12 @@ describe('the calculations', () => {
     expect(['POWER_FLOW', 'CAPACITY', undefined].map((name) => calculations.isReport({ request: { function: name } }))).toEqual([false, true, false])
   })
   it('tell that a report is not complete', () => {
-    const run = (number, capacities) => ({ result: { values: [{ name: 'Examined places', value: String(number) }], capacities } })
+    const run = (number, capacities) => ({ status: 'DONE', result: { values: [{ name: 'Examined places', value: String(number) }], capacities } })
     expect([[run(2, [{}, {}])], [run(3, [{}, {}])], [run(3, undefined)]].map(calculations.hasMorePlaces)).toEqual([false, true, false])
     // The list of the service has no reports.
     const calculation = (name, status, runs) => ({ request: { function: name }, status, runs })
-    expect([calculation('CAPACITY', 'DONE', [run(3, null)]), calculation('CAPACITY', 'DONE', [run(0, [])]), calculation('CAPACITY', 'CALCULATING', [run(3, null)]), calculation('POWER_FLOW', 'DONE', [run(3, null)])].map(calculations.needsReport))
-      .toEqual([true, false, false, false])
+    expect([calculation('CAPACITY', 'DONE', [run(3, null)]), calculation('CAPACITY', 'DONE', [run(0, [])]), calculation('CAPACITY', 'CALCULATING', [run(3, null)]), calculation('POWER_FLOW', 'DONE', [run(3, null)]),
+      calculation('CAPACITY', 'STOPPED', [run(3, null), { status: 'STOPPED' }]), calculation('CAPACITY', 'STOPPED', [{ status: 'STOPPED' }])].map(calculations.needsReport)).toEqual([true, false, false, false, true, false])
   })
   it('do not use a choice that the grid does not contain any more', () => {
     expect([calculations.authorityOf('b', ['a', 'b']), calculations.authorityOf('b', ['a']), calculations.authorityOf('c', ['a', 'b'])]).toEqual(['b', '', ''])
@@ -121,4 +122,58 @@ it('a result has a previous result with the same authorities and the same time',
   const list = [item('5', '05', 't1'), item('4', '04', 't2'), item('3', '03', 't1', 'FAILED'), item('2', '02', 't1'), item('1', '01', 't1'), item('0', '03', 't1', 'DONE', ['b'])]
   expect(calculations.previousResult(list, list[0], list[0].runs[0]).id).toBe('2')
   expect(calculations.previousResult(list, list[4], list[4].runs[0])).toBe(undefined)
+})
+
+it('a comparison finds a result that ended while the user looked at a different calculation', async () => {
+  const item = (id, status) => ({ id, created: id, status, branch: `temporary-${id}`, request: { authorities: [] }, runs: [{ status, scenarioTime: 't1' }] })
+  const [old, shown] = [item('1', 'WAITING'), item('2', 'DONE')]
+  // The page knows only the old status.
+  expect(calculations.previousResult([shown, old], shown, shown.runs[0])).toBe(undefined)
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([shown, item('1', 'DONE')]))))
+  expect((await calculations.readPrevious('/d', shown, shown.runs[0])).branch).toBe('temporary-1')
+  expect(fetch.mock.calls[0][0]).toBe('/d/calculations')
+})
+
+it('a hidden window does not ask for news', async () => {
+  const listeners = new Set()
+  const page = { hidden: true, addEventListener: (_, call) => listeners.add(call), removeEventListener: (_, call) => listeners.delete(call) }
+  vi.stubGlobal('document', page)
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: '1', status: 'DONE', change: 1, runs: [] }))))
+  const following = calculations.follow('/d', { id: '1', status: 'WAITING', change: 0, runs: [] }, () => {})
+  await new Promise((next) => setTimeout(next, 20))
+  expect(fetch).not.toHaveBeenCalled()
+  page.hidden = false
+  for (const call of listeners) call()
+  expect((await following).status).toBe('DONE')
+  expect(listeners.size).toBe(0)
+})
+
+// [utest->dsn~ui-calculation-overview~1]
+describe('the overview of the calculations', () => {
+  const times = (change) => ({ all: 1, waiting: 0, active: 0, done: 0, failed: 0, stopped: 0, first: null, last: null, ...change })
+  const item = (id, status, change) => ({ id, function: 'POWER_FLOW', status, created: '2026-01-01T09:30:00Z', authorities: [], times: times(), progress: null, problem: null, ...change })
+  const text = (...parts) => { const one = item('1', ...parts); return calculations.stateOf(one) + calculations.detailOf(one) }
+  it('tells the status in words', () => {
+    const many = (change) => ({ times: times({ all: 1000, ...change }) })
+    expect([text('WAITING', many()), text('LOADING'), text('CALCULATING'), text('CALCULATING', { progress: '3 of 9 outages' }), text('CALCULATING', many({ done: 311, failed: 1 }))])
+      .toEqual(['waiting', 'running, reads the grid', 'running', 'running, 3 of 9 outages', 'running, 312 of 1000 times'])
+    expect([text('DONE'), text('DONE', many({ done: 997, failed: 3 })), text('FAILED', { problem: 'No solution.' }), text('STOPPED'), text('STOPPED', many({ done: 12, stopped: 988 }))])
+      .toEqual(['successful', 'successful, 3 of 1000 times failed', 'failed: No solution.', 'stopped', 'stopped after 12 of 1000 times'])
+  })
+  it('counts the calculations of each status', () => {
+    const list = [item('1', 'WAITING'), item('2', 'STORING'), item('3', 'LOADING'), item('4', 'STOPPED')]
+    expect(calculations.stateChoices(list).map(([, name]) => name)).toEqual(['All (4)', 'Waiting (1)', 'Running (2)', 'Successful (0)', 'Failed (0)', 'Stopped (1)'])
+  })
+  it('tells only the calculations that ended', () => {
+    const before = [item('1', 'WAITING'), item('2', 'CALCULATING'), item('3', 'DONE')]
+    expect(calculations.endsOf(before, [item('1', 'CALCULATING'), item('2', 'STOPPED'), item('3', 'DONE'), item('4', 'DONE')])).toMatch(/^Power flow of 2026-01-01 .*: stopped\.$/)
+    expect(calculations.endsOf(before, before)).toBe('')
+  })
+  it('shows the duration and the data', () => {
+    expect([400, 59_600, 3_725_000].map(calculations.durationText)).toEqual(['0:00:00', '0:01:00', '1:02:05'])
+    expect(calculations.dataText(item('1', 'DONE'))).toBe('all authorities')
+    expect(calculations.dataText(item('1', 'DONE', { times: times({ all: 2, first: '2026-01-01T00:30:00Z', last: '2026-01-01T01:30:00Z' }) }))).toBe('all authorities, 2 times, 2026-01-01')
+    expect(calculations.dataText(item('1', 'DONE', { times: times({ all: 96, first: '2026-01-01T12:00:00Z', last: '2026-01-04T12:00:00Z' }) }))).toBe('all authorities, 96 times, 2026-01-01 to 2026-01-04')
+    expect(calculations.titleOf('CAPACITY', '2026-01-01T09:30:00Z')).toMatch(/^Capacity for connections of 2026-01-01 /)
+  })
 })

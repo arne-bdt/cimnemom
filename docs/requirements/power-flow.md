@@ -232,3 +232,19 @@ Covers:
 - `feat~power-flow~1`
 
 Needs: dsn
+
+### Overview of the Calculations
+`req~calculation-overview~1`
+
+Status: approved
+
+The user must see all own calculations of all datasets in one list. The list must show the status, the start, the duration, the number of times and the reason for a failure. The status is waiting, running, successful, failed or stopped.
+
+The user must be able to stop a calculation at each moment before its end. The list must show later that the user stopped it.
+
+Rationale: A calculation of many times needs much time, and the user does other work. A stop also makes the module free for other users.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn

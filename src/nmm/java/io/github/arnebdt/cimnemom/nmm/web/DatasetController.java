@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.calculation.Calculations;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSets;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
@@ -45,9 +46,11 @@ class DatasetController {
     private final ExchangeLog exchanges;
     private final ValidationLog validations;
     private final ChangeSets sets;
+    private final Calculations calculations;
 
     DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, Users users,
-                      DatasetSources sources, OfficialDatasets official, ChangeSets sets) {
+                      DatasetSources sources, OfficialDatasets official, ChangeSets sets, Calculations calculations) {
+        this.calculations = calculations;
         this.official = official;
         this.sets = sets;
         this.sources = sources;
@@ -87,6 +90,7 @@ class DatasetController {
         exchanges.delete(name);
         validations.delete(name);
         sets.delete(name);
+        calculations.forget(name);
         sources.delete(name);
         official.set(name, false);
     }

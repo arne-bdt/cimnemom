@@ -221,7 +221,7 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~4`
+`dsn~calculations~5`
 
 Status: approved
 
@@ -231,7 +231,18 @@ A calculation has one run for each scenario time, with a maximum of 1000. All ru
 
 The message of the commit contains the module, its version, the commit of the inputs, the times, the authorities and the changed parameters. To accept a result, the user merges the temporary branch.
 
-A run fails if the module does not answer three times, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch. A restart deletes the list of calculations and the temporary branches.
+A run fails if the module does not answer three times, if it does not know the run, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch.
+
+The calculation is in the list before the module gets the first run. Thus the user can stop it also during the start of many runs. A stop does these steps:
+
+1. All open runs get the status `STOPPED`. If one run has this status, the calculation also has it. A later answer of the module does not change it.
+2. The key of the calculation ends.
+3. The service deletes the temporary branch. The values of the complete runs stay.
+4. The service tells the module in the background. The user does not wait for a module that does not answer.
+
+The list is only in memory, thus a restart of the service deletes it. At a planned end, the service stops all open calculations. It tells the modules in parallel, and waits 5 seconds at most. Then it deletes the temporary branches of these calculations, with a limit of 3 seconds. The branches of complete calculations stay until the store [deletes them](versions.md#temporary-branches). After a crash of the service, a module continues its open runs.
+
+If somebody deletes a dataset, the service also deletes its calculations.
 
 The service keeps the last 1000 calculations in memory. Their reports together have a maximum of 200,000 entries, and the oldest calculations go away first. In a calculation with many times, each time gets an equal part of these entries.
 
@@ -239,11 +250,12 @@ Covers:
 - `req~calculations~1`
 - `req~calculation-results~1`
 - `req~calculation-times~1`
+- `req~calculation-overview~1`
 
 Needs: impl, utest
 
 ### HTTP Interface for Calculations
-`dsn~calculation-interface~4`
+`dsn~calculation-interface~5`
 
 Status: approved
 
@@ -251,14 +263,21 @@ Status: approved
 |---|---|---|
 | `GET /modules` | READ | The [modules](#modules-in-the-configuration) |
 | `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `function`, `authority`, `incomplete` and `parameters`. Without `function`, it is a power flow. For more than one time, it contains the list `scenarioTimes`. If the address selects one authority, `authority` is not necessary. |
-| `GET /{dataset}/calculations` | READ | The calculations of the user, from new to old, without the lists `outages` and `capacities` |
+| `GET /calculations` | READ | The overview: the calculations of the user in all datasets that the user can see, from new to old |
+| `GET /{dataset}/calculations` | READ | The calculations of the user in one dataset, from new to old, without the lists `outages` and `capacities` |
 | `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The lists `outages` and `capacities` are available after the end of all runs. The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
-| `DELETE /{dataset}/calculations/{id}` | EDIT | Stop the calculation, and delete its temporary branch |
+| `POST /{dataset}/calculations/{id}/stop` | EDIT | Stop the calculation. The answer is the calculation with its new status. If the calculation ended before, this has no effect. |
+| `DELETE /{dataset}/calculations/{id}` | EDIT | Stop the calculation, and delete its entry and its temporary branch |
+
+An entry of the overview has no runs and no results, thus it is small also for 1000 times. The member `times` contains the number of times with each status, and the first and the last time. The member `progress` is the message of the module for a calculation of one time. The member `problem` is the reason of the first failure.
+
+The member `started` is the moment when the first run left the status `WAITING`, and `ended` is the end of the last run. The member `milliseconds` is the duration between them, or until now. Before the start, it is the time in the queue. The service calculates it, because the clock of the client can be wrong.
 
 A user can see only the own calculations. A context with a start time, a version or a list of models is an error.
 
 Covers:
 - `req~calculations~1`
+- `req~calculation-overview~1`
 
 Needs: impl, utest
 
