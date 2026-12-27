@@ -100,6 +100,18 @@ export const secondsText = (milliseconds) => `${(milliseconds / 1000).toLocaleSt
  * a tag, or the result of a different calculation, because this result disappears.
  */
 export const targetOf = ({ from }, edits = []) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(from) || from.startsWith('temporary-') && !edits.some((edit) => edit.branch === from) ? null : from
+const BRANCHES = 20
+/**
+ * Why the user cannot adopt a result, or an empty text. A merge of the result also brings its inputs. If the user deleted a step after the
+ * start of the calculation, the merge would bring this step back.
+ */
+export async function reasonAgainstAdopt(base, { from, commit }, target, refs) {
+  if (!from.startsWith('temporary-')) return ''
+  // After a save, a usual branch contains the inputs.
+  const branches = target ? [target] : refs.filter((ref) => ref.type === 'branch' && ref.loaded !== false).map((ref) => ref.name).slice(0, BRANCHES)
+  const answers = await Promise.all(branches.map((branch) => read(`${base}/version/contains?${new URLSearchParams({ branch, id: commit })}`)))
+  return answers.some(({ contains }) => contains) ? '' : 'The inputs of this calculation contain changes that do not exist any more. With this result, they would come back. Calculate again.'
+}
 /** The authority that the user selected, if the grid still contains it. */
 export const authorityOf = (selected, owners) => owners.length > 1 && owners.includes(selected) ? selected : ''
 

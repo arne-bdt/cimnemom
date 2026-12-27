@@ -13,6 +13,7 @@ import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
+import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -45,11 +46,13 @@ class DatasetController {
     private final Register register;
     private final ExchangeLog exchanges;
     private final ValidationLog validations;
+    private final Validations queue;
     private final ChangeSets sets;
     private final Calculations calculations;
 
     DatasetController(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, Users users,
-                      DatasetSources sources, OfficialDatasets official, ChangeSets sets, Calculations calculations) {
+                      DatasetSources sources, OfficialDatasets official, ChangeSets sets, Calculations calculations, Validations queue) {
+        this.queue = queue;
         this.calculations = calculations;
         this.official = official;
         this.sets = sets;
@@ -136,9 +139,27 @@ class DatasetController {
                 return ResponseEntity.noContent().build();
             }
             var deleted = answer.json(Deleted.class);
-            register.delete(dataset, deleted.commits());
-            validations.delete(dataset, deleted.commits());
+            forget(dataset, deleted.commits());
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(deleted);
         }
+    }
+
+    /** Delete an unsaved commit of a temporary branch and all commits after it. */
+    // [impl->dsn~delete-steps~1]
+    @Needs(value = {Right.EDIT, Right.CONFIGURE}, action = "deletion")
+    @DeleteMapping("/{dataset}/version/branches/{name}/commits/{id}")
+    ResponseEntity<Deleted> deleteSteps(@PathVariable String dataset, @PathVariable String name, @PathVariable UUID id, HttpServletRequest request) {
+        var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "/commits/" + id);
+        try (var answer = store.send(HttpMethod.DELETE, path, Requests.headers(request), null)) {
+            var deleted = answer.json(Deleted.class);
+            forget(dataset, deleted.commits());
+            return ResponseEntity.ok().eTag("\"" + answer.commit() + "\"").contentType(MediaType.APPLICATION_JSON).body(deleted);
+        }
+    }
+
+    /** Nothing must refer to commits that disappeared. */
+    private void forget(String dataset, List<UUID> commits) {
+        register.delete(dataset, commits);
+        queue.forget(dataset, commits);
     }
 }

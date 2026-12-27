@@ -143,6 +143,66 @@ Covers:
 
 Needs: dsn
 
+### Preview of a Revert
+`req~revert-preview~1`
+
+Status: approved
+
+The server must return the changes of a revert without making a commit.
+
+Rationale: A person must see the effect before other users get it.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
+### Decide about the Conflicts of a Revert
+`req~revert-choices~1`
+
+Status: approved
+
+If later commits changed the same data, the server must list the conflicts and must not make a commit.
+
+For each conflict, the client must be able to select the present data or the data from before the reverted commit.
+
+Rationale: The opposite changes alone would silently overwrite newer work.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
+### Connection between a Commit and Its Revert
+`req~revert-link~1`
+
+Status: approved
+
+For each revert, the server must keep the identifier of the reverted commit. For each version, the server must return the commits whose changes do not apply any more, and the revert of each one.
+
+Rationale: The history must tell that a change does not apply any more.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
+### Summary of a Commit
+`req~commit-summary~1`
+
+Status: approved
+
+For each new commit, the server must supply the number of new, changed and deleted objects, by graph and by class. It must supply this together with the list of the commits.
+
+The summary must contain only data that the user can read.
+
+Rationale: The number of statements does not tell what a commit changed.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Branches and Tags
 `req~branches~1`
 
@@ -252,6 +312,23 @@ Rationale: A user edits data in many steps, and then saves all steps together. A
 
 Covers:
 - `feat~versions~1`
+
+Needs: dsn
+
+### Delete Steps of a Temporary Branch
+`req~delete-steps~1`
+
+Status: approved
+
+The server must let a client delete an unsaved commit of a temporary branch, together with all commits after it. The branch must then have the same data as before this commit.
+
+The server must reject this for all other branches and for saved commits.
+
+Rationale: Nobody else used an unsaved step. Thus its mistakes are not important for the history.
+
+Covers:
+- `feat~versions~1`
+- `feat~parallel-work~1`
 
 Needs: dsn
 

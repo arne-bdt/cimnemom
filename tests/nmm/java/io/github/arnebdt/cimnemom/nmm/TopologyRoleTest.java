@@ -63,7 +63,7 @@ class TopologyRoleTest extends GridTestBase {
     }
 
     // [utest->dsn~topology-role~1]
-    // [utest->dsn~context-interface~2]
+    // [utest->dsn~context-interface~3]
     @Test
     void theTopologyStaysOnlyInAGridWithoutConnectivityNodes() throws Exception {
         loadBoth();

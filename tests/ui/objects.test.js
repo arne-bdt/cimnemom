@@ -116,7 +116,7 @@ describe('the facts of an object', () => {
   })
 })
 
-// [utest->dsn~ui-changes~1]
+// [utest->dsn~ui-changes~2]
 describe('the page with the changes', () => {
   it('reads the changes since the common commit, and leaves out the information of the server', async () => {
     const patch = `D <urn:a> <${NAME}> "x" <${EQ}:north:t> .\nA <urn:a> <${NAME}> "y" <${EQ}:north:t> .\nA <urn:i> <urn:p> 1 <cgmes:model-info:EQ:north:t> .\n`
@@ -132,7 +132,7 @@ describe('the page with the changes', () => {
   })
 })
 
-// [utest->dsn~ui-commit~1]
+// [utest->dsn~ui-commit~2]
 describe('the changes of a commit', () => {
   it('are readable from RDF Patch', () => {
     const [first, second] = readPatch('H id <urn:x> .\nTX .\nD <urn:b> <urn:p> "a \\"b\\" \\u00e9\\n"^^<urn:t> <cgmes:model:EQ:n> .\nA _:x <urn:p> "hallo"@de <cgmes:model:EQ:n> .\nTC .\n')

@@ -2,9 +2,11 @@ import { FIRST, VIEWS } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
-const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow', 'project', 'calculation']
+const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow', 'project', 'calculation', 'property', 'state']
 /** The parameters that belong to one page. A link to a different page does not keep them. */
-export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', sort: '', with: '', profile: '', report: '', mode: '', flow: '', project: '', calculation: '' }
+export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', sort: '', with: '', profile: '', report: '', mode: '', flow: '', project: '', calculation: '', property: '', state: '' }
+/** The filter, the sequence and the page of the table with the changes. They change only what the page shows, and not what it reads. */
+export const NO_FILTER = { graph: '', type: '', property: '', state: '', search: '', sort: '', page: '' }
 /** With more columns, the table is not readable. The user then selects a day. */
 export const MAX_TIMES = 48
 
@@ -51,6 +53,18 @@ export function showTime(time, zone = zoneOfBrowser()) {
   const part = Object.fromEntries(formats.get(zone).formatToParts(new Date(time)).map(({ type, value }) => [type, value]))
   const seconds = part.second === '00' ? '' : `:${part.second}`
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}${seconds} ${/^GMT(\+00:00)?$/.test(part.timeZoneName) ? 'UTC' : part.timeZoneName.replace('GMT', '')}`
+}
+// [impl->dsn~ui-change-table~1]
+/** The times for which some data applies. The end is not a part of it. */
+export function showPeriod({ from, until } = {}, zone = undefined) {
+  if (!from && !until) return 'for all times'
+  if (from === until) return `only at ${showTime(from, zone)}`
+  if (!until) return `from ${showTime(from, zone)}`
+  if (!from) return `until ${showTime(until, zone)}`
+  const [a, b] = [from, until].map((time) => showTime(time, zone).split(' '))
+  // The day and the offset are usually the same.
+  const start = a[2] === b[2] ? `${a[0]} ${a[1]}` : a.join(' ')
+  return `from ${start} to ${a[0] === b[0] ? `${b[1]} ${b[2]}` : b.join(' ')}`
 }
 export const showAuthority = (authority) => (authority ?? '').replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')
 

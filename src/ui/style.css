@@ -55,10 +55,34 @@ form.search { display: flex; margin-bottom: 1rem; }
 .problem h2 { margin-top: .25rem; }
 .tree .tree { padding-left: 1.25rem; margin-left: .4rem; border-left: 1px solid var(--cds-border-subtle-01); }
 .tree li { padding: .15rem 0; }
-dt { font-weight: 600; }
-dd { margin: 0 0 .5rem; }
-.timeline li { padding: .4rem 0 .4rem 1rem; border-left: 3px solid var(--cds-border-subtle-01); }
-.timeline li.import, .timeline li.export { border-left-color: var(--edited); }
+dt { font-weight: 600; line-height: 1.4; }
+dd { margin: 0 0 .5rem; line-height: 1.4; }
+/* The table of the changes, and the history. */
+.together { white-space: nowrap; }
+.facts-list { margin: 0 0 1rem; font-size: .95rem; }
+.facts-list li { padding: .15rem 0; line-height: 1.4; }
+.filters > * { flex: 0 1 12rem; min-width: 9rem; }
+.filters .bx--btn { flex: none; }
+.filters input { width: 100%; height: 2rem; border: 0; border-bottom: 1px solid var(--cds-border-strong-01); background: var(--cds-field-01); color: var(--cds-text-primary); }
+.changes .scroll .text { min-width: 7rem; }
+.scroll tr.values td { white-space: normal; padding: .5rem 1rem .75rem 2rem; background: var(--cds-layer-01); }
+.values dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr)); gap: .4rem 2rem; }
+.values dt { font-weight: 400; color: var(--cds-text-secondary); }
+.values dd { margin: 0; }
+.timeline > li { padding: .6rem 0 .6rem 1rem; border-left: 3px solid var(--cds-border-subtle-01); line-height: 1.45; }
+.timeline > li + li { box-shadow: 0 -1px var(--cds-border-subtle-00); }
+.timeline .message { font-weight: 600; white-space: pre-line; }
+.timeline .quiet { font-size: .85rem; }
+.timeline > li.step { border-left-color: var(--edited); }
+.timeline > li.undone .message { font-weight: 400; text-decoration: line-through; }
+.timeline .entry { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem 1rem; }
+.timeline .entry > div:first-child { flex: 1 1 22rem; min-width: 0; }
+.timeline .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.timeline .actions .bx--btn { padding: 0 1rem; }
+.timeline .problem { margin: .5rem 0 0; }
+.save > .bx--form-item { flex: 0 1 14rem; }
+.save > .bx--form-item:nth-last-child(2) { flex: 1 1 20rem; max-width: 36rem; }
+.timeline > li.import, .timeline > li.export { border-left-color: var(--edited); }
 .comment { padding: .25rem 0 0 1rem; line-height: 1.4; white-space: pre-wrap; }
 .when { display: inline-block; min-width: 13rem; color: var(--cds-text-secondary); }
 details.selection { margin-bottom: 1rem; }
@@ -201,6 +225,20 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
   .find { margin: 0 .25rem; min-width: 3rem; }
   .menu a { padding: .65rem 1rem; }
   .scroll .text { min-width: 9rem; }
+  /* The name of a dataset can be long. */
+  .bar .bx--select-input { max-width: calc(100vw - 8rem); text-overflow: ellipsis; }
+  /* The object and its values are more important than its type. */
+  .changes .scroll :is(th, td:not([colspan])):nth-child(2) { display: none; }
+  .changes .scroll :is(th, td), .changes .scroll .bx--data-table thead th[aria-sort] { padding-left: .25rem; padding-right: .25rem; }
+  .changes .scroll th[scope=row] { white-space: normal; min-width: 4.5rem; }
+  .filters > .bx--form-item { flex: 1 1 9rem; }
+  .timeline .actions > .bx--btn:first-child { margin-left: -1rem; }
+  .save > .bx--form-item, .save > .bx--form-item:nth-last-child(2) { flex: 1 1 100%; }
+  /* Each decision is a block, thus the two choices are always visible. */
+  .decisions .bx--data-table.bx--data-table--compact :is(tbody, tr, th, td), .decisions table.bx--data-table { display: block; width: 100%; height: auto; min-width: 0; }
+  .decisions .bx--data-table.bx--data-table--compact thead { display: none; }
+  .decisions tbody tr { padding: .5rem 0; border-bottom: 1px solid var(--cds-border-subtle-01); }
+  .decisions .bx--data-table.bx--data-table--compact tbody :is(th, td) { border: 0; padding: .1rem 0; }
 }
 
 /* The type of the data in the selected dataset */

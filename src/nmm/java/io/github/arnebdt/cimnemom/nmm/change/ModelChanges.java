@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
+import io.github.arnebdt.cimnemom.nmm.model.Scenario;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Answer;
@@ -16,6 +17,8 @@ import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -70,7 +73,20 @@ public class ModelChanges {
     public record MergeRequest(String into, String from, List<String> ours) {
     }
 
-    public record RevertRequest(String branch, UUID commit, List<String> ours) {
+    public record RevertRequest(String branch, UUID commit, List<String> ours, List<RevertChoice> choices) {
+    }
+
+    /** @param keptHeaders the number of models whose header keeps a later change */
+    public record Reverted(Result result, int keptHeaders) {
+    }
+
+    /**
+     * What a revert would do.
+     *
+     * @param head    the newest commit of the branch
+     * @param changes the changes of the data, and also of the information about it
+     */
+    public record RevertPreview(UUID head, Changes changes, int keptHeaders) {
     }
 
     private final Users users;
@@ -173,14 +189,19 @@ public class ModelChanges {
      */
     private Result complete(String dataset, Answer trial, HttpHeaders headers, Changes changes, Set<Part> unchanged, CommitOptions options,
                             Access access) {
+        return complete(new RemoteState(store, dataset, trial.commit()), trial, headers, changes, unchanged, options, access);
+    }
+
+    /** @param state the newest state of the branch */
+    private Result complete(RemoteState state, Answer trial, HttpHeaders headers, Changes changes, Set<Part> unchanged, CommitOptions options, Access access) {
         if (changes.isEmpty() && !options.isMerge()) {
             return new Result(trial.commit(), null);
         }
         var id = Uuid7.create(Instant.now());
-        ModelHeaders.update(new RemoteState(store, dataset, trial.commit()), changes, id, unchanged);
+        ModelHeaders.update(state, changes, id, unchanged);
         var info = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)),
                 VersionHeaders.decode(trial.header(VersionHeaders.MESSAGE)));
-        return commit(dataset, trial.header(VersionHeaders.BRANCH), trial.commit(), info, changes, options.withId(id), access);
+        return commit(state.dataset(), trial.header(VersionHeaders.BRANCH), trial.commit(), info, changes, options.withId(id), access);
     }
 
     private static List<Trigger> triggers(String branch, boolean isMerge) {
@@ -375,17 +396,102 @@ public class ModelChanges {
         return JSON.writeValueAsBytes(new NewBranch(branch.name(), from.toString(), false));
     }
 
-    public Result revert(String dataset, RevertRequest request, HttpHeaders headers) {
+    /** The calculation of a revert, before the new revisions. */
+    private record Calculated(RemoteState head, Changes changes, ModelHeaders.Reverted infos) {
+    }
+
+    /** Cancel the changes of one commit with a new commit. */
+    // [impl->dsn~managed-revert~1]
+    // [impl->dsn~revert-link~1]
+    public Reverted revert(String dataset, RevertRequest request, HttpHeaders headers) {
+        var graphs = revertedGraphs(dataset, request);
+        return repeat(dataset, headers, () -> {
+            try (var trial = sendRevert(dataset, request, headers)) {
+                var access = users.forChange(dataset, trial.header(VersionHeaders.BRANCH));
+                var calculated = calculate(dataset, request, graphs, trial, access);
+                var result = complete(calculated.head(), trial, headers, calculated.changes(), calculated.infos().unchanged(),
+                        CommitOptions.NONE.withReverts(request.commit()), access);
+                return new Reverted(result, calculated.infos().kept());
+            }
+        });
+    }
+
+    /** Calculate a revert, but make no commit. The user can put a revert of a protected branch into a different branch later. */
+    // [impl->dsn~managed-revert~1]
+    public RevertPreview previewRevert(String dataset, RevertRequest request, HttpHeaders headers) {
+        var graphs = revertedGraphs(dataset, request);
+        try (var trial = sendRevert(dataset, request, headers)) {
+            var access = users.forPreview(dataset);
+            var calculated = calculate(dataset, request, graphs, trial, access);
+            if (!calculated.changes().isEmpty()) {
+                // The new commit gets a different identifier later.
+                ModelHeaders.update(calculated.head(), calculated.changes(), Uuid7.create(Instant.now()), calculated.infos().unchanged());
+                access.check(calculated.head(), calculated.changes());
+            }
+            return new RevertPreview(trial.commit(), calculated.changes(), calculated.infos().kept());
+        }
+    }
+
+    private Answer sendRevert(String dataset, RevertRequest request, HttpHeaders headers) {
+        var body = JSON.writeValueAsBytes(new RevertRequest(request.branch(), request.commit(), Part.INFOS, request.choices()));
+        return store.send(HttpMethod.POST, trial(StoreClient.path(dataset, "/version/revert")), headers, body);
+    }
+
+    /** Examine the request, and find the graphs that the commit changed. */
+    private List<String> revertedGraphs(String dataset, RevertRequest request) {
         if (request.ours() != null) {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
-        var body = JSON.writeValueAsBytes(new RevertRequest(request.branch(), request.commit(), Part.INFOS));
-        return repeat(dataset, headers, () -> {
-            try (var trial = store.send(HttpMethod.POST, trial(StoreClient.path(dataset, "/version/revert")), headers, body)) {
-                var changes = StoreClient.changes(trial);
-                return complete(dataset, trial, headers, changes, mergeInfos(dataset, trial, changes), CommitOptions.NONE, users.forChange(dataset, trial.header(VersionHeaders.BRANCH)));
+        if (request.commit() == null) {
+            throw new VersionException(Code.INVALID, "The request needs the member commit.");
+        }
+        for (var choice : RevertChoice.of(request.choices())) {
+            if (Part.INFOS.stream().anyMatch(choice.graph()::startsWith)) {
+                throw new VersionException(Code.INVALID, "A choice for the data also applies to the information about it. Use the name of the data, and not " + choice.graph());
+            }
+        }
+        var commit = store.commit(dataset, request.commit());
+        if (!commit.graphs().stream().allMatch(users.forReading(dataset)::canRead)) {
+            // A partial revert would look like a complete one.
+            throw new VersionException(Code.FORBIDDEN, "The commit contains data that you do not have the permission for.");
+        }
+        checkCompleteRevert(dataset, commit);
+        return commit.graphs();
+    }
+
+    /** The user must have the permission for all opposite changes, also if a later commit or a choice makes a part of them unnecessary. */
+    private void checkCompleteRevert(String dataset, Commit commit) {
+        var access = users.forPreview(dataset);
+        if (access.isAll() || commit.parents().isEmpty()) {
+            return;
+        }
+        var opposite = new Changes();
+        store.changesSince(dataset, commit.id(), commit.parents().getFirst()).changes().graphs().forEach((name, change) -> {
+            var data = Part.of(name).map(Part::model).orElse(name);
+            if (data.equals(name)) {
+                opposite.graphs().put(name, new GraphChange(change.deletions(), change.additions()));
+            } else if (!commit.graphs().contains(data.toString()) && access.operations(data.toString()).size() < Access.Operation.values().length) {
+                // The service writes the information after a change of the data. Without such a change, a person wrote it.
+                throw Access.denied(name);
             }
         });
+        access.check(new RemoteState(store, dataset, commit.id()), opposite);
+    }
+
+    private Calculated calculate(String dataset, RevertRequest request, List<String> graphs, Answer trial, Access access) {
+        var changes = StoreClient.changes(trial);
+        var head = new RemoteState(store, dataset, trial.commit());
+        var infos = ModelHeaders.revert(graphs, new RemoteState(store, dataset, request.commit()), head,
+                new RemoteState(store, dataset, UUID.fromString(trial.header(VersionHeaders.FROM))), changes, RevertChoice.of(request.choices()));
+        var scenario = changes.graphs().get(Scenario.GRAPH);
+        if (scenario != null && head.size(Scenario.GRAPH) > 0 && head.size(Scenario.GRAPH) + scenario.additions().size() == scenario.deletions().size()) {
+            throw new VersionException(Code.INVALID, "This commit is the start of the scenario. You cannot revert it, but you can delete the scenario.");
+        }
+        // The service writes the revisions, but a person wrote the header.
+        infos.headers().stream().filter(part -> access.operations(part.model().getURI()).size() < Access.Operation.values().length).findFirst().ifPresent(part -> {
+            throw Access.denied(part.info());
+        });
+        return new Calculated(head, changes, infos);
     }
 
     private Set<Part> mergeInfos(String dataset, Answer trial, Changes changes) {

@@ -7,6 +7,7 @@ More designs of the web interface:
 - [Names, Units and Profiles](web-interface-names.md)
 - [Pages with Data](web-interface-data.md)
 - [Pages for Changes](web-interface-editing.md)
+- [History and Undo](web-interface-history.md)
 - [Pages for the Validation](web-interface-validation.md)
 - [Diagrams and Map](web-interface-diagrams.md)
 - [Settings of the Users](settings.md)

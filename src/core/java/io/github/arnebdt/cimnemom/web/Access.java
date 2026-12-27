@@ -179,10 +179,12 @@ public record Access(List<Rule> rules) {
     }
 
     /** The commit without the names of the graphs that the user cannot read. The numbers of the statements then also tell too much. */
+    // [impl->dsn~commit-summary~1]
     public Commit visible(Commit commit) {
         return isAll() || commit == null || commit.graphs().stream().allMatch(this::canRead) ? commit
                 : new Commit(commit.id(), commit.parents(), commit.time(), commit.author(), commit.message(),
-                        commit.graphs().stream().filter(this::canRead).toList(), null, null);
+                        commit.graphs().stream().filter(this::canRead).toList(), null, null,
+                        commit.objects() == null ? null : commit.objects().stream().filter(count -> canRead(count.graph())).toList(), commit.reverts());
     }
 
     /** The changes without the graphs that the user cannot read. */

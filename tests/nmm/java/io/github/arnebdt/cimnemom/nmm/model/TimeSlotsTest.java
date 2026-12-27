@@ -68,6 +68,29 @@ class TimeSlotsTest {
         assertThat(slots.covers(model(null), time)).isTrue();
     }
 
+    private static String applies(TimeSlots slots, WorkingData data) {
+        var times = slots.applies(data);
+        return times.from() + " " + times.until();
+    }
+
+    // [utest->dsn~context-interface~3]
+    @Test
+    void tellsTheTimesToWhichDataApplies() {
+        var start = "2026-01-01T00:30:00Z";
+        var end = "2026-01-01T03:00:00Z";
+        assertThat(applies(TimeSlots.NONE, model(start))).isEqualTo(start + " " + start);
+        assertThat(applies(TimeSlots.NONE, model(null))).isEqualTo("null null");
+        assertThat(applies(TimeSlots.of(null, Map.of("SSH", "global")), model(start))).isEqualTo("null null");
+        assertThat(applies(TimeSlots.of(null, Map.of("SSH", "hourly")), model(start))).isEqualTo("2026-01-01T00:00:00Z 2026-01-01T01:00:00Z");
+        // This day has 25 hours.
+        assertThat(applies(TimeSlots.of("Europe/Brussels", Map.of("SSH", "daily")), model("2026-10-24T22:00:00Z"))).isEqualTo("2026-10-24T22:00:00Z 2026-10-25T23:00:00Z");
+        var hourly = TimeSlots.of(null, Map.of("SSH", "hourly"));
+        assertThat(applies(hourly, data("model", CimHeaderForm.DATASET, start, end))).isEqualTo(start + " " + end);
+        assertThat(applies(hourly, data("model", CimHeaderForm.DATASET, start, null))).isEqualTo(start + " 2026-01-01T01:00:00Z");
+        assertThat(applies(TimeSlots.NONE, data("model", CimHeaderForm.DATASET, start, null))).isEqualTo(start + " null");
+        assertThat(applies(TimeSlots.NONE, data("boundary", CimHeaderForm.FULL_MODEL, start, null))).isEqualTo(start + " null");
+    }
+
     @Test
     void prefersTheLastDataBeforeTheTime() {
         var time = Instant.parse("2026-01-01T02:00:00Z");

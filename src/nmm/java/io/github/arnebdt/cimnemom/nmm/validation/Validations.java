@@ -24,6 +24,7 @@ import io.github.arnebdt.cimnemom.web.ViewHeader;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -156,6 +157,17 @@ public class Validations implements DisposableBean {
                 log.put(dataset, job.report().with(Status.REPLACED, "A newer change replaced this data before the start.", now()), null);
             }
         });
+    }
+
+    /** Commits disappeared. Delete their reports, and do not start the validations that wait for them. */
+    // [impl->dsn~delete-steps~1]
+    public void forget(String dataset, Collection<UUID> commits) {
+        waiting.forEach((id, job) -> {
+            if (job.dataset().equalsIgnoreCase(dataset) && commits.contains(job.report().commit())) {
+                waiting.remove(id, job);
+            }
+        });
+        log.delete(dataset, commits);
     }
 
     /** Start the validations after a change. An error here has no effect on the change. */

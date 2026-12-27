@@ -128,6 +128,8 @@
       with: item.branch && run.status === 'DONE' ? writeOther({ at: previous ? `branch=${previous.branch}` : `commit=${item.commit}`, scenarioTime: run.scenarioTime ?? '', mas: [] }) : '' })
   })
   const adopt = (item, into, isNew) => task.run('Adopt', async () => {
+    const reason = await calculations.reasonAgainstAdopt(data.base, item, calculations.targetOf(item, readEdits()), data.refs)
+    if (reason) throw new Error(reason)
     if (isNew) await createBranch(selection.dataset, into, item.from.startsWith('temporary-') ? item.commit : item.from)
     const { commit } = await merge(data.base, into, item.branch, { message: item.message }).catch(async (error) => {
       // After the user solves the problem, the name must be free again.

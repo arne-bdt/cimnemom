@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -126,7 +127,7 @@ public final class VersionStore {
         this.loader = new Loader(log, vocabulary);
         write(() -> {
             if (commits.isEmpty()) {
-                var first = newCommit(null, List.of(), new Commit.Info("cimnemom", "Create the dataset"), new Changes());
+                var first = newCommit(NewCommit.DEFAULT, List.of(), new Commit.Info("cimnemom", "Create the dataset"), new Changes(), DatasetState.EMPTY);
                 store(Event.Type.BRANCH, Selector.MAIN, first, new Changes(), DatasetState.EMPTY);
             }
             return null;
@@ -260,7 +261,20 @@ public final class VersionStore {
 
     /** Discard a temporary branch and its unsaved commits. */
     private Set<UUID> discard(String name) {
+        var discarded = onlyIn(name, Set.of());
+        temporary.remove(name);
+        forget(discarded);
+        return discarded;
+    }
+
+    /**
+     * The unsaved commits that only one temporary branch contains.
+     *
+     * @param heads commits that must stay together with the commits before them
+     */
+    private Set<UUID> onlyIn(String name, Set<UUID> heads) {
         var kept = new HashSet<UUID>();
+        heads.forEach(id -> addAncestors(id, kept));
         temporary.forEach((other, branch) -> {
             if (!other.equals(name)) {
                 addAncestors(branch.head, kept);
@@ -274,9 +288,41 @@ public final class VersionStore {
                 discarded.add(id);
             }
         });
-        temporary.remove(name);
-        forget(discarded);
         return discarded;
+    }
+
+    /** The commits that disappeared from a temporary branch, and its newest commit now. */
+    public record DeletedSteps(Commit head, Set<UUID> commits) {
+    }
+
+    /**
+     * Delete an unsaved commit of a temporary branch and all commits after it. Nobody can bring them back.
+     *
+     * @param expected the newest commit of the branch. It is necessary, because the client must know which commits disappear.
+     */
+    // [impl->dsn~delete-steps~1]
+    public DeletedSteps deleteSteps(String name, UUID id, UUID expected) {
+        return write(() -> {
+            var head = branchHead(name);
+            if (!temporary.containsKey(name)) {
+                throw new VersionException(Code.INVALID, "The branch " + name + " is not temporary. Revert the commit.");
+            }
+            if (expected == null) {
+                throw new VersionException(Code.INVALID, "The request needs the header If-Match with the newest commit of the branch.");
+            }
+            checkExpected(name, expected, head);
+            var commit = commit(id);
+            if (!unsaved.containsKey(id) || firstParents(commit(head), step -> step.id().equals(id), 1).isEmpty()) {
+                throw new VersionException(Code.INVALID, "The commit " + id + " is not an unsaved step of the branch " + name + ". Revert the commit.");
+            }
+            var before = firstParent(commit);
+            // If the data is not available, nothing changes.
+            state(before.id());
+            var deleted = onlyIn(name, Set.of(before.id()));
+            temporary.get(name).head = before.id();
+            forget(deleted);
+            return new DeletedSteps(before, deleted);
+        });
     }
 
     private void forget(Set<UUID> deleted) {
@@ -599,6 +645,38 @@ public final class VersionStore {
         return found.stream().map(this::commit).filter(filter).sorted(Comparator.comparing(Commit::id).reversed()).toList();
     }
 
+    /** A commit whose changes do not apply any more, and the commit that cancelled them. */
+    public record Reverted(UUID commit, UUID by) {
+    }
+
+    /**
+     * The commits that a version contains but whose changes it cancelled later. The revert of a merge also cancels all commits that came with
+     * this merge, thus a revert among them has no effect any more.
+     *
+     * @param since the result contains only the effect of the reverts that this version does not contain
+     */
+    // [impl->dsn~revert-link~1]
+    public List<Reverted> reverted(Selector version, Selector since) {
+        var found = new LinkedHashMap<UUID, UUID>();
+        // From new to old: a revert comes after all commits that it cancels.
+        for (var revert : commitsSince(version, since, commit -> commit.reverts() != null)) {
+            if (!found.containsKey(revert.id())) {
+                broughtBy(commit(revert.reverts())).forEach(id -> found.putIfAbsent(id, revert.id()));
+            }
+        }
+        return found.entrySet().stream().map(entry -> new Reverted(entry.getKey(), entry.getValue())).toList();
+    }
+
+    /** The commit, and for a merge also the commits that the branch did not contain before. */
+    private Set<UUID> broughtBy(Commit commit) {
+        if (commit.parents().size() < 2) {
+            return Set.of(commit.id());
+        }
+        var result = ancestors(commit.id());
+        result.removeAll(ancestors(commit.parents().getFirst()));
+        return result;
+    }
+
     // Write
 
     /**
@@ -619,10 +697,15 @@ public final class VersionStore {
      * @param id     the identifier, or null if the store selects it
      * @param merged the commit that the client merged into the branch, or null
      * @param beside if true, the branch does not move to the new commit. A client can read it with its identifier.
+     * @param reverts the commit whose changes the client cancels, or null
      */
     // [impl->dsn~client-commits~1]
-    public record NewCommit(UUID id, UUID merged, boolean beside) {
+    public record NewCommit(UUID id, UUID merged, boolean beside, UUID reverts) {
         static final NewCommit DEFAULT = new NewCommit(null, null, false);
+
+        public NewCommit(UUID id, UUID merged, boolean beside) {
+            this(id, merged, beside, null);
+        }
 
         public NewCommit {
             if (id != null && id.version() != 7) {
@@ -642,6 +725,9 @@ public final class VersionStore {
             }
             if (merged != null && ancestors(head).contains(commit(merged).id())) {
                 throw new VersionException(Code.INVALID, "The branch " + branch + " contains the commit " + merged);
+            }
+            if (options.reverts() != null) {
+                requireContains(branch, head, options.reverts());
             }
             return commit(branch, merged == null ? List.of(head) : List.of(head, merged), options, info, edit.apply(state(head)));
         });
@@ -692,11 +778,12 @@ public final class VersionStore {
             checkGraphNames(effective);
             var sources = new HashMap<Node, DatasetState>();
             copies.forEach((name, copy) -> sources.put(name, copy.state()));
-            var state = before.apply(effective).withCopies(sources);
-            var own = newCommit(id, List.of(head), info, effective);
+            var changed = before.apply(effective);
+            var state = changed.withCopies(sources);
+            var own = newCommit(new NewCommit(id, null, false), List.of(head), info, effective, changed);
             var graphs = Stream.concat(own.graphs().stream(), copies.keySet().stream().map(Node::toString)).toList();
             var commit = new Commit(own.id(), own.parents(), own.time(), own.author(), own.message(), graphs,
-                    own.additions() + copies.keySet().stream().mapToLong(state::size).sum(), own.deletions());
+                    own.additions() + copies.keySet().stream().mapToLong(state::size).sum(), own.deletions(), own.objects(), null);
             state.names().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
             store(Event.Type.BRANCH, branch, commit, effective, created(before, effective, state), copies, state);
             return commit;
@@ -716,6 +803,12 @@ public final class VersionStore {
         var changes = state.effective(edit.apply(state));
         checkGraphNames(changes);
         return new Trial(commit(head), changes);
+    }
+
+    private void requireContains(String branch, UUID head, UUID id) {
+        if (commit(id).parents().isEmpty() || !ancestors(head).contains(id)) {
+            throw new VersionException(Code.INVALID, "The branch " + branch + " does not contain changes of the commit " + id);
+        }
     }
 
     private UUID head(String branch, UUID expected) {
@@ -738,25 +831,26 @@ public final class VersionStore {
         if (effective.isEmpty() && parents.size() == 1) {
             return Optional.empty();
         }
-        var commit = newCommit(options.id(), parents, info, effective);
         var state = before.apply(effective);
+        var commit = newCommit(options, parents, info, effective, state);
         effective.graphs().keySet().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
-        // A commit beside the branch has no name. The database can keep it if it contains the parent.
-        if (temporary.containsKey(branch) && (!options.beside() || unsaved.containsKey(parents.getFirst()))) {
+        // A commit beside a branch has no name. Alone, it must not save the steps before it, for example if the rules reject a merge.
+        if (options.beside() ? parents.stream().anyMatch(unsaved::containsKey) : temporary.containsKey(branch)) {
             return Optional.of(storeInMemory(branch, commit, effective, state, options.beside()));
         }
         store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective,
                 created(before, effective, state), Map.of(), state);
-        var graphs = effective.graphs().keySet().stream().filter(state::needsSnapshot).toList();
-        if (!graphs.isEmpty()) {
-            writeSnapshots(branch, commit, state, graphs);
-        }
+        writeSnapshots(branch, commit, state, effective);
         return Optional.of(commit);
     }
 
     /** Write the snapshots in a different thread. The commit is permanent without them. */
     // [impl->dsn~snapshots~3]
-    private void writeSnapshots(String branch, Commit commit, DatasetState state, List<Node> graphs) {
+    private void writeSnapshots(String branch, Commit commit, DatasetState state, Changes changes) {
+        var graphs = changes.graphs().keySet().stream().filter(state::needsSnapshot).toList();
+        if (graphs.isEmpty()) {
+            return;
+        }
         synchronized (waiting) {
             graphs.forEach(name -> waiting.put(new Waiting(branch, name), new Pending(commit.id(), state)));
             if (!writesSnapshots) {
@@ -802,11 +896,13 @@ public final class VersionStore {
         return now.isBefore(lastTime) ? lastTime : now;
     }
 
-    private Commit newCommit(UUID id, List<UUID> parents, Commit.Info info, Changes changes) {
+    /** @param state the state after the changes */
+    private Commit newCommit(NewCommit options, List<UUID> parents, Commit.Info info, Changes changes, DatasetState state) {
+        var objects = Summary.of(changes, state);
         var time = now();
         var graphs = changes.graphs().keySet().stream().map(node -> Quad.isDefaultGraph(node) ? Commit.DEFAULT_GRAPH : node.toString()).toList();
-        return new Commit(id == null ? Uuid7.create(time) : id, parents, time, info.author(), info.message(), graphs,
-                changes.additions(), changes.deletions());
+        return new Commit(options.id() == null ? Uuid7.create(time) : options.id(), parents, time, info.author(), info.message(), graphs,
+                changes.additions(), changes.deletions(), objects, options.reverts());
     }
 
     private static Map<Node, GraphState> created(DatasetState before, Changes changes, DatasetState after) {
@@ -963,7 +1059,11 @@ public final class VersionStore {
             return switch (trial.result()) {
                 case NOTHING_TO_DO -> new Merged(trial.result(), trial.head());
                 case MOVED_BRANCH -> {
+                    var inMemory = unsaved.get(trial.from().id());
                     setName(Event.Type.BRANCH, into, trial.from().id(), info.author());
+                    if (inMemory != null && !temporary.containsKey(into)) {
+                        writeSnapshots(into, trial.from(), state(trial.from().id()), inMemory.changes());
+                    }
                     yield new Merged(trial.result(), trial.from());
                 }
                 case NEW_COMMIT -> new Merged(trial.result(),
@@ -989,7 +1089,10 @@ public final class VersionStore {
         var theirs = resolve(from);
         var bases = mergeBases(head, theirs.id());
         // A user saves a temporary branch as one step. Thus the history and a revert do not show each unsaved commit.
-        boolean saves = unsaved.containsKey(theirs.id()) && !temporary.containsKey(into);
+        var inMemory = unsaved.get(theirs.id());
+        // A client can make this one step itself: a merge beside the branch.
+        boolean isOneStep = inMemory != null && inMemory.beside() && theirs.parents().size() > 1 && theirs.parents().getFirst().equals(head);
+        boolean saves = inMemory != null && !isOneStep && !temporary.containsKey(into);
         if (bases.contains(theirs.id()) || bases.contains(head) && !saves) {
             var result = bases.contains(theirs.id()) ? MergeResult.NOTHING_TO_DO : MergeResult.MOVED_BRANCH;
             return new MergeTrial(result, commit(head), theirs, bases, new Changes());
@@ -1046,29 +1149,27 @@ public final class VersionStore {
     }
 
     /** Undo the changes of one commit with a new commit. */
-    public Optional<Commit> revert(String branch, UUID id, UUID expected, Commit.Info info) {
+    // [impl->dsn~revert-link~1]
+    public Optional<Commit> revert(String branch, UUID id, UUID expected, Commit.Info info, List<RevertChoice> choices) {
         return write(() -> {
-            var trial = calculateRevert(branch, id, expected, List.of());
-            return commit(branch, List.of(trial.head().id()), NewCommit.DEFAULT, info, trial.changes());
+            var trial = calculateRevert(branch, id, expected, List.of(), choices);
+            return commit(branch, List.of(trial.head().id()), new NewCommit(null, null, false, id), info, trial.changes());
         });
     }
 
     /** Calculate a revert, but do not change the branch. The parameter "ours" has the same meaning as for a merge. */
     // [impl->dsn~trial~1]
-    public MergeTrial attemptRevert(String branch, UUID id, UUID expected, List<String> ours) {
+    public MergeTrial attemptRevert(String branch, UUID id, UUID expected, List<String> ours, List<RevertChoice> choices) {
         refresh();
-        return calculateRevert(branch, id, expected, ours);
+        return calculateRevert(branch, id, expected, ours, choices);
     }
 
-    private MergeTrial calculateRevert(String branch, UUID id, UUID expected, List<String> ours) {
+    private MergeTrial calculateRevert(String branch, UUID id, UUID expected, List<String> ours, List<RevertChoice> choices) {
         var head = head(branch, expected);
-        var commit = commit(id);
-        if (commit.parents().isEmpty() || !ancestors(head).contains(id)) {
-            throw new VersionException(Code.INVALID, "The branch " + branch + " does not contain changes of the commit " + id);
-        }
-        var before = firstParent(commit);
+        requireContains(branch, head, id);
+        var before = firstParent(commit(id));
         var conflicts = new ArrayList<Conflict>();
-        var result = Merge.merge(state(id), state(head), state(before.id()), ours, conflicts);
+        var result = Merge.revert(state(id), state(head), state(before.id()), ours, choices, conflicts);
         rejectConflicts("Later commits changed the same data.", conflicts);
         return new MergeTrial(MergeResult.NEW_COMMIT, commit(head), before, List.of(id), result.changes());
     }

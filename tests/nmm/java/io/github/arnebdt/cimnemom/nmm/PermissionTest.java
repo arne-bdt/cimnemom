@@ -102,6 +102,11 @@ class PermissionTest extends PermissionTestBase {
         json(as(BOSS, "POST", "/" + dataset + "/validations?rules=profiles&mas=" + encode(NORTH), ""));
         var set = json(as(BOSS, "POST", "/" + dataset + "/change-sets", "{\"branch\":\"work\",\"title\":\"x\",\"status\":\"IN_REVIEW\"}", "Content-Type", JSON)).get("id").asString();
         var plan = json(as(BOSS, "POST", "/" + dataset + "/projects", "{\"branch\":\"work\",\"title\":\"x\",\"target\":\"2030-01-01\"}", "Content-Type", JSON)).get("id").asString();
+        var first = json(as(BOSS, "GET", "/" + dataset + "/version/history?branch=work", null)).get(2).get("id").asString();
+        for (var commit : List.of(changed, "")) {
+            var id = commit.isEmpty() ? json(as(BOSS, "GET", "/" + dataset + "/version/branches/work", null)).get("commit").asString() : commit;
+            json(as(BOSS, "POST", "/" + dataset + "/version/revert", "{\"branch\":\"work\",\"commit\":\"" + id + "\"}", "Content-Type", JSON));
+        }
         // The project and its parent change the same secret value.
         for (var branch : List.of("work", "main")) {
             json(update(BOSS, branch, "PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH <" + SECRET + "> { ?s cim:IdentifiedObject.name ?n } } INSERT { GRAPH <" + SECRET
@@ -115,7 +120,8 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/sparql", List.of("sparql?query=" + all, "sparql?mas=" + encode(NORTH) + "&query=" + all, "sparql?branch=work&query=" + all));
         paths.put("/{dataset}/data", List.of("data", "data?prefix=cgmes:model", "data?commit=" + changed));
         paths.put("/{dataset}/{function}/**", List.of("version/history", "version/history?branch=work", "version/commits/" + changed, "version/commits/" + changed + "/graphs",
-                "version/commits/" + changed + "/changes", "version/commits/" + head + "/changes", "version/changes?since=main&branch=work", "version/refs"));
+                "version/commits/" + changed + "/changes", "version/commits/" + head + "/changes", "version/changes?since=main&branch=work", "version/refs", "version/commits?since=main&branch=work",
+                "version/reverts?since=" + first + "&branch=work"));
         paths.put("/{dataset}/context", List.of("context?mas=" + encode(NORTH), "context?branch=work&mas=" + encode(NORTH)));
         paths.put("/{dataset}/models", List.of("models", "models?branch=work"));
         paths.put("/{dataset}/cimxml", List.of("cimxml?mas=" + encode(NORTH)));

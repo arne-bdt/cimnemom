@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.nmm.context.Differences;
 import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.exchange.TimeCopy;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
@@ -38,7 +39,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The report of a context, and the list of all working data. */
-// [impl->dsn~context-interface~2]
+// [impl->dsn~context-interface~3]
 @RestController
 class ContextController {
 
@@ -120,10 +121,11 @@ class ContextController {
      * @param kind      grid, boundary or common
      * @param result    true if a calculation makes this data
      * @param period    true if the data is valid for a period, and not only for one time slot
+     * @param applies   the times to which the data applies
      * @param missing   the models that this data needs and that the server does not know
      * @param exchanged all exchanged models, from new to old
      */
-    record Entry(Context.Item data, String kind, boolean result, boolean period, Instant end, List<String> missing, List<Exchanged> exchanged) {
+    record Entry(Context.Item data, String kind, boolean result, boolean period, Instant end, TimeSlots.Applies applies, List<String> missing, List<Exchanged> exchanged) {
     }
 
     @Needs(Right.READ)
@@ -155,7 +157,7 @@ class ContextController {
             var exchanged = entries.getOrDefault(graph.toString(), List.of());
             var model = exchanged.stream().filter(entry -> entry.revision().equals(data.revision())).findFirst().orElse(null);
             result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all).visible(access)), data.part().kind().name().toLowerCase(Locale.ROOT),
-                    roles.isResult(dataset, commit, data), data.hasPeriod() || slots.isGlobal(data), data.end(), data.missing(), exchanged.stream()
+                    roles.isResult(dataset, commit, data), data.hasPeriod() || slots.isGlobal(data), data.end(), slots.applies(data), data.missing(), exchanged.stream()
                             .map(entry -> new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision())).toList()));
         });
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(result);

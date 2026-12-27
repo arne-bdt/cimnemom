@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.DateTimeException;
@@ -121,6 +122,35 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
             return !data.start().isAfter(time) && (data.end() != null ? data.end().isAfter(time) : resolution == null || isInSlot(resolution, data.start(), time));
         }
         return resolution == null ? data.start().equals(time) : isInSlot(resolution, data.start(), time);
+    }
+
+    /**
+     * The times to which some data applies. The end is not a part of it. If the two are equal, the data applies only to this time.
+     *
+     * @param from  the start, or null if there is none
+     * @param until the end, or null if there is none
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Applies(Instant from, Instant until) {
+        private static final Applies ALWAYS = new Applies(null, null);
+    }
+
+    /** The times to which some data applies. */
+    // [impl->dsn~context-interface~3]
+    public Applies applies(WorkingData data) {
+        var start = data.start();
+        if (start == null) {
+            return Applies.ALWAYS;
+        }
+        var resolution = of(data);
+        boolean isSlot = resolution != null && resolution.length != null;
+        if (data.hasPeriod()) {
+            return new Applies(start, data.end() != null || !isSlot ? data.end() : end(resolution, start(resolution, start)));
+        }
+        if (data.part().kind() != Part.Kind.GRID) {
+            return new Applies(start, null);
+        }
+        return resolution == null ? new Applies(start, start) : !isSlot ? Applies.ALWAYS : new Applies(start(resolution, start), end(resolution, start(resolution, start)));
     }
 
     private boolean isInSlot(Resolution resolution, Instant dataStart, Instant time) {

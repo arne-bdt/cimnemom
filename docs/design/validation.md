@@ -208,7 +208,7 @@ Status: approved
 
 The service makes the new commit beside the branch and validates it. If the rules permit the change, it moves the branch to this commit. If a different client changed the branch, the service does all steps again. For a new branch, it validates the start of the branch.
 
-If the rules do not permit the action, the answer has the status 422 and the code `rules`. It contains the commit and the identifiers of the reports. The action also stops if a set of shapes gave an error. It continues if no set applies to the data.
+If the rules do not permit the action, the answer has the status 422 and the code `rules`. It contains the commit and the identifiers of the reports. If the commit saves a temporary branch, it exists only [as long as this branch](versions.md#temporary-branches). The action also stops if a set of shapes gave an error. It continues if no set applies to the data.
 
 With `onlyNew`, the service compares the results with the report about the version before. Two results are equal if they have the same object, path, value, shape and message.
 

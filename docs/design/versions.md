@@ -47,12 +47,47 @@ To save the data, the client merges the temporary branch into a usual branch:
 - The merge always makes one new commit, also if the usual branch did not change. Thus one revert cancels all changes of one save.
 - One transaction stores the new commit and all commits of the temporary branch. The history of the usual branch shows only the new commit.
 - If there is a conflict, the server stores nothing. The temporary branch stays. The client can merge the usual branch into it, solve the conflict there, and save again.
+- A merge [beside the usual branch](#commits-of-a-client) also stores nothing. It stays in the memory together with the temporary commits. If the client then moves the usual branch to it, the server stores all of them. Thus the steps stay unsaved if a [mandatory rule set](validation.md#validation-before-an-action) rejects the merge.
 - After the merge, the client can continue to use the temporary branch.
 
 A new branch or a tag at a temporary commit also stores the commits.
 
 Covers:
 - `req~temporary-branches~1`
+
+Needs: impl, utest
+
+### Deletion of Steps
+`dsn~delete-steps~1`
+
+Status: approved
+
+`DELETE /{dataset}/version/branches/{name}/commits/{id}` deletes an unsaved commit of a [temporary branch](#temporary-branches), together with all commits after it. The branch then points to the first parent of this commit. The two services have this function.
+
+- The header `If-Match` with the newest commit is mandatory. Without it, the status is 400. If the branch has a different newest commit, the status is 412. Thus nobody deletes a step that the user did not see.
+- The commit must be unsaved. It must also be the newest commit of the branch or one of its first parents. If not, the status is 400, and the text recommends a revert. The same applies to a branch that is not temporary.
+- The `ETag` of the answer contains the new newest commit. The member `commits` contains the commits that disappeared from the memory.
+- A commit beside a branch disappears together with a deleted parent. An example is a merge that the rules rejected.
+- If a different temporary branch contains a deleted commit, this commit stays in the memory for that branch.
+
+If a step merged a different branch, the deletion cancels only this merge. The commits of the other branch stay there.
+
+In the NMM service, the user needs the right "Edit" or "Configure", as for the deletion of a temporary branch. The other effects are:
+
+| Part | Effect |
+|---|---|
+| Register and validation reports | The service deletes the entries of the disappeared commits, as after the deletion of a temporary branch. A client can then import a model again. |
+| Validation that waits | The service cancels it and deletes its report. A validation in progress can still leave a report with the status `FAILED`, but the pages of other commits do not show it. |
+| Caches | Their keys contain the commit. The identifier of a disappeared commit never gets a different content. Thus the entries are harmless and go away with time. |
+| Messages | None, because a temporary branch has no [messages](contexts.md#messages-about-changes). A second window gets the status 412 at its next change. |
+| Calculation with a result branch | It continues, because its own branch contains the inputs. The user can read the result. |
+| Calculation without a result branch, for example outages | An open run fails, because its inputs do not exist. A complete report stays. |
+| Links to the commit | They get the status 404. A context in a cache can still answer for a short time. |
+
+The merge of a result also brings the inputs of the calculation. Thus it could bring back a deleted step. The page "Calculations" prevents this. If a calculation started from a temporary branch, the page examines its commit before "Adopt". The temporary branch, or the target after a save, must contain it. If not, the page tells the reason and recommends a new calculation.
+
+Covers:
+- `req~delete-steps~1`
 
 Needs: impl, utest
 
@@ -362,6 +397,121 @@ Covers:
 
 Needs: impl, utest
 
+### Choices for a Revert
+`dsn~revert-choices~1`
+
+Status: approved
+
+A revert can contain the member `choices`. Each entry has the member `graph` and the member `keep`, and can have `subject` and `predicate`. The names are the same as in the list of the conflicts.
+
+```json
+{"branch": "main", "commit": "COMMIT", "choices": [
+  {"graph": "GRAPH", "subject": "OBJECT", "predicate": "PROPERTY", "keep": "NOW"},
+  {"graph": "GRAPH", "subject": "OTHER", "keep": "BEFORE"}]}
+```
+
+- `NOW` keeps the present data. `BEFORE` brings back the data from before the reverted commit, also over later changes.
+- With `predicate`, an entry applies to one property. Without it, the entry applies to the complete object in this graph. With only `graph`, it applies to the complete graph.
+- If the reverted commit or a later commit made or deleted the object, only an entry for the complete object is permitted. Otherwise, a part of an object could stay.
+- The same rule applies to a graph. If there is a conflict in a graph that one side made or deleted, the client decides about the complete graph.
+- Two entries for the same data are an error. The same applies to an entry for data that the reverted commit did not change.
+
+The store first applies the entries. Then it calculates the [three-way merge](#three-way-merge) for all other data. If there are still conflicts, the answer has the status 409 and lists only these. Thus nothing happens without a decision. A conflict about a complete object has no `predicate`, and a conflict about a complete graph also has no `subject`. Thus a client can use each conflict as an entry. `choices` also operates with [`trial=true`](#calculation-without-a-commit).
+
+Covers:
+- `req~revert-choices~1`
+
+Needs: impl, utest
+
+### Reverted Commit
+`dsn~revert-link~1`
+
+Status: approved
+
+A commit that a revert made has the member `reverts` with the identifier of the reverted commit. It is a part of the event, thus it never changes. The message of the commit does not control this connection, because a user can write each text there. The parameter `reverts` of `POST /{dataset}/version/commits` sets this member. The branch must contain this commit. The NMM service uses the parameter for its own [reverts](#revert-in-the-nmm-service) and rejects it from its clients.
+
+`GET /{dataset}/version/reverts?branch=main&since=COMMIT` returns the commits whose changes do not apply any more in this version. Each entry contains the `commit` and the revert in the member `by`. A reverted commit gets no mark itself, because a different branch can still contain its changes.
+
+The store reads the reverts among the [new commits](#commits-since-a-version) from new to old:
+
+- This also finds a revert that came with a merge.
+- A revert that is itself reverted has no effect.
+- The revert of a merge also cancels all commits that this merge brought into the branch. Thus a revert among them has no effect any more, and the commit that it cancelled applies again.
+
+Covers:
+- `req~revert-link~1`
+
+Needs: impl, utest
+
+### Summary of the Changed Objects
+`dsn~commit-summary~1`
+
+Status: approved
+
+The store counts the objects when it makes a commit. At this time, the changes and the two states are in memory. The result is the member `objects` of the commit:
+
+```json
+[{"graph": "cgmes:model:SSH:north:20260101T003000Z", "type": "http://iec.ch/TC57/CIM100#EnergyConsumer", "added": 0, "changed": 7, "deleted": 0}]
+```
+
+- An object is a subject in one graph. It is new if the commit adds its class there, and deleted if the commit deletes its class. All others are changed. After a change of its class, an object is also changed.
+- The class of a changed object comes from the new state. If an object has no class or more than one, the member `type` is absent or contains the first name.
+- With more than 100 entries, there is one entry for each graph, without `type`. With more than 200 graphs, there is no summary.
+- The store does not know the purpose of a graph. Thus the information about working data also has entries, and a client can ignore them.
+- The store does not read the content of [copied graphs](#graph-copies), thus these have no entry. A commit of an earlier version of the store also has none.
+- The summary contains no values and no names of objects.
+
+The summary is a part of the event in the database and of the commit in memory. Thus the history needs no more queries. The commits of a temporary branch also have a summary.
+
+**Permissions:** the answer contains only the entries of graphs that the user can read. This applies to all interfaces that return a commit.
+
+**Cost:** only the import is measured, on a busy computer. The other values are estimates.
+
+| Operation | Cost |
+|---|---|
+| Commit of a form | Less than 1 ms |
+| Import with one million statements | One more pass over the changes in memory, approximately 1 s |
+| Memory and database | Approximately 200 bytes for a usual commit. The maximum is 200 entries |
+| List of 100 commits | No access to the database. The answer usually becomes 20 KB to 50 KB larger |
+
+Covers:
+- `req~commit-summary~1`
+
+Needs: impl, utest
+
+### Revert in the NMM Service
+`dsn~managed-revert~1`
+
+Status: approved
+
+`POST /{dataset}/version/revert` of the NMM service has the same body as in the store, but it rejects the member `ours`. The service also [merges the information](contexts.md#merge-of-the-information) about the models:
+
+- **Only the reverted commit changed the data:** the data gets its earlier revision and its earlier exchanged model again. Thus a revert of an import also brings back the version of the model before it.
+- **Later commits also changed the data:** the data gets a new revision. If both sides changed the same property of the header, the present value stays. This is not a conflict, because a header describes the present data. The response header `Cimnemom-Kept-Headers` contains the number of these models.
+- **The reverted commit changed only the header, and a later commit deleted the data or made it:** there is no data to decide about. The present state stays, and the response header also counts this model.
+- **One side made or deleted the complete data, and the other side changed it:** this is a conflict of the graph with the objects. An entry in `choices` with only this graph decides. It also applies to the information about the data. An entry with the name of the information is an error.
+
+With `trial=true`, the answer contains the changes as RDF Patch, the newest commit as the `ETag`, and `Cimnemom-Kept-Headers`. If there is no change, the patch is empty. The changes of the information are not final, because the new commit does not have an identifier.
+
+**Permissions:** the user needs the permission for each changed object, also in a trial. If the reverted commit contains data that the user cannot read or cannot change, the service rejects the complete revert with the status 403. For this, it examines all opposite changes of the commit. Thus the rule also applies if later commits cancelled that part, or if a choice keeps it. A partial revert would look like a complete one.
+
+If a revert changes the header of a model that stays, the user needs the permission for all operations on its data. The same rule applies to each other change of a header.
+
+For a trial, the service does not examine if the branch is [protected](login.md#protected-branches). Thus a modeler sees the preview, and then puts the revert into a different branch.
+
+**Start of a scenario:** the service rejects a revert that deletes the graph `cgmes:scenario`, with the status 400. Without this graph, nobody knows the origin of the data. The user can delete the scenario.
+
+**After a revert of an import,** the history still contains the model. Thus a second import of the same file has no effect. To get the data again, a client reverts the revert.
+
+All other rules are the same as for each [change](model-exchange.md#changes-with-correct-information): mandatory rule sets, projects in operation, author and `If-Match`.
+
+Covers:
+- `req~revert~1`
+- `req~revert-preview~1`
+- `req~revert-choices~1`
+
+Needs: impl, utest
+
 ### Calculation without a Commit
 `dsn~trial~1`
 
@@ -407,11 +557,11 @@ Covers:
 Needs: impl, utest
 
 ### Version Interface
-`dsn~version-interface~6`
+`dsn~version-interface~7`
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `copies`, `history`, `contains`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
+The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `reverts`, `copies`, `history`, `contains`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `reverts` returns the [reverted commits](#reverted-commit). `branches/{name}/commits/{id}` permits only the [deletion of steps](#deletion-of-steps). `revert` accepts [choices](#choices-for-a-revert). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`

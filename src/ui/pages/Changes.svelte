@@ -1,33 +1,37 @@
 <script>
-  import { Button, InlineLoading, RadioButton, RadioButtonGroup, TextInput } from 'carbon-components-svelte'
-  import { mayChange, whoChanges } from '../lib/access.js'
-  import { brokenLinksQuery, changesSince, describeChanges, merge, sendChanges } from '../lib/changes.js'
+  import { Button, InlineLoading, RadioButton, RadioButtonGroup } from 'carbon-components-svelte'
+  import { mayChange } from '../lib/access.js'
+  import { changesSince, describeChanges, merge, possibleGaps, readVisible, sendChanges } from '../lib/changes.js'
   import { questions, readConflicts, resolution } from '../lib/conflict.js'
   import { inverse } from '../lib/edit.js'
   import * as model from '../lib/model.js'
   import { localName } from '@cimnemom/cim'
-  import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
+  import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, readAuthor, writeAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
-  import { openContext, readNames } from '../lib/view.js'
-  import ChangeList from '../parts/ChangeList.svelte'
+  import { counted } from '../lib/names.js'
+  import { otherText } from '../lib/places.js'
+  import { readSteps } from '../lib/undo.js'
+  import { NO_GAPS, openContext, readBrokenLinks } from '../lib/view.js'
+  import BrokenLinks from '../parts/BrokenLinks.svelte'
+  import { rowsOf } from '../lib/changetable.js'
+  import ChangeTable from '../parts/ChangeTable.svelte'
   import Loader from '../parts/Loader.svelte'
-  import ObjectLink from '../parts/ObjectLink.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
+  import SaveInto from '../parts/SaveInto.svelte'
   import Table from '../parts/Table.svelte'
   import Term from '../parts/Term.svelte'
+  import TooMany from '../parts/TooMany.svelte'
   import Values from '../parts/Values.svelte'
   let { selection, data, navigate, reload } = $props()
 
   const branch = $derived(selection.at.slice('branch='.length))
   let author = $state(readAuthor())
   let message = $state('')
-  let newBranch = $state('')
   /** If only a manager can change the branch, the user saves into a new branch, and the manager reviews it. */
   /** The permissions can be different for each profile. Thus only the server knows if the user can save directly. */
   let isRejected = $state(false)
   const isDirect = $derived(mayChange(selection.into) && !isRejected)
-  const branchProblem = $derived(isDirect ? '' : problemOfBranch(newBranch.trim(), data.refs))
   const task = new Task(() => reload(), 'The data changed in a different window. The page shows the newest changes now.')
   const run = (text, action) => task.run(text, action)
   let conflicts = $state.raw(null)
@@ -35,40 +39,38 @@
   let isDiscarding = $state(false)
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
 
+  // A filter of the table changes only the address. Then the page must not read the changes again.
+  const kept = $derived(model.writeSelection({ ...selection, ...model.NO_FILTER }))
   const load = $derived.by(() => {
-    const [now, wanted, name] = [data, selection, branch]
+    const [now, wanted, name] = [data, model.readSelection(kept), branch]
     return async (signal) => {
       if (!isEdit(wanted)) return { isEdit: false }
-      const [{ changes, others, commit, common }, context] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal)])
-      if (!changes) return { isEdit: true, commit, isTooMuch: true }
-      const result = await describeChanges(now.base, changes, common, commit, context.classes, signal, now.entries.map((entry) => entry.data.data))
-      // A deleted object can have links from other objects, and a new link can have an incorrect target.
-      const targets = [...new Set([...result.objects.filter((object) => object.state === 'deleted').map((object) => object.iri),
-        ...changes.filter((change) => change.isAdded && change.value.type === 'uri' && /^urn:uuid:/.test(change.value.value)).map((change) => change.value.value)])]
-      const known = targets.length ? await readNames(context, targets) : new Map()
-      const absent = targets.filter((iri) => !known.has(iri))
-      const rows = absent.length && context.graphs.length ? await context.ask(brokenLinksQuery(absent.slice(0, 200), context.graphs)) : []
-      const names = await readNames(context, [...new Set(rows.map((row) => row.s.value))])
-      return { isEdit: true, commit, changes, others, result, broken: rows.map((row) => ({ object: names.get(row.s.value) ?? { iri: row.s.value, name: '' }, property: row.property.value, target: row.target.value })) }
+      const [{ changes, others, commit, common }, context, steps] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal), readSteps(now.base, name, wanted.into, signal)])
+      const result = await describeChanges(now, changes, { before: common, after: commit }, signal)
+      if (!result) return { isEdit: true, commit, steps, others, common, isTooMuch: true }
+      // A deleted object can have links from other objects, and a new link can have an incorrect target. The context already contains the changes.
+      const { targets, hasMore } = possibleGaps(result.objects, changes)
+      return { isEdit: true, commit, common, steps, changes, others, result, gaps: targets.length ? await readBrokenLinks(context, targets) : NO_GAPS, hasMore }
     }
   })
 
   const options = () => ({ author: author.trim(), message: message.trim() })
 
+  /** An object can have changes in more than one profile. All of them disappear together. */
   const undo = (object, content) => run('Undo', async () => {
-    const own = content.changes.filter((change) => change.graph === object.graph && change.subject === object.iri)
-    await sendChanges(data.base, branch, inverse(own), { ...options(), message: `Undo the changes of ${object.name}`, expected: content.commit })
+    const own = content.changes.filter((change) => change.subject === object.iri)
+    await sendChanges(data.base, branch, inverse(own), { ...options(), message: `Undo the changes of ${nameOfObject(object)}`, expected: content.commit })
     reload()
   })
   const discard = () => run('Discard', async () => {
     await discardEdit(selection.dataset, branch)
     navigate({ ...model.NO_DETAILS, view: 'start', at: `branch=${selection.into}`, into: '' })
   })
-  const save = () => run('Save', async () => {
+  const save = (newBranch) => run('Save', async () => {
     if (!data.session.login) writeAuthor(author)
     // The value must stay the same until the end, also if the server rejects the direct change.
     const isSameBranch = isDirect
-    const into = isSameBranch ? selection.into : newBranch.trim()
+    const into = isSameBranch ? selection.into : newBranch
     try {
       if (!isSameBranch) await createBranch(selection.dataset, into, selection.into)
       const { commit } = await merge(data.base, into, branch, options()).catch(async (error) => {
@@ -86,8 +88,10 @@
       const [mine, theirs] = await Promise.all([changesSince(data.base, branch, selection.into), changesSince(data.base, selection.into, branch)])
       if (!mine.changes || !theirs.changes) throw error
       const found = readConflicts(error.conflicts, mine.changes, theirs.changes)
-      const names = await describeChanges(data.base, found.objects.flatMap((object) => object.deletedBy === 'mine' ? object.theirs : object.mine), mine.common, mine.commit, await data.schema(), undefined, data.entries.map((entry) => entry.data.data))
-      conflicts = { ...found, commit: mine.commit, names: names.names }
+      const own = found.objects.flatMap((object) => [...object.mine, ...object.theirs])
+      const described = await describeChanges(data, own, { before: mine.common, after: mine.commit })
+      if (!described) throw error
+      conflicts = { ...found, commit: mine.commit, names: new Map([...described.names, ...await readVisible(described, own.map(({ value }) => value), described.objects)]) }
       answers = {}
     }
   })
@@ -106,6 +110,9 @@
     conflicts = null
     reload()
   })
+  /** The button is next to one property, but it undoes all changes of the object, also those that a filter hides. */
+  const countOf = (object, content) => rowsOf(content.result.objects.filter(({ iri }) => iri === object.iri)).length
+  const nameOfObject = (object) => object.name || localName(object.iri)
   const nameOf = (object) => conflicts.names.get(object.iri)?.name || localName(object.iri)
 </script>
 
@@ -154,32 +161,18 @@
       <p>You do not edit a branch at this time. <a href={link({ view: 'objects' })}>Open an object</a> and select "Edit".</p>
     {:else}
       {#if content.isTooMuch}
-        <p>There are too many changes for a list. You can save or discard them.</p>
-      {:else if !content.result.count && !content.others.length}
+        <TooMany {selection} commits={content.steps} entries={data.entries}>You can save or discard them all the same.</TooMany>
+      {:else if !content.result.objects.length && !content.others.length}
         <p role="status">There are no changes.</p>
       {:else}
         <p><a href={link({ view: 'validation' })}>Validate the data with your changes</a></p>
       {/if}
+      {#if content.steps.length}<p>You made these changes in {counted(content.steps.length, 'step')}. <a href={link({ view: 'history' })}>See or undo the steps in the history</a></p>{/if}
       <Reports {selection} {data} commit={content.commit} isShort />
-      {#if content.others?.length}<p>You also changed these graphs: {#each content.others as graph (graph)}<code>{graph}</code>{' '}{/each}</p>{/if}
-      {#if content.broken?.length}
-        <section class="problem">
-          <h2>Incorrect links</h2>
-          <p>After your changes, these links refer to objects that do not exist in this context:</p>
-          <ul>{#each content.broken as item}<li><ObjectLink {selection} object={item.object} />: <Term iri={item.property} /> <code>{item.target}</code></li>{/each}</ul>
-        </section>
-      {/if}
-      {#if content.isTooMuch || content.result.count || content.others.length}
-        <section>
-          <h2>{isDirect ? `Save into the branch ${selection.into}` : 'Save into a new branch'}</h2>
-          {#if !isDirect}<p>{whoChanges(selection.into)} Save your changes into a new branch. Then you can ask for a review.</p>{/if}
-          <div class="row">
-            {#if !data.session.login}<TextInput size="sm" labelText="Your name" bind:value={author} />{/if}
-            {#if !isDirect}<TextInput size="sm" labelText="Name of the new branch" helperText={newBranch ? branchProblem : ''} bind:value={newBranch} />{/if}
-            <TextInput size="sm" labelText="Message" placeholder="What did you change, and why?" bind:value={message} />
-            <Button size="small" disabled={Boolean(task.text) || Boolean(conflicts) || Boolean(branchProblem)} on:click={save}>Save</Button>
-          </div>
-        </section>
+      {#if content.others?.length}<p>You {content.result?.objects.length ? 'also ' : ''}changed: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
+      {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{/if}
+      {#if content.isTooMuch || content.result.objects.length || content.others.length}
+        <SaveInto {data} branch={selection.into} name={`the branch ${selection.into}`} {isDirect} isBusy={Boolean(task.text) || Boolean(conflicts)} bind:author bind:message placeholder="What did you change, and why?" onsave={save} />
       {/if}
       {#if isDiscarding}
         <p class="problem">This deletes all of your changes. You cannot undo it.
@@ -187,11 +180,14 @@
       {:else}
         <Button size="small" kind="danger-tertiary" on:click={() => { isDiscarding = true }}>Discard …</Button>
       {/if}
-      {#if content.result?.count}
+      {#if content.result?.objects.length}
         <h2>Changed objects</h2>
-        <ChangeList result={content.result} linkOf={(object) => link({ view: 'object', object: object.iri })}>
-          {#snippet action(object)}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => undo(object, content)}>Undo the changes of {object.name || localName(object.iri)}</Button>{/snippet}
-        </ChangeList>
+        <ChangeTable {selection} result={content.result} {navigate} versions={{ before: `commit=${content.common}` }}>
+          {#snippet action(object)}
+            {const count = $derived(countOf(object, content))}
+            <button type="button" class="plain" disabled={Boolean(task.text)} onclick={() => undo(object, content)}>{count > 1 ? `Undo all ${count} changes` : 'Undo'}<span class="hidden">{count > 1 ? ' of' : ' the change of'} {nameOfObject(object)}</span></button>
+          {/snippet}
+        </ChangeTable>
       {/if}
     {/if}
   {/snippet}

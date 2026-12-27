@@ -82,6 +82,8 @@ Only a model manager can change `main`. So the page asks `mona` for the name of 
 
 What if somebody changed the same value before you saved? The server saves nothing and shows the two sides. You select the correct value. This is the [three-way merge](./parallel-plans#put-the-changes-together) with a person for the difficult part.
 
+Did you make a mistake in one step? The page "History" shows each step before you save it, and you can undo the newest steps there completely. A saved commit stays in the history, because other users possibly work with it. Select "Undo" next to it: the page first shows what the undo changes, and then makes a new commit with the opposite changes. If a later commit changed the same value, you decide which value is correct.
+
 ## Validate
 
 *The problem: a value can have the correct type and still be nonsense.*

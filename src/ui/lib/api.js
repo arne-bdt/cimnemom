@@ -81,6 +81,16 @@ export async function readPatchSince(path, signal) {
   return { commit: response.headers.get('ETag').replace(/^W\/|"/g, ''), common: response.headers.get('SPARQL-VC-Bases'), text: await readLimited(response) }
 }
 
+/** Read the changes of one commit. The text is null if it is too long. */
+export const readPatchOf = async (path, signal) => readLimited(await send(path, { signal }))
+
+// [impl->dsn~ui-undo~1]
+/** What an undo would change, without a commit. */
+export async function tryRevert(base, request, expected, signal) {
+  const response = await send(`${base}/version/revert?trial=true`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': `"${expected}"` }, body: JSON.stringify(request), signal })
+  return { kept: Number(response.headers.get('Cimnemom-Kept-Headers') ?? 0), text: await readLimited(response) }
+}
+
 /** Read the results of a validation in the format N-Triples. */
 export async function readResults(path, signal) {
   const text = await readLimited(await send(path, { signal }))

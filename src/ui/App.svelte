@@ -66,8 +66,9 @@
   const selection = $derived(model.readSelection(address))
 
   // [impl->dsn~ui-address~1]
-  function navigate(change) {
-    history.pushState(null, '', model.writeSelection({ ...selection, ...change }))
+  /** @param isSame the user is still at the same step, for example while writing. The button "Back" then does not stop here. */
+  function navigate(change, isSame = false) {
+    history[isSame ? 'replaceState' : 'pushState'](null, '', model.writeSelection({ ...selection, ...change }))
     address = location.search
     terms.close()
   }

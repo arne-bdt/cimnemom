@@ -61,17 +61,17 @@ Covers:
 Needs: impl, utest
 
 ### Page with the Changes
-`dsn~ui-changes~1`
+`dsn~ui-changes~2`
 
 Status: approved
 
 The page tells if schemas or shapes changed, and it links to the [validation](web-interface-validation.md#report-on-the-validation-page).
 
-The page reads the [changes since the common commit](versions.md#changes-since-a-common-commit), and shows them in the same form as the commit page. "Undo" sends the opposite changes for one object. "Discard" deletes the temporary branch.
+The page reads the [changes since the common commit](versions.md#changes-since-a-common-commit), and shows them in the [table of the changes](web-interface-history.md#table-of-the-changes). "Undo" sends the opposite changes for one object. "Discard" deletes the temporary branch. A link shows the number of the steps and opens the history, where the user can [undo a step](web-interface-history.md#undo-of-an-unsaved-step).
 
 The page finds links to objects that the user deleted, and new links whose target does not exist. It searches only in the selected context. These links do not stop the user, because an object of a different model can come later.
 
-"Save" merges the temporary branch and deletes it. The page then shows the new commit. If the changes are more than 8 MB, for example after an import, the page does not show them, but the user can save them.
+"Save" merges the temporary branch and deletes it. The page then shows the new commit. If there are [too many changes](web-interface-history.md#limits-of-the-table) for the table, for example after an import, the user can still save them.
 
 Covers:
 - `req~ui-save~1`

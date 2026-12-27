@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -79,8 +80,22 @@ class ModelHeadersTest {
         }
     }
 
-    private void revert(String branch, UUID commit) {
-        complete(branch, store.attemptRevert(branch, commit, null, Part.INFOS), null);
+    private ModelHeaders.Reverted revert(String branch, UUID commit, RevertChoice... choices) {
+        var trial = store.attemptRevert(branch, commit, null, Part.INFOS, List.of(choices));
+        var id = Uuid7.create(Instant.now());
+        var head = store.state(trial.head().id());
+        var infos = ModelHeaders.revert(store.commit(commit).graphs(), store.state(commit), head, store.state(trial.from().id()), trial.changes(), List.of(choices));
+        ModelHeaders.update(head, trial.changes(), id, infos.unchanged());
+        store.commit(branch, trial.head().id(), new NewCommit(id, null, false, commit), INFO, state -> trial.changes());
+        return infos;
+    }
+
+    private static RevertChoice choice(String subject, RevertChoice.Keep keep) {
+        return new RevertChoice(PART.model().toString(), subject, null, keep);
+    }
+
+    private boolean contains(String turtle) {
+        return graph(turtle).isIsomorphicWith(store.state(Selector.DEFAULT).graph(PART.model()));
     }
 
     /** Replace the data and its information. */
@@ -250,6 +265,89 @@ class ModelHeadersTest {
         assertThat(graph(":a :p 1").isIsomorphicWith(store.state(Selector.DEFAULT).graph(PART.model()))).isTrue();
         revert(MAIN, first.id());
         assertThat(store.state(Selector.DEFAULT).graphNames()).isEmpty();
+    }
+
+    // [utest->dsn~managed-revert~1]
+    @Test
+    void aRevertGivesTheDataItsEarlierRevision() {
+        var first = putModel(MAIN, "d", ":a :p 1");
+        var second = putModel(MAIN, "d", ":a :p 2");
+        assertThat(revert(MAIN, second.id()).headers()).isEmpty();
+        assertThat(data(MAIN, PART).revision()).isEqualTo(first.id());
+        // A client that keeps a part of the change makes new content.
+        var third = putModel(MAIN, "d", ":a :p 3 . :b :p 3");
+        revert(MAIN, third.id(), choice("http://example.org/b", RevertChoice.Keep.NOW));
+        assertThat(contains(":a :p 1 . :b :p 3")).isTrue();
+        assertThat(data(MAIN, PART).revision()).isEqualTo(store.resolve(Selector.DEFAULT).id());
+    }
+
+    // [utest->dsn~managed-revert~1]
+    @Test
+    void aLaterChangeOfAHeaderStays() {
+        putModel(MAIN, "d", ":a :p 1 . :b :p 1");
+        var second = putModel(MAIN, "e", ":a :p 2 . :b :p 1");
+        var third = putModel(MAIN, "f", ":a :p 2 . :b :p 3");
+        var infos = revert(MAIN, second.id());
+        assertThat(infos.kept()).isEqualTo(1);
+        assertThat(infos.headers()).isEmpty();
+        assertThat(description(MAIN)).isEqualTo("f");
+        assertThat(contains(":a :p 1 . :b :p 3")).isTrue();
+        assertThat(data(MAIN, PART).revision()).isNotIn(second.id(), third.id()).isEqualTo(store.resolve(Selector.DEFAULT).id());
+        // Only the other property of the header changed later. Then the revert applies to the header.
+        var fourth = putModel(MAIN, "g", ":a :p 1 . :b :p 3");
+        commit(MAIN, state -> addition(":c :p 1"));
+        assertThat(revert(MAIN, fourth.id()).headers()).containsExactly(PART);
+        assertThat(description(MAIN)).isEqualTo("f");
+    }
+
+    // [utest->dsn~managed-revert~1]
+    @Test
+    void theClientDecidesAboutNewDataWithALaterChange() {
+        var first = putModel(MAIN, "d", ":a :p 1");
+        // The later commit only adds an object. Without the header, this object would stay alone.
+        commit(MAIN, state -> addition(":b :p 1"));
+        assertThatThrownBy(() -> revert(MAIN, first.id())).isInstanceOfSatisfying(VersionException.class, e -> {
+            assertThat(e.code()).isEqualTo(Code.MERGE_CONFLICT);
+            assertThat(e.conflicts()).containsExactly(new VersionException.Conflict(PART.model().toString(), null, null));
+        });
+        var revision = data(MAIN, PART).revision();
+        revert(MAIN, first.id(), choice(null, RevertChoice.Keep.NOW));
+        assertThat(contains(":a :p 1 . :b :p 1")).isTrue();
+        assertThat(data(MAIN, PART).revision()).isEqualTo(revision);
+        revert(MAIN, first.id(), choice(null, RevertChoice.Keep.BEFORE));
+        assertThat(store.state(Selector.DEFAULT).graphNames()).isEmpty();
+    }
+
+    // [utest->dsn~managed-revert~1]
+    @Test
+    void deletedDataThatSomebodyMadeAgainIsAQuestion() {
+        var first = putModel(MAIN, "d", ":a :p 1");
+        var deleted = commit(MAIN, state -> Changes.replace(state, PART.model(), graph("")));
+        putModel(MAIN, "e", ":b :p 1");
+        // The two contents have no common object, but they are two versions of the same data.
+        assertCode(() -> revert(MAIN, deleted.id()), Code.MERGE_CONFLICT);
+        revert(MAIN, deleted.id(), choice(null, RevertChoice.Keep.BEFORE));
+        assertThat(contains(":a :p 1")).isTrue();
+        assertThat(description(MAIN)).isEqualTo("d");
+        assertThat(data(MAIN, PART).revision()).isEqualTo(first.id());
+        // The data is again as before the deletion. Thus there is nothing more to do.
+        var head = store.resolve(Selector.DEFAULT).id();
+        revert(MAIN, deleted.id());
+        assertThat(store.resolve(Selector.DEFAULT).id()).isEqualTo(head);
+    }
+
+    // [utest->dsn~managed-revert~1]
+    @Test
+    void aChangeOfOnlyTheHeaderIsNoQuestionAfterADeletion() {
+        putModel(MAIN, "d", ":a :p 1");
+        var second = putModel(MAIN, "e", ":a :p 1");
+        assertThat(second.graphs()).containsExactly(PART.info().toString());
+        commit(MAIN, state -> Changes.replace(state, PART.model(), graph("")));
+        var head = store.resolve(Selector.DEFAULT).id();
+        var trial = store.attemptRevert(MAIN, second.id(), null, Part.INFOS, List.of());
+        var infos = ModelHeaders.revert(second.graphs(), store.state(second.id()), store.state(head), store.state(trial.from().id()), trial.changes(), List.of());
+        assertThat(infos.kept()).isEqualTo(1);
+        assertThat(trial.changes().isEmpty()).isTrue();
     }
 
     // [utest->dsn~info-merge~1]

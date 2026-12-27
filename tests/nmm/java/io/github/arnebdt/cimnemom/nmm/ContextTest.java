@@ -346,11 +346,12 @@ class ContextTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T1).get("models").toString()).contains(shared);
     }
 
-    // [utest->dsn~context-interface~2]
+    // [utest->dsn~context-interface~3]
     @Test
     void listsAllDataWithItsExchangedModels() throws Exception {
         loadNorth();
         loadSecondSsh();
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"hourly\"}}", "Content-Type", "application/json").statusCode()).isBetween(200, 299);
         var models = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/models", null).body());
         assertThat(models).hasSize(5);
         for (var model : models) {
@@ -361,7 +362,7 @@ class ContextTest extends GridTestBase {
                 assertThat(model.get("result").asBoolean()).isFalse();
             }
         }
-        assertThat(models.toString()).contains("\"kind\":\"boundary\"", "\"result\":true");
+        assertThat(models.toString()).contains("\"kind\":\"boundary\"", "\"result\":true", "\"applies\":{\"from\":\"2026-01-01T00:00:00Z\",\"until\":\"2026-01-01T01:00:00Z\"}");
     }
 
     // [utest->dsn~shacl-interface~3]

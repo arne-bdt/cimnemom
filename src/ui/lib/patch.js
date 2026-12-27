@@ -1,6 +1,5 @@
 /** Read RDF Patch as the store writes it: one statement on each line. */
 
-export const MAX_STATEMENTS = 20000
 const TERM = /<([^>]*)>|"((?:[^"\\]|\\.)*)"(?:\^\^<([^>]*)>|@([A-Za-z0-9-]+(?:--[a-z]+)?))?|_:(\S+)|(true|false)(?= )|([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(?= )/y
 const XSD = 'http://www.w3.org/2001/XMLSchema#'
 /** The store writes these values without quotation marks. */
@@ -34,7 +33,7 @@ export function readPatch(text) {
   })
 }
 
-// [impl->dsn~ui-commit~1]
+// [impl->dsn~ui-commit~2]
 /** The changes for each object. The information of the server about working data is not a change of the user. */
 export function changedObjects(changes) {
   const objects = new Map()

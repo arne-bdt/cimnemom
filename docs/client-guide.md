@@ -78,6 +78,20 @@ curl -H "Content-Type: application/json" -d '{"from":"main","temporary":true}' h
 curl -H "Content-Type: application/json" -d '{"into":"main","from":"temporary-..."}' http://localhost:8080/grid/version/merge
 ```
 
+To delete the last steps of a temporary branch, name the first step that must disappear. The header `If-Match` contains the newest commit of the branch:
+
+```sh
+curl -X DELETE -H 'If-Match: "NEWEST"' http://localhost:8080/grid/version/branches/temporary-.../commits/STEP
+```
+
+A saved commit stays in the history, but you can [revert](design/versions.md#revert-in-the-nmm-service) it with a new commit. With `trial=true`, the answer contains only the changes as RDF Patch:
+
+```sh
+curl -H "Content-Type: application/json" -d '{"branch":"main","commit":"COMMIT"}' "http://localhost:8080/grid/version/revert?trial=true"
+```
+
+If later commits changed the same data, the answer has the status 409 and a list of the conflicts. Send each conflict again in the member `choices`, together with a decision. The member `"keep":"NOW"` keeps the present data, and `"keep":"BEFORE"` brings back the data from before the commit.
+
 You decide which branches are in the memory of the server. To unload data deletes nothing:
 
 ```sh

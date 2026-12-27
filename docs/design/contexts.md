@@ -244,11 +244,13 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Contexts
-`dsn~context-interface~2`
+`dsn~context-interface~3`
 
 Status: approved
 
 `GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The value `period` is true if the data is valid for a period.
+
+The member `applies` of each entry tells the times to which the data applies. It has the members `from` and `until` in UTC, from the period of the data or from its [time slot](scenarios.md#time-slots). The end is not a part of it. Without `from` there is no start, and without `until` there is no end. Boundaries and common data apply to all times after their start. If the two are equal, the data applies only to this time. A client cannot calculate the end itself, because the length of a day depends on the time zone of the dataset.
 
 Covers:
 - `req~context-report~1`

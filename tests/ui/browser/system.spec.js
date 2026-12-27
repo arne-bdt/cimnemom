@@ -167,7 +167,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(table('Data by scenario time')).toContainText('outdated')
     await area('History')
     await page.locator('.timeline li.commit a').first().click()
-    await expect(table('Changes of Breaker North').getByRole('row').nth(1)).toHaveText(/Name\s*EQ\s*Breaker <b>1<\/b>\s*Breaker North/)
+    await expect(table('Changes').getByRole('row').filter({ hasText: 'Breaker <b>1</b>' })).toHaveText(/^Breaker North\s*Breaker\s*Name\s*EQ\s*Breaker <b>1<\/b>\s*Breaker North/)
     await page.locator('dd a').click()
     await page.getByRole('link', { name: 'Show the data of this commit' }).click()
     await expect(table('Data by scenario time')).not.toContainText('outdated')
@@ -247,7 +247,7 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
   await test.step('continue after the page was closed', async () => {
     await open('view=objects')
     await page.getByRole('link', { name: 'Continue' }).click()
-    await expect(table('Changes of Line 1').getByRole('row').nth(1)).toHaveText(/^r\s*EQ\s*1.5 Ω\s*2.5 Ω/)
+    await expect(table('Changes').getByRole('row').nth(1)).toHaveText(/^Line 1\s*AC line segment\s*r\s*EQ\s*Ω\s*1\.5\s*2\.5\s*1/)
   })
   await test.step('make an object with a link', async () => {
     await page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Data', exact: true }).click()
@@ -271,9 +271,9 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
     await expect(page.getByText('2 links to this object stay')).toBeVisible()
     await button('Delete').click()
     await expect(page.locator('section.problem').filter({ hasText: 'Incorrect links' }).getByRole('listitem')).toHaveCount(2)
-    await button('Undo the changes of North 110').click()
+    await page.getByRole('button', { name: /^Undo.* of North 110$/ }).click()
     await expect(page.getByText('Incorrect links')).toHaveCount(0)
-    await expect(table('Changes of Breaker 2').first()).toBeVisible()
+    await expect(table('Changes')).toContainText('Breaker 2')
   })
   await test.step('solve a conflict with a different user', async () => {
     const update = `PREFIX cim: <http://iec.ch/TC57/CIM100#>
@@ -289,7 +289,7 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
     await page.getByText('You: 2.5').click()
     await button('Use the selected values').click()
     await expect(page.getByRole('heading', { name: 'Conflicts' })).toHaveCount(0)
-    await expect(table('Changes of Line 1').or(table('Changes of Line 1 north')).first()).toContainText('9 Ω')
+    await expect(table('Changes').getByRole('row').filter({ hasText: 'Line 1' }).first()).toContainText(/r\s*EQ\s*Ω?\s*9\s*2\.5/)
   })
   await test.step('save all changes as one commit', async () => {
     await button('Save').click()
@@ -310,6 +310,262 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
     await button('Discard all changes').click()
     await expect(heading('Models').or(page.getByRole('heading', { level: 1 }))).toBeVisible()
     await expect(page.getByText('You did not save')).toHaveCount(0)
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-undo~1]
+// [utest->dsn~ui-history-summary~1]
+test('a user can see and undo a saved commit', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, files } = start(page, `undo-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const row = (text) => page.locator('.timeline > li.commit').filter({ hasText: text })
+  const list = () => page.goto(`/?dataset=${dataset}&view=history`)
+  const resistance = async (branch = 'main') => {
+    const answer = await page.request.post(`/${dataset}/sparql?branch=${branch}`, { data: 'SELECT ?r { GRAPH ?g { ?l <http://iec.ch/TC57/CIM100#ACLineSegment.r> ?r } }', headers: { 'Content-Type': 'application/sparql-query', Accept: 'text/csv' } })
+    return (await answer.text()).trim().split(/\s+/)[1]
+  }
+  /** A commit of a different client */
+  const change = async (property, value, message) => {
+    const update = `PREFIX cim: <http://iec.ch/TC57/CIM100#>
+      DELETE { GRAPH <cgmes:model:EQ> { ?line cim:${property} ?v } } INSERT { GRAPH <cgmes:model:EQ> { ?line cim:${property} ${value} } } WHERE { GRAPH <cgmes:model:EQ> { ?line a cim:ACLineSegment ; cim:${property} ?v } }`
+    const answer = await page.request.post(`/${dataset}/update`, { data: update, headers: { 'Content-Type': 'application/sparql-update', 'SPARQL-VC-Author': 'Ben', 'SPARQL-VC-Message': message } })
+    expect(answer.status(), await answer.text()).toBe(201)
+  }
+  const float = (value) => `"${value}"^^<http://www.w3.org/2001/XMLSchema#float>`
+  await files()
+  await change('ACLineSegment.r', float(2), 'A new resistance')
+
+  await test.step('see what each commit changed', async () => {
+    await list()
+    await expect(row('A new resistance')).toContainText('1 AC line segment changed, EQ of example.org/north')
+    await expect(row('A new resistance')).toContainText('Ben')
+  })
+  await test.step('see the undo before it is saved', async () => {
+    await row('A new resistance').getByRole('link', { name: /^Undo the commit/ }).click()
+    await expect(page.getByRole('heading', { name: 'Preview of the undo' })).toBeVisible()
+    await expect(table('Changes').getByRole('columnheader', { name: /^Before in Ω/ })).toBeVisible()
+    await expect(table('Changes').getByRole('row').nth(1)).toHaveText(/^Line 1\s*AC line segment\s*r\s*EQ\s*2\s*1\.5\s*-0\.5/)
+    await expect(page.getByLabel('Message')).toHaveValue('Undo: A new resistance')
+    expect(await resistance()).toBe('2')
+  })
+  await test.step('a different user was faster', async () => {
+    await page.getByLabel('Message').fill('The old value was correct')
+    await change('IdentifiedObject.name', '"Line 1 north"', 'A new name')
+    await button('Save the undo').click()
+    await expect(page.getByText('The branch changed in the meantime.')).toBeVisible()
+    await expect(page.getByLabel('Message')).toHaveValue('The old value was correct')
+    await expect(page.getByLabel('Message')).toBeFocused()
+    await expect(table('Changes')).toContainText('Line 1 north')
+    expect(await resistance()).toBe('2')
+  })
+  await test.step('save it as a new commit', async () => {
+    await button('Save the undo').click()
+    await expect(page.locator('dd').filter({ hasText: 'The old value was correct' })).toBeVisible()
+    await expect(page.locator('dl')).toContainText(/Undoes\s*the commit/)
+    expect(await resistance()).toBe('1.5')
+    await list()
+    await expect(row('A new resistance')).toContainText('undone by')
+    await expect(row('A new resistance').getByRole('link', { name: /^Undo/ })).toHaveCount(0)
+    await expect(row('The old value was correct')).toContainText('Undoes the commit')
+  })
+  await test.step('undo the undo', async () => {
+    await row('The old value was correct').getByRole('link', { name: /^Undo the commit/ }).click()
+    await button('Save the undo').click()
+    await expect(page.locator('dl')).toContainText('Undo: The old value was correct')
+    expect(await resistance()).toBe('2')
+    await list()
+    await expect(row('A new resistance').first()).not.toContainText('undone by')
+  })
+  // [utest->dsn~ui-undo-conflicts~1]
+  await test.step('decide if a later commit changed the same value', async () => {
+    await change('ACLineSegment.r', float(3), 'A later value')
+    await change('IdentifiedObject.name', '"Line 1 south"', 'A later name')
+    await list()
+    await row('A new resistance').last().getByRole('link', { name: /^Undo the commit/ }).click()
+    const decisions = table('Decisions')
+    await expect(decisions).toContainText('Keep the present value: 3 Ω')
+    await expect(decisions).toContainText('Use the value before the commit: 1.5 Ω')
+    await expect(decisions.getByRole('radio', { checked: true })).toHaveCount(0)
+    await expect(button('Show the preview')).toBeDisabled()
+    await button('Keep all present values').click()
+    await button('Show the preview').click()
+    await expect(page.getByText('With these decisions, the undo changes nothing.')).toBeVisible()
+    await button('Decide again').click()
+    await decisions.getByText('Use the value before the commit').click()
+    await button('Show the preview').click()
+    await expect(table('Changes').getByRole('row').nth(1)).toContainText(/3\s*1\.5\s*-1\.5/)
+  })
+  await test.step('a user who cannot change the branch gets a new branch for a review', async () => {
+    await page.route('**/session?*', async (route) => {
+      const answer = await route.fetch()
+      await route.fulfill({ json: { ...await answer.json(), rights: ['READ', 'EDIT'], protectedBranches: ['main'] } })
+    })
+    await page.reload()
+    await table('Decisions').getByText('Use the value before the commit').click()
+    await button('Show the preview').click()
+    await expect(button('Save the undo')).toBeDisabled()
+    await page.getByLabel('Name of the new branch').fill('back')
+    await button('Save the undo').click()
+    await expect(heading('Review')).toBeVisible()
+    await expect(table('Changes').getByRole('row').nth(1)).toContainText(/3\s*1\.5/)
+    expect([await resistance(), await resistance('back')]).toEqual(['3', '1.5'])
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+  await test.step('see the marks after an undo came with the save of an edit', async () => {
+    const send = async (path, body) => {
+      const answer = await page.request.post(`/${dataset}/version/${path}`, { data: body })
+      expect(answer.ok(), await answer.text()).toBe(true)
+      return answer.json()
+    }
+    await change('IdentifiedObject.name', '"Line 1 wrong"', 'A wrong name')
+    const wrong = (await (await page.request.get(`/${dataset}/version/history?limit=1`)).json())[0].id
+    const { name } = await send('branches', { temporary: true })
+    await send('revert', { branch: name, commit: wrong })
+    const { commit } = await send('merge', { into: 'main', from: name })
+    await list()
+    await expect(row('A wrong name')).toContainText('undone by')
+    await expect(row('A wrong name').getByRole('link', { name: /^Undo/ })).toHaveCount(0)
+    // After the undo of the save, the first commit applies again.
+    await send('revert', { branch: 'main', commit: commit.id })
+    await list()
+    await expect(row('A wrong name').getByRole('link', { name: /^Undo the commit/ })).toBeVisible()
+    await expect(row('A wrong name')).not.toContainText('undone by')
+    await row('A wrong name').getByRole('link', { name: 'A wrong name', exact: true }).click()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Undo', exact: true })).toBeVisible()
+  })
+  await test.step('see the reason if no undo is possible', async () => {
+    const [last] = (await (await page.request.get(`/${dataset}/version/history?limit=1000`)).json()).slice(-1)
+    await page.goto(`/?dataset=${dataset}&view=commit&commit=${last.id}`)
+    await expect(page.getByText('This is the first commit.')).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Undo', exact: true })).toHaveCount(0)
+    await page.goto(`/?dataset=${dataset}&view=commit&commit=00000000-0000-7000-8000-000000000000`)
+    await expect(page.getByText('This commit does not exist.')).toBeVisible()
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-undo-step~1]
+test('a user can undo steps that nobody saved', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, files } = start(page, `steps-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const steps = page.locator('.timeline > li.step')
+  const edit = async (label, value) => {
+    await button('Edit').click()
+    await page.getByLabel(label).first().fill(value)
+    await button('Apply').click()
+    await expect(table('Values from cgmes:model:EQ')).toContainText(value)
+  }
+  await files()
+  await page.goto(`/?dataset=${dataset}&view=objects&search=Line`)
+  await page.getByRole('link', { name: 'Line 1' }).click()
+  await edit(/^r in Ω/, '2.5')
+  await edit(/^Name/, 'Line 1 west')
+  await edit(/^r in Ω/, '3.5')
+  await page.getByRole('link', { name: 'See and save the changes' }).click()
+  await expect(page.getByText('You made these changes in 3 steps.')).toBeVisible()
+  await page.getByRole('link', { name: 'See or undo the steps in the history' }).click()
+  await expect(steps).toHaveCount(3)
+  await expect(steps.first()).toContainText('not saved')
+
+  await test.step('undo the newest step', async () => {
+    await steps.first().getByRole('button', { name: /^Undo the step/ }).click()
+    await expect(steps.first()).toContainText('Nobody can bring it back.')
+    await button('Keep it').click()
+    await expect(steps).toHaveCount(3)
+    await expect(steps.first().getByRole('button', { name: /^Undo the step/ })).toBeFocused()
+    await steps.first().getByRole('button', { name: /^Undo the step/ }).click()
+    await button('Undo the step').click()
+    await expect(page.getByText('The step is undone.')).toBeVisible()
+    await expect(steps).toHaveCount(2)
+    await expect(heading('History')).toBeFocused()
+  })
+  await test.step('undo only an earlier step', async () => {
+    await steps.nth(1).getByRole('link', { name: /^Undo only this step/ }).click()
+    await expect(table('Changes').getByRole('row').nth(1)).toContainText(/2\.5\s*1\.5/)
+    await button('Save the undo').click()
+    await expect(page.locator('dl')).toContainText(/Undoes\s*the commit/)
+    await page.getByRole('link', { name: 'history', exact: true }).click()
+    await expect(steps).toHaveCount(3)
+    await expect(steps.nth(2)).toContainText('undone by')
+  })
+  await test.step('a different window changed the branch', async () => {
+    const branch = new URL(page.url()).searchParams.get('at').slice(7)
+    const update = `INSERT DATA { GRAPH <cgmes:model:EQ> { <${BREAKER}> <http://iec.ch/TC57/CIM100#IdentifiedObject.description> "x" } }`
+    await steps.nth(2).getByRole('button', { name: /^Undo this and all later steps/ }).click()
+    await expect(steps.nth(2)).toContainText('These 3 steps disappear')
+    const answer = await page.request.post(`/${dataset}/update?branch=${branch}`, { data: update, headers: { 'Content-Type': 'application/sparql-update' } })
+    expect(answer.status(), await answer.text()).toBe(201)
+    await button('Undo 3 steps').click()
+    await expect(page.getByText('thus the page undid nothing')).toBeVisible()
+    await expect(steps).toHaveCount(4)
+  })
+  await test.step('undo all steps', async () => {
+    await steps.nth(3).getByRole('button', { name: /^Undo this and all later steps/ }).click()
+    await button('Undo 4 steps').click()
+    await expect(page.getByText('4 steps are undone.')).toBeVisible()
+    await expect(steps).toHaveCount(0)
+    await page.getByRole('link', { name: 'See and save the changes' }).click()
+    await expect(page.getByText('There are no changes.')).toBeVisible()
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-change-table~1]
+test('a user can filter and sort the changes', async ({ page, browserName }) => {
+  const { problems, dataset, table, files } = start(page, `filter-${browserName}`)
+  await files()
+  const C = 'http://iec.ch/TC57/CIM100#'
+  // 60 lines need two pages of the table.
+  const id = (i) => `urn:uuid:51000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+  const lines = Array.from({ length: 60 }, (_, i) => `<${id(i)}> a cim:ACLineSegment ; cim:IdentifiedObject.name "New line ${i + 1}" ; cim:ACLineSegment.r "${i + 1}"^^<http://www.w3.org/2001/XMLSchema#float> .`)
+  const send = async (update, message) => {
+    const answer = await page.request.post(`/${dataset}/update`, { data: `PREFIX cim: <${C}> ${update}`, headers: { 'Content-Type': 'application/sparql-update', 'SPARQL-VC-Message': message } })
+    expect(answer.status(), await answer.text()).toBe(201)
+    return (await answer.json()).id
+  }
+  const added = await send(`INSERT DATA { GRAPH <cgmes:model:EQ> { ${lines.join(' ')} } }`, 'Many lines')
+  const changed = await send(`DELETE { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r ?n } } WHERE { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r ?r . BIND(<http://www.w3.org/2001/XMLSchema#float>(?r * 2) AS ?n) } }`, 'Twice')
+  const rows = table('Changes').getByRole('row')
+  await test.step('see the values of a new object', async () => {
+    await page.goto(`/?dataset=${dataset}&view=commit&commit=${added}`)
+    await expect(page.getByText('1 to 50 of 60 rows')).toBeVisible()
+    await expect(rows.nth(1)).toContainText(/New line 1\s*AC line segment\s*New object\s*EQ/)
+    await rows.nth(1).getByRole('button', { name: /^Show 2 values/ }).click()
+    await expect(rows.nth(2)).toContainText('1 Ω')
+    await page.getByLabel('Property', { exact: true }).selectOption('r')
+    await expect(rows.nth(1)).toContainText(/New object\s*–\s*1/)
+  })
+  await test.step('sort by the difference, and go to the next page', async () => {
+    await page.goto(`/?dataset=${dataset}&view=commit&commit=${changed}`)
+    await expect(page.getByText('1 to 50 of 61 rows')).toBeVisible()
+    await page.getByRole('button', { name: 'Sort by the size of the difference' }).click()
+    await expect(rows.nth(1)).toContainText(/New line 60.*60\s*120\s*60/)
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(page.getByText('51 to 61 of 61 rows')).toBeVisible()
+    await page.reload()
+    await expect(rows.last()).toContainText('New line 1')
+  })
+  await test.step('search for a name', async () => {
+    await page.getByRole('searchbox', { name: 'Name', exact: true }).fill('line 5')
+    await expect(page.getByText('11 rows')).toBeVisible()
+    await expect(page.getByText('11 objects changed in this selection.')).toBeVisible()
+    await page.getByRole('searchbox', { name: 'Name', exact: true }).fill('unknown')
+    await expect(page.getByText('No change agrees with this selection.')).toBeVisible()
+    await page.getByRole('button', { name: 'Show all changes' }).click()
+    await expect(page.getByText('1 to 50 of 61 rows')).toBeVisible()
+  })
+  await test.step('use a small screen', async () => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const view of [`commit&commit=${changed}`, `commit&commit=${changed}&mode=undo`, 'history']) {
+      await page.goto(`/?dataset=${dataset}&view=${view}`)
+      await expect(page.getByText(view === 'history' ? 'Twice' : 'rows').first()).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    }
+    const mixed = await send(`DELETE { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH <cgmes:model:EQ> { ?l cim:ACLineSegment.r "7"^^<http://www.w3.org/2001/XMLSchema#float> ; cim:Conductor.length "8"^^<http://www.w3.org/2001/XMLSchema#float> } } WHERE { GRAPH <cgmes:model:EQ> { ?l cim:IdentifiedObject.name "New line 1" ; cim:ACLineSegment.r ?r } }`, 'Two units')
+    // With different units, the unit stays visible next to its values.
+    await page.goto(`/?dataset=${dataset}&view=commit&commit=${mixed}`)
+    for (const name of ['Unit', /^Before/, /^After/]) await expect(table('Changes').getByRole('columnheader', { name })).toBeInViewport({ ratio: 1 })
   })
   expect(problems).toEqual([])
 })
@@ -337,7 +593,7 @@ test('a user can combine two differences that start from the same version', asyn
   await expect(page.locator('.bx--inline-notification--error')).toContainText('its changes would disappear')
   expect(await values()).toEqual(['Line 1,1.6'])
   await button('Combine the changes').click()
-  await expect(table('Changes of Line 1 east').first()).toContainText('1.7')
+  await expect(table('Changes')).toContainText('1.7')
   expect(await values()).toEqual(['Line 1,1.6'])
   await page.getByLabel('Message').fill('Two sources')
   await button('Save').click()
@@ -536,7 +792,7 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
     await expect(table('Objects as a table').getByRole('rowheader')).toHaveText('From a file')
     await page.getByRole('link', { name: 'See and save the changes' }).click()
     await expect(heading('Your changes')).toBeVisible()
-    await expect(table('Changes of From a file')).toContainText('From a file')
+    await expect(table('Changes')).toContainText('From a file')
   })
   expect(problems).toEqual([])
 })
@@ -711,7 +967,7 @@ test('a user can make a diagram of a grid without diagrams', async ({ page, brow
   })
   await test.step('see that the diagram belongs to the authority of its substations', async () => {
     await page.getByRole('link', { name: 'See and save the changes' }).click()
-    await expect(page.getByRole('main')).toContainText('example.org_south')
+    await expect(page.getByRole('main')).toContainText('DL of example.org/south')
     await page.goBack()
     await expect(heading('East and West')).toBeVisible()
   })

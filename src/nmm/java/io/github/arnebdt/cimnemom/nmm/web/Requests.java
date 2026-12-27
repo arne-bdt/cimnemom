@@ -42,9 +42,14 @@ public final class Requests {
 
     /** The new commit, or only the newest commit if the change has no effect. */
     static ResponseEntity<Commit> response(String dataset, Result result) {
+        return response(dataset, result, new HttpHeaders());
+    }
+
+    /** @param headers more headers of the answer */
+    static ResponseEntity<Commit> response(String dataset, Result result, HttpHeaders headers) {
         var etag = "\"" + result.branch() + "\"";
-        return result.commit() == null ? ResponseEntity.noContent().eTag(etag).build()
+        return result.commit() == null ? ResponseEntity.noContent().headers(headers).eTag(etag).build()
                 : ResponseEntity.created(URI.create(StoreClient.path(dataset, "/version/commits/" + result.commit().id())))
-                        .eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());
+                        .headers(headers).eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());
     }
 }

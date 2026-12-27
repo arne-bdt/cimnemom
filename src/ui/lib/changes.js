@@ -1,14 +1,23 @@
-import { change, query, readPatchSince } from './api.js'
+import { change, query, read, readPatchSince } from './api.js'
 import { inGraphs, iri } from '@cimnemom/cim'
-import { namesQuery, readObjects, LINK_LIMIT } from './objects.js'
+import { nameFrom } from './names.js'
+import { namesQuery, readObjects, readTargets, targetsQuery, LINK_LIMIT } from './objects.js'
 import { changedObjects, readPatch } from './patch.js'
+import { placeOf } from './places.js'
+import { inParallel } from './tasks.js'
 import { updateOf } from './edit.js'
 
 /** What the pages with changes read from the service. */
 
-export const MAX_OBJECTS = 200
-
+// [impl->dsn~ui-change-limits~1]
+/** With more statements, there is no table, because a part of it could hide a change. The reader of the text has a limit of its own. */
+export const MAX_STATEMENTS = 50000
+const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 const MAX_GRAPHS = 200
+/** The largest number of objects and of changed graphs in one query. */
+const BLOCK = 1000
+const MANY = 100
+
 async function namesIn(base, commit, iris, graphs, classes, signal) {
   if (!commit || !iris.length || !graphs.length) return new Map()
   return readObjects(await query(base, new URLSearchParams({ commit }), namesQuery(iris, graphs, classes), signal), classes)
@@ -17,33 +26,131 @@ async function namesIn(base, commit, iris, graphs, classes, signal) {
 export const namesAt = (base, commit, objects, classes, signal) =>
   namesIn(base, commit, [...new Set(objects.map(({ iri }) => iri))], [...new Set(objects.map(({ graph }) => graph))], classes, signal)
 
-// [impl->dsn~ui-changes~1]
 /**
- * The changed objects with their names and their states.
- * @param graphs the stored graphs of the page. They contain the names of the objects to which the values refer.
+ * The graphs that can contain the names of the changed objects. For example, SSH contains no names, and its model tells which EQ it uses.
+ * The first ones are the most important ones.
  */
-export async function describeChanges(base, changes, before, after, classes, signal, graphs = []) {
-  const objects = changedObjects(changes)
-  const shown = objects.slice(0, MAX_OBJECTS)
-  const targets = [...new Set(shown.flatMap((object) => object.properties.flatMap(({ before, after }) => [...before, ...after])).filter((value) => value.type === 'uri' && /^urn:uuid:/i.test(value.value)).map(({ value }) => value))].slice(0, MAX_OBJECTS)
-  const [now, old, ...names] = await Promise.all([namesAt(base, after, shown, classes, signal), namesAt(base, before, shown, classes, signal),
-    ...targets.length && graphs.length <= MAX_GRAPHS ? [before, after].map((commit) => namesIn(base, commit, targets, graphs, classes, signal)) : []])
-  return { count: objects.length, names: new Map([...old, ...now, ...names.flatMap((map) => [...map])]),
-    objects: shown.map((object) => ({ ...object, ...(now.get(object.iri) ?? old.get(object.iri)), graph: object.graph, state: !old.has(object.iri) ? 'new' : !now.has(object.iri) ? 'deleted' : 'changed' })) }
+export function relatedGraphs(graphs, entries) {
+  const byName = new Map(entries.map((entry) => [entry.data.data, entry]))
+  const found = new Set()
+  const follow = (graph) => {
+    for (const { data } of byName.get(graph)?.data.uses ?? []) if (!found.has(data)) { found.add(data); follow(data) }
+  }
+  graphs.forEach(follow)
+  const placeOfEntry = ({ data }) => `${data.mas} ${data.scenarioTime}`
+  const places = new Set(graphs.map((graph) => byName.get(graph)).filter(Boolean).map(placeOfEntry))
+  for (const entry of entries) if (entry.period || entry.kind !== 'grid' || places.has(placeOfEntry(entry))) found.add(entry.data.data)
+  return [...found].filter((graph) => !graphs.includes(graph)).slice(0, MANY)
+}
+
+/** Groups of objects that one query can ask for. */
+export function blocksOf(objects) {
+  const blocks = []
+  let block = null
+  for (const { iri, graph } of objects.toSorted((a, b) => a.graph < b.graph ? -1 : a.graph > b.graph ? 1 : 0)) {
+    if (!block || block.iris.size >= BLOCK || block.graphs.size >= MANY && !block.graphs.has(graph)) blocks.push(block = { iris: new Set(), graphs: new Set() })
+    block.iris.add(iri)
+    block.graphs.add(graph)
+  }
+  return blocks
+}
+
+/** The names of objects from two versions. The first version that contains an object applies, and the member "side" tells which one it is. */
+async function namesFrom(base, objects, sides, related, classes, signal) {
+  const names = new Map()
+  let open = objects
+  for (const { side, commit } of sides) {
+    if (!commit || !open.length) continue
+    const answers = await inParallel(blocksOf(open).map(({ iris, graphs }) => () => query(base, new URLSearchParams({ commit }), namesQuery([...iris], [...graphs, ...related], classes), signal)))
+    const failed = answers.find(({ error }) => error)
+    if (failed) throw failed.error
+    for (const [key, object] of readObjects(answers.flatMap(({ value }) => value), classes)) if (!names.has(key)) names.set(key, { ...object, side })
+    open = open.filter((object) => !names.has(object.iri))
+  }
+  return names
+}
+
+/** The working data of the page, and also of the versions if the page does not know all changed graphs. */
+export async function readEntriesOf(base, graphs, entries, commits, signal) {
+  let all = entries
+  for (const commit of commits) {
+    const known = new Set(all.map((entry) => entry.data.data))
+    if (!commit || graphs.every((graph) => known.has(graph))) break
+    const more = await read(`${base}/models?${new URLSearchParams({ commit })}`, signal)
+    all = [...all, ...more.filter((entry) => !known.has(entry.data.data))]
+  }
+  return all
+}
+
+/** An object is new or deleted if the changes add or delete its class. The summary of a commit has the same rule. */
+export function stateOf({ properties }) {
+  const type = properties.find(({ property }) => property === TYPE)
+  return type?.after.length && !type.before.length ? 'new' : type?.before.length && !type.after.length ? 'deleted' : 'changed'
+}
+
+// [impl->dsn~ui-changes~2]
+/**
+ * The changed objects with their names, their states and the places of their data.
+ * @param changes  the statements. Without them, or with too many of them, the result is null.
+ * @param versions { before, after }: the two commits that contain the objects. The member "first" is the side whose names are more important.
+ * @param now      the data of the page: base, entries, schema
+ */
+export async function describeChanges(now, changes, versions, signal) {
+  if (!changes || changes.length > MAX_STATEMENTS) return null
+  const found = changedObjects(changes)
+  const [first, second] = versions.first === 'before' ? ['before', 'after'] : ['after', 'before']
+  const sides = [first, second].map((side) => ({ side, commit: versions[side] }))
+  const graphs = [...new Set(found.map(({ graph }) => graph))]
+  const [entries, classes] = await Promise.all([readEntriesOf(now.base, graphs, now.entries, sides.map(({ commit }) => commit), signal), now.schema()])
+  const related = relatedGraphs(graphs, entries)
+  const names = await namesFrom(now.base, found, sides, related, classes, signal)
+  const objects = found.map((object) => {
+    const [name, state] = [names.get(object.iri), stateOf(object)]
+    const type = object.properties.find(({ property }) => property === TYPE)
+    return { ...object, state, name: name?.name ?? '', type: name?.type ?? (type?.after[0] ?? type?.before[0])?.value ?? '', home: name?.graph ?? object.graph,
+      side: name?.side ?? (state === 'deleted' ? 'before' : state === 'new' ? 'after' : first), key: `${object.graph} ${object.iri}` }
+  })
+  const all = entries.map((entry) => entry.data.data)
+  return { base: now.base, objects, names, sides, classes, entries, graphs: all.length <= MAX_GRAPHS ? [...new Set([...graphs, ...all])] : [...graphs.slice(0, MANY), ...related],
+    places: new Map(graphs.map((graph) => [graph, placeOf(graph, entries)])) }
+}
+
+const isObject = (value) => value.type === 'uri' && /^urn:uuid:/i.test(value.value)
+/**
+ * The names that only the visible rows need: the objects to which the values refer, and labels for objects without a name.
+ * @param values  the visible values
+ * @param objects the visible objects
+ */
+export async function readVisible({ base, names, sides, classes, graphs }, values, objects, signal) {
+  const wanted = [...new Set(values.filter(isObject).map(({ value }) => value))].filter((item) => !names.has(item))
+  const found = new Map()
+  for (const { side, commit } of sides) {
+    const open = wanted.filter((item) => !found.has(item))
+    for (const [key, object] of await namesIn(base, commit, open, graphs, classes, signal)) found.set(key, { ...object, side })
+  }
+  const nameless = [...objects.map((object) => names.get(object.iri)), ...found.values()].filter((object) => object && !object.name)
+  for (const { side, commit } of sides) {
+    const own = nameless.filter((object) => object.side === side).map((object) => object.iri)
+    if (!commit || !own.length || !graphs.length) continue
+    const targets = readTargets(await query(base, new URLSearchParams({ commit }), targetsQuery(own, graphs, classes), signal))
+    for (const object of nameless) if (targets.has(object.iri)) found.set(object.iri, { ...object, label: nameFrom(object.type, targets.get(object.iri)) })
+  }
+  return found
 }
 
 /** The changes of a branch since its newest common commit with a different branch. If there are too many, the list is null. */
 export const changesSince = (base, branch, since, signal) => changesOf(base, [['branch', branch]], since, signal)
+
+export const isModel = ({ graph }) => /^cgmes:(model|boundary|common):/.test(graph)
+/** Shapes and schemas are not objects of a model. The user must see all the same that they changed. */
+export const otherGraphs = (changes) => [...new Set(changes.filter((change) => !isModel(change) && !/^cgmes:\w+-info:/.test(change.graph)).map(({ graph }) => graph))].sort()
 
 /** @param version the parameters of the version, for example a tag */
 export async function changesOf(base, version, since, signal) {
   const { text, commit, common } = await readPatchSince(`${base}/version/changes?${new URLSearchParams([...version, ['since', since]])}`, signal)
   if (text === null) return { changes: null, others: [], commit, common }
   const all = readPatch(text)
-  const isModel = ({ graph }) => /^cgmes:(model|boundary|common):/.test(graph)
-  // Shapes and schemas are not objects of a model. The user must see all the same that they changed.
-  const others = [...new Set(all.filter((change) => !isModel(change) && !/^cgmes:\w+-info:/.test(change.graph)).map(({ graph }) => graph))].sort()
-  return { changes: all.filter(isModel), others, commit, common }
+  return { changes: all.filter(isModel), others: otherGraphs(all), commit, common }
 }
 
 /** Links to objects that do not exist. */
@@ -52,6 +159,18 @@ export const brokenLinksQuery = (targets, graphs) => `SELECT DISTINCT ?s ?proper
   ${inGraphs(graphs, '?s ?property ?target')}
 }
 LIMIT ${LINK_LIMIT}`
+
+const MAX_TARGETS = 200
+/**
+ * The objects that the changes delete, and the targets of new links. After the changes, some of them possibly do not exist.
+ * @returns the first ones, and if there are more
+ */
+export function possibleGaps(objects, changes) {
+  const all = [...new Set([...objects.filter((object) => object.state === 'deleted').map((object) => object.iri),
+    ...changes.filter((change) => change.isAdded && isModel(change) && isObject(change.value)).map((change) => change.value.value)])]
+  return { targets: all.slice(0, MAX_TARGETS), hasMore: all.length > MAX_TARGETS }
+}
+
 
 /** Send statements to a branch. The server rejects them if a different client changed the branch after the user read it. */
 export const sendChanges = (base, branch, changes, options = {}) => changes.length

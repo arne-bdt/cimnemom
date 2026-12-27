@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.model;
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.Conflict;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 
 /** Keeps the {@link WorkingData information} about the working data correct after changes and merges. */
@@ -183,6 +185,68 @@ public final class ModelHeaders {
                     conflicts.stream().distinct().toList());
         }
         return unchanged;
+    }
+
+    /**
+     * The information after a revert.
+     *
+     * @param unchanged working data that gets its earlier content and thus keeps its earlier revision
+     * @param headers   working data whose header becomes different
+     * @param kept      the number of the headers with a later change that stays
+     */
+    public record Reverted(Set<Part> unchanged, Set<Part> headers, int kept) {
+    }
+
+    /**
+     * Bring back the information from before a commit. A later change of the same property stays, because a header describes the present data.
+     *
+     * @param graphs  the names of the graphs that the commit changed
+     * @param base    the state of the commit
+     * @param before  the state before the commit
+     * @param changes the changes of the store. This method adds the information.
+     * @param choices the decisions of the client
+     */
+    // [impl->dsn~managed-revert~1]
+    public static Reverted revert(Collection<String> graphs, State base, State ours, State before, Changes changes, Collection<RevertChoice> choices) {
+        var result = new Reverted(new HashSet<>(), new HashSet<>(), 0);
+        var conflicts = new ArrayList<Conflict>();
+        int kept = 0;
+        for (var part : graphs.stream().flatMap(name -> Part.of(NodeFactory.createURI(name)).stream()).distinct().toList()) {
+            var own = choices.stream().filter(choice -> choice.graph().equals(part.model().toString())).toList();
+            var complete = own.stream().filter(RevertChoice::isForGraph).findFirst().map(RevertChoice::keep).orElse(null);
+            boolean isKnown = ours.contains(part.info()) && before.contains(part.info());
+            if (complete == RevertChoice.Keep.NOW) {
+                changes.graphs().remove(part.info());
+            } else if (complete == RevertChoice.Keep.BEFORE || changes.graphs().containsKey(part.info())) {
+                // Only the commit changed this data, or the client wants the complete earlier data.
+                changes.graphs().putAll(Changes.replace(ours, part.info(), before.graph(part.info())).graphs());
+                if (isKnown && !properties(ours, part).equals(properties(before, part))) {
+                    result.headers().add(part);
+                }
+                if (own.stream().noneMatch(choice -> choice.keep() == RevertChoice.Keep.NOW)) {
+                    result.unchanged().add(part);
+                }
+            } else if (isKnown && base.contains(part.info())) {
+                var found = new ArrayList<Conflict>();
+                merge(part, List.of(base), ours, before, changes, found);
+                kept += found.isEmpty() ? 0 : 1;
+                if (changes.graphs().containsKey(part.info()) && !changes.graphs().get(part.info()).isEmpty()) {
+                    result.headers().add(part);
+                }
+            } else if (!revision(ours, part).equals(revision(before, part))) {
+                if (graphs.contains(part.model().toString())) {
+                    // One side made or deleted the data, and the other side changed it.
+                    conflicts.add(new Conflict(part.model().toString(), null, null));
+                } else {
+                    // The commit changed only the header. Thus there is no data to decide about, and the present header stays.
+                    kept++;
+                }
+            }
+        }
+        if (!conflicts.isEmpty()) {
+            throw new VersionException(Code.MERGE_CONFLICT, "Later commits changed the same data.", conflicts);
+        }
+        return new Reverted(result.unchanged(), result.headers(), kept);
     }
 
     /** All working data of a state, in the sequence of the names. */

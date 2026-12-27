@@ -133,6 +133,12 @@ public class Users {
                 user.has(Right.EDIT) && (!isProtected || user.has(Right.APPROVE) && (!isOwn || grant.approveOwn())));
     }
 
+    /** What the user can change in a branch without protection. A preview changes nothing, thus it needs no approval. */
+    // [impl->dsn~managed-revert~1]
+    public Access forPreview(String dataset) {
+        return forChange(dataset, false, true);
+    }
+
     public boolean isProtected(String branch) {
         return settings.isEnabled() && settings.protectedBranches().contains(branch);
     }

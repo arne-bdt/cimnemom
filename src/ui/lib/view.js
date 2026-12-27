@@ -1,7 +1,8 @@
-import { available, explain, foundQuery, knownQuery, readFound, readKnown } from '@cimnemom/cim'
+import { available, explain, foundQuery, knownQuery, profileOf, rank, readFound, readKnown } from '@cimnemom/cim'
 import { query, read } from './api.js'
 import * as model from './model.js'
 import { nameFrom } from './names.js'
+import { brokenLinksQuery } from './changes.js'
 import { namesQuery, readObjects, readTargets, targetsQuery } from './objects.js'
 
 /** What the pages about objects need for their queries: the context, its graphs and the classes of the schemas. */
@@ -30,6 +31,38 @@ export async function readNames(context, iris) {
     for (const object of nameless) if (targets.has(object.iri)) found.set(object.iri, { ...object, label: nameFrom(object.type, targets.get(object.iri)) })
   }
   return found
+}
+
+export const NO_GAPS = { links: [], rests: [] }
+/**
+ * The links that refer to nothing after some changes, and the deleted objects that a different profile still describes.
+ * An object exists only if a profile creates it. For example, SSH only adds values to the loads of EQ.
+ * @param targets the objects that possibly do not exist after the changes
+ * @param changes the changes that the context does not contain. For changes that it contains, the list is empty.
+ * @returns { links, rests }
+ */
+export async function readBrokenLinks(context, targets, changes = []) {
+  const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
+  const types = changes.filter((change) => change.property === TYPE)
+  // An object can stay in one profile and disappear from a different one. The context has the short names of the graphs.
+  const placeOf = (graph, iri) => `${graph.split(':').slice(0, 3).join(':')} ${iri}`
+  const deleted = new Set(types.filter((change) => !change.isAdded).map((change) => placeOf(change.graph, change.subject)))
+  const rows = await inBlocks(context, targets, namesQuery)
+  const places = [...types.filter((change) => change.isAdded).map(({ subject, value, graph }) => ({ iri: subject, type: value.value, graph })),
+    ...rows.filter((row) => !deleted.has(placeOf(row.graph.value, row.object.value))).map((row) => ({ iri: row.object.value, type: row.type.value, graph: row.graph.value }))]
+  const present = new Set(places.filter(({ type, graph }) => rank(context.classes, type, graph) < 2).map(({ iri }) => iri))
+  const absent = targets.filter((iri) => !present.has(iri))
+  if (!absent.length || !context.graphs.length) return NO_GAPS
+  const known = readObjects(rows, context.classes)
+  const rests = absent.map((iri) => ({ object: known.get(iri) ?? { iri, name: '' }, profiles: [...new Set(places.filter((place) => place.iri === iri).map(({ graph }) => profileOf(graph)))].sort() })).filter(({ profiles }) => profiles.length)
+  const found = await context.ask(brokenLinksQuery(absent, context.graphs))
+  const gone = new Set(changes.filter((change) => !change.isAdded).map((change) => `${change.subject} ${change.property} ${change.value.value}`))
+  const stay = found.map((row) => ({ subject: row.s.value, property: row.property.value, target: row.target.value })).filter((link) => !gone.has(`${link.subject} ${link.property} ${link.target}`))
+  const missing = new Set(absent)
+  const next = changes.filter((change) => change.isAdded && change.value.type === 'uri' && missing.has(change.value.value)).map((change) => ({ subject: change.subject, property: change.property, target: change.value.value }))
+  const links = [...new Map([...stay, ...next].map((link) => [JSON.stringify(link), link])).values()]
+  const names = await readNames(context, [...new Set(links.map(({ subject }) => subject))])
+  return { links: links.map(({ subject, property, target }) => ({ object: names.get(subject) ?? { iri: subject, name: '' }, property, target })), rests }
 }
 
 const schemas = new WeakMap()

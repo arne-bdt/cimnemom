@@ -381,7 +381,7 @@ class ServerTest extends ServerTestBase {
         return send("POST", "/" + dataset + "/version" + path, body, "Content-Type", "application/json");
     }
 
-    // [utest->dsn~version-interface~6]
+    // [utest->dsn~version-interface~7]
     @Test
     void managesBranchesAndTags() throws Exception {
         var one = put(":a :p 1 . :b :p 1");
@@ -409,7 +409,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("GET", "/" + dataset + "/version/history?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~version-interface~6]
+    // [utest->dsn~version-interface~7]
     // [utest->dsn~error-responses~1]
     @Test
     void reportsTheConflictsOfAMerge() throws Exception {
@@ -454,7 +454,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("GET", "/" + dataset + "/version/changes?branch=work", null), 400, "invalid");
     }
 
-    // [utest->dsn~version-interface~6]
+    // [utest->dsn~version-interface~7]
     @Test
     void transfersACommitAsRdfPatch() throws Exception {
         var commit = put(":a :p 1");
@@ -841,7 +841,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("POST", "/" + dataset + "/update?trial=1", text, type), 400, "invalid");
         var form = "trial=true&update=" + encode(text);
         assertProblem(send("POST", "/" + dataset + "/update", form, "Content-Type", "application/x-www-form-urlencoded"), 400, "invalid");
-        assertProblem(send("POST", "/" + dataset + "/version/revert?trial=true", "{\"commit\":\"" + UUID.randomUUID() + "\"}", "Content-Type", "application/json"), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/version/revert?trial=true", "{\"commit\":\"" + UUID.randomUUID() + "\"}", "Content-Type", "application/json"), 404, "not_found");
         assertThat(head()).isEqualTo(before);
         assertThat(send("POST", "/" + dataset + "/update?trial=false", text, type).statusCode()).isEqualTo(201);
         assertThat(modelIri()).isNull();

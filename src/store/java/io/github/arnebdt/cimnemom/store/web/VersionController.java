@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -41,7 +42,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Branches, tags, commits and merges. */
-// [impl->dsn~version-interface~6]
+// [impl->dsn~version-interface~7]
 @RestController
 @RequestMapping("/{dataset}/version")
 class VersionController {
@@ -73,7 +74,7 @@ class VersionController {
     record MergeRequest(String into, String from, List<String> ours) {
     }
 
-    record RevertRequest(String branch, UUID commit, List<String> ours) {
+    record RevertRequest(String branch, UUID commit, List<String> ours, List<RevertChoice> choices) {
     }
 
     private final Datasets datasets;
@@ -144,6 +145,14 @@ class VersionController {
         return data || name.startsWith(Selector.TEMPORARY) ? ResponseEntity.ok(new Deleted(commits)) : ResponseEntity.noContent().build();
     }
 
+    /** Delete an unsaved commit of a temporary branch and all commits after it. */
+    // [impl->dsn~delete-steps~1]
+    @DeleteMapping("/branches/{name}/commits/{id}")
+    ResponseEntity<Deleted> deleteSteps(@PathVariable String dataset, @PathVariable String name, @PathVariable UUID id, HttpServletRequest request) {
+        var result = datasets.get(dataset).deleteSteps(name, id, Version.of(dataset, request).expected());
+        return ResponseEntity.ok().eTag(Version.etag(result.head())).body(new Deleted(result.commits()));
+    }
+
     /** Find a version by the name of a branch, the name of a tag or a commit ID, in this sequence. */
     private static Selector find(VersionStore store, String name) {
         if (name == null) {
@@ -206,6 +215,18 @@ class VersionController {
                 .stream().map(Version.access(request)::visible).toList();
     }
 
+    /**
+     * The commits whose changes do not apply any more in the selected version.
+     *
+     * @param since the answer contains only the effect of the reverts that this version does not contain
+     */
+    // [impl->dsn~revert-link~1]
+    @GetMapping("/reverts")
+    List<VersionStore.Reverted> reverts(@PathVariable String dataset, @RequestParam String since, HttpServletRequest request) {
+        var store = datasets.get(dataset);
+        return store.reverted(Version.of(dataset, request).selector(), find(store, since));
+    }
+
     @GetMapping("/commits/{id}")
     ResponseEntity<Commit> commit(@PathVariable String dataset, @PathVariable UUID id, HttpServletRequest request) {
         var commit = datasets.get(dataset).commit(id);
@@ -255,12 +276,14 @@ class VersionController {
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param graphs  the graphs that the server validates
      * @param disable the IRIs of the shapes that the server ignores
+     * @param reverts the commit whose changes the client cancels, or null
      */
+    // [impl->dsn~revert-link~1]
     @PostMapping(path = "/commits", consumes = {VersionHeaders.PATCH, VersionHeaders.CHANGES})
     void applyPatch(@PathVariable String dataset, @RequestParam(required = false) UUID merged,
                     @RequestParam(required = false) UUID id, @RequestParam(defaultValue = "false") boolean beside,
                     @RequestParam(required = false) String shapes, @RequestParam(name = "graph", required = false) List<String> graphs,
-                    @RequestParam(required = false) List<String> disable, HttpServletRequest request, HttpServletResponse response)
+                    @RequestParam(required = false) List<String> disable, @RequestParam(required = false) UUID reverts, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
@@ -280,7 +303,7 @@ class VersionController {
         if (VersionHeaders.isTrial(request)) {
             version.change(store, merged == null ? "RDF Patch" : "Merge " + merged, edit, request, response);
         } else {
-            version.send(request, response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside),
+            version.send(request, response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside, reverts),
                     version.info(merged == null ? "RDF Patch" : "Merge " + merged), Version.checked(request, edit)));
         }
     }
@@ -334,18 +357,19 @@ class VersionController {
         var branch = body.branch() == null ? Selector.MAIN : body.branch();
         var version = Version.of(dataset, request);
         var info = version.info("Revert the commit " + body.commit());
+        var choices = RevertChoice.of(body.choices());
         if (VersionHeaders.isTrial(request)) {
-            Version.write(response, branch, info, visibleConflicts(request, () -> store.attemptRevert(branch, body.commit(), version.expected(), ours(body.ours()))));
+            Version.write(response, branch, info, visibleConflicts(request, () -> store.attemptRevert(branch, body.commit(), version.expected(), ours(body.ours()), choices)));
             return;
         }
         rejectOurs(body.ours());
         var expected = version.expected();
         if (!Version.access(request).isAll()) {
-            var trial = visibleConflicts(request, () -> store.attemptRevert(branch, body.commit(), version.expected(), List.of()));
+            var trial = visibleConflicts(request, () -> store.attemptRevert(branch, body.commit(), version.expected(), List.of(), choices));
             Version.access(request).check(store.state(trial.head().id()), trial.changes());
             expected = trial.head().id();
         }
-        var result = store.revert(branch, body.commit(), expected, info);
+        var result = store.revert(branch, body.commit(), expected, info, choices);
         new Version(dataset, new Selector(branch, null, null, null), null, null).send(request, response, store, result);
     }
 

@@ -78,7 +78,7 @@ Status: approved
 
 The page combines the exchanged models from `/{dataset}/models` with the commits from `/{dataset}/version/history`. An import is directly after its commit in the list, which starts with the newest entry. The page tells the user if the commit of an exchanged model is not in the history of the selected branch.
 
-The page shows a maximum of 100 commits.
+The page shows a maximum of 100 commits. The text of each commit and the undo are in [History and Undo](web-interface-history.md).
 
 Covers:
 - `req~ui-history~1`
@@ -185,13 +185,13 @@ Covers:
 Needs: impl, utest
 
 ### Commit Page
-`dsn~ui-commit~1`
+`dsn~ui-commit~2`
 
 Status: approved
 
-The page reads the changes as RDF Patch and puts them together for each object. The names come from the commit, or from its parent if the commit deleted the object. The page does not show changes in the information about working data.
+The page reads the changes as RDF Patch and shows them in the [table of the changes](web-interface-history.md#table-of-the-changes). The names come from the commit, or from its parent if the commit deleted the object. The page does not show changes in the information about working data.
 
-If a commit has more than 20,000 changed statements, for example a first import, the page shows only their number. It shows 200 objects at most.
+The page also contains the [undo](web-interface-history.md#undo-of-a-saved-commit) and the link to the commit that belongs to it. If the service does not know the commit, the page tells the usual reason: somebody undid this step before it was saved.
 
 Covers:
 - `req~ui-commit~1`

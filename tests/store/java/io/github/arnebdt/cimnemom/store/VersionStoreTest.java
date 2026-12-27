@@ -11,6 +11,7 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -274,10 +275,10 @@ class VersionStoreTest {
         put(MAIN, ":a :p 1 . :b :p 1");
         var wrong = put(MAIN, ":a :p 2 . :b :p 1").orElseThrow();
         put(MAIN, ":a :p 2 . :b :p 2");
-        store.revert(MAIN, wrong.id(), null, INFO);
+        store.revert(MAIN, wrong.id(), null, INFO, List.of());
         assertContent(Selector.DEFAULT, ":a :p 1 . :b :p 2");
         put(MAIN, ":a :p 5 . :b :p 2");
-        assertCode(() -> store.revert(MAIN, wrong.id(), null, INFO), Code.MERGE_CONFLICT);
+        assertCode(() -> store.revert(MAIN, wrong.id(), null, INFO, List.of()), Code.MERGE_CONFLICT);
     }
 
     @Test
@@ -361,7 +362,7 @@ class VersionStoreTest {
         put("work", ":a :p 1");
         store.createBranch("other", at(first.id()), "Ada");
         put("other", ":a :p 1 . :b :p 1");
-        store.revert("other", first.id(), null, INFO);
+        store.revert("other", first.id(), null, INFO, List.of());
         assertContent(branch("other"), ":b :p 1");
     }
 
@@ -531,7 +532,7 @@ class VersionStoreTest {
         assertContent(at(two.id()), ":a :p 3 . :b :p 1");
         assertCode(() -> store.resolve(branch(name)), Code.NOT_FOUND);
         // One revert cancels all changes of one save.
-        store.revert(MAIN, last, null, INFO);
+        store.revert(MAIN, last, null, INFO, List.of());
         assertContent(Selector.DEFAULT, ":a :p 3 . :b :p 9");
     }
 
@@ -547,7 +548,7 @@ class VersionStoreTest {
         assertThat(events()).isEqualTo(events);
         assertContent(branch(name), ":a :p 2");
         // The user selects a value in the temporary branch, and saves again.
-        store.revert(name, store.resolve(branch(name)).id(), null, INFO);
+        store.revert(name, store.resolve(branch(name)).id(), null, INFO, List.of());
         assertThat(store.merge(name, branch(MAIN), null, INFO).result()).isEqualTo(MergeResult.NEW_COMMIT);
         put(name, ":a :p 4");
         store.merge(MAIN, branch(name), null, INFO);
@@ -574,6 +575,300 @@ class VersionStoreTest {
         assertThat(store.changesSince(branch(name), Selector.DEFAULT, graph -> true).base().id()).isEqualTo(newest);
         assertThat(store.changesSince(branch(name), Selector.DEFAULT, graph -> true).changes().additions()).isEqualTo(1);
         assertThat(store.changesSince(Selector.DEFAULT, branch(name), graph -> true).changes().isEmpty()).isTrue();
+    }
+
+    private static List<String> objects(Commit commit) {
+        return commit.objects().stream().map(count -> count.type() + " " + count.added() + " " + count.changed() + " " + count.deleted()).toList();
+    }
+
+    // [utest->dsn~commit-summary~1]
+    @Test
+    void countsTheChangedObjects() {
+        assertThat(store.resolve(Selector.DEFAULT).objects()).isEmpty();
+        assertThat(objects(put(MAIN, ":a a :T ; :p 1 . :b a :T . :c a :U . :d :p 1").orElseThrow()))
+                .containsExactly("null 0 1 0", "http://example.org/T 2 0 0", "http://example.org/U 1 0 0");
+        // One object gets a different class, one a new value, and one disappears.
+        var second = put(MAIN, ":a a :T ; :p 2 . :c a :T, :V . :d :p 1").orElseThrow();
+        assertThat(objects(second)).containsExactly("http://example.org/T 0 2 1");
+        assertThat(second.objects()).allMatch(count -> count.graph().equals("http://example.org/graph"));
+        reopen();
+        assertThat(store.commit(second.id())).isEqualTo(second);
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        assertThat(objects(put(name, ":a a :T ; :p 3 . :c a :T, :V . :d :p 1").orElseThrow())).containsExactly("http://example.org/T 0 1 0");
+    }
+
+    // [utest->dsn~commit-summary~1]
+    @Test
+    void aSummaryHasALimit() {
+        var classes = new StringBuilder();
+        for (int i = 0; i <= Summary.MAX_ENTRIES; i++) {
+            classes.append(":a").append(i).append(" a :T").append(i).append(" . ");
+        }
+        assertThat(objects(put(MAIN, classes.toString()).orElseThrow())).containsExactly("null 101 0 0");
+        for (int count : List.of(Summary.MAX_GRAPHS, Summary.MAX_GRAPHS + 1)) {
+            var commit = store.commit(MAIN, null, INFO, state -> {
+                var changes = new Changes();
+                for (int i = 0; i < count; i++) {
+                    changes.in(NodeFactory.createURI("http://example.org/" + count + "/" + i)).add(Triple.create(G, G, G));
+                }
+                return changes;
+            }).orElseThrow();
+            if (count == Summary.MAX_GRAPHS) {
+                assertThat(commit.objects()).hasSize(count);
+            } else {
+                assertThat(commit.objects()).isNull();
+            }
+        }
+    }
+
+    // [utest->dsn~revert-link~1]
+    @Test
+    void aRevertRefersToItsCommit() {
+        put(MAIN, ":a :p 1");
+        var wrong = put(MAIN, ":a :p 2").orElseThrow();
+        assertThat(wrong.reverts()).isNull();
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var step = store.revert(name, wrong.id(), null, INFO, List.of()).orElseThrow();
+        assertThat(step.reverts()).isEqualTo(wrong.id());
+        put(name, ":a :p 1 . :b :p 1");
+        store.merge(MAIN, branch(name), null, INFO);
+        reopen();
+        // The merge commit is no revert itself, but the history contains the step.
+        assertThat(store.reverted(Selector.DEFAULT, at(wrong.id()))).containsExactly(new VersionStore.Reverted(wrong.id(), step.id()));
+        var first = store.history(Selector.DEFAULT, commit -> true, 9).getLast();
+        put("main", ":a :p 5");
+        store.createBranch("other", at(wrong.id()), "Ada");
+        assertCode(() -> store.commit("other", null, new VersionStore.NewCommit(null, null, false, step.id()), INFO, state -> new Changes()), Code.INVALID);
+        assertCode(() -> store.commit(MAIN, null, new VersionStore.NewCommit(null, null, false, first.id()), INFO, state -> new Changes()), Code.INVALID);
+        var own = store.commit(MAIN, null, new VersionStore.NewCommit(null, null, false, wrong.id()), INFO, state -> Changes.replace(state, G, graph(":a :p 1")));
+        assertThat(own.orElseThrow().reverts()).isEqualTo(wrong.id());
+    }
+
+    // [utest->dsn~revert-link~1]
+    @Test
+    void theRevertOfAMergeAlsoCancelsTheRevertsInIt() {
+        put(MAIN, ":a :p 1");
+        var wrong = put(MAIN, ":a :p 2").orElseThrow().id();
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var step = store.revert(name, wrong, null, INFO, List.of()).orElseThrow().id();
+        // A commit of the usual branch comes into the temporary branch. The merge does not bring it.
+        var other = put(MAIN, ":a :p 2 . :b :p 1").orElseThrow().id();
+        var update = store.merge(name, branch(MAIN), null, INFO).commit().id();
+        var merge = store.merge(MAIN, branch(name), null, INFO).commit().id();
+        assertThat(store.reverted(Selector.DEFAULT, at(wrong))).containsExactly(new VersionStore.Reverted(wrong, step));
+        var cancelled = store.revert(MAIN, merge, null, INFO, List.of()).orElseThrow().id();
+        assertContent(Selector.DEFAULT, ":a :p 2 . :b :p 1");
+        // The first commit applies again.
+        assertThat(store.reverted(Selector.DEFAULT, at(wrong))).extracting(VersionStore.Reverted::commit).containsExactlyInAnyOrder(merge, step, update).doesNotContain(wrong, other);
+        assertThat(store.reverted(Selector.DEFAULT, at(wrong))).extracting(VersionStore.Reverted::by).containsOnly(cancelled);
+        var again = store.revert(MAIN, cancelled, null, INFO, List.of()).orElseThrow().id();
+        assertContent(Selector.DEFAULT, ":a :p 1 . :b :p 1");
+        assertThat(store.reverted(Selector.DEFAULT, at(wrong))).containsExactlyInAnyOrder(new VersionStore.Reverted(cancelled, again), new VersionStore.Reverted(wrong, step));
+    }
+
+    // [utest->dsn~temporary-branches~1]
+    // [utest->dsn~delete-steps~1]
+    @Test
+    void aMergeBesideTheBranchDoesNotSaveTheSteps() {
+        var start = put(MAIN, ":a :p 1").orElseThrow().id();
+        long events = events();
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        put(name, ":a :p 2");
+        for (var isPermitted : List.of(false, true)) {
+            var step = put(name, isPermitted ? ":a :p 4" : ":a :p 3").orElseThrow().id();
+            var content = store.state(step).graph(G);
+            var merge = store.commit(MAIN, start, new VersionStore.NewCommit(null, step, true), INFO, state -> Changes.replace(state, G, content)).orElseThrow().id();
+            assertThat(events()).isEqualTo(events);
+            if (!isPermitted) {
+                assertThat(store.deleteSteps(name, step, step).commits()).containsExactlyInAnyOrder(step, merge);
+                assertContent(branch(name), ":a :p 2");
+                continue;
+            }
+            // This merge is the one new commit of the branch.
+            var moved = store.merge(MAIN, at(merge), start, INFO);
+            assertThat(moved.result()).isEqualTo(MergeResult.MOVED_BRANCH);
+            assertThat(moved.commit().id()).isEqualTo(merge);
+        }
+        reopen();
+        assertContent(Selector.DEFAULT, ":a :p 4");
+        assertThat(store.history(Selector.DEFAULT, commit -> true, 9)).extracting(Commit::parents).element(0).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST).hasSize(2).startsWith(start);
+    }
+
+    private static RevertChoice choice(String subject, String predicate, RevertChoice.Keep keep) {
+        return new RevertChoice(G.toString(), subject == null ? null : "http://example.org/" + subject, predicate == null ? null : "http://example.org/" + predicate, keep);
+    }
+
+    private List<VersionException.Conflict> conflicts(UUID commit, RevertChoice... choices) {
+        try {
+            store.attemptRevert(MAIN, commit, null, List.of(), List.of(choices));
+            return List.of();
+        } catch (VersionException e) {
+            assertThat(e.code()).isEqualTo(Code.MERGE_CONFLICT);
+            return e.conflicts();
+        }
+    }
+
+    private static VersionException.Conflict conflict(String subject, String predicate) {
+        var choice = choice(subject, predicate, RevertChoice.Keep.NOW);
+        return new VersionException.Conflict(choice.graph(), choice.subject(), choice.predicate());
+    }
+
+    // [utest->dsn~revert-choices~1]
+    @Test
+    void aClientDecidesAboutTheConflictsOfARevert() {
+        put(MAIN, ":a a :T ; :p 1 ; :q 1 . :b a :T ; :p 1 . :c a :T ; :p 1 . :e a :T ; :p 1");
+        var wrong = put(MAIN, ":a a :T ; :p 2 ; :q 2 . :b a :T ; :p 2 . :c a :T ; :p 2 . :d a :T ; :p 2 . :e a :T ; :p 2").orElseThrow().id();
+        // Later, somebody changes two properties, deletes an object and gives a new object a second value.
+        put(MAIN, ":a a :T ; :p 3 ; :q 3 . :b a :T ; :p 2 . :d a :T ; :p 2 ; :q 3 . :e a :T ; :p 2 ; :q 9");
+        assertThat(conflicts(wrong)).containsExactlyInAnyOrder(conflict("a", "p"), conflict("a", "q"), conflict("c", null), conflict("d", null));
+        var now = RevertChoice.Keep.NOW;
+        var before = RevertChoice.Keep.BEFORE;
+        // Only the open questions are in the answer. Without all answers, nothing happens.
+        var some = List.of(choice("a", "p", now), choice("c", null, before));
+        assertThat(conflicts(wrong, some.toArray(RevertChoice[]::new))).containsExactlyInAnyOrder(conflict("a", "q"), conflict("d", null));
+        var head = store.resolve(Selector.DEFAULT).id();
+        assertCode(() -> store.revert(MAIN, wrong, null, INFO, some), Code.MERGE_CONFLICT);
+        assertThat(store.resolve(Selector.DEFAULT).id()).isEqualTo(head);
+
+        store.createBranch("other", Selector.DEFAULT, "Ada");
+        store.revert(MAIN, wrong, head, INFO, List.of(choice("a", "p", now), choice("a", "q", before), choice("c", null, before), choice("d", null, now)));
+        assertContent(Selector.DEFAULT, ":a a :T ; :p 3 ; :q 1 . :b a :T ; :p 1 . :c a :T ; :p 1 . :d a :T ; :p 2 ; :q 3 . :e a :T ; :p 1 ; :q 9");
+        // A choice can also keep data that has no conflict. "Before" cancels later changes of the object too.
+        store.revert("other", wrong, null, INFO, List.of(choice("a", null, before), choice("b", null, now), choice("c", null, now), choice("d", null, before), choice("e", null, before)));
+        assertContent(branch("other"), ":a a :T ; :p 1 ; :q 1 . :b a :T ; :p 2 . :e a :T ; :p 1");
+    }
+
+    // [utest->dsn~revert-choices~1]
+    @Test
+    void eachConflictIsAPossibleChoice() {
+        put(MAIN, ":a a :T ; :p 1");
+        var second = put(MAIN, ":a a :T, :U ; :p 1").orElseThrow().id();
+        // The later property is not a part of the commit. Thus the question is about the object.
+        put(MAIN, ":a a :T, :U ; :p 1 ; :q 1");
+        assertThat(conflicts(second)).containsExactly(conflict("a", null));
+        assertThat(conflicts(second, choice("a", null, RevertChoice.Keep.BEFORE))).isEmpty();
+    }
+
+    // [utest->dsn~revert-choices~1]
+    @Test
+    void rejectsIncorrectChoices() {
+        put(MAIN, ":a a :T ; :p 1 . :b :p 1 . :c a :T ; :p 1");
+        var wrong = put(MAIN, ":a a :T ; :p 2 . :b :p 1 . :d a :T").orElseThrow().id();
+        put(MAIN, ":a a :T ; :p 3 . :b :p 2 . :d a :T");
+        var now = RevertChoice.Keep.NOW;
+        for (var choices : List.of(List.of(choice("b", null, now)), List.of(choice("a", "q", now)), List.of(choice("x", null, now)),
+                List.of(new RevertChoice("http://example.org/other", null, null, now)),
+                // A part of an object that one side made or deleted.
+                List.of(new RevertChoice(G.toString(), "http://example.org/d", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", now)), List.of(choice("c", "p", now)),
+                List.of(choice("a", "p", now), choice("a", "p", now)), List.of(choice("a", "p", now), choice("a", null, now)), List.of(choice("a", "p", now), choice(null, null, now)))) {
+            assertCode(() -> store.attemptRevert(MAIN, wrong, null, List.of(), choices), Code.INVALID);
+        }
+        for (var choice : List.of(choice(null, "p", now), choice("a", "p", null), new RevertChoice(null, "a", null, now))) {
+            assertCode(() -> RevertChoice.of(List.of(choice)), Code.INVALID);
+        }
+    }
+
+    // [utest->dsn~revert-choices~1]
+    @Test
+    void aChoiceCanApplyToACompleteGraph() {
+        put(MAIN, ":a a :T ; :p 1");
+        var deleted = put(MAIN, "").orElseThrow().id();
+        put(MAIN, ":a a :T ; :p 2 . :b a :T");
+        assertThat(conflicts(deleted)).containsExactly(conflict(null, null));
+        assertCode(() -> store.attemptRevert(MAIN, deleted, null, List.of(), List.of(choice("a", null, RevertChoice.Keep.NOW))), Code.INVALID);
+        assertThat(store.revert(MAIN, deleted, null, INFO, List.of(choice(null, null, RevertChoice.Keep.NOW)))).isEmpty();
+        store.revert(MAIN, deleted, null, INFO, List.of(choice(null, null, RevertChoice.Keep.BEFORE)));
+        assertContent(Selector.DEFAULT, ":a a :T ; :p 1");
+    }
+
+    // [utest->dsn~delete-steps~1]
+    @Test
+    void deletesTheStepsOfATemporaryBranch() {
+        var start = put(MAIN, ":a :p 1").orElseThrow().id();
+        long events = events();
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var steps = new ArrayList<UUID>();
+        for (int i = 2; i < 7; i++) {
+            steps.add(put(name, ":a :p " + i).orElseThrow().id());
+        }
+        var beside = store.commit(name, null, new VersionStore.NewCommit(null, null, true), INFO, state -> Changes.replace(state, G, graph(":a :p 9"))).orElseThrow().id();
+        // A different temporary branch contains the first four steps.
+        var other = store.createTemporaryBranch(at(steps.get(3)));
+        var last = steps.getLast();
+        assertCode(() -> store.deleteSteps(name, steps.get(2), null), Code.INVALID);
+        assertCode(() -> store.deleteSteps(name, steps.get(2), steps.get(3)), Code.PRECONDITION_FAILED);
+        assertCode(() -> store.deleteSteps(name, UUID.randomUUID(), last), Code.NOT_FOUND);
+        assertCode(() -> store.deleteSteps(name, start, last), Code.INVALID);
+        assertCode(() -> store.deleteSteps(name, beside, last), Code.INVALID);
+        assertCode(() -> store.deleteSteps(MAIN, start, start), Code.INVALID);
+        assertCode(() -> store.deleteSteps("none", start, start), Code.NOT_FOUND);
+
+        var result = store.deleteSteps(name, steps.get(2), last);
+        assertThat(result.head().id()).isEqualTo(steps.get(1));
+        assertThat(result.commits()).containsExactlyInAnyOrder(last, beside);
+        assertContent(branch(name), ":a :p 3");
+        assertContent(branch(other), ":a :p 5");
+        assertCode(() -> store.commit(last), Code.NOT_FOUND);
+        assertThat(store.history(branch(name), commit -> true, 9)).extracting(Commit::id).startsWith(steps.get(1), steps.getFirst(), start);
+        // The branch continues, and the database gets only the steps that stay.
+        put(name, ":a :p 3 . :b :p 1");
+        store.merge(MAIN, branch(name), null, INFO);
+        assertContent(Selector.DEFAULT, ":a :p 3 . :b :p 1");
+        assertThat(events()).isEqualTo(events + 4);
+        // A saved step stays in the history.
+        var newest = store.resolve(branch(name)).id();
+        assertCode(() -> store.deleteSteps(name, newest, newest), Code.INVALID);
+        reopen();
+        assertThat(store.contains(Selector.DEFAULT, steps.get(1))).isTrue();
+        assertCode(() -> store.commit(steps.get(2)), Code.NOT_FOUND);
+    }
+
+    // [utest->dsn~delete-steps~1]
+    @Test
+    void theDeletionOfAMergeKeepsTheOtherBranch() {
+        put(MAIN, ":a :p 1");
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var other = store.createTemporaryBranch(Selector.DEFAULT);
+        put(name, ":a :p 2");
+        var foreign = put(other, ":a :p 1 . :b :p 1").orElseThrow().id();
+        var merged = store.merge(name, branch(other), null, INFO).commit().id();
+        assertContent(branch(name), ":a :p 2 . :b :p 1");
+        // The commit of the other branch is no step of this one.
+        assertCode(() -> store.deleteSteps(name, foreign, merged), Code.INVALID);
+        assertThat(store.deleteSteps(name, merged, merged).commits()).containsExactly(merged);
+        assertContent(branch(name), ":a :p 2");
+        assertContent(branch(other), ":a :p 1 . :b :p 1");
+        var all = store.history(branch(name), commit -> true, 1).getFirst().id();
+        store.deleteSteps(name, all, all);
+        assertContent(branch(name), ":a :p 1");
+    }
+
+    // [utest->dsn~delete-steps~1]
+    @Test
+    void aDeletionAndAChangeAtTheSameTimeDoNotMix() throws Exception {
+        put(MAIN, ":a :p 1");
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 50; round++) {
+                var name = store.createTemporaryBranch(Selector.DEFAULT);
+                var step = put(name, ":a :p 2").orElseThrow().id();
+                var results = new ArrayList<Future<Boolean>>();
+                for (Runnable action : List.<Runnable>of(() -> store.deleteSteps(name, step, step),
+                        () -> store.commit(name, step, INFO, state -> Changes.replace(state, G, graph(":a :p 3"))))) {
+                    results.add(threads.submit(() -> {
+                        try {
+                            action.run();
+                            return true;
+                        } catch (VersionException e) {
+                            assertThat(e.code()).isEqualTo(Code.PRECONDITION_FAILED);
+                            return false;
+                        }
+                    }));
+                }
+                // Exactly one of them wins.
+                assertThat(results.get(0).get()).isNotEqualTo(results.get(1).get());
+                assertContent(branch(name), results.get(0).get() ? ":a :p 1" : ":a :p 3");
+            }
+        }
     }
 
     // [utest->dsn~temporary-branches~1]

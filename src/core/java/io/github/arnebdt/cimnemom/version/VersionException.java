@@ -15,7 +15,10 @@ public class VersionException extends RuntimeException {
         FORBIDDEN
     }
 
-    /** One property that two sides changed in different ways. Without a subject, one side deleted the full graph. */
+    /**
+     * One property that two sides changed in different ways. Without a predicate, the conflict applies to the complete object. Without a
+     * subject, it applies to the complete graph.
+     */
     public record Conflict(String graph, String subject, String predicate) {
     }
 

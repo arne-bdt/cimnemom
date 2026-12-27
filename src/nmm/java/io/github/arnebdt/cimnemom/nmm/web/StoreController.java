@@ -49,6 +49,9 @@ class StoreController {
     private static final List<String> ANSWER_HEADERS = List.of(HttpHeaders.CONTENT_TYPE, HttpHeaders.CONTENT_LENGTH, HttpHeaders.ETAG,
             HttpHeaders.LOCATION, VersionHeaders.BRANCH, VersionHeaders.MESSAGE, VersionHeaders.RESULT, VersionHeaders.FROM, VersionHeaders.BASES);
 
+    /** The number of models whose header keeps a later change after a revert. */
+    private static final String KEPT_HEADERS = "Cimnemom-Kept-Headers";
+
     private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
@@ -177,9 +180,9 @@ class StoreController {
             forward(path(request), request, response);
             return null;
         }
-        for (var name : List.of("id", "beside")) {
+        for (var name : List.of("id", "beside", "reverts")) {
             if (ContextRequest.parameters(request.getQueryString()).containsKey(name)) {
-                throw new VersionException(Code.INVALID, "Only the store supports the parameter " + name + ". This service selects the identifiers of the commits.");
+                throw new VersionException(Code.INVALID, "Only the store supports the parameter " + name + ".");
             }
         }
         var body = body(request);
@@ -200,26 +203,35 @@ class StoreController {
     @Needs(value = {Right.EDIT, Right.CONFIGURE}, action = "merge")
     @PostMapping("/{dataset}/version/merge")
     ResponseEntity<Merged> merge(@PathVariable String dataset, @RequestBody MergeRequest body, HttpServletRequest request) {
-        rejectTrial(request);
+        if (VersionHeaders.isTrial(request)) {
+            throw new VersionException(Code.INVALID, "This service does not support the parameter trial for a merge.");
+        }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(sets.merge(dataset, body, userHeaders(request)));
     }
 
+    /** Cancel the changes of one commit. With the parameter "trial", the answer contains only the changes as RDF Patch. */
+    // [impl->dsn~managed-revert~1]
     @Needs({Right.EDIT, Right.CONFIGURE})
     @PostMapping("/{dataset}/version/revert")
-    ResponseEntity<Commit> revert(@PathVariable String dataset, @RequestBody RevertRequest body, HttpServletRequest request) {
-        rejectTrial(request);
-        return Requests.response(dataset, changes.revert(dataset, body, userHeaders(request)));
+    ResponseEntity<Commit> revert(@PathVariable String dataset, @RequestBody RevertRequest body, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        if (VersionHeaders.isTrial(request)) {
+            var preview = changes.previewRevert(dataset, body, userHeaders(request));
+            response.setHeader(HttpHeaders.ETAG, "\"" + preview.head() + "\"");
+            response.setHeader(KEPT_HEADERS, String.valueOf(preview.keptHeaders()));
+            response.setContentType(VersionHeaders.PATCH + ";charset=utf-8");
+            preview.changes().write(response.getOutputStream());
+            return null;
+        }
+        var reverted = changes.revert(dataset, body, userHeaders(request));
+        var headers = new HttpHeaders();
+        headers.set(KEPT_HEADERS, String.valueOf(reverted.keptHeaders()));
+        return Requests.response(dataset, reverted.result(), headers);
     }
 
     /** The commit that the client merged itself. Only RDF Patch supports this, thus the body is not a form. */
     private static String merged(HttpServletRequest request) {
         return request.getRequestURI().endsWith("/version/commits") ? request.getParameter("merged") : null;
-    }
-
-    private static void rejectTrial(HttpServletRequest request) {
-        if (VersionHeaders.isTrial(request)) {
-            throw new VersionException(Code.INVALID, "This service does not support the parameter trial for a merge or a revert.");
-        }
     }
 
     /** Validate data. Without the parameter "graph", the store validates all models and all headers of the context. */

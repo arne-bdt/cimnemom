@@ -4,14 +4,17 @@
   import { changesSince, describeChanges, merge } from '../lib/changes.js'
   import * as model from '../lib/model.js'
   import { MAX_TITLE, addStep, propose, readChangeSet, readChangeSets } from '../lib/reviews.js'
+  import { otherText } from '../lib/places.js'
   import { readProjects } from '../lib/projects.js'
   import { branchOf, readAuthor } from '../lib/session.js'
-  import ChangeList from '../parts/ChangeList.svelte'
+  import { readSteps } from '../lib/undo.js'
+  import ChangeTable from '../parts/ChangeTable.svelte'
   import ChangeSet from '../parts/ChangeSet.svelte'
   import ChangeSets from '../parts/ChangeSets.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
+  import TooMany from '../parts/TooMany.svelte'
   /** All changes of one branch before they go into the branch main, and the change sets of all branches. */
   // The tags of the design item are in the files session.js and reviews.js.
   let { selection, data, navigate, reload } = $props()
@@ -28,11 +31,12 @@
     return async (signal) => {
       if (!name || name === INTO) return { sets: await readChangeSets(now.base, signal) }
       const [{ changes, others, commit, common }, set, projects] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal), readProjects(now.base, { branch: name }, signal)])
-      return { commit, others, set, project: projects[0]?.project, result: changes && await describeChanges(now.base, changes, common, commit, await now.schema(), signal, now.entries.map((entry) => entry.data.data)) }
+      const result = await describeChanges(now, changes, { before: common, after: commit }, signal)
+      return { commit, common, others, set, project: projects[0]?.project, result, commits: result ? [] : await readSteps(now.base, name, INTO, signal) }
     }
   })
   const without = (sets) => [...names].filter((name) => name !== INTO && !sets.some((set) => set.branch === name && !set.closed))
-  const isEmpty = (content) => content.result && !content.result.count && !content.others.length
+  const isEmpty = (content) => content.result && !content.result.objects.length && !content.others.length
 
   /** Do an action. The result tells if it was successful. */
   async function run(action) {
@@ -90,7 +94,7 @@
       {#if isEmpty(content)}
         <p role="status">There are no changes.</p>
       {:else}
-        {#if content.others.length}<p>The branch also changes these graphs: {#each content.others as graph (graph)}<code>{graph}</code>{' '}{/each}</p>{/if}
+        {#if content.others.length}<p>The branch {content.result && !content.result.objects.length ? '' : 'also '}changes: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
         {#if isNew && may('EDIT')}
           <section>
             <h2>Propose these changes</h2>
@@ -106,10 +110,9 @@
           </section>
         {/if}
         {#if !mayMerge(INTO)}<p role="status">Only a model manager can merge this branch into {INTO}.</p>{/if}
-        {#if content.result}
-          <h2>Changed objects</h2>
-          <ChangeList result={content.result} linkOf={(object) => link({ view: 'object', object: object.iri })} />
-        {:else}<p>There are too many changes for a list.</p>{/if}
+        <h2>Changed objects</h2>
+        {#if content.result && !content.result.objects.length}<p>The branch changes no objects of a model.</p>
+        {:else if content.result}<ChangeTable {selection} result={content.result} {navigate} versions={{ before: `commit=${content.common}` }} />{:else}<TooMany {selection} commits={content.commits} entries={data.entries} />{/if}
       {/if}
     {/if}
   {/snippet}

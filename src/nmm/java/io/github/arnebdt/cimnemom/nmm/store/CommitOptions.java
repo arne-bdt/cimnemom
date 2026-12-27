@@ -14,25 +14,31 @@ import org.apache.jena.graph.Node;
  * @param shapes   the graph with the shapes that the new data must not violate, or null for no validation
  * @param graphs   the graphs that these shapes apply to
  * @param disabled the IRIs of the shapes that the store must ignore
+ * @param reverts  the commit whose changes the new commit cancels, or null
  */
-public record CommitOptions(UUID id, String merged, boolean isBeside, String shapes, List<Node> graphs, List<String> disabled) {
+public record CommitOptions(UUID id, String merged, boolean isBeside, String shapes, List<Node> graphs, List<String> disabled, UUID reverts) {
 
-    public static final CommitOptions NONE = new CommitOptions(null, null, false, null, List.of(), List.of());
+    public static final CommitOptions NONE = new CommitOptions(null, null, false, null, List.of(), List.of(), null);
 
     public CommitOptions withId(UUID id) {
-        return new CommitOptions(id, merged, isBeside, shapes, graphs, disabled);
+        return new CommitOptions(id, merged, isBeside, shapes, graphs, disabled, reverts);
     }
 
     public CommitOptions withMerged(String merged) {
-        return new CommitOptions(id, merged, isBeside, shapes, graphs, disabled);
+        return new CommitOptions(id, merged, isBeside, shapes, graphs, disabled, reverts);
     }
 
     public CommitOptions beside() {
-        return new CommitOptions(id, merged, true, shapes, graphs, disabled);
+        return new CommitOptions(id, merged, true, shapes, graphs, disabled, reverts);
     }
 
     public CommitOptions withShapes(String shapes, Collection<Node> graphs, List<String> disabled) {
-        return new CommitOptions(id, merged, isBeside, shapes, List.copyOf(graphs), disabled == null ? List.of() : disabled);
+        return new CommitOptions(id, merged, isBeside, shapes, List.copyOf(graphs), disabled == null ? List.of() : disabled, reverts);
+    }
+
+    // [impl->dsn~revert-link~1]
+    public CommitOptions withReverts(UUID reverts) {
+        return new CommitOptions(id, merged, isBeside, shapes, graphs, disabled, reverts);
     }
 
     public boolean isMerge() {
@@ -50,6 +56,9 @@ public record CommitOptions(UUID id, String merged, boolean isBeside, String sha
         }
         if (isBeside) {
             text.append("&beside=true");
+        }
+        if (reverts != null) {
+            text.append("&reverts=").append(reverts);
         }
         if (shapes != null) {
             text.append("&shapes=").append(StoreClient.encode(shapes)).append(StoreClient.graphParameters(graphs));
