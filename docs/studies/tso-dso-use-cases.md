@@ -139,7 +139,7 @@ The project owner decides which proposals become requirements. The effort is an 
 | P7 | **Compare any two states**: two hours, two versions, two results or two sources | T2, D8 | medium |
 | P8 | **Register of names** for objects in the GIS, the control system and the asset management | D1, digital twin | medium |
 | P9 | **Capacity for connections**: increase the power at each station until a limit is violated | D3 | medium, after P3 |
-| P10 | **Load cases and outages from time series** | T1, outage planning | large, after [Q24](../review.md#questions) |
+| P10 | **Load cases and outages from time series** | T1, outage planning | large, after [Q24](../review.md#questions). There is a [concept](time-series.md) |
 | P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large |
 | P12 | **Phases and low voltage**: a schema with phases, a module that calculates unbalanced grids, and a view by region | D7 | large |
 

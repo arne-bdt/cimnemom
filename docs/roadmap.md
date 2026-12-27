@@ -127,7 +127,7 @@ Goal: Many users can prepare changes at the same time without an effect on share
 
 Goal: A user can prepare the input for power system studies from a stored model.
 
-The [scenarios](requirements/scenarios.md) operate. The [power flow](design/power-flow.md) also calculates the electrical nodes, but there is no function that calculates only these nodes. The bus-branch export, the data from time series and the cases are open.
+The [scenarios](requirements/scenarios.md) operate. The [power flow](design/power-flow.md) also calculates the electrical nodes, but there is no function that calculates only these nodes. The bus-branch export, the data from time series and the cases are open. For the time series, there is a [concept](studies/time-series.md) that waits for examples of the project owner.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|

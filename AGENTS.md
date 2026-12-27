@@ -28,7 +28,8 @@ Read only the file that you need for the task.
 | What does a term mean? | `docs/glossary.md` |
 | What is not decided? | The questions in `docs/review.md`. The risks are in `docs/arc42/11-risks.md`. |
 | What did an agent decide? | `docs/review.md`, and `docs/review-archive.md` for older decisions |
-| What do grid engineers need, and what is missing? | `docs/studies/` |
+| What do grid engineers need, and what is missing? | `docs/studies/tso-dso-use-cases.md` |
+| How can values from time series enter a scenario? | `docs/studies/time-series.md`. This is a proposal. |
 | Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
 | All other architecture topics | `docs/arc42/` |
 
