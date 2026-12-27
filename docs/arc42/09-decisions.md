@@ -33,4 +33,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0027](../adr/0027-keep-each-project-in-a-branch.md) | Accepted | A project is a branch with a target date. The service examines open projects against their parent and against each other. |
 | [0028](../adr/0028-connect-calculation-modules-through-http.md) | Accepted | Calculation modules are programs of their own. They use SPARQL, Jelly and links to the exact working data. |
 | [0029](../adr/0029-find-the-role-of-the-topology-in-the-data.md) | Accepted | The service finds in the data if a topology is an input or a result. A context can contain node-breaker and bus-branch grids. |
-| [0031](../adr/0031-read-time-series-through-providers.md) | Proposed | A provider reads one time series database through HTTP. The NMM service contains the mapping and writes the values. |
+| [0031](../adr/0031-read-time-series-through-providers.md) | Accepted | A provider reads one time series database through HTTP. The mapping is working data of an own profile. The NMM service writes the values. |

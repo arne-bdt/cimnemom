@@ -127,7 +127,7 @@ Goal: Many users can prepare changes at the same time without an effect on share
 
 Goal: A user can prepare the input for power system studies from a stored model.
 
-The [scenarios](requirements/scenarios.md) operate. The [power flow](design/power-flow.md) also calculates the electrical nodes, but there is no function that calculates only these nodes. The bus-branch export, the data from time series and the cases are open. For the time series, there is a [concept](studies/time-series.md) that waits for examples of the project owner.
+The [scenarios](requirements/scenarios.md) operate. The [power flow](design/power-flow.md) also calculates the electrical nodes, but there is no function that calculates only these nodes. The bus-branch export, the data from time series and the cases are open. For the time series, the project owner agreed to a [concept](studies/time-series.md) with ten [steps](studies/time-series.md#steps). The first five need no database.
 
 The project owner also wants a function that generates a missing TP from EQ and SSH, if possible as a part of OpenCGMES. Before a design, we look at existing open-source code: the class `TopologyExport` of PowSyBl, and the topology processor of Sparlectra.
 
@@ -135,7 +135,7 @@ The project owner also wants a function that generates a missing TP from EQ and 
 |---|---|---|
 | Topology | It calculates the electrical nodes from the switch positions. It supplies the result to clients that show it. It generates a missing TP. | S: MV-34, WS-50 |
 | Bus-branch export | It combines the ratings of components in series, for example with the lowest rating. | S: MV-23 |
-| Operating data | It makes operating data from time series, for example schedules, outages and switch positions. | S: WS-23, WS-24 |
+| Operating data | It makes operating data from time series, for example schedules, outages and switch positions. A user can edit the mapping and see what it covers. | S: WS-23, WS-24 |
 | Cases | It stores cases, finds them again and combines them with network models for export. | S: WS-25, WS-26, WS-27 |
 
 ## M7: Web interface
