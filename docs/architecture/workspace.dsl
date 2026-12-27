@@ -34,7 +34,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 versions = component "VersionStore" "Commits, branches, tags, merges and states in memory." "Apache Jena, OpenCGMES"
                 log = component "log" "Reads and writes events, changes and snapshots." "JDBC, Jelly, Zstandard"
             }
-            powsybl = container "PowSyBl module" "Calculates power flows. Other modules with the same interface can operate at the same time." "Java, Spring Boot, PowSyBl"
+            powsybl = container "PowSyBl module" "Calculates power flows, outages and the free capacity. Other modules with the same interface can operate at the same time." "Java, Spring Boot, PowSyBl"
             mapupdate = container "Map update" "Gets the background of the map. It operates only when the operator starts it." "Shell, pmtiles"
             login = container "Login service" "Identifies users and programs, and gives them roles. It is optional." "Keycloak"
             data = container "Database" "Contains the events, changes and snapshots of each dataset, the register and the exchange log." "PostgreSQL" "Store"

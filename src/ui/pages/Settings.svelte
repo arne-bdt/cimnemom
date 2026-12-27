@@ -7,7 +7,7 @@
   import SettingField from '../parts/SettingField.svelte'
   /** The settings of the user, and the defaults for all users. */
   let { data, settings } = $props()
-  const TITLES = { [APPEARANCE]: 'Light or dark', [AUTOMATIC]: 'Automatic reload', [NAMES]: 'Names', [COLUMNS]: 'Columns of the tables', [CALCULATION]: 'Power flow' }
+  const TITLES = { [APPEARANCE]: 'Light or dark', [AUTOMATIC]: 'Automatic reload', [NAMES]: 'Names', [COLUMNS]: 'Columns of the tables', [CALCULATION]: 'Calculations' }
 </script>
 
 <svelte:head><title>Settings – cimnemom</title></svelte:head>

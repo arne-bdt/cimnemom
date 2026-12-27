@@ -30,7 +30,7 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_CALCULATION_TIMEOUT` | NMM service | The time limit for one calculation | `30m` |
 | `POWSYBL_NMM_URL` | PowSyBl module | The address of the NMM service | `http://localhost:8080` |
 | `POWSYBL_TIMEOUT` | PowSyBl module | The time limit for an answer of the NMM service | `5m` |
-| `POWSYBL_CALCULATIONS` | PowSyBl module | The number of calculations at the same time | a third of the processors, but not less than 2 |
+| `POWSYBL_CALCULATIONS` | PowSyBl module | The number of power flows at the same time. It is also the number of threads for outages and for the free capacity. Each thread needs its own model of the grid in memory. The module makes one such report at a time, together with the power flows | a third of the processors, but not less than 2 |
 | `POWSYBL_NETWORKS` | PowSyBl module | The number of networks that stay in memory for the next calculation | `2` |
 | `NMM_PROJECT_INTERVAL` | NMM service | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |

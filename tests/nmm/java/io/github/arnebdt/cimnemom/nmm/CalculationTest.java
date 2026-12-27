@@ -105,8 +105,8 @@ class CalculationTest extends PermissionTestBase {
         assertThat(modules.get(1).toString()).contains("\"name\":\"test\"", "\"title\":\"Test\"", "\"initial\":\"true\"").doesNotContain("localhost");
     }
 
-    // [utest->dsn~calculations~3]
-    // [utest->dsn~calculation-interface~3]
+    // [utest->dsn~calculations~4]
+    // [utest->dsn~calculation-interface~4]
     @Test
     void eachCalculationHasItsOwnBranch() throws Exception {
         var commit = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
@@ -132,7 +132,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + first.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~3]
+    // [utest->dsn~calculations~4]
     @Test
     void aCalculationOfManyTimesHasOneBranch() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -152,7 +152,7 @@ class CalculationTest extends PermissionTestBase {
                 .containsExactlyInAnyOrderElementsOf(calculation.get("runs").findValuesAsString("id"));
     }
 
-    // [utest->dsn~calculations~3]
+    // [utest->dsn~calculations~4]
     // [utest->dsn~calculation-keys~2]
     @Test
     void outagesHaveNoBranch() throws Exception {
@@ -173,7 +173,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "POST", "/" + dataset + "/calculations", body, "Content-Type", JSON), 400, "invalid");
     }
 
-    // [utest->dsn~calculations~3]
+    // [utest->dsn~calculations~4]
     @Test
     void aFailureDeletesTheBranch() throws Exception {
         var calculation = start(BOSS);
@@ -186,7 +186,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(waitFor(BOSS, calculation.get("id").asString(), "FAILED").get("branch").isNull()).isTrue();
     }
 
-    // [utest->dsn~calculation-interface~3]
+    // [utest->dsn~calculation-interface~4]
     @Test
     void rejectsACalculationThatCannotStart() throws Exception {
         var path = "/" + dataset + "/calculations";

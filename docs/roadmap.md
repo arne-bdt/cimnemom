@@ -171,7 +171,7 @@ The sequence has three rules. A step first uses functions that the server alread
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
 | W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. Make diagrams from the grid, and see voltages, loadings and flows. Add a local background to the map. | – |
 
-The pages for [projects](design/projects.md#pages-of-the-projects) and for the [power flow](design/web-interface-data.md#power-flow-page) operate also. Views for frames follow with M4.
+The pages for [projects](design/projects.md#pages-of-the-projects) and for the [power flow](design/web-interface-data.md#page-for-calculations) operate also. Views for frames follow with M4.
 
 ## M8: Integration, extension and large models
 

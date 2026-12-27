@@ -2,28 +2,34 @@ package io.github.arnebdt.cimnemom.powsybl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import com.powsybl.cgmes.conformity.Cgmes3Catalog;
+import com.powsybl.cgmes.conformity.CgmesConformity1Catalog;
 import com.powsybl.iidm.network.Bus;
+import com.powsybl.iidm.network.Line;
 import com.powsybl.iidm.network.Network;
+import com.powsybl.iidm.network.TwoSides;
 import com.powsybl.iidm.network.VoltageLevel;
 import com.powsybl.iidm.serde.NetworkSerDe;
 import com.powsybl.loadflow.LoadFlow;
 import com.powsybl.loadflow.LoadFlowParameters;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Compares the free capacity with separate power flows. */
-// [utest->dsn~powsybl-capacity~1]
+// [utest->dsn~powsybl-capacity~2]
 class CapacitiesTest {
 
     private static final double MAXIMUM = 200;
@@ -104,6 +110,68 @@ class CapacitiesTest {
         assertThat(examine(false, 600, 700, 1).capacities()).isEmpty();
     }
 
+    /** A line with an overload. The set of limits contains one type or two types. */
+    static void overload(Network network, boolean hasTwoTypes) {
+        var line = network.getLineStream().filter(item -> Math.abs(item.getTerminal1().getP()) > 100).min(Comparator.comparing(Line::getId)).orElseThrow();
+        var limits = line.newOperationalLimitsGroup1("test");
+        var end = line.getTerminal1();
+        limits.newCurrentLimits().setPermanentLimit(0.8 * end.getI()).add();
+        if (hasTwoTypes) {
+            limits.newApparentPowerLimits().setPermanentLimit(0.8 * Math.hypot(end.getP(), end.getQ())).add();
+        }
+        line.addSelectedOperationalLimitsGroups(TwoSides.ONE, "test");
+    }
+
+    // OpenLoadFlow keeps only one of the two types. Without an own comparison, each place has no capacity.
+    @Test
+    void aSetCanContainTwoTypesOfLimits() {
+        overload(network, false);
+        var one = examine(false, 0, 1000, 4);
+        load();
+        overload(network, true);
+        var two = examine(false, 0, 1000, 4);
+        assertThat(one.capacities().stream().filter(item -> item.capacity() == 0).count()).isLessThan(20);
+        assertThat(two.capacities().stream().filter(item -> item.capacity() == 0).count()).isLessThan(20);
+        assertThat(two.capacities()).anyMatch(item -> item.reason() == Capacities.Reason.VIOLATED_BEFORE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theLargestPowerDoesNotChangeTheResult(boolean isGeneration) {
+        var results = Stream.of(150, 300, 500, 800).map(maximum -> {
+            try (var threads = new SharedThreads(4)) {
+                return Capacities.examine(network, parameters, new Capacities.Options(isGeneration, maximum, 1, 0, 1000), threads, (done, all) -> { }).capacities().stream()
+                        .collect(Collectors.toMap(item -> item.object() + item.name(), item -> item));
+            }
+        }).toList();
+        results.getLast().forEach((place, last) -> {
+            for (var result : results) {
+                var item = result.get(place);
+                // The last step of a search is the largest power, and it can be a little below the next usual step.
+                if (item.reason() != Capacities.Reason.LARGEST_POWER && last.reason() != Capacities.Reason.LARGEST_POWER && last.capacity() < 60) {
+                    assertThat(item.capacity()).as(place).isCloseTo(last.capacity(), within(0.2 + 0.03 * last.capacity()));
+                }
+            }
+        });
+    }
+
+    /** In this small grid, the generators have a reserve of approximately 190 MW. */
+    @Test
+    void tellsThatTheGeneratorsHaveNoReserve() {
+        network = Network.read(CgmesConformity1Catalog.microGridBaseCaseBE().dataSource(), new Properties());
+        assertThat(LoadFlow.run(network, parameters).isFullyConverged()).isTrue();
+        assertThat(examine(false, 0, 500, 1).capacities()).isNotEmpty().extracting(Capacities.Capacity::reason).contains(Capacities.Reason.NO_RESERVE);
+    }
+
+    /** PowSyBl makes a level for a node in a line, for example for a boundary point. */
+    @Test
+    void aPlaceIsInTheData() {
+        var before = examine(false, 380, 500, 1).capacities();
+        var level = network.getVoltageLevelStream().filter(item -> TripleWriter.identifier(item.getId()).getURI().equals(before.getFirst().object())).findFirst().orElseThrow();
+        level.setFictitious(true);
+        assertThat(examine(false, 380, 500, 1).capacities()).hasSizeLessThan(before.size()).noneMatch(item -> item.object().equals(before.getFirst().object()));
+    }
+
     @Test
     void canStop() {
         try (var threads = new SharedThreads(2)) {
@@ -121,13 +189,13 @@ class CapacitiesTest {
             var result = new Capacities.Search(500).run(power -> {
                 count.incrementAndGet();
                 double value = Math.pow(power / Math.max(capacity, 0.01), exponent) * 100;
-                return value <= 100 ? null : new Capacities.Result(0, new Limits.Violation("line", "line", Limits.Kind.OVERLOAD, value, 100, "A", value, null), false);
+                return value <= 100 ? null : new Capacities.Result(0, new Limits.Violation("line", "line", Limits.Kind.OVERLOAD, value, 100, "A", value, null), Capacities.Reason.LIMIT);
             });
             assertThat(result.capacity()).isLessThanOrEqualTo(capacity).isGreaterThan(capacity * 0.98 - 0.2);
-            assertThat(count.get()).as("%s ^ %s", capacity, exponent).isLessThanOrEqualTo(exponent == 1 ? 8 : 12);
+            assertThat(count.get()).as("%s ^ %s", capacity, exponent).isLessThanOrEqualTo(exponent == 1 ? 10 : 13);
         }
         assertThat(new Capacities.Search(500).run(power -> null).capacity()).isEqualTo(500);
-        assertThat(new Capacities.Search(500).run(power -> power < 20 ? null : new Capacities.Result(0, null, true)).capacity()).isBetween(19.6, 20.0);
+        assertThat(new Capacities.Search(500).run(power -> power < 20 ? null : new Capacities.Result(0, null, Capacities.Reason.NO_SOLUTION)).capacity()).isBetween(19.6, 20.0);
     }
 
     @Test

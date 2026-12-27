@@ -4,7 +4,7 @@ import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } f
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~5]
+// [impl->dsn~ui-calculation~6]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => status === 'DONE' || status === 'FAILED'
@@ -120,9 +120,13 @@ export function limitsOfRuns(runs) {
   return Object.values(Object.groupBy(all, (item) => `${item.kind} ${item.object}`)).map((items) => ({ ...items.reduce((a, b) => size(b) > size(a) ? b : a), times: items.length }))
     .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || size(b) - size(a) || a.name.localeCompare(b.name))
 }
-/** A module does not send more outages for one time. */
-export const MOST_OUTAGES = 100
-export const hasMoreOutages = (runs) => runs.some((run) => run.result?.outages?.length >= MOST_OUTAGES)
+/** A module does not send all entries of a large report, and the service keeps fewer entries for many times. The values contain the number of all entries. */
+const hasMore = (runs, list, name) => runs.some((run) => run.result?.[list] && Number(valueOfRun(run, name)) > run.result[list].length)
+export const hasMoreOutages = (runs) => hasMore(runs, 'outages', 'Outages with a problem')
+export const hasMorePlaces = (runs) => hasMore(runs, 'capacities', 'Examined places')
+/** The list of the service contains no reports, because they can be large. The page then reads the calculation again. */
+export const needsReport = (calculation) => isReport(calculation) && calculation.status === 'DONE' && !calculation.runs.some((run) => run.result?.outages || run.result?.capacities)
+export const readCalculation = (base, { id }, signal) => read(`${base}/calculations/${id}`, signal)
 const KINDS = { LINE: 'Line', TRANSFORMER: 'Transformer', GENERATOR: 'Generator' }
 export const outageKind = ({ kind }) => KINDS[kind] ?? valueText(kind)
 export function outageProblem({ status, count, lostLoad }) {
@@ -138,9 +142,6 @@ export function outagesOfRuns(runs) {
   const all = examined.flatMap((run) => run.result.outages.map((item) => ({ ...item, time: run.scenarioTime })))
   return Object.values(Object.groupBy(all, (item) => item.object)).map((items) => ({ ...items.sort(compare)[0], times: items.length })).sort(compare)
 }
-/** A module does not send more places for one time. */
-export const MOST_PLACES = 2000
-export const hasMorePlaces = (runs) => runs.some((run) => run.result?.capacities?.length >= MOST_PLACES)
 /** The free capacity of each place, at the time when it is the smallest. It is null if no run examined places. */
 export function capacitiesOfRuns(runs) {
   const examined = runs.filter((run) => run.result?.capacities)
@@ -150,7 +151,8 @@ export function capacitiesOfRuns(runs) {
   // A voltage level can have more than one bus. The name then tells which one it is.
   return Object.values(Object.groupBy(all, (item) => `${item.object} ${item.name}`)).map((items) => items.sort(compare)[0]).sort(compare)
 }
-export const capacityReason = ({ limit, isUnknown }) => limit ? problemText(limit) : isUnknown ? 'No solution with more power' : 'The largest examined power'
+const REASONS = { NO_RESERVE: 'The generators have no more reserve', NO_SOLUTION: 'No solution with more power', LARGEST_POWER: 'The largest examined power' }
+export const capacityReason = ({ limit, reason }) => limit ? `${problemText(limit)}${reason === 'VIOLATED_BEFORE' ? ', also without the connection' : ''}` : REASONS[reason] ?? valueText(reason)
 export const valueOfRun = (run, name) => run.result?.values.find((item) => item.name === name)?.value ?? ''
 
 /** The newest older result for the same authorities and the same time, or undefined. */

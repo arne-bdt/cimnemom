@@ -172,7 +172,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~5`
+`dsn~calculation-module-interface~6`
 
 Status: approved
 
@@ -197,11 +197,21 @@ If the module examines limits, the result also contains the list `violations` wi
 
 For outages, the result also contains the list `outages` with a maximum of 100 entries, the most serious ones first. An entry has the members `object` (the IRI), `name`, `kind`, `status`, `lostLoad`, `lostGeneration`, `count` and `violations`. The status is `SOLVED` or `NO_SOLUTION`. The list `violations` contains a maximum of 10 of the `count` violations. The violations of the result are those without an outage.
 
-For the capacity, the result also contains the list `capacities` with a maximum of 2000 entries, the smallest ones first. An entry has the members `object` (the IRI of the voltage level), `name`, `nominalVoltage`, `capacity`, `limit` and `isUnknown`. The member `limit` is the first violation with more power. It is empty if the place can carry the largest examined power. If `isUnknown` is true, more power has no solution.
+For the capacity, the result also contains the list `capacities` with a maximum of 2000 entries, the smallest ones first. An entry has the members `object` (the IRI of the voltage level), `name`, `nominalVoltage`, `capacity`, `limit` and `reason`. The member `limit` is the first violation with more power. The member `reason` tells why more power is not possible:
+
+| Reason | Meaning |
+|---|---|
+| `LIMIT` | The new connection violates a limit. |
+| `VIOLATED_BEFORE` | The limit is violated also without the new connection, and the value becomes worse. |
+| `NO_RESERVE` | The generators cannot compensate more power. |
+| `NO_SOLUTION` | The power flow has no solution with more power. |
+| `LARGEST_POWER` | The place can carry the largest examined power. |
+
+The result contains the number of all entries as a value, because a list can be shorter.
 
 The service starts one calculation for each scenario time. The module decides how many of them operate at the same time.
 
-The module keeps the last 1000 calculations in memory. A module has no login. Only the NMM service can connect to it.
+The module keeps the last 1000 calculations in memory, but only 200,000 entries of their lists. A module has no login. Only the NMM service can connect to it.
 
 Covers:
 - `req~calculations~1`
@@ -211,17 +221,19 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~3`
+`dsn~calculations~4`
 
 Status: approved
 
-The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this commit and writes its results into the branch. Thus a new commit in the source branch has no effect on a calculation. Outages are a report and not a state of the grid, thus they have no branch.
+The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this commit and writes its results into the branch. Thus a new commit in the source branch has no effect on a calculation. Outages and the capacity are a report and not a state of the grid, thus they have no branch.
 
 A calculation has one run for each scenario time, with a maximum of 1000. All runs use the same commit, the same branch and the same key. Each run has a status, a result, and a reason for a failure. One result is sufficient for the status `DONE` of the calculation.
 
 The message of the commit contains the module, its version, the commit of the inputs, the times, the authorities and the changed parameters. To accept a result, the user merges the temporary branch.
 
-A run fails if the module does not answer three times, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch. The service keeps the last 1000 calculations in memory. A restart deletes this list and the temporary branches.
+A run fails if the module does not answer three times, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch. A restart deletes the list of calculations and the temporary branches.
+
+The service keeps the last 1000 calculations in memory. Their reports together have a maximum of 200,000 entries, and the oldest calculations go away first. In a calculation with many times, each time gets an equal part of these entries.
 
 Covers:
 - `req~calculations~1`
@@ -231,7 +243,7 @@ Covers:
 Needs: impl, utest
 
 ### HTTP Interface for Calculations
-`dsn~calculation-interface~3`
+`dsn~calculation-interface~4`
 
 Status: approved
 
@@ -239,8 +251,8 @@ Status: approved
 |---|---|---|
 | `GET /modules` | READ | The [modules](#modules-in-the-configuration) |
 | `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `function`, `authority`, `incomplete` and `parameters`. Without `function`, it is a power flow. For more than one time, it contains the list `scenarioTimes`. If the address selects one authority, `authority` is not necessary. |
-| `GET /{dataset}/calculations` | READ | The calculations of the user, from new to old |
-| `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
+| `GET /{dataset}/calculations` | READ | The calculations of the user, from new to old, without the lists `outages` and `capacities` |
+| `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The lists `outages` and `capacities` are available after the end of all runs. The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
 | `DELETE /{dataset}/calculations/{id}` | EDIT | Stop the calculation, and delete its temporary branch |
 
 A user can see only the own calculations. A context with a start time, a version or a list of models is an error.
@@ -306,14 +318,15 @@ Covers:
 Needs: impl, utest
 
 ### Outages with PowSyBl
-`dsn~powsybl-outages~2`
+`dsn~powsybl-outages~3`
 
 Status: approved
 
-The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. It uses as many threads as the module has parallel calculations. For fewer than 50 outages, it uses one thread. All calculations together do not use more threads, because each thread needs its own model of the grid. The next calculation waits.
+The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. It uses as many threads as the module has parallel calculations. For fewer than 50 outages, it uses one thread. Each thread needs its own model of the grid. Thus the module makes only one report at a time, and the next report keeps the status `WAITING`. Power flows do not wait for a report.
 
 - **Elements:** lines, tie lines, HVDC lines, transformers and generators in operation. A transformer with three windings is in operation if two of them have a connection. Only the element fails. OpenLoadFlow can also open the next breakers, but in data without breakers this is a complete station.
 - **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. OpenLoadFlow examines only the selected sets of limits, thus the module first selects all sets of an end without a selection. PowSyBl leaves out a violation that is not more than 10 % larger than without the outage.
+- **Types of limits:** a set can contain limits for the current and for the apparent power. OpenLoadFlow then keeps only one of the two violations, and possibly compares it with the other type before the outage. Thus the module compares each type itself.
 - **Lost load:** the load that has no supply after the outage. The exchange with a different grid is not a load, and the losses of a converter are not a load.
 - **Sequence:** outages without a solution, then the highest loading, then the largest lost load.
 
@@ -327,16 +340,18 @@ Covers:
 Needs: impl, utest
 
 ### Capacity with PowSyBl
-`dsn~powsybl-capacity~1`
+`dsn~powsybl-capacity~2`
 
 Status: approved
 
-The module first calculates the power flow of the grid. Then it adds a load without power to each bus of the selected voltage levels. For each bus, it searches the largest power. Each step calculates a power flow, and makes the possible range smaller. Two powers above the same limit tell approximately where the limit is. Thus most places need five steps. The search ends when the error is less than 2 % or 0.1 MW.
+The module first calculates the power flow of the grid. Then it adds a load without power to each bus of the selected voltage levels. For each bus, it searches the largest power. The search starts with 20 MW, and each step has three times the power until there is a violation. Then each step makes the possible range smaller. Two powers above the same limit tell approximately where the limit is. The search ends when the error is less than 2 % or 0.1 MW.
 
-- **Generation:** a new generation is a load with negative power. It does not control the voltage.
+The search starts from below, because with more power, a violation can disappear again. For example, the control of a generator or a transformer changes. The result is then the smallest capacity that the search finds, and it does not depend on the largest power. A violation that occurs only between two steps can stay hidden.
+
+- **Generation:** a new generation is a load with negative power. It does not control the voltage. With a power factor below 1, a load takes reactive power, and a generation supplies it.
 - **Balance:** the generators compensate the new power, as they do in the power flow.
 - **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. A limit that is already violated only ends the search if the value becomes worse. The tolerance is 1 % for a loading and 0.1 % for a voltage.
-- **Places:** only the largest synchronous part of the grid. If an open switch divides a voltage level, each part is a place. The name then contains the busbars.
+- **Places:** only the largest synchronous part of the grid. If an open switch divides a voltage level, each part is a place. The name then contains the busbars, or without them a maximum of three connected elements. A level that only PowSyBl made, for example for a boundary point, is not a place.
 - **Threads:** the search uses the threads and the prepared equations of the examination of [outages](#outages-with-powsybl).
 
 The result applies to one new connection at a time. Two new connections can have less power together. The calculation does not examine the failure of an element.

@@ -29,7 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Compares outages with separate power flows. */
-// [utest->dsn~powsybl-outages~2]
+// [utest->dsn~powsybl-outages~3]
 class OutagesTest {
 
     private final LoadFlowParameters parameters = Parameters.of(Map.of());
@@ -131,6 +131,22 @@ class OutagesTest {
     }
 
     /** The third winding has no connection. The transformer still supplies the load. */
+    @Test
+    void aSetCanContainTwoTypesOfLimits() {
+        CapacitiesTest.overload(network, false);
+        var one = numberWithViolations();
+        load();
+        CapacitiesTest.overload(network, true);
+        assertThat(numberWithViolations()).isBetween(one, one + 5);
+    }
+
+    private long numberWithViolations() {
+        try (var threads = new SharedThreads(4)) {
+            return Outages.examine(network, parameters, new Outages.Options(EnumSet.of(Outages.Kind.LINE), 0, false), threads, (done, all) -> { }).outages().stream()
+                    .filter(item -> item.count() > 0).count();
+        }
+    }
+
     @Test
     void examinesATransformerWithAnOpenWinding() {
         var grid = ThreeWindingsTransformerNetworkFactory.create();

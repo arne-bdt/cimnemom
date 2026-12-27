@@ -40,9 +40,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.DoubleFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Finds how much power a new connection can have at each place of the grid, until a limit is violated. */
-// [impl->dsn~powsybl-capacity~1]
+// [impl->dsn~powsybl-capacity~2]
 final class Capacities {
 
     /** The answer must stay small. */
@@ -51,10 +52,17 @@ final class Capacities {
     private static final double ERROR = 0.02;
     private static final double ERROR_POWER = 0.1;
     /** The usual number of power flows for one place. */
-    private static final int STEPS = 5;
+    private static final int STEPS = 6;
+    /**
+     * The first power that the search examines in MW, and the factor for the next one. They do not depend on the largest power. Thus a different largest
+     * power gives the same result.
+     */
+    private static final double FIRST = 20;
+    private static final double NEXT = 3;
     /** A limit that is already violated also ends the search, if the new connection makes the value worse by more than this part. */
     private static final double FLOW_INCREASE = 0.01;
     private static final double VOLTAGE_CHANGE = 0.001;
+    private static final int MAXIMUM_NAMES = 3;
     private static final String LOAD = "cimnemom new connection ";
 
     /**
@@ -69,15 +77,27 @@ final class Capacities {
     record Options(boolean isGeneration, double maximum, double powerFactor, double minimumVoltage, double maximumVoltage) {
     }
 
+    /** Why more power is not possible. */
+    enum Reason {
+        /** The new connection violates a limit. */
+        LIMIT,
+        /** The limit is violated also without the new connection, and the new connection makes the value worse. */
+        VIOLATED_BEFORE,
+        /** The generators cannot compensate more power. This is a property of the grid and not of the place. */
+        NO_RESERVE,
+        NO_SOLUTION,
+        /** The search examined no larger power. */
+        LARGEST_POWER
+    }
+
     /**
      * The result for one place.
      *
-     * @param object    the IRI of the voltage level
-     * @param capacity  the power in MW
-     * @param limit     the limit that prevents more power, or null
-     * @param isUnknown true if the power flow has no solution for more power
+     * @param object   the IRI of the voltage level
+     * @param capacity the power in MW
+     * @param limit    the limit that prevents more power, or null
      */
-    record Capacity(String object, String name, double nominalVoltage, double capacity, Limits.Violation limit, boolean isUnknown) {
+    record Capacity(String object, String name, double nominalVoltage, double capacity, Limits.Violation limit, Reason reason) {
     }
 
     record Report(List<Capacity> capacities, List<Calculations.Value> values) {
@@ -98,7 +118,8 @@ final class Capacities {
         var places = new LinkedHashMap<String, Place>();
         var connections = new ArrayList<Runnable>();
         for (var level : List.copyOf(network.getVoltageLevelStream().toList())) {
-            if (level.getNominalV() >= options.minimumVoltage() && level.getNominalV() <= options.maximumVoltage()) {
+            // PowSyBl makes such a level for a boundary point and for a node in a line. It is not in the data.
+            if (!level.isFictitious() && level.getNominalV() >= options.minimumVoltage() && level.getNominalV() <= options.maximumVoltage()) {
                 var buses = level.getBusView().getBusStream().filter(Bus::isInMainSynchronousComponent).filter(bus -> bus.getV() > 0).toList();
                 // A new load changes the list of the buses. Thus the terminals come first.
                 var terminals = buses.stream().map(bus -> bus.getConnectedTerminalStream().findFirst().orElseThrow()).toList();
@@ -115,12 +136,12 @@ final class Capacities {
         var capacities = places.entrySet().stream().filter(entry -> found.containsKey(entry.getKey())).map(entry -> {
             var place = entry.getValue();
             var result = found.get(entry.getKey());
-            return new Capacity(place.object(), place.name(), place.nominalVoltage(), result.capacity(), result.limit(), result.isUnknown());
+            return new Capacity(place.object(), place.name(), place.nominalVoltage(), result.capacity(), result.limit(), result.reason());
         }).sorted(Comparator.comparing(Capacity::capacity).thenComparing(Capacity::name)).toList();
         return new Report(capacities.stream().limit(MAXIMUM).toList(), List.of(
                 value("Examined places", capacities.size()),
                 value("Places without capacity", capacities.stream().filter(item -> item.capacity() == 0).count()),
-                value("Places with the largest power", capacities.stream().filter(item -> item.limit() == null && !item.isUnknown()).count())));
+                value("Places with the largest power", capacities.stream().filter(item -> item.reason() == Reason.LARGEST_POWER).count())));
     }
 
     private static Calculations.Value value(String name, long number) {
@@ -148,7 +169,7 @@ final class Capacities {
         return load.setBus(terminal.getBusBreakerView().getBus().getId()).add()::remove;
     }
 
-    /** A voltage level with an open coupler has more than one bus. Then the names of the busbars tell which one it is. */
+    /** A voltage level with an open coupler has more than one bus. Then the names of the busbars tell which one it is. Without a busbar, some connected equipment tells it. */
     private static String nameOf(VoltageLevel level, Bus bus, int count) {
         var name = Limits.nameOf(level);
         if (count == 1) {
@@ -156,10 +177,14 @@ final class Capacities {
         }
         var bars = bus.getConnectedTerminalStream().map(terminal -> terminal.getConnectable()).filter(BusbarSection.class::isInstance).map(item -> item.getNameOrId()).sorted()
                 .collect(Collectors.joining(" + "));
-        return name + " (" + (bars.isEmpty() ? bus.getNameOrId() : bars) + ")";
+        if (!bars.isEmpty()) {
+            return name + " (" + bars + ")";
+        }
+        var equipment = bus.getConnectedTerminalStream().map(terminal -> terminal.getConnectable().getNameOrId()).distinct().sorted().toList();
+        return name + " (" + equipment.stream().limit(MAXIMUM_NAMES).collect(Collectors.joining(", ")) + (equipment.size() > MAXIMUM_NAMES ? ", …" : "") + ")";
     }
 
-    record Result(double capacity, Limits.Violation limit, boolean isUnknown) {
+    record Result(double capacity, Limits.Violation limit, Reason reason) {
     }
 
     private static Map<String, Result> run(Network network, LoadFlowParameters parameters, Options options, List<String> places, SharedThreads threads, Outages.Progress progress) {
@@ -193,13 +218,15 @@ final class Capacities {
 
         Search(double maximum) {
             this.maximum = maximum;
-            this.high = maximum;
         }
 
         Result run(DoubleFunction<Result> test) {
-            last = test.apply(maximum);
-            if (last == null) {
-                return new Result(maximum, null, false);
+            // A larger power can hide a violation, because the generators change their state. Thus the search starts with a small power.
+            for (high = next(0); (last = test.apply(high)) == null; high = next(low)) {
+                low = high;
+                if (low == maximum) {
+                    return new Result(maximum, null, Reason.LARGEST_POWER);
+                }
             }
             for (int i = 0; high - low > error(high); i++) {
                 // A wrong estimate must not make the search slow.
@@ -215,7 +242,13 @@ final class Capacities {
                     last = problem;
                 }
             }
-            return new Result(Math.floor(low * 10) / 10, last.limit(), last.isUnknown());
+            return new Result(Math.floor(low * 10) / 10, last.limit(), last.reason());
+        }
+
+        private double next(double power) {
+            double next = power == 0 ? FIRST : NEXT * power;
+            // The last step must not be very small.
+            return next > 0.75 * maximum ? maximum : next;
         }
 
         private static double error(double power) {
@@ -233,6 +266,14 @@ final class Capacities {
         }
     }
 
+    /**
+     * The state without a new connection.
+     *
+     * @param known the violated limits
+     */
+    private record Reference(LimitViolationManager voltages, Map<Overloads.End, Double> flows, Set<String> known) {
+    }
+
     /** Uses the threads and the prepared equations of the security analysis for a search at each place. */
     private static final class Analysis extends AcSecurityAnalysis {
 
@@ -243,7 +284,7 @@ final class Capacities {
         private final AtomicInteger done = new AtomicInteger();
         private final Map<String, Result> results = new ConcurrentHashMap<>();
         /** The limits that are violated without a new connection. Each thread has its own network. */
-        private final Map<LfNetwork, LimitViolationManager> references = new ConcurrentHashMap<>();
+        private final Map<LfNetwork, Reference> references = new ConcurrentHashMap<>();
 
         private Analysis(Network network, Options options, int all, Outages.Progress progress) {
             super(network, new SparseMatrixFactory(), new EvenShiloachGraphDecrementalConnectivityFactory<>(), List.of(), ReportNode.NO_OP);
@@ -260,7 +301,7 @@ final class Capacities {
             progress.tell(done.getAndIncrement(), all);
             var start = NetworkState.save(network);
             // The steps of the search enable the voltage control again. The state without a new connection must come from the same calculation.
-            var reference = references.computeIfAbsent(network, key -> isSolved(key, context, contingency.getId(), start, 0) ? found(key, null, parameters) : base);
+            var reference = references.computeIfAbsent(network, key -> reference(key, problemOf(key, context, contingency.getId(), start, 0) == null ? null : base, parameters));
             results.put(contingency.getId(), new Search(options.maximum()).run(power -> examine(network, context, contingency.getId(), start, power, reference, parameters)));
             start.restore();
             return new PostContingencyResult(contingency, PostContingencyComputationStatus.CONVERGED, new LimitViolationsResult(List.of()), new NetworkResult(List.of(), List.of(), List.of()),
@@ -268,16 +309,35 @@ final class Capacities {
         }
 
         /** @return null if the grid can carry this power */
-        private Result examine(LfNetwork network, AcLoadFlowContext context, String place, NetworkState start, double power, LimitViolationManager reference,
+        private Result examine(LfNetwork network, AcLoadFlowContext context, String place, NetworkState start, double power, Reference reference,
                                SecurityAnalysisParameters parameters) {
-            if (!isSolved(network, context, place, start, power)) {
-                return new Result(0, null, true);
+            var problem = problemOf(network, context, place, start, power);
+            if (problem != null) {
+                return new Result(0, null, problem);
             }
-            var violations = Limits.of(grid, found(network, reference, parameters).getLimitViolations());
-            return violations.isEmpty() ? null : new Result(0, violations.getFirst(), false);
+            var flows = Overloads.added(Overloads.of(network, createNetworkStateBranchFlows(parameters)), reference.flows(), FLOW_INCREASE);
+            var violations = Limits.of(grid, Stream.concat(voltages(network, reference.voltages(), parameters).getLimitViolations().stream().filter(Overloads::isVoltage), flows).toList());
+            if (violations.isEmpty()) {
+                return null;
+            }
+            var first = violations.getFirst();
+            return new Result(0, first, reference.known().contains(keyOf(first)) ? Reason.VIOLATED_BEFORE : Reason.LIMIT);
         }
 
-        private boolean isSolved(LfNetwork network, AcLoadFlowContext context, String place, NetworkState start, double power) {
+        /** @param known the violated voltages, or null if the network contains the state without a new connection */
+        private Reference reference(LfNetwork network, LimitViolationManager known, SecurityAnalysisParameters parameters) {
+            var voltages = known == null ? voltages(network, null, parameters) : known;
+            var flows = known == null ? Overloads.of(network, createNetworkStateBranchFlows(parameters)) : known.getLimitViolations().stream().filter(item -> !Overloads.isVoltage(item)).toList();
+            var all = Stream.concat(voltages.getLimitViolations().stream().filter(Overloads::isVoltage), flows.stream()).toList();
+            return new Reference(voltages, Overloads.values(flows), Limits.of(grid, all).stream().map(Analysis::keyOf).collect(Collectors.toSet()));
+        }
+
+        private static String keyOf(Limits.Violation violation) {
+            return violation.kind() + " " + violation.object();
+        }
+
+        /** @return null if there is a solution */
+        private Reason problemOf(LfNetwork network, AcLoadFlowContext context, String place, NetworkState start, double power) {
             start.restore();
             Outages.enableControl(network);
             // The loads of one bus are one object in OpenLoadFlow.
@@ -286,12 +346,17 @@ final class Capacities {
             double sign = options.isGeneration() ? -1 : 1;
             load.setTargetP(load.getTargetP() + sign * power / PerUnit.SB);
             load.setTargetQ(load.getTargetQ() + sign * reactive / PerUnit.SB);
-            return postContingencyStatusFromLoadFlowResult(createLoadFlowEngine(context).run()) == PostContingencyComputationStatus.CONVERGED;
+            var result = createLoadFlowEngine(context).run();
+            if (postContingencyStatusFromLoadFlowResult(result) == PostContingencyComputationStatus.CONVERGED) {
+                return null;
+            }
+            // Only the distribution of the power gives this text.
+            var text = result.getOuterLoopResult().statusText();
+            return text != null && text.startsWith("Failed to distribute") ? Reason.NO_RESERVE : Reason.NO_SOLUTION;
         }
 
-        private LimitViolationManager found(LfNetwork network, LimitViolationManager reference, SecurityAnalysisParameters parameters) {
+        private LimitViolationManager voltages(LfNetwork network, LimitViolationManager reference, SecurityAnalysisParameters parameters) {
             var rules = new SecurityAnalysisParameters.IncreasedViolationsParameters();
-            rules.setFlowProportionalThreshold(FLOW_INCREASE);
             rules.setLowVoltageProportionalThreshold(VOLTAGE_CHANGE);
             rules.setLowVoltageAbsoluteThreshold(Double.MAX_VALUE);
             rules.setHighVoltageProportionalThreshold(VOLTAGE_CHANGE);

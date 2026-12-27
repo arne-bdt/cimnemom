@@ -126,7 +126,7 @@ We recommend to keep this limit. The [guide of ENTSO-E](https://eepublicdownload
 
 The project owner decides which proposals become requirements. The effort is an estimate relative to the parts that exist.
 
-The experiments show the state before these changes. Since then, the first part of P1 (the server rejects the second difference), P2 to P7 are built.
+The experiments show the state before these changes. Since then, the first part of P1 (the server rejects the second difference) and P2 to P9 are built.
 
 | Number | Proposal | Use cases | Effort |
 |---|---|---|---|
@@ -163,7 +163,7 @@ We used the two demo grids of ReliCapGrid on one computer with 12 processor core
 | Put a second transformer in parallel to one with a load of 143 % (P6, later) | One copy of 9 objects. The next power flow has no overload there |
 | Outages of 167 elements (P5, measured later) | 1.2 s. 16 outages violate a limit |
 | Outages of 8880 elements of a grid with 95 MB, 4 threads | 523 s with the exact method, 193 s with the quick one. Both find the same number of problems |
-| Free capacity of 107 places (P9, measured later) | 3 to 7 s. We compared 122 results with separate power flows, and all agree |
+| Free capacity of 107 places (P9, measured later) | 3 to 7 s. We compared 122 results with separate power flows. A later examination found places where a smaller power already violates a limit. Since then, the search starts from below |
 
 ## Open points
 

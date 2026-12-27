@@ -55,7 +55,7 @@ final class Parameters {
             "Capacity", Type.TEXT, "LOAD", List.of("LOAD", "GENERATION"), false, Calculations.Function.CAPACITY);
     private static final Parameter CAPACITY_MAXIMUM = new Parameter("capacityMaximum", "Largest power (MW)", "The module does not examine more power than this at one place.",
             "Capacity", Type.NUMBER, "500", null, false, Calculations.Function.CAPACITY);
-    private static final Parameter CAPACITY_FACTOR = new Parameter("capacityPowerFactor", "Power factor", "The active power divided by the apparent power. With the value 1, the new connection has no reactive power.",
+    private static final Parameter CAPACITY_FACTOR = new Parameter("capacityPowerFactor", "Power factor", "The active power divided by the apparent power. With the value 1, the new connection has no reactive power. With a smaller value, a new load takes reactive power, and a new generation supplies it.",
             "Capacity", Type.NUMBER, "1", null, false, Calculations.Function.CAPACITY);
     private static final Parameter CAPACITY_LOWEST = new Parameter("capacityMinNominalVoltage", "Lowest nominal voltage (kV)", "The module does not examine places with a lower nominal voltage.",
             "Capacity", Type.NUMBER, "0", null, false, Calculations.Function.CAPACITY);

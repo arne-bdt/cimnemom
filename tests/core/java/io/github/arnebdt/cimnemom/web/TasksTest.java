@@ -49,4 +49,24 @@ class TasksTest {
         assertThat(tasks.get(others.getFirst())).isNull();
         assertThat(tasks.list()).hasSize(1000).last().isEqualTo("operates");
     }
+
+    @Test
+    void largeResultsUseALimitedSpace() {
+        var large = new Tasks<String>(status -> status.startsWith("done"), String::length, 20);
+        var others = Stream.generate(UUID::randomUUID).limit(3).toList();
+        large.add(id, "operates");
+        others.forEach(other -> large.add(other, "a"));
+        others.forEach(other -> large.change(other, status -> "done 1234"));
+        // 8 + 9 + 9 is more than 20. A task that did not end stays.
+        assertThat(large.list()).containsExactly("done 1234", "operates");
+        assertThat(large.get(others.getLast())).isNotNull();
+        // The newest result stays, also if it is larger than the space.
+        large.add(others.getFirst(), "a");
+        large.change(others.getFirst(), status -> "done " + "x".repeat(30));
+        assertThat(large.get(others.getFirst())).isNotNull();
+        assertThat(large.get(others.getLast())).isNull();
+        large.remove(others.getFirst());
+        large.add(others.get(1), "done 1234");
+        assertThat(large.list()).containsExactly("done 1234", "operates");
+    }
 }

@@ -48,6 +48,8 @@ For steps 3 and 4, use "Import models". Look at the field "Content" first. The u
 
 Each file or archive becomes one **commit**: a version with an author, a time and a message. Nothing is overwritten. The page "History" lists all commits, and "Models" shows which model exists for which time.
 
+No data for tomorrow yet? At the end of the page "Models", you can copy the inputs of one time to a new scenario time. The loads of today are a good start for tomorrow.
+
 ## Find and understand data
 
 *The problem: one breaker is in several files, and none of them tells the whole story.*
@@ -69,6 +71,8 @@ The page of an object puts the [profiles](./profiles) together again. The first 
 *The problem: a half-complete change must not disturb the others.*
 
 Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Apply". The old value stays visible next to the new one. Change as many objects as you need. For many equal changes, "Edit the table" is faster.
+
+Does something not exist yet? On the page of a substation, open "Add a part" and select what you need, for example a voltage level. The new object is then already connected to its substation.
 
 Then select "See and save the changes". The page "Your changes" shows each changed object. You can undo each of them, or select "Discard …" for all. When you are satisfied, write a message and select "Save". All changes together become one commit.
 
@@ -150,7 +154,7 @@ Do you want to see the old result with its old inputs? Select "Start from the ne
 
 *The problem: the data changed, and the result does not fit any more.*
 
-Go to "Power flow". Select one grid and a time, and look at the parameters. The usual values are a good start. Then select "Calculate the power flow". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations.
+Go to "Calculations". Select one grid and a time, and look at the parameters. The usual values are a good start. Then select "Calculate the power flow". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations.
 
 If the calculation [converged](./power-flow#did-it-converge), you read: "The power flow has a solution." The table "Violated limits" then answers the next question: which lines carry too much, and where is the voltage outside of its limits?
 
@@ -174,6 +178,14 @@ All this happens in your own copy of the data. If the idea is good, make a [proj
 
 Somebody wants to connect 20 MW. Where can the grid carry it? Select "Capacity for connections" as the calculation, and "GENERATION" as the new connection. The module tries each voltage level: it adds power until the first line, transformer or voltage leaves its limits. The table shows the free capacity in megawatts, and what stops you.
 
+Usually this is a line, a transformer or a voltage. "Also without the connection" means that the limit is already violated today, and your park makes it worse. There can be other reasons:
+
+- **The generators have no more reserve.** Somebody must supply the power for a new load. If all generators are at their maximum, the place itself is not the problem.
+- **No solution with more power.** The calculation finds no state of the grid with more power. Look at the voltages near this place.
+- **The largest examined power.** The search ended at the value that you entered. The place can carry this power, and possibly more.
+
+A grid without limits in its data always gives the largest examined power. That is not good news, it is missing data. The numbers are also not exact to the last megawatt: the search ends when it is within 2 %.
+
 Read the numbers with care. Each one assumes that nobody else connects anything. Two parks that each fit alone possibly do not fit together. And all elements are in service: with one [failed line](./power-flow#what-if-a-line-fails), there is less space.
 
 ### What changed since the last hour?
@@ -190,7 +202,7 @@ The history keeps the module, its version, the parameters that you changed, and 
 
 *The problem: the receiver must know exactly what you sent.*
 
-Go to "Files" and look at "Export". Select the authorities and the time, and then "Export models". You get an archive with CIMXML files for all models of the context.
+Go to "Files" and look at "Export". Select the authorities and the time, and then "Export models". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
 
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 

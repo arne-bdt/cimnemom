@@ -85,6 +85,16 @@
   const newest = $derived([...new Set([...started, ...list ?? []])].filter((id) => !discarded.includes(id)).map((id) => states[id]).filter(Boolean))
   const shown = $derived(selection.calculation ? newest.find((item) => item.id === selection.calculation) : newest[0])
 
+  /** A report is large, thus the page reads it only when the user looks at it. */
+  let reportProblem = $state.raw(null)
+  const missingReport = $derived(shown && calculations.needsReport(shown) ? shown.id : '')
+  $effect(() => {
+    const [base, id, request] = [data.base, missingReport, new AbortController()]
+    reportProblem = null
+    if (id) calculations.readCalculation(base, { id }, request.signal).then((found) => { if (!isStopped(request.signal)) tell(found) }).catch((error) => { if (!isStopped(request.signal)) reportProblem = error })
+    return () => request.abort()
+  })
+
   const start = (module, name, values, owner, incomplete) => task.run('Start', async () => {
     const parameters = calculations.changedValues(calculations.forFunction(module, name), values)
     const next = calculations.withValues(setting.value, module, values)
@@ -128,9 +138,9 @@
   })
 </script>
 
-<svelte:head><title>Power flow – {selection.dataset} – cimnemom</title></svelte:head>
+<svelte:head><title>Calculations – {selection.dataset} – cimnemom</title></svelte:head>
 
-<h1>Power flow</h1>
+<h1>Calculations</h1>
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
 <Loader {load}>
   {#snippet children({ modules, report, owners })}
@@ -206,6 +216,7 @@
       {:else if shown.status === 'FAILED'}<strong class="missing">There is no result.</strong> {run.problem}
       {:else if outages}<strong class={outages.length ? 'missing' : 'good'}>{outages.length ? 'Some outages cause a problem.' : 'No outage causes a problem.'}</strong>
       {:else if run.result?.converged && !calculations.isReport(shown)}<strong class="good">The power flow has a solution.</strong>{/if}</div>
+    {#if reportProblem}<Problem error={reportProblem} />{:else if missingReport}<InlineLoading description="Reading the report …" />{/if}
     <dl class="facts">
       {#each progress.all === 1 ? run.result?.values ?? [] : values.same as { name, value, unit }, index (index)}<div><dt>{name}</dt><dd>{value}{unit ? ` ${unit}` : ''}</dd></div>{/each}
       {#if progress.all === 1}

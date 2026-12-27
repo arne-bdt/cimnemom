@@ -60,7 +60,7 @@ graph LR
 
       22["<div style='font-weight: bold'>Store</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, Apache Jena]</div><div style='font-size: 80%; margin-top:10px'>Keeps each version of RDF<br />datasets and answers SPARQL.<br />It knows nothing about CIM.</div>"]
       style 22 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      27["<div style='font-weight: bold'>PowSyBl module</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, PowSyBl]</div><div style='font-size: 80%; margin-top:10px'>Calculates power flows. Other<br />modules with the same<br />interface can operate at the<br />same time.</div>"]
+      27["<div style='font-weight: bold'>PowSyBl module</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, PowSyBl]</div><div style='font-size: 80%; margin-top:10px'>Calculates power flows,<br />outages and the free<br />capacity. Other modules with<br />the same interface can<br />operate at the same time.</div>"]
       style 27 fill:#1168bd,stroke:#0b4884,color:#ffffff
       28["<div style='font-weight: bold'>Map update</div><div style='font-size: 70%; margin-top: 0px'>[Container: Shell, pmtiles]</div><div style='font-size: 80%; margin-top:10px'>Gets the background of the<br />map. It operates only when<br />the operator starts it.</div>"]
       style 28 fill:#1168bd,stroke:#0b4884,color:#ffffff
@@ -144,7 +144,7 @@ graph LR
 
       22["<div style='font-weight: bold'>Store</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, Apache Jena]</div><div style='font-size: 80%; margin-top:10px'>Keeps each version of RDF<br />datasets and answers SPARQL.<br />It knows nothing about CIM.</div>"]
       style 22 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      27["<div style='font-weight: bold'>PowSyBl module</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, PowSyBl]</div><div style='font-size: 80%; margin-top:10px'>Calculates power flows. Other<br />modules with the same<br />interface can operate at the<br />same time.</div>"]
+      27["<div style='font-weight: bold'>PowSyBl module</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, PowSyBl]</div><div style='font-size: 80%; margin-top:10px'>Calculates power flows,<br />outages and the free<br />capacity. Other modules with<br />the same interface can<br />operate at the same time.</div>"]
       style 27 fill:#1168bd,stroke:#0b4884,color:#ffffff
       29["<div style='font-weight: bold'>Login service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Keycloak]</div><div style='font-size: 80%; margin-top:10px'>Identifies users and<br />programs, and gives them<br />roles. It is optional.</div>"]
       style 29 fill:#1168bd,stroke:#0b4884,color:#ffffff

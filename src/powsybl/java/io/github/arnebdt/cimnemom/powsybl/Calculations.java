@@ -31,7 +31,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /** Executes the calculations, and keeps their status in memory. */
-// [impl->dsn~calculation-module-interface~5]
+// [impl->dsn~calculation-module-interface~6]
 @Component
 class Calculations implements DisposableBean {
 
@@ -69,12 +69,18 @@ class Calculations implements DisposableBean {
      * @param milliseconds the duration of each step
      */
     record Result(boolean converged, List<Value> values, List<Limits.Violation> violations, List<Outages.Outage> outages, List<Capacities.Capacity> capacities, Map<String, Long> milliseconds) {
+        private int size() {
+            return (violations == null ? 0 : violations.size()) + (outages == null ? 0 : outages.stream().mapToInt(item -> 1 + item.violations().size()).sum())
+                    + (capacities == null ? 0 : capacities.size());
+        }
     }
 
     /** @param message the reason for a failure, or the progress */
     record State(UUID id, Status status, String message, Result result) {
     }
 
+    /** The entries of all reports in memory. The service gets a result immediately, thus old results are not necessary. */
+    private static final int MAX_ENTRIES = 200_000;
     private static final String VIOLATED = "Violated limits";
     private static final String HIGHEST = "Highest loading";
     private static final Logger LOG = LoggerFactory.getLogger(Calculations.class);
@@ -82,6 +88,8 @@ class Calculations implements DisposableBean {
     private final PowsyblSettings settings;
     private final WarmNetworks networks;
     private final ExecutorService threads;
+    /** The calculations of many cases, for example outages. */
+    private final ExecutorService reports;
     private final ExecutorService storage;
     private final SharedThreads cases;
     /** The results that wait for their storage need memory. Thus their number has a limit. */
@@ -89,13 +97,14 @@ class Calculations implements DisposableBean {
     /** The results that wait, for each branch. A branch without an entry has no upload. */
     private final Map<String, List<Waiting>> uploads = new ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
-    private final Tasks<State> states = new Tasks<>(state -> state.status().isDone());
+    private final Tasks<State> states = new Tasks<>(state -> state.status().isDone(), state -> state.result() == null ? 0 : state.result().size(), MAX_ENTRIES);
     private final Map<UUID, Future<?>> running = new ConcurrentHashMap<>();
 
     Calculations(PowsyblSettings settings) {
         this.settings = settings;
         this.networks = new WarmNetworks(Math.max(settings.networks(), settings.calculations()));
         this.threads = Executors.newFixedThreadPool(settings.calculations(), Thread.ofPlatform().name("calculation-", 0).factory());
+        this.reports = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("report-", 0).factory());
         this.cases = new SharedThreads(settings.calculations());
         this.storage = Executors.newFixedThreadPool(settings.calculations(), Thread.ofPlatform().name("storage-", 0).factory());
         this.waiting = new Semaphore(Math.max(8, 2 * settings.calculations()));
@@ -104,6 +113,7 @@ class Calculations implements DisposableBean {
     @Override
     public void destroy() {
         threads.shutdownNow();
+        reports.shutdownNow();
         storage.shutdownNow();
         cases.close();
     }
@@ -122,7 +132,8 @@ class Calculations implements DisposableBean {
         }
         var task = new FutureTask<Void>(() -> execute(id, request, parameters), null);
         running.put(id, task);
-        threads.execute(task);
+        // A report uses many threads. Thus only one report operates at a time, and the next ones have the status WAITING.
+        (request.isPowerFlow() ? threads : reports).execute(task);
         return state;
     }
 
@@ -227,8 +238,8 @@ class Calculations implements DisposableBean {
     }
 
     /** Calculate many cases of the grid. The result contains only a report. */
-    // [impl->dsn~powsybl-outages~2]
-    // [impl->dsn~powsybl-capacity~1]
+    // [impl->dsn~powsybl-outages~3]
+    // [impl->dsn~powsybl-capacity~2]
     private Result examine(UUID id, Function function, Network network, LoadFlowParameters parameters, Map<String, String> values, Result base) {
         if (function == Function.OUTAGES) {
             var report = Outages.examine(network, parameters, Parameters.outages(values), cases, progress(id, "outages"));

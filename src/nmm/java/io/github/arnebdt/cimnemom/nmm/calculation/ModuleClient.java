@@ -108,9 +108,9 @@ public class ModuleClient {
      * @param nominalVoltage in kV
      * @param capacity       the power of a new connection in MW
      * @param limit          the first limit that more power violates, or null
-     * @param isUnknown      true if there is no solution for more power
+     * @param reason         why more power is not possible, for example LIMIT or NO_RESERVE
      */
-    public record Capacity(String object, String name, double nominalVoltage, double capacity, Violation limit, boolean isUnknown) {
+    public record Capacity(String object, String name, double nominalVoltage, double capacity, Violation limit, String reason) {
     }
 
     /**
@@ -119,6 +119,26 @@ public class ModuleClient {
      * @param capacities null for a different function
      */
     public record Result(boolean converged, List<Value> values, List<Violation> violations, List<Outage> outages, List<Capacity> capacities, Map<String, Long> milliseconds) {
+
+        /** The result without the lists that can be large. */
+        Result withoutReport() {
+            return outages == null && capacities == null ? this : new Result(converged, values, violations, null, null, milliseconds);
+        }
+
+        /** Keep only the first entries. The module sends the most important ones first. An outage contains a maximum of ten violations. */
+        Result limited(int entries) {
+            return size() <= entries ? this : new Result(converged, values, violations, first(outages, Math.max(1, entries / 10)), first(capacities, entries), milliseconds);
+        }
+
+        private static <T> List<T> first(List<T> list, int entries) {
+            return list == null ? null : list.stream().limit(entries).toList();
+        }
+
+        /** The number of entries. It tells approximately how much memory the result needs. */
+        int size() {
+            return (violations == null ? 0 : violations.size()) + (outages == null ? 0 : outages.stream().mapToInt(item -> 1 + item.violations().size()).sum())
+                    + (capacities == null ? 0 : capacities.size());
+        }
     }
 
     /** @param message the reason for a failure, or the progress */

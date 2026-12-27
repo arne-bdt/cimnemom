@@ -895,7 +895,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~5]
+// [utest->dsn~ui-calculation~6]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   const { problems, dataset, heading } = start(page, `flow-${browserName}`)
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
@@ -909,7 +909,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
   })
   await test.step('calculate with a different parameter', async () => {
     await page.goto(`/?dataset=${dataset}&view=calculation`)
-    await expect(heading('Power flow')).toBeVisible()
+    await expect(heading('Calculations')).toBeVisible()
     await expect(button('Calculate the power flow')).toBeDisabled()
     await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
     await page.getByText('Parameters: usual values').click()
@@ -1006,7 +1006,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText('outageKinds = LINE,TRANSFORMER')
     await expect(button('Open the result')).toHaveCount(0)
     await outages.getByRole('row').nth(1).getByRole('link').first().click()
-    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Power flow')
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Calculations')
     expect(page.url()).toContain('commit')
   })
   await test.step('find the free capacity', async () => {

@@ -2,16 +2,18 @@ package io.github.arnebdt.cimnemom.web;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.function.UnaryOperator;
 
 /**
  * The newest status of the tasks that a service does in the background. A client can wait for a change of a status.
- * Only the last tasks stay in memory. A task that did not end always stays.
+ * Only the last tasks stay in memory. A task that did not end always stays, and also the newest one.
  *
  * @param <T> an immutable status
  */
@@ -21,10 +23,25 @@ public final class Tasks<T> {
     private static final Duration MAX_WAIT = Duration.ofSeconds(20);
 
     private final Predicate<T> isDone;
+    private final ToIntFunction<T> size;
+    private final int maximum;
     private final Map<UUID, T> all = new LinkedHashMap<>();
+    /** The sizes of the results, and their sum. */
+    private final Map<UUID, Integer> sizes = new HashMap<>();
+    private long sum;
 
     public Tasks(Predicate<T> isDone) {
+        this(isDone, status -> 0, 0);
+    }
+
+    /**
+     * @param size    the size of the result in a status
+     * @param maximum the maximum for the sum of all sizes
+     */
+    public Tasks(Predicate<T> isDone, ToIntFunction<T> size, int maximum) {
         this.isDone = isDone;
+        this.size = size;
+        this.maximum = maximum;
     }
 
     /** @return false if there is a task with this identifier */
@@ -32,27 +49,37 @@ public final class Tasks<T> {
         if (all.putIfAbsent(id, status) != null) {
             return false;
         }
-        if (all.size() > KEPT) {
-            var others = all.values().iterator();
-            while (others.hasNext()) {
-                if (isDone.test(others.next())) {
-                    others.remove();
-                    break;
-                }
+        measure(id, status);
+        return true;
+    }
+
+    /** Remember the size of a changed task. If there is not sufficient space, the oldest tasks go away. */
+    private void measure(UUID id, T status) {
+        int next = status == null ? 0 : size.applyAsInt(status);
+        var before = next == 0 ? sizes.remove(id) : sizes.put(id, next);
+        sum += next - (before == null ? 0 : before);
+        var others = all.entrySet().iterator();
+        while ((all.size() > KEPT || sum > maximum) && others.hasNext()) {
+            var other = others.next();
+            if (!other.getKey().equals(id) && isDone.test(other.getValue()) && (all.size() > KEPT || sizes.containsKey(other.getKey()))) {
+                others.remove();
+                var removed = sizes.remove(other.getKey());
+                sum -= removed == null ? 0 : removed;
             }
         }
-        return true;
     }
 
     /** Change the status. If somebody removed the task, this has no effect. */
     public synchronized T change(UUID id, UnaryOperator<T> change) {
         var next = all.computeIfPresent(id, (key, status) -> change.apply(status));
+        measure(id, next);
         notifyAll();
         return next;
     }
 
     public synchronized T remove(UUID id) {
         var status = all.remove(id);
+        measure(id, null);
         notifyAll();
         return status;
     }

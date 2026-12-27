@@ -260,12 +260,12 @@ Covers:
 
 Needs: impl, utest
 
-### Power Flow Page
-`dsn~ui-calculation~5`
+### Page for Calculations
+`dsn~ui-calculation~6`
 
 Status: approved
 
-The page "Power flow" makes its form from the [description](power-flow.md#interface-of-a-module) of the module. Thus a new module needs no change of the page. The parameters are in groups. The parameters for experts are visible only after a search, after a change, or if the user selects them.
+The page "Calculations" makes its form from the [description](power-flow.md#interface-of-a-module) of the module. Thus a new module needs no change of the page. The parameters are in groups. The parameters for experts are visible only after a search, after a change, or if the user selects them.
 
 If a module has more than one function, the user selects a power flow, outages or the capacity for connections. The form then shows only the parameters of this function.
 
@@ -283,7 +283,9 @@ The page shows the violated limits in a table with links to the objects in the r
 
 For outages, the page shows a table with the element that fails, the problem, the most loaded object and the lost load. The links go to the inputs, because there is no stored result. For many times, each element has one row with its worst time.
 
-For the capacity, the page shows a table with the voltage level, the free capacity, and the object with the first violated limit. The user can find a place by its name, and change the sequence. For many times, each place has one row with its smallest capacity.
+For the capacity, the page shows a table with the voltage level, the free capacity, and the object with the first violated limit. The table also tells why more power is not possible. The user can find a place by its name, and change the sequence. For many times, each place has one row with its smallest capacity.
+
+The list of calculations contains no reports, because they can be large. The page reads a report when the user looks at it. If a list is not complete, the page tells it.
 
 The result of an earlier calculation is not a target, because the server deletes it after some time. If the connection stops, the page tries again.
 

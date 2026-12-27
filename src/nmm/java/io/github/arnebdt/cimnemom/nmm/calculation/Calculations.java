@@ -37,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A calculation has one run for each scenario time. The module decides how many runs operate at the same time.
  */
-// [impl->dsn~calculations~3]
+// [impl->dsn~calculations~4]
 @Component
 public class Calculations {
 
@@ -81,6 +81,16 @@ public class Calculations {
             return new Calculation(id, dataset, request, version, author, created, from, commit, null, message, status, change + 1, runs);
         }
 
+        /** The reports of many times are large, and a client asks for the status frequently. */
+        private Calculation withoutReports() {
+            return new Calculation(id, dataset, request, version, author, created, from, commit, branch, message, status, change,
+                    runs.stream().map(run -> run.result() == null ? run : new Run(run.id(), run.scenarioTime(), run.status(), run.problem(), run.result().withoutReport())).toList());
+        }
+
+        private int size() {
+            return runs.stream().map(Run::result).filter(Objects::nonNull).mapToInt(ModuleClient.Result::size).sum();
+        }
+
         /** One result is sufficient for a success. */
         private static Status together(List<Run> runs) {
             var all = runs.stream().map(Run::status).distinct().toList();
@@ -93,6 +103,9 @@ public class Calculations {
 
     private static final Logger LOG = LoggerFactory.getLogger(Calculations.class);
     private static final int MAX_TIMES = 1000;
+    /** The entries of all reports in memory. One entry needs less than 1 kB. */
+    private static final int MAX_ENTRIES = 200_000;
+    private static final int MIN_ENTRIES = 100;
     /** A module can be busy for a moment. */
     private static final int ATTEMPTS = 3;
 
@@ -101,7 +114,7 @@ public class Calculations {
     private final Users users;
     private final CalculationKeys keys;
     private final Duration timeout;
-    private final Tasks<Calculation> all = new Tasks<>(calculation -> calculation.status().isDone());
+    private final Tasks<Calculation> all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size, MAX_ENTRIES);
 
     Calculations(ModuleClient modules, StoreClient store, Users users, CalculationKeys keys, NmmSettings settings) {
         this.modules = modules;
@@ -238,7 +251,9 @@ public class Calculations {
                         state = new State(run.id(), Status.FAILED, "The module " + module + " does not answer.", run.result());
                     }
                 }
-                run = new Run(run.id(), run.scenarioTime(), state.status(), state.message(), state.result());
+                // Also the reports of one calculation with many times must fit into the memory.
+                var result = state.result() == null ? null : state.result().limited(Math.max(MIN_ENTRIES, MAX_ENTRIES / calculation.runs().size()));
+                run = new Run(run.id(), run.scenarioTime(), state.status(), state.message(), result);
                 var next = run;
                 all.change(calculation.id(), old -> old.with(next));
             }
@@ -251,9 +266,9 @@ public class Calculations {
         }
     }
 
-    /** The calculations of the user, from new to old. */
+    /** The calculations of the user, from new to old. They do not contain the reports. */
     public List<Calculation> list(String dataset) {
-        return all.list().stream().filter(item -> isOwn(item, dataset)).toList();
+        return all.list().stream().filter(item -> isOwn(item, dataset)).map(Calculation::withoutReports).toList();
     }
 
     private boolean isOwn(Calculation calculation, String dataset) {
@@ -272,7 +287,8 @@ public class Calculations {
     public Calculation get(String dataset, UUID id, Integer after) {
         own(dataset, id);
         var found = all.await(id, status -> Objects.equals(status.change(), after));
-        return found == null ? own(dataset, id) : found;
+        var newest = found == null ? own(dataset, id) : found;
+        return newest.status().isDone() ? newest : newest.withoutReports();
     }
 
     /** Stop the calculation and delete its results. */

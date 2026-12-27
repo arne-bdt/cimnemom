@@ -21,6 +21,7 @@ import com.powsybl.openloadflow.sa.AcSecurityAnalysis;
 import com.powsybl.openloadflow.sa.LimitViolationManager;
 import com.powsybl.openloadflow.sa.OpenSecurityAnalysisParameters;
 import com.powsybl.openloadflow.sa.PreContingencyNetworkResult;
+import com.powsybl.security.LimitViolationsResult;
 import com.powsybl.security.PostContingencyComputationStatus;
 import com.powsybl.security.SecurityAnalysisParameters;
 import com.powsybl.security.SecurityAnalysisReport;
@@ -44,7 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 /** Examines what happens if one element of the grid fails (N-1). */
-// [impl->dsn~powsybl-outages~2]
+// [impl->dsn~powsybl-outages~3]
 final class Outages {
 
     /** The answer must stay small. */
@@ -215,12 +216,14 @@ final class Outages {
         private final boolean isQuick;
         private final Progress progress;
         private final AtomicInteger done = new AtomicInteger();
+        private final Map<Overloads.End, Double> before;
 
         private Analysis(Network network, int all, boolean isQuick, Progress progress) {
             super(network, new SparseMatrixFactory(), new EvenShiloachGraphDecrementalConnectivityFactory<>(), List.of(), ReportNode.NO_OP);
             this.all = all;
             this.isQuick = isQuick;
             this.progress = progress;
+            this.before = Overloads.values(network);
         }
 
         @Override
@@ -233,7 +236,7 @@ final class Outages {
             }
             var result = super.runPostContingencySimulation(network, context, contingency, outage, base, parameters, baseResult, hasExtension, scalings, distributedPower);
             if (result.getStatus() == PostContingencyComputationStatus.CONVERGED || result.getStatus() == PostContingencyComputationStatus.NO_IMPACT) {
-                return result;
+                return withAllTypes(network, result, parameters);
             }
             // The voltages of the base case can be too far away. Try again with neutral values.
             enableControl(network);
@@ -241,7 +244,18 @@ final class Outages {
                 bus.setV(1);
                 bus.setAngle(0);
             });
-            return super.runPostContingencySimulation(network, context, contingency, outage, base, parameters, baseResult, hasExtension, scalings, distributedPower);
+            return withAllTypes(network, super.runPostContingencySimulation(network, context, contingency, outage, base, parameters, baseResult, hasExtension, scalings, distributedPower), parameters);
+        }
+
+        /** The voltages come from OpenLoadFlow, and the flows come from {@link Overloads}. */
+        private PostContingencyResult withAllTypes(LfNetwork network, PostContingencyResult result, SecurityAnalysisParameters parameters) {
+            if (result.getStatus() != PostContingencyComputationStatus.CONVERGED) {
+                return result;
+            }
+            var flows = Overloads.added(Overloads.of(network, createNetworkStateBranchFlows(parameters)), before, parameters.getIncreasedViolationsParameters().getFlowProportionalThreshold());
+            var violations = Stream.concat(result.getLimitViolationsResult().getLimitViolations().stream().filter(Overloads::isVoltage), flows).toList();
+            return new PostContingencyResult(result.getContingency(), result.getStatus(), new LimitViolationsResult(violations), result.getNetworkResult(), result.getConnectivityResult(),
+                    result.getDistributedActivePower(), List.of());
         }
 
     }

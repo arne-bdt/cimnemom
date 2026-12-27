@@ -26,4 +26,4 @@
   {:else}<tr><td colspan={isMany ? 6 : 5}>{places.length ? 'No place has this name.' : 'No voltage level agrees with the parameters.'}</td></tr>{/each}
 </Table>
 {#if sorted.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {sorted.length}</Button>{/if}
-{#if hasMore}<p class="quiet">For each time, the list contains only the {calculations.MOST_PLACES} places with the smallest capacity. Use the nominal voltages in the parameters to find other places.</p>{/if}
+{#if hasMore}<p class="quiet">For each time, the list contains only the places with the smallest capacity. Use the nominal voltages in the parameters to find other places.</p>{/if}

@@ -8,7 +8,7 @@ import { problemsOf, reviewsOf } from '../../src/ui/lib/start.js'
 import { isNumeric, scaleOf, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
 import { readTable, readCsv, writeTable } from '../../src/ui/lib/table.js'
 import { MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf } from '../../src/ui/lib/views.js'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
 const uri = (value) => ({ type: 'uri', value })
@@ -140,7 +140,12 @@ describe('the table of the pages', () => {
     for (const [name, view] of Object.entries(VIEWS)) {
       expect(existsSync(new URL(`../../src/ui/pages/${view.page}.svelte`, import.meta.url)), name).toBe(true)
       expect([Boolean(view.title), Boolean(view.help)], name).toEqual([true, true])
-      if (view.book) expect(existsSync(new URL(`../../src/book/${view.book}.md`, import.meta.url)), bookOf(name)).toBe(true)
+      if (!view.book) continue
+      const [file, part] = view.book.split('#')
+      const chapter = new URL(`../../src/book/${file}.md`, import.meta.url)
+      expect(existsSync(chapter), bookOf(name)).toBe(true)
+      const titles = [...readFileSync(chapter, 'utf8').matchAll(/^#+ (.*)$/gm)].map(([, title]) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+      if (part) expect(titles, name).toContain(part)
     }
   })
   it('has each page in the menu, or below an entry of the menu', () => {

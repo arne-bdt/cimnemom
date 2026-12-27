@@ -29,5 +29,5 @@
     {/each}
   </Table>
   {#if found.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
-  {#if calculations.hasMoreOutages(runs)}<p class="quiet">For each time, the list contains only the {calculations.MOST_OUTAGES} most serious outages.</p>{/if}
+  {#if calculations.hasMoreOutages(runs)}<p class="quiet">For each time, the list contains only the most serious outages.</p>{/if}
 {/if}
