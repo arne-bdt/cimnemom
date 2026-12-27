@@ -40,8 +40,8 @@ public final class ExternalNames {
     private static final Pattern SYSTEM = Pattern.compile("[A-Za-z0-9._-]{1,50}");
     private static final Pattern UUID = Pattern.compile("(?i)(?:urn:uuid:|#?_)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})");
     private static final Pattern IRI = Pattern.compile("(?:https?|urn):[^\\s<>\"{}|\\\\^`]+");
-    /** A spreadsheet can execute these texts as a formula. */
-    private static final Pattern FORMULA = Pattern.compile("(?s)'*[=+@\\t\\r].*|'*-(?![\\d.]).*|'+-.*");
+    /** A spreadsheet can execute these texts as a formula. A negative number is not a formula. */
+    private static final Pattern FORMULA = Pattern.compile("(?s)'*[=+@\\t\\r].*|'*-(?![\\d.,]*(?:[eE][+-]?\\d+)?\\z).*|'+-.*");
 
     private ExternalNames() {
     }

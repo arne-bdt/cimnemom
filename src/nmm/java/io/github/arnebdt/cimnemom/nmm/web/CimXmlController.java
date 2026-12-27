@@ -42,13 +42,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~9]
+// [impl->dsn~cimxml-interface~10]
 @RestController
 class CimXmlController {
 
     /** The number of models that the archive of a scenario does not contain. */
     private static final String LEFT_OUT = "Cimnemom-Left-Out";
     private static final int MAX_ENTRIES = 1000;
+    private static final int MAX_NAME = 200;
     private static final int BYTES_BEFORE_SENDING = 1 << 20;
 
     private final Users users;
@@ -122,7 +123,11 @@ class CimXmlController {
         }
         // An unknown dataset gives an error.
         store.head(dataset, Selector.MAIN);
-        var entries = exchangeLog.entries(dataset, limit);
+        return visible(dataset, exchangeLog.entries(dataset, limit));
+    }
+
+    /** The entries that the user can see. */
+    private List<ExchangeLog.Entry> visible(String dataset, List<ExchangeLog.Entry> entries) {
         var access = users.forReading(dataset);
         if (access.isAll()) {
             return entries;
@@ -134,29 +139,45 @@ class CimXmlController {
                 .allMatch(model -> graphs.containsKey(model) && access.canRead(graphs.get(model).graph()))).toList();
     }
 
+    private ExchangeLog.Entry exchange(String dataset, long id) {
+        // An unknown dataset gives an error.
+        store.head(dataset, Selector.MAIN);
+        // A failed export did not arrive.
+        return visible(dataset, exchangeLog.find(dataset, id).stream().toList()).stream().filter(entry -> entry.result() != ExchangeLog.Result.FAILED).findFirst()
+                .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "The exchange log contains no successful exchange " + id + "."));
+    }
+
     /**
      * Export the working data of a context. A new model gets an identifier. If the client sends the request again, it gets the same models.
      *
      * @param graphs     the names of the graphs in the context, or null for all
      * @param difference if true, a model whose previous version is known becomes a difference model
+     * @param base       the exchanged models that the receiver has
+     * @param exchange   the number of the last exchange after which the receiver had the same data
+     * @param receiver   the system or the organization that gets the export. The exchange log contains it.
      * @param until      the last scenario time of an export with more than one time, or null
      */
     @Needs(Right.READ)
     @GetMapping("/{dataset}/cimxml")
     void export(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
                 @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) List<String> base,
-                @RequestParam(required = false) String until, HttpServletRequest request, HttpServletResponse response)
+                @RequestParam(required = false) Long exchange, @RequestParam(required = false) String receiver, @RequestParam(required = false) String until, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         var version = Version.of(request).checkSaved();
         var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
-        if (base != null && !difference) {
-            throw new VersionException(Code.INVALID, "The parameter base needs difference=true.");
+        if ((base != null || exchange != null) && !difference || base != null && exchange != null) {
+            throw new VersionException(Code.INVALID, "Only one of the parameters base and exchange is possible, and it needs difference=true.");
         }
-        var content = new ModelExport.Content(difference, base == null ? List.of() : base);
+        var name = receiver == null || receiver.isBlank() ? null : receiver.strip();
+        if (name != null && name.length() > MAX_NAME) {
+            throw new VersionException(Code.INVALID, "The name of the receiver must not have more than " + MAX_NAME + " characters.");
+        }
+        var content = new ModelExport.Content(difference, base == null ? List.of() : base, name, exchange == null ? null : exchange(dataset, exchange));
         if (until != null && graphs != null) {
             throw new VersionException(Code.INVALID, "Use only one of the parameters until and graph.");
         }
         exchanges.record(dataset, Type.EXPORT, version.info().author(), record -> {
+            record.setReceiver(name);
             if (until != null) {
                 var prepared = exports.period(dataset, context, Part.parseTime(until), content, record);
                 response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));

@@ -100,13 +100,22 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~7`
+`dsn~difference-model-import~8`
 
 Status: approved
 
 The service finds the superseded model in the same request or in the register, and reads its content from its commit. All reverse differences and preconditions must be in this content, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile, no scenario time or no dependencies, the value of the old header stays. Without a profile, the property alone gives the datatype of a value. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
 
-A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The answer contains this commit in the member `start`, but only if the history of the branch contains it. If not, a merge also adds the other changes of a different branch. The same applies if a person changed the data after the import of the earlier version, and to two difference models in one request. A full model always replaces the data, because it is complete.
+A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The same applies if a person changed the data after the import of the earlier version, and to two difference models in one request. A full model always replaces the data, because it is complete.
+
+The header names only one earlier version. Thus the service cannot know if the difference also contains the changes of the versions between. In this case, the sender can make a [difference from the version](#receivers-of-exports) that the receiver has.
+
+The answer contains the commit for the branch in the member `start`. There are two conditions for this member:
+
+- The history of the branch contains the commit. If not, a merge also adds the other changes of a different branch.
+- At this commit, the working data is the start of each difference model of the request. If not, a part of the request has no effect. The text then recommends to send each file separately.
+
+If the branch already contained the difference model, for example after such a merge, the same file has no effect. A model whose commit disappeared with a temporary branch cannot be the start of a difference model, because nobody knows its content.
 
 Covers:
 - `req~import-difference~2`
@@ -186,11 +195,11 @@ Covers:
 Needs: impl, utest
 
 ### Export of a Difference Model
-`dsn~difference-model-export~4`
+`dsn~difference-model-export~5`
 
 Status: approved
 
-The service compares the content of the exported model with the content of the model that it supersedes. If the register does not contain this model, the export contains a full model.
+The service compares the content of the exported model with the content of the model that it supersedes. If the register does not contain this model, or if its commit disappeared with a temporary branch, the export contains a full model.
 
 A receiver does not always have the last exchanged version. With the parameter `base`, a client names the models that the receiver has, one for each graph. For each model of the export, there are three cases:
 
@@ -203,6 +212,27 @@ The identifier and the version of the result stay the same as in a full export. 
 Covers:
 - `req~export-difference~2`
 - `req~export-difference-from~1`
+
+Needs: impl, utest
+
+### Receivers of Exports
+`dsn~receivers~1`
+
+Status: approved
+
+With the parameter `receiver`, a client names the system or the organization that gets the export. The [exchange log](#exchange-log) contains this name. It is a text with a maximum of 200 characters, and there is no list of permitted names.
+
+With `difference=true` and without `base`, a difference then starts from the last model of each graph that this receiver got. The service finds it in the successful exports with this name. Thus an export with only some of the graphs also counts. Without an earlier export, the receiver gets the full model.
+
+The service cannot know if a file arrived. In this case, the client uses the parameter `exchange` with the number of an entry in the log. The difference then starts from the data that the receiver had after this exchange:
+
+- For an export with a receiver, this is all that the receiver got until then.
+- For all other entries, these are the models of this entry. If it contains more than one version of the same data, the newest one counts.
+
+The service ignores a model of the entry that is not in the register, for example the result of a calculation. A user can use only an entry that the log also shows to this user. A failed exchange is an error. The parameters `base` and `exchange` do not operate together.
+
+Covers:
+- `req~export-receiver~1`
 
 Needs: impl, utest
 
@@ -235,7 +265,7 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~9`
+`dsn~cimxml-interface~10`
 
 Status: approved
 
@@ -255,11 +285,11 @@ Covers:
 Needs: impl, utest
 
 ### Exchange Log
-`dsn~exchange-log~2`
+`dsn~exchange-log~3`
 
 Status: approved
 
-The table `exchange` of the NMM service contains one row for each import and export. `GET /{dataset}/cimxml/log` returns the newest entries. If the service cannot write the row, it writes an error to its own log, but the import or export stays successful.
+The table `exchange` of the NMM service contains one row for each import and export, with the receiver if the user named it. `GET /{dataset}/cimxml/log` returns the newest entries. Each entry has a number, and a later entry has a higher number. If the service cannot write the row, it writes an error to its own log, but the import or export stays successful.
 
 Covers:
 - `req~exchange-log~1`

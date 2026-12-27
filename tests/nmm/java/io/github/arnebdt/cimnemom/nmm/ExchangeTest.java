@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +50,10 @@ class ExchangeTest extends GridTestBase {
         assertThat(send("POST", "/" + dataset + "/version/branches", body, "Content-Type", "application/json").statusCode()).isEqualTo(201);
     }
 
+    private String temporaryBranch() throws Exception {
+        return find(send("POST", "/" + dataset + "/version/branches", "{\"from\":\"main\",\"temporary\":true}", "Content-Type", "application/json").body(), "\"name\":\"([^\"]*)\"");
+    }
+
     private String head() throws Exception {
         return find(send("GET", "/" + dataset + "/version/branches/main", null).body(), "\"commit\":\"([^\"]*)\"");
     }
@@ -74,7 +79,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The receiver missed an exchange. One file must bring it to the newest version, with the same identifier as for all others. */
-    // [utest->dsn~difference-model-export~4]
+    // [utest->dsn~difference-model-export~5]
     // [utest->dsn~model-register~3]
     @Test
     void aDifferenceCanStartFromAnyEarlierVersion() throws Exception {
@@ -99,6 +104,114 @@ class ExchangeTest extends GridTestBase {
         assertThat(load(zip(third), "application/zip", "branch=receiver").statusCode()).isEqualTo(204);
     }
 
+    /** Two receivers get different exports. The server knows what each of them has. */
+    // [utest->dsn~receivers~1]
+    @Test
+    void theDifferenceForAReceiverStartsFromItsLastExport() throws Exception {
+        loadNorth();
+        var path = "/" + dataset + "/cimxml?graph=cgmes:model:EQ&receiver=";
+        var all = send("GET", path + "Centre%20A", null).body();
+        edit("EQ", "eq 2");
+        assertThat(send("GET", path + "B", null).body()).contains("eq 2");
+        edit("EQ", "eq 3");
+        // The last exchanged version is the one of B, but A does not have it.
+        assertThat(send("GET", path + "Centre%20A&difference=true", null).body()).contains("Supersedes rdf:resource=\"" + modelOf(all)).contains(">eq<").contains(">eq 3<");
+        assertThat(send("GET", path + "B&difference=true", null).body()).contains(">eq 2<").contains(">eq 3<");
+        assertProblem(send("GET", path + "B&difference=true", null), 404, "not_found");
+        assertThat(JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body()).get(0).get("result").asString()).isEqualTo("NO_CHANGE");
+        // A new receiver gets the complete model.
+        assertThat(send("GET", path + "C&difference=true", null).body()).contains("md:FullModel");
+        assertProblem(send("GET", path + "x".repeat(201), null), 400, "invalid");
+        assertThat(send("GET", "/" + dataset + "/cimxml/log", null).body()).contains("\"receiver\":\"Centre A\"");
+    }
+
+    private JsonNode log() throws Exception {
+        return JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body());
+    }
+
+    /** The log knows what a receiver had after an exchange, also if the exchange contained only a part of it. */
+    // [utest->dsn~receivers~1]
+    @Test
+    void aDifferenceCanStartFromAnExchange() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "a"), model(id('9'), "CoreEquipment", NORTH, T1, 2, "b"));
+        load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", id('9')));
+        var path = "/" + dataset + "/cimxml?difference=true&exchange=";
+        // The first archive contained two versions of the same data. The newer one counts.
+        edit("EQ", "c");
+        assertThat(send("GET", path + log().get(1).get("id").asLong() + "&graph=cgmes:model:EQ", null).body()).contains("Supersedes rdf:resource=\"urn:uuid:" + id('9')).contains(">b<", ">c<");
+        send("GET", "/" + dataset + "/cimxml?receiver=A", null);
+        edit("SSH", "ssh 2");
+        send("GET", "/" + dataset + "/cimxml?difference=true&receiver=A", null);
+        long second = log().get(0).get("id").asLong();
+        assertThat(log().get(0).get("models")).hasSize(1);
+        edit("SSH", "ssh 3");
+        send("GET", "/" + dataset + "/cimxml?difference=true&receiver=A", null);
+        // The last file did not arrive. The receiver still has the EQ from the first export.
+        assertProblem(send("GET", path + second + "&graph=cgmes:model:EQ", null), 404, "not_found");
+        assertThat(send("GET", path + second + "&graph=cgmes:model:SSH", null).body()).contains(">ssh 2<", ">ssh 3<");
+        assertProblem(send("GET", path + "999999999", null), 404, "not_found");
+        assertProblem(send("GET", path + second + "&base=urn:uuid:" + EQ, null), 400, "invalid");
+    }
+
+    private static final String OLD = "<cim:Breaker rdf:ID=\"_" + id('d') + "\"><cim:IdentifiedObject.name>old object</cim:IdentifiedObject.name></cim:Breaker>";
+
+    private static String version(String xml, int version) {
+        return xml.replaceFirst("<md:Model.profile>.*?</md:Model.profile>", "<md:Model.version>" + version + "</md:Model.version>");
+    }
+
+    /** The register knew the lost model, but nobody has its content. A difference that only adds data must not replace the grid. */
+    // [utest->dsn~difference-model-import~8]
+    @Test
+    void aDifferenceCannotStartFromAModelThatDisappeared() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        var lost = temporaryBranch();
+        assertThat(load(zip(version(CimXmlTest.difference(id('7'), EQ, "eq", "seven"), 2)), "application/zip", "branch=" + lost).statusCode()).isEqualTo(201);
+        discardInStore(lost);
+        var next = version(CimXmlTest.difference(id('8'), id('7'), "x", "y"), 3).replaceAll("(?s)<rdf:Description.*?</rdf:Description>", "");
+        assertProblem(load(zip(next), "application/zip"), 409, "model_conflict");
+        assertThat(export("EQ")).contains(">eq<");
+    }
+
+    /** A full model can name a lost model as its previous version. */
+    // [utest->dsn~difference-model-export~5]
+    @Test
+    void aDifferenceDoesNotStartFromUnknownContent() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        var lost = temporaryBranch();
+        load(zip(version(CimXmlTest.difference(id('7'), EQ, "eq", "seven"), 2)), "application/zip", "branch=" + lost);
+        discardInStore(lost);
+        load(model(id('8'), "CoreEquipment", NORTH, T1, 3, "eight").replace("</md:FullModel>", "<md:Model.Supersedes rdf:resource=\"urn:uuid:" + id('7') + "\"/></md:FullModel>"));
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&difference=true", null).body()).contains("md:FullModel");
+    }
+
+    /** One model of the archive starts from an earlier version, and the other one fits. No change of the two must disappear. */
+    // [utest->dsn~difference-model-import~8]
+    @Test
+    void aUserCanCombineACompleteArchive() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ).replace("</rdf:RDF>", OLD + "</rdf:RDF>"));
+        edit("EQ", "mine");
+        var eq = version(CimXmlTest.difference(id('7'), EQ, "eq", "eq"), 2).replaceAll("(?s)<rdf:Description.*?</rdf:Description>", "");
+        var ssh = version(CimXmlTest.difference(id('8'), SSH1, "a", "b"), 2).replaceAll("(?s)<dm:reverseDifferences.*</dm:forwardDifferences>",
+                "<dm:reverseDifferences rdf:parseType=\"Statements\">" + OLD + "</dm:reverseDifferences><dm:forwardDifferences rdf:parseType=\"Statements\"/>");
+        var problem = load(zip(eq, ssh), "application/zip");
+        assertThat(problem.statusCode()).isEqualTo(409);
+        createBranch("combine", find(problem.body(), "\"start\":\"([^\"]*)\""));
+        assertThat(load(zip(eq, ssh), "application/zip", "branch=combine").statusCode()).isEqualTo(201);
+        var merge = send("POST", "/" + dataset + "/version/merge", "{\"into\":\"main\",\"from\":\"combine\"}", "Content-Type", "application/json");
+        assertThat(merge.statusCode()).as(merge.body()).isLessThan(300);
+        assertThat(export("SSH")).doesNotContain("old object");
+        assertThat(export("EQ")).contains(">mine<");
+        // The branch contains these models now. The same file has no effect.
+        assertThat(load(zip(eq, ssh), "application/zip").statusCode()).isEqualTo(204);
+
+        // With a full model, or with two earlier versions from different times, there is no such commit.
+        edit("SSH", "ssh 2");
+        var full = model(id('a'), "CoreEquipment", NORTH, T1, 9, "nine");
+        var late = version(CimXmlTest.difference(id('b'), id('8'), "a", "b"), 3).replaceAll("(?s)<rdf:Description.*?</rdf:Description>", "");
+        assertThat(load(zip(full, late), "application/zip").body()).doesNotContain("\"start\"").contains("send each file separately");
+    }
+
     private static String modelOf(String xml) {
         return find(xml, "Model rdf:about=\"([^\"]*)");
     }
@@ -114,7 +227,7 @@ class ExchangeTest extends GridTestBase {
     @Test
     void anExportDoesNotSupersedeAModelThatDisappeared() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
-        var branch = find(send("POST", "/" + dataset + "/version/branches", "{\"from\":\"main\",\"temporary\":true}", "Content-Type", "application/json").body(), "\"name\":\"([^\"]*)\"");
+        var branch = temporaryBranch();
         assertThat(load(zip(model(id('9'), "CoreEquipment", NORTH, T1, 5, "lost")), "application/zip", "branch=" + branch).statusCode()).isEqualTo(201);
         discardInStore(branch);
         edit("EQ", "v2");

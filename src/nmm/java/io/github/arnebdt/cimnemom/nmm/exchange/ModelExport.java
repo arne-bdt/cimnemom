@@ -8,8 +8,10 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges.Exchange;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
+import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -23,7 +25,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
@@ -31,7 +35,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Writes the models of a context as CIMXML for other systems. */
-// [impl->dsn~cimxml-interface~9]
+// [impl->dsn~cimxml-interface~10]
 @Component
 public class ModelExport {
 
@@ -41,8 +45,10 @@ public class ModelExport {
     private final WorkingDataCache workingData;
     private final Contexts contexts;
     private final Exporter exporter;
+    private final ExchangeLog log;
 
-    public ModelExport(StoreClient store, SchemaCache schemas, WorkingDataCache workingData, Contexts contexts, Exporter exporter, Users users) {
+    public ModelExport(StoreClient store, SchemaCache schemas, WorkingDataCache workingData, Contexts contexts, Exporter exporter, ExchangeLog log, Users users) {
+        this.log = log;
         this.users = users;
         this.store = store;
         this.schemas = schemas;
@@ -74,9 +80,12 @@ public class ModelExport {
      * What an export contains.
      *
      * @param isDifference if true, a model with a known earlier version becomes a difference model
-     * @param bases        the exchanged models that the receiver has. If the list is empty, a difference starts from the last exchanged model.
+     * @param bases        the exchanged models that the receiver has
+     * @param receiver     the name of the receiver, or null. Without bases, a difference starts from the models that this receiver got before. Without a
+     *                     receiver, it starts from the last exchanged model.
+     * @param exchange     the last import or export after which the receiver had the same data, or null
      */
-    public record Content(boolean isDifference, List<String> bases) {
+    public record Content(boolean isDifference, List<String> bases, String receiver, ExchangeLog.Entry exchange) {
     }
 
     /**
@@ -157,7 +166,7 @@ public class ModelExport {
     }
 
     /** The models of the receiver, with the names of their graphs. The user must be able to read them. */
-    // [impl->dsn~difference-model-export~4]
+    // [impl->dsn~difference-model-export~5]
     private Map<String, Register.Entry> bases(String dataset, List<String> models) {
         var known = exporter.models(dataset, models);
         var access = users.forReading(dataset);
@@ -175,18 +184,40 @@ public class ModelExport {
         return result;
     }
 
+    /** The last model of each graph that the receiver has, as the exchange log tells. */
+    // [impl->dsn~receivers~1]
+    private Map<String, Register.Entry> received(String dataset, Content content, List<String> graphs) {
+        var versions = exporter.versions(dataset, graphs).stream().collect(Collectors.toMap(Register.Entry::model, Function.identity(), (one, other) -> one));
+        var exchange = content.exchange();
+        var receiver = exchange == null ? content.receiver() : exchange.receiver();
+        var last = new HashMap<String, Register.Entry>();
+        if (receiver == null) {
+            // An archive can contain more than one version of the same data.
+            exchange.models().stream().map(versions::get).filter(Objects::nonNull)
+                    .forEach(entry -> last.merge(entry.graph(), entry, (one, other) -> ModelHeaders.compareVersions(one.version(), other.version()) >= 0 ? one : other));
+        } else {
+            log.sent(dataset, receiver, versions.keySet(), exchange == null ? Long.MAX_VALUE : exchange.id()).forEach(model -> last.putIfAbsent(versions.get(model).graph(), versions.get(model)));
+        }
+        return exporter.models(dataset, last.values().stream().map(Register.Entry::model).toList()).values().stream().collect(Collectors.toMap(Register.Entry::graph, Function.identity()));
+    }
+
     private Prepared prepare(String dataset, Context context, List<String> graphs, Content content, Exchange record, long others) {
         var bases = bases(dataset, content.bases());
+        boolean isFromLog = content.isDifference() && bases.isEmpty() && (content.receiver() != null || content.exchange() != null);
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
         // Find a problem before the register changes and before the client gets the first model.
         var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
                 false, model -> check(dataset, context, model));
+        if (isFromLog) {
+            bases.putAll(received(dataset, content, models.stream().map(model -> model.entry().graph()).toList()));
+        }
         var files = models.stream().map(model -> {
-            var previous = !content.isDifference() ? null : bases.isEmpty() ? exporter.previous(dataset, model.entry()) : bases.get(model.entry().graph());
+            var previous = !content.isDifference() ? null : bases.isEmpty() && !isFromLog ? exporter.previous(dataset, model.entry()) : bases.get(model.entry().graph());
             return new File(model, previous, previous == null ? null : previous.revision());
             // The receiver has this model.
         }).filter(file -> file.previous() == null || !file.previous().model().equals(file.model().entry().model())).toList();
         if (files.isEmpty()) {
+            record.result = ExchangeLog.Result.NO_CHANGE;
             throw new VersionException(Code.NOT_FOUND, "There is no difference. The data did not change after these models.");
         }
         files.forEach(file -> record.models.add(file.model().entry().model()));

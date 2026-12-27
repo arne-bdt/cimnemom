@@ -112,7 +112,7 @@ export function readTable(text, separator = undefined) {
   return rows.filter((row) => row.length > 1 || row[0])
 }
 
-const FORMULA = /^[=+@\t\r]|^-(?![\d.])/
+const FORMULA = /^[=+@\t\r]|^-(?![\d.,]*(?:e[+-]?\d+)?$)/i
 /** A text that a spreadsheet can execute as a formula gets an apostrophe. The import deletes it again. */
 export const writeCell = (value) => `"${(FORMULA.test(value) || /^'+[=+@\t\r-]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`
 const readCell = (value) => /^'+[=+@\t\r-]/.test(value) ? value.slice(1) : value

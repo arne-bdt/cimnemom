@@ -3,9 +3,12 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -17,6 +20,8 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -32,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The names of the objects in other systems, as CSV files. */
-// [impl->dsn~external-names-interface~1]
+// [impl->dsn~external-names-interface~2]
 @RestController
 class NamesController {
 
@@ -41,9 +46,11 @@ class NamesController {
     private final StoreClient store;
     private final ModelChanges changes;
     private final Users users;
+    private final WorkingDataCache workingData;
     private final long maxBytes;
 
-    NamesController(StoreClient store, ModelChanges changes, Users users, NmmSettings settings) {
+    NamesController(StoreClient store, ModelChanges changes, Users users, WorkingDataCache workingData, NmmSettings settings) {
+        this.workingData = workingData;
         this.store = store;
         this.changes = changes;
         this.users = users;
@@ -67,7 +74,9 @@ class NamesController {
     ResponseEntity<Commit> put(@PathVariable String dataset, @PathVariable String system, @RequestParam String mas, HttpServletRequest request) throws IOException {
         var graph = graph(dataset, system, mas);
         var content = ExternalNames.read(new LimitedInputStream(request.getInputStream(), maxBytes));
-        return replace(dataset, Version.of(request), graph, content, "Load the names of " + system);
+        var version = Version.of(request);
+        requireSameAuthority(dataset, version, mas);
+        return replace(dataset, version, graph, content, "Load the names of " + system);
     }
 
     @Needs(Right.EDIT)
@@ -80,6 +89,16 @@ class NamesController {
         var graph = ExternalNames.graph(system, mas);
         users.forReading(dataset).requireRead(graph);
         return graph;
+    }
+
+    /** The name of a graph contains a short form of the authority. The list must not replace the list of a different authority with the same short form. */
+    private void requireSameAuthority(String dataset, Version version, String mas) {
+        var owner = Part.owner(mas);
+        var known = workingData.of(dataset, version.start(store, dataset).commit()).values().stream().filter(data -> data.part().owner().equals(owner))
+                .map(WorkingData::authority).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (!known.isEmpty() && !known.contains(mas) && !mas.equals(owner)) {
+            throw new VersionException(Code.MODEL_CONFLICT, "The data with the short name " + owner + " belongs to the authority " + known.iterator().next() + ", and not to " + mas + ".");
+        }
     }
 
     private static void requireList(RemoteState state, Node graph) {

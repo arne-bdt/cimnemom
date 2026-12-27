@@ -38,9 +38,9 @@ class ExternalNamesTest {
     // [utest->dsn~external-names~1]
     @Test
     void aSpreadsheetDoesNotExecuteAName() throws IOException {
-        for (var name : new String[]{"=1+1", "+49", "@x", "-x", "'=1", "-5", "'x", "O'Neil"}) {
-            var text = write(read("Identifier,External name\n" + ID + ",\"" + (name.matches("(?s)[=+@].*|-x|'=.*") ? "'" + name : name) + "\"\n"));
-            assertThat(text.lines().toList().get(1)).doesNotContainPattern(",\"?[=+@]").doesNotContain(",-x");
+        for (var name : new String[]{"=1+1", "+49", "@x", "-x", "'=1", "-5", "-1.5E-3", "-2+3+cmd|' /C calc'!A0", "'x", "O'Neil"}) {
+            var text = write(read("Identifier,External name\n" + ID + ",\"" + (name.matches("(?s)[=+@].*|-x|-2.*|'=.*") ? "'" + name : name) + "\"\n"));
+            assertThat(text.lines().toList().get(1)).doesNotContainPattern(",\"?[=+@]").doesNotContain(",-x").doesNotContainPattern(",\"?-2");
             assertThat(read(text).stream().map(triple -> triple.getObject().getLiteralLexicalForm())).containsExactly(name);
         }
     }

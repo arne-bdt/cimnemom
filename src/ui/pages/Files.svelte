@@ -3,7 +3,7 @@
   import { CONTENTS, may, mayChange, saveContent, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
-  import { describeFile, exportPath, FORMATS, importPath, loadPath, runSteps, save, startsOf, typeOf, viewPath } from '../lib/files.js'
+  import { describeFile, exportPath, FORMATS, importPath, loadPath, receiversOf, runSteps, save, startsOf, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { createBranch, isEdit, problemOfBranch, readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -69,21 +69,23 @@
   let start = $state('')
   let starts = $state.raw([])
   let hasNoStarts = $state(false)
-  const startsFrom = $derived(starts.find(({ time }) => time === start))
+  let receiver = $state('')
+  let receivers = $state.raw([])
   $effect(() => {
     void changes
-    if (!isDifference || format !== 'cimxml') return
+    if (!data.dataset || data.problem || format !== 'cimxml') return
     const request = new AbortController()
     read(`${data.base}/cimxml/log`, request.signal).then((log) => {
       starts = startsOf(log)
+      receivers = receiversOf(log)
       hasNoStarts = false
       // After a change of the dataset, the old choice does not apply.
-      if (!starts.some(({ time }) => time === start)) start = ''
-    }).catch(() => { if (!request.signal.aborted) { starts = []; start = ''; hasNoStarts = true } })
+      if (!starts.some(({ id }) => `${id}` === start)) start = ''
+    }).catch(() => { if (!request.signal.aborted) { starts = []; receivers = []; start = ''; hasNoStarts = true } })
     return () => request.abort()
   })
   const exportFiles = () => run([['Export', async () => {
-    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times, startsFrom?.models) : viewPath(data.base, parameters, format))
+    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times, start, receiver) : viewPath(data.base, parameters, format))
     save(file.name, file.content)
     return describeFile(file)
   }]])
@@ -225,9 +227,12 @@
           {#each choices as { text } (text)}<SelectItem value={text} {text} />{/each}
         </Select>
       {/if}
-      {#if format === 'cimxml'}<Checkbox labelText="Only the differences from an earlier version" bind:checked={isDifference} />
+      {#if format === 'cimxml'}
+        <TextInput size="sm" labelText="Receiver" placeholder="for example Coordination centre" helperText="Not mandatory. The server records who gets which version." list="receivers" bind:value={receiver} />
+        <datalist id="receivers">{#each receivers as name (name)}<option value={name}></option>{/each}</datalist>
+        <Checkbox labelText="Only the differences from an earlier version" bind:checked={isDifference} />
         {#if isDifference}<Select size="sm" labelText="The receiver has" helperText={hasNoStarts ? 'The list of the last exchanges is not available now.' : 'Data without an earlier version is complete in the file.'} bind:selected={start}>
-          <SelectItem value="" text="the last exchanged version" />{#each starts as { time, text } (time)}<SelectItem value={time} {text} />{/each}
+          <SelectItem value="" text={receiver.trim() ? 'all that it got before' : 'the last exchanged version'} />{#each starts as { id, text } (id)}<SelectItem value={`${id}`} {text} />{/each}
         </Select>{/if}{/if}
       <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
     </section>
@@ -271,9 +276,9 @@
     <Loader load={loadLog}>
       {#snippet children(log)}
         {#if log.length}
-          <Table label="Last imports and exports" columns={['Time', 'Type', 'Result', 'Author', 'Models']}>
+          <Table label="Last imports and exports" columns={['Time', 'Type', 'Result', 'Author', 'Receiver', 'Models']}>
             {#each log.slice(0, 20) as item}
-              <tr><td><Time time={item.time} /></td><td>{item.type.toLowerCase()}</td><td class="text">{RESULTS[item.result] ?? item.result.toLowerCase()}{item.detail ? `: ${item.detail}` : ''}</td><td>{item.author}</td><td class="number">{item.models.length}</td></tr>
+              <tr><td><Time time={item.time} /></td><td>{item.type.toLowerCase()}</td><td class="text">{RESULTS[item.result] ?? item.result.toLowerCase()}{item.detail ? `: ${item.detail}` : ''}</td><td>{item.author}</td><td>{item.receiver ?? ''}</td><td class="number">{item.models.length}</td></tr>
             {/each}
           </Table>
         {:else}<p>There was no import and no export.</p>{/if}

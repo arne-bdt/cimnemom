@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
-import { exportPath, importPath, loadPath, runSteps, startsOf, typeOf, describeFile, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
+import { exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
 import * as objects from '../../src/ui/lib/objects.js'
 import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
 import { iri, commonProperties, homes, rank, readClasses } from '@cimnemom/cim'
@@ -156,18 +156,21 @@ describe('the files', () => {
     expect([typeOf('a.ZIP'), typeOf('a.xml'), typeOf('a.rdf')]).toEqual(['application/zip', 'application/xml', 'application/xml'])
     expect(importPath('/g', 'my branch', 'common')).toBe('/g/cimxml?branch=my+branch&kind=common')
     expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true)).toBe('/g/cimxml?mas=a&difference=true')
-    expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true, [], ['m1', 'm2'])).toBe('/g/cimxml?mas=a&difference=true&base=m1&base=m2')
+    expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true, [], '12')).toBe('/g/cimxml?mas=a&difference=true&exchange=12')
+    // [utest->dsn~receivers~1]
+    expect(exportPath('/g', new URLSearchParams(), true, [], '', ' Centre A ')).toBe('/g/cimxml?difference=true&receiver=Centre+A')
+    expect(receiversOf([{ receiver: 'B' }, { receiver: null }, { receiver: 'A' }, { receiver: 'B' }])).toEqual(['A', 'B'])
     expect(exportPath('/g', new URLSearchParams({ mas: 'a', scenarioTime: 'x', start: 'SV' }), false, ['1', '2', '3'])).toBe('/g/cimxml?mas=a&scenarioTime=1&until=3')
   })
-  // [utest->dsn~ui-export~2]
+  // [utest->dsn~ui-export~3]
   it('can start from an earlier exchange', () => {
-    const entry = (type, result, number, time = '2026-01-01T00:00:00Z') => ({ time, type, result, models: Array.from({ length: number }, (_, index) => `m${index}`) })
+    const entry = (type, result, number, time = '2026-01-01T00:00:00Z') => ({ id: number, time, type, result, models: Array.from({ length: number }, (_, index) => `m${index}`) })
     const starts = startsOf([entry('EXPORT', 'DONE', 1), entry('EXPORT', 'FAILED', 1), entry('IMPORT', 'DONE', 2), entry('EXPORT', 'DONE', 101), entry('IMPORT', 'NO_CHANGE', 0)])
-    expect(starts.map(({ text, models }) => [text.replace(/of .* \(/, 'of … ('), models])).toEqual([['the export of … (1 model)', ['m0']], ['the import of … (2 models)', ['m0', 'm1']]])
+    expect(starts.map(({ id, text }) => [id, text.replace(/of .* \(/, 'of … (')])).toEqual([[1, 'the export of … (1 model)'], [2, 'the import of … (2 models)'], [101, 'the export of … (101 models)']])
     // Two exchanges in one second have different texts.
     expect(startsOf([1, 2].map((number) => entry('EXPORT', 'DONE', 1, `2026-01-01T00:00:00.${number}Z`))).map(({ text }) => text.match(/exactly (\S+) /)[1])).toEqual(['00:00:00.1', '00:00:00.2'])
   })
-  // [utest->dsn~ui-export~2]
+  // [utest->dsn~ui-export~3]
   it('have an address for each type of export', () => {
     expect(viewPath('/g', new URLSearchParams({ mas: 'a' }), 'jelly')).toBe('/g/context/data?mas=a&format=jelly')
     expect(scenarioPath('a b', { branch: 'x' }, true)).toBe('/a%20b/scenario/cimxml?branch=x&difference=true')

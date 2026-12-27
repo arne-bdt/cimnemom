@@ -16,14 +16,17 @@ export function readList(graph) {
 const compare = (a, b) => a.localeCompare(b, 'en', { numeric: true })
 const byList = (a, b) => compare(a.system, b.system) || compare(a.authority, b.authority) || compare(a.name ?? '', b.name ?? '')
 
-// [impl->dsn~ui-external-names~1]
+// [impl->dsn~ui-external-names~2]
 export const namesOfObjectQuery = (object) => `SELECT ?list ?name WHERE { GRAPH ?list { ${iri(object)} ${IDENTIFIER} ?name } ${IS_LIST} }`
 export const readNamesOfObject = (rows) => rows.map((row) => ({ ...readList(row.list.value), name: row.name.value })).sort(byList)
 
-/** The objects with such a name in a different system. */
-export const findQuery = (search) => `SELECT ?list ?object ?name WHERE {
+const isIn = (graphs) => `EXISTS { ${inGraphs(graphs, '?object a ?type')} }`
+
+/** The objects of the context with such a name in a different system. */
+export const findQuery = (search, graphs) => `SELECT ?list ?object ?name WHERE {
   GRAPH ?list { ?object ${IDENTIFIER} ?name . FILTER(${nameFilter(search.trim())}) }
   ${IS_LIST}
+  FILTER ${isIn(graphs)}
 }
 LIMIT ${LIMIT}`
 /** A map from the object to its names. */
@@ -38,27 +41,46 @@ export const LISTS = `SELECT ?list (COUNT(?name) AS ?count) WHERE {
   ${IS_LIST}
 }
 GROUP BY ?list`
-/** One name for more than one object. This can be correct, for example for a line with many segments. */
-export const SHARED = `SELECT ?list ?name (COUNT(?object) AS ?count) WHERE {
+/** The number of the names with more than one object. This can be correct, for example for a line with many segments. */
+export const SHARED = `SELECT ?list (COUNT(?name) AS ?count) WHERE {
+  { SELECT ?list ?name WHERE { GRAPH ?list { ?object ${IDENTIFIER} ?name } ${IS_LIST} } GROUP BY ?list ?name HAVING (COUNT(?object) > 1) }
+}
+GROUP BY ?list`
+/** The number of the names whose object is not in the graphs of the context. */
+export const unknownQuery = (graphs) => `SELECT ?list (COUNT(?name) AS ?count) WHERE {
   GRAPH ?list { ?object ${IDENTIFIER} ?name }
   ${IS_LIST}
+  FILTER NOT ${isIn(graphs)}
 }
-GROUP BY ?list ?name
-HAVING (COUNT(?object) > 1)
-LIMIT ${LIMIT}`
-/** Names whose object is not in the graphs of the context. */
-export const unknownQuery = (graphs) => `SELECT ?list ?object ?name WHERE {
-  GRAPH ?list { ?object ${IDENTIFIER} ?name }
-  ${IS_LIST}
-  FILTER NOT EXISTS { ${inGraphs(graphs, '?object a ?type')} }
-}
-LIMIT ${LIMIT}`
+GROUP BY ?list`
 
-export function readLists(lists, shared, unknown) {
-  const of = (rows, graph, read) => rows.filter((row) => row.list?.value === graph).map(read).sort((a, b) => compare(a.name, b.name))
-  return lists.filter((row) => row.list).map((row) => ({ ...readList(row.list.value), count: Number(row.count.value),
-    shared: of(shared, row.list.value, (item) => ({ name: item.name.value, count: Number(item.count.value) })),
-    unknown: of(unknown, row.list.value, (item) => ({ name: item.name.value, object: item.object.value })) })).sort(byList)
+/** The page shows only the first names of a list. The numbers are for all names. */
+export const SHOWN = 100
+export const sharedNamesQuery = (list) => `SELECT ?name (COUNT(?object) AS ?count) WHERE {
+  GRAPH ${iri(list)} { ?object ${IDENTIFIER} ?name }
+}
+GROUP BY ?name
+HAVING (COUNT(?object) > 1)
+ORDER BY ?name
+LIMIT ${SHOWN}`
+export const unknownNamesQuery = (list, graphs) => `SELECT ?object ?name WHERE {
+  GRAPH ${iri(list)} { ?object ${IDENTIFIER} ?name }
+  FILTER NOT ${isIn(graphs)}
+}
+ORDER BY ?name ?object
+LIMIT ${SHOWN}`
+
+/** Read the lists with their numbers, and the first names with a problem. */
+export async function readLists(ask, graphs) {
+  const [lists, shared, unknown] = await Promise.all([ask(LISTS), ask(SHARED), graphs.length ? ask(unknownQuery(graphs)) : []])
+  const number = (rows, graph) => Number(rows.find((row) => row.list?.value === graph)?.count.value ?? 0)
+  const found = await Promise.all(lists.filter((row) => row.list).map(async ({ list: { value: graph } }) => {
+    const numbers = { count: number(lists, graph), sharedCount: number(shared, graph), unknownCount: number(unknown, graph) }
+    const [names, objects] = await Promise.all([numbers.sharedCount ? ask(sharedNamesQuery(graph)) : [], numbers.unknownCount ? ask(unknownNamesQuery(graph, graphs)) : []])
+    return { ...readList(graph), ...numbers, shared: names.map((row) => ({ name: row.name.value, count: Number(row.count.value) })),
+      unknown: objects.map((row) => ({ name: row.name.value, object: row.object.value })) }
+  }))
+  return found.sort(byList)
 }
 
 export const listPath = (base, version, { system, authority }) => `${base}/names/${encodeURIComponent(system)}?${new URLSearchParams({ ...version, mas: authority })}`

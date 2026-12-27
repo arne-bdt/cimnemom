@@ -25,7 +25,7 @@ class NamesTest extends PermissionTestBase {
                   {"subject":"user:reader","mas":"http://example.org/north","profile":"GIS","operations":["READ"]},"""));
     }
 
-    // [utest->dsn~external-names-interface~1]
+    // [utest->dsn~external-names-interface~2]
     @Test
     void aListIsAPartOfTheVersions() throws Exception {
         loadSecret();
@@ -44,9 +44,12 @@ class NamesTest extends PermissionTestBase {
         assertThat(as(ANNA, "DELETE", path("GIS", "work"), null).statusCode()).isEqualTo(201);
         assertThat(as(ANNA, "DELETE", path("GIS", "work"), null).statusCode()).isEqualTo(404);
         assertProblem(as(ANNA, "PUT", path("GIS", "work"), "a,b\n", "Content-Type", "text/csv"), 400, "invalid");
+        // A different authority with the same short name cannot replace the list.
+        var other = path("GIS", "work").replace(encode(NORTH), encode(NORTH.replace("http:", "https:")));
+        assertProblem(as(ANNA, "PUT", other, "Identifier,External name\n" + LINE + ",4713\n", "Content-Type", "text/csv"), 409, "model_conflict");
     }
 
-    // [utest->dsn~external-names-interface~1]
+    // [utest->dsn~external-names-interface~2]
     // [utest->dsn~grants~4]
     @Test
     void aSystemNeedsAPermissionLikeAProfile() throws Exception {

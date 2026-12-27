@@ -468,7 +468,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("POST", "/" + dataset + "/version/commits", "X y", "Content-Type", "text/rdf-patch"), 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void importsAndExportsModels() throws Exception {
         var first = load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -491,7 +491,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("GET", "/" + dataset + "/cimxml?graph=" + encode("http://example.org/none"), null), 404, "not_found");
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void importsAnArchiveInOneCommit() throws Exception {
         var m3 = "33333333-3333-4333-8333-333333333333";
@@ -504,7 +504,7 @@ class ServerTest extends ServerTestBase {
         assertThat(send("GET", "/" + dataset + "/version/history", null).body().split("\"id\"")).hasSize(4);
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void rejectsIncorrectArchives() throws Exception {
         assertProblem(load("no archive".getBytes(StandardCharsets.UTF_8), "application/zip"), 400, "invalid");
@@ -582,7 +582,7 @@ class ServerTest extends ServerTestBase {
         }
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void handlesSpecialArchives() throws Exception {
         var archive = zip(full(M1, "a", false));
@@ -596,7 +596,7 @@ class ServerTest extends ServerTestBase {
         assertThat(entries("")).containsExactly(M1 + ".xml");
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void theClientTellsThePurposeOfAFile() throws Exception {
         var boundary = full(M1, "a", false).getBytes(StandardCharsets.UTF_8);
@@ -609,7 +609,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(unknown, 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void theKeywordTellsThePurposeOfADataset() throws Exception {
         assertThat(load(CimXmlTest.dataset(M1, "BD", "a").getBytes(StandardCharsets.UTF_8), "application/xml").statusCode()).isEqualTo(201);
@@ -640,7 +640,7 @@ class ServerTest extends ServerTestBase {
         return names;
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void aDifferenceArchiveContainsFullModelsForNewData() throws Exception {
         load(zip(full(M1, "a", false), full(M2, "b", false).replace("example.org/north", "example.org/south")), "application/zip");
@@ -752,7 +752,7 @@ class ServerTest extends ServerTestBase {
                 .isEqualTo(201);
     }
 
-    // [utest->dsn~exchange-log~2]
+    // [utest->dsn~exchange-log~3]
     @Test
     void recordsImportsAndExports() throws Exception {
         var path = "/" + dataset + "/cimxml";
@@ -772,7 +772,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("GET", path + "/log?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void theLimitAppliesToAllLevelsOfAnArchive() throws Exception {
         var out = new ByteArrayOutputStream();

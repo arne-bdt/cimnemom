@@ -292,7 +292,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~model-export~3]
-    // [utest->dsn~cimxml-interface~9]
+    // [utest->dsn~cimxml-interface~10]
     @Test
     void anExportRegistersNewModelsOneTime() throws Exception {
         loadNorth();

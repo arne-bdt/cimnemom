@@ -26,6 +26,12 @@ public class Exchanges {
         UUID commit;
         Result result = Result.DONE;
         String detail;
+        String receiver;
+
+        /** The system or the organization that gets the export, or null. */
+        public void setReceiver(String receiver) {
+            this.receiver = receiver;
+        }
     }
 
     public interface Action<T> {
@@ -45,13 +51,14 @@ public class Exchanges {
         try {
             return action.execute(exchange);
         } catch (IOException | RuntimeException e) {
-            exchange.result = Result.FAILED;
+            // An export without a difference also gives the client an error, but nothing is wrong.
+            exchange.result = exchange.result == Result.NO_CHANGE ? Result.NO_CHANGE : Result.FAILED;
             exchange.detail = users.visible(String.valueOf(e.getMessage()));
             throw e;
         } finally {
             try {
-                log.add(dataset, new ExchangeLog.Entry(Instant.now().truncatedTo(ChronoUnit.MILLIS), type,
-                        exchange.result, author, exchange.commit, exchange.models, exchange.detail));
+                log.add(dataset, new ExchangeLog.Entry(0, Instant.now().truncatedTo(ChronoUnit.MILLIS), type,
+                        exchange.result, author, exchange.commit, exchange.models, exchange.detail, exchange.receiver));
             } catch (RuntimeException e) {
                 // The import is complete at this time. An error message would tell the client the opposite.
                 LOG.error("The server cannot write the exchange log of {}", dataset, e);

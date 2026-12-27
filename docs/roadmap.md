@@ -177,7 +177,7 @@ The pages for [projects](design/projects.md#pages-of-the-projects) and for the [
 
 Goal: cimnemom operates as the central model source for many systems and for European network models.
 
-These parts operate: [messages about changes](design/contexts.md#messages-about-changes), the [interface for modules](design/power-flow.md#interface-of-a-module), and measurements for operators. All other parts are open.
+These parts operate: [messages about changes](design/contexts.md#messages-about-changes), the [record of receivers](design/model-exchange.md#receivers-of-exports), the [interface for modules](design/power-flow.md#interface-of-a-module), and measurements for operators. All other parts are open.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|

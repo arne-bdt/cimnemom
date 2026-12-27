@@ -22,6 +22,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -57,6 +58,9 @@ public final class Importer {
 
         /** All exchanged models of some working data. */
         List<Register.Entry> exchanged(Node graph);
+
+        /** The information about the working data of any commit. */
+        Map<Node, WorkingData> data(UUID commit);
 
         /** Test if the history of the branch contains a commit. */
         boolean contains(UUID commit);
@@ -120,6 +124,7 @@ public final class Importer {
     /** All models of the request, by their identifiers. */
     private final Map<String, Model> models = new LinkedHashMap<>();
     private final Map<String, Candidate> candidates = new LinkedHashMap<>();
+    private List<CimDatasetGraph> documents = List.of();
     /** The model that each difference model of the request changes. */
     private final Map<String, String> bases = new HashMap<>();
 
@@ -155,7 +160,7 @@ public final class Importer {
     }
 
     /** The identifiers in the headers. One request to the register is quicker than many. */
-    private static Set<String> identifiers(List<CimDatasetGraph> documents) {
+    static Set<String> identifiers(List<CimDatasetGraph> documents) {
         var ids = new LinkedHashSet<String>();
         for (var document : documents) {
             ids.add(CimXml.model(document).toString());
@@ -168,6 +173,7 @@ public final class Importer {
     }
 
     public Plan plan(List<CimDatasetGraph> documents) {
+        this.documents = documents;
         register.models(identifiers(documents));
         // The commit contains the received header. It is sufficient if the register does not have the entry.
         for (var data : newest.values()) {
@@ -292,17 +298,50 @@ public final class Importer {
         if (current == null || entry == null || !base.part().equals(model.part()) || current.revision().equals(entry.revision())) {
             return;
         }
+        // The branch contained this model before, for example after a user combined it with newer data.
+        var known = register.model(model.model().toString());
+        if (known != null && reader.contains(known.revision())) {
+            return;
+        }
         boolean isEdited = current.receivedHeader().isEmpty();
         if (isEdited && isNewer(model, current)) {
-            throw VersionException.combinable("The working data " + current.part().model() + " changed after the import of the model "
-                    + base.model() + ". The difference model does not contain these changes. Make a branch at the commit of this model, import the difference model there, and merge the branches.", startOf(base.model().toString()));
+            throw combinable("The working data " + current.part().model() + " changed after the import of the model "
+                    + base.model() + ". The difference model does not contain these changes. Make a branch at the commit of this model, import the difference model there, and merge the branches.", start());
         }
     }
 
-    /** The commit with the model that a difference model changes. It is null if the branch does not contain it, because a merge then also adds other changes. */
-    private UUID startOf(String base) {
-        var entry = register.model(base);
-        return entry != null && reader.contains(entry.revision()) ? entry.revision() : null;
+    private VersionException combinable(String text, UUID start) {
+        return VersionException.combinable(start == null && documents.size() > 1 ? text + " You can also send each file separately." : text, start);
+    }
+
+    /**
+     * The commit at which a client can import the complete request. All its difference models must change the data of this commit. Otherwise a part of
+     * the request would have no effect.
+     *
+     * @return null if the branch has no such commit. It is also null for full models, because they replace data and do not contain changes.
+     */
+    private UUID start() {
+        var sent = documents.stream().map(document -> CimXml.model(document).toString()).collect(Collectors.toSet());
+        var entries = new ArrayList<Register.Entry>();
+        for (var document : documents) {
+            var ids = CimXml.supersedes(document);
+            var entry = ids.stream().map(register::model).filter(Objects::nonNull).findFirst();
+            if (!document.isDifferenceModel()) {
+                return null;
+            }
+            if (ids.stream().noneMatch(sent::contains)) {
+                if (entry.isEmpty()) {
+                    return null;
+                }
+                entries.add(entry.get());
+            }
+        }
+        // The identifiers of the commits contain their time. An earlier commit does not contain the last model.
+        return entries.stream().map(Register.Entry::revision).max(Comparator.comparing(UUID::toString)).filter(reader::contains).filter(commit -> {
+            var data = reader.data(commit);
+            return entries.stream().map(entry -> Optional.ofNullable(data.get(NodeFactory.createURI(entry.graph()))).filter(item -> item.revision().equals(entry.revision())))
+                    .allMatch(Optional::isPresent);
+        }).orElse(null);
     }
 
     // Known models
@@ -414,7 +453,7 @@ public final class Importer {
     }
 
     /** Two difference models can change the same model. Each one contains only its own changes, and the changes of the other one would disappear. */
-    // [impl->dsn~difference-model-import~7]
+    // [impl->dsn~difference-model-import~8]
     private void requireNothingLost(Candidate last, List<Candidate> group, WorkingData current) {
         var id = last.model.model().toString();
         if (!bases.containsKey(id)) {
@@ -429,9 +468,9 @@ public final class Importer {
         var before = previousVersions(id);
         others.stream().filter(other -> !before.contains(other))
                 .filter(other -> !Collections.disjoint(previousVersions(other), before)).findFirst().ifPresent(other -> {
-                    throw VersionException.combinable("The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
-                            + " also comes from an earlier version, and its changes would disappear. Make a branch at the commit of the earlier version, import the difference model there, and merge the branches.",
-                            current != null && other.equals(current.imported()) ? startOf(bases.get(id)) : null);
+                    throw combinable("The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
+                            + " also comes from an earlier version, and its changes would disappear. If the sender knows this model, ask for the differences from it. Otherwise make a branch at the commit of the earlier version, import the difference model there, and merge the branches.",
+                            current != null && other.equals(current.imported()) ? start() : null);
                 });
     }
 

@@ -260,7 +260,7 @@ public final class CimXml {
     }
 
     /** Apply a difference model to the model that it supersedes. */
-    // [impl->dsn~difference-model-import~7]
+    // [impl->dsn~difference-model-import~8]
     public Model difference(CimDatasetGraph document, Model base, Part.Target target) {
         var iri = model(document);
         if (base.model().equals(iri)) {
@@ -429,7 +429,7 @@ public final class CimXml {
     }
 
     /** Write the difference between two versions of a part as a difference model. */
-    // [impl->dsn~difference-model-export~4]
+    // [impl->dsn~difference-model-export~5]
     public void writeDifference(Graph oldHeader, Graph from, Graph newHeader, Graph to, OutputStream out) {
         var oldModel = requireModel(oldHeader);
         var newModel = checkHeader(newHeader);

@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
@@ -24,12 +25,13 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Reads CIMXML models of other systems into a branch. */
-// [impl->dsn~cimxml-interface~9]
+// [impl->dsn~cimxml-interface~10]
 @Component
 public class ModelImport {
 
@@ -72,7 +74,7 @@ public class ModelImport {
             var schemasKey = schemas.key(known);
             var cimXml = schemas.of(known);
             var models = files.read(cimXml);
-            models.forEach(model -> record.models.add(model.getModelHeader().getModel().toString()));
+            models.forEach(model -> record.models.add(CimXml.model(model).toString()));
             var result = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, models, target, shapes, disable));
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
@@ -98,6 +100,11 @@ public class ModelImport {
             }
 
             @Override
+            public Map<Node, WorkingData> data(UUID commit) {
+                return workingData.of(dataset, commit);
+            }
+
+            @Override
             public boolean contains(UUID commit) {
                 return store.contains(dataset, head, commit);
             }
@@ -109,11 +116,16 @@ public class ModelImport {
         };
     }
 
-    /** A temporary branch can disappear with its commits. The register must not refer to them, because a client can send the models again. */
+    /**
+     * A temporary branch can disappear with its commits. The register must not refer to them, because a client can send the models again. Also, a
+     * difference model must not start from such a model, because its content is unknown.
+     *
+     * @param present the working data of the branch. Its commits are known.
+     */
     // [impl->dsn~edit-session~1]
-    private void forgetDiscarded(String dataset, List<CimDatasetGraph> models) {
-        var ids = models.stream().map(model -> model.getModelHeader().getModel().toString()).toList();
-        var discarded = register.models(dataset, ids).values().stream().map(Register.Entry::revision).distinct()
+    private void forgetDiscarded(String dataset, List<CimDatasetGraph> models, Collection<WorkingData> present) {
+        var known = present.stream().map(WorkingData::revision).collect(Collectors.toSet());
+        var discarded = register.models(dataset, Importer.identifiers(models)).values().stream().map(Register.Entry::revision).distinct().filter(revision -> !known.contains(revision))
                 .filter(revision -> !store.contains(dataset, revision, revision)).toList();
         if (!discarded.isEmpty()) {
             register.delete(dataset, discarded);
@@ -127,14 +139,15 @@ public class ModelImport {
         if (!schemas.key(start).equals(schemasKey)) {
             throw new VersionException(Code.MODEL_CONFLICT, "A different client changed the schemas during the import. Send the files again.");
         }
-        forgetDiscarded(dataset, models);
-        var plan = new Importer(start, workingData.of(dataset, head), cimXml, reader(dataset, head, users.forChange(dataset, version.branch())), target,
+        var newest = workingData.of(dataset, head);
+        forgetDiscarded(dataset, models, newest.values());
+        var plan = new Importer(start, newest, cimXml, reader(dataset, head, users.forChange(dataset, version.branch())), target,
                 Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(models);
         users.requireAnyChange(dataset, version.branch(), plan.sent());
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
-            var newest = store.head(dataset, version.branch());
-            if (!newest.equals(head)) {
-                throw new VersionException(Code.PRECONDITION_FAILED, "The newest commit of the branch is " + newest + ", and not " + head);
+            var last = store.head(dataset, version.branch());
+            if (!last.equals(head)) {
+                throw new VersionException(Code.PRECONDITION_FAILED, "The newest commit of the branch is " + last + ", and not " + head);
             }
         }
         var options = CommitOptions.NONE.withId(plan.main().commit());
@@ -143,14 +156,14 @@ public class ModelImport {
         }
         var info = version.info("Import " + (models.size() == 1 ? models.getFirst().getModelHeader().getModel() : models.size() + " models"));
         // The commits beside the branch come first. If the main commit fails, nobody can see them.
-        Commit last = null;
+        Commit older = null;
         for (var step : plan.beside()) {
-            var older = new Commit.Info(info.author(), "Older versions: " + info.message().substring(0, Math.min(info.message().length(), 1000)));
-            last = changes.commit(dataset, version.branch(), head, older, step.changes(), CommitOptions.NONE.withId(step.commit()).beside()).commit();
+            var olderInfo = new Commit.Info(info.author(), "Older versions: " + info.message().substring(0, Math.min(info.message().length(), 1000)));
+            older = changes.commit(dataset, version.branch(), head, olderInfo, step.changes(), CommitOptions.NONE.withId(step.commit()).beside()).commit();
         }
         var result = plan.main().changes().isEmpty() && shapes == null ? new ModelChanges.Result(head, null)
                 : changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         register.add(dataset, plan.entries());
-        return result.commit() == null && last != null ? new ModelChanges.Result(head, last) : result;
+        return result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result;
     }
 }

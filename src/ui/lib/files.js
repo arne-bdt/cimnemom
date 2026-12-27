@@ -12,22 +12,25 @@ export function importPath(base, branch, kind = '') {
   return `${base}/cimxml?${parameters}`
 }
 
-/** A longer list of models does not fit into an address. */
-const MOST_BASES = 100
-/** The exchanges from which a difference can start, from new to old. The receiver of the file has the models of this exchange. */
+/** The exchanges from which a difference can start, from new to old. After this exchange, the receiver of the file had the same data. */
 export function startsOf(log) {
-  const found = log.filter(({ result, models }) => result === 'DONE' && models.length && models.length <= MOST_BASES).slice(0, 20)
+  const found = log.filter(({ result, models }) => result === 'DONE' && models.length).slice(0, 20)
   const same = Object.groupBy(found, ({ time }) => showTime(time))
   // Many files can arrive in one second.
   const exact = ({ time }) => same[showTime(time)].length > 1 ? `, exactly ${time.slice(11).replace('Z', '')}` : ''
-  return found.map((item) => ({ time: item.time, models: item.models, text: `the ${item.type.toLowerCase()} of ${showTime(item.time)}${exact(item)} (${counted(item.models.length, 'model')})` }))
+  return found.map((item) => ({ id: item.id, text: `the ${item.type.toLowerCase()} of ${showTime(item.time)}${exact(item)}${item.receiver ? ` for ${item.receiver}` : ''} (${counted(item.models.length, 'model')})` }))
 }
+
+// [impl->dsn~receivers~1]
+/** The names of the receivers in the last exchanges. */
+export const receiversOf = (log) => [...new Set(log.map(({ receiver }) => receiver).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 
 /**
  * @param times the times of a day or of all data. With an empty list, the export contains the selected time.
- * @param models the models from which the differences start. With an empty list, they start from the last exchanged version.
+ * @param exchange the number of the exchange from which the differences start. Without it, they start from the models that the receiver got before.
+ * @param receiver the name of the receiver for the list of exchanges. Without it, the differences start from the last exchanged version.
  */
-export function exportPath(base, context, isDifference, times = [], models = []) {
+export function exportPath(base, context, isDifference, times = [], exchange = '', receiver = '') {
   const parameters = new URLSearchParams(context)
   if (times.length) {
     parameters.set('scenarioTime', times[0])
@@ -36,11 +39,12 @@ export function exportPath(base, context, isDifference, times = [], models = [])
     for (const name of ['start', 'version']) parameters.delete(name)
   }
   if (isDifference) parameters.set('difference', 'true')
-  if (isDifference) for (const model of models) parameters.append('base', model)
+  if (isDifference && exchange) parameters.set('exchange', exchange)
+  if (receiver.trim()) parameters.set('receiver', receiver.trim())
   return `${base}/cimxml?${parameters}`
 }
 
-// [impl->dsn~ui-export~2]
+// [impl->dsn~ui-export~3]
 export const FORMATS = [['cimxml', 'CIMXML models (.cimxml.zip)'], ['jsonld', 'JSON-LD for other RDF databases (.jsonld.gz)'], ['jelly', 'Jelly for other RDF databases (.jelly.gz)']]
 
 export function viewPath(base, context, format) {

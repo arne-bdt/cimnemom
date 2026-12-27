@@ -204,6 +204,20 @@ Covers:
 
 Needs: dsn
 
+### Record the Receiver of an Export
+`req~export-receiver~1`
+
+Status: approved
+
+A user must be able to name the receiver of an export. The server must record which receiver got which model. For a receiver, it must be able to export only the differences from the models that this receiver has.
+
+Rationale: Several systems and organizations get the same data at different times.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### No Data Loss
 `req~round-trip~1`
 

@@ -15,6 +15,7 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -127,10 +128,21 @@ class CimXmlTest {
             }
 
             @Override
+            public Map<Node, WorkingData> data(UUID commit) {
+                return workingData(store.state(commit));
+            }
+
+            @Override
             public boolean contains(UUID commit) {
                 return store.contains(Selector.DEFAULT, commit);
             }
         };
+    }
+
+    private static Map<Node, WorkingData> workingData(State state) {
+        var data = new HashMap<Node, WorkingData>();
+        ModelHeaders.parts(state).forEach(part -> data.put(part.model(), WorkingData.in(state, part).orElseThrow()));
+        return data;
     }
 
     /** Import documents in one request, with the same steps as {@link CimXmlController}. The result is empty without a new model. */
@@ -138,9 +150,7 @@ class CimXmlTest {
         var models = Stream.of(documents).map(text -> cimXml.read(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)))).toList();
         var head = store.branches().get(Selector.MAIN);
         var state = store.state(head);
-        var newest = new HashMap<Node, WorkingData>();
-        ModelHeaders.parts(state).forEach(part -> newest.put(part.model(), WorkingData.in(state, part).orElseThrow()));
-        var plan = new Importer(state, newest, cimXml, reader(), target, Instant.now()).plan(models);
+        var plan = new Importer(state, workingData(state), cimXml, reader(), target, Instant.now()).plan(models);
         for (var step : plan.beside()) {
             store.commit(Selector.MAIN, head, new NewCommit(step.commit(), null, true), INFO, s -> step.changes()).orElseThrow();
         }
@@ -425,7 +435,7 @@ class CimXmlTest {
         assertThat(plan.data()).containsExactlyInAnyOrder(PART.model(), part.model());
     }
 
-    // [utest->dsn~difference-model-import~7]
+    // [utest->dsn~difference-model-import~8]
     @Test
     void appliesADifferenceModel() {
         load(full(M1, "a", false));
@@ -439,7 +449,7 @@ class CimXmlTest {
     }
 
     /** The datatypes come from the schemas, also if the difference model does not name its profile. */
-    // [utest->dsn~difference-model-import~7]
+    // [utest->dsn~difference-model-import~8]
     @Test
     void aDifferenceModelCanOmitTheProfile() {
         load(full(M1, "a", true));
@@ -449,7 +459,7 @@ class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:Switch.normalOpen true")).isFalse();
     }
 
-    // [utest->dsn~difference-model-import~7]
+    // [utest->dsn~difference-model-import~8]
     @Test
     void rejectsADifferenceModelThatDoesNotFit() {
         assertCode(() -> load(difference(M2, M1, "a", "b")), Code.MODEL_CONFLICT);
@@ -458,7 +468,7 @@ class CimXmlTest {
         assertCode(() -> load(difference(M2, M1, "x", "b")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~7]
+    // [utest->dsn~difference-model-import~8]
     @Test
     void theChangesOfTwoDifferencesDoNotDisappear() {
         var other = "33333333-3333-4333-8333-333333333333";
@@ -497,7 +507,7 @@ class CimXmlTest {
         assertCode(() -> cimXml.writeFull(graph(":a :b :c"), graph(""), java.io.OutputStream.nullOutputStream()), Code.INVALID);
     }
 
-    // [utest->dsn~difference-model-export~4]
+    // [utest->dsn~difference-model-export~5]
     @Test
     void anExportedDifferenceGivesTheNextVersion() throws IOException {
         load(full(M1, "a", false));
@@ -544,7 +554,7 @@ class CimXmlTest {
         }
     }
 
-    // [utest->dsn~difference-model-import~7]
+    // [utest->dsn~difference-model-import~8]
     @Test
     void aDifferenceModelNeedsItsOwnIri() {
         load(full(M1, "a", false));
@@ -563,7 +573,7 @@ class CimXmlTest {
         assertCode(() -> load(document.replace("&#10;y", "&#10;z")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~7]
+    // [utest->dsn~difference-model-import~8]
     // [utest->dsn~full-model-import~5]
     @Test
     void aModelCanHaveAnIdentifierThatIsNoUuid() {
@@ -685,8 +695,8 @@ class CimXmlTest {
     }
 
     // [utest->dsn~header-forms~1]
-    // [utest->dsn~difference-model-import~7]
-    // [utest->dsn~difference-model-export~4]
+    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-export~5]
     @Test
     void appliesAndWritesADifferenceSet() {
         load(dataset(M1, "BD", "a"));

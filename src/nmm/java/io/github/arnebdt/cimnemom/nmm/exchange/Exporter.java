@@ -193,16 +193,21 @@ class Exporter {
         return store.contains(dataset, entry.revision(), entry.revision());
     }
 
-    /** The known exchanged models with these identifiers. */
+    /** All exchanged versions of some working data. */
+    List<Register.Entry> versions(String dataset, Collection<String> graphs) {
+        return register.graphs(dataset, graphs);
+    }
+
+    /** The exchanged models with these identifiers whose content the server knows. */
     Map<String, Register.Entry> models(String dataset, Collection<String> ids) {
         var known = new HashMap<>(register.models(dataset, ids));
         known.values().removeIf(entry -> !exists(dataset, entry));
         return known;
     }
 
-    /** The previous exchanged model, if the server knows it. */
+    /** The previous exchanged model, if the server knows its content. */
     Register.Entry previous(String dataset, Register.Entry entry) {
-        return register.models(dataset, entry.values(form -> form.previous())).values().stream()
+        return models(dataset, entry.values(form -> form.previous())).values().stream()
                 .filter(other -> other.graph().equals(entry.graph())).findFirst().orElse(null);
     }
 }

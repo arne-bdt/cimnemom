@@ -52,7 +52,7 @@
           const found = await readNames(context, [iri])
           return { report, mode: 'search', objects: [...found.values()], isComplete: true }
         }
-        const [rows, others] = await Promise.all([ask(searchQuery(wanted.search, graphs, classes, wanted.type)), ask(external.findQuery(wanted.search))])
+        const [rows, others] = await Promise.all([ask(searchQuery(wanted.search, graphs, classes, wanted.type)), ask(external.findQuery(wanted.search, graphs))])
         const result = readSearch(rows, classes)
         const found = external.readFound(others)
         const more = await readNames(context, [...found.keys()].filter((object) => !result.objects.some(({ iri }) => iri === object)))
