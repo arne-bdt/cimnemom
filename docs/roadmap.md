@@ -104,7 +104,7 @@ These parts operate: [boundaries](design/contexts.md), new objects with permanen
 | Move objects | It moves objects from one authority to another. It records the move as related change sets. | S: NP-21 |
 | Create and change objects | It gives each new object a permanent identifier. It creates the necessary terminals and nodes. It keeps the limits at the two ends of a line equal. | S: MV-3, MV-56, NF-91. B5: MV-4, MV-5 |
 | Safe changes | It gives a warning before a change breaks a reference. It can check names against a pattern. | B5: MV-54, MV-57. B3: MV-62 |
-| Object registry | It gives other systems an interface to find objects and their other names. | S: MV-53 |
+| Object registry | It gives other systems an interface to find objects and their other names. The [lists of external names](design/external-names.md) operate. | S: MV-53 |
 
 ## M5: Workspaces and branches
 

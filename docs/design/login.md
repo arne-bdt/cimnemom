@@ -97,13 +97,15 @@ Covers:
 Needs: impl, utest
 
 ### Permissions
-`dsn~grants~3`
+`dsn~grants~4`
 
 Status: approved
 
 A permission has a subject (`role:modeler`, `group:/Planning` or `user:anna`), a dataset, an authority, a profile and operations. The member `approveOwn` permits the [approval of own changes](#approval-of-own-changes). The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something.
 
 A secret profile needs no special setting. A user without a permission for it cannot see it. An entry with the profile `*` also includes secret and future profiles. Thus an administrator who has secret data gives each role only the profiles that it needs.
+
+For the [names in other systems](external-names.md), the name of the system has the position of the profile. For example, an entry with the profile `GIS` permits the list `GIS` of its authority.
 
 A permission without a dataset applies to all datasets. Before the first change, each role has the operations of its name for all data, and a model manager can approve own changes.
 

@@ -21,6 +21,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | finding | Something that a check found in a project, for example a conflict | - |
 | future grid | A branch together with the projects up to a date, as a temporary branch | - |
 | full model | A CIMXML file that contains all data of a model | - |
+| external name | The name or the number that a different system uses for an object | - |
 | header | The data about a model, for example its identifier, profiles and time | - |
 | input | Working data that a person or a different system supplies, for example EQ and SSH | - |
 | link | The information that working data uses other working data at one commit | - |

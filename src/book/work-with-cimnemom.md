@@ -58,6 +58,8 @@ There are three ways to an object:
 - **Data** lists all types. Select one to see its objects. "Show as a table" gives you the columns that you want.
 - **Grid structure**, a view of "Data", goes from a region to its substations and voltage levels.
 
+Your colleagues with the map system do not say "T1". They say "4711". Under "Files", you can load a list of such names for each system. The search then finds the transformer as 4711 also, and its page shows both names. The list tells you even more: a name without an object is a gap between the two systems.
+
 The page of an object puts the [profiles](./profiles) together again. The first table is from the profile that creates the object, and the others add more values. A keyword such as EQ or SSH stands next to each value. Names with a dotted line have a description from the schema. At the end, you see which objects refer to this one.
 
 "Diagrams and map" shows the same objects as a picture, if the data contains [DL or GL](./exchange#a-drawing-and-a-map). With "Make a diagram", you get a new one from the connections in the data.

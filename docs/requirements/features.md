@@ -179,3 +179,12 @@ Status: approved
 An engineer can calculate the power flow of a grid with an external module, and the server keeps the result together with its inputs.
 
 Needs: req
+
+### Names in Other Systems
+`feat~external-names~1`
+
+Status: approved
+
+A user and a program can find an object of the grid with the name that a different system uses for it.
+
+Needs: req

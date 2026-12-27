@@ -77,6 +77,10 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R284 | 2026-12-27 | Without connectivity nodes, a copy also gets the connections from the topology. | In such a grid, the topology is an input. Without it, the copy has no connections. | `dsn~ui-copy~1` |
 | R285 | 2026-12-27 | The capacity for connections is the third function of a module. It is a report, as the outages are. | The study recommends it for a DSO. The module already contains the threads and the prepared equations. | `req~calculation-capacity~1`, `dsn~powsybl-capacity~1` |
 | R286 | 2026-12-27 | The calculation examines one new connection at a time, and all elements are in operation. | It is a quick first answer. The failure of each element for each place needs hours in a large grid. The page, the design and the book tell this limit. | `dsn~powsybl-capacity~1` |
+| R287 | 2026-12-27 | The new term is "external name". The proposal P8 of the study called it a register of names. | The glossary uses "register" for the exchanged models. | `req~external-names~1` |
+| R288 | 2026-12-27 | One graph for each system and authority contains the external names, with the property `dcterms:identifier`. | CIM has the classes `Name` and `NameType`, but the profiles of CGMES 3.0 do not contain them. One statement for each name is small and does not depend on a version of CIM. | `dsn~external-names~1` |
+| R289 | 2026-12-27 | The permissions use the name of the system at the position of the profile. | There is no new type of permission. An entry with a star continues to include all data. | `dsn~external-names-interface~1`, `dsn~grants~4` |
+| R290 | 2026-12-27 | A name with more than one object is not an error. | One line of a GIS can be many segments in the grid model. | `dsn~ui-external-names~1` |
 
 ## Questions
 

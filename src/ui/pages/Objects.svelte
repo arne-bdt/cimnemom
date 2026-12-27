@@ -5,6 +5,7 @@
   import { query } from '../lib/api.js'
   import { keyProperties } from '../lib/keys.js'
   import { counted, namesOfProperties, readable } from '../lib/names.js'
+  import * as external from '../lib/externalnames.js'
   import { ROWS, cellsQuery, identifier, objectsQuery, allTypes, readCells, readSearch, readSources, readTypes, searchQuery, typesQuery } from '../lib/objects.js'
   import { COLUMNS, settingOf } from '../lib/settings.js'
   import { useTerms } from '../lib/terms.svelte.js'
@@ -51,7 +52,12 @@
           const found = await readNames(context, [iri])
           return { report, mode: 'search', objects: [...found.values()], isComplete: true }
         }
-        return { report, mode: 'search', ...readSearch(await ask(searchQuery(wanted.search, graphs, classes, wanted.type)), classes) }
+        const [rows, others] = await Promise.all([ask(searchQuery(wanted.search, graphs, classes, wanted.type)), ask(external.findQuery(wanted.search))])
+        const result = readSearch(rows, classes)
+        const found = external.readFound(others)
+        const more = await readNames(context, [...found.keys()].filter((object) => !result.objects.some(({ iri }) => iri === object)))
+        return { report, mode: 'search', found, isComplete: result.isComplete && others.length < external.LIMIT,
+          objects: [...[...more.values()].filter((object) => !wanted.type || object.type === wanted.type), ...result.objects] }
       }
       const types = allTypes(readTypes(await ask(typesQuery(graphs)), classes), classes)
       if (wanted.type) {
@@ -132,9 +138,9 @@
     {:else if result.mode === 'search'}
       <p role="status">{result.objects.length === 0 ? 'No object was found. A search without a star finds the text at each position in the name. The search uses only the authorities and the scenario time above.' : `${Math.min(result.objects.length, 200)} of ${result.isComplete ? '' : 'more than '}${counted(result.objects.length, 'object')}.`}</p>
       {#if result.objects.length}
-        <Table label="Objects that were found" columns={['Name', 'Type', 'Profile', 'Identifier']}>
+        <Table label="Objects that were found" columns={['Name', ...result.found?.size ? ['Name in other systems'] : [], 'Type', 'Profile', 'Identifier']}>
           {#each result.objects.slice(0, 200) as object (object.iri)}
-            <tr><th scope="row"><ObjectLink {selection} {object} /></th><td>{titleOf(object.type)}</td><td><Profile of={profileOf(object.graph)} /></td><td><Copy text={object.iri} /></td></tr>
+            <tr><th scope="row"><ObjectLink {selection} {object} /></th>{#if result.found?.size}<td class="text">{(result.found.get(object.iri) ?? []).map((item) => `${item.system} ${item.name}`).join(', ')}</td>{/if}<td>{titleOf(object.type)}</td><td><Profile of={profileOf(object.graph)} /></td><td><Copy text={object.iri} /></td></tr>
           {/each}
         </Table>
       {/if}

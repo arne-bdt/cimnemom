@@ -56,6 +56,7 @@ The key of working data contains the short name of the [schema](schemas.md), the
 | `cgmes:model-info:EQ:belgovia.bo_CGMES:20220616T233000Z` | The [information](contexts.md#working-data) about the data |
 | `cgmes:schema:EQ` | The schema of the profile |
 | `cgmes:shapes:NAME` | A [set of shapes](web-interface-validation.md#sets-of-shapes-on-the-rules-page) |
+| `cgmes:names:GIS:belgovia.bo_CGMES` | The [names in a different system](external-names.md) |
 | `cgmes:time-resolutions`, `cgmes:scenario` | The settings and the origin of a [scenario](scenarios.md) |
 
 A boundary has the starts `cgmes:boundary:` and `cgmes:boundary-info:`. Common data has the starts `cgmes:common:` and `cgmes:common-info:`. In a [context](contexts.md), the short names apply:

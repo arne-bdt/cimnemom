@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
+import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
@@ -24,7 +25,7 @@ import java.util.regex.Pattern;
  *
  * @param grants each entry adds a permission. Without an entry, there is no permission.
  */
-// [impl->dsn~grants~3]
+// [impl->dsn~grants~4]
 public record Grants(List<Grant> grants) {
 
     static final String ANY = "*";
@@ -138,6 +139,8 @@ public record Grants(List<Grant> grants) {
                 for (var start : Part.STARTS) {
                     add(rules, start, grant, Part.INFOS.contains(start) ? infos : operations);
                 }
+                // The name of a different system has the position of the profile.
+                add(rules, ExternalNames.START, grant, operations);
                 if (grant.mas().equals(ANY) && grant.profile().equals(ANY)) {
                     // Graphs without a profile and without an authority.
                     rules.add(new Rule("**", List.of("cgmes:**"), operations));

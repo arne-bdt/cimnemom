@@ -1,6 +1,7 @@
 <script>
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
+  import { namesOfObjectQuery, readNamesOfObject } from '../lib/externalnames.js'
   import { ofProperty, readFindings } from '../lib/findings.js'
   import { NECESSARY_LINKS, possibleParts, readLinks } from '../lib/parts.js'
   import { namesOfProperties, readable } from '../lib/names.js'
@@ -43,13 +44,13 @@
         .sort((a, b) => localName(a.property).localeCompare(localName(b.property), 'en'))
       const iris = [...new Set([...factRows.filter((row) => row.value.type === 'uri').map((row) => row.value.value), ...linkRows.filter((row) => row.s.type === 'uri').map((row) => row.s.value)])]
       const isUsedBy = (name) => users.some((item) => localName(item.property) === name)
-      const [names, findings, places, links] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
+      const [names, findings, places, links, external] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
         isUsedBy('DiagramObject.IdentifiedObject') ? Promise.all(sourcesOf(classes, graphs, 'DiagramObject').map((source) => ask(placesQuery(source, wanted.object)))) : [],
-        isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : []])
+        isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject)])
       const results = new Set(now.entries.filter((entry) => entry.result).map((entry) => entry.data.data))
       await terms.load([...new Set(factRows.map((row) => row.property.value))])
       title = object.name || names.get(wanted.object)?.label || localName(wanted.object)
-      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, report.models.filter((item) => !results.has(item.data)), classes, object.type), names, findings,
+      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, report.models.filter((item) => !results.has(item.data)), classes, object.type), names, findings, external,
         diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })
@@ -59,7 +60,7 @@
 
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
 <Loader {load}>
-  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible })}
+  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external })}
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
@@ -69,6 +70,7 @@
       <Path {context} {object} {selection} />
       <h1>{object.name || names.get(selection.object)?.label || localName(selection.object)}</h1>
       <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })}>{terms.mode === 'cim' ? localName(object.type) : readable(object.type)}</a> <Term iri={object.type} isIcon />{:else}No type{/if} <code>{selection.object}</code> <Copy text={selection.object} /></p>
+      {#if external.length}<p>Names in other systems: {#each external as item, i}{i ? ', ' : ''}<span title={item.authority}>{item.system}</span> <strong>{item.name}</strong>{/each}</p>{/if}
       <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit>{' '}{#if object.isCreated}<StartEdit {selection} {navigate} change={{ view: 'copy' }} kind="ghost">Make a copy</StartEdit>{/if}</p>
       <ProjectHint {selection} {data} />
       {#if possible.length}

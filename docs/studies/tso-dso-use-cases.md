@@ -98,7 +98,7 @@ My grid changes each day. Most changes come from the geographical information sy
 | **D5. Give my part to the TSO** | I export only my authority, and the boundary connects the grids | Yes, for a part with its own authority |
 | **D6. Know the usual state and the state now** | EQ contains the usual position of a switch, and SSH the position for a time | Yes, but the times must come from a different system |
 | **D7. Calculate low voltage.** [§ 14a EnWG](https://vde.com/resource/blob/2362514/6d2f09af6831c5905cc957dd6fc0da9f/vde-fnn-hinweis-standardisiertes-vorgehen-fuer-die-durchfuehrung-der-netzzustandsermittlung-data.pdf) in Germany needs topology, equipment data and limits | cimnemom can store such data if a schema contains it. The schemas of CGMES have no separate values for each phase of a line | No. The module calculates only balanced grids |
-| **D8. Find gaps between the GIS and my model** | I write queries and rules | Partly. There is no report that compares two sources |
+| **D8. Find gaps between the GIS and my model** | I write queries and rules | Partly. There is no report that compares two sources. Since P7 and P8, two pages show the differences and the names without an object |
 
 What would convince me: D1 without manual work, and D2 in five minutes.
 
@@ -143,7 +143,7 @@ The experiments show the state before these changes. Since then, the first part 
 | P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large |
 | P12 | **Phases and low voltage**: a schema with phases, a module that calculates unbalanced grids, and a view by region | D7 | large |
 
-P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. P5 answers the next question after a power flow. P7 shows why two hours or two results are different. With P6, new equipment is a copy of similar equipment. P9 answers requests for new connections. We recommend P8 next. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
+P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. P5 answers the next question after a power flow. P7 shows why two hours or two results are different. With P6, new equipment is a copy of similar equipment. P9 answers requests for new connections. With P8, a planner finds an object with its number in the GIS. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
 
 ## Experiments
 

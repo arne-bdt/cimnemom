@@ -7,6 +7,7 @@
   import * as model from '../lib/model.js'
   import { createBranch, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
+  import ExternalNames from '../parts/ExternalNames.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   import TimeResolutions from '../parts/TimeResolutions.svelte'
@@ -187,6 +188,10 @@
       {#if format === 'cimxml'}<Checkbox labelText="Only the differences from the last exchanged version" bind:checked={isDifference} />{/if}
       <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
     </section>
+  {/if}
+
+  {#if data.entries.length && isLoaded}
+    <ExternalNames {selection} {data} branch={isBranch && mayChange(branch) ? branch : null} {run} isBusy={Boolean(task)} {author} {changes} />
   {/if}
 
   {#if CONTENTS[data.session.content]}

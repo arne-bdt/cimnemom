@@ -81,7 +81,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Reading
 
-    // [utest->dsn~grants~3]
+    // [utest->dsn~grants~4]
     @Test
     void onlyAnEntryForTheProfileOrForAllProfilesShowsIt() throws Exception {
         loadSecret();
@@ -108,6 +108,8 @@ class PermissionTest extends PermissionTestBase {
                     + "> { ?s cim:IdentifiedObject.name \"top secret " + branch + "\" } } WHERE { GRAPH <" + SECRET + "> { ?s a ?t ; cim:IdentifiedObject.name ?n } }"));
         }
         assertThat(json(as(BOSS, "GET", "/" + dataset + "/projects/" + plan, null)).get("checks").toString()).contains("SSH:example");
+        // The name of a system has the position of the profile. Thus only the user with SSH reads this list.
+        json(as(BOSS, "PUT", "/" + dataset + "/names/SSH?branch=main&mas=" + encode(NORTH), "Identifier,External name\n" + SSH1 + ",top secret name\n", "Content-Type", "text/csv"));
         var all = "SELECT%20*%20%7B%7B%3Fs%20%3Fp%20%3Fo%7D%20UNION%20%7BGRAPH%20%3Fg%20%7B%3Fs%20%3Fp%20%3Fo%7D%7D%7D";
         var paths = new LinkedHashMap<String, List<String>>();
         paths.put("/{dataset}/sparql", List.of("sparql?query=" + all, "sparql?mas=" + encode(NORTH) + "&query=" + all, "sparql?branch=work&query=" + all));
@@ -132,6 +134,7 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/rule-sets", List.of("rule-sets"));
         paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
         // Other tests examine these paths.
+        paths.put("/{dataset}/names/{system}", List.of());
         paths.put("/{dataset}/context/events", List.of());
         paths.put("/{dataset}/models/events", List.of());
         paths.put("/{dataset}/validations/{id}", List.of());
@@ -281,7 +284,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Changes
 
-    // [utest->dsn~grants~3]
+    // [utest->dsn~grants~4]
     @Test
     void aGrantIsForOneAuthority() throws Exception {
         loadSecret();
@@ -421,7 +424,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~grant-history~1]
-    // [utest->dsn~grants~3]
+    // [utest->dsn~grants~4]
     @Test
     void eachChangeOfThePermissionsHasAVersion() throws Exception {
         for (var user : List.of(BOSS, ANNA, READER)) {
@@ -688,7 +691,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", body, "Content-Type", JSON).statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~grants~3]
+    // [utest->dsn~grants~4]
     @Test
     void anEntryWithoutADatasetAppliesToAll() throws Exception {
         var grants = json(as(ADMIN, "GET", "/permissions", null)).get("grants").get("grants");
