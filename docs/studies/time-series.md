@@ -11,12 +11,12 @@ You do not need knowledge about databases for the first part. It ends before [Wo
 ## What is new
 
 - **The mapping is usual data.** It has a small profile of its own. See its three tables in [The mapping](#the-mapping). You edit it with the same pages as the grid, and you save the two together. See [Edit the mapping](#edit-the-mapping).
-- **Each provider is an object in the mapping.** A separate model for each provider causes problems in the present service. See [One mapping for each authority](#one-mapping-for-each-authority) and [question 1](#questions).
+- **Each provider is an object in the mapping.** A separate model for each provider causes problems in the present service. See [One mapping for each authority](#one-mapping-for-each-authority).
 - **A page shows the coverage**: problems, gaps, and similar objects without a series. See [What the mapping covers](#what-the-mapping-covers).
 - **The mapping has no CSV format of its own.** But the present CSV import cannot add or delete objects. Thus we extend it for all data. See [Tables for all data](#tables-for-all-data).
 - **A merge does not find each double series.** The import always examines the sums, thus a value cannot count two times. See [Sums from more than one provider](#sums-from-more-than-one-provider).
 
-The first five [steps](#steps) need no database and no examples of real series. Two short [questions](#questions) are open.
+The first five [steps](#steps) need no database and no examples of real series. No question is open.
 
 **If you know the previous version, read only the sections with these links.** The values of the example did not change.
 
@@ -190,7 +190,8 @@ With a login, a user needs a permission that names the profile `TSM`. The usual 
 |---|---|
 | Mapping | From the name of a series to an identifier (mRID) and a property |
 | Form of the mapping | Data of an own profile (RDFS). Users edit it together with the master data |
-| Instances | Each provider can have an instance of this profile. See [one mapping for each authority](#one-mapping-for-each-authority) |
+| Instances | [One mapping for each authority](#one-mapping-for-each-authority). Each provider is an object in it |
+| Address of the profile | An address below `https://github.com/SOPTIM/cimnemom` |
 | Views | Users see what the mapping covers, and which similar objects have no series |
 | Import and export | No separate CSV format. The functions for all data must be sufficient |
 | Examples of real series | Not available at the moment. Until then, the [defaults](#defaults-until-there-are-examples) of the agent apply |
@@ -206,7 +207,7 @@ With a login, a user needs a permission that names the profile `TSM`. The usual 
 
 ## Words in this study
 
-These words are not in the [glossary](../glossary.md). See the [questions](#questions).
+These words become terms of the [glossary](../glossary.md) in step 3.
 
 | Word | Meaning |
 |---|---|
@@ -266,7 +267,7 @@ The two series that contain only changes have these runs. Each run covers the ti
 
 ### The profile
 
-The product supplies a small profile with the keyword `TSM`. Its address is `https://arne-bdt.github.io/cimnemom/time-series-mapping#`. The service itself needs no list of CIM classes, and administrators still supply the schemas of the grid. We found no standard for the complete task. The profile uses `IdentifiedObject` of CIM and the class `PropertyReference`, which the network code profiles also use for a reference to a property.
+The product supplies a small profile with the keyword `TSM`. Its address is `https://github.com/SOPTIM/cimnemom/time-series-mapping#`. The service itself needs no list of CIM classes, and administrators still supply the schemas of the grid. We found no standard for the complete task. The profile uses `IdentifiedObject` of CIM and the class `PropertyReference`, which the network code profiles also use for a reference to a property.
 
 | Class | Properties |
 |---|---|
@@ -299,7 +300,7 @@ These are the solar series and its target as RDF. The other rows have the same s
 
 ### One mapping for each authority
 
-You asked for an instance of the profile for each provider. In our proposal, each provider is an **object** in the mapping, and all its series refer to it. Each authority of a grid has one mapping with all its providers. The web interface can show each provider separately.
+You asked for an instance of the profile for each provider. After the tests, you agreed to one mapping. Each provider is an **object** in the mapping, and all its series refer to it. Each authority of a grid has one mapping with all its providers. The web interface can show each provider separately.
 
 We tested the alternative, a separate model for each provider:
 
@@ -812,12 +813,3 @@ Examples of real series are not available at the moment. Thus these defaults app
 | Study of a week | All days use the same transaction time |
 | Database with its own tables | Its operator makes three [views](#time-of-arrival) |
 | Headers of time series in the master data | None. The mapping replaces them |
-
-## Questions
-
-Two questions still need the project owner. Step 1 and step 2 do not wait for them.
-
-| Question | Default |
-|---|---|
-| **1. Is one mapping for each authority sufficient, with each provider as an object in it?** Or does a provider need its own file, or its own permissions? ([Q36](../review.md#questions)) | One mapping for each authority |
-| **2. Are the words of this study, the keyword `TSM` and the [address of the profile](#the-profile) correct for you?** After the first release, a change is difficult ([Q37](../review.md#questions)) | The glossary stays unchanged, and we do not publish the profile |

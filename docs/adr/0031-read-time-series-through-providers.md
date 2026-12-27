@@ -4,7 +4,7 @@ Date: 2026-12-27
 
 ## Status
 
-Accepted. The project owner agreed to the concept on 2026-12-27. He asked for a profile of its own, views of the coverage, and no separate CSV format. The agent decided the other points (R343 to R350 in the [list of decisions](../review.md)). Two questions are open: Q36 and Q37. Examples of real series follow later.
+Accepted. The project owner agreed to the concept on 2026-12-27. The owner asked for a profile of its own, views of the coverage, and no separate CSV format. The agent decided the other points (R343 to R350 in the [list of decisions](../review.md)). The owner then agreed to one mapping for each authority and selected the address of the profile (R352, R353). Examples of real series follow later.
 
 ## Context
 
