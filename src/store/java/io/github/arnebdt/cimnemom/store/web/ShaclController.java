@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.web.Formats;
+import io.github.arnebdt.cimnemom.web.Slots;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.store.query.View;
@@ -8,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
-import org.apache.jena.graph.Graph;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFWriter;
 import org.springframework.http.HttpHeaders;
@@ -26,8 +26,10 @@ class ShaclController {
 
     private final Datasets datasets;
     private final StoreSettings settings;
+    private final Slots slots;
 
-    ShaclController(Datasets datasets, StoreSettings settings) {
+    ShaclController(Datasets datasets, StoreSettings settings, Slots slots) {
+        this.slots = slots;
         this.datasets = datasets;
         this.settings = settings;
     }
@@ -49,14 +51,11 @@ class ShaclController {
         var state = store.state(commit.id());
         var view = Version.view(request, store);
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD));
-        Graph rules;
-        if (shapes == null) {
-            rules = DataController.read(request);
-        } else {
-            rules = Validation.named(state, List.of(shapes), view);
-        }
-        var report = Validation.validate(rules, disable, Validation.named(state, graphs, view), settings.queryTimeout());
-        var out = Responses.start(response, Formats.mediaType(format), commit);
-        RDFWriter.source(report.getGraph()).lang(format).output(out);
+        var rules = shapes == null ? DataController.read(request) : Validation.named(state, List.of(shapes), view);
+        slots.run(SparqlController.ALL, () -> {
+            var report = Validation.validate(rules, disable, Validation.named(state, graphs, view), settings.queryTimeout());
+            var out = Responses.start(response, Formats.mediaType(format), commit);
+            RDFWriter.source(report.getGraph()).lang(format).output(out);
+        });
     }
 }

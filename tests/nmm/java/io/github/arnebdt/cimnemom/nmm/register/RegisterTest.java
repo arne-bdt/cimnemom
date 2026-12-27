@@ -29,7 +29,7 @@ class RegisterTest {
         var one = entry("urn:uuid:1", "1", ExchangeLog.Type.IMPORT);
         var two = entry("urn:uuid:2", "2", ExchangeLog.Type.EXPORT);
         var none = entry("urn:uuid:3", null, ExchangeLog.Type.IMPORT);
-        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2);
+        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
         try (var database = Database.open(settings, "nmm").orElseThrow()) {
             new Register.Postgres(database).add("Grid", List.of(one, two, none));
         }

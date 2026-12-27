@@ -108,7 +108,7 @@ class ChangeSetTest extends GridTestBase {
 
     // [utest->dsn~change-sets~1]
     // [utest->dsn~change-set-status~1]
-    // [utest->dsn~change-set-approval~1]
+    // [utest->dsn~change-set-approval~2]
     @Test
     void aProposalGoesThroughAllStatuses() throws Exception {
         branch(ANNA, "work");
@@ -163,7 +163,7 @@ class ChangeSetTest extends GridTestBase {
         assertProblem(step(MAX, set, "{\"status\":\"REJECTED\",\"comment\":\"no\"}"), 412, "precondition_failed");
     }
 
-    // [utest->dsn~change-set-approval~1]
+    // [utest->dsn~change-set-approval~2]
     // [utest->dsn~own-approval~1]
     @Test
     void aChangeSetDoesNotHideWhoMadeTheChanges() throws Exception {
@@ -179,7 +179,7 @@ class ChangeSetTest extends GridTestBase {
         assertThat(mainContains("1")).isTrue();
     }
 
-    // [utest->dsn~change-set-approval~1]
+    // [utest->dsn~change-set-approval~2]
     @Test
     void aMergeWithAnErrorKeepsTheStatus() throws Exception {
         var set = review("work");
@@ -191,7 +191,7 @@ class ChangeSetTest extends GridTestBase {
         assertProblem(step(MAX, set, "{\"status\":\"APPROVED\"}"), 400, "invalid");
     }
 
-    // [utest->dsn~change-set-approval~1]
+    // [utest->dsn~change-set-approval~2]
     @Test
     void aDirectMergeAgreesWithTheChangeSet() throws Exception {
         var set = review("work");
@@ -214,7 +214,7 @@ class ChangeSetTest extends GridTestBase {
         assertProblem(as(READER, "GET", "/" + dataset + "/change-sets?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~change-set-approval~1]
+    // [utest->dsn~change-set-approval~2]
     @Test
     void anApprovalAfterAnInterruptionHasNothingToMerge() throws Exception {
         var set = review("work");
@@ -259,5 +259,21 @@ class ChangeSetTest extends GridTestBase {
         assertThat(list("")).hasSize(1);
         // An empty step changes nothing.
         assertProblem(step(ANNA, list("").get(0), "{}"), 400, "invalid");
+    }
+
+    // [utest->dsn~change-set-approval~2]
+    @Test
+    void aDirectMergeTakesOnlyTheReviewedCommit() throws Exception {
+        var set = review("work");
+        var before = head("main");
+        update(ANNA, "work", "3", "nobody reviewed this");
+        assertProblem(merge(MAX, "work"), 412, "precondition_failed");
+        assertThat(head("main")).isEqualTo(before);
+        assertThat(get(set).get("status").asString()).isEqualTo("IN_REVIEW");
+        // A new request for a review names the newest commit.
+        json(step(ANNA, set, "{\"status\":\"DRAFT\"}"));
+        json(step(ANNA, set, "{\"status\":\"IN_REVIEW\"}"));
+        json(merge(MAX, "work"));
+        assertThat(get(set).get("status").asString()).isEqualTo("APPROVED");
     }
 }

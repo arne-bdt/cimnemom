@@ -280,7 +280,7 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~5`
+`dsn~calculations~6`
 
 Status: approved
 
@@ -303,6 +303,8 @@ The list is only in memory, thus a restart of the service deletes it. At a plann
 
 If somebody deletes a dataset, the service also deletes its calculations.
 
+A user can have 50 open calculations (`nmm.max-calculations`). The next start gets the status 429 and the code `too_many`. Each module also has a limit for the runs at the same time, and the other runs wait.
+
 The service keeps the last 1000 calculations in memory. Their reports together have a maximum of 200,000 entries, and the oldest calculations go away first. In a calculation with many times, each time gets an equal part of these entries.
 
 Covers:
@@ -310,6 +312,7 @@ Covers:
 - `req~calculation-results~1`
 - `req~calculation-times~1`
 - `req~calculation-overview~1`
+- `req~concurrent-work~1`
 
 Needs: impl, utest
 

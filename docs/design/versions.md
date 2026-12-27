@@ -4,11 +4,13 @@ The requirements are in [versions.md](../requirements/versions.md). The decision
 The code is in the module `store`. The module `core` contains the states and the changes.
 
 ### Datasets
-`dsn~datasets~4`
+`dsn~datasets~5`
 
 Status: approved
 
 Each dataset has its own list of events, and one `VersionStore` operates on it. `PUT /datasets/{name}` makes a dataset. Names that are different only in upper case and lower case are the same name. The server opens a dataset at the first request, or if the dataset has a [loaded branch](#loaded-branches). A dataset without a loaded branch closes 10 minutes after the last request. Thus the number of the stored datasets has no effect on the memory. If the server cannot read a dataset, it writes the error to the log and tries again after 30 seconds. Other datasets continue.
+
+To open a dataset, the server reads its complete history. Each dataset has its own lock for this. Thus a slow dataset does not stop the opening of the others.
 
 Covers:
 - `req~dataset~1`
@@ -92,7 +94,7 @@ Covers:
 Needs: impl, utest
 
 ### Delete Data
-`dsn~delete-data~1`
+`dsn~delete-data~2`
 
 Status: approved
 
@@ -100,8 +102,16 @@ Status: approved
 
 If a commit without a name follows a deleted commit, the server deletes it also. A client cannot delete the branch `main` alone.
 
+A [temporary branch](#temporary-branches) can start from a commit that must disappear. If it contains unsaved commits, the server rejects the deletion with the status 409 and the code `in_use`. The message tells the number of these branches and the time of the last use. There are three solutions:
+
+- The users save or discard their work.
+- The server discards the work after `store.temporary-branch-timeout` without a use. Thus forgotten work does not stop the deletion for ever.
+- With the parameter `unsaved=true`, the server also deletes the unsaved work.
+
+A temporary branch without unsaved commits does not stop the deletion. It disappears together with its commits.
+
 Covers:
-- `req~delete-data~1`
+- `req~delete-data~2`
 
 Needs: impl, utest
 
@@ -169,6 +179,8 @@ Needs: impl, utest
 Status: approved
 
 The database accepts each event number only one time. Before a change, the server reads the new events of the other servers. If a different server writes the same number first, the server reads the new events and does the full change again. If a commit, a name or a dataset is unknown, the server also reads the new events first. Each second, it also looks for the changes of other servers in its open datasets. Thus a query can miss a change of a different server from the last second.
+
+This protects the saved data only. Temporary branches exist in the memory of one server. Thus use only [one active server](../arc42/07-deployment.md#one-active-container).
 
 Covers:
 - `req~more-servers~1`
@@ -394,6 +406,22 @@ Covers:
 - `req~merge~1`
 - `req~merge-conflict~2`
 - `req~revert~1`
+
+Needs: impl, utest
+
+### Search for the Common Commit
+`dsn~merge-search~1`
+
+Status: approved
+
+Each commit gets a number in the memory of the store. A commit always has a larger number than its parents. The search for the newest common commits starts at the two versions and always continues with the largest number. It stops when all other commits are older than a result. Thus its time depends on the commits after the common commit, and not on the complete history.
+
+The test if a version contains a commit uses the same numbers.
+
+In a dataset with 40,000 commits, the calculation of a small merge needed 126 ms before and 0.1 ms with this search.
+
+Covers:
+- `req~merge~1`
 
 Needs: impl, utest
 

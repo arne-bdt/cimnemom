@@ -17,6 +17,7 @@ import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
+import io.github.arnebdt.cimnemom.web.BodyLimits;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import java.io.IOException;
 import java.util.Optional;
@@ -124,6 +125,16 @@ public class NmmApplication {
         var filter = new FilterRegistrationBean<>(new AccessFilter(settings));
         // It must reject a request before the login reads it.
         filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+        return filter;
+    }
+
+    /** It must operate before the login, because the login can read a form. */
+    @Bean
+    FilterRegistrationBean<BodyLimits> bodyLimits(AccessSettings settings) {
+        // Each of the large requests needs the right EDIT or CONFIGURE. The import limit applies to them.
+        var filter = new FilterRegistrationBean<>(new BodyLimits(settings, "/[^/]+/(update|version/revert|projects/[^/]+/update)",
+                "/[^/]+/(cimxml|data|names/[^/]+|profiles|schemas|version/commits)"));
+        filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 15);
         return filter;
     }
 

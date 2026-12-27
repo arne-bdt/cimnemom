@@ -36,7 +36,7 @@ class PermissionTablesTest {
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
 
     private static Database open() {
-        return Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "nmm").orElseThrow();
+        return Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null), "nmm").orElseThrow();
     }
 
     // [utest->dsn~dataset-permissions~1]

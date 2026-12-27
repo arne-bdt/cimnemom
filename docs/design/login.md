@@ -36,7 +36,7 @@ An access token is valid for 5 minutes. Then the service gets a new one, and its
 
 A session ends after 30 minutes without a request. The setting `SERVER_SERVLET_SESSION_TIMEOUT` changes this period. The login server has its own period: if its session is still open, the next login needs no password.
 
-A session exists in one instance of the NMM service. With more than one instance, the platform must send all requests of a session to the same instance.
+A session exists in one instance of the NMM service. After a restart, a user must log in again, but Keycloak usually does this without a question.
 
 Covers:
 - `req~session-end~2`

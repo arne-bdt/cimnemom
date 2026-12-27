@@ -3,16 +3,25 @@
 The requirements are in [operation.md](../requirements/operation.md).
 
 ### Database
-`dsn~database-setting~1`
+`dsn~database-setting~2`
 
 Status: approved
 
 Each service has its own PostgreSQL schema, `store` or `nmm`, and updates its tables at the start. The setting `store.database.url` or `nmm.database.url` is mandatory, because a server that forgets its data must not start by accident. The value `memory:` keeps the data only until the end of the process.
 
+A lost connection must not stop a dataset. Thus these limits apply:
+
+- The database stops a statement after the time in `store.database.timeout` or `nmm.database.timeout`. The default is 5 minutes.
+- If the connection gives no answer, the service closes it 15 seconds after this time.
+- A new connection has a limit of 10 seconds.
+- A request that must read new events waits for a different change of the same dataset for one minute. Then it gets the status 503 and the code `busy`.
+
+The update of the tables at the start has no limit, because it can copy all data. A parameter in the JDBC address has priority over these limits.
+
 Covers:
 - `req~database~1`
 
-Needs: impl
+Needs: impl, utest
 
 ### Health and Measurements
 `dsn~health~1`
@@ -163,5 +172,82 @@ A second start does only the steps that are not complete. The container then con
 
 Covers:
 - `req~demo~1`
+
+Needs: impl, utest
+
+### Limits for Requests
+`dsn~request-limits~1`
+
+Status: approved
+
+A filter examines the size before the login and before all other code. There are three limits:
+
+| Requests | Setting | Default |
+|---|---|---|
+| Queries, shapes, branches, tags, merges, settings and all other JSON | `access.max-body-size` | 1 MB |
+| `/{dataset}/update`, `/{dataset}/version/revert` and `/{dataset}/projects/{id}/update` | `access.max-update-size` | 64 MB |
+| Imports, graphs and patches | `nmm.max-import-size` | 4 GB |
+
+A path that the filter does not know has the smallest limit. Thus a new function cannot forget it. All requests with a larger limit need the right "Edit" or "Configure".
+
+- The answer has the status 413 and the code `too_large`. The filter counts the bytes if the request does not tell its size.
+- A form without the header `Content-Length` gets the status 411, except for an update. The web server reads a form completely before the service sees it.
+- The two services use the same filter. In the store, graphs and patches have no limit, because the store reads them as a stream.
+
+An update from the table in the web interface needs 1.8 MB for each changed column of 5,000 objects. With 30 columns, it needs 53 MB.
+
+The NMM service sends a graph or a patch to the store as a stream in two cases. The request is a trial, or the header `If-Match` names the expected commit. In the other cases, the service can need a second attempt, thus it keeps the body in memory.
+
+Covers:
+- `req~request-limits~1`
+
+Needs: impl, utest
+
+### Queries at the Same Time
+`dsn~concurrent-queries~1`
+
+Status: approved
+
+The store calculates 32 queries, updates and validations at the same time (`store.max-queries`). The next ones wait. After the time limit of a query, the answer has the status 503 and the code `busy`. A query that waits for an [identical query](sparql-access.md) does not count.
+
+The store does not know the users. Thus the NMM service has a limit of 16 queries and validations for each user (`nmm.max-queries`). The next ones wait for one minute at most. Without the login, all clients together are one user.
+
+The number of open calculations has a [limit of its own](power-flow.md#calculations-in-the-nmm-service).
+
+Covers:
+- `req~concurrent-work~1`
+
+Needs: impl, utest
+
+### Network of the Modules
+`dsn~module-network~1`
+
+Status: approved
+
+The file `compose.yaml` has a network `modules` with the NMM service and the modules for calculations. The store and the database are in the network `internal`. The networks have no route to each other and no route to the outside.
+
+With the login, a module needs the [key of its calculation](power-flow.md#keys-for-calculations) for each request to the NMM service. Without the login, the NMM service accepts all requests, also from a module.
+
+Covers:
+- `req~module-isolation~1`
+
+Needs: utest
+
+### Key of the Store
+`dsn~store-key~1`
+
+Status: approved
+
+With the setting `store.client-secret`, the store accepts only requests with a key. The NMM service has the same secret in `nmm.store-secret`. The two services calculate the key from the secret with HMAC-SHA-256. The key is in the header `Authorization`. Thus the secret itself is never in a request.
+
+The file `compose.yaml` uses the password of the database as the secret. Thus an operator needs no additional preparation. The paths below `/actuator` need no key.
+
+Without the setting, the store accepts all requests. It can then operate alone as a SPARQL server.
+
+If the secrets are different, the NMM service returns the status 502 with the reason.
+
+Covers:
+- `req~module-isolation~1`
+- `req~standalone-store~1`
 
 Needs: impl, utest

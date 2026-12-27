@@ -35,11 +35,13 @@ Covers:
 Needs: dsn
 
 ### Approval of a Change Set
-`req~change-set-approval~1`
+`req~change-set-approval~2`
 
 Status: approved
 
 The approval must put exactly the version into the target branch that the approver read. If the branch has a newer version, the server must reject the approval.
+
+A direct merge by the name of the branch must take only the version for which somebody asked for a review.
 
 If the server cannot merge the changes, the status must not change.
 

@@ -8,7 +8,11 @@ import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.store.query.Functions;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
+import io.github.arnebdt.cimnemom.web.BodyLimits;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
+import io.github.arnebdt.cimnemom.web.ServiceKey;
+import io.github.arnebdt.cimnemom.web.Slots;
+import jakarta.servlet.Filter;
 import java.time.Clock;
 import org.apache.jena.query.ARQ;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -16,8 +20,10 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /** The store: a SPARQL server that keeps each version of its datasets. It knows nothing about CIM. */
@@ -61,9 +67,33 @@ public class StoreApplication {
         return new Datasets(logs, Clock.systemUTC(), settings);
     }
 
+    /** The sequence of the filters: first the address, then the key, and then the size. */
     @Bean
-    AccessFilter accessFilter(AccessSettings settings) {
-        return new AccessFilter(settings);
+    FilterRegistrationBean<AccessFilter> accessFilter(AccessSettings settings) {
+        return filter(new AccessFilter(settings), 10);
+    }
+
+    @Bean
+    FilterRegistrationBean<ServiceKey.Filter> serviceKey(StoreSettings settings) {
+        return filter(new ServiceKey.Filter(settings.clientSecret()), 11);
+    }
+
+    /** The store reads graphs and patches as a stream. */
+    @Bean
+    FilterRegistrationBean<BodyLimits> bodyLimits(AccessSettings settings) {
+        return filter(new BodyLimits(settings, "/[^/]+/(update|version/revert)", "/[^/]+/(data|version/commits|version/copies)"), 12);
+    }
+
+    private static <T extends Filter> FilterRegistrationBean<T> filter(T filter, int position) {
+        var registration = new FilterRegistrationBean<>(filter);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + position);
+        return registration;
+    }
+
+    /** The store does not know the users. Thus there is one limit for all of them together. */
+    @Bean
+    Slots slots(StoreSettings settings) {
+        return new Slots(settings.maxQueries(), settings.queryTimeout());
     }
 
     // [impl->dsn~health~1]

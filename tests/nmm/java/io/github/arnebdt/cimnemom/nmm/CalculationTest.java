@@ -133,7 +133,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(modules.get(1).toString()).contains("\"name\":\"test\"", "\"title\":\"Test\"", "\"initial\":\"true\"").doesNotContain("localhost");
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     // [utest->dsn~calculation-interface~5]
     @Test
     void eachCalculationHasItsOwnBranch() throws Exception {
@@ -160,7 +160,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + first.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     @Test
     void aCalculationOfManyTimesHasOneBranch() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -180,7 +180,7 @@ class CalculationTest extends PermissionTestBase {
                 .containsExactlyInAnyOrderElementsOf(calculation.get("runs").findValuesAsString("id"));
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     @Test
     void tellsThatTheModuleForgotTheCalculation() throws Exception {
         var id = start(BOSS).get("id").asString();
@@ -202,7 +202,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + calculation.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     // [utest->dsn~calculation-interface~5]
     // [utest->dsn~calculation-keys~2]
     @Test
@@ -239,7 +239,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/calculations/" + id, null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     @Test
     void aUserCanStopDuringTheStart() throws Exception {
         startTime = Duration.ofMillis(300);
@@ -261,7 +261,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(STOPPED.stream().filter(calculation.get("runs").get(0).get("id").asString()::equals)).hasSizeGreaterThan(1);
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     @Test
     void theEndOfTheServiceStopsOpenCalculations() throws Exception {
         var ended = start(BOSS);
@@ -312,7 +312,7 @@ class CalculationTest extends PermissionTestBase {
         return json(as(user, "GET", "/calculations", null)).valueStream().toList();
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     @Test
     void theDurationDoesNotIncludeTheQueue() throws Exception {
         status = "WAITING";
@@ -325,7 +325,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(overview(BOSS).getFirst().get("milliseconds").asLong()).isLessThan(1000);
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     // [utest->dsn~calculation-keys~2]
     @Test
     void outagesHaveNoBranch() throws Exception {
@@ -346,7 +346,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "POST", "/" + dataset + "/calculations", body, "Content-Type", JSON), 400, "invalid");
     }
 
-    // [utest->dsn~calculations~5]
+    // [utest->dsn~calculations~6]
     @Test
     void aFailureDeletesTheBranch() throws Exception {
         var calculation = start(BOSS);
@@ -413,5 +413,21 @@ class CalculationTest extends PermissionTestBase {
         waitFor(ANNA, calculation.get("id").asString(), "DONE");
         Thread.sleep(100);
         assertThat(withKey(key, "GET", own + "/context?commit=" + commit, null, JSON)).isEqualTo(401);
+    }
+
+    // [utest->dsn~calculations~6]
+    @Test
+    void aUserCannotStartCalculationsWithoutEnd() throws Exception {
+        var first = start(BOSS);
+        for (int i = 1; i < 50; i++) {
+            start(BOSS);
+        }
+        var body = "{\"module\":\"test\"}";
+        assertProblem(as(BOSS, "POST", "/" + dataset + "/calculations?mas=" + encode(NORTH), body, "Content-Type", JSON), 429, "too_many");
+        assertThat(STARTED).hasSize(50);
+        // Each user has an own limit, and the end of a calculation permits the next one.
+        start(ANNA);
+        assertThat(as(BOSS, "DELETE", "/" + dataset + "/calculations/" + first.get("id").asString(), null).statusCode()).isEqualTo(204);
+        start(BOSS);
     }
 }

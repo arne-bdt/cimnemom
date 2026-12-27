@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
@@ -44,7 +45,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
 
     @Override
     EventLogs logs() {
-        database = Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 4), "store")
+        database = Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 4, null), "store")
                 .orElseThrow();
         database.write(connection -> connection.createStatement()
                 .execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch"));
@@ -129,7 +130,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         }
 
         // The base stays in the database while a different graph uses it.
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
         datasets.create("two");
         var last = NodeFactory.createURI("urn:SSH:20260101T190000Z");
         datasets.copy("two", "main", null, null, info, new GraphCopies("one", Map.of(last, one.branches().get("main")), new Changes()));
@@ -173,11 +174,90 @@ class PostgresVersionStoreTest extends VersionStoreTest {
                         + "\",\"target\":" + parts[2] + "}')");
             }
         }
-        try (var migrated = Database.open(new Database.Settings(url, POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "store").orElseThrow()) {
+        try (var migrated = Database.open(new Database.Settings(url, POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null), "store").orElseThrow()) {
             assertThat(new PostgresEventLogs(migrated).loaded()).isEqualTo(Map.of("grid", Set.of("main", "study")));
             var changes = new PostgresEventLogs(migrated).open("grid").changes(UUID.fromString("01a2aa12-4837-7883-adf1-3bdf5c63ee8d"));
             assertThat(changes.graphs().get(OLD.getSubject()).additions()).containsExactly(OLD);
             assertThat(changes.deletions()).isZero();
+        }
+    }
+
+    // [utest->dsn~database-setting~2]
+    @Test
+    void aStatementHasATimeLimit() {
+        var limit = database.read(connection -> {
+            try (var rows = connection.createStatement().executeQuery("SHOW statement_timeout")) {
+                rows.next();
+                return rows.getString(1);
+            }
+        });
+        assertThat(limit).isEqualTo("5min");
+        try (var fast = Database.open(new Database.Settings(url(), user(), password(), 1, java.time.Duration.ofMillis(300)), "store").orElseThrow()) {
+            assertThatThrownBy(() -> fast.read(connection -> connection.createStatement().execute("SELECT pg_sleep(20)"))).hasMessageContaining("timeout");
+            // The connection stays usable.
+            assertThat(fast.isReady()).isTrue();
+        }
+    }
+
+    // [utest->dsn~database-setting~2]
+    @Test
+    void aLostConnectionHasATimeLimit() throws Exception {
+        try (var proxy = new SilentProxy(POSTGRES.getHost(), POSTGRES.getMappedPort(5432));
+             var lost = Database.open(new Database.Settings(url().replaceFirst("//[^/]+/", "//localhost:" + proxy.port() + "/") + "&socketTimeout=1", user(), password(), 1, null), "store").orElseThrow()) {
+            assertThat(lost.isReady()).isTrue();
+            proxy.silence();
+            var start = System.nanoTime();
+            assertThatThrownBy(() -> lost.read(connection -> connection.createStatement().execute("SELECT 1"))).isInstanceOf(Database.DatabaseException.class);
+            assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(40));
+        }
+    }
+
+    /** Loses all data without a message, as a network with an error. */
+    private static final class SilentProxy implements AutoCloseable {
+        private final java.net.ServerSocket server = new java.net.ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
+        private volatile boolean isSilent;
+
+        SilentProxy(String host, int port) throws java.io.IOException {
+            Thread.startVirtualThread(() -> {
+                while (!server.isClosed()) {
+                    try {
+                        var client = server.accept();
+                        var target = new java.net.Socket(host, port);
+                        Thread.startVirtualThread(() -> copy(client, target));
+                        Thread.startVirtualThread(() -> copy(target, client));
+                    } catch (java.io.IOException e) {
+                        return;
+                    }
+                }
+            });
+        }
+
+        int port() {
+            return server.getLocalPort();
+        }
+
+        void silence() {
+            isSilent = true;
+        }
+
+        private void copy(java.net.Socket from, java.net.Socket to) {
+            var buffer = new byte[8192];
+            try {
+                for (int n = from.getInputStream().read(buffer); n >= 0; n = from.getInputStream().read(buffer)) {
+                    if (!isSilent) {
+                        to.getOutputStream().write(buffer, 0, n);
+                        to.getOutputStream().flush();
+                    }
+                }
+                to.close();
+            } catch (java.io.IOException e) {
+                // The other side closed the connection.
+            }
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            server.close();
         }
     }
 }

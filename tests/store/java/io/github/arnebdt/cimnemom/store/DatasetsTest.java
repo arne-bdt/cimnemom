@@ -26,10 +26,10 @@ class DatasetsTest {
     private final MemoryEventLogs logs = new MemoryEventLogs();
 
     private Datasets server(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
     }
 
-    // [utest->dsn~datasets~4]
+    // [utest->dsn~datasets~5]
     @Test
     void aDamagedDatasetDoesNotStopTheOthers() {
         var first = server(logs);
@@ -136,7 +136,7 @@ class DatasetsTest {
         assertThat(restarted.get("grid").loaded()).containsExactly("main");
     }
 
-    // [utest->dsn~delete-data~1]
+    // [utest->dsn~delete-data~2]
     @Test
     void aDeletedDatasetDisappearsOnAllServers() {
         var one = server(logs);
@@ -205,5 +205,27 @@ class DatasetsTest {
         end.countDown();
         thread.join();
         assertThat(two.get("a").tags()).containsKey("v1");
+    }
+
+    // [utest->dsn~datasets~5]
+    @Test
+    void aSlowDatasetDoesNotStopTheOpeningOfOthers() throws Exception {
+        server(logs).create("slow");
+        server(logs).create("fast");
+        var started = new CountDownLatch(1);
+        var end = new CountDownLatch(1);
+        var datasets = server((EventLogs) java.lang.reflect.Proxy.newProxyInstance(EventLogs.class.getClassLoader(), new Class<?>[] {EventLogs.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("open") && arguments[0].equals("slow")) {
+                started.countDown();
+                end.await();
+            }
+            return method.invoke(logs, arguments);
+        }));
+        var slow = Thread.startVirtualThread(() -> datasets.get("slow"));
+        started.await();
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThat(datasets.get("fast").branches()).containsKey("main"));
+        end.countDown();
+        slow.join();
+        assertThat(datasets.get("SLOW")).isSameAs(datasets.get("slow"));
     }
 }

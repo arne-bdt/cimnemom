@@ -140,8 +140,9 @@ class VersionController {
 
     @DeleteMapping("/branches/{name}")
     ResponseEntity<Deleted> deleteBranch(@PathVariable String dataset, @PathVariable String name,
-                                         @RequestParam(defaultValue = "false") boolean data, HttpServletRequest request) {
-        var commits = datasets.get(dataset).deleteBranch(name, data, Version.of(dataset, request).info().author());
+                                         @RequestParam(defaultValue = "false") boolean data, @RequestParam(defaultValue = "false") boolean unsaved,
+                                         HttpServletRequest request) {
+        var commits = datasets.get(dataset).deleteBranch(name, data, unsaved, Version.of(dataset, request).info().author());
         return data || name.startsWith(Selector.TEMPORARY) ? ResponseEntity.ok(new Deleted(commits)) : ResponseEntity.noContent().build();
     }
 

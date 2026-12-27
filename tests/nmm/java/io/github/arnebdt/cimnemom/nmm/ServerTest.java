@@ -55,7 +55,7 @@ class ServerTest extends ServerTestBase {
         registry.add("nmm.map-directory", () -> maps);
     }
 
-    // [utest->dsn~datasets~4]
+    // [utest->dsn~datasets~5]
     @Test
     void managesDatasets() throws Exception {
         assertThat(send("GET", "/datasets", null).body()).contains(dataset);

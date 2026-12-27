@@ -10,6 +10,8 @@ Set these environment variables for the services in `compose.yaml`.
 |---|---|---|---|
 | `STORE_DATABASE_URL` | store | The JDBC address of the database. `memory:` keeps no data. | none |
 | `STORE_QUERY_TIMEOUT` | store | The time limit for a query, an update or a validation | `60s` |
+| `STORE_MAX_QUERIES` | store | The number of queries, updates and validations [at the same time](design/operation.md#queries-at-the-same-time) | `32` |
+| `STORE_CLIENT_SECRET` | store | The secret that the NMM service also has in `NMM_STORE_SECRET`. Without it, the store [accepts all requests](design/operation.md#key-of-the-store). | none, but `compose.yaml` uses the password of the database |
 | `STORE_REFRESH_INTERVAL` | store | The time between two searches for new commits of a different store with the same database | `1s` |
 | `STORE_VOCABULARY` | store | The start of the names of the graphs with schemas, for the search for [unknown names in a query](design/validation.md) | `cgmes:schema:` |
 | `STORE_SNAPSHOT_RETENTION` | store | The time after which the store can delete an old snapshot | `7d` |
@@ -36,13 +38,19 @@ Set these environment variables for the services in `compose.yaml`.
 | `SPARLECTRA_TIMEOUT` | Sparlectra module | The time limit in seconds for an answer of the NMM service | `300` |
 | `SPARLECTRA_CALCULATIONS` | Sparlectra module | The number of power flows at the same time, and of threads for outages | a third of the processors, but not less than 2 |
 | `NMM_PROJECT_INTERVAL` | NMM service | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` |
-| `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
+| `NMM_MAX_IMPORT_SIZE` | NMM service | The [size limit](design/operation.md#limits-for-requests) for one import, one graph or one patch | `4GB` |
+| `NMM_MAX_QUERIES` | NMM service | The number of queries and validations of one user at the same time | `16` |
+| `NMM_MAX_CALCULATIONS` | NMM service | The number of open calculations of one user | `50` |
+| `NMM_STORE_SECRET` | NMM service | The same secret as in `STORE_CLIENT_SECRET` | none, but `compose.yaml` uses the password of the database |
 | `NMM_LOGIN_ISSUER` | NMM service | The address of the login server and its realm. It starts the login. | no login |
 | `NMM_LOGIN_INTERNAL_ISSUER` | NMM service | The same realm at an address that only the service uses | `NMM_LOGIN_ISSUER` |
 | `NMM_LOGIN_CLIENT_ID` | NMM service | The name of cimnemom in the login server | `cimnemom` |
 | `NMM_LOGIN_CLIENT_SECRET` | NMM service | The password of cimnemom in the login server | none |
 | `NMM_LOGIN_PROTECTED_BRANCHES` | NMM service | The branches that only a model manager can change | `main` |
 | `SERVER_SERVLET_SESSION_TIMEOUT` | NMM service | The time without activity after which a session ends | `30m` |
+| `STORE_DATABASE_TIMEOUT`, `NMM_DATABASE_TIMEOUT` | store, NMM service | The time limit for one statement in the database | `5m` |
+| `ACCESS_MAX_BODY_SIZE` | the two services | The size limit for a query, for shapes and for JSON. Use the same value for the two services. | `1MB` |
+| `ACCESS_MAX_UPDATE_SIZE` | the two services | The size limit for an update, a revert, and the update of a project. Use the same value for the two services. | `64MB` |
 | `ACCESS_QUERY_ORIGINS` | the two services | The web sites that can send queries from a browser | the book |
 | `ACCESS_ALLOWED_HOSTS` | all services | More host names for the service | none |
 | `SECURITY_LOG_SYSLOG` | all services. `compose.yaml` supplies it only to the NMM service | The host and the port of a syslog server for the [security log](#read-the-security-log) | only the standard output |
@@ -54,10 +62,10 @@ These parts operate after the start. The files `compose.yaml`, `compose.sparlect
 | Container | File | Port in the container | Open for | Permanent data |
 |---|---|---|---|---|
 | `nmm` | `compose.yaml` | 8080 | This computer, port 8080. With encryption: no other computer | none |
-| `store` | `compose.yaml` | 8081 | The other containers | `graphs`, only a cache |
-| `powsybl` | `compose.yaml` | 8082 | The other containers | none |
-| `sparlectra` | `compose.sparlectra.yaml` | 8083 | The other containers | none |
-| `database` | `compose.yaml` | 5432 | The other containers | `database` |
+| `store` | `compose.yaml` | 8081 | The container `nmm`, with a key | `graphs`, only a cache |
+| `powsybl` | `compose.yaml` | 8082 | The container `nmm` | none |
+| `sparlectra` | `compose.sparlectra.yaml` | 8083 | The container `nmm` and the other modules | none |
+| `database` | `compose.yaml` | 5432 | The containers `nmm`, `store`, `backup` and `restore` | `database` |
 | `login` | `compose.login.yaml` | 8080 | This computer, port 8180 | none |
 | `login-database` | `compose.login.yaml` | 5432 | The container `login` | `login-database` |
 | `proxy` | `compose.tls.yaml` | 443 | All computers | `certificates` |
@@ -65,6 +73,8 @@ These parts operate after the start. The files `compose.yaml`, `compose.sparlect
 - Without the login, each person on this computer has all rights. With the login, a new person has no role.
 - `nmm`, `store`, `powsybl` and `sparlectra` cannot write to their own files, and they have no rights of an administrator in the container.
 - All passwords are in the directory `secrets`. There is no initial password.
+- A module for calculations cannot connect to `store` and `database`. If you add a module in a file of your own, use the network `modules`.
+- Use only [one active container](arc42/07-deployment.md#one-active-container) of `store` and of `nmm`. A restart deletes unsaved work, and it ends the calculations. Tell the users before a restart.
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Files".
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.
 
@@ -208,6 +218,16 @@ With the login, use the two files in each command, for example `docker compose -
 - After a restore, cimnemom does not know the models that it exported after the backup. A new export can use one of their version numbers again. Tell the receivers of these models.
 
 You can also use the backup software of your organization for PostgreSQL. All data of cimnemom is in the database `cimnemom`, and all accounts are in the database `keycloak`.
+
+## Delete a branch with unsaved work
+
+A deletion of a branch with its data can get the status 409 and the code `in_use`. Then a user has unsaved work that needs this data. The message tells the last use. Ask the users to save or discard their work.
+
+Forgotten work disappears after `STORE_TEMPORARY_BRANCH_TIMEOUT` without a use. To delete it immediately together with the branch, use the parameter `unsaved=true`:
+
+```text
+curl -X DELETE "http://localhost:8080/study/version/branches/draft?data=true&unsaved=true"
+```
 
 ## Read the security log
 

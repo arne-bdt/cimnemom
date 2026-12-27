@@ -43,16 +43,25 @@ abstract class ServerTestBase {
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) {
         // All test classes use the same store. It stops together with the process.
-        store = store != null ? store : StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", "--store.query-timeout=1s",
-                // The store has no login. Only this process contains the libraries for the login of the other service.
-                "--spring.autoconfigure.exclude=" + Stream.of("SecurityAutoConfiguration", "UserDetailsServiceAutoConfiguration",
-                        "actuate.web.servlet.ManagementWebSecurityAutoConfiguration", "web.servlet.SecurityFilterAutoConfiguration",
-                        "web.servlet.ServletWebSecurityAutoConfiguration").map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(",")));
-        registry.add("nmm.store-url", () -> "http://localhost:" + ((WebServerApplicationContext) store).getWebServer().getPort());
+        store = store != null ? store : startStore("--store.query-timeout=1s");
+        registry.add("nmm.store-url", () -> "http://localhost:" + storePort());
         registry.add("nmm.database.url", () -> "memory:");
         registry.add("nmm.max-import-size", () -> "4MB");
         registry.add("nmm.event-interval", () -> "100ms");
         registry.add("nmm.project-interval", () -> "500ms");
+    }
+
+    static ConfigurableApplicationContext startStore(String... settings) {
+        // The store has no login. Only this process contains the libraries for the login of the other service.
+        var excluded = Stream.of("SecurityAutoConfiguration", "UserDetailsServiceAutoConfiguration", "actuate.web.servlet.ManagementWebSecurityAutoConfiguration",
+                        "web.servlet.SecurityFilterAutoConfiguration", "web.servlet.ServletWebSecurityAutoConfiguration")
+                .map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(","));
+        return StoreApplication.application().run(Stream.concat(Stream.of("--server.port=0", "--store.database.url=memory:", "--spring.autoconfigure.exclude=" + excluded),
+                Stream.of(settings)).toArray(String[]::new));
+    }
+
+    static int portOf(ConfigurableApplicationContext service) {
+        return ((WebServerApplicationContext) service).getWebServer().getPort();
     }
 
     @BeforeEach
@@ -68,15 +77,17 @@ abstract class ServerTestBase {
 
     /** Delete a branch in the store. The NMM service does not know this. */
     void discardInStore(String branch) throws Exception {
-        int storePort = ((WebServerApplicationContext) store).getWebServer().getPort();
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort + "/" + dataset + "/version/branches/" + branch)).DELETE().build();
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort() + "/" + dataset + "/version/branches/" + branch)).DELETE().build();
         assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+    }
+
+    static int storePort() {
+        return portOf(store);
     }
 
     /** Send a request to the store, without the NMM service. */
     HttpResponse<String> sendToStore(String path, String... headers) throws Exception {
-        int storePort = ((WebServerApplicationContext) store).getWebServer().getPort();
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort + path));
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort() + path));
         if (headers.length > 0) {
             request.headers(headers);
         }

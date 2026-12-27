@@ -12,7 +12,13 @@ public class VersionException extends RuntimeException {
         /** A user must load the branch first. */
         NOT_LOADED,
         /** The user does not have the permission. */
-        FORBIDDEN
+        FORBIDDEN,
+        /** Somebody has unsaved work that needs the data. */
+        IN_USE,
+        /** The server has too much work now. */
+        BUSY,
+        /** The user has too much open work. */
+        TOO_MANY
     }
 
     /**

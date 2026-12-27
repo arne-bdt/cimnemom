@@ -24,7 +24,7 @@ Status: approved
 
 If more than one server uses the same database, the servers must not lose a change of a different server.
 
-Rationale: A second server continues the work if the first server stops.
+Rationale: An operator can start a new server by accident before the old one stops. The data must stay correct.
 
 Covers:
 - `feat~operation~1`
@@ -160,5 +160,50 @@ Rationale: A person can then try the roles, the reviews and the permissions in s
 
 Covers:
 - `feat~operation~1`
+
+Needs: dsn
+
+### Size of a Request
+`req~request-limits~1`
+
+Status: approved
+
+The server must limit the size of each request that it keeps in memory. The operator can change the limits. If a request is too large, the server must reject it and report the cause.
+
+A user who can only read data must not be able to send large requests. Changes and imports can be larger.
+
+Rationale: Without a limit, one user can fill the memory and stop the server for all users.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Work at the Same Time
+`req~concurrent-work~1`
+
+Status: approved
+
+The server must limit the number of queries and calculations at the same time, also for each user. The operator can change the limits.
+
+Rationale: The work of one user must not stop the work of the others.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Isolation of the Calculation Modules
+`req~module-isolation~1`
+
+Status: approved
+
+A module for calculations must reach only the service that gives it work. It must not reach the store and the database.
+
+Rationale: The modules contain large libraries of other projects. An error in one of them must not open all data.
+
+Covers:
+- `feat~operation~1`
+- `feat~power-flow~1`
 
 Needs: dsn

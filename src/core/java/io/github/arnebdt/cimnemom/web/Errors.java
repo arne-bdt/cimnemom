@@ -16,7 +16,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
@@ -31,10 +33,12 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
         var status = switch (e.code()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case INVALID -> HttpStatus.BAD_REQUEST;
-            case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED -> HttpStatus.CONFLICT;
+            case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED, IN_USE -> HttpStatus.CONFLICT;
             case PRECONDITION_FAILED -> HttpStatus.PRECONDITION_FAILED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
+            case BUSY -> HttpStatus.SERVICE_UNAVAILABLE;
+            case TOO_MANY -> HttpStatus.TOO_MANY_REQUESTS;
         };
         var problem = problem(status, e.code().name().toLowerCase(), e.getMessage());
         if (!e.conflicts().isEmpty()) {
@@ -60,6 +64,9 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
     /** For example, the request has more parameters than the limit. */
     @ExceptionHandler
     ResponseEntity<Object> parameters(InvalidParameterException e, HttpServletResponse response) {
+        if (e.getErrorCode() == HttpStatus.CONTENT_TOO_LARGE.value()) {
+            return send(problem(HttpStatus.CONTENT_TOO_LARGE, "too_large", "The form is larger than the limit of the server."), response, e);
+        }
         return send(problem(HttpStatus.valueOf(e.getErrorCode()), "invalid", "The server cannot read the parameters. Possibly, there are too many."), response, e);
     }
 
@@ -98,6 +105,17 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
         response.setHeader(HttpHeaders.ETAG, null);
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, null);
         response.setContentType(null);
+    }
+
+    /** The reader of JSON hides the reason why it cannot read the body. */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException e, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof VersionException reason && request instanceof ServletWebRequest web) {
+                return version(reason, web.getResponse());
+            }
+        }
+        return super.handleHttpMessageNotReadable(e, headers, status, request);
     }
 
     @Override

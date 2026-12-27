@@ -472,7 +472,7 @@ class VersionStoreTest {
         assertThat(store.state(before.id()).graph(name).isIsomorphicWith(graph(":a :p 691 . :b :p 6"))).isTrue();
     }
 
-    // [utest->dsn~delete-data~1]
+    // [utest->dsn~delete-data~2]
     @Test
     void deletesABranchWithItsData() {
         var first = put(MAIN, ":a :p 1").orElseThrow();
@@ -918,7 +918,7 @@ class VersionStoreTest {
     }
 
     private static Datasets datasets(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
     }
 
     // [utest->dsn~graph-copies~1]
@@ -1075,5 +1075,66 @@ class VersionStoreTest {
                     NodeFactory.createURI("http://example.org/p" + random.nextInt(3)), NodeFactory.createLiteralString("" + random.nextInt(4))));
         }
         return changes;
+    }
+
+    // [utest->dsn~delete-data~2]
+    @Test
+    void theDeletionOfABranchKeepsUnsavedWork() {
+        put(MAIN, ":a :p 1");
+        store.createBranch("study", Selector.DEFAULT, "Ada");
+        put("study", ":a :p 2");
+        var edit = store.createTemporaryBranch(branch("study"));
+        put(edit, ":a :p 3");
+        assertThatThrownBy(() -> store.deleteBranch("study", true, "Bob")).isInstanceOf(VersionException.class).hasMessageContaining("unsaved");
+        assertContent(branch(edit), ":a :p 3");
+        assertContent(branch("study"), ":a :p 2");
+        // An administrator can decide that the work is not necessary.
+        assertThat(store.deleteBranch("study", true, true, "Bob")).hasSize(2);
+        assertThat(store.isBranch(edit)).isFalse();
+
+        // A temporary branch without a change contains no work, and the work of a saved branch is not lost.
+        store.createBranch("study", Selector.DEFAULT, "Ada");
+        put("study", ":a :p 2");
+        store.createTemporaryBranch(branch("study"));
+        var other = store.createTemporaryBranch(Selector.DEFAULT);
+        put(other, ":a :p 4");
+        assertThat(store.deleteBranch("study", true, "Bob")).hasSize(1);
+        assertContent(branch(other), ":a :p 4");
+    }
+
+    // [utest->dsn~delete-data~2]
+    @Test
+    void forgottenWorkDoesNotStopADeletionForEver() {
+        put(MAIN, ":a :p 1");
+        store.createBranch("study", Selector.DEFAULT, "Ada");
+        put("study", ":a :p 2");
+        put(store.createTemporaryBranch(branch("study")), ":a :p 3");
+        assertCode(() -> store.deleteBranch("study", true, "Bob"), Code.IN_USE);
+        store.discardUnused(java.time.Duration.ZERO);
+        assertThat(store.deleteBranch("study", true, "Bob")).hasSize(1);
+    }
+
+    // [utest->dsn~database-setting~2]
+    @Test
+    void aLongChangeDoesNotStopTheReadersWithoutEnd() throws Exception {
+        var own = new VersionStore(logs.open("grid"), clock, "", java.time.Duration.ofMillis(50));
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var end = new java.util.concurrent.CountDownLatch(1);
+        var change = Thread.startVirtualThread(() -> own.commit(MAIN, null, INFO, state -> {
+            started.countDown();
+            try {
+                end.await();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return new Changes();
+        }));
+        started.await();
+        assertCode(own::refresh, Code.BUSY);
+        // A read of a known version does not wait.
+        assertThat(own.state(Selector.DEFAULT).size()).isZero();
+        end.countDown();
+        change.join();
+        own.refresh();
     }
 }

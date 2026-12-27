@@ -22,11 +22,14 @@ import org.springframework.util.unit.DataSize;
  * @param inputIf           for a profile of the results: the condition for data that is an input
  * @param solutionProfile   the short name of the profile that contains the result of a power flow
  * @param validationThreads the number of validations at the same time
- * @param maxImportSize     the size limit for the content of one request after decompression
+ * @param maxImportSize     the size limit for the content of one import, of one graph or of one patch, after decompression
  * @param eventInterval     the time between two examinations of the branches for the clients that subscribed to a context
  * @param projectInterval   the time between two examinations of the open projects
  * @param modules           the names and the addresses of the modules for calculations
  * @param calculationTimeout the time limit for one calculation
+ * @param maxCalculations   the number of open calculations of one user
+ * @param maxQueries        the number of queries and validations of one user at the same time
+ * @param storeSecret       the secret that the store knows also, or null
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -43,7 +46,10 @@ public record NmmSettings(
         @DefaultValue("1s") Duration eventInterval,
         @DefaultValue("5s") Duration projectInterval,
         @DefaultValue Map<String, URI> modules,
-        @DefaultValue("30m") Duration calculationTimeout) {
+        @DefaultValue("30m") Duration calculationTimeout,
+        @DefaultValue("50") int maxCalculations,
+        @DefaultValue("16") int maxQueries,
+        String storeSecret) {
 
     /**
      * Data of a result profile is an input if it contains a property for an object without a different property. All names are without

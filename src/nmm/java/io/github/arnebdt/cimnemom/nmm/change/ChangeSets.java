@@ -139,7 +139,7 @@ public class ChangeSets {
     }
 
     /** Merge exactly the commit that the user read. */
-    // [impl->dsn~change-set-approval~1]
+    // [impl->dsn~change-set-approval~2]
     private ChangeSet approve(String dataset, ChangeSet set, UUID commit, String title, String comment, HttpHeaders headers) {
         if (commit == null) {
             throw new VersionException(Code.INVALID, "An approval needs the member commit with the version that you read.");
@@ -163,7 +163,7 @@ public class ChangeSets {
     }
 
     /** Merge a version that the client names. If it is a branch with a change set, the merge is also the approval. */
-    // [impl->dsn~change-set-approval~1]
+    // [impl->dsn~change-set-approval~2]
     public Merged merge(String dataset, MergeRequest request, HttpHeaders headers) {
         var set = current(dataset, request.from(), request.into());
         set.filter(found -> found.status() != Status.IN_REVIEW).ifPresent(found -> {
@@ -173,9 +173,20 @@ public class ChangeSets {
         if (request.from() != null && request.into() != null) {
             guard.beforeMerge(dataset, request.from(), request.into());
         }
-        var merged = changes.merge(dataset, request, headers);
+        // Somebody can add a commit after the request for the review, and also during the merge.
+        var reviewed = set.map(ChangeSet::reviewed).orElse(null);
+        if (reviewed != null) {
+            if (!store.head(dataset, request.from()).equals(reviewed)) {
+                throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + request.from() + " has commits that are newer than the request for the review. "
+                        + "Approve the change set with the commit that you read, or set the status IN_REVIEW again.");
+            }
+            if (headers.getFirst(VersionHeaders.MESSAGE) == null) {
+                headers.set(VersionHeaders.MESSAGE, VersionHeaders.encode("Merge " + request.from() + " into " + request.into()));
+            }
+        }
+        var merged = changes.merge(dataset, request, reviewed, headers);
         guard.merged(dataset, request.from(), request.into(), merged.commit().id(), author(headers));
-        set.ifPresent(found -> approved(dataset, found.id(), new Entry(Instant.now(), author(headers), null, Status.APPROVED, null, null), merged));
+        set.ifPresent(found -> approved(dataset, found.id(), new Entry(Instant.now(), author(headers), null, Status.APPROVED, reviewed, null), merged));
         return merged;
     }
 

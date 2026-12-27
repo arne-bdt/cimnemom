@@ -13,11 +13,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
@@ -29,7 +33,7 @@ import org.springframework.scheduling.annotation.Scheduled;
  * All datasets of the server. Each dataset has its own event log. The server opens a dataset at the first request, or
  * if it has a branch that must be in memory. Thus the number of the stored datasets has no effect on the memory.
  */
-// [impl->dsn~datasets~4]
+// [impl->dsn~datasets~5]
 public class Datasets {
 
     private static final Logger LOG = LoggerFactory.getLogger(Datasets.class);
@@ -56,6 +60,8 @@ public class Datasets {
     private final Clock clock;
     private final StoreSettings settings;
     private final ConcurrentSkipListMap<String, Open> stores = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
+    /** Only the locks that a thread uses. */
+    private final ConcurrentHashMap<String, Lock> locks = new ConcurrentHashMap<>();
     /** The damaged datasets, with the time of the next try. */
     private final ConcurrentSkipListMap<String, Instant> damaged = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
 
@@ -65,7 +71,33 @@ public class Datasets {
         this.settings = settings;
     }
 
-    private synchronized Open open(String name) {
+    /** The lock of one dataset, and the number of the threads that use it or wait for it. */
+    private static final class Lock extends ReentrantLock {
+        private int threads;
+    }
+
+    /** Opening a dataset reads its complete history. Thus each dataset has its own lock, and the others do not wait. */
+    private <T> T alone(String name, Supplier<T> action) {
+        var key = name.toLowerCase(Locale.ROOT);
+        var lock = locks.compute(key, (same, known) -> {
+            var used = known == null ? new Lock() : known;
+            used.threads++;
+            return used;
+        });
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+            locks.compute(key, (same, used) -> --used.threads == 0 ? null : used);
+        }
+    }
+
+    private Open open(String name) {
+        return alone(name, () -> openAlone(name));
+    }
+
+    private Open openAlone(String name) {
         var known = stores.get(name);
         if (known != null) {
             return known;
@@ -166,15 +198,17 @@ public class Datasets {
         return open.store;
     }
 
-    public synchronized void create(String name) {
+    public void create(String name) {
         if (!VersionStore.isName(name) || RESERVED.matcher(name).matches()) {
             throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
         }
-        var log = logs.create(name);
-        if (log == null) {
-            throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
-        }
-        open(name, log);
+        alone(name, () -> {
+            var log = logs.create(name);
+            if (log == null) {
+                throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
+            }
+            return open(name, log);
+        });
     }
 
     /**
@@ -200,12 +234,14 @@ public class Datasets {
     }
 
     /** Delete a dataset with all its versions. Nobody can read them again. */
-    // [impl->dsn~delete-data~1]
-    public synchronized void delete(String name) {
-        if (!logs.delete(name)) {
-            throw new VersionException(Code.NOT_FOUND, "There is no dataset " + name);
-        }
-        stores.remove(name);
-        damaged.remove(name);
+    // [impl->dsn~delete-data~2]
+    public void delete(String name) {
+        alone(name, () -> {
+            if (!logs.delete(name)) {
+                throw new VersionException(Code.NOT_FOUND, "There is no dataset " + name);
+            }
+            damaged.remove(name);
+            return stores.remove(name);
+        });
     }
 }

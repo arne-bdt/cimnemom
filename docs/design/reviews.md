@@ -54,7 +54,7 @@ Covers:
 Needs: impl, utest
 
 ### Approval with a Merge
-`dsn~change-set-approval~1`
+`dsn~change-set-approval~2`
 
 Status: approved
 
@@ -62,9 +62,9 @@ The approval is a [merge](versions.md#three-way-merge) of one commit. The client
 
 The merge examines the [protected branches](login.md#protected-branches), the [own changes](login.md#approval-of-own-changes), the permissions and the rule sets. After the merge, the service sets the status `APPROVED` and keeps the new commit of the target in the member `merged`. If the merge has an error, the status stays the same. If the service stops between the two steps, the user approves again. The second merge then has nothing to do.
 
-A direct merge by the name of the branch has the same effect on the change set. If the change set is a draft or rejected, the answer has the status 412. A merge without a change set stays possible, for example for a program. A merge of a commit identifier does not examine the change set, because a commit can be in many branches. The right "Approve" is necessary in all cases.
+A direct merge by the name of the branch has the same effect on the change set. It takes exactly the commit from the newest entry with the status `IN_REVIEW`. If the branch has a newer commit, the answer has the status 412. If the change set is a draft or rejected, the answer has the status 412. A merge without a change set stays possible, for example for a program. A merge of a commit identifier does not examine the change set, because a commit can be in many branches. The right "Approve" is necessary in all cases.
 
 Covers:
-- `req~change-set-approval~1`
+- `req~change-set-approval~2`
 
 Needs: impl, utest

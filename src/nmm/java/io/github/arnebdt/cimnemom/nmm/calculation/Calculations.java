@@ -43,7 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A calculation has one run for each scenario time. The module decides how many runs operate at the same time.
  */
-// [impl->dsn~calculations~5]
+// [impl->dsn~calculations~6]
 @Component
 public class Calculations implements DisposableBean {
 
@@ -173,6 +173,7 @@ public class Calculations implements DisposableBean {
     private final Users users;
     private final CalculationKeys keys;
     private final Duration timeout;
+    private final int maxCalculations;
     /** The keys of the open calculations. They are not in the status, because a client gets the status. */
     private final Map<UUID, String> openKeys = new ConcurrentHashMap<>();
     private final Tasks<Calculation> all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size, MAX_ENTRIES);
@@ -183,6 +184,7 @@ public class Calculations implements DisposableBean {
         this.users = users;
         this.keys = keys;
         this.timeout = settings.calculationTimeout();
+        this.maxCalculations = settings.maxCalculations();
     }
 
     /** @param from the name of the branch, or null if the user selected a commit */
@@ -205,10 +207,16 @@ public class Calculations implements DisposableBean {
         var id = Uuid7.create(now);
         var calculation = new Calculation(id, dataset, request, module.version(), user.name(), now, null, null, from == null ? commit.toString() : from,
                 commit, branch, message(module, commit, request), Status.WAITING, 0, runs);
+        if (!add(calculation)) {
+            deleteBranch(calculation);
+            throw new VersionException(Code.TOO_MANY, "You have " + maxCalculations + " open calculations. Wait for the end of one, or stop one.");
+        }
         var key = keys.create(user, dataset, commit.toString(), branch);
         openKeys.put(id, key);
-        // The start of many runs needs some time. The user can stop the calculation before its end.
-        all.add(id, calculation);
+        if (!isOpen(id)) {
+            // The user stopped the calculation at this moment.
+            endKey(id);
+        }
         try {
             for (var run : runs) {
                 if (!isOpen(id)) {
@@ -234,6 +242,13 @@ public class Calculations implements DisposableBean {
         Thread.ofVirtual().name("calculation-" + id).start(() -> follow(calculation));
         var newest = all.get(id);
         return newest == null ? calculation.stopped() : newest.withoutReports();
+    }
+
+    /** The start of many runs needs some time. The user can stop the calculation before its end. */
+    // [impl->dsn~calculations~6]
+    private synchronized boolean add(Calculation calculation) {
+        long open = all.list().stream().filter(item -> !item.status().isDone() && Objects.equals(item.author(), calculation.author())).count();
+        return open < maxCalculations && all.add(calculation.id(), calculation);
     }
 
     /** Without the calculation, the user discarded it. */

@@ -59,6 +59,11 @@ public record ChangeSet(UUID id, String branch, String into, String title, Statu
                 entry.author(), entry.time(), merged, closed, Stream.concat(history.stream(), Stream.of(entry)).toList());
     }
 
+    /** The newest commit for which somebody asked for a review, or null. */
+    UUID reviewed() {
+        return history.reversed().stream().filter(entry -> entry.status() == Status.IN_REVIEW).map(Entry::commit).findFirst().orElse(null);
+    }
+
     ChangeSet withMerged(UUID commit) {
         return new ChangeSet(id, branch, into, title, status, author, created, changedBy, changed, commit, closed, history);
     }

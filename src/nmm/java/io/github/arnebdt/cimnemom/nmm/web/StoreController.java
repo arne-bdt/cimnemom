@@ -19,11 +19,15 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Errors;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
+import io.github.arnebdt.cimnemom.web.Slots;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
@@ -52,6 +56,8 @@ class StoreController {
     /** The number of models whose header keeps a later change after a revert. */
     private static final String KEPT_HEADERS = "Cimnemom-Kept-Headers";
 
+    private static final Duration WAIT_FOR_SLOT = Duration.ofMinutes(1);
+
     private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
@@ -59,6 +65,7 @@ class StoreController {
     private final Validations validations;
     private final Views views;
     private final long maxBytes;
+    private final Slots slots;
 
     StoreController(StoreClient store, ModelChanges changes, ChangeSets sets, Validations validations, Views views, NmmSettings settings, Users users) {
         this.sets = sets;
@@ -68,6 +75,7 @@ class StoreController {
         this.validations = validations;
         this.views = views;
         this.maxBytes = settings.maxImportSize().toBytes();
+        this.slots = new Slots(settings.maxQueries(), WAIT_FOR_SLOT);
     }
 
     /** The headers for a request that the store does with the permissions of the user. */
@@ -78,8 +86,13 @@ class StoreController {
         return headers;
     }
 
+    /** The body as a stream. Most requests have a smaller limit already. */
+    private InputStream stream(HttpServletRequest request) throws IOException {
+        return new LimitedInputStream(request.getInputStream(), maxBytes);
+    }
+
     private byte[] body(HttpServletRequest request) throws IOException {
-        return new LimitedInputStream(request.getInputStream(), maxBytes).readAllBytes();
+        return stream(request).readAllBytes();
     }
 
     private static String path(HttpServletRequest request) {
@@ -123,7 +136,9 @@ class StoreController {
         if (view.link() != null) {
             response.setHeader(HttpHeaders.LINK, view.link());
         }
-        forward(view.path(request), view.headers(userHeaders(request)), view.body(request, body), request, response);
+        // One user must not use all the slots of the store.
+        var name = users.current().name();
+        slots.run(name == null ? "" : name, () -> forward(view.path(request), view.headers(userHeaders(request)), view.body(request, body), request, response));
     }
 
     @Needs(Right.APPROVE)
@@ -148,13 +163,21 @@ class StoreController {
 
     private void forward(String path, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var method = HttpMethod.valueOf(request.getMethod());
-        forward(path, userHeaders(request), HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method) ? body(request) : null, request, response);
+        if (HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method)) {
+            answer(store.stream(method, path, userHeaders(request), stream(request)), response);
+        } else {
+            answer(store.send(method, path, userHeaders(request), null), response);
+        }
     }
 
     private void forward(String path, HttpHeaders headers, byte[] body, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var method = HttpMethod.valueOf(request.getMethod());
         boolean hasBody = HttpMethod.POST.equals(method) || HttpMethod.PUT.equals(method);
-        try (var answer = store.send(method, path, headers, hasBody ? body : null)) {
+        answer(store.send(method, path, headers, hasBody ? body : null), response);
+    }
+
+    private static void answer(StoreClient.Answer received, HttpServletResponse response) throws IOException {
+        try (var answer = received) {
             response.setStatus(answer.status());
             for (var name : ANSWER_HEADERS) {
                 var value = answer.header(name);
@@ -185,11 +208,16 @@ class StoreController {
                 throw new VersionException(Code.INVALID, "Only the store supports the parameter " + name + ".");
             }
         }
-        var body = body(request);
         var isGraph = request.getRequestURI().endsWith("/data");
         var isPatch = request.getRequestURI().endsWith("/version/commits");
+        var expected = request.getHeader(HttpHeaders.IF_MATCH);
+        // With the expected commit, there is no second attempt. Then a large body does not need memory.
+        // [impl->dsn~request-limits~1]
+        boolean isStream = (isGraph || isPatch) && expected != null && !expected.strip().equals("*");
+        var in = isStream ? stream(request) : null;
+        var body = isStream ? null : body(request);
         return Requests.response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(), request.getQueryString(),
-                merged(request), userHeaders(request), body,
+                merged(request), userHeaders(request), () -> isStream ? in : new ByteArrayInputStream(body),
                 () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, body)));
     }
 

@@ -333,11 +333,13 @@ Covers:
 Needs: dsn
 
 ### Delete Data
-`req~delete-data~1`
+`req~delete-data~2`
 
 Status: approved
 
 The server must let a client delete a dataset or a branch permanently from the database.
+
+If the deletion of a branch would destroy unsaved work, the server must reject it and tell the reason. A client can then decide to delete this work also.
 
 Rationale: The data increases each day. To unload data is a different operation and deletes nothing.
 

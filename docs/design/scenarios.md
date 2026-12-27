@@ -108,7 +108,7 @@ Status: approved
 The NMM service has the same functions as the store to [delete](versions.md#delete-data) and to [load](versions.md#loaded-branches) datasets and branches. A scenario is a dataset, thus these functions also apply to it. When a client deletes a dataset, the service also deletes its entries in the register and in the list of the exchanges. When a client deletes the data of a branch, the service deletes the register entries of the deleted commits. A client can then import these models again.
 
 Covers:
-- `req~delete-data~1`
+- `req~delete-data~2`
 - `req~loaded-branches~1`
 
 Needs: impl, utest

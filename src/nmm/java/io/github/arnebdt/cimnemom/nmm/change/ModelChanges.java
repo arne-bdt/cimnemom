@@ -25,6 +25,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -151,11 +152,12 @@ public class ModelChanges {
     /**
      * Send a change to the store, with new revisions for the changed working data.
      *
+     * @param body   opens the body. If the headers contain the expected commit, this occurs only one time.
      * @param query  the encoded parameters of the client
      * @param merged the commit that the client merged itself, or null
      * @param view   finds the context for the newest commit
      */
-    public Result change(String dataset, HttpMethod method, String path, String query, String merged, HttpHeaders headers, byte[] body,
+    public Result change(String dataset, HttpMethod method, String path, String query, String merged, HttpHeaders headers, Supplier<InputStream> body,
                   Supplier<Views.View> view) {
         var parameters = VersionHeaders.without(query, VersionHeaders.TRIAL);
         var address = trial(parameters.isEmpty() ? path : path + "?" + parameters);
@@ -164,7 +166,7 @@ public class ModelChanges {
         }
         return repeat(dataset, headers, () -> {
             // The names of the context are different after each commit.
-            try (var trial = store.send(method, address, view.get().headersForChange(headers), body)) {
+            try (var trial = store.stream(method, address, view.get().headersForChange(headers), body.get())) {
                 var changes = StoreClient.changes(trial);
                 var branch = trial.header(VersionHeaders.BRANCH);
                 users.checkInfos(dataset, branch, changes);
@@ -253,8 +255,16 @@ public class ModelChanges {
         }
     }
 
-    /** Merge a version into a branch. */
     Merged merge(String dataset, MergeRequest request, HttpHeaders headers) {
+        return merge(dataset, request, null, headers);
+    }
+
+    /**
+     * Merge a version into a branch.
+     *
+     * @param commit the only commit of the version that the merge can use, or null for the newest one
+     */
+    Merged merge(String dataset, MergeRequest request, UUID commit, HttpHeaders headers) {
         if (request.ours() != null) {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
@@ -266,7 +276,7 @@ public class ModelChanges {
         // [impl->dsn~protected-branches~1]
         var access = users.isProtected(request.from()) && !users.isProtected(request.into()) ? Access.ALL : users.forMerge(dataset, request.into());
         var path = StoreClient.path(dataset, "/version/merge");
-        var body = JSON.writeValueAsBytes(new MergeRequest(request.into(), request.from(), Part.INFOS));
+        var body = JSON.writeValueAsBytes(new MergeRequest(request.into(), commit == null ? request.from() : commit.toString(), Part.INFOS));
         return repeat(dataset, headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);

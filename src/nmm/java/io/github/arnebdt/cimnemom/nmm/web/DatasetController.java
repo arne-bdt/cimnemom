@@ -119,18 +119,20 @@ class DatasetController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Delete a branch. With the parameter "data", also delete the commits that only this branch contains. This always applies to a temporary branch. */
+    /** Delete a branch. With the parameter "data", also delete the commits that only this branch contains. This always applies to a temporary branch.
+     * With the parameter "unsaved", unsaved work of other users does not stop the deletion of the commits. */
     @Needs(value = {Right.EDIT, Right.CONFIGURE}, action = "deletion")
     @DeleteMapping("/{dataset}/version/branches/{name}")
     ResponseEntity<Deleted> deleteBranch(@PathVariable String dataset, @PathVariable String name,
-                                         @RequestParam(defaultValue = "false") boolean data, HttpServletRequest request) {
+                                         @RequestParam(defaultValue = "false") boolean data, @RequestParam(defaultValue = "false") boolean unsaved,
+                                         HttpServletRequest request) {
         if (users.isProtected(name)) {
             users.require(Right.APPROVE, "delete a protected branch");
         }
         if (data && !new Selector(name, null, null, null).isTemporary()) {
             users.require(Right.APPROVE, "delete commits");
         }
-        var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "?data=" + data);
+        var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "?data=" + data + "&unsaved=" + unsaved);
         try (var answer = store.send(HttpMethod.DELETE, path, Requests.headers(request), null)) {
             if (!new Selector(name, null, null, null).isTemporary()) {
                 sets.branchDeleted(dataset, name, Version.of(request).info().author());

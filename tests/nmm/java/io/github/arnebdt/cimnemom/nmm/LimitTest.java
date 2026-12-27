@@ -1,0 +1,134 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.web.ServiceKey;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.URI;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.client.RestClient;
+
+/** The limits for the size of a request. */
+@SpringBootTest(classes = NmmApplication.class, properties = "spring.config.name=nmm", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class LimitTest extends ServerTestBase {
+
+    private static final String JSON = "application/json";
+    private static final String QUERY = "application/sparql-query";
+    private static final String FORM = "application/x-www-form-urlencoded";
+    private static final String LARGE = "#" + "x".repeat(1_500_000) + "\n";
+
+    /** Without the length, the server knows the size only after it read the body. */
+    private HttpResponse<String> stream(URI address, String type, String body) throws Exception {
+        return client.send(HttpRequest.newBuilder(address).header("Content-Type", type)
+                .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)))).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    // [utest->dsn~request-limits~1]
+    @Test
+    void aSmallRequestCannotHaveALargeBody() throws Exception {
+        var json = "{\"name\":\"" + "x".repeat(1_500_000) + "\"}";
+        for (var service : List.of("http://localhost:" + port, "http://localhost:" + storePort())) {
+            var base = service + "/" + dataset;
+            for (var request : List.of(List.of("/sparql", QUERY, LARGE + "ASK {}"), List.of("/sparql", FORM, "query=ASK%7B%7D%23" + "x".repeat(1_500_000)),
+                    List.of("/shacl", TURTLE, LARGE), List.of("/version/branches", JSON, json), List.of("/version/tags", JSON, json), List.of("/version/merge", JSON, json))) {
+                var response = client.send(HttpRequest.newBuilder(URI.create(base + request.get(0))).header("Content-Type", request.get(1))
+                        .POST(HttpRequest.BodyPublishers.ofString(request.get(2))).build(), HttpResponse.BodyHandlers.ofString());
+                assertThat(response.statusCode()).as(service + " " + request.subList(0, 2) + " " + response.body()).isEqualTo(413);
+                assertThat(response.body()).contains("\"code\":\"too_large\"");
+                if (!request.get(1).equals(FORM)) {
+                    assertProblem(stream(URI.create(base + request.get(0)), request.get(1), request.get(2)), 413, "too_large");
+                }
+            }
+        }
+        for (var path : List.of("/change-sets", "/projects", "/projects/grid", "/scenarios", "/calculations", "/context/copy")) {
+            assertProblem(stream(URI.create("http://localhost:" + port + "/" + dataset + path), JSON, json), 413, "too_large");
+        }
+        assertProblem(send("PUT", "/settings/theme", json, "Content-Type", JSON), 413, "too_large");
+        assertProblem(send("PUT", "/" + dataset + "/rule-sets", json, "Content-Type", JSON), 413, "too_large");
+        assertProblem(stream(URI.create("http://localhost:" + port + "/" + dataset + "/vocabulary-check"), QUERY, LARGE + "ASK {}"), 413, "too_large");
+    }
+
+    // [utest->dsn~request-limits~1]
+    @Test
+    void aLargeUpdateStaysPossible() throws Exception {
+        assertThat(update(LARGE + "INSERT DATA { :a :p 1 }").statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/" + dataset + "/update", "update=" + encode(LARGE + "INSERT DATA { <urn:a> <urn:p> 2 }"), "Content-Type", FORM).statusCode()).isEqualTo(201);
+        assertThat(put("# " + LARGE + " :a :p 3").statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/" + dataset + "/sparql", LARGE.substring(0, 900_000) + "\nASK {}", "Content-Type", QUERY).statusCode()).isEqualTo(200);
+    }
+
+    // [utest->dsn~request-limits~1]
+    @Test
+    void aGraphGoesToTheStoreAsAStream() throws Exception {
+        var head = id(put(":a :p 1"));
+        // The limit of an import applies also without a length, and the branch does not change.
+        assertProblem(put("# " + "x".repeat(5_000_000), "If-Match", "\"" + head + "\""), 413, "too_large");
+        assertProblem(stream(URI.create("http://localhost:" + port + "/" + dataset + G + "&trial=true"), TURTLE, "#" + "x".repeat(5_000_000)), 413, "too_large");
+        assertProblem(put(":a :p 2", "If-Match", "\"" + dataset.substring(1) + "\""), 412, "precondition_failed");
+        assertThat(query("SELECT ?x { GRAPH :g { :a :p ?x } }", "")).isEqualTo("x\n1\n");
+        assertThat(put("# " + LARGE + " :a :p 2", "If-Match", "\"" + head + "\"").statusCode()).isEqualTo(201);
+        assertThat(query("SELECT ?x { GRAPH :g { :a :p ?x } }", "")).isEqualTo("x\n2\n");
+    }
+
+    // [utest->dsn~concurrent-queries~1]
+    @Test
+    void theStoreDoesNotCalculateAllQueriesAtTheSameTime() throws Exception {
+        try (var own = startStore("--store.query-timeout=2s", "--store.max-queries=1")) {
+            var base = "http://localhost:" + portOf(own) + "/";
+            client.send(HttpRequest.newBuilder(URI.create(base + "datasets/d")).PUT(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            var values = java.util.stream.IntStream.range(0, 300).mapToObj(String::valueOf).collect(java.util.stream.Collectors.joining(" "));
+            var slow = java.util.stream.Stream.of("a", "b", "c", "d", "e").map(name -> "VALUES ?" + name + " { " + values + " }").collect(java.util.stream.Collectors.joining(" "));
+            var first = client.sendAsync(ask(base, "SELECT (COUNT(*) AS ?n) { " + slow + " }"), HttpResponse.BodyHandlers.ofString());
+            Thread.sleep(500);
+            var start = System.nanoTime();
+            var second = client.send(ask(base, "ASK {}"), HttpResponse.BodyHandlers.ofString());
+            assertThat(second.statusCode()).as(second.body()).isEqualTo(200);
+            // The second query waited for the end of the first one.
+            assertThat(System.nanoTime() - start).isGreaterThan(800_000_000L);
+            assertProblem(first.get(), 503, "timeout");
+        }
+    }
+
+    private static HttpRequest ask(String base, String query) {
+        return HttpRequest.newBuilder(URI.create(base + "d/sparql")).header("Content-Type", QUERY).header("Accept", "application/sparql-results+json")
+                .POST(HttpRequest.BodyPublishers.ofString(query)).build();
+    }
+
+    // [utest->dsn~store-key~1]
+    @Test
+    void aStoreWithASecretAcceptsOnlyItsClient() throws Exception {
+        try (var own = startStore("--store.client-secret=the password")) {
+            var address = "http://localhost:" + portOf(own);
+            for (var header : List.of("", "Bearer the password", "Bearer " + ServiceKey.of("different"), ServiceKey.of("the password"))) {
+                var request = HttpRequest.newBuilder(URI.create(address + "/datasets"));
+                if (!header.isEmpty()) {
+                    request.header("Authorization", header);
+                }
+                assertProblem(client.send(request.build(), HttpResponse.BodyHandlers.ofString()), 401, "key");
+                // The header for the permissions is not a replacement for the key.
+                assertProblem(client.send(request.header("SPARQL-VC-Access", "x").DELETE().uri(URI.create(address + "/datasets/a")).build(), HttpResponse.BodyHandlers.ofString()), 401, "key");
+            }
+            assertThat(client.send(HttpRequest.newBuilder(URI.create(address + "/actuator/health/readiness")).build(), HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+            assertThat(names(address, "the password\n")).isEqualTo("[]");
+            assertThatThrownBy(() -> names(address, null)).hasMessageContaining("502").hasMessageContaining("same secret");
+        }
+    }
+
+    private static String names(String address, String secret) throws Exception {
+        var settings = new org.springframework.boot.context.properties.bind.Binder(new org.springframework.boot.context.properties.source.MapConfigurationPropertySource(
+                secret == null ? java.util.Map.of("nmm.store-url", address) : java.util.Map.of("nmm.store-url", address, "nmm.store-secret", secret))).bind("nmm", NmmSettings.class).get();
+        try (var answer = new StoreClient(settings, RestClient.builder()).send(HttpMethod.GET, "/datasets", new HttpHeaders(), null)) {
+            return new String(answer.body().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+}

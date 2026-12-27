@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
@@ -83,6 +84,10 @@ public final class VersionStore {
     private final EventLog log;
     private final Clock clock;
     private final Map<UUID, Commit> commits = new ConcurrentHashMap<>();
+    /** The position of each commit in the sequence in which this server got them. A parent has a smaller number. */
+    private final Map<UUID, Long> numbers = new ConcurrentHashMap<>();
+    private long lastNumber;
+    private final MergeBases search = new MergeBases(this::number, id -> commit(id).parents());
     private volatile SortedMap<String, UUID> branches = new TreeMap<>();
     private volatile SortedMap<String, UUID> tags = new TreeMap<>();
     /** For each branch, the commit that it pointed to after each event. */
@@ -115,6 +120,8 @@ public final class VersionStore {
     private final Map<UUID, Unsaved> unsaved = new ConcurrentHashMap<>();
     private long unsavedNumber;
     private final Loader loader;
+    /** The longest time to wait for a different change of this server. */
+    private final Duration patience;
 
     public VersionStore(EventLog log, Clock clock) {
         this(log, clock, "");
@@ -122,6 +129,11 @@ public final class VersionStore {
 
     /** @param vocabulary the start of the names of the graphs with schemas, or an empty text */
     public VersionStore(EventLog log, Clock clock, String vocabulary) {
+        this(log, clock, vocabulary, Duration.ofMinutes(1));
+    }
+
+    VersionStore(EventLog log, Clock clock, String vocabulary, Duration patience) {
+        this.patience = patience;
         this.clock = clock;
         this.log = log;
         this.loader = new Loader(log, vocabulary);
@@ -135,10 +147,18 @@ public final class VersionStore {
         loaded = log.loaded();
     }
 
-    /** Get the events that other servers wrote. */
+    /** Get the events that other servers wrote. A change that waits for the database must not stop the readers without end. */
     // [impl->dsn~more-servers~2]
+    // [impl->dsn~database-setting~2]
     public void refresh() {
-        lock.lock();
+        try {
+            if (!lock.tryLock(patience.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new VersionException(Code.BUSY, "A different change of the dataset needs much time. Try again later.");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new VersionException(Code.BUSY, "The server stops.");
+        }
         try {
             for (var event : log.read(lastEvent)) {
                 publish(event);
@@ -327,6 +347,7 @@ public final class VersionStore {
 
     private void forget(Set<UUID> deleted) {
         commits.keySet().removeAll(deleted);
+        numbers.keySet().removeAll(deleted);
         unsaved.keySet().removeAll(deleted);
         states.remove(deleted);
         temporary.values().removeIf(branch -> deleted.contains(branch.head));
@@ -346,11 +367,29 @@ public final class VersionStore {
         }
     }
 
+    private void add(Commit commit) {
+        // A saved commit keeps its number, because its children can already have one.
+        if (!numbers.containsKey(commit.id())) {
+            numbers.put(commit.id(), ++lastNumber);
+        }
+        commits.put(commit.id(), commit);
+    }
+
+    private long number(UUID id) {
+        commit(id);
+        var number = numbers.get(id);
+        if (number == null) {
+            // Somebody deleted the commit at this moment.
+            throw new VersionException(Code.NOT_FOUND, "There is no commit " + id);
+        }
+        return number;
+    }
+
     private Commit storeInMemory(String branch, Commit commit, Changes changes, DatasetState state, boolean beside) {
         // Find an incorrect value now, and not at the end when the user saves the branch.
         Encoded.of(changes);
         unsaved.put(commit.id(), new Unsaved(changes, beside, ++unsavedNumber));
-        commits.put(commit.id(), commit);
+        add(commit);
         if (!beside) {
             temporary.get(branch).head = commit.id();
         }
@@ -595,10 +634,10 @@ public final class VersionStore {
     }
 
     private Optional<String> isUnloaded(UUID commit) {
-        if (loaded.containsAll(branches.keySet()) || loadedHeads().stream().anyMatch(head -> ancestors(head).contains(commit))) {
+        if (loaded.containsAll(branches.keySet()) || search.contains(loadedHeads(), commit)) {
             return Optional.empty();
         }
-        return branches.entrySet().stream().filter(entry -> !loaded.contains(entry.getKey()) && ancestors(entry.getValue()).contains(commit))
+        return branches.entrySet().stream().filter(entry -> !loaded.contains(entry.getKey()) && search.contains(List.of(entry.getValue()), commit))
                 .map(Map.Entry::getKey).findFirst();
     }
 
@@ -723,7 +762,7 @@ public final class VersionStore {
             if (options.id() != null && commits.containsKey(options.id())) {
                 throw new VersionException(Code.EXISTS, "The commit " + options.id() + " exists.");
             }
-            if (merged != null && ancestors(head).contains(commit(merged).id())) {
+            if (merged != null && search.contains(List.of(head), merged)) {
                 throw new VersionException(Code.INVALID, "The branch " + branch + " contains the commit " + merged);
             }
             if (options.reverts() != null) {
@@ -806,7 +845,7 @@ public final class VersionStore {
     }
 
     private void requireContains(String branch, UUID head, UUID id) {
-        if (commit(id).parents().isEmpty() || !ancestors(head).contains(id)) {
+        if (commit(id).parents().isEmpty() || !search.contains(List.of(head), id)) {
             throw new VersionException(Code.INVALID, "The branch " + branch + " does not contain changes of the commit " + id);
         }
     }
@@ -930,7 +969,7 @@ public final class VersionStore {
     /** Make an event visible to readers. */
     private void publish(Event event) {
         if (event.commit() != null) {
-            commits.put(event.commit().id(), event.commit());
+            add(event.commit());
         }
         lastTime = event.time().isAfter(lastTime) ? event.time() : lastTime;
         if (event.type() == Event.Type.COMMIT) {
@@ -961,7 +1000,7 @@ public final class VersionStore {
     }
 
     /** The commits that a server can delete together with a branch, because no other branch and no tag contains them. */
-    // [impl->dsn~delete-data~1]
+    // [impl->dsn~delete-data~2]
     private Set<UUID> commitsOnlyIn(String branch) {
         var kept = new HashSet<UUID>();
         Stream.concat(branches.entrySet().stream().filter(entry -> !entry.getKey().equals(branch)), tags.entrySet().stream())
@@ -1014,8 +1053,13 @@ public final class VersionStore {
      * @param withData if true, also delete all commits that no other branch and no tag contains. Nobody can read them again.
      * @return the deleted commits
      */
-    // [impl->dsn~delete-data~1]
     public Set<UUID> deleteBranch(String name, boolean withData, String author) {
+        return deleteBranch(name, withData, false, author);
+    }
+
+    /** @param withUnsaved if true, also delete the unsaved work that needs the deleted commits. If not, such work stops the deletion. */
+    // [impl->dsn~delete-data~2]
+    public Set<UUID> deleteBranch(String name, boolean withData, boolean withUnsaved, String author) {
         return write(() -> {
             if (temporary.containsKey(name)) {
                 return discard(name);
@@ -1029,9 +1073,24 @@ public final class VersionStore {
                 return Set.of();
             }
             var deleted = commitsOnlyIn(name);
+            if (!withUnsaved) {
+                requireNoUnsavedWork(name, deleted);
+            }
             append(new Event(Event.Type.PURGE, name, null, null, now(), new Commit.Info(author, null).author()), null, deleted);
             return deleted;
         });
+    }
+
+    /** A branch without unsaved commits contains no work. Thus it does not stop the deletion. */
+    // [impl->dsn~delete-data~2]
+    private void requireNoUnsavedWork(String name, Set<UUID> deleted) {
+        var edits = temporary.values().stream().filter(edit -> unsaved.containsKey(edit.head) && deleted.contains(edit.head)).toList();
+        if (!edits.isEmpty()) {
+            long last = edits.stream().mapToLong(edit -> System.nanoTime() - edit.lastUse).min().orElseThrow();
+            throw new VersionException(Code.IN_USE, "The deletion would destroy unsaved work in " + edits.size() + (edits.size() == 1 ? " temporary branch" : " temporary branches")
+                    + ". The last use was " + Duration.ofNanos(last).toMinutes() + " minutes ago. Save or discard this work first. The server discards it after a longer time without a use."
+                    + " The parameter unsaved=true deletes the branch " + name + " together with this work.");
+        }
     }
 
     /** The result of a merge. */
@@ -1115,21 +1174,16 @@ public final class VersionStore {
 
     /** Find the common ancestors that are not ancestors of a different common ancestor. */
     private List<UUID> mergeBases(UUID a, UUID b) {
-        var common = ancestors(a);
-        common.retainAll(ancestors(b));
-        var bases = new HashSet<>(common);
-        common.forEach(id -> commit(id).parents().forEach(bases::remove));
+        var bases = search.find(a, b);
         if (bases.isEmpty()) {
             throw new VersionException(Code.INVALID, "The two versions have no common commit.");
         }
-        return bases.stream().sorted().toList();
+        return bases;
     }
 
     /** Test if a commit is in the history of a version. A commit is also in its own history. */
     public boolean contains(Selector version, UUID id) {
-        var start = resolve(version).id();
-        commit(id);
-        return ancestors(start).contains(id);
+        return search.contains(List.of(resolve(version).id()), id);
     }
 
     private HashSet<UUID> ancestors(UUID start) {

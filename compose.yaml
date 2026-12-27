@@ -38,7 +38,11 @@ services:
       STORE_FILES_DIRECTORY: /graphs
     # Only a cache. The store makes the files again if you delete the volume.
     volumes: ["graphs:/graphs"]
-    secrets: [{source: database-password, target: store.database.password}]
+    # The store accepts only requests with a key that the two services calculate from this secret.
+    # [impl->dsn~store-key~1]
+    secrets:
+      - {source: database-password, target: store.database.password}
+      - {source: database-password, target: store.client-secret}
     networks: [internal]
     depends_on: {database: {condition: service_healthy}}
 
@@ -58,10 +62,12 @@ services:
       # The host and the port of a syslog server for the security log, for example logs.example.org:514
       SECURITY_LOG_SYSLOG: ${SECURITY_LOG_SYSLOG:-}
     volumes: ["map:/map:ro"]
-    secrets: [{source: database-password, target: nmm.database.password}]
+    secrets:
+      - {source: database-password, target: nmm.database.password}
+      - {source: database-password, target: nmm.store-secret}
     # Without the file compose.login.yaml, there is no login. Thus only this computer can connect.
     ports: ["127.0.0.1:${CIMNEMOM_PORT:-8080}:8080"]
-    networks: [internal, public]
+    networks: [internal, modules, public]
     depends_on: {store: {condition: service_healthy}, database: {condition: service_healthy}}
 
   # Calculates power flows. The system also operates without this service.
@@ -72,7 +78,7 @@ services:
     environment:
       POWSYBL_NMM_URL: http://nmm:8080
       ACCESS_ALLOWED_HOSTS: powsybl
-    networks: [internal]
+    networks: [modules]
 
   # Gets the background of the map. It operates only when the operator starts it:
   # docker compose run --build --rm -e MAP_AREA=2.5,49.4,6.4,51.6 map-update
@@ -110,6 +116,9 @@ services:
 
 networks:
   internal: {internal: true}
+  # The modules contain large libraries of other projects. Thus they reach only the NMM service, and not the store and the database.
+  # [impl->dsn~module-network~1]
+  modules: {internal: true}
   # This container cannot connect to the other containers.
   download: {}
   public: {}

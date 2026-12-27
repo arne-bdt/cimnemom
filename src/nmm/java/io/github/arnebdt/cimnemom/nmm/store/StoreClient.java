@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
+import io.github.arnebdt.cimnemom.web.ServiceKey;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
 import java.io.ByteArrayOutputStream;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
@@ -134,9 +136,12 @@ public class StoreClient {
 
     private final URI address;
     private final RestClient client;
+    /** The key for the store, or null. */
+    private final String key;
 
     public StoreClient(NmmSettings settings, RestClient.Builder builder) {
         address = settings.storeUrl();
+        key = ServiceKey.of(settings.storeSecret());
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .proxy(HttpClient.Builder.NO_PROXY).executor(Executors.newVirtualThreadPerTaskExecutor()).build());
         factory.setReadTimeout(settings.storeTimeout());
@@ -159,12 +164,50 @@ public class StoreClient {
      * @throws StoreException if the store returns an error
      */
     public Answer send(HttpMethod method, String path, HttpHeaders headers, byte[] body) {
-        var request = client.method(method).uri(URI.create(address.toString().replaceFirst("/$", "") + path))
-                .headers(all -> all.addAll(headers));
+        var request = request(method, path, headers);
         if (body != null) {
             request.body(body);
         }
+        return exchange(request);
+    }
+
+    /** Send a request, and do not keep its body in memory. */
+    // [impl->dsn~request-limits~1]
+    public Answer stream(HttpMethod method, String path, HttpHeaders headers, InputStream body) {
+        var problem = new AtomicReference<VersionException>();
+        try {
+            return exchange(request(method, path, headers).body(out -> {
+                try {
+                    body.transferTo(out);
+                } catch (VersionException e) {
+                    // The body is larger than the limit. The store must not get the end of the request.
+                    problem.set(e);
+                    throw new IOException(e);
+                }
+            }));
+        } catch (RuntimeException e) {
+            throw problem.get() == null ? e : problem.get();
+        }
+    }
+
+    private RestClient.RequestBodySpec request(HttpMethod method, String path, HttpHeaders headers) {
+        return client.method(method).uri(URI.create(address.toString().replaceFirst("/$", "") + path)).headers(all -> {
+            all.addAll(headers);
+            if (key != null) {
+                all.setBearerAuth(key);
+            }
+        });
+    }
+
+    private static Answer exchange(RestClient.RequestBodySpec request) {
         return request.exchange((sent, response) -> {
+            if (response.getStatusCode().value() == HttpStatus.UNAUTHORIZED.value()) {
+                // The login of the user is correct. Thus the client must not get this status.
+                try (response) {
+                    throw new StoreException(HttpStatus.BAD_GATEWAY.value(), MediaType.APPLICATION_PROBLEM_JSON, ("{\"title\":\"Bad Gateway\",\"status\":502,\"code\":\"store\","
+                            + "\"detail\":\"The store rejects the key of this service. The operator must give the same secret to the two services.\"}").getBytes(StandardCharsets.UTF_8));
+                }
+            }
             if (response.getStatusCode().isError()) {
                 try (response) {
                     throw new StoreException(response.getStatusCode().value(), response.getHeaders().getContentType(),

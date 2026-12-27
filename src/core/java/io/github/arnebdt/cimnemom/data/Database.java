@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.data;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import org.flywaydb.core.Flyway;
 
@@ -17,8 +19,9 @@ public final class Database implements AutoCloseable {
      *
      * @param url  a JDBC address, or "memory:"
      * @param pool the maximum number of connections
+     * @param timeout the time limit for one statement, or null for the default
      */
-    public record Settings(String url, String user, String password, Integer pool) {
+    public record Settings(String url, String user, String password, Integer pool, Duration timeout) {
     }
 
     /** An action with a connection. */
@@ -43,6 +46,12 @@ public final class Database implements AutoCloseable {
         }
     }
 
+    /** The time limit for a connection to the server. */
+    private static final int CONNECT_SECONDS = 10;
+    private static final Duration TIMEOUT = Duration.ofMinutes(5);
+    /** The database ends a statement first, and then the connection can continue. */
+    private static final int MORE_SECONDS = 15;
+
     private final HikariDataSource source;
 
     private Database(HikariDataSource source) {
@@ -55,7 +64,7 @@ public final class Database implements AutoCloseable {
      * @param schema the PostgreSQL schema of the service. Its migrations are in the folder db/SCHEMA.
      * @return empty if the operator selected the memory
      */
-    // [impl->dsn~database-setting~1]
+    // [impl->dsn~database-setting~2]
     public static Optional<Database> open(Settings settings, String schema) {
         if (settings == null || settings.url() == null || settings.url().isBlank()) {
             throw new IllegalArgumentException("The setting database.url is missing. Use a JDBC address of PostgreSQL. "
@@ -64,15 +73,25 @@ public final class Database implements AutoCloseable {
         if (settings.url().equals(MEMORY)) {
             return Optional.empty();
         }
+        var connect = Map.of("connectTimeout", String.valueOf(CONNECT_SECONDS), "loginTimeout", String.valueOf(CONNECT_SECONDS), "tcpKeepAlive", "true");
+        // An update of the tables can copy all data. Thus its statements have no time limit.
+        Flyway.configure(Database.class.getClassLoader()).dataSource(settings.url(), settings.user(), settings.password()).jdbcProperties(connect)
+                .schemas(schema).createSchemas(true).locations("classpath:db/" + schema).load().migrate();
+        var timeout = settings.timeout() == null ? TIMEOUT : settings.timeout();
+        if (timeout.toMillis() < 1) {
+            throw new IllegalArgumentException("The setting database.timeout must be longer than zero.");
+        }
         var source = new HikariDataSource();
+        connect.forEach(source::addDataSourceProperty);
+        source.addDataSourceProperty("options", "-c statement_timeout=" + timeout.toMillis());
+        // Without this limit, a lost connection stops all changes of a dataset.
+        source.addDataSourceProperty("socketTimeout", String.valueOf(timeout.plusMillis(999).toSeconds() + MORE_SECONDS));
         source.setJdbcUrl(settings.url());
         source.setUsername(settings.user());
         source.setPassword(settings.password());
         source.setMaximumPoolSize(settings.pool() == null ? 10 : settings.pool());
         source.setSchema(schema);
         source.setPoolName(schema);
-        Flyway.configure(Database.class.getClassLoader()).dataSource(source).schemas(schema).createSchemas(true)
-                .locations("classpath:db/" + schema).load().migrate();
         return Optional.of(new Database(source));
     }
 

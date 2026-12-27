@@ -18,6 +18,8 @@ import org.springframework.util.unit.DataSize;
  * @param temporaryBranchTimeout the time without a use, after which the server discards a temporary branch
  * @param vocabulary      the start of the names of the graphs with schemas
  * @param files           the files for large graphs
+ * @param maxQueries      the number of queries, updates and validations at the same time
+ * @param clientSecret    the secret that a client needs, or null if the store accepts all requests
  */
 @ConfigurationProperties("store")
 public record StoreSettings(
@@ -27,7 +29,9 @@ public record StoreSettings(
         @DefaultValue("7d") Duration snapshotRetention,
         @DefaultValue("24h") Duration temporaryBranchTimeout,
         @DefaultValue("cgmes:schema:") String vocabulary,
-        @DefaultValue Files files) {
+        @DefaultValue Files files,
+        @DefaultValue("32") int maxQueries,
+        String clientSecret) {
 
     /**
      * The files for large graphs that are not in the memory of the server.

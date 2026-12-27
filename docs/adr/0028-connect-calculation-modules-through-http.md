@@ -36,7 +36,7 @@ We will use option 3. Option 2 stays possible, because the [export](../design/mo
 - Each module describes itself: its name, its version, and its parameters with a type, a default, the permitted values and an explanation. The web interface makes the form from this description. Thus a new module needs no change of the web interface.
 - Each calculation puts its result into a temporary branch. Thus the results of two modules do not replace each other, and a user can compare them. The user then accepts one result, and this merges the branch.
 - The history of the branch contains the module, its version, the changed parameters and the commit of the inputs.
-- A calculation has one time or a list of times. The results of all times are in the same temporary branch. A setting limits the number of calculations at the same time.
+- A calculation has one time or a list of times. The results of all times are in the same temporary branch. A setting of each module limits the number of its runs at the same time. A setting of the service limits the open calculations of a user.
 
 ### PowSyBl
 

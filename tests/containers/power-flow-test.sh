@@ -23,6 +23,17 @@ wait_for() {
   done
   test "$status" = DONE || { echo "$answer"; exit 1; }
 }
+# A module reaches only the NMM service. The addresses test the network, and not only the names.
+# [utest->dsn~module-network~1]
+from_module() { docker compose exec -T powsybl wget -q -T 3 -O /dev/null "$1" 2> /dev/null; }
+from_module http://nmm:8080/actuator/health/readiness || { echo "The module does not reach the NMM service."; exit 1; }
+for target in store:8081 database:5432; do
+  for host in "${target%:*}" $(docker compose exec -T "${target%:*}" hostname -i); do
+    if docker compose exec -T powsybl nc -z -w 3 "$host" "${target#*:}" 2> /dev/null; then echo "The module reaches $target at $host."; exit 1; fi
+  done
+done
+# The store has all permissions for a request without a user. Thus it needs the key.
+docker compose exec -T nmm wget -S -T 3 -O /dev/null http://store:8081/datasets 2>&1 | grep -q " 401 " || { echo "The store does not need a key."; exit 1; }
 wait_for "$(start "")"
 # The result is only in the branch of the calculation.
 branch=$(echo "$answer" | grep -o '"branch":"temporary-[^"]*"' | member branch)
