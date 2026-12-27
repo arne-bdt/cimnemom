@@ -190,6 +190,20 @@ Covers:
 
 Needs: dsn
 
+### Export the Difference from a Selected Version
+`req~export-difference-from~1`
+
+Status: approved
+
+A user must be able to export the difference between a model and any earlier exchanged version of the same data.
+
+Rationale: A receiver can miss an exchange, or can need only one file for a longer time.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### No Data Loss
 `req~round-trip~1`
 

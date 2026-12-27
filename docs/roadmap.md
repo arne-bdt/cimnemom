@@ -35,7 +35,7 @@ The order of the milestones follows one idea. First, cimnemom stores and supplie
 
 Goal: A client can import, change, query, check and export network models, and each version stays available.
 
-The functions of M1 operate, with one open part. The export compares a model with the last exchanged model, but a user cannot select a different version for this.
+All functions of M1 operate.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|

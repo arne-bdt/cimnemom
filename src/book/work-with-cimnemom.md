@@ -208,7 +208,7 @@ Go to "Files" and look at "Export". Select the authorities and the time, and the
 
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 
-With "Only the differences from the last exchanged version", you get [difference models](./differences). If you prefer a different RDF database, select JSON-LD or Jelly as the format.
+With "Only the differences from an earlier version", you get [difference models](./differences). Usually, they start from the last version that you sent. Did the receiver miss something? Then select the export that arrived there last. One file brings the receiver to the newest version, and all that you send later fits again. If you prefer a different RDF database, select JSON-LD or Jelly as the format.
 
 ## Stop the demo
 

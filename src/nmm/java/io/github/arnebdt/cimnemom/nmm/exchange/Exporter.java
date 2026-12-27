@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -26,14 +27,17 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.springframework.stereotype.Component;
 
 /** Gives identifiers and headers to the working data of a context. */
-// [impl->dsn~model-export~2]
+// [impl->dsn~model-export~3]
 @Component
 class Exporter {
 
@@ -50,9 +54,11 @@ class Exporter {
     }
 
     private final Register register;
+    private final StoreClient store;
 
-    Exporter(Register register) {
+    Exporter(Register register, StoreClient store) {
         this.register = register;
+        this.store = store;
     }
 
     /**
@@ -111,7 +117,7 @@ class Exporter {
                             : entry.values(form -> form.previous()).equals(List.of(base.entry().model())))
                     .filter(entry -> new HashSet<>(entry.values(form -> form.dependency())).equals(dependencies)).findFirst();
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
-                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, base, now), uses, true, base)));
+                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, base, entry -> exists(dataset, entry), now), uses, true, base)));
             last.put(data.part().series(), models.get(graph));
         }
         return models;
@@ -130,17 +136,16 @@ class Exporter {
 
     // [impl->dsn~header-forms~1]
     private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Exported base,
-                                         Instant now) {
+                                         Predicate<Register.Entry> exists, Instant now) {
         var form = data.form();
         var identifier = Uuid7.create(now).toString();
         var model = NodeFactory.createURI("urn:uuid:" + identifier);
         var header = data.newHeader(model);
         // The version with the highest number is the previous one, also if a different branch exported it.
         var versions = old.stream().map(Register.Entry::version).filter(Objects::nonNull).collect(Collectors.toSet());
-        var previous = old.stream().filter(entry -> ModelHeaders.isNumber(entry.version()))
-                .reduce((one, other) -> ModelHeaders.compareVersions(other.version(), one.version()) > 0 ? other : one)
-                .or(() -> old.stream().filter(entry -> entry.version() != null).findFirst())
-                .orElse(old.isEmpty() ? null : old.getFirst());
+        // A model of a temporary branch that disappeared was never a version of this data.
+        var previous = Stream.of(old.stream().filter(entry -> ModelHeaders.isNumber(entry.version())).sorted((one, other) -> ModelHeaders.compareVersions(other.version(), one.version())),
+                old.stream().filter(entry -> entry.version() != null), old.stream()).flatMap(Function.identity()).filter(exists).findFirst().orElse(null);
         boolean isDataset = form == CimHeaderForm.DATASET;
         var version = previous == null || previous.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(previous.version());
         while (versions.contains(version)) {
@@ -181,6 +186,18 @@ class Exporter {
             }
         }
         return models.entrySet().stream().filter(entry -> selected.contains(entry.getKey())).map(Map.Entry::getValue).toList();
+    }
+
+    /** A temporary branch can disappear with its commits, for example when the store stops. The register then still contains its models. */
+    private boolean exists(String dataset, Register.Entry entry) {
+        return store.contains(dataset, entry.revision(), entry.revision());
+    }
+
+    /** The known exchanged models with these identifiers. */
+    Map<String, Register.Entry> models(String dataset, Collection<String> ids) {
+        var known = new HashMap<>(register.models(dataset, ids));
+        known.values().removeIf(entry -> !exists(dataset, entry));
+        return known;
     }
 
     /** The previous exchanged model, if the server knows it. */

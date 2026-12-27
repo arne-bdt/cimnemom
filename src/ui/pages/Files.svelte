@@ -3,7 +3,7 @@
   import { CONTENTS, may, mayChange, saveContent, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
-  import { describeFile, exportPath, FORMATS, importPath, loadPath, runSteps, save, typeOf, viewPath } from '../lib/files.js'
+  import { describeFile, exportPath, FORMATS, importPath, loadPath, runSteps, save, startsOf, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { createBranch, isEdit, problemOfBranch, readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -65,8 +65,25 @@
   let timeChoice = $state('')
   const choices = $derived(timeChoices(selection, data.entries))
   const times = $derived(choices.find(({ text }) => text === timeChoice) ?? choices[0])
+  /** The state of the receiver, for an export of differences. */
+  let start = $state('')
+  let starts = $state.raw([])
+  let hasNoStarts = $state(false)
+  const startsFrom = $derived(starts.find(({ time }) => time === start))
+  $effect(() => {
+    void changes
+    if (!isDifference || format !== 'cimxml') return
+    const request = new AbortController()
+    read(`${data.base}/cimxml/log`, request.signal).then((log) => {
+      starts = startsOf(log)
+      hasNoStarts = false
+      // After a change of the dataset, the old choice does not apply.
+      if (!starts.some(({ time }) => time === start)) start = ''
+    }).catch(() => { if (!request.signal.aborted) { starts = []; start = ''; hasNoStarts = true } })
+    return () => request.abort()
+  })
   const exportFiles = () => run([['Export', async () => {
-    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times) : viewPath(data.base, parameters, format))
+    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times, startsFrom?.models) : viewPath(data.base, parameters, format))
     save(file.name, file.content)
     return describeFile(file)
   }]])
@@ -208,7 +225,10 @@
           {#each choices as { text } (text)}<SelectItem value={text} {text} />{/each}
         </Select>
       {/if}
-      {#if format === 'cimxml'}<Checkbox labelText="Only the differences from the last exchanged version" bind:checked={isDifference} />{/if}
+      {#if format === 'cimxml'}<Checkbox labelText="Only the differences from an earlier version" bind:checked={isDifference} />
+        {#if isDifference}<Select size="sm" labelText="The receiver has" helperText={hasNoStarts ? 'The list of the last exchanges is not available now.' : 'Data without an earlier version is complete in the file.'} bind:selected={start}>
+          <SelectItem value="" text="the last exchanged version" />{#each starts as { time, text } (time)}<SelectItem value={time} {text} />{/each}
+        </Select>{/if}{/if}
       <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
     </section>
   {/if}

@@ -28,7 +28,7 @@ import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RDFWriter;
 
 /** The list of all exchanged models. It connects each identifier with the working data and the commit. */
-// [impl->dsn~model-register~2]
+// [impl->dsn~model-register~3]
 public interface Register {
 
     /**

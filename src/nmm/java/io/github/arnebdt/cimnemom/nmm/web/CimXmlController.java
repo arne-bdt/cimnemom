@@ -42,7 +42,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~8]
+// [impl->dsn~cimxml-interface~9]
 @RestController
 class CimXmlController {
 
@@ -144,21 +144,26 @@ class CimXmlController {
     @Needs(Right.READ)
     @GetMapping("/{dataset}/cimxml")
     void export(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
-                @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) String until, HttpServletRequest request, HttpServletResponse response)
+                @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) List<String> base,
+                @RequestParam(required = false) String until, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         var version = Version.of(request).checkSaved();
         var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
+        if (base != null && !difference) {
+            throw new VersionException(Code.INVALID, "The parameter base needs difference=true.");
+        }
+        var content = new ModelExport.Content(difference, base == null ? List.of() : base);
         if (until != null && graphs != null) {
             throw new VersionException(Code.INVALID, "Use only one of the parameters until and graph.");
         }
         exchanges.record(dataset, Type.EXPORT, version.info().author(), record -> {
             if (until != null) {
-                var prepared = exports.period(dataset, context, Part.parseTime(until), difference, record);
+                var prepared = exports.period(dataset, context, Part.parseTime(until), content, record);
                 response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));
                 writeArchive(prepared, response);
                 return null;
             }
-            var prepared = exports.context(dataset, context, graphs, difference, record);
+            var prepared = exports.context(dataset, context, graphs, content, record);
             if (graphs != null && prepared.files().size() == 1) {
                 writeDocument(prepared, response);
             } else {

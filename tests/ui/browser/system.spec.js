@@ -193,7 +193,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     expect((await download).suggestedFilename()).toMatch(/\.cimxml\.zip$/)
     await done('Export')
   })
-  // [utest->dsn~ui-export~1]
+  // [utest->dsn~ui-export~2]
   await test.step('export the view for a different database', async () => {
     for (const format of ['jelly', 'jsonld']) {
       await page.getByLabel('Format').selectOption(format)
@@ -346,6 +346,15 @@ test('a user can combine two differences that start from the same version', asyn
   await button('Save').click()
   await expect(page.getByText('You edit a copy')).toHaveCount(0)
   await expect.poll(values).toEqual(['Line 1 east,1.7'])
+  // The receiver has only the first model. One file brings it to the newest version.
+  await page.goto(`/?dataset=${dataset}&view=files`)
+  await page.getByText('Only the differences from an earlier version').click()
+  const receiver = page.getByLabel('The receiver has')
+  await receiver.selectOption({ label: await receiver.locator('option').filter({ hasText: 'the import of' }).last().textContent() })
+  const download = page.waitForEvent('download')
+  await button('Export models').click()
+  expect(readFileSync(await (await download).path()).length).toBeGreaterThan(500)
+  await done('Export')
   expect(problems).toEqual([])
 })
 
@@ -439,7 +448,7 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
   })
-  // [utest->dsn~ui-export~1]
+  // [utest->dsn~ui-export~2]
   await test.step('export a scenario', async () => {
     await button(`Export ${one}`).click()
     await page.getByText('Only the first time as full models').click()

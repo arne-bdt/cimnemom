@@ -18,9 +18,11 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.OutputStream;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -29,7 +31,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Writes the models of a context as CIMXML for other systems. */
-// [impl->dsn~cimxml-interface~8]
+// [impl->dsn~cimxml-interface~9]
 @Component
 public class ModelExport {
 
@@ -69,6 +71,15 @@ public class ModelExport {
     }
 
     /**
+     * What an export contains.
+     *
+     * @param isDifference if true, a model with a known earlier version becomes a difference model
+     * @param bases        the exchanged models that the receiver has. If the list is empty, a difference starts from the last exchanged model.
+     */
+    public record Content(boolean isDifference, List<String> bases) {
+    }
+
+    /**
      * The files that an export can write.
      *
      * @param leftOut the number of models of the dataset that the export does not contain
@@ -100,10 +111,10 @@ public class ModelExport {
      * Prepare the models of all contexts from the scenario time of the request until a different time.
      *
      * @param until      the last scenario time
-     * @param difference if true, a model whose previous version is known becomes a difference model
+     * @param content which models are complete, and which ones are differences
      */
     // [impl->dsn~period-export~1]
-    public Prepared period(String dataset, ContextRequest request, Instant until, boolean difference, Exchange record) {
+    public Prepared period(String dataset, ContextRequest request, Instant until, Content content, Exchange record) {
         if (request.scenarioTime() == null || request.start() != null || request.version() != null || request.scenarioTime().isAfter(until)) {
             throw new VersionException(Code.INVALID, "The parameter until needs an earlier scenarioTime, and it does not operate with start, version or model.");
         }
@@ -119,16 +130,16 @@ public class ModelExport {
         if (others > 0) {
             record.detail = "The archive does not contain " + others + " models of the period, because they do not agree with the other data.";
         }
-        return prepare(dataset, context, null, difference, record, others);
+        return prepare(dataset, context, null, content, record, others);
     }
 
     /**
      * Prepare the models of a context. A new model gets an identifier.
      *
      * @param graphs     the names of the graphs in the context, or null for all
-     * @param difference if true, a model whose previous version is known becomes a difference model
+     * @param content    which models are complete, and which ones are differences
      */
-    public Prepared context(String dataset, ContextRequest request, List<String> graphs, boolean difference, Exchange record) {
+    public Prepared context(String dataset, ContextRequest request, List<String> graphs, Content content, Exchange record) {
         var context = contexts.resolve(dataset, request);
         record.commit = context.commit();
         if (context.chosen().isEmpty()) {
@@ -142,18 +153,42 @@ public class ModelExport {
                 }
             }
         }
-        return prepare(dataset, context, graphs, difference, record, 0);
+        return prepare(dataset, context, graphs, content, record, 0);
     }
 
-    private Prepared prepare(String dataset, Context context, List<String> graphs, boolean difference, Exchange record, long others) {
+    /** The models of the receiver, with the names of their graphs. The user must be able to read them. */
+    // [impl->dsn~difference-model-export~4]
+    private Map<String, Register.Entry> bases(String dataset, List<String> models) {
+        var known = exporter.models(dataset, models);
+        var access = users.forReading(dataset);
+        var result = new HashMap<String, Register.Entry>();
+        for (var model : models) {
+            var entry = known.get(model);
+            if (entry == null || !access.canRead(entry.graph())) {
+                throw new VersionException(Code.NOT_FOUND, "The server does not know the exchanged model " + model + ".");
+            }
+            var other = result.putIfAbsent(entry.graph(), entry);
+            if (other != null && !other.model().equals(model)) {
+                throw new VersionException(Code.INVALID, "The models " + other.model() + " and " + model + " are versions of the same data. Use only one of them as a base.");
+            }
+        }
+        return result;
+    }
+
+    private Prepared prepare(String dataset, Context context, List<String> graphs, Content content, Exchange record, long others) {
+        var bases = bases(dataset, content.bases());
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
         // Find a problem before the register changes and before the client gets the first model.
         var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
                 false, model -> check(dataset, context, model));
         var files = models.stream().map(model -> {
-            var previous = difference ? exporter.previous(dataset, model.entry()) : null;
+            var previous = !content.isDifference() ? null : bases.isEmpty() ? exporter.previous(dataset, model.entry()) : bases.get(model.entry().graph());
             return new File(model, previous, previous == null ? null : previous.revision());
-        }).toList();
+            // The receiver has this model.
+        }).filter(file -> file.previous() == null || !file.previous().model().equals(file.model().entry().model())).toList();
+        if (files.isEmpty()) {
+            throw new VersionException(Code.NOT_FOUND, "There is no difference. The data did not change after these models.");
+        }
         files.forEach(file -> record.models.add(file.model().entry().model()));
         return new Prepared(dataset, context, cimXml, files, others);
     }

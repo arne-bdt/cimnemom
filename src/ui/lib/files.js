@@ -1,3 +1,6 @@
+import { showTime } from './model.js'
+import { counted } from './names.js'
+
 /** Functions for the page with the files and the branches. */
 
 // [impl->dsn~ui-files~1]
@@ -9,8 +12,22 @@ export function importPath(base, branch, kind = '') {
   return `${base}/cimxml?${parameters}`
 }
 
-/** @param times the times of a day or of all data. With an empty list, the export contains the selected time. */
-export function exportPath(base, context, isDifference, times = []) {
+/** A longer list of models does not fit into an address. */
+const MOST_BASES = 100
+/** The exchanges from which a difference can start, from new to old. The receiver of the file has the models of this exchange. */
+export function startsOf(log) {
+  const found = log.filter(({ result, models }) => result === 'DONE' && models.length && models.length <= MOST_BASES).slice(0, 20)
+  const same = Object.groupBy(found, ({ time }) => showTime(time))
+  // Many files can arrive in one second.
+  const exact = ({ time }) => same[showTime(time)].length > 1 ? `, exactly ${time.slice(11).replace('Z', '')}` : ''
+  return found.map((item) => ({ time: item.time, models: item.models, text: `the ${item.type.toLowerCase()} of ${showTime(item.time)}${exact(item)} (${counted(item.models.length, 'model')})` }))
+}
+
+/**
+ * @param times the times of a day or of all data. With an empty list, the export contains the selected time.
+ * @param models the models from which the differences start. With an empty list, they start from the last exchanged version.
+ */
+export function exportPath(base, context, isDifference, times = [], models = []) {
   const parameters = new URLSearchParams(context)
   if (times.length) {
     parameters.set('scenarioTime', times[0])
@@ -19,10 +36,11 @@ export function exportPath(base, context, isDifference, times = []) {
     for (const name of ['start', 'version']) parameters.delete(name)
   }
   if (isDifference) parameters.set('difference', 'true')
+  if (isDifference) for (const model of models) parameters.append('base', model)
   return `${base}/cimxml?${parameters}`
 }
 
-// [impl->dsn~ui-export~1]
+// [impl->dsn~ui-export~2]
 export const FORMATS = [['cimxml', 'CIMXML models (.cimxml.zip)'], ['jsonld', 'JSON-LD for other RDF databases (.jsonld.gz)'], ['jelly', 'Jelly for other RDF databases (.jelly.gz)']]
 
 export function viewPath(base, context, format) {

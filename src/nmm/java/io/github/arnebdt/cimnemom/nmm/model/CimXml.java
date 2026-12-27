@@ -21,7 +21,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.xml.stream.XMLStreamException;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
@@ -57,6 +59,7 @@ public final class CimXml {
     /** The media type of a Jelly document. */
     public static final String JELLY = "application/x-jelly-rdf";
     private final Schemas schemas;
+    private static final Set<Node> PREVIOUS = Stream.of(CimHeaderForm.values()).map(CimHeaderForm::previous).collect(Collectors.toUnmodifiableSet());
     private final CimXmlParser parser;
 
     /** @param schemas the schemas of the dataset. CIMXML contains no datatypes. The schemas supply them. */
@@ -237,14 +240,17 @@ public final class CimXml {
         return one.size() == other.size() && (one.stream().allMatch(other::contains) || hasBlankNode(one) && one.isIsomorphicWith(other));
     }
 
-    /** Test if two headers are equal. The schemas supply the datatypes. After a change of the schemas, a datatype can be different. */
+    /**
+     * Test if two headers describe the same model. The schemas supply the datatypes. After a change of the schemas, a datatype can be different.
+     * The previous version can also be different, because a difference model can start from any earlier version.
+     */
     public static boolean isEqualHeader(Graph one, Graph other) {
         return isEqual(withoutDatatypes(one), withoutDatatypes(other));
     }
 
     private static Graph withoutDatatypes(Graph graph) {
         var result = GraphMemFactory.createDefaultGraphSameTerm();
-        graph.find().mapWith(t -> !t.getObject().isLiteral() || !t.getObject().getLiteralLanguage().isEmpty() ? t
+        graph.find().filterDrop(t -> PREVIOUS.contains(t.getPredicate())).mapWith(t -> !t.getObject().isLiteral() || !t.getObject().getLiteralLanguage().isEmpty() ? t
                 : Triple.create(t.getSubject(), t.getPredicate(), NodeFactory.createLiteralString(t.getObject().getLiteralLexicalForm()))).forEach(result::add);
         return result;
     }
@@ -423,7 +429,7 @@ public final class CimXml {
     }
 
     /** Write the difference between two versions of a part as a difference model. */
-    // [impl->dsn~difference-model-export~3]
+    // [impl->dsn~difference-model-export~4]
     public void writeDifference(Graph oldHeader, Graph from, Graph newHeader, Graph to, OutputStream out) {
         var oldModel = requireModel(oldHeader);
         var newModel = checkHeader(newHeader);

@@ -135,13 +135,13 @@ Covers:
 Needs: impl, utest
 
 ### Register of the Exchanged Models
-`dsn~model-register~2`
+`dsn~model-register~3`
 
 Status: approved
 
 The table `model` of the NMM service has one row for each exchanged model. A row contains the identifier, the name of the working data, the commit, the version, the time and the header. A row never changes. Two exports cannot have the same version of the same working data.
 
-If a client imports a known identifier, the service compares the header and the content with the register. It ignores the datatypes in the header, because a new schema can change them. If they are different, the import is an error. If the history of the branch contains the model, the import has no effect. Otherwise, the model follows the same rules as a new model, and the branch gets its registered content.
+If a client imports a known identifier, the service compares the header and the content with the register. It ignores the datatypes in the header, because a new schema can change them. It also ignores the previous version, because a [difference](#export-of-a-difference-model) can start from any earlier version. If they are different, the import is an error. If the history of the branch contains the model, the import has no effect. Otherwise, the model follows the same rules as a new model, and the branch gets its registered content.
 
 Covers:
 - `req~model-register~1`
@@ -164,7 +164,7 @@ Covers:
 Needs: impl, utest
 
 ### Identifiers of an Export
-`dsn~model-export~2`
+`dsn~model-export~3`
 
 Status: approved
 
@@ -172,7 +172,7 @@ If the register contains a model with the same commit and the same dependencies,
 
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
 - The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.
-- The previous version is the model with the highest version.
+- The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared.
 - The dependencies are the models of the used data in this context.
 - All other properties come from the information about the working data.
 
@@ -186,14 +186,23 @@ Covers:
 Needs: impl, utest
 
 ### Export of a Difference Model
-`dsn~difference-model-export~3`
+`dsn~difference-model-export~4`
 
 Status: approved
 
 The service compares the content of the exported model with the content of the model that it supersedes. If the register does not contain this model, the export contains a full model.
 
+A receiver does not always have the last exchanged version. With the parameter `base`, a client names the models that the receiver has, one for each graph. For each model of the export, there are three cases:
+
+- **The receiver has an earlier version:** the difference starts from this version, and its header names it as superseded.
+- **The receiver has the same model:** the export does not contain it.
+- **The receiver has no version:** the export contains the full model.
+
+The identifier and the version of the result stay the same as in a full export. Thus the receiver then has the same model as all others, and can continue with the usual differences. An unknown base is an error, also if the user cannot read it.
+
 Covers:
 - `req~export-difference~2`
+- `req~export-difference-from~1`
 
 Needs: impl, utest
 
@@ -226,13 +235,13 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~8`
+`dsn~cimxml-interface~9`
 
 Status: approved
 
 `POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service reads the full models first. It then tries the difference models until all are applied or none fits. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
 
-`GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models.
+`GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
 
 An export can add rows to the register. A repeated request gives the same models. The size limit applies to the data after decompression, and to all files of an archive together.
 

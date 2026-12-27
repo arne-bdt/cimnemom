@@ -398,7 +398,7 @@ class CimXmlTest {
     }
 
     // [utest->dsn~model-import~2]
-    // [utest->dsn~model-register~2]
+    // [utest->dsn~model-register~3]
     @Test
     void aKnownModelDoesNotDeleteTheChangesOfAPerson() {
         load(full(M1, "a", false));
@@ -497,7 +497,7 @@ class CimXmlTest {
         assertCode(() -> cimXml.writeFull(graph(":a :b :c"), graph(""), java.io.OutputStream.nullOutputStream()), Code.INVALID);
     }
 
-    // [utest->dsn~difference-model-export~3]
+    // [utest->dsn~difference-model-export~4]
     @Test
     void anExportedDifferenceGivesTheNextVersion() throws IOException {
         load(full(M1, "a", false));
@@ -686,7 +686,7 @@ class CimXmlTest {
 
     // [utest->dsn~header-forms~1]
     // [utest->dsn~difference-model-import~7]
-    // [utest->dsn~difference-model-export~3]
+    // [utest->dsn~difference-model-export~4]
     @Test
     void appliesAndWritesADifferenceSet() {
         load(dataset(M1, "BD", "a"));

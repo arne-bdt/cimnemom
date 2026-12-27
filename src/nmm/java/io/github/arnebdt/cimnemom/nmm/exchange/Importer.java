@@ -307,7 +307,7 @@ public final class Importer {
 
     // Known models
 
-    // [impl->dsn~model-register~2]
+    // [impl->dsn~model-register~3]
     private void requireSame(Model model, Register.Entry entry) {
         if (!reader.access().canRead(entry.graph()) || !CimXml.isEqualHeader(model.header(), entry.headerGraph()) || !CimXml.isEqual(model.content(), content(entry))) {
             throw differentContent(model.model());

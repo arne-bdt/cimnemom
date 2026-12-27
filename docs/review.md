@@ -89,6 +89,9 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R296 | 2026-12-27 | The page "Power flow" has the new name "Calculations". | It contains three functions. | `dsn~ui-calculation~6` |
 | R297 | 2026-12-27 | A user can combine a difference with newer data on the page "Files". The existing functions for changes that nobody saved do the work. | This is the second part of the proposal P1 of the study. No new type of merge is necessary, and the user knows the page for conflicts. | `req~combine-differences~1`, `dsn~ui-combine-differences~1`, `dsn~difference-model-import~7` |
 | R298 | 2026-12-27 | A difference model without a profile gets the datatypes from the properties. | The profile is not mandatory in this file, because the header of the old version contains it. Before, the server rejected each number. | `dsn~difference-model-import~7` |
+| R299 | 2026-12-27 | A difference from a selected version keeps the identifier of the newest model. Its header names the selected version as superseded. | The receiver then has the same model as all others. A new identifier needs a separate series of versions for each receiver. | `req~export-difference-from~1`, `dsn~difference-model-export~4` |
+| R300 | 2026-12-27 | An import ignores a different previous version if the identifier, the content and all other parts of the header are the same. | The same model can come as a full model, or as a difference from any earlier version. | `dsn~model-register~3` |
+| R301 | 2026-12-27 | An export does not use a model as the previous version if its commit was in a temporary branch that disappeared. | After a restart of the store, the register still contains such a model. The header then named a version that nobody saved. | `dsn~model-export~3` |
 
 ## Questions
 

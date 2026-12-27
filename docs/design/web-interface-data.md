@@ -245,11 +245,11 @@ Covers:
 Needs: impl, utest
 
 ### Exports in the Web Interface
-`dsn~ui-export~1`
+`dsn~ui-export~2`
 
 Status: approved
 
-On the files page, the user selects the format of the export. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
+On the files page, the user selects the format of the export. For differences, the user also selects the state of the receiver: the last exchanged version, or one of the last imports and exports. The page then sends the models of this exchange as the [base](model-exchange.md#export-of-a-difference-model). An exchange with more than 100 models is not in the list, because the address would be too long. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
 
 Covers:
 - `req~ui-export~1`

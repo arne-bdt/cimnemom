@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,7 +54,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     // [utest->dsn~model-import~2]
-    // [utest->dsn~model-register~2]
+    // [utest->dsn~model-register~3]
     @Test
     void anOldModelDoesNotReplaceNewerChanges() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
@@ -70,6 +71,54 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&model=" + id('9')).body()).contains("late");
         load(model(id('8'), "CoreEquipment", NORTH, T1, 4, "next"));
         assertThat(select("EQ", "").body()).contains("next");
+    }
+
+    /** The receiver missed an exchange. One file must bring it to the newest version, with the same identifier as for all others. */
+    // [utest->dsn~difference-model-export~4]
+    // [utest->dsn~model-register~3]
+    @Test
+    void aDifferenceCanStartFromAnyEarlierVersion() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
+        edit("EQ", "v2");
+        var second = modelOf(export("EQ"));
+        edit("EQ", "v3");
+        var third = export("EQ");
+        var parameters = "?graph=cgmes:model:EQ&difference=true&base=";
+        var difference = send("GET", "/" + dataset + "/cimxml" + parameters + "urn:uuid:" + EQ, null).body();
+        assertThat(difference).contains("dm:DifferenceModel rdf:about=\"" + modelOf(third)).contains("Supersedes rdf:resource=\"urn:uuid:" + EQ).doesNotContain(second).contains(">v1<").contains(">v3<");
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&difference=true", null).body()).contains(second).contains(">v2<");
+        // The receiver has the newest model already, or the server does not know its model.
+        assertProblem(send("GET", "/" + dataset + "/cimxml" + parameters + modelOf(third), null), 404, "not_found");
+        assertProblem(send("GET", "/" + dataset + "/cimxml" + parameters + "urn:uuid:" + id('f'), null), 404, "not_found");
+        assertProblem(send("GET", "/" + dataset + "/cimxml" + parameters + "urn:uuid:" + EQ + "&base=" + second, null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/cimxml?base=" + second, null), 400, "invalid");
+        // A branch without the later versions is the receiver. The complete model is the same one.
+        createBranch("receiver", first());
+        assertThat(load(zip(difference), "application/zip", "branch=receiver").statusCode()).isEqualTo(201);
+        assertThat(select("EQ", "&branch=receiver").body()).contains("v3");
+        assertThat(load(zip(third), "application/zip", "branch=receiver").statusCode()).isEqualTo(204);
+    }
+
+    private static String modelOf(String xml) {
+        return find(xml, "Model rdf:about=\"([^\"]*)");
+    }
+
+    /** The commit with the first model. */
+    private String first() throws Exception {
+        var entries = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body());
+        return entries.get(entries.size() - 1).get("commit").asString();
+    }
+
+    /** The register knows the model of a temporary branch, but its commit exists only in the memory of the store. */
+    // [utest->dsn~model-export~3]
+    @Test
+    void anExportDoesNotSupersedeAModelThatDisappeared() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
+        var branch = find(send("POST", "/" + dataset + "/version/branches", "{\"from\":\"main\",\"temporary\":true}", "Content-Type", "application/json").body(), "\"name\":\"([^\"]*)\"");
+        assertThat(load(zip(model(id('9'), "CoreEquipment", NORTH, T1, 5, "lost")), "application/zip", "branch=" + branch).statusCode()).isEqualTo(201);
+        discardInStore(branch);
+        edit("EQ", "v2");
+        assertThat(export("EQ")).contains("Supersedes rdf:resource=\"urn:uuid:" + EQ).doesNotContain(id('9'));
     }
 
     // [utest->dsn~model-import~2]
@@ -159,7 +208,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&start=TP").body()).contains("new eq");
     }
 
-    // [utest->dsn~model-export~2]
+    // [utest->dsn~model-export~3]
     @Test
     void anExportContainsEachNewModelThatItNeeds() throws Exception {
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
@@ -174,7 +223,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("SSH")).isEqualTo(ssh);
     }
 
-    // [utest->dsn~model-export~2]
+    // [utest->dsn~model-export~3]
     @Test
     void anExportNeverUsesAVersionTwoTimes() throws Exception {
         var version = "<md:Model.version>1</md:Model.version>";
