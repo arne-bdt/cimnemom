@@ -82,8 +82,7 @@ class Calculations implements DisposableBean {
     private final WarmNetworks networks;
     private final ExecutorService threads;
     private final ExecutorService storage;
-    /** The number of threads has a limit, because each calculation of outages uses only some of them. */
-    private final ExecutorService outageThreads = Executors.newCachedThreadPool(Thread.ofPlatform().name("outages-", 0).factory());
+    private final SharedThreads cases;
     /** The results that wait for their storage need memory. Thus their number has a limit. */
     private final Semaphore waiting;
     /** The results that wait, for each branch. A branch without an entry has no upload. */
@@ -96,6 +95,7 @@ class Calculations implements DisposableBean {
         this.settings = settings;
         this.networks = new WarmNetworks(Math.max(settings.networks(), settings.calculations()));
         this.threads = Executors.newFixedThreadPool(settings.calculations(), Thread.ofPlatform().name("calculation-", 0).factory());
+        this.cases = new SharedThreads(settings.calculations());
         this.storage = Executors.newFixedThreadPool(settings.calculations(), Thread.ofPlatform().name("storage-", 0).factory());
         this.waiting = new Semaphore(Math.max(8, 2 * settings.calculations()));
     }
@@ -104,7 +104,7 @@ class Calculations implements DisposableBean {
     public void destroy() {
         threads.shutdownNow();
         storage.shutdownNow();
-        outageThreads.shutdownNow();
+        cases.close();
     }
 
     State start(UUID id, Request request) {
@@ -224,10 +224,10 @@ class Calculations implements DisposableBean {
         }
     }
 
-    // [impl->dsn~powsybl-outages~1]
+    // [impl->dsn~powsybl-outages~2]
     private Outages.Report outages(UUID id, Network network, LoadFlowParameters parameters, Map<String, String> values) {
         var last = new AtomicLong(System.nanoTime());
-        return Outages.examine(network, parameters, Parameters.outages(values), settings.calculations(), outageThreads, (done, all) -> {
+        return Outages.examine(network, parameters, Parameters.outages(values), cases, (done, all) -> {
             if (isDone(id)) {
                 throw new CancellationException();
             }

@@ -29,6 +29,7 @@ import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.sparql.graph.GraphFactory;
 import org.apache.jena.vocabulary.RDF;
 import org.springframework.stereotype.Component;
 
@@ -37,12 +38,14 @@ import org.springframework.stereotype.Component;
  *
  * <p>The store finds the different statements with a query. Thus the large graphs stay in the store.
  */
-// [impl->dsn~context-differences~1]
+// [impl->dsn~context-differences~2]
 @Component
 public class Differences {
 
     /** With more different statements, the two contexts have almost nothing in common, and a list does not help. */
     private static final int MAX_STATEMENTS = 500_000;
+    /** Also a result without a difference has a key with all names of the graphs. */
+    private static final int MAX_RESULTS = 20;
     /** The names of the two sides for the store. */
     private static final String HERE = "cgmes:here:";
     private static final String OTHER = "cgmes:other:";
@@ -135,7 +138,7 @@ public class Differences {
         synchronized (recent) {
             recent.put(key, result);
             var oldest = recent.values().iterator();
-            for (var size = recent.values().stream().mapToLong(Differences::size).sum(); size > MAX_STATEMENTS && recent.size() > 1; ) {
+            for (var size = recent.values().stream().mapToLong(Differences::size).sum(); (size > MAX_STATEMENTS || recent.size() > MAX_RESULTS) && recent.size() > 1; ) {
                 size -= size(oldest.next());
                 oldest.remove();
             }
@@ -206,7 +209,53 @@ public class Differences {
                 + without + graph + "> { ?s ?p ?o } } } LIMIT " + (MAX_STATEMENTS + 1));
     }
 
-    private static Found differences(String graph, Graph after, Graph before) {
+    /**
+     * Some objects have no identity, for example the voltage of a node in a result. Each program gives them new identifiers.
+     * Two such objects are the same if they have the same class and the same links, and if no other object has them.
+     *
+     * @return the old statements with the identifiers of the new objects
+     */
+    private static Graph paired(Graph after, Graph before) {
+        var now = anonymous(after, before);
+        var old = anonymous(before, after);
+        var names = new HashMap<Node, Node>();
+        old.forEach((links, objects) -> {
+            var same = now.getOrDefault(links, List.of());
+            if (objects.size() == 1 && same.size() == 1) {
+                names.put(objects.getFirst(), same.getFirst());
+            }
+        });
+        if (names.isEmpty()) {
+            return before;
+        }
+        var result = GraphFactory.createDefaultGraph();
+        before.stream().map(item -> Triple.create(names.getOrDefault(item.getSubject(), item.getSubject()), item.getPredicate(), item.getObject())).forEach(result::add);
+        return result;
+    }
+
+    /** The objects without an identity that only one side contains, by their class and links. */
+    private static Map<Set<Triple>, List<Node>> anonymous(Graph side, Graph other) {
+        var found = new HashMap<Set<Triple>, List<Node>>();
+        classes(side, other).values().stream().flatMap(List::stream).distinct().forEach(object -> {
+            var links = new HashSet<Triple>();
+            for (var item : side.stream(object, Node.ANY, Node.ANY).toList()) {
+                if (item.getPredicate().getURI().contains("#IdentifiedObject.")) {
+                    return;
+                }
+                if (item.getObject().isURI()) {
+                    links.add(Triple.create(Node.ANY, item.getPredicate(), item.getObject()));
+                }
+            }
+            // The class is the first link. Without a second one, nothing tells which object it is.
+            if (links.size() > 1) {
+                found.computeIfAbsent(links, key -> new ArrayList<>()).add(object);
+            }
+        });
+        return found;
+    }
+
+    private static Found differences(String graph, Graph after, Graph original) {
+        var before = paired(after, original);
         var items = new LinkedHashMap<Group, List<Item>>();
         var hidden = new HashSet<Node>();
         classes(after, before).forEach((type, objects) -> put(items, graph, Kind.NEW, type, objects, hidden));
@@ -219,7 +268,7 @@ public class Differences {
         for (var key : keys) {
             var item = item(key.getSubject(), old.getOrDefault(key, List.of()), now.getOrDefault(key, List.of()));
             // Two programs can write the same number differently, for example 1 and 1.0.
-            if (item.difference() == null || item.difference().signum() != 0) {
+            if (item.difference() == null ? !item.before().equals(item.after()) : item.difference().signum() != 0) {
                 properties.computeIfAbsent(key.getPredicate().getURI(), name -> new HashMap<>()).put(key.getSubject(), item);
             }
         }

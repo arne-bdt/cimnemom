@@ -117,7 +117,7 @@ class CalculationTest {
         assertThat(send("POST", "/" + dataset + "/calculations", "{\"module\":\"powsybl\",\"parameters\":{\"debugDir\":\"/tmp\"}}", 400).get("detail").asString()).contains("no parameter debugDir");
     }
 
-    // [utest->dsn~powsybl-outages~1]
+    // [utest->dsn~powsybl-outages~2]
     @Test
     void outagesGiveAReportAndChangeNothing() throws Exception {
         assertThat(send("GET", "/modules", "", 200).get(0).get("functions").toString()).isEqualTo("[\"POWER_FLOW\",\"OUTAGES\"]");

@@ -5,11 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import com.powsybl.cgmes.conformity.Cgmes3Catalog;
+import com.powsybl.iidm.network.BoundaryLineFilter;
 import com.powsybl.iidm.network.Generator;
 import com.powsybl.iidm.network.Identifiable;
 import com.powsybl.iidm.network.Line;
 import com.powsybl.iidm.network.Network;
+import com.powsybl.iidm.network.TopologyKind;
 import com.powsybl.iidm.network.TwoWindingsTransformer;
+import com.powsybl.iidm.network.test.EurostagTutorialExample1Factory;
+import com.powsybl.iidm.network.test.ThreeWindingsTransformerNetworkFactory;
 import com.powsybl.iidm.serde.NetworkSerDe;
 import com.powsybl.loadflow.LoadFlow;
 import com.powsybl.loadflow.LoadFlowParameters;
@@ -20,18 +24,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Compares outages with separate power flows. */
-// [utest->dsn~powsybl-outages~1]
+// [utest->dsn~powsybl-outages~2]
 class OutagesTest {
 
-    private final ExecutorService threads = Executors.newCachedThreadPool();
     private final LoadFlowParameters parameters = Parameters.of(Map.of());
     private Network network;
 
@@ -43,13 +43,14 @@ class OutagesTest {
         assertThat(LoadFlow.run(network, parameters).isFullyConverged()).isTrue();
     }
 
-    @AfterEach
-    void stop() {
-        threads.shutdownNow();
+    private Outages.Report examine(EnumSet<Outages.Kind> kinds, double voltage, int count) {
+        return examine(network, new Outages.Options(kinds, voltage, false), count, (done, all) -> { });
     }
 
-    private Outages.Report examine(EnumSet<Outages.Kind> kinds, double voltage, int count) {
-        return Outages.examine(network, parameters, new Outages.Options(kinds, voltage, false), count, threads, (done, all) -> { });
+    private Outages.Report examine(Network grid, Outages.Options options, int count, Outages.Progress progress) {
+        try (var threads = new SharedThreads(count)) {
+            return Outages.examine(grid, parameters, options, threads, progress);
+        }
     }
 
     private static int number(Outages.Report report, String name) {
@@ -114,17 +115,57 @@ class OutagesTest {
         assertThat(number(examine(EnumSet.noneOf(Outages.Kind.class), 0, 1), "Examined outages")).isZero();
     }
 
+    /** Many files have a set of limits for summer and one for winter, and do not tell which one applies. */
+    @Test
+    void usesAllSetsOfLimitsWithoutASelection() {
+        var all = EnumSet.allOf(Outages.Kind.class);
+        var expected = examine(all, 0, 1);
+        for (var branch : network.getBranches()) {
+            branch.cancelSelectedOperationalLimitsGroup1();
+            branch.cancelSelectedOperationalLimitsGroup2();
+        }
+        network.getThreeWindingsTransformerStream().flatMap(item -> item.getLegStream()).forEach(leg -> leg.cancelSelectedOperationalLimitsGroup());
+        network.getBoundaryLines(BoundaryLineFilter.ALL).forEach(line -> line.cancelSelectedOperationalLimitsGroup());
+        assertThat(number(expected, "Outages with violated limits")).isPositive();
+        assertThat(examine(all, 0, 1)).usingRecursiveComparison().withEqualsForType((a, b) -> Math.abs(a - b) < 0.06, Double.class).isEqualTo(expected);
+    }
+
+    /** The third winding has no connection. The transformer still supplies the load. */
+    @Test
+    void examinesATransformerWithAnOpenWinding() {
+        var grid = ThreeWindingsTransformerNetworkFactory.create();
+        grid.getThreeWindingsTransformer("3WT").getLeg3().getTerminal().disconnect();
+        assertThat(LoadFlow.run(grid, parameters).isFullyConverged()).isTrue();
+        var report = examine(grid, new Outages.Options(EnumSet.of(Outages.Kind.TRANSFORMER), 0, false), 1, (done, all) -> { });
+        assertThat(report.outages()).singleElement().satisfies(outage -> assertThat(outage.lostLoad()).isEqualTo(grid.getLoad("LOAD_33").getP0()));
+    }
+
+    /** The line to the border supplies a different grid. This power is not a load without a supply. */
+    @Test
+    void anExchangeIsNotALostLoad() {
+        var grid = EurostagTutorialExample1Factory.create();
+        var station = grid.newSubstation().setId("border").add();
+        var level = station.newVoltageLevel().setId("borderLevel").setNominalV(380).setTopologyKind(TopologyKind.BUS_BREAKER).add();
+        level.getBusBreakerView().newBus().setId("borderBus").add();
+        level.newBoundaryLine().setId("exchange").setBus("borderBus").setP0(50).setQ0(0).setR(1).setX(10).setG(0).setB(0).add();
+        grid.newLine().setId("radial").setVoltageLevel1("VLHV1").setBus1("NHV1").setVoltageLevel2("borderLevel").setBus2("borderBus").setR(1).setX(10).setG1(0).setB1(0).setG2(0).setB2(0).add();
+        assertThat(LoadFlow.run(grid, parameters).isFullyConverged()).isTrue();
+        var report = examine(grid, new Outages.Options(EnumSet.of(Outages.Kind.LINE), 0, false), 1, (done, all) -> { });
+        assertThat(number(report, "Examined outages")).isEqualTo(4);
+        assertThat(report.outages()).allMatch(outage -> outage.lostLoad() == 0);
+    }
+
     @Test
     void theQuickCalculationFindsTheSameSolutions() {
         var all = EnumSet.allOf(Outages.Kind.class);
-        var quick = Outages.examine(network, parameters, new Outages.Options(all, 0, true), 4, threads, (done, count) -> { });
+        var quick = examine(network, new Outages.Options(all, 0, true), 4, (done, count) -> { });
         assertThat(number(quick, "Outages without a solution")).isEqualTo(number(examine(all, 0, 4), "Outages without a solution"));
     }
 
     @Test
     void canStop() {
         var count = new AtomicInteger();
-        assertThatThrownBy(() -> Outages.examine(network, parameters, new Outages.Options(EnumSet.allOf(Outages.Kind.class), 0, false), 4, threads, (done, all) -> {
+        assertThatThrownBy(() -> examine(network, new Outages.Options(EnumSet.allOf(Outages.Kind.class), 0, false), 4, (done, all) -> {
             if (count.incrementAndGet() > 10) {
                 throw new CancellationException();
             }

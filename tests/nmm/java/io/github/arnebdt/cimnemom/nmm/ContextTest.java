@@ -401,7 +401,7 @@ class ContextTest extends GridTestBase {
         assertThat(response.statusCode()).as(response.body()).isLessThan(300);
     }
 
-    // [utest->dsn~context-differences~1]
+    // [utest->dsn~context-differences~2]
     @Test
     void aClientCanCompareTwoStates() throws Exception {
         loadNorth();
@@ -428,7 +428,26 @@ class ContextTest extends GridTestBase {
         assertThat(differences(second, second).get("groups").isEmpty()).isTrue();
     }
 
-    // [utest->dsn~context-differences~1]
+    /** A result of a different program has new identifiers. The node tells which voltage it is. */
+    // [utest->dsn~context-differences~2]
+    @Test
+    void comparesObjectsWithoutAnIdentity() throws Exception {
+        loadNorth();
+        load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh 2", EQ));
+        var voltage = "<urn:uuid:%s> a cim:SvVoltage ; cim:SvVoltage.TopologicalNode <urn:uuid:%s> ; cim:SvVoltage.v \"%s\"^^xsd:float . ";
+        power(T1, voltage.formatted("v1", "n1", "110") + voltage.formatted("v2", "n2", "220") + voltage.formatted("v3", "n3", "20") + voltage.formatted("v4", "n3", "21"));
+        power(T2, voltage.formatted("w1", "n1", "111.5") + voltage.formatted("w2", "n2", "220.0") + voltage.formatted("w3", "n3", "20"));
+        var second = "scenarioTime=" + T2 + mas(NORTH);
+        var result = differences(second, "scenarioTime=" + T1 + mas(NORTH));
+        var group = "{\"graph\":\"cgmes:model:SSH\",\"kind\":\"%s\",\"name\":\"http://iec.ch/TC57/CIM100#%s\",\"count\":%s}";
+        // The node n3 has two old voltages. Then nothing tells which one is the same.
+        assertThat(result.get("groups").toString()).contains(group.formatted("VALUE", "SvVoltage.v", "1,\"largest\":1.5,\"sum\":1.5"), group.formatted("NEW", "SvVoltage", 1),
+                group.formatted("DELETED", "SvVoltage", 2)).doesNotContain("TopologicalNode", "type");
+        var items = differences(second + "&graph=cgmes:model:SSH&name=" + encode("http://iec.ch/TC57/CIM100#SvVoltage.v"), "scenarioTime=" + T1 + mas(NORTH)).get("items");
+        assertThat(items.get(0).get("object").asString()).isEqualTo("urn:uuid:w1");
+    }
+
+    // [utest->dsn~context-differences~2]
     @Test
     void aClientCanCompareTwoVersions() throws Exception {
         loadNorth();

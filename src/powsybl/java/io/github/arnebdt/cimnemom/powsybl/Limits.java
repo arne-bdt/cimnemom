@@ -82,6 +82,32 @@ final class Limits {
         return limits.sorted();
     }
 
+    /**
+     * OpenLoadFlow examines only the selected sets of limits. The import from CGMES selects a set only if an end has exactly one.
+     * Without a selection, {@link #of(Network)} uses all sets, thus the examination of outages must also use them.
+     */
+    static void selectAll(Network network) {
+        for (var branch : network.getBranches()) {
+            // The limits of a tie line are the limits of its two halves.
+            if (branch instanceof TieLine) {
+                continue;
+            }
+            for (var side : TwoSides.values()) {
+                if (branch.getAllSelectedOperationalLimitsGroupIds(side).isEmpty()) {
+                    branch.addSelectedOperationalLimitsGroupByPredicate(side, any -> true);
+                }
+            }
+        }
+        network.getThreeWindingsTransformerStream().flatMap(ThreeWindingsTransformer::getLegStream).forEach(Limits::selectAll);
+        network.getBoundaryLines(BoundaryLineFilter.ALL).forEach(Limits::selectAll);
+    }
+
+    private static void selectAll(FlowsLimitsHolder holder) {
+        if (holder.getAllSelectedOperationalLimitsGroupIds().isEmpty()) {
+            holder.addSelectedOperationalLimitsGroupByPredicate(any -> true);
+        }
+    }
+
     private void examine(Network network, LimitViolation found) {
         var object = network.getIdentifiable(found.getSubjectId());
         if (object instanceof VoltageLevel level) {

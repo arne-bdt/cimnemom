@@ -4,9 +4,9 @@ import com.powsybl.commons.PowsyblException;
 import com.powsybl.commons.report.ReportNode;
 import com.powsybl.computation.local.LocalComputationManager;
 import com.powsybl.contingency.Contingency;
-import com.powsybl.iidm.network.BoundaryLine;
 import com.powsybl.iidm.network.BoundaryLineFilter;
 import com.powsybl.iidm.network.Identifiable;
+import com.powsybl.iidm.network.Load;
 import com.powsybl.iidm.network.Network;
 import com.powsybl.iidm.network.Terminal;
 import com.powsybl.loadflow.LoadFlowParameters;
@@ -23,30 +23,33 @@ import com.powsybl.openloadflow.sa.OpenSecurityAnalysisParameters;
 import com.powsybl.openloadflow.sa.PreContingencyNetworkResult;
 import com.powsybl.security.PostContingencyComputationStatus;
 import com.powsybl.security.SecurityAnalysisParameters;
+import com.powsybl.security.SecurityAnalysisReport;
 import com.powsybl.security.limitscaling.LimitScaling;
 import com.powsybl.security.results.PostContingencyResult;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 /** Examines what happens if one element of the grid fails (N-1). */
-// [impl->dsn~powsybl-outages~1]
+// [impl->dsn~powsybl-outages~2]
 final class Outages {
 
     /** The answer must stay small. */
     static final int MAXIMUM = 100;
     private static final int MAXIMUM_VIOLATIONS = 10;
-    /** For a small number of outages, the preparation of more threads needs more time than it saves. */
-    private static final int MINIMUM_FOR_THREADS = 50;
 
     enum Kind { LINE, TRANSFORMER, GENERATOR }
 
@@ -99,11 +102,12 @@ final class Outages {
     /**
      * Calculate each outage. The network must contain the solution of the grid without an outage.
      */
-    static Report examine(Network network, LoadFlowParameters parameters, Options options, int threads, Executor executor, Progress progress) {
+    static Report examine(Network network, LoadFlowParameters parameters, Options options, SharedThreads threads, Progress progress) {
+        Limits.selectAll(network);
         var elements = new LinkedHashMap<String, Element>();
         elementsOf(network, options.minimumVoltage()).filter(item -> options.kinds().contains(item.kind())).forEach(item -> elements.put(item.contingency().getId(), item));
         var all = elements.values().stream().map(Element::contingency).toList();
-        var results = all.isEmpty() ? List.<PostContingencyResult>of() : run(network, parameters, all, options.isQuick(), threads, executor, progress);
+        var results = all.isEmpty() ? List.<PostContingencyResult>of() : run(network, parameters, all, options.isQuick(), threads, progress);
         var outages = results.stream().filter(result -> result.getStatus() != PostContingencyComputationStatus.NO_IMPACT)
                 .map(result -> outage(network, elements.get(result.getContingency().getId()), result)).toList();
         var problems = outages.stream().filter(Outage::isProblem).sorted(Comparator.comparing((Outage item) -> item.status() == Status.SOLVED)
@@ -138,8 +142,9 @@ final class Outages {
         return all.stream();
     }
 
+    /** A transformer with three windings operates while two of them have a connection. */
     private static void add(Collection<Element> all, double minimumVoltage, Contingency contingency, Identifiable<?> equipment, String name, Kind kind, Terminal... terminals) {
-        if (Stream.of(terminals).allMatch(Terminal::isConnected) && Stream.of(terminals).anyMatch(terminal -> terminal.getVoltageLevel().getNominalV() >= minimumVoltage)) {
+        if (Stream.of(terminals).filter(Terminal::isConnected).count() >= Math.min(2, terminals.length) && Stream.of(terminals).anyMatch(terminal -> terminal.getVoltageLevel().getNominalV() >= minimumVoltage)) {
             all.add(new Element(contingency, equipment, name, kind));
         }
     }
@@ -150,8 +155,8 @@ final class Outages {
         var connection = result.getConnectivityResult();
         var object = TripleWriter.identifier(element.equipment().getId()).getURI();
         return new Outage(object, element.name(), element.kind(), isSolved ? Status.SOLVED : Status.NO_SOLUTION,
-                // OpenLoadFlow counts the exchange with a different grid as a load. It is not a load without a supply.
-                power(Math.max(0, connection.getDisconnectedLoadActivePower() - (element.equipment() instanceof BoundaryLine line ? Math.abs(line.getP0()) : 0))),
+                // The sum of OpenLoadFlow also contains the exchange with other grids and the converters. They are not a load without a supply.
+                power(Math.max(0, connection.getDisconnectedElements().stream().map(network::getLoad).filter(Objects::nonNull).mapToDouble(Load::getP0).sum())),
                 element.kind() == Kind.GENERATOR ? 0 : power(connection.getDisconnectedGenerationActivePower()), violations.size(), violations.stream().limit(MAXIMUM_VIOLATIONS).toList());
     }
 
@@ -159,21 +164,35 @@ final class Outages {
         return Double.isFinite(value) ? Math.round(value * 10) / 10.0 : 0;
     }
 
-    private static List<PostContingencyResult> run(Network network, LoadFlowParameters parameters, List<Contingency> contingencies, boolean isQuick, int threads, Executor executor, Progress progress) {
+    private static List<PostContingencyResult> run(Network network, LoadFlowParameters parameters, List<Contingency> contingencies, boolean isQuick, SharedThreads threads, Progress progress) {
         var base = parameters.copy();
         // The network already contains the solution of the base case.
         base.setVoltageInitMode(VoltageInitMode.PREVIOUS_VALUES);
         var all = new SecurityAnalysisParameters().setLoadFlowParameters(base);
         // Only the element fails. With the propagation, OpenLoadFlow also disconnects all elements up to the next breakers. Without breakers in the data, this is a complete station.
-        all.addExtension(OpenSecurityAnalysisParameters.class, new OpenSecurityAnalysisParameters().setContingencyPropagation(false)
-                .setThreadCount(contingencies.size() < MINIMUM_FOR_THREADS ? 1 : threads));
+        var report = threads.use(contingencies.size(), count -> {
+            all.addExtension(OpenSecurityAnalysisParameters.class, new OpenSecurityAnalysisParameters().setContingencyPropagation(false).setThreadCount(count));
+            return join(new Analysis(network, contingencies.size(), isQuick, progress).run(network.getVariantManager().getWorkingVariantId(), all, any -> contingencies,
+                    manager(threads.executor()), List.of(), List.of(), List.of()));
+        });
+        if (report.getResult().getPreContingencyResult().getStatus() != LoadFlowResult.ComponentResult.Status.CONVERGED) {
+            throw new PowsyblException("The grid without an outage has no solution.");
+        }
+        return report.getResult().getPostContingencyResults();
+    }
+
+    static LocalComputationManager manager(Executor executor) {
         try {
-            var report = new Analysis(network, contingencies.size(), isQuick, progress).run(network.getVariantManager().getWorkingVariantId(), all, any -> contingencies,
-                    new LocalComputationManager(executor), List.of(), List.of(), List.of()).join();
-            if (report.getResult().getPreContingencyResult().getStatus() != LoadFlowResult.ComponentResult.Status.CONVERGED) {
-                throw new PowsyblException("The grid without an outage has no solution.");
-            }
-            return report.getResult().getPostContingencyResults();
+            return new LocalComputationManager(executor);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Wait for the end. If somebody stopped the calculation, this is not an error of the program. */
+    static SecurityAnalysisReport join(CompletableFuture<SecurityAnalysisReport> analysis) {
+        try {
+            return analysis.join();
         } catch (CompletionException e) {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof CancellationException stop) {
@@ -181,8 +200,6 @@ final class Outages {
                 }
             }
             throw e.getCause() instanceof RuntimeException cause ? cause : e;
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
         }
     }
 
@@ -227,12 +244,13 @@ final class Outages {
             return super.runPostContingencySimulation(network, context, contingency, outage, base, parameters, baseResult, hasExtension, scalings, distributedPower);
         }
 
-        private static void enableControl(LfNetwork network) {
-            for (var bus : network.getBuses()) {
-                if (!bus.isDisabled() && bus.getQLimitType().isPresent() && bus.getGeneratorVoltageControl().isPresent()) {
-                    bus.setGeneratorVoltageControlEnabledAndRecomputeTargetQ(true);
-                    bus.setQLimitType(null);
-                }
+    }
+
+    static void enableControl(LfNetwork network) {
+        for (var bus : network.getBuses()) {
+            if (!bus.isDisabled() && bus.getQLimitType().isPresent() && bus.getGeneratorVoltageControl().isPresent()) {
+                bus.setGeneratorVoltageControlEnabledAndRecomputeTargetQ(true);
+                bus.setQLimitType(null);
             }
         }
     }

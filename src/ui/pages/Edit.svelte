@@ -30,6 +30,8 @@
   const newObject = newIdentifier()
   let filter = $state('')
   let entered = $state.raw(new Map())
+  /** A new part already has the link to its object. The address contains the property and the object. */
+  const [linkProperty = '', linkTarget = ''] = $derived(selection.object ? [] : selection.with.split(' '))
   let home = $state('')
   let problem = $state.raw(null)
   let isBusy = $state(false)
@@ -56,7 +58,7 @@
       const [choiceRows, findings, names, users] = await Promise.all([
         enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
         wanted.object ? readFindings(now.base, context.report.commit, wanted.object, signal) : [],
-        readNames(context, [...new Set(facts.filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value))]),
+        readNames(context, [...new Set([...facts.filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value), ...wanted.object ? [] : wanted.with.split(' ').slice(1)])]),
         wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : []])
       await terms.load(all.map((field) => field.property))
       const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
@@ -78,12 +80,13 @@
     const object = isNew ? newObject : selection.object
     const list = edit.sections({ ...result, home: place })
     const keyOf = (section, field) => `${section.graph} ${field.property}`
-    const inputOf = (section, field) => entered.get(keyOf(section, field)) ?? (field.kind === 'link' ? field.before.map((value) => value.value) : field.before[0]?.value ?? '')
+    const values = new Map([...isNew && linkTarget && list[0]?.fields.some((field) => field.property === linkProperty) ? [[`${place} ${linkProperty}`, [linkTarget]]] : [], ...entered])
+    const inputOf = (section, field) => values.get(keyOf(section, field)) ?? (field.kind === 'link' ? field.before.map((value) => value.value) : field.before[0]?.value ?? '')
     const problems = new Map(list.flatMap((section) => section.fields.filter((field) => field.kind === 'value' && entered.has(keyOf(section, field)))
       .map((field) => [keyOf(section, field), edit.termsOf(field, inputOf(section, field)).filter((value) => !field.before.includes(value)).map((value) => edit.problemOf(value.value, field.datatype)).find(Boolean) ?? ''])
       .filter(([, text]) => text)))
     const missing = list.filter((section) => section.isHome || !section.type).flatMap((section) => section.fields.filter((field) => field.isRequired && field.kind !== 'fixed' && !inputOf(section, field).length))
-    const changes = edit.formChanges(object, list, entered, result.facts)
+    const changes = edit.formChanges(object, list, values, result.facts)
     const identity = isNew && list[0]?.fields.find((field) => field.name === 'IdentifiedObject.mRID')
     if (identity) changes.push({ isAdded: true, graph: place, subject: object, property: identity.property, value: { type: 'literal', value: object.slice('urn:uuid:'.length) } })
     return { place, object, list, keyOf, inputOf, problems, missing, changes }

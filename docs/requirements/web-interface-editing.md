@@ -18,6 +18,24 @@ Covers:
 
 Needs: dsn
 
+### Copy Equipment with Its Parts
+`req~ui-copy~1`
+
+Status: approved
+
+A user must be able to copy an object together with its parts, for example a transformer with its terminals, ends and limits. The user must see the parts before the copy, and must have a selection.
+
+The copy must have new identifiers. If other scenario times contain values for the object, the copy must also be possible for them.
+
+A user must also be able to add a new part to an object. The new part must then already have the link to the object.
+
+Rationale: New equipment is usually similar to equipment that exists. Without this function, a new line needs many forms.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Save All Changes Together
 `req~ui-save~1`
 

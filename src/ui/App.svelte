@@ -205,7 +205,7 @@
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
-      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '' })}>
+      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' })}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
     {/if}

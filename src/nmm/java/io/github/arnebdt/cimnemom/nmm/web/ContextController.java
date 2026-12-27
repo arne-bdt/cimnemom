@@ -79,7 +79,7 @@ class ContextController {
      * @param with the encoded parameters of the other context
      * @param name the property or the class whose objects the client wants
      */
-    // [impl->dsn~context-differences~1]
+    // [impl->dsn~context-differences~2]
     @Needs(Right.READ)
     @GetMapping("/{dataset}/context/differences")
     ResponseEntity<DifferenceReport> differences(@PathVariable String dataset, @RequestParam String with, @RequestParam(required = false) String graph,

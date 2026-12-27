@@ -304,15 +304,15 @@ Covers:
 Needs: impl, utest
 
 ### Outages with PowSyBl
-`dsn~powsybl-outages~1`
+`dsn~powsybl-outages~2`
 
 Status: approved
 
-The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. It uses as many threads as the module has parallel calculations.
+The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. It uses as many threads as the module has parallel calculations. For fewer than 50 outages, it uses one thread. All calculations together do not use more threads, because each thread needs its own model of the grid. The next calculation waits.
 
-- **Elements:** lines, tie lines, HVDC lines, transformers and generators in operation. Only the element fails. OpenLoadFlow can also open the next breakers, but in data without breakers this is a complete station.
-- **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. PowSyBl leaves out a violation that is not more than 10 % larger than without the outage.
-- **Lost load:** the load that has no supply after the outage. The exchange over a line to a different grid is not a load.
+- **Elements:** lines, tie lines, HVDC lines, transformers and generators in operation. A transformer with three windings is in operation if two of them have a connection. Only the element fails. OpenLoadFlow can also open the next breakers, but in data without breakers this is a complete station.
+- **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. OpenLoadFlow examines only the selected sets of limits, thus the module first selects all sets of an end without a selection. PowSyBl leaves out a violation that is not more than 10 % larger than without the outage.
+- **Lost load:** the load that has no supply after the outage. The exchange with a different grid is not a load, and the losses of a converter are not a load.
 - **Sequence:** outages without a solution, then the highest loading, then the largest lost load.
 
 OpenLoadFlow starts each outage with the state of the grid before it. There, a generator at its reactive limit does not control the voltage, and it frequently does not get this control back. In a grid with a high load, a quarter of the outages then had no solution, although a separate power flow has one. Thus the module gives each generator its control back before each outage. The results then agree with separate power flows.

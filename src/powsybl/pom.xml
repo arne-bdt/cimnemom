@@ -77,6 +77,12 @@
     </dependency>
     <dependency>
       <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-iidm-test</artifactId>
+      <version>${powsybl.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.powsybl</groupId>
       <artifactId>powsybl-iidm-serde</artifactId>
       <version>${powsybl.version}</version>
       <scope>test</scope>

@@ -113,6 +113,32 @@ Covers:
 
 Needs: impl, utest
 
+### Copy of an Object with Its Parts
+`dsn~ui-copy~1`
+
+Status: approved
+
+A part is an object that must have a link to a different object. The schemas tell this: the association has the multiplicity 1. Thus the program contains no list of classes, and it operates with each schema. For a transformer in CGMES, this finds the terminals, the ends, the tap changers, the limit sets and the limits.
+
+1. The page finds the parts, and the parts of the parts. It reads only the inputs of the authority, and not the results. In a grid without connectivity nodes, the topology (TP) contains the connections. Then the copy also gets them. If a terminal has no node, the page shows a warning.
+2. It shows the parts with their types and new names. If a name contains the name of the object, the new name contains the new one.
+3. The copy gets new identifiers. Links between the copied objects go to the copies. All other links stay, thus the copy has the same connections.
+
+- **Shared parts:** if a different object of the grid also uses a part, for example a control, this part is initially not selected. The copy then uses the same part.
+- **Parts that need a part:** without a part, the copy also does not contain the objects that need it.
+- **Name:** if the original has no name, the copy gets the entered one.
+- **Other times:** the copy also gets the values from the other scenario times, for example the SSH of each hour. The user can prevent this.
+- **Limit:** the page shows an error for more than 500 parts. For example, all voltage levels need their base voltage.
+
+If the object is a part itself, the page names the objects to which it belongs.
+
+While a user edits, the page of an object contains the list "Add a part". It shows the types that need a link to this object. The form then already contains the link.
+
+Covers:
+- `req~ui-copy~1`
+
+Needs: impl, utest
+
 ### Comparison Page
 `dsn~ui-compare~1`
 

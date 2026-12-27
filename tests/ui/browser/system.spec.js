@@ -945,6 +945,25 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await page.getByLabel('and the scenario time').selectOption({ index: 2 })
     await expect(page.getByText('These are the same data.')).toBeVisible()
   })
+  // [utest->dsn~ui-copy~1]
+  await test.step('copy a transformer with its parts', async () => {
+    const search = `/?dataset=${dataset}&view=objects&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#PowerTransformer')}&search=CT112_T401&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`
+    await page.goto(search)
+    await page.getByRole('main').getByRole('link', { name: 'CT112_T401', exact: true }).first().click()
+    await button('Make a copy').click()
+    await expect(heading('Copy CT112_T401')).toBeVisible()
+    await page.getByLabel('Name of the copy').fill('Second')
+    const parts = page.getByRole('region', { name: 'Parts' })
+    await expect(parts.getByRole('row')).toHaveCount(9)
+    await expect(parts).toContainText('patl for Second')
+    await expect(page.getByText('Also copy the values from 2 models of other scenario times')).toBeVisible()
+    await button('Copy 9 objects').click()
+    await expect(heading('Second')).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Second', exact: true })).toHaveCount(2)
+    await page.getByText('Add a part').click()
+    await page.getByRole('list').getByRole('link', { name: 'Power transformer end', exact: true }).first().click()
+    await expect(page.getByText('Second', { exact: true })).toBeVisible()
+  })
   await test.step('examine the outages', async () => {
     await page.goto(`/?dataset=${dataset}&view=calculation&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
     await page.getByLabel('Calculation', { exact: true }).selectOption({ label: 'Outages (N-1)' })

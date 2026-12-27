@@ -215,7 +215,7 @@ Covers:
 Needs: impl, utest
 
 ### Differences between Two Contexts
-`dsn~context-differences~1`
+`dsn~context-differences~2`
 
 Status: approved
 
@@ -231,8 +231,9 @@ Status: approved
 - **The store compares:** a query for each side finds the statements that the other side does not contain. Thus only the differences go to the service. With more than 500,000 of them, the service returns the status 413.
 - **Numbers:** the values 1 and 1.0 are equal. A difference is the first value minus the second value, as a decimal number.
 - **Objects:** an object is new if only the first context contains its class. Its properties are then not in the groups.
+- **Objects without an identity:** some objects have no `IdentifiedObject`, for example the voltage of a node in SV. Each program gives them new identifiers. Two of them are the same object if they have the same class and the same links. The links must be unique in each context.
 - **Permissions:** the service first finds the two contexts for the user. Thus the result contains only data that the user can read.
-- **Memory:** the service keeps the last results, because a user opens more than one group.
+- **Memory:** the service keeps a maximum of 20 results, because a user opens more than one group.
 
 For two grids with 95 MB, the first answer needs approximately 2 to 4 seconds.
 
