@@ -1,6 +1,6 @@
 #!/bin/sh
 # Write the parts lists (SBOM, CycloneDX) into dist/sbom. Do "mvn package" and "docker compose build" first.
-# [impl->dsn~parts-lists~1]
+# [impl->dsn~parts-lists~2]
 set -eu
 cd "$(dirname "$0")/../.."
 . src/security/tools.sh
@@ -13,8 +13,9 @@ for module in store nmm powsybl; do
 done
 (cd src/ui && npm sbom --sbom-format cyclonedx --package-lock-only) > "$out/ui.cdx.json"
 npm sbom --sbom-format cyclonedx --package-lock-only > "$out/book.cdx.json"
-# The images also contain an operating system and a Java runtime.
-for image in store nmm powsybl; do
+python3 src/security/julia.py "$out/sparlectra.cdx.json"
+# The images also contain an operating system and a Java or Julia runtime.
+for image in store nmm powsybl sparlectra; do
   if docker image inspect "cimnemom-$image" > /dev/null 2>&1; then
     "$(syft)" scan "docker:cimnemom-$image" --quiet --output "cyclonedx-json=$out/image-$image.cdx.json"
   elif [ "${1:-}" = --without-images ]; then

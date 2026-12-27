@@ -1,0 +1,23 @@
+name = "CimnemomSparlectra"
+uuid = "22adcc9c-861c-4d81-ae84-5e0725fe63c2"
+version = "0.1.0"
+
+[deps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+KLU = "ef3ab10e-7fda-4108-b977-705223b18434"
+Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
+PrecompileTools = "aea7be01-6a6a-4083-8856-8a6e6704d82a"
+Sparlectra = "31ce9bba-fd9d-44a1-b005-f5f509afda38"
+SparlectraAdapters = "b6fe3830-ca0f-4842-8acd-5020f4557b26"
+UUIDs = "cf7118a7-6976-5b1a-9a39-7adc72f591a4"
+
+[compat]
+HTTP = "=2.18.0"
+JSON = "=1.14.0"
+KLU = "=0.6.1"
+PrecompileTools = "=1.4.0"
+Sparlectra = "=2.1.2"
+SparlectraAdapters = "=2.1.2"
+julia = "=1.12.7"

@@ -32,6 +32,9 @@ Set these environment variables for the services in `compose.yaml`.
 | `POWSYBL_TIMEOUT` | PowSyBl module | The time limit for an answer of the NMM service | `5m` |
 | `POWSYBL_CALCULATIONS` | PowSyBl module | The number of power flows at the same time. It is also the number of threads for outages and for the free capacity. Each thread needs its own model of the grid in memory. The module makes one such report at a time, together with the power flows | a third of the processors, but not less than 2 |
 | `POWSYBL_NETWORKS` | PowSyBl module | The number of networks that stay in memory for the next calculation | `2` |
+| `SPARLECTRA_NMM_URL` | Sparlectra module | The address of the NMM service | none, but `compose.sparlectra.yaml` sets it |
+| `SPARLECTRA_TIMEOUT` | Sparlectra module | The time limit in seconds for an answer of the NMM service | `300` |
+| `SPARLECTRA_CALCULATIONS` | Sparlectra module | The number of power flows at the same time, and of threads for outages | a third of the processors, but not less than 2 |
 | `NMM_PROJECT_INTERVAL` | NMM service | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` |
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The size limit for one request | `4GB` |
 | `NMM_LOGIN_ISSUER` | NMM service | The address of the login server and its realm. It starts the login. | no login |
@@ -46,20 +49,21 @@ Set these environment variables for the services in `compose.yaml`.
 
 ## Know the initial configuration
 
-These parts operate after the start. The files `compose.yaml`, `compose.login.yaml` and `compose.tls.yaml` contain the complete configuration.
+These parts operate after the start. The files `compose.yaml`, `compose.sparlectra.yaml`, `compose.login.yaml` and `compose.tls.yaml` contain the complete configuration.
 
 | Container | File | Port in the container | Open for | Permanent data |
 |---|---|---|---|---|
 | `nmm` | `compose.yaml` | 8080 | This computer, port 8080. With encryption: no other computer | none |
 | `store` | `compose.yaml` | 8081 | The other containers | `graphs`, only a cache |
 | `powsybl` | `compose.yaml` | 8082 | The other containers | none |
+| `sparlectra` | `compose.sparlectra.yaml` | 8083 | The other containers | none |
 | `database` | `compose.yaml` | 5432 | The other containers | `database` |
 | `login` | `compose.login.yaml` | 8080 | This computer, port 8180 | none |
 | `login-database` | `compose.login.yaml` | 5432 | The container `login` | `login-database` |
 | `proxy` | `compose.tls.yaml` | 443 | All computers | `certificates` |
 
 - Without the login, each person on this computer has all rights. With the login, a new person has no role.
-- `nmm`, `store` and `powsybl` cannot write to their own files, and they have no rights of an administrator in the container.
+- `nmm`, `store`, `powsybl` and `sparlectra` cannot write to their own files, and they have no rights of an administrator in the container.
 - All passwords are in the directory `secrets`. There is no initial password.
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Files".
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.
@@ -73,6 +77,29 @@ If a calculation tells that the topology of a node-breaker grid is an input, som
 Usually, one topology of a bus-branch grid applies to all times. Then set the time resolution of the profile TP to `global` on the page "Files". Without a time resolution, a topology applies only to exactly its scenario time, and [projects](design/projects.md) do not examine its changes.
 
 This resolution applies to all authorities of the dataset. If the dataset also contains node-breaker grids of CGMES 2.4.15, give a topology for each hour, or delete the old ones. Such a topology does not name SSH. Thus with `global`, the context of a later time can contain it, although the switches changed.
+
+## Add the module for Sparlectra
+
+This optional [module](design/sparlectra.md) calculates power flows and outages with a second library. The first build of its image needs several minutes and approximately 3 GB of disk space.
+
+```text
+docker compose -f compose.yaml -f compose.sparlectra.yaml up --build --detach --wait
+```
+
+Use the two files together in each later command. Then the page "Calculations" shows both modules, and you can select one for each calculation.
+
+When the container stops, its log shows a list of functions of Julia. This is not an error.
+
+To compare the speed of the two modules on your computer, give them the same number of threads. The script needs Python and a system without a login:
+
+```text
+export POWSYBL_CALCULATIONS=4 SPARLECTRA_CALCULATIONS=4
+export COMPOSE_FILE=compose.yaml:compose.sparlectra.yaml
+docker compose up --build --detach --wait
+python3 tests/containers/measure-modules.py
+```
+
+Without more options, the script uses the sample grid Svedala. The option `--help` shows how to measure your own grid.
 
 ## Use more than one installation
 

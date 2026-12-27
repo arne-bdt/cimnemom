@@ -12,6 +12,12 @@ The [README](../../README.md) contains the commands. The file `compose.yaml` sta
 
 The volume `map` contains the map file. `nmm` can only read it.
 
+The file `compose.sparlectra.yaml` adds one container:
+
+| Container | Task | Access |
+|---|---|---|
+| `sparlectra` | Calculates [power flows and outages](../design/sparlectra.md) with a second library | Only from the other containers |
+
 The file `compose.login.yaml` adds two containers for the [login](../design/login.md):
 
 | Container | Task | Access |

@@ -35,6 +35,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
                 log = component "log" "Reads and writes events, changes and snapshots." "JDBC, Jelly, Zstandard"
             }
             powsybl = container "PowSyBl module" "Calculates power flows, outages and the free capacity. Other modules with the same interface can operate at the same time." "Java, Spring Boot, PowSyBl"
+            sparlectra = container "Sparlectra module" "Calculates power flows and outages with a second library. It is optional." "Julia, Sparlectra"
             mapupdate = container "Map update" "Gets the background of the map. It operates only when the operator starts it." "Shell, pmtiles"
             login = container "Login service" "Identifies users and programs, and gives them roles. It is optional." "Keycloak"
             data = container "Database" "Contains the events, changes and snapshots of each dataset, the register and the exchange log." "PostgreSQL" "Store"
@@ -59,6 +60,8 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         calculation -> storeclient "Uses"
         calculation -> powsybl "Starts calculations and reads their status" "HTTP, JSON"
         powsybl -> nweb "Reads the grid and sends the result" "SPARQL protocol, Jelly"
+        calculation -> sparlectra "Starts calculations and reads their status" "HTTP, JSON"
+        sparlectra -> nweb "Reads the grid and sends the result" "SPARQL protocol, Jelly"
         nweb -> storeclient "Uses"
         exchange -> change "Uses"
         exchange -> context "Uses"

@@ -205,7 +205,11 @@ def java(tool, *args):
 
 def check_trace():
     folders = [d for d in SPEC_DIRS + CODE_DIRS if (ROOT / d).exists()]
-    code, output = java("openfasttrace.jar", "trace", "-w", "approved", "-v", "failure_details", *folders)
+    with tempfile.TemporaryDirectory() as tmp:
+        # OpenFastTrace does not read Julia files. Python has the same comments, thus a copy with a different name is sufficient.
+        for number, path in enumerate(path for d in CODE_DIRS for path in (ROOT / d).rglob("*.jl") if "node_modules" not in path.parts):
+            shutil.copy(path, Path(tmp) / f"{number}.py")
+        code, output = java("openfasttrace.jar", "trace", "-w", "approved", "-v", "failure_details", *folders, tmp)
     return ["trace:\n" + output] if code else []
 
 

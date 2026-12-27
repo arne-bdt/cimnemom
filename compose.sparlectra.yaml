@@ -1,0 +1,22 @@
+# A second module for power flows. It uses Sparlectra. Use this file together with the usual one, and with the other ones if you need them:
+#   docker compose -f compose.yaml -f compose.sparlectra.yaml up --build --wait
+# [impl->dsn~sparlectra-start~1]
+services:
+  sparlectra:
+    # The same limits as for the other services
+    extends: {file: compose.yaml, service: powsybl}
+    build: {context: ., target: sparlectra}
+    image: cimnemom-sparlectra
+    environment: !override
+      SPARLECTRA_NMM_URL: http://nmm:8080
+      # The value comes from the shell. Without it, the module uses a third of the processors.
+      SPARLECTRA_CALCULATIONS:
+
+  powsybl:
+    environment:
+      # For a comparison, give both modules the same number.
+      POWSYBL_CALCULATIONS:
+
+  nmm:
+    environment:
+      NMM_MODULES_SPARLECTRA: http://sparlectra:8083

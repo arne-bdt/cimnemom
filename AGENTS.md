@@ -12,6 +12,7 @@
 - `npm run ui:build`: build the web interface. Do this before `mvn package`. `npm run ui:dev` shows it while you write, with the data of a service on port 8080.
 - `npm run test:ui`: run the browser tests of the web interface. They need the complete system. With `CIMNEMOM_LOGIN=http://localhost:8180`, they also test the login of `compose.login.yaml`.
 - `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25, Maven and Docker.
+- `julia --project=src/sparlectra --threads=3,1 tests/sparlectra/runtests.jl`: run the tests of the Sparlectra module. This needs Julia 1.12.
 - `docker compose up --build --wait`: start the complete system. The [README](README.md) contains the preparation.
 - `npm run book:build`, then `npm run test:browser`: run the browser tests of the book.
 

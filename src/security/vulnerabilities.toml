@@ -3,3 +3,40 @@
 # id = "GHSA-xxxx-xxxx-xxxx"
 # ignoreUntil = 2027-01-31
 # reason = "Why this vulnerability has no effect on cimnemom"
+
+# Julia contains these libraries of C. The newest version of Julia, 1.12.7, contains no newer ones, and the project cannot replace them.
+# The Sparlectra module connects only to the NMM service, without encryption, and does not read compressed files from others.
+[[PackageOverrides]]
+name = "LibCURL_jll"
+ecosystem = "Julia"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "Only the package manager and downloads use this library. The module makes its requests with HTTP.jl."
+
+[[PackageOverrides]]
+name = "LibSSH2_jll"
+ecosystem = "Julia"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "Only LibCURL uses this library."
+
+[[PackageOverrides]]
+name = "nghttp2_jll"
+ecosystem = "Julia"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "Only LibCURL uses this library."
+
+[[PackageOverrides]]
+name = "OpenSSL_jll"
+ecosystem = "Julia"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "The module makes and accepts no encrypted connection."
+
+[[PackageOverrides]]
+name = "Zlib_jll"
+ecosystem = "Julia"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-31
+reason = "The vulnerabilities are in the functions that write files and combine checksums. The module calls none of them."

@@ -27,11 +27,13 @@ Covers:
 Needs: impl, utest
 
 ### Container Images
-`dsn~container-images~1`
+`dsn~container-images~2`
 
 Status: approved
 
-One `Dockerfile` makes the images `cimnemom-store`, `cimnemom-nmm` and `cimnemom-powsybl`. The matrix library of PowSyBl was built for the C library glibc, but the images use Alpine Linux. The file `src/powsybl/native/threads.c` supplies the one function that is missing. Without it, the locks of the library have no effect.
+One `Dockerfile` makes the images `cimnemom-store`, `cimnemom-nmm` and `cimnemom-powsybl`. The matrix library of PowSyBl was built for the C library glibc, but these images use Alpine Linux. The file `src/powsybl/native/threads.c` supplies the one function that is missing. Without it, the locks of the library have no effect.
+
+The optional image `cimnemom-sparlectra` uses Wolfi, because Julia needs glibc. It contains no BusyBox. The file `compose.sparlectra.yaml` starts it.
 
 The process has the user 10001 and does not need a writable file system, except `/tmp`. The file `compose.yaml` starts the three services and PostgreSQL. Only the NMM service has a port on the computer.
 
@@ -97,7 +99,7 @@ Covers:
 Needs: impl, utest
 
 ### Lists of All Parts
-`dsn~parts-lists~1`
+`dsn~parts-lists~2`
 
 Status: approved
 
@@ -105,7 +107,8 @@ The script `src/security/sbom.sh` writes the lists in the format CycloneDX into 
 
 - `store` and `nmm`: the Java libraries. Maven also puts these lists into the programs.
 - `ui` and `book`: the JavaScript libraries, also the tools that make and test them.
-- `image-store`, `image-nmm` and `image-powsybl`: the content of the images, with the operating system and Java.
+- `sparlectra`: Julia and its libraries. The script `src/security/julia.py` writes this list from `Manifest.toml`.
+- `image-store`, `image-nmm`, `image-powsybl` and `image-sparlectra`: the content of the images, with the operating system.
 
 GitHub Actions attaches the lists to each run of the workflow `security`.
 
@@ -115,13 +118,15 @@ Covers:
 Needs: impl
 
 ### Known Vulnerabilities
-`dsn~vulnerability-check~1`
+`dsn~vulnerability-check~2`
 
 Status: approved
 
 The script `src/security/vulnerabilities.sh` compares the lists with the database [OSV](https://osv.dev). This database includes the reports of GitHub, Alpine and other sources. The script fails if it finds a vulnerability of any severity. It must first find a famous vulnerability in a test list. Thus a defective scanner cannot look like a good result.
 
 An exception is possible in `src/security/vulnerabilities.toml`, with a reason and an end date.
+
+The scanner does not know Julia. Thus the script `src/security/julia.py` asks the same database about these libraries, with the same exceptions. It must also find a famous vulnerability first.
 
 For the images of others, such as PostgreSQL, Keycloak and Caddy, the script only shows a warning. The project cannot correct them, but it can use a newer version.
 

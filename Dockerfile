@@ -35,7 +35,7 @@ FROM eclipse-temurin:25-jre-alpine AS base
 LABEL org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
       org.opencontainers.image.licenses="Apache-2.0"
 # The base image can be some weeks old. Thus get the security updates of the operating system.
-# [impl->dsn~vulnerability-check~1]
+# [impl->dsn~vulnerability-check~2]
 RUN apk upgrade --no-cache && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
 WORKDIR /app
 # The volumes for the map and for large graphs get their owner from these directories.
@@ -101,6 +101,42 @@ COPY --from=build /app/powsybl/application/ ./
 EXPOSE 8082
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health/readiness"]
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+
+# Julia for each type of processor. The checksums come from https://julialang-s3.julialang.org/bin/checksums/julia-1.12.7.sha256.
+FROM scratch AS julia-amd64
+ADD --checksum=sha256:4e7e9e776634d24835250de67cde39b0d4af15bc432eb20697e6be6c28ea69e8 https://julialang-s3.julialang.org/bin/linux/x64/1.12/julia-1.12.7-linux-x86_64.tar.gz /julia.tar.gz
+FROM scratch AS julia-arm64
+ADD --checksum=sha256:9243c0b524c7f300883240a1ee5ea3916a30e070bff718acf8ccaee31a731ef2 https://julialang-s3.julialang.org/bin/linux/aarch64/1.12/julia-1.12.7-linux-aarch64.tar.gz /julia.tar.gz
+FROM julia-${TARGETARCH} AS julia
+
+# Julia, the libraries and the program in compiled form. The file Manifest.toml contains the exact version of each library.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS sparlectra-build
+WORKDIR /app
+ENV PATH=/opt/julia/bin:$PATH JULIA_DEPOT_PATH=/opt/depot: OPENBLAS_NUM_THREADS=1
+# The program changes more often than the libraries. Thus the libraries come first.
+COPY src/sparlectra/build.sh src/sparlectra/Project.toml src/sparlectra/Manifest.toml ./
+RUN --mount=type=bind,from=julia,target=/julia sh build.sh libraries
+COPY src/sparlectra/src src
+RUN sh build.sh program && rm build.sh
+
+# Julia needs the C library glibc, thus this image cannot use Alpine Linux. Wolfi also corrects known vulnerabilities quickly.
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc AS sparlectra
+LABEL org.opencontainers.image.title="cimnemom-sparlectra" \
+      org.opencontainers.image.description="Calculates power flows for cimnemom with Sparlectra" \
+      org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
+      org.opencontainers.image.licenses="Apache-2.0 AND MIT AND LGPL-2.1-or-later AND GPL-2.0-or-later"
+# The module needs no programs of BusyBox, and they have known vulnerabilities without a correction.
+RUN apk upgrade --no-cache && apk add --no-cache bash && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app && apk del --no-cache wolfi-base busybox
+ENV PATH=/opt/julia/bin:$PATH JULIA_DEPOT_PATH=/opt/depot: OPENBLAS_NUM_THREADS=1
+COPY --from=sparlectra-build /licenses /licenses
+COPY --from=sparlectra-build /opt /opt
+COPY --from=sparlectra-build /app /app
+WORKDIR /app
+USER 10001:10001
+EXPOSE 8083
+# The image has no program for HTTP requests.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && read -r line <&3 && [[ $line == *' 200 '* ]]"]
+ENTRYPOINT ["julia", "--startup-file=no", "--project=/app", "--threads=auto,1", "--heap-size-hint=60%", "-m", "CimnemomSparlectra"]
 
 FROM base AS nmm
 LABEL org.opencontainers.image.title="cimnemom-nmm" \

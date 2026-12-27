@@ -49,3 +49,21 @@ jobs:
       - run: docker compose -f compose.demo.yaml up --build --detach --wait && sh tests/containers/demo-test.sh
       - if: failure()
         run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs; docker compose -f compose.demo.yaml logs
+  # The optional module. It has a job of its own, because its build needs several minutes.
+  sparlectra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSE_FILE: compose.yaml:compose.sparlectra.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
+      - run: docker compose build
+      # The image contains Julia and all libraries. Thus the unit tests use it.
+      - run: docker run --rm --volume "$PWD/tests/sparlectra:/tests:ro" --entrypoint julia cimnemom-sparlectra --startup-file=no --project=/app --threads=3,1 /tests/runtests.jl
+      - run: docker compose up --detach --wait
+      - run: python3 tests/containers/compare-modules.py
+      - if: failure()
+        run: docker compose logs

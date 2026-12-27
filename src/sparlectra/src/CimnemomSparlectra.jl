@@ -1,0 +1,168 @@
+"Calculates power flows and outages with Sparlectra. The NMM service sends the requests."
+module CimnemomSparlectra
+
+import Dates
+import HTTP
+import JSON
+# Sparlectra uses this library for its matrices if it is available.
+import KLU
+import Logging
+import PrecompileTools
+import Sparlectra
+import UUIDs
+
+include("jelly.jl")
+include("grid.jl")
+include("parameters.jl")
+include("powerflow.jl")
+include("limits.jl")
+include("outages.jl")
+include("results.jl")
+include("client.jl")
+include("loading.jl")
+include("calculations.jl")
+include("example.jl")
+
+using .Calculations
+using .Client: Selection, Service, StatusProblem
+using .Grid: Problem
+using .Parameters: DESCRIPTIONS, examine, options
+
+"The settings of this service. A request cannot select a different address of the NMM service."
+struct Settings
+    address::String
+    "The time limit for one answer of the NMM service in seconds"
+    timeout::Int
+    calculations::Int
+    port::Int
+end
+
+function Settings(variables = ENV)
+    amount = parse(Int, get(variables, "SPARLECTRA_CALCULATIONS", "0"))
+    return Settings(rstrip(get(variables, "SPARLECTRA_NMM_URL", "http://localhost:8080"), '/'), parse(Int, get(variables, "SPARLECTRA_TIMEOUT", "300")),
+        amount > 0 ? amount : max(2, Threads.nthreads(:default) ÷ 3), parse(Int, get(variables, "SPARLECTRA_PORT", "8083")))
+end
+
+const DESCRIPTION = (title = "Sparlectra", version = "Sparlectra $(pkgversion(Sparlectra)), Julia $VERSION", functions = ["POWER_FLOW", "OUTAGES"], parameters = DESCRIPTIONS)
+
+answer(status::Int, content) = HTTP.Response(status, ["Content-Type" => status < 400 ? "application/json" : "application/problem+json"], JSON.json(content))
+
+function parse_request(settings::Settings, body)
+    content = try
+        JSON.parse(String(body))
+    catch
+        throw(Problem("The body must be a JSON object."))
+    end
+    content isa AbstractDict || throw(Problem("The body must be a JSON object."))
+    member(name) = get(content, name, nothing)
+    is_power_flow = member("function") in (nothing, "POWER_FLOW")
+    is_power_flow || member("function") == "OUTAGES" || throw(Problem("The module has no function $(member("function"))."))
+    names = is_power_flow ? ("dataset", "commit", "key", "branch") : ("dataset", "commit", "key")
+    all(name -> member(name) isa String, names) || throw(Problem("The members dataset, commit and key are mandatory, and branch for a power flow."))
+    values = examine(something(member("parameters"), Dict{String,Any}()))
+    return Request(Service(settings.address, member("dataset"), member("key"), settings.timeout),
+        Selection(member("commit"), member("branch"), String[something(member("authorities"), [])...], member("scenarioTime"), member("incomplete") === true),
+        member("authority"), something(member("message"), "Power flow"), options(values), is_power_flow)
+end
+
+# [impl->dsn~calculation-module-interface~7]
+function handle(engine::Engine, settings::Settings, request::HTTP.Request)
+    uri = HTTP.URI(request.target)
+    parts = split(uri.path, '/'; keepempty = false)
+    method = request.method
+    parts == ["health"] && return HTTP.Response(200, "UP")
+    parts == ["description"] && method == "GET" && return answer(200, DESCRIPTION)
+    length(parts) == 2 && parts[1] == "calculations" || throw(StatusProblem(404, "There is no such address."))
+    id = tryparse(UUIDs.UUID, parts[2])
+    id === nothing && throw(Problem("The identifier of a calculation must be a UUID."))
+    id = string(id)
+    method == "PUT" && return answer(202, start!(engine, id, parse_request(settings, request.body)))
+    method == "GET" && return answer(200, get_state(engine, id, get(HTTP.queryparams(uri), "after", nothing)))
+    method == "DELETE" || throw(StatusProblem(405, "This address does not support the method $method."))
+    stop!(engine, id)
+    return HTTP.Response(204)
+end
+
+function handler(engine::Engine, settings::Settings)
+    return request -> try
+        handle(engine, settings, request)
+    catch error
+        status = error isa StatusProblem ? error.status : error isa Problem ? 400 : 500
+        status == 500 && @error "Error in a request" exception = (error, catch_backtrace())
+        answer(status, (status = status, detail = status == 500 ? "The module has an internal error. See its log." : error.message))
+    end
+end
+
+"Sparlectra writes many notices about the data of a grid, also to the standard output. They are not errors of the service."
+struct QuietLogger <: Logging.AbstractLogger
+    logger::Logging.ConsoleLogger
+end
+
+Logging.min_enabled_level(quiet::QuietLogger) = Logging.min_enabled_level(quiet.logger)
+Logging.catch_exceptions(quiet::QuietLogger) = Logging.catch_exceptions(quiet.logger)
+Logging.shouldlog(quiet::QuietLogger, level, source, group, id) =
+    (level >= Logging.Error || !(string(Base.moduleroot(something(source, Main))) in ("Sparlectra", "SparlectraAdapters"))) && Logging.shouldlog(quiet.logger, level, source, group, id)
+Logging.handle_message(quiet::QuietLogger, arguments...; keywords...) = Logging.handle_message(quiet.logger, arguments...; keywords...)
+
+function prepare()
+    Logging.global_logger(QuietLogger(Logging.ConsoleLogger(stderr, Logging.Info)))
+    redirect_stdout(devnull)
+    # Without this, a calculation stops the garbage collection of the complete process. A service with many calculations then needs too much memory.
+    Sparlectra._GC_PAUSE_OVERRIDE[] = (false, 0)
+end
+
+function serve(settings::Settings = Settings())
+    prepare()
+    server = HTTP.serve!(handler(Engine(settings.calculations), settings), "0.0.0.0", settings.port)
+    @info "The Sparlectra module operates." port = settings.port calculations = settings.calculations
+    return server
+end
+
+function (@main)(_)
+    wait(serve())
+    return 0
+end
+
+"Send a request to a module on this computer."
+function call(address::String, method::String, path::String, content = nothing)
+    answer = HTTP.request(method, address * path, ["Content-Type" => "application/json"], content === nothing ? "" : JSON.json(content); status_exception = false, retry = false)
+    return answer.status, isempty(answer.body) ? nothing : JSON.parse(answer.body)
+end
+
+"Start a calculation of the example, and wait for its end."
+function calculate_example(address::String, name::String, parameters)
+    path = "/calculations/$(UUIDs.uuid4())"
+    call(address, "PUT", path, Dict("dataset" => "example", "commit" => "1", "branch" => "result", "key" => "key", "function" => name, "parameters" => parameters))
+    state = last(call(address, "GET", path))
+    while !(state["status"] in ("DONE", "FAILED"))
+        state = last(call(address, "GET", path * "?after=" * state["status"]))
+    end
+    return state
+end
+
+# Julia compiles a function at its first call. These calls occur when the image is built, thus the first calculation of a user is fast.
+# [impl->dsn~sparlectra-start~1]
+PrecompileTools.@compile_workload begin
+    Logging.with_logger(Logging.NullLogger()) do
+        # Sparlectra uses different functions for a grid with more than one part.
+        for change in (identity, Example.in_two_parts)
+            nmm, nmm_address, _ = Example.service(; graphs = Dict("EQ" => Example.document(Example.EQUIPMENT; change), "SSH" => Example.document(Example.STATE; change)))
+            engine = Engine(1)
+            server = HTTP.serve!(handler(engine, Settings(nmm_address, 600, 1, 0)), "127.0.0.1", 0)
+            address = "http://127.0.0.1:$(HTTP.port(server))"
+            try
+                call(address, "GET", "/description")
+                for (name, parameters) in (("POWER_FLOW", Dict()), ("POWER_FLOW", Dict("distributedSlack" => "false", "tapChangerControlOn" => "true", "shuntCompensatorVoltageControlOn" => "true")), ("OUTAGES", Dict()))
+                    answer = calculate_example(address, name, parameters)
+                    answer["status"] == "DONE" || error("The example has no result: $(answer["message"])")
+                end
+            finally
+                stop_all!(engine)
+                HTTP.forceclose(server)
+                HTTP.forceclose(nmm)
+            end
+        end
+    end
+end
+
+end

@@ -59,6 +59,8 @@ docker compose up --build --detach --wait
 The address is `http://localhost:8080`. To use a different port, set the environment variable `CIMNEMOM_PORT`.
 `docker compose down` stops the system. The data stays in the volume `cimnemom_database`.
 
+To calculate power flows also with [Sparlectra](docs/operator-guide.md#add-the-module-for-sparlectra), use `docker compose -f compose.yaml -f compose.sparlectra.yaml up --build --detach --wait`.
+
 The program contains no CIM schemas. [Load them](docs/client-guide.md#first-steps) before the first import.
 
 The start page is the web interface. The [guide for operators](docs/operator-guide.md) contains the settings. It also tells how to add a login, encrypt the connections, save the data and add a map. The [guide for clients](docs/client-guide.md) shows the HTTP interfaces.

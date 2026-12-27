@@ -1,7 +1,7 @@
 #!/bin/sh
 # Compare the parts lists with the database of known vulnerabilities at https://osv.dev. This sends the names and versions of the parts.
 # The file src/security/vulnerabilities.toml contains the accepted exceptions.
-# [impl->dsn~vulnerability-check~1]
+# [impl->dsn~vulnerability-check~2]
 set -eu
 cd "$(dirname "$0")/../.."
 . src/security/tools.sh
@@ -22,6 +22,8 @@ for list in dist/sbom/*.cdx.json; do
   set -- "$@" -L "$PWD/$list"
 done
 "$scanner" scan source --config "$PWD/src/security/vulnerabilities.toml" "$@"
+# The scanner does not know Julia.
+python3 src/security/julia.py --check
 
 # The project cannot correct the images of others. Thus this part shows a warning and does not fail, except if the scanner fails.
 [ "${IMAGES_OF_OTHERS:-}" = yes ] || exit 0

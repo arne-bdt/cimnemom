@@ -9,6 +9,8 @@ The Java code has four modules in `src/`:
 - `nmm`: the service for network models. It uses the store only through HTTP. It contains no schema of CGMES.
 - `powsybl`: a service that calculates [power flows, outages and the free capacity](../design/power-flow.md) with PowSyBl. The other services also operate without it.
 
+The directory `src/sparlectra` contains a second module for [power flows and outages](../design/sparlectra.md) with Sparlectra. It is the only part in Julia, and it is optional.
+
 The module `nmm` has one package for each task. The file `package-info.java` in each package tells its purpose. The packages have layers: a package uses only the packages below it. The test `PackagesTest` contains the permitted dependencies, and it fails after a different one.
 
 | Layer | Packages |

@@ -156,7 +156,7 @@ Do you want to see the old result with its old inputs? Select "Start from the ne
 
 *The problem: the data changed, and the result does not fit any more.*
 
-Go to "Calculations". Select one grid and a time, and look at the parameters. The usual values are a good start. Then select "Calculate the power flow". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations.
+Go to "Calculations". Select one grid and a time, and look at the parameters. The usual values are a good start. Then select "Calculate the power flow". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations. An operator can add a second module for [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Then you can calculate the same grid with both and compare the results.
 
 If the calculation [converged](./power-flow#did-it-converge), you read: "The power flow has a solution." The table "Violated limits" then answers the next question: which lines carry too much, and where is the voltage outside of its limits?
 
