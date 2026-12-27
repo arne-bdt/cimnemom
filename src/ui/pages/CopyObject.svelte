@@ -43,10 +43,7 @@
       const [found, owners] = await Promise.all([parts.findParts(ask, wanted.object, links, graphs, first.graph), read(parts.ownersOf(own, links), [first.graph])])
       const iris = found.map((part) => part.iri)
       const ownerIris = [...new Set(owners.map((item) => item.object))]
-      const [inputs, others, results, otherResults, names] = await Promise.all([read(iris, graphs), read(iris, parts.otherTimesOf(now.entries, stored, first.graph)),
-        ...[parts.inputsOf, parts.otherTimesOf].map((graphsOf) => read(iris, graphsOf(now.entries, stored, first.graph, true))), readNames(context, [...iris, ...ownerIris])])
-      const statements = [...inputs, ...parts.topologyOf(inputs, results)]
-      others.push(...parts.topologyOf(inputs, otherResults))
+      const [statements, others, names] = await Promise.all([read(iris, graphs), read(iris, parts.otherTimesOf(now.entries, stored, first.graph)), readNames(context, [...iris, ...ownerIris])])
       const nameProperty = `${first.type.slice(0, first.type.indexOf('#') + 1)}IdentifiedObject.name`
       const nameIn = withSubclasses(classes, nameProperty.replace('.name', '')).includes(first.type) ? { graph: first.graph, property: nameProperty } : null
       return { commit, found, owners: ownerIris.map((iri) => names.get(iri)).filter(Boolean), statements, others, names, nameIn, type: first.type, name: names.get(wanted.object)?.name ?? '' }
@@ -92,7 +89,7 @@
           <p class="problem">This object is a part of {#each result.owners as owner, i (owner.iri)}{i ? ' and ' : ''}<a href={model.writeSelection({ ...selection, object: owner.iri })}>{owner.name || owner.label || localName(owner.iri)}</a> ({titleOf(owner.type)}){/each}. The copy becomes a part of the same objects.</p>
         {/if}
         {#if parts.openTerminals(result.statements).length}
-          <p class="problem">{counted(parts.openTerminals(result.statements).length, 'terminal')} of this object have no node in this context. Thus the copy also has no connection there. Possibly the topology (TP) is not in the context, because EQ or SSH changed after it.</p>
+          <p class="problem">{counted(parts.openTerminals(result.statements).length, 'terminal')} of this object have no node in this context. Thus the copy also has no connection there. Possibly the topology (TP) applies to a different scenario time, you have no permission to read it, or nobody imported it.</p>
         {/if}
         <form onsubmit={(event) => { event.preventDefault(); if (name.trim()) copy(result, selected, name.trim()) }}>
           <div class="row"><TextInput size="sm" labelText="Name of the copy" value={name} on:input={(event) => { entered = `${event.detail ?? ''}` }} invalid={!name.trim()} invalidText="Enter a name." /></div>

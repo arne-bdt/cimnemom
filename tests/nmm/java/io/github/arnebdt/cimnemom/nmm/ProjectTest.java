@@ -163,7 +163,7 @@ class ProjectTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/projects/" + a, null).statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~project-transfer~1]
+    // [utest->dsn~project-transfer~2]
     // [utest->dsn~project-update~1]
     // [utest->dsn~project-checks~2]
     @Test
@@ -196,7 +196,7 @@ class ProjectTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T2 + "&mas=" + encode(NORTH)).toString()).contains(head("main"));
     }
 
-    // [utest->dsn~project-transfer~1]
+    // [utest->dsn~project-transfer~2]
     // [utest->dsn~project-update~1]
     @Test
     void aPersonDecidesAboutConflicts() throws Exception {
@@ -229,7 +229,7 @@ class ProjectTest extends GridTestBase {
         assertThat(merge("wind").statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~project-transfer~1]
+    // [utest->dsn~project-transfer~2]
     @Test
     void theParentDeletesWhatTheProjectUses() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -341,7 +341,7 @@ class ProjectTest extends GridTestBase {
         update(branch, insert("cgmes:model:EQ:example.org_north:" + time.replaceAll("[-:]", ""), stations));
     }
 
-    // [utest->dsn~project-complete-models~1]
+    // [utest->dsn~project-complete-models~2]
     @Test
     void aCompleteModelIsAListOfChanges() throws Exception {
         var a = project("a", "2030-01-01", "");
@@ -373,7 +373,7 @@ class ProjectTest extends GridTestBase {
         assertThat(names(NEW, "b")).isEqualTo("n A by a B by b eq");
     }
 
-    // [utest->dsn~project-complete-models~1]
+    // [utest->dsn~project-complete-models~2]
     @Test
     void otherDataFollowsTheChangesOfACompleteModel() throws Exception {
         var id = project("a", "2030-01-01", "");
@@ -409,7 +409,7 @@ class ProjectTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~project-rules~1]
+    // [utest->dsn~project-rules~2]
     @Test
     void theRulesApplyToTheGridOfTheFuture() throws Exception {
         update("main", set(OLD, OTHER_STATION, "IdentifiedObject.name", "old problem!"));

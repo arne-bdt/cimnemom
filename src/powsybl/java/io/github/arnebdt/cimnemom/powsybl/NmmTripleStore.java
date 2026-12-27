@@ -35,7 +35,7 @@ import org.apache.jena.sparql.exec.RowSet;
  *
  * <p>PowSyBl expects the literals of CIMXML without datatypes, identifiers with a "#", and the profile in the name of a graph.
  */
-// [impl->dsn~powsybl-queries~2]
+// [impl->dsn~powsybl-queries~3]
 final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoCloseable {
 
     private static final String BASE = "http://cimnemom/#_";
@@ -95,7 +95,7 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
      * Use the results of an earlier commit. The changes are all differences between the models of the two commits.
      * Only the queries that cannot show them go to the service again.
      */
-    // [impl->dsn~powsybl-updates~3]
+    // [impl->dsn~powsybl-updates~4]
     void reuse(NmmTripleStore earlier, ChangedRows changes) {
         earlier.results.entrySet().parallelStream().filter(entry -> entry.getValue().isDone() && !entry.getValue().isCompletedExceptionally()).forEach(entry ->
                 changes.apply(entry.getKey(), entry.getValue().join(), this::text).ifPresent(rows -> results.putIfAbsent(entry.getKey(),

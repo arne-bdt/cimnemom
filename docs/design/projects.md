@@ -50,7 +50,7 @@ Covers:
 Needs: impl, utest
 
 ### Transfer of Changes
-`dsn~project-transfer~1`
+`dsn~project-transfer~2`
 
 Status: approved
 
@@ -62,6 +62,8 @@ The usual [merge](versions.md#three-way-merge) compares graphs with the same nam
 4. If only the project changed the values, the newest model gets them. If the two sides changed them in different ways, it is a conflict.
 
 If one side deleted an object that the other side changed, the complete object is one conflict. A graph that is not a model is one conflict for the complete graph.
+
+If a project deletes an object, the service searches for references to it in all inputs of the parent. An [input topology](contexts.md#role-of-a-topology) is one of them.
 
 The service reads only the changed objects and not the complete graphs. The identifiers of the objects must stay the same in the newer model.
 
@@ -117,7 +119,7 @@ Covers:
 Needs: impl, utest
 
 ### Rules for the Future Grids
-`dsn~project-rules~1`
+`dsn~project-rules~2`
 
 Status: approved
 
@@ -125,7 +127,7 @@ A rule set has the member [`project`](validation.md#rule-sets) with the value `O
 
 For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
 
-The service does this for one grid at a time and writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no other data of the grid.
+The service does this for one grid at a time and writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
 
 The member `rules` tells the status and the date of the grid:
 
@@ -147,7 +149,7 @@ Covers:
 Needs: impl, utest
 
 ### Complete Models
-`dsn~project-complete-models~1`
+`dsn~project-complete-models~2`
 
 Status: approved
 

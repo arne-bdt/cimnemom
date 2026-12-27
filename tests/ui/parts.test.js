@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { copyOf, findParts, inputsOf, newName, openTerminals, otherTimesOf, possibleParts, selectedParts, topologyOf } from '../../src/ui/lib/parts.js'
+import { copyOf, findParts, inputsOf, newName, openTerminals, otherTimesOf, possibleParts, selectedParts } from '../../src/ui/lib/parts.js'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
 const link = (name, domain, range) => ({ property: CIM + name, domain: CIM + domain, range: CIM + range })
@@ -11,7 +11,7 @@ const data = [
 const row = (values) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value }]))
 const ask = async (sparql) => data.filter(([, , target]) => sparql.includes(`<${target}>`)).map(([part, property, target]) => row({ graph: 'eq', part, property: CIM + property, target }))
 
-// [utest->dsn~ui-copy~1]
+// [utest->dsn~ui-copy~2]
 test('a part needs the object, and a shared part is known', async () => {
   const parts = await findParts(ask, 'machine', LINKS, ['eq'], 'eq')
   expect(parts).toEqual([{ iri: 'machine', needs: [], isShared: false }, { iri: 't1', needs: ['machine'], isShared: false }, { iri: 'rc', needs: ['t1'], isShared: true }])
@@ -36,15 +36,14 @@ test('a copy contains no results and no data of other authorities', () => {
   const entry = (data, mas, kind = 'grid', result = false) => ({ kind, result, data: { data, mas } })
   expect(inputsOf([entry('eq', 'a'), entry('ssh', 'a'), entry('sv', 'a', 'grid', true), entry('eq2', 'b'), entry('border', 'a', 'boundary')], ['eq', 'ssh', 'sv', 'eq2', 'border'], 'eq')).toEqual(['eq', 'ssh'])
 })
-test('without connectivity nodes, a copy needs the topology', () => {
+test('without connectivity nodes, the topology is an input, and a copy needs it', () => {
   const entry = (data, result = false) => ({ kind: 'grid', result, data: { data, mas: 'a' } })
-  const [eq, tp, tp2] = ['cgmes:model:EQ:a:1', 'cgmes:model:TP:a:1', 'cgmes:model:TP:a:2']
-  expect(inputsOf([entry(eq), entry(tp, true)], [eq, tp], eq, true)).toEqual([tp])
-  expect(otherTimesOf([entry(eq), entry(tp, true), entry(tp2, true)], [eq, tp], eq, true)).toEqual([tp2])
+  const [eq, tp, tp2, sv] = ['cgmes:model:EQ:a:1', 'cgmes:model:TP:a:1', 'cgmes:model:TP:a:2', 'cgmes:model:SV:a:1']
+  const entries = [entry(eq), entry(tp), entry(tp2), entry(sv, true)]
+  expect(inputsOf(entries, [eq, tp, sv], eq)).toEqual([eq, tp])
+  expect(otherTimesOf(entries, [eq, tp, sv], eq)).toEqual([tp2])
   const node = (graph, object, name) => ({ graph, object, property: CIM + name, value: { type: 'uri', value: 'n' } })
-  const results = [node(tp, 't1', 'Terminal.TopologicalNode'), node(tp, 't2', 'Terminal.TopologicalNode'), node(tp, 'other', 'ConnectivityNode.TopologicalNode')]
-  expect(openTerminals([node(eq, 't1', 'Terminal.ConductingEquipment'), node(eq, 't2', 'Terminal.ConductingEquipment'), results[1]])).toEqual(['t1'])
-  expect(topologyOf([node(eq, 't1', 'Terminal.ConnectivityNode')], results).map(({ object }) => object)).toEqual(['t2'])
+  expect(openTerminals([node(eq, 't1', 'Terminal.ConductingEquipment'), node(eq, 't2', 'Terminal.ConductingEquipment'), node(tp, 't2', 'Terminal.TopologicalNode')])).toEqual(['t1'])
 })
 test('the copy of an object without a name gets the entered name', () => {
   const { changes } = copyOf([{ graph: 'eq', object: 'line', property: `${CIM}Conductor.length`, value: { type: 'literal', value: '1' } }], [{ iri: 'line' }],

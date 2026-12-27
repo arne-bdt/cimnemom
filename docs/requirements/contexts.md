@@ -182,6 +182,22 @@ Covers:
 
 Needs: dsn
 
+### Topology as an Input
+`req~input-topology~1`
+
+Status: approved
+
+If the equipment of an authority has a connection only through its topology (TP), the server must treat this topology as an input. If the equipment has its own connections, the topology must stay a result.
+
+One context can contain the two types of grids. The server must find the type without the help of a user.
+
+Rationale: In a bus-branch grid, nobody can calculate the topology. Without it, no equipment has a connection.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
 ### Messages about Changes
 `req~context-events~2`
 

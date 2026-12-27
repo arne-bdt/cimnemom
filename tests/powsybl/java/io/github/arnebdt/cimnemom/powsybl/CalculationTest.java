@@ -69,7 +69,7 @@ class CalculationTest {
         return values.valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow().get("value");
     }
 
-    // [utest->dsn~calculation-module-interface~6]
+    // [utest->dsn~calculation-module-interface~7]
     // [utest->dsn~powsybl-networks~2]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {

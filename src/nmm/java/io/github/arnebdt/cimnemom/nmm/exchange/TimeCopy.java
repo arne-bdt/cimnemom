@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -28,20 +29,22 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Copies the inputs of a context to a different scenario time, for example for a grid of the future or for the next day. */
-// [impl->dsn~time-copy~1]
+// [impl->dsn~time-copy~2]
 @Component
 public class TimeCopy {
 
     private final Users users;
     private final StoreClient store;
     private final Contexts contexts;
+    private final Roles roles;
     private final WorkingDataCache workingData;
     private final ModelChanges changes;
 
-    TimeCopy(Users users, StoreClient store, Contexts contexts, WorkingDataCache workingData, ModelChanges changes) {
+    TimeCopy(Users users, StoreClient store, Contexts contexts, Roles roles, WorkingDataCache workingData, ModelChanges changes) {
         this.users = users;
         this.store = store;
         this.contexts = contexts;
+        this.roles = roles;
         this.workingData = workingData;
         this.changes = changes;
     }
@@ -59,7 +62,7 @@ public class TimeCopy {
             var slots = workingData.slots(dataset, head);
             // The user sees only the readable data. The store examines the right to add the copies.
             var inputs = contexts.resolve(dataset, request, head, users.forReading(dataset)).chosen().stream().map(item -> item.data())
-                    .filter(data -> data.part().kind() == Part.Kind.GRID && !contexts.isResult(data)).toList();
+                    .filter(data -> data.part().kind() == Part.Kind.GRID && !roles.isResult(dataset, head, data)).toList();
             if (inputs.isEmpty()) {
                 throw new VersionException(Code.NOT_FOUND, "The context contains no grid data.");
             }

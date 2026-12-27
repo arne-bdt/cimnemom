@@ -1056,7 +1056,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(row).toContainText(/Ω [\d.]+ pu/)
     await expect(row.getByTitle(/^Per unit, with the base power 100 MVA and the base voltage \d+ kV$/)).toBeVisible()
   })
-  // [utest->dsn~ui-copy~1]
+  // [utest->dsn~ui-copy~2]
   await test.step('copy a transformer with its parts', async () => {
     const search = `/?dataset=${dataset}&view=objects&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#PowerTransformer')}&search=CT112_T401&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`
     await page.goto(search)
@@ -1190,6 +1190,49 @@ test('a calculation of a branch that is not loaded tells the reason', async ({ p
   await expect(page.getByText('The page shows your calculation after somebody loads the branch.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'your calculations', exact: true })).toBeVisible()
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+/** In a grid without connectivity nodes, only the topology connects the terminals. */
+test('a user can copy and extend a line of a bus-branch grid', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table } = start(page, `branch-${browserName}`)
+  const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
+  const uuid = (first) => `${first}0000000-0000-4000-8000-000000000001`
+  const named = (type, about, name, more = '') => `<cim:${type} ${about}><cim:IdentifiedObject.name>${name}</cim:IdentifiedObject.name>${more}</cim:${type}>`
+  const link = (property, first) => `<cim:${property} rdf:resource="#_${uuid(first)}"/>`
+  const equipment = readFileSync(data('eq.xml'), 'utf8')
+  const terminals = [['a', 'T1', 'c'], ['b', 'T2', 'd']]
+  const topology = equipment.slice(0, equipment.indexOf('  <cim:Substation')).replaceAll('11111111-1111-4111-8111-111111111111', '31111111-1111-4111-8111-111111111111').replace('CoreEquipment', 'Topology')
+    .replace('</md:FullModel>', '<md:Model.DependentOn rdf:resource="urn:uuid:11111111-1111-4111-8111-111111111111"/></md:FullModel>')
+    + terminals.map(([terminal, , node]) => `<cim:Terminal rdf:about="#_${uuid(terminal)}">${link('Terminal.TopologicalNode', node)}</cim:Terminal>${named('TopologicalNode', `rdf:ID="_${uuid(node)}"`, `Node ${node}`)}`).join('') + '</rdf:RDF>'
+  await test.step('load a bus-branch grid', async () => {
+    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+    for (const name of ['Equipment', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
+    await send('POST', `/${dataset}/cimxml`, equipment.replace('</rdf:RDF>', terminals.map(([terminal, name]) => named('Terminal', `rdf:ID="_${uuid(terminal)}"`, `Line 1 ${name}`, link('Terminal.ConductingEquipment', '5'))).join('') + '</rdf:RDF>'), 'application/rdf+xml')
+    await send('POST', `/${dataset}/cimxml`, topology, 'application/rdf+xml')
+  })
+  // [utest->dsn~ui-copy~2]
+  await test.step('the copy of a line has the same topological nodes', async () => {
+    await page.goto(`/?dataset=${dataset}&view=object&object=${encodeURIComponent(`urn:uuid:${uuid('5')}`)}`)
+    await page.getByRole('button', { name: 'Make a copy' }).click()
+    await expect(heading('Copy Line 1')).toBeVisible()
+    await expect(table('Parts').getByRole('row')).toHaveCount(3)
+    await expect(page.getByText('have no node in this context')).toHaveCount(0)
+    await page.getByLabel('Name of the copy').fill('Second')
+    await page.getByRole('button', { name: 'Copy 3 objects' }).click()
+    await expect(heading('Second')).toBeVisible()
+    await page.getByRole('main').getByRole('link', { name: 'Second T1', exact: true }).click()
+    await expect(heading('Second T1')).toBeVisible()
+    await expect(table('Values from cgmes:model:TP')).toContainText('Node c')
+  })
+  await test.step('the form of a new terminal contains the topological node', async () => {
+    await table('Values from cgmes:model:EQ').getByRole('link', { name: 'Second', exact: true }).click()
+    await expect(heading('Second')).toBeVisible()
+    await page.getByText('Add a part').click()
+    await page.getByRole('list').getByRole('link', { name: 'Terminal', exact: true }).click()
+    await expect(heading('New Terminal')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Select Topological node' })).toBeVisible()
+  })
+  expect(problems).toEqual([])
 })
 
 test('the settings operate if the user cannot read the dataset', async ({ page }) => {

@@ -27,7 +27,7 @@ import org.apache.jena.sparql.syntax.ElementWalker;
  * Puts changed values into the rows of an earlier query. This is possible if the query only shows the value and does not use it for a different purpose.
  * In all other cases, there is no result, and the service must answer the query again.
  */
-// [impl->dsn~powsybl-updates~3]
+// [impl->dsn~powsybl-updates~4]
 final class ChangedRows {
 
     /** A property that some objects have now, but not before, or the opposite, or with more than one value. */

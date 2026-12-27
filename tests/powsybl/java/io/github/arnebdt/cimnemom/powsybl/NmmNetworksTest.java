@@ -106,19 +106,19 @@ class NmmNetworksTest {
         assertThat(actual).hasSameSizeAs(expected);
     }
 
-    // [utest->dsn~powsybl-queries~2]
+    // [utest->dsn~powsybl-queries~3]
     @Test
     void theNetworkOfOneGridIsTheSame() throws Exception {
         assertSame(Cgmes3Catalog.svedala().dataSource());
     }
 
-    // [utest->dsn~powsybl-queries~2]
+    // [utest->dsn~powsybl-queries~3]
     @Test
     void theNetworkOfTwoGridsWithABoundaryIsTheSame() throws Exception {
         assertSame(Cgmes3Catalog.microGrid().dataSource());
     }
 
-    // [utest->dsn~powsybl-results~2]
+    // [utest->dsn~powsybl-results~3]
     @Test
     void theResultOfAPowerFlowIsInTheContext() throws Exception {
         var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());
@@ -144,7 +144,7 @@ class NmmNetworksTest {
                 .collect(Collectors.toSet());
     }
 
-    // [utest->dsn~powsybl-queries~2]
+    // [utest->dsn~powsybl-queries~3]
     @Test
     void theBoundaryConnectsTheGridsAlsoWithADifferentHeader() throws Exception {
         // The boundaries of the demo have a header with DCAT, and it does not contain the profile.
@@ -163,7 +163,7 @@ class NmmNetworksTest {
                 .isGreaterThan(one.getBusView().getBusStream().count());
     }
 
-    // [utest->dsn~powsybl-queries~2]
+    // [utest->dsn~powsybl-queries~3]
     @Test
     void anIncompleteGridIsAnError() throws Exception {
         var dataset = "d" + UUID.randomUUID();
@@ -196,7 +196,7 @@ class NmmNetworksTest {
         assertThat(without(others, lines)).as("only in the new network").isEmpty();
     }
 
-    // [utest->dsn~powsybl-updates~3]
+    // [utest->dsn~powsybl-updates~4]
     @Test
     void newValuesChangeTheSameNetwork() throws Exception {
         for (var files : List.of(Cgmes3Catalog.svedala().dataSource(), Cgmes3Catalog.microGrid().dataSource())) {
@@ -221,7 +221,7 @@ class NmmNetworksTest {
         }
     }
 
-    // [utest->dsn~powsybl-updates~3]
+    // [utest->dsn~powsybl-updates~4]
     @Test
     void aResultDoesNotChangeTheNetworkButNewEquipmentDoes() throws Exception {
         var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());

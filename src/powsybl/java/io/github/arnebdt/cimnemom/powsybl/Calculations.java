@@ -31,7 +31,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /** Executes the calculations, and keeps their status in memory. */
-// [impl->dsn~calculation-module-interface~6]
+// [impl->dsn~calculation-module-interface~7]
 @Component
 class Calculations implements DisposableBean {
 

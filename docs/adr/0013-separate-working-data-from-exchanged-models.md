@@ -46,4 +46,4 @@ A query uses the same names for each context, for example `cgmes:model:EQ`.
 After a change of an input, the results are missing in the context until a module calculates them again.
 A changed EQ is immediately active for each SSH with a link to it. The SSH can then lack values for new equipment. A validation must find this.
 Datasets from older versions of cimnemom need a new import.
-The operator must tell which profiles contain results. The schemas do not contain this fact.
+The settings tell which profiles contain results. For the topology, [ADR 29](0029-find-the-role-of-the-topology-in-the-data.md) replaces this: the service finds its role in the data.

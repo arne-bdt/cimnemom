@@ -78,7 +78,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads from the Service
-`dsn~powsybl-queries~2`
+`dsn~powsybl-queries~3`
 
 Status: approved
 
@@ -101,7 +101,7 @@ PowSyBl selects some data by the sequence of the rows, but SPARQL does not defin
 
 PowSyBl finds the nodes of a boundary with the profile in an `md:FullModel` header. A header with DCAT does not always contain this profile, and the boundary points then have a different class. Without these nodes, PowSyBl does not connect the grids, but the power flow can have a solution all the same. Thus the class finds a boundary with the name of its graph, and it reads the two classes. If a new version of PowSyBl uses a different query, an error occurs.
 
-An error occurs if a model is missing, if there is no EQ or SSH, or if the header of a grid is not an `md:FullModel`. A client can permit missing models.
+An error occurs if a model is missing, if there is no EQ or SSH, or if the header of a grid is not an `md:FullModel`. A client can permit missing models. An error also occurs if terminals have neither a connectivity node nor a topological node.
 
 Covers:
 - `req~powsybl-network~1`
@@ -109,7 +109,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads Only the Changes
-`dsn~powsybl-updates~3`
+`dsn~powsybl-updates~4`
 
 Status: approved
 
@@ -118,7 +118,7 @@ A network in memory can get the values of a newer commit or of a different time.
 | Difference | Result |
 |---|---|
 | SSH data | The same network with new values |
-| SV data. In a grid with connectivity nodes, also TP data | None. The network keeps its voltages as start values |
+| SV data, and TP data that is a [result](contexts.md#role-of-a-topology) | None. The network keeps its voltages as start values |
 | All other data, or different authorities | A new network |
 
 1. The module keeps all SSH statements in memory. It gets the [differences](versions.md) between the two commits. For a different time, or if the newer commit does not contain the older one, it reads all statements and compares them.
@@ -139,13 +139,13 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Sends Its Results
-`dsn~powsybl-results~2`
+`dsn~powsybl-results~3`
 
 Status: approved
 
 PowSyBl writes its results only with the Java interface for XML documents. The class `TripleWriter` implements this interface, but it makes statements and no text. An unknown call is an error.
 
-The module sends the SV model. If the grid contains connectivity nodes, PowSyBl calculates the topological nodes, and the module also sends the TP model. The two models are in one Jelly document, thus the branch gets one commit. The headers name the EQ, SSH and TP data that the module read.
+The module sends the SV model. If the grid contains connectivity nodes, PowSyBl calculates the topological nodes, and the module also sends the TP model. In a grid without them, the voltages refer to the nodes of the input, and the module sends no TP. The two models are in one Jelly document, thus the branch gets one commit. The headers name the EQ, SSH and TP data that the module read.
 
 PowSyBl gives a new random identifier to each object of the SV model. The module replaces it with an identifier that depends on the class and on the object with this state, for example the terminal. Thus only the values change between two results, and the services write approximately half of the statements.
 
@@ -153,6 +153,34 @@ PowSyBl cannot read its injections for slack nodes again in such a grid. Thus th
 
 Covers:
 - `req~powsybl-result~1`
+
+Needs: impl, utest
+
+### Mixed Grids in PowSyBl
+`dsn~powsybl-mixed-grids~1`
+
+Status: approved
+
+PowSyBl knows only one type for the complete network. If one EQ has no connectivity nodes, it takes the connections of all authorities from TP. After a change of the switches, this topology is old, and the result is incorrect.
+
+The class `MixedModel` changes this if only some terminals have a connectivity node. PowSyBl then reads the complete network as a node-breaker grid. A terminal without a connectivity node uses its topological node. If a connectivity node belongs to this topological node, for example at a boundary, the terminal uses the connectivity node. Thus the grids have a connection. The class also applies if all terminals have a connectivity node, but the headers do not name the profile for operation.
+
+The class also applies if no terminal has a connectivity node, but PowSyBl finds a node-breaker grid in the headers. This is usual in CGMES 3.0. PowSyBl alone then stops with an error. If the headers agree with the terminals, PowSyBl reads the grid without this class.
+
+PowSyBl makes its own nodes for the complete network. The class `GivenTopology` corrects its results:
+
+- **Authorities with an input topology:** the voltages refer to the nodes of the input. If PowSyBl joins two of these nodes, each one gets the voltage. The module writes no topology for these authorities.
+- **All other authorities:** the TP model contains only their terminals and nodes.
+
+The module returns an error in these cases:
+
+- The selected authority of the result has an input topology, but other authorities need a calculated one. The new TP would replace the input.
+- The switches divide a node of the input into two parts with a different voltage.
+
+**Known limit:** one incorrect terminal without a connectivity node has the same effect in a node-breaker grid. Its topology becomes an input. Then these two errors can also occur there, for example after a change of the switches or after new equipment. The module cannot know which terminals are incorrect. Thus the message contains their number and one example. The user must correct EQ.
+
+Covers:
+- `req~mixed-topology~1`
 
 Needs: impl, utest
 
@@ -172,7 +200,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~6`
+`dsn~calculation-module-interface~7`
 
 Status: approved
 
@@ -208,6 +236,8 @@ For the capacity, the result also contains the list `capacities` with a maximum 
 | `LARGEST_POWER` | The place can carry the largest examined power. |
 
 The result contains the number of all entries as a value, because a list can be shorter.
+
+A module must never write a TP for an authority whose topology is an input, and never an empty TP. The [report of the context](contexts.md#interface-for-contexts) contains `result` with the value false for such a topology. The voltages must refer to its nodes. The server does not examine this.
 
 The service starts one calculation for each scenario time. The module decides how many of them operate at the same time.
 

@@ -104,7 +104,7 @@ Covers:
 Needs: impl, utest
 
 ### Resolution of a Context
-`dsn~context-resolution~3`
+`dsn~context-resolution~4`
 
 Status: approved
 
@@ -120,7 +120,13 @@ If an authority has only results and they do not agree with the newest data, the
 
 If a model arrives after the data that needs it, the register connects them. A new commit is not necessary.
 
-The setting `nmm.result-profiles` contains the profiles of the results. The default is TP and SV. All other profiles are inputs.
+The setting `nmm.result-profiles` contains the profiles of the results. The default is TP and SV. All other profiles are inputs. A TP can also be an input, see the [role of a topology](#role-of-a-topology).
+
+An input topology applies to all operating data. In CGMES 3.0, it names the SSH for which somebody made it. Such a link cannot select or replace data for a different time. Operating data is all grid data that is not [structure](projects.md#rules-for-the-future-grids). The service uses the link as follows:
+
+- It follows the links of the operating data to the equipment. In CGMES 3.0, this is the only path from TP to EQ.
+- If nothing else in the context supplies this operating data, the scenario time selects it. Thus the context of an authority that has only a TP is complete. For a start with exact versions, the link itself selects it.
+- A result agrees with the context only if its operating data agrees. If the result does not name this data, the link of the topology tells it.
 
 Covers:
 - `req~context~1`
@@ -129,6 +135,42 @@ Covers:
 - `req~context-start~1`
 - `req~context-exchanged~1`
 - `req~context-as-of~1`
+
+Needs: impl, utest
+
+### Role of a Topology
+`dsn~topology-role~1`
+
+Status: approved
+
+In a grid with connectivity nodes, a program calculates the topology (TP). In a grid without them, TP is an input. The reasons are in [ADR 29](../adr/0029-find-the-role-of-the-topology-in-the-data.md).
+
+A topology is an input if it connects at least one terminal that has no connection in the inputs that the topology uses. The service finds these inputs through the links, also through other inputs. It uses their newest content. Without them, the topology is a result. One topology can belong to more than one authority.
+
+| Setting | Value for CGMES | Meaning |
+|---|---|---|
+| `nmm.input-if.TP.property` | `Terminal.TopologicalNode` | The property in the topology |
+| `nmm.input-if.TP.replaces` | `Terminal.ConnectivityNode` | The property that the equipment does not contain |
+| `nmm.input-if.TP.of` | `Terminal.ConductingEquipment` | A property of each terminal in the equipment |
+
+The names are without a namespace. The service takes the namespace from the schema of the equipment. Without these settings for a profile, all its data is a result.
+
+1. The service first asks for terminals without a connection in the equipment. In a grid with connectivity nodes, there are none. Then the service does not read the topology.
+2. Only for the other grids, it asks if the topology connects one of these terminals.
+
+The answers stay in memory for each version of the two graphs, because a version never changes. A test used a grid with 26,000 terminals. After a change of the equipment, the first context needed between 0.1 s and 0.3 s, and the next one 0.02 s.
+
+The class `Roles` decides for all functions: the resolution of a context, the [copy to a different time](#copy-to-a-different-time), the list of models, and the [projects](projects.md). Projects also need the time resolution, because only an input that applies to all times describes the structure.
+
+Known limits:
+
+- One terminal without a connection changes the role of the complete topology. Other parts of it can then be old. The reason in the [report](#report) tells that the topology is an input. The PowSyBl module then [cannot store some results](power-flow.md#mixed-grids-in-powsybl).
+- A TP in CGMES 2.4.15 does not name SSH. Thus in a grid with connectivity nodes, an old TP stays in the context after a change of the switches.
+- A result of a power flow contains the topology of all node-breaker grids in one TP. For the same reason, an old TP of a different authority can stay next to it. Then some terminals have two nodes. A context with `start=SV` contains only the correct TP.
+
+Covers:
+- `req~input-topology~1`
+- `req~newest-inputs~1`
 
 Needs: impl, utest
 
@@ -202,11 +244,11 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Contexts
-`dsn~context-interface~1`
+`dsn~context-interface~2`
 
 Status: approved
 
-`GET /{dataset}/context` returns the report as JSON. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links and all its exchanged models from new to old. The value `period` is true if the data is valid for a period.
+`GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The value `period` is true if the data is valid for a period.
 
 Covers:
 - `req~context-report~1`
@@ -243,7 +285,7 @@ Covers:
 Needs: impl, utest
 
 ### Copy to a Different Time
-`dsn~time-copy~1`
+`dsn~time-copy~2`
 
 Status: approved
 
@@ -251,7 +293,7 @@ Status: approved
 
 | Data of the context | Copy |
 |---|---|
-| Inputs, for example EQ and SSH | Yes. The information about the copy contains the new time. A period keeps its length. |
+| Inputs, for example EQ and SSH, and an [input topology](#role-of-a-topology) | Yes. The information about the copy contains the new time. A period keeps its length. |
 | Data that already applies at the new time, for example an EQ for all times | No. The other copies use this data. |
 | Boundaries and common data | No |
 | Results, for example SV | No. A calculation makes them again. |

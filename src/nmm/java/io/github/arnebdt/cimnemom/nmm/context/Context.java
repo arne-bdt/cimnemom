@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.context;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -44,10 +45,11 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
      * Selected working data.
      *
      * @param isNewest true if the commit of the request contains this content
+     * @param isResult true if a calculation makes this data
      * @param model    the last exchanged model with this content, or null if the data changed after the last exchange
      * @param links    the exact versions of the data that this data uses
      */
-    public record Chosen(WorkingData data, boolean isNewest, String reason, Register.Entry model, Links links) {
+    public record Chosen(WorkingData data, boolean isNewest, boolean isResult, String reason, Register.Entry model, Links links) {
 
         /** The commit from which a client can read the content. */
         public UUID source(UUID commit) {
@@ -84,7 +86,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
             return this;
         }
         var readable = chosen.stream().filter(item -> access.canRead(item.data().part().model()))
-                .map(item -> new Chosen(item.data(), item.isNewest(), Users.visible(access, item.reason()), item.model(), item.links().visible(access))).toList();
+                .map(item -> new Chosen(item.data(), item.isNewest(), item.isResult(), Users.visible(access, item.reason()), item.model(), item.links().visible(access))).toList();
         // The answer must be the same for a hidden grid and for a grid that does not exist.
         var known = missing.stream().filter(item -> !item.model().startsWith("cgmes:") || access.canRead(item.model())).toList();
         return new Context(commit, scenarioTime, readable,
@@ -237,9 +239,11 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
      * @param model    the identifier of the last exchanged model with this content, or null
      * @param edited   true if the data changed after its last exchange
      * @param outdated true if the data was made for an older version of other data, directly or through data between them
+     * @param result   true if a calculation makes this data. Only the entries for selected data tell it.
      */
     public record Item(String graph, String data, String profile, String mas, Instant scenarioTime, UUID revision, String model, String version,
-                boolean edited, boolean outdated, String reason, List<Use> uses) {
+                boolean edited, boolean outdated,
+                @JsonInclude(JsonInclude.Include.NON_NULL) Boolean result, String reason, List<Use> uses) {
     }
 
     /** @param outdated true if the used data changed after this data was made */
@@ -251,14 +255,18 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
 
     public Report report() {
         return new Report(commit, scenarioTime,
-                chosen.stream().map(item -> item(item.data(), item.reason(), item.model(), item.links())).toList(),
+                chosen.stream().map(item -> item(item.data(), item.isResult(), item.reason(), item.model(), item.links())).toList(),
                 leftOut.stream().map(item -> item(item.data(), item.reason(), item.model(), item.links())).toList(),
                 missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList(), isLimited);
     }
 
     public static Item item(WorkingData data, String reason, Register.Entry model, Links links) {
+        return item(data, null, reason, model, links);
+    }
+
+    private static Item item(WorkingData data, Boolean isResult, String reason, Register.Entry model, Links links) {
         return new Item(data.part().modelInContext().getURI(), data.part().model().getURI(), data.part().profile(), data.authority(), data.start(),
-                data.revision(), model == null ? null : model.model(), model == null ? null : model.version(), model == null, links.isOutdated(), reason,
+                data.revision(), model == null ? null : model.model(), model == null ? null : model.version(), model == null, links.isOutdated(), isResult, reason,
                 links.uses().stream().map(use -> new Use(use.graph().getURI(), use.revision(), use.isOutdated())).toList());
     }
 }

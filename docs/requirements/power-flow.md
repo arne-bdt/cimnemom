@@ -97,6 +97,22 @@ Covers:
 
 Needs: dsn
 
+### Grids with and without Connectivity Nodes
+`req~mixed-topology~1`
+
+Status: approved
+
+The PowSyBl module must calculate a grid in which some authorities have connectivity nodes and others do not. The switch positions of the first type must have an effect.
+
+If a terminal has no connection in the data, the module must return an error. A result must never replace a topology that is an input.
+
+Rationale: With an old or missing topology, a power flow can have a solution that looks correct.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Calculations in Modules
 `req~calculations~1`
 

@@ -156,7 +156,7 @@ public class FutureGrids {
     }
 
     /** Add all open projects to a branch, in the sequence in which the grid will contain them. */
-    // [impl->dsn~project-rules~1]
+    // [impl->dsn~project-rules~2]
     Stages stages(String dataset, List<Project> all, Map<String, StoreClient.Ref> heads, String from) {
         var byId = byId(all);
         var byBranch = byBranch(all);

@@ -34,7 +34,7 @@ export const statementsQuery = (objects, graphs) => `SELECT ?graph ?object ?prop
   ${inGraphs(graphs, '?object ?property ?value')}
 }`
 
-// [impl->dsn~ui-copy~1]
+// [impl->dsn~ui-copy~2]
 /**
  * The parts of an object, and the parts of its parts.
  *
@@ -118,26 +118,16 @@ export function possibleParts(links, models, classes, type) {
 
 /**
  * The stored graphs that a copy reads: the inputs of the authority of the object. A calculation makes the results again.
- * @param isResult true for the graphs with results, see topologyOf
+ * In a grid without connectivity nodes, the topology (TP) is an input. The service finds this.
  */
-export function inputsOf(entries, stored, home, isResult = false) {
+export function inputsOf(entries, stored, home) {
   const known = new Map(entries.map((entry) => [entry.data.data, entry]))
-  return stored.filter((graph) => graph === home && !isResult || known.get(graph)?.kind === 'grid' && Boolean(known.get(graph).result) === isResult && known.get(graph).data.mas === known.get(home)?.data.mas)
+  return stored.filter((graph) => graph === home || known.get(graph)?.kind === 'grid' && !known.get(graph).result && known.get(graph).data.mas === known.get(home)?.data.mas)
 }
 /** The same inputs for the other scenario times, for example the SSH of each hour. A different version of the creating profile is a different grid. */
-export function otherTimesOf(entries, stored, home, isResult = false) {
+export function otherTimesOf(entries, stored, home) {
   const all = entries.filter((entry) => profileOf(entry.data.data) !== profileOf(home)).map((entry) => entry.data.data)
-  return inputsOf(entries, all, home, isResult).filter((graph) => !stored.includes(graph))
-}
-/**
- * In a grid without connectivity nodes, only the topology tells where a terminal has its connection. Then it is an input, and the copy needs it.
- * @param statements the inputs of the original objects
- * @param results    their statements in the results
- */
-export function topologyOf(statements, results) {
-  const connected = new Set(statements.filter(({ property }) => localName(property) === 'Terminal.ConnectivityNode').map(({ object }) => object))
-  const places = new Set(results.filter(({ object, property }) => localName(property) === 'Terminal.TopologicalNode' && !connected.has(object)).map(({ graph, object }) => `${graph} ${object}`))
-  return results.filter(({ graph, object }) => places.has(`${graph} ${object}`))
+  return inputsOf(entries, all, home).filter((graph) => !stored.includes(graph))
 }
 /** The terminals without a node, for example because the topology is not in the context. */
 export function openTerminals(statements) {

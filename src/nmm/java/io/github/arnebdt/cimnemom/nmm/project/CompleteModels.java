@@ -1,7 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.project;
 
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
-import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  * new graph with a later scenario time, and this graph hides each later change of the parent. This class finds what the planner
  * changed: the differences between the new graph and the newest graph of the parent at the start of the project.
  */
-// [impl->dsn~project-complete-models~1]
+// [impl->dsn~project-complete-models~2]
 @Component
 class CompleteModels {
 
@@ -46,12 +46,12 @@ class CompleteModels {
 
     private final StoreClient store;
     private final WorkingDataCache workingData;
-    private final List<String> resultProfiles;
+    private final Roles roles;
 
-    CompleteModels(StoreClient store, WorkingDataCache workingData, NmmSettings settings) {
+    CompleteModels(StoreClient store, WorkingDataCache workingData, Roles roles) {
         this.store = store;
         this.workingData = workingData;
-        this.resultProfiles = settings.resultProfiles();
+        this.roles = roles;
     }
 
     Prepared prepare(String dataset, Since project) {
@@ -75,7 +75,7 @@ class CompleteModels {
         for (var part : series.values()) {
             var own = workingData.of(dataset, project.version(), part.model());
             var old = before.stream().filter(data -> data.part().series().equals(part.series())).max(Comparator.comparing(CompleteModels::start)).orElse(null);
-            if (own == null || old == null || !start(own).isAfter(start(old)) || !slots.isStructure(own, resultProfiles)
+            if (own == null || old == null || !start(own).isAfter(start(old)) || !slots.isStructure(own) || roles.isResult(dataset, project.version(), own)
                     || workingData.of(dataset, project.version(), old.part().model()) == null) {
                 continue;
             }

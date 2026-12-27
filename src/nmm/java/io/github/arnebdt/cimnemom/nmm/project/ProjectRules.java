@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.cache.ProfileCache;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Mode;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.RuleSet;
@@ -51,7 +52,7 @@ import org.springframework.stereotype.Component;
  * <p>A validation of a large grid needs much time. Thus the service does only one at a time, and it keeps each result until a project,
  * the structure of the grid or a rule changes. New operating data, for example SSH, starts no validation.
  */
-// [impl->dsn~project-rules~1]
+// [impl->dsn~project-rules~2]
 @Component
 class ProjectRules {
 
@@ -114,6 +115,7 @@ class ProjectRules {
     private final ProfileCache profiles;
     private final Validations validations;
     private final ValidationScopes scopes;
+    private final Roles roles;
     private final NmmSettings settings;
     private final Map<Key, Known> known = new ConcurrentHashMap<>();
     /** The projects and the branches of each dataset at the last examination. */
@@ -122,7 +124,7 @@ class ProjectRules {
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("project-rules").daemon().factory());
 
     ProjectRules(ProjectLog log, StoreClient store, FutureGrids grids, WorkingDataCache workingData, ProfileCache profiles, Validations validations,
-                 ValidationScopes scopes, NmmSettings settings) {
+                 ValidationScopes scopes, Roles roles, NmmSettings settings) {
         this.log = log;
         this.store = store;
         this.grids = grids;
@@ -130,6 +132,7 @@ class ProjectRules {
         this.profiles = profiles;
         this.validations = validations;
         this.scopes = scopes;
+        this.roles = roles;
         this.settings = settings;
     }
 
@@ -322,7 +325,7 @@ class ProjectRules {
                 }
             }
             for (var item : everything) {
-                if (slots.isStructure(item, settings.resultProfiles())) {
+                if (slots.isStructure(item) && !roles.isResult(dataset, start, item)) {
                     (item.part().kind() == Part.Kind.GRID ? Set.of(Objects.requireNonNullElse(item.authority(), "")) : data.keySet())
                             .forEach(mas -> data.computeIfPresent(mas, (key, revisions) -> with(revisions, item)));
                 }

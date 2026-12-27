@@ -2,7 +2,6 @@ package io.github.arnebdt.cimnemom.nmm.context;
 
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
-import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.model.Part.Kind;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -17,28 +16,22 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Selects the working data for a request. */
-// [impl->dsn~context-resolution~3]
+// [impl->dsn~context-resolution~4]
 @Component
 public class Contexts {
 
     private final Users users;
     private final ContextResolution.Sources sources;
 
-    public Contexts(StoreClient store, WorkingDataCache cache, Register register, NmmSettings settings, Users users) {
+    public Contexts(StoreClient store, WorkingDataCache cache, Register register, Roles roles, Users users) {
         this.users = users;
-        this.sources = new ContextResolution.Sources(store, cache, register, Set.copyOf(settings.resultProfiles()));
-    }
-
-    /** Test if a calculation makes data with this profile. */
-    public boolean isResult(WorkingData data) {
-        return sources.isResult(data);
+        this.sources = new ContextResolution.Sources(store, cache, register, roles);
     }
 
     /** The context for the user of the request. It contains only data that the user can read. */
@@ -135,7 +128,7 @@ public class Contexts {
     public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         var selection = between(dataset, selector, commit, authorities, start, end);
         return new Context(commit, null, selection.data().values().stream()
-                .map(data -> new Chosen(data, selection.isNewest(data), "a part of the period", null, null)).toList(), List.of(), List.of(), false);
+                .map(data -> new Chosen(data, selection.isNewest(data), sources.roles().isResult(dataset, commit, data), "a part of the period", null, null)).toList(), List.of(), List.of(), false);
     }
 
     private Dependencies dependencies(String dataset, Selector selector) {

@@ -19,6 +19,7 @@ import org.springframework.util.unit.DataSize;
  * @param schemasDirectory  the directory with the RDFS files for new datasets, or null if a new dataset has no schemas
  * @param mapDirectory      the directory with the file map.pmtiles for the background of the map, or null
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
+ * @param inputIf           for a profile of the results: the condition for data that is an input
  * @param solutionProfile   the short name of the profile that contains the result of a power flow
  * @param validationThreads the number of validations at the same time
  * @param maxImportSize     the size limit for the content of one request after decompression
@@ -35,6 +36,7 @@ public record NmmSettings(
         Path schemasDirectory,
         Path mapDirectory,
         @DefaultValue List<String> resultProfiles,
+        @DefaultValue Map<String, InputIf> inputIf,
         @DefaultValue("SV") String solutionProfile,
         @DefaultValue("2") int validationThreads,
         @DefaultValue("4GB") DataSize maxImportSize,
@@ -42,4 +44,15 @@ public record NmmSettings(
         @DefaultValue("5s") Duration projectInterval,
         @DefaultValue Map<String, URI> modules,
         @DefaultValue("30m") Duration calculationTimeout) {
+
+    /**
+     * Data of a result profile is an input if it contains a property for an object without a different property. All names are without
+     * the namespace.
+     *
+     * @param property the property in the data, for example Terminal.TopologicalNode
+     * @param replaces the missing property in the inputs, for example Terminal.ConnectivityNode
+     * @param of       a property in the inputs that each of these objects has, for example Terminal.ConductingEquipment
+     */
+    public record InputIf(String property, String replaces, String of) {
+    }
 }

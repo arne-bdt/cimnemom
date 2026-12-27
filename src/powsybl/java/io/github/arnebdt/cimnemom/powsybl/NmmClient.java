@@ -40,7 +40,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The HTTP interface of one dataset of the NMM service. */
-// [impl->dsn~powsybl-queries~2]
+// [impl->dsn~powsybl-queries~3]
 public final class NmmClient {
 
     static {
@@ -80,7 +80,8 @@ public final class NmmClient {
     record Report(String commit, List<Item> models, List<Item> leftOut, List<Missing> missing) {
     }
 
-    record Item(String data, String profile, String mas, Instant scenarioTime, String revision, String reason) {
+    /** @param result true if a calculation makes this data, or null if the context does not contain it */
+    record Item(String data, String profile, String mas, Instant scenarioTime, String revision, Boolean result, String reason) {
 
         /** The name of the graph with the header and the objects. */
         String file() {
@@ -197,7 +198,7 @@ public final class NmmClient {
     }
 
     /** @return nothing if the newer commit does not contain the older one */
-    // [impl->dsn~powsybl-updates~3]
+    // [impl->dsn~powsybl-updates~4]
     Optional<Differences> differences(String older, String newer, String graph) {
         var response = send("/version/changes?commit=" + newer + "&since=" + older + "&graph=" + encode(graph), HttpResponse.BodyHandlers.ofInputStream(),
                 request -> request.header("Accept", "application/rdf-patch"));

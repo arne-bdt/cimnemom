@@ -11,7 +11,6 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAmount;
 import java.util.Comparator;
-import java.util.Collection;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -95,18 +94,17 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
 
     /**
      * Tell if some data describes the grid and not the operation at one time. Only this data is important for a grid of the future.
-     *
-     * @param results the short names of the profiles whose data comes from a calculation
+     * The result of a calculation is never such data, but this class does not know the results.
      */
-    // [impl->dsn~project-complete-models~1]
-    public boolean isStructure(WorkingData data, Collection<String> results) {
+    // [impl->dsn~project-complete-models~2]
+    public boolean isStructure(WorkingData data) {
         if (data.part().kind() != Part.Kind.GRID) {
             return true;
         }
         var resolution = of(data);
-        return !results.contains(data.part().profile()) && (resolution == Resolution.GLOBAL
-                // Without a resolution, data that needs other data of the grid can apply to one time only, for example SSH.
-                || resolution == null && data.links().stream().noneMatch(link -> link.part().kind() == Part.Kind.GRID));
+        return resolution == Resolution.GLOBAL
+                // Without a resolution, data that needs a different profile can apply to one time only, for example SSH. An EQ can need a different EQ.
+                || resolution == null && data.links().stream().noneMatch(link -> link.part().kind() == Part.Kind.GRID && !link.part().profile().equals(data.part().profile()));
     }
 
     public boolean isGlobal(WorkingData data) {

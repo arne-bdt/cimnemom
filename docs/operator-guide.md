@@ -23,7 +23,7 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_EVENT_INTERVAL` | NMM service | The time between two searches for [changes of a context](design/contexts.md#messages-about-changes) | `1s` |
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
 | `NMM_MAP_DIRECTORY` | NMM service | A directory with the file `map.pmtiles` for the [background of the map](#add-a-background-for-the-map) | no background |
-| `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations | `TP,SV` |
+| `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations. The service finds [if a TP is an input](#grids-without-connectivity-nodes). | `TP,SV` |
 | `NMM_SOLUTION_PROFILE` | NMM service | The short name of the profile with the result of a power flow | `SV` |
 | `NMM_VALIDATION_THREADS` | NMM service | The number of validations at the same time | `2` |
 | `NMM_MODULES_NAME` | NMM service | The address of a [module for calculations](design/power-flow.md#interface-of-a-module). Replace `NAME` with the name of the module. | none, but `compose.yaml` adds PowSyBl |
@@ -63,6 +63,16 @@ These parts operate after the start. The files `compose.yaml`, `compose.login.ya
 - All passwords are in the directory `secrets`. There is no initial password.
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Files".
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.
+
+## Grids without connectivity nodes
+
+In a bus-branch grid, the topology (TP) is an input and not a result. The service [finds this in the data](design/contexts.md#role-of-a-topology), thus no setting is necessary. Do not delete TP from `NMM_RESULT_PROFILES`. Otherwise, an old topology stays in the context of all other grids.
+
+If a calculation tells that the topology of a node-breaker grid is an input, some terminals in EQ have no connectivity node. The message contains their number and an example. Correct EQ, and calculate again.
+
+Usually, one topology of a bus-branch grid applies to all times. Then set the time resolution of the profile TP to `global` on the page "Files". Without a time resolution, a topology applies only to exactly its scenario time, and [projects](design/projects.md) do not examine its changes.
+
+This resolution applies to all authorities of the dataset. If the dataset also contains node-breaker grids of CGMES 2.4.15, give a topology for each hour, or delete the old ones. Such a topology does not name SSH. Thus with `global`, the context of a later time can contain it, although the switches changed.
 
 ## Use more than one installation
 

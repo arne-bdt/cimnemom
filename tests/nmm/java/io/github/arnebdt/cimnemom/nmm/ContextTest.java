@@ -133,7 +133,7 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-resolution~3]
+    // [utest->dsn~context-resolution~4]
     // [utest->dsn~context-report~1]
     @Test
     void takesTheResultsOnlyIfTheyAgreeWithTheNewestInputs() throws Exception {
@@ -149,7 +149,7 @@ class ContextTest extends GridTestBase {
         assertThat(context.get("models").toString()).contains("the newest input", "used by cgmes:model:SSH:example.org_north:20260101T003000Z");
     }
 
-    // [utest->dsn~context-resolution~3]
+    // [utest->dsn~context-resolution~4]
     @Test
     void aStartUsesExactlyTheVersionsOfItsInputs() throws Exception {
         loadNorth();
@@ -179,7 +179,7 @@ class ContextTest extends GridTestBase {
         assertThat(select("SV", "&start=SV").body()).contains("sv");
     }
 
-    // [utest->dsn~context-resolution~3]
+    // [utest->dsn~context-resolution~4]
     // [utest->dsn~context-gaps~1]
     @Test
     void aMissingDependencyIsVisibleUntilItArrives() throws Exception {
@@ -195,7 +195,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-parameters~1]
-    // [utest->dsn~context-resolution~3]
+    // [utest->dsn~context-resolution~4]
     @Test
     void theScenarioTimeSelectsTheHour() throws Exception {
         loadNorth();
@@ -214,7 +214,7 @@ class ContextTest extends GridTestBase {
         assertProblem(select("SSH", "&model=" + SV + mas(NORTH)), 400, "invalid");
     }
 
-    // [utest->dsn~context-resolution~3]
+    // [utest->dsn~context-resolution~4]
     @Test
     void findsExchangedModels() throws Exception {
         loadNorth();
@@ -228,7 +228,7 @@ class ContextTest extends GridTestBase {
         assertProblem(send("GET", "/" + dataset + "/context?model=" + SV + "&model=" + SSH2, null), 409, "model_conflict");
     }
 
-    // [utest->dsn~context-resolution~3]
+    // [utest->dsn~context-resolution~4]
     @Test
     void anEarlierTimeGivesTheEarlierContext() throws Exception {
         loadNorth();
@@ -346,7 +346,7 @@ class ContextTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T1).get("models").toString()).contains(shared);
     }
 
-    // [utest->dsn~context-interface~1]
+    // [utest->dsn~context-interface~2]
     @Test
     void listsAllDataWithItsExchangedModels() throws Exception {
         loadNorth();

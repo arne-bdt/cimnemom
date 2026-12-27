@@ -29,24 +29,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 
 /** The calculation of one context. Each object calculates only one time. */
-// [impl->dsn~context-resolution~3]
+// [impl->dsn~context-resolution~4]
 final class ContextResolution {
 
     private static final int TIMES_IN_MESSAGE = 10;
 
-    /** Where the calculation finds its data. */
-    record Sources(StoreClient store, WorkingDataCache cache, Register register, Set<String> resultProfiles) {
+    /** Some data, and the exact commits below it that its user gives. */
+    private record Used(WorkingData data, Map<Node, UUID> exact) {
+    }
 
-        /** Test if a calculation makes data with this profile. */
-        boolean isResult(WorkingData data) {
-            return data.part().kind() == Kind.GRID && resultProfiles.contains(data.part().profile());
-        }
+    /** Where the calculation finds its data. */
+    record Sources(StoreClient store, WorkingDataCache cache, Register register, Roles roles) {
     }
 
     private final Sources sources;
@@ -67,6 +67,8 @@ final class ContextResolution {
     private final Map<String, Chosen> chosen = new LinkedHashMap<>();
     private final Map<Node, LeftOut> leftOut = new LinkedHashMap<>();
     private final Set<Missing> missing = new LinkedHashSet<>();
+    /** The operating data that a selected input topology names. */
+    private final List<Used> operating = new ArrayList<>();
     /** The data whose links the service follows at this time. Incorrect files can contain a circle. */
     private final Set<Node> open = new HashSet<>();
     private Instant time;
@@ -84,7 +86,7 @@ final class ContextResolution {
     }
 
     private boolean isResult(WorkingData data) {
-        return sources.isResult(data);
+        return sources.roles().isResult(dataset, commit, data);
     }
 
     /** Test if the register contained the entry at the time of the request. */
@@ -195,6 +197,7 @@ final class ContextResolution {
                 choose(data, newestInput(data));
             }
         }
+        operatingData(false);
         candidates.stream().filter(this::isResult).forEach(data -> usedResults.putIfAbsent(data.part().model(), data));
         if (!request.authorities().isEmpty()) {
             addResults(results());
@@ -211,7 +214,7 @@ final class ContextResolution {
 
     private String newestInput(WorkingData data) {
         var resolution = slots.of(data);
-        return "the newest input" + (resolution == null || data.end() != null || time == null || time.equals(data.start()) ? ""
+        return "the newest input" + (isInputTopology(data) ? ", because the equipment has terminals without a connection" : "") + (resolution == null || data.end() != null || time == null || time.equals(data.start()) ? ""
                 : " for the " + switch (resolution) {
                     case GLOBAL -> "scenario time, with the resolution global";
                     case DAILY -> "day";
@@ -258,7 +261,7 @@ final class ContextResolution {
     /** Collect the names of all data that some data uses. */
     private void collect(WorkingData data, Map<String, Set<Node>> used, Set<Node> done) {
         if (done.add(data.part().model())) {
-            for (var link : dependencies.links(data)) {
+            for (var link : links(data, this::content)) {
                 var target = newest(link);
                 if (target != null && !isResult(target)) {
                     used.computeIfAbsent(target.part().series(), series -> new LinkedHashSet<>()).add(target.part().model());
@@ -293,6 +296,7 @@ final class ContextResolution {
             links(data, Map.of(), true, "used by " + data.part().model());
             choose(data, "the start");
         }
+        operatingData(true);
         addResults(candidates.stream().filter(data -> !starts.contains(data)).toList());
         if (request.authorities().isEmpty()) {
             addOtherKinds();
@@ -336,6 +340,7 @@ final class ContextResolution {
             links(data, dependencies.exact(List.of(entry)), true, "used by " + entry.model());
             choose(data, "the exchanged model " + entry.model());
         }
+        operatingData(true);
     }
 
     // Dependencies
@@ -351,8 +356,10 @@ final class ContextResolution {
             return;
         }
         var exact = Dependencies.exact(data, fromUser);
-        for (var link : dependencies.links(data)) {
-            var target = isExact ? at(Dependencies.exact(link, exact)) : newest(link);
+        Function<Link, WorkingData> content = isExact ? link -> at(Dependencies.exact(link, exact)) : this::content;
+        operatingData(data, content).forEach(item -> operating.add(new Used(item, exact)));
+        for (var link : links(data, content)) {
+            var target = isExact ? content.apply(link) : newest(link);
             if (target != null && !isExact && isResult(target)) {
                 usedResults.putIfAbsent(target.part().model(), target);
             } else if (target == null) {
@@ -365,6 +372,53 @@ final class ContextResolution {
             }
         }
         open.remove(data.part().model());
+    }
+
+    /**
+     * The links that the context must follow. A topology that is an input applies to all times. Thus its link to the operating data of one
+     * time, for example an SSH, must not select this time. But the equipment behind this data is necessary.
+     *
+     * @param content finds the data of a link
+     */
+    private List<Link> links(WorkingData data, Function<Link, WorkingData> content) {
+        return isInputTopology(data) ? structure(data, content, new HashSet<>()).toList() : dependencies.links(data);
+    }
+
+    private Stream<Link> structure(WorkingData data, Function<Link, WorkingData> content, Set<Node> done) {
+        return dependencies.links(data).stream().flatMap(link -> {
+            var target = content.apply(link);
+            return !isOperating(target) ? Stream.of(link) : done.add(link.graph()) ? structure(target, content, done) : Stream.empty();
+        });
+    }
+
+    /** The operating data for which somebody made an input topology. */
+    private List<WorkingData> operatingData(WorkingData data, Function<Link, WorkingData> content) {
+        return isInputTopology(data) ? dependencies.links(data).stream().map(content).filter(this::isOperating).toList() : List.of();
+    }
+
+    /** Add the operating data that only a topology names. The scenario time of the context selects it, or the exact link. */
+    private void operatingData(boolean isExact) {
+        for (var used : operating.stream().filter(item -> !chosen.containsKey(item.data().part().series())).toList()) {
+            var data = isExact ? used.data() : newest.values().stream().filter(item -> item.part().series().equals(used.data().part().series()) && slots.covers(item, time))
+                    .max(TimeSlots.best(time)).orElse(null);
+            if (data != null && !leftOut.containsKey(data.part().model())) {
+                links(data, used.exact(), isExact, "used by " + data.part().model());
+                choose(data, "the operating data for the topology");
+            }
+        }
+    }
+
+    private boolean isInputTopology(WorkingData data) {
+        return sources.roles().isInputTopology(dataset, commit, data);
+    }
+
+    private boolean isOperating(WorkingData data) {
+        return data != null && !slots.isStructure(data);
+    }
+
+    /** The newest content. If somebody deleted the data, its old content still tells which equipment it used. */
+    private WorkingData content(Link link) {
+        return newest.containsKey(link.graph()) ? newest.get(link.graph()) : at(link);
     }
 
     private WorkingData at(Link link) {
@@ -381,7 +435,7 @@ final class ContextResolution {
             throw new VersionException(Code.MODEL_CONFLICT, "The context needs two versions of the same data: " + text(known.data()) + " is " + known.reason()
                     + ", and " + text(data) + " is " + reason + ". Select fewer authorities, or one start for the context. If one of the two is a boundary or common data, import it again and select this content.");
         }
-        chosen.put(data.part().series(), new Chosen(data, isNewest(data), reason, null, null));
+        chosen.put(data.part().series(), new Chosen(data, isNewest(data), isResult(data), reason, null, null));
         dependencies.unknown(data).forEach(id -> missing.add(new Missing(data, id)));
     }
 
@@ -410,7 +464,7 @@ final class ContextResolution {
             progress = false;
             for (var data : List.copyOf(waiting)) {
                 var addition = new LinkedHashMap<String, WorkingData>();
-                var problem = disagreement(data, Map.of(), addition, new HashSet<>());
+                var problem = disagreement(data, addition);
                 if (problem == null) {
                     addition.values().forEach(item -> choose(item, item == data ? "a result that agrees with the inputs" : "used by " + data.part().model()));
                     waiting.remove(data);
@@ -439,6 +493,23 @@ final class ContextResolution {
     private record Step(Node graph, UUID revision, Map<Node, UUID> exact) {
     }
 
+    /** Find the reason why some data does not agree with the context. The data and all data that it uses must agree. */
+    private String disagreement(WorkingData data, Map<String, WorkingData> addition) {
+        var visited = new LinkedHashMap<Step, WorkingData>();
+        var problem = disagreement(data, Map.of(), addition, visited);
+        // A result usually names its operating data. If only a topology names it, the result used this data.
+        var named = visited.values().stream().map(item -> item.part().series()).collect(Collectors.toSet());
+        for (var step : List.copyOf(visited.entrySet())) {
+            var exact = step.getKey().exact();
+            for (var item : operatingData(step.getValue(), link -> at(Dependencies.exact(link, exact)))) {
+                if (problem == null && !named.contains(item.part().series())) {
+                    problem = disagreement(item, exact, addition, visited);
+                }
+            }
+        }
+        return problem;
+    }
+
     /**
      * Find the reason why some data does not agree with the context.
      *
@@ -446,9 +517,9 @@ final class ContextResolution {
      * @param addition the data that the context then also needs
      * @return null if the data agrees
      */
-    private String disagreement(WorkingData data, Map<Node, UUID> fromUser, Map<String, WorkingData> addition, Set<Step> visited) {
+    private String disagreement(WorkingData data, Map<Node, UUID> fromUser, Map<String, WorkingData> addition, Map<Step, WorkingData> visited) {
         var exact = Dependencies.exact(data, fromUser);
-        if (!visited.add(new Step(data.part().model(), data.revision(), exact))) {
+        if (visited.putIfAbsent(new Step(data.part().model(), data.revision(), exact), data) != null) {
             return null;
         }
         var known = chosen.get(data.part().series());
@@ -467,7 +538,7 @@ final class ContextResolution {
             return "It needs a model that the server does not know: " + unknown + ".";
         }
         // Also examine the links of the selected data. A result is incorrect if one of its indirect inputs changed.
-        for (var used : dependencies.links(data)) {
+        for (var used : links(data, link -> at(Dependencies.exact(link, exact)))) {
             var link = Dependencies.exact(used, exact);
             var target = at(link);
             if (target == null) {
@@ -562,7 +633,7 @@ final class ContextResolution {
         });
         return chosen.values().stream().map(item -> {
             var model = entry(entries, item.data(), current);
-            return new Chosen(item.data(), item.isNewest(), item.reason(), model, Context.Links.of(dependencies, item.data(), model, current));
+            return new Chosen(item.data(), item.isNewest(), item.isResult(), item.reason(), model, Context.Links.of(dependencies, item.data(), model, current));
         }).toList();
     }
 

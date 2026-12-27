@@ -2,7 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.project;
 
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Content;
-import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.project.Finding.Kind;
@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>The calculation reads only the objects that the project changes, and not the complete graphs.
  */
-// [impl->dsn~project-transfer~1]
+// [impl->dsn~project-transfer~2]
 @Component
 public class Transfer {
 
@@ -70,13 +70,13 @@ public class Transfer {
     private final StoreClient store;
     private final WorkingDataCache workingData;
     private final CompleteModels models;
-    private final List<String> resultProfiles;
+    private final Roles roles;
 
-    Transfer(StoreClient store, WorkingDataCache workingData, CompleteModels models, NmmSettings settings) {
+    Transfer(StoreClient store, WorkingDataCache workingData, CompleteModels models, Roles roles) {
         this.models = models;
         this.store = store;
         this.workingData = workingData;
-        this.resultProfiles = settings.resultProfiles();
+        this.roles = roles;
     }
 
     /** @param target the version that gets the changes */
@@ -225,7 +225,7 @@ public class Transfer {
                     .sorted(Comparator.comparing(Finding::kind).thenComparing(f -> f.graph() + " " + f.subject() + " " + f.predicate())).toList());
         }
 
-        // [impl->dsn~project-complete-models~1]
+        // [impl->dsn~project-complete-models~2]
         private void findCompleteModels() {
             prepared.replaced().forEach((model, old) -> {
                 var part = Part.of(old).orElseThrow();
@@ -471,10 +471,10 @@ public class Transfer {
         }
 
         /** The newest input of each authority and each profile. Results refer to very many objects, and a calculation makes them again. */
-        private List<Node> graphs(Map<Node, WorkingData> data) {
-            return data.values().stream().filter(item -> !resultProfiles.contains(item.part().profile()))
+        private List<Node> graphs(UUID commit, Map<Node, WorkingData> data) {
+            return data.values().stream()
                     .collect(Collectors.toMap(item -> item.part().series(), item -> item, (a, b) -> isLater(b, a) ? b : a))
-                    .values().stream().map(item -> item.part().model()).filter(Transfer::isSafe).toList();
+                    .values().stream().filter(item -> !roles.isResult(dataset, commit, item)).map(item -> item.part().model()).filter(Transfer::isSafe).toList();
         }
 
         private void findReferences() {
@@ -496,16 +496,16 @@ public class Transfer {
             uses.keySet().removeAll(made);
             if (!uses.isEmpty() && uses.size() <= MAX_REFERENCES) {
                 var missing = new HashSet<>(uses.keySet());
-                missing.removeAll(existing(target, graphs(now), uses.keySet()));
+                missing.removeAll(existing(target, graphs(target, now), uses.keySet()));
                 // An enumeration value was never an object of the grid.
-                for (var object : missing.isEmpty() ? Set.<Node>of() : existing(project.base(), graphs(workingData.of(dataset, project.base())), missing)) {
+                for (var object : missing.isEmpty() ? Set.<Node>of() : existing(project.base(), graphs(project.base(), workingData.of(dataset, project.base())), missing)) {
                     uses.get(object).forEach(t -> findings.add(Finding.ofObject(Kind.MISSING_OBJECT, graphOf.get(t), t.getSubject(), t.getPredicate(),
                             List.of(object), null, null)));
                 }
             }
             if (!deleted.isEmpty() && deleted.size() <= MAX_REFERENCES) {
-                var known = new HashSet<>(references(project.base(), graphs(workingData.of(dataset, project.base()))).keySet());
-                references(target, graphs(now)).forEach((t, graph) -> {
+                var known = new HashSet<>(references(project.base(), graphs(project.base(), workingData.of(dataset, project.base()))).keySet());
+                references(target, graphs(target, now)).forEach((t, graph) -> {
                     boolean isGone = changes.graphs().containsKey(graph) && changes.in(graph).deletions().contains(t);
                     if (!known.contains(t) && !isGone && !deleted.contains(t.getSubject())) {
                         findings.add(Finding.ofObject(Kind.STILL_USED, graph, t.getObject(), t.getPredicate(), null, List.of(t.getSubject()), null));

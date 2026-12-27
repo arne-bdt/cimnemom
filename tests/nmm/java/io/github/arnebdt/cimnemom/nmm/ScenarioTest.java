@@ -40,7 +40,7 @@ class ScenarioTest extends GridTestBase {
     }
 
     // [utest->dsn~time-slots~4]
-    // [utest->dsn~context-resolution~3]
+    // [utest->dsn~context-resolution~4]
     @Test
     void findsDataForItsTimeSlot() throws Exception {
         loadHours();
