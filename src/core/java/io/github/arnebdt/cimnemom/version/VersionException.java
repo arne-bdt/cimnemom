@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.version;
 
 import java.util.List;
+import java.util.UUID;
 
 /** A request that the version store cannot do. The code tells a client the cause. */
 public class VersionException extends RuntimeException {
@@ -20,15 +21,26 @@ public class VersionException extends RuntimeException {
 
     private final Code code;
     private final transient List<Conflict> conflicts;
+    private final UUID start;
 
     public VersionException(Code code, String message) {
         this(code, message, List.of());
     }
 
     public VersionException(Code code, String message, List<Conflict> conflicts) {
+        this(code, message, conflicts, null);
+    }
+
+    private VersionException(Code code, String message, List<Conflict> conflicts, UUID start) {
         super(message);
         this.code = code;
         this.conflicts = conflicts;
+        this.start = start;
+    }
+
+    /** @param start the commit at which a client can make a branch to combine the changes, or null */
+    public static VersionException combinable(String message, UUID start) {
+        return new VersionException(Code.MODEL_CONFLICT, message, List.of(), start);
     }
 
     public Code code() {
@@ -37,5 +49,10 @@ public class VersionException extends RuntimeException {
 
     public List<Conflict> conflicts() {
         return conflicts;
+    }
+
+    /** The commit at which a client can make a branch to combine the changes, or null. */
+    public UUID start() {
+        return start;
     }
 }

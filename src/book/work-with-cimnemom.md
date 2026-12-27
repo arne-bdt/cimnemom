@@ -48,6 +48,8 @@ For steps 3 and 4, use "Import models". Look at the field "Content" first. The u
 
 Each file or archive becomes one **commit**: a version with an author, a time and a message. Nothing is overwritten. The page "History" lists all commits, and "Models" shows which model exists for which time.
 
+What if two colleagues each send a [difference](./differences), and both started from the same version? With the usual rule "the last file wins", the work of the first one disappears without a message. Here, the server stops the second file. Select "Combine the changes", and you see what the file contains. "Save" puts the two together. Only if both changed the same value, you must decide.
+
 No data for tomorrow yet? At the end of the page "Models", you can copy the inputs of one time to a new scenario time. The loads of today are a good start for tomorrow.
 
 ## Find and understand data

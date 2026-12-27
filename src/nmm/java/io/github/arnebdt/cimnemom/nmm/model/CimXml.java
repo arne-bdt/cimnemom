@@ -254,7 +254,7 @@ public final class CimXml {
     }
 
     /** Apply a difference model to the model that it supersedes. */
-    // [impl->dsn~difference-model-import~6]
+    // [impl->dsn~difference-model-import~7]
     public Model difference(CimDatasetGraph document, Model base, Part.Target target) {
         var iri = model(document);
         if (base.model().equals(iri)) {
@@ -285,14 +285,14 @@ public final class CimXml {
      * The statements of a graph with correct IRIs and datatypes.
      *
      * <p>OpenCGMES finds the datatypes with the profile in the header. A dcat:Dataset can refer only to vocabularies, or
-     * use a different IRI than the publication of the profile. Then the property alone gives the datatype.
+     * use a different IRI than the publication of the profile. A difference model can omit the profile. Then the property alone gives the datatype.
      */
     private Stream<Triple> stream(Graph graph, CimDatasetGraph model) {
         if (graph == null) {
             return Stream.empty();
         }
         var triples = graph.stream().map(CimXml::correctIris);
-        return model.getModelHeader().isDcatHeader()
+        return model.getModelHeader().isDcatHeader() || model.getModelHeader().getProfiles().isEmpty()
                 ? triples.map(t -> CimHeaderForm.withDatatype(t, schemas.datatype(t.getPredicate()))) : triples;
     }
 

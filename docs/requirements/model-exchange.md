@@ -68,6 +68,20 @@ Covers:
 
 Needs: dsn
 
+### Combine a Difference with Newer Data
+`req~combine-differences~1`
+
+Status: approved
+
+If the data has newer changes than the base of a difference model, a user must be able to combine the two. The system must show each property that both sides changed in different ways. It must not change the branch before the user saves.
+
+Rationale: The user must not need knowledge about branches to import the work of two sources.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### Reject an Identifier with Different Content
 `req~same-iri~2`
 

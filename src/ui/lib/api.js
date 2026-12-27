@@ -1,10 +1,12 @@
 /** An error with the message and the code of the service. */
 export class ServiceError extends Error {
-  constructor(message, code, conflicts = [], reports = []) {
+  constructor(message, code, conflicts = [], reports = [], start = null) {
     super(message)
     this.code = code
     this.conflicts = conflicts
     this.reports = reports
+    /** The commit at which a client can make a branch to combine the changes. */
+    this.start = start
   }
 }
 
@@ -23,7 +25,7 @@ async function send(path, options) {
     throw new ServiceError('Your session ended. The page opens the login.', 'login')
   }
   const problem = await response.json().catch(() => ({}))
-  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations)
+  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations, problem.start)
 }
 
 /** Read JSON from the service. */

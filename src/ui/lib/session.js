@@ -45,6 +45,27 @@ export async function startEdit(dataset, into) {
   return edit
 }
 
+// [impl->dsn~ui-combine-differences~1]
+/**
+ * Make changes from an earlier commit of the branch, for example with a file that somebody made for this earlier version. Save then combines them with the newer data.
+ * @param fill sends the changes to the temporary branch
+ */
+export async function startEditAt(dataset, into, commit, fill) {
+  for (const edit of readEdits().filter((item) => item.dataset === dataset && item.into === into)) {
+    if (await exists(edit)) throw new Error(`You have changes for the branch ${into} that nobody saved. Save or discard them first.`)
+  }
+  const { name } = await change(branches(dataset), { type: 'application/json', body: JSON.stringify({ from: commit, temporary: true }) })
+  try {
+    await fill(name)
+  } catch (error) {
+    await deleteBranch(dataset, name).catch(() => {})
+    throw error
+  }
+  const edit = { dataset, into, branch: name }
+  rememberEdit(edit)
+  return edit
+}
+
 /** The server deletes an edit that nobody used for a day, and all edits when it stops. */
 export async function exists({ dataset, branch }) {
   try {

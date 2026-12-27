@@ -294,9 +294,15 @@ public final class Importer {
         }
         boolean isEdited = current.receivedHeader().isEmpty();
         if (isEdited && isNewer(model, current)) {
-            throw new VersionException(Code.MODEL_CONFLICT, "The working data " + current.part().model() + " changed after the import of the model "
-                    + base.model() + ". The difference model does not contain these changes. Import it into a different branch, and merge the branches.");
+            throw VersionException.combinable("The working data " + current.part().model() + " changed after the import of the model "
+                    + base.model() + ". The difference model does not contain these changes. Make a branch at the commit of this model, import the difference model there, and merge the branches.", startOf(base.model().toString()));
         }
+    }
+
+    /** The commit with the model that a difference model changes. It is null if the branch does not contain it, because a merge then also adds other changes. */
+    private UUID startOf(String base) {
+        var entry = register.model(base);
+        return entry != null && reader.contains(entry.revision()) ? entry.revision() : null;
     }
 
     // Known models
@@ -408,7 +414,7 @@ public final class Importer {
     }
 
     /** Two difference models can change the same model. Each one contains only its own changes, and the changes of the other one would disappear. */
-    // [impl->dsn~difference-model-import~6]
+    // [impl->dsn~difference-model-import~7]
     private void requireNothingLost(Candidate last, List<Candidate> group, WorkingData current) {
         var id = last.model.model().toString();
         if (!bases.containsKey(id)) {
@@ -423,8 +429,9 @@ public final class Importer {
         var before = previousVersions(id);
         others.stream().filter(other -> !before.contains(other))
                 .filter(other -> !Collections.disjoint(previousVersions(other), before)).findFirst().ifPresent(other -> {
-                    throw new VersionException(Code.MODEL_CONFLICT, "The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
-                            + " also comes from an earlier version, and its changes would disappear. Make a branch at the commit of the earlier version, import the difference model there, and merge the branches.");
+                    throw VersionException.combinable("The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
+                            + " also comes from an earlier version, and its changes would disappear. Make a branch at the commit of the earlier version, import the difference model there, and merge the branches.",
+                            current != null && other.equals(current.imported()) ? startOf(bases.get(id)) : null);
                 });
     }
 

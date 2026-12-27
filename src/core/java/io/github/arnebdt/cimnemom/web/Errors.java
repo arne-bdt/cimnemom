@@ -40,6 +40,9 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
         if (!e.conflicts().isEmpty()) {
             problem.setProperty("conflicts", e.conflicts());
         }
+        if (e.start() != null) {
+            problem.setProperty("start", e.start());
+        }
         return send(problem, response, e);
     }
 

@@ -5,7 +5,7 @@
   import { timeChoices } from '../lib/calculations.js'
   import { describeFile, exportPath, FORMATS, importPath, loadPath, runSteps, save, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
-  import { createBranch, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
+  import { createBranch, isEdit, problemOfBranch, readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import ExternalNames from '../parts/ExternalNames.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -38,10 +38,27 @@
     reload()
   }
   const isFinished = (commit) => commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
-  const send = (files, path) => [...files].map((file) => [file.name, async () => isFinished(await change(path, { body: file, type: typeOf(file.name), author, message }))])
+  const sendFile = (path, file) => change(path, { body: file, type: typeOf(file.name), author, message })
+  /** A difference that starts from an earlier version. The server does not import it, but the user can combine it with the newer data. */
+  let older = $state.raw(null)
+  const send = (files, path) => [...files].map((file) => [file.name, async () => {
+    try {
+      return isFinished(await sendFile(path, file))
+    } catch (error) {
+      if (error.start) older = { file, start: error.start, dataset: data.dataset, branch, kind }
+      throw error
+    }
+  }])
+  const combine = ({ file, start, dataset, branch: into, kind }) => run([[`Combine ${file.name} with the newer data`, async () => {
+    const edit = await startEditAt(dataset, into, start, (name) => sendFile(importPath(data.base, name, kind), file))
+    older = null
+    navigate({ ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into })
+    return 'The changes are ready.'
+  }]])
   function choose(event, path) {
     const steps = send(event.target.files, path)
     event.target.value = ''
+    older = null
     if (steps.length) run(steps)
   }
   /** One archive can contain many times, for example a day. */
@@ -145,6 +162,12 @@
     <InlineNotification kind={isDone ? 'success' : 'error'} lowContrast hideCloseButton focusOnOpen={false} title={text} subtitle={detail} />
   {/each}
 </div>
+{#if older && older.dataset === data.dataset && older.branch === branch}
+  <section aria-label="Combine the changes">
+    <p>{older.file.name} contains changes to an earlier version. You can combine them with the newer data. You then see all changes of the file, and select the correct value if both sides changed it. Nothing changes in the branch {branch} before you save.</p>
+    <Button size="small" disabled={Boolean(task)} on:click={() => combine(older)}>Combine the changes</Button>
+  </section>
+{/if}
 
 {#if !hasLogin}<section>
   <TextInput size="sm" labelText="Your name" helperText="The server records it with each change. This browser keeps it." bind:value={author} />

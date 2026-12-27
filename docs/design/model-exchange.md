@@ -100,18 +100,19 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~6`
+`dsn~difference-model-import~7`
 
 Status: approved
 
-The service finds the superseded model in the same request or in the register, and reads its content from its commit. All reverse differences and preconditions must be in this content, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile, no scenario time or no dependencies, the value of the old header stays. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
+The service finds the superseded model in the same request or in the register, and reads its content from its commit. All reverse differences and preconditions must be in this content, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile, no scenario time or no dependencies, the value of the old header stays. Without a profile, the property alone gives the datatype of a value. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
 
-A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The same applies to two difference models in one request. A full model always replaces the data, because it is complete.
+A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The answer contains this commit in the member `start`, but only if the history of the branch contains it. If not, a merge also adds the other changes of a different branch. The same applies if a person changed the data after the import of the earlier version, and to two difference models in one request. A full model always replaces the data, because it is complete.
 
 Covers:
 - `req~import-difference~2`
 - `req~difference-fits~2`
 - `req~difference-keeps-changes~1`
+- `req~combine-differences~1`
 
 Needs: impl, utest
 

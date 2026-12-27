@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 class CimXmlTest {
 
@@ -424,7 +425,7 @@ class CimXmlTest {
         assertThat(plan.data()).containsExactlyInAnyOrder(PART.model(), part.model());
     }
 
-    // [utest->dsn~difference-model-import~6]
+    // [utest->dsn~difference-model-import~7]
     @Test
     void appliesADifferenceModel() {
         load(full(M1, "a", false));
@@ -437,7 +438,18 @@ class CimXmlTest {
         assertThat(header().find(Node.ANY, CimHeaderForm.FULL_MODEL.created(), Node.ANY).toList()).hasSize(1);
     }
 
-    // [utest->dsn~difference-model-import~6]
+    /** The datatypes come from the schemas, also if the difference model does not name its profile. */
+    // [utest->dsn~difference-model-import~7]
+    @Test
+    void aDifferenceModelCanOmitTheProfile() {
+        load(full(M1, "a", true));
+        load(difference(M2, M1, "a", "b").replaceAll("<md:Model.profile>.*?</md:Model.profile>", "")
+                .replaceFirst("</cim:IdentifiedObject.name></rdf:Description>", "</cim:IdentifiedObject.name><cim:Switch.normalOpen>true</cim:Switch.normalOpen></rdf:Description>"));
+        assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'b'")).isTrue();
+        assertThat(contains(part(), ":" + B1 + " cim:Switch.normalOpen true")).isFalse();
+    }
+
+    // [utest->dsn~difference-model-import~7]
     @Test
     void rejectsADifferenceModelThatDoesNotFit() {
         assertCode(() -> load(difference(M2, M1, "a", "b")), Code.MODEL_CONFLICT);
@@ -446,13 +458,17 @@ class CimXmlTest {
         assertCode(() -> load(difference(M2, M1, "x", "b")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~6]
+    // [utest->dsn~difference-model-import~7]
     @Test
     void theChangesOfTwoDifferencesDoNotDisappear() {
         var other = "33333333-3333-4333-8333-333333333333";
         load(full(M1, "a", false));
+        var first = store.branches().get(Selector.MAIN);
         load(difference(M2, M1, "a", "b"));
-        assertCode(() -> load(difference(other, M1, "a", "c")), Code.MODEL_CONFLICT);
+        var problem = catchThrowableOfType(VersionException.class, () -> load(difference(other, M1, "a", "c")));
+        assertThat(problem.code()).isEqualTo(Code.MODEL_CONFLICT);
+        // A client can make a branch there and merge it.
+        assertThat(problem.start()).isEqualTo(first);
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'b'")).isTrue();
         // The next version of the same source starts from the present version.
         load(difference(other, M2, "b", "c").replace("_" + B2, "_" + other));
@@ -528,7 +544,7 @@ class CimXmlTest {
         }
     }
 
-    // [utest->dsn~difference-model-import~6]
+    // [utest->dsn~difference-model-import~7]
     @Test
     void aDifferenceModelNeedsItsOwnIri() {
         load(full(M1, "a", false));
@@ -547,7 +563,7 @@ class CimXmlTest {
         assertCode(() -> load(document.replace("&#10;y", "&#10;z")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~6]
+    // [utest->dsn~difference-model-import~7]
     // [utest->dsn~full-model-import~5]
     @Test
     void aModelCanHaveAnIdentifierThatIsNoUuid() {
@@ -669,7 +685,7 @@ class CimXmlTest {
     }
 
     // [utest->dsn~header-forms~1]
-    // [utest->dsn~difference-model-import~6]
+    // [utest->dsn~difference-model-import~7]
     // [utest->dsn~difference-model-export~3]
     @Test
     void appliesAndWritesADifferenceSet() {

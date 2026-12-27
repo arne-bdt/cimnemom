@@ -312,6 +312,43 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
   expect(problems).toEqual([])
 })
 
+// [utest->dsn~ui-combine-differences~1]
+test('a user can combine two differences that start from the same version', async ({ page, browserName }) => {
+  const { problems, dataset, table, done, files } = start(page, `combine-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  /** A file with changes of Line 1 in eq.xml. */
+  const difference = (number, before, after) => {
+    const line = (values) => `<rdf:Description rdf:about="#_50000000-0000-4000-8000-000000000001">${Object.entries(values).map(([name, value]) => `<cim:${name}>${value}</cim:${name}>`).join('')}</rdf:Description>`
+    return { name: `difference-${number}.xml`, mimeType: 'application/xml', buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:dm="http://iec.ch/TC57/61970-552/DifferenceModel/1#">
+      <dm:DifferenceModel rdf:about="urn:uuid:1111111${number}-1111-4111-8111-111111111111"><md:Model.version>${number}</md:Model.version><md:Model.Supersedes rdf:resource="urn:uuid:11111111-1111-4111-8111-111111111111"/>
+      <dm:reverseDifferences rdf:parseType="Statements">${line(before)}</dm:reverseDifferences><dm:forwardDifferences rdf:parseType="Statements">${line(after)}</dm:forwardDifferences></dm:DifferenceModel></rdf:RDF>`) }
+  }
+  const values = async () => {
+    const answer = await page.request.post(`/${dataset}/sparql`, { data: 'PREFIX cim: <http://iec.ch/TC57/CIM100#> SELECT ?name ?r { GRAPH ?g { ?l cim:ACLineSegment.r ?r ; cim:IdentifiedObject.name ?name } }', headers: { 'Content-Type': 'application/sparql-query', Accept: 'text/csv' } })
+    return (await answer.text()).trim().split(/\s*\n/).slice(1)
+  }
+  await files()
+  await page.locator('#models').setInputFiles(difference(2, { 'ACLineSegment.r': '1.5' }, { 'ACLineSegment.r': '1.6' }))
+  await done('difference-2.xml')
+  await page.locator('#models').setInputFiles(difference(3, { 'ACLineSegment.r': '1.5', 'IdentifiedObject.name': 'Line 1' }, { 'ACLineSegment.r': '1.7', 'IdentifiedObject.name': 'Line 1 east' }))
+  await expect(page.locator('.bx--inline-notification--error')).toContainText('its changes would disappear')
+  expect(await values()).toEqual(['Line 1,1.6'])
+  await button('Combine the changes').click()
+  await expect(table('Changes of Line 1 east').first()).toContainText('1.7')
+  expect(await values()).toEqual(['Line 1,1.6'])
+  await page.getByLabel('Message').fill('Two sources')
+  await button('Save').click()
+  await expect(table('Conflicts of Line 1 east').or(table('Conflicts of Line 1'))).toContainText('Branch main: 1.6')
+  await page.getByText('You: 1.7').click()
+  await button('Use the selected values').click()
+  await expect(page.getByRole('heading', { name: 'Conflicts' })).toHaveCount(0)
+  await button('Save').click()
+  await expect(page.getByText('You edit a copy')).toHaveCount(0)
+  await expect.poll(values).toEqual(['Line 1 east,1.7'])
+  expect(problems).toEqual([])
+})
+
 test('a user can validate data before saving', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, done, area, files } = start(page, `validate-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
