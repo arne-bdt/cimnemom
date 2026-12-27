@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -73,7 +74,7 @@ class ScenarioTest extends GridTestBase {
         assertProblem(setResolutions("{}"), 400, "invalid");
     }
 
-    // [utest->dsn~scenario-copy~3]
+    // [utest->dsn~scenario-copy~4]
     @Test
     void copiesAModelThatHasOnlyAHeader() throws Exception {
         loadNorth();
@@ -83,7 +84,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(send("GET", "/" + name + "/models", null).body()).contains(SOUTH);
     }
 
-    // [utest->dsn~scenario-copy~3]
+    // [utest->dsn~scenario-copy~4]
     @Test
     void copiesTheDataOfThePeriod() throws Exception {
         loadHours();
@@ -118,7 +119,26 @@ class ScenarioTest extends GridTestBase {
         assertThat(select("EQ", mas(NORTH) + "&scenarioTime=" + T2).body()).contains("eq").doesNotContain("only here");
     }
 
-    // [utest->dsn~scenario-copy~3]
+    // [utest->dsn~scenario-copy~4]
+    @Test
+    void copiesTheExternalNamesOfTheSelectedAuthorities() throws Exception {
+        loadNorth();
+        var list = "Identifier,External name\r\n" + UUID.randomUUID() + ",4711\r\n";
+        for (var mas : List.of(NORTH, SOUTH)) {
+            assertThat(send("PUT", "/" + dataset + "/names/GIS?mas=" + encode(mas), list, "Content-Type", "text/csv").statusCode()).isEqualTo(201);
+        }
+        var hour = period("2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z");
+        var all = name();
+        assertThat(create(all, hour, "").statusCode()).isEqualTo(201);
+        assertThat(send("GET", "/" + all + "/names/GIS?mas=" + encode(NORTH), null).body()).contains("4711");
+        assertThat(send("GET", "/" + all + "/names/GIS?mas=" + encode(SOUTH), null).body()).contains("4711");
+        var north = name();
+        assertThat(create(north, hour + ",\"mas\":[\"" + NORTH + "\"]", "").statusCode()).isEqualTo(201);
+        assertThat(send("GET", "/" + north + "/names/GIS?mas=" + encode(NORTH), null).body()).contains("4711");
+        assertProblem(send("GET", "/" + north + "/names/GIS?mas=" + encode(SOUTH), null), 404, "not_found");
+    }
+
+    // [utest->dsn~scenario-copy~4]
     @Test
     void leavesOutProfilesAndOldResults() throws Exception {
         loadNorth();
@@ -133,7 +153,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(context("").get("missing").toString()).contains("cgmes:model:EQ");
     }
 
-    // [utest->dsn~scenario-copy~3]
+    // [utest->dsn~scenario-copy~4]
     @Test
     void usesAnEarlierVersion() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -145,7 +165,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(select("SSH", "").body()).isEqualTo("n\r\nssh 1\r\n");
     }
 
-    // [utest->dsn~scenario-copy~3]
+    // [utest->dsn~scenario-copy~4]
     @Test
     void rejectsIncorrectScenarios() throws Exception {
         loadNorth();

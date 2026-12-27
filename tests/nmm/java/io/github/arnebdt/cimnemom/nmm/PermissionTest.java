@@ -413,12 +413,15 @@ class PermissionTest extends PermissionTestBase {
     @Test
     void aScenarioBelongsToItsUser() throws Exception {
         loadSecret();
+        for (var system : List.of("EQ", "SSH")) {
+            json(as(BOSS, "PUT", "/" + dataset + "/names/" + system + "?branch=main&mas=" + encode(NORTH), "Identifier,External name\n" + SSH1 + "," + system + " name\n", "Content-Type", "text/csv"));
+        }
         var name = "s" + UUID.randomUUID();
         var body = "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}";
         assertDenied(as(READER, "POST", "/" + dataset + "/scenarios", body, "Content-Type", JSON));
         json(as(ANNA, "POST", "/" + dataset + "/scenarios", body, "Content-Type", JSON));
         // It contains only the data that the user can read, and it needs no approval.
-        assertThat(as(BOSS, "GET", "/" + name + "/data", null).body()).contains(OPEN).doesNotContain("top secret");
+        assertThat(as(BOSS, "GET", "/" + name + "/data", null).body()).contains(OPEN, "EQ name").doesNotContain("top secret", "SSH name");
         assertThat(as(ANNA, "POST", "/" + name + "/update", insert(OPEN, "1"), "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
         assertDenied(as(LOGIN.token("otto", List.of("modeler")), "DELETE", "/datasets/" + name, null));
         assertThat(as(ANNA, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);

@@ -132,6 +132,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R348 | 2026-12-27 | The agent decided: a similar object has the same type as an object with a series, and a value for the same property. The page shows problems first, and then the largest gaps. | This needs no list of CIM types. All types with the property would hide the important gaps. | [Study](studies/time-series.md#what-the-mapping-covers) |
 | R349 | 2026-12-27 | The agent decided: the first five steps need no database. Grids in CGMES 2.4.15 follow later. | Users can prepare and examine the mapping before the first provider exists. The service rejects the draft of the profile with the namespace of CGMES 2.4.15. | [Study](studies/time-series.md#steps) |
 | R350 | 2026-12-27 | The agent decided: the service rejects a mapping with a time or a link. Shares above 100 % are an error, and the old values stay. A copy of an object leaves out internal profiles. | In tests, a mapping with a start time hid the correct one. A copy of a machine also copied its targets, and the sum of the shares was 133 %. | [Mapping](studies/time-series.md#one-mapping-for-each-authority), [errors](studies/time-series.md#checks), [copies](studies/time-series.md#exports-and-calculations) |
+| R351 | 2026-12-27 | A new scenario now also contains the external names of its authorities. | The design of the external names already described this copy, but the code did not make it. The review of the concept for time series found the error. | `dsn~scenario-copy~4` |
 
 ## Questions
 

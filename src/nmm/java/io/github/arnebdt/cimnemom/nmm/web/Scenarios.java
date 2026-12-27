@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
@@ -43,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Makes scenarios. A scenario is a new dataset with a copy of the data for a period. */
-// [impl->dsn~scenario-copy~3]
+// [impl->dsn~scenario-copy~4]
 // [impl->dsn~scenario-permissions~1]
 @RestController
 class Scenarios {
@@ -108,7 +109,7 @@ class Scenarios {
         var id = Uuid7.create(Instant.now());
         var selected = contexts.between(dataset, version.selector(), commit, scenario.mas(), scenario.start(), scenario.end());
         selected.data().values().removeIf(data -> omit.contains(data.part().profile()));
-        var content = copy(dataset, commit, selected, id);
+        var content = copy(dataset, commit, selected, scenario.mas(), id);
         put(content.changes(), Scenario.GRAPH, scenario.graph(version.info().author()));
         var graphs = selected.data().keySet().stream().map(Node::getURI).toList();
         var models = register.graphs(dataset, graphs).stream()
@@ -129,12 +130,18 @@ class Scenarios {
     }
 
     /** The store copies the data. This service makes only the information about the data. */
-    // [impl->dsn~scenario-copy~3]
-    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, UUID id) {
+    // [impl->dsn~scenario-copy~4]
+    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();
         newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.toString().startsWith(Schemas.START)
                 || COPIED.stream().anyMatch(name.toString()::startsWith)).forEach(name -> graphs.put(name, commit));
+        // The list of the graphs also contains graphs that the user cannot read.
+        var access = users.forReading(dataset);
+        var owners = mas.stream().map(Part::owner).toList();
+        newest.stream().filter(name -> name.toString().startsWith(ExternalNames.START) && access.canRead(name)
+                && (owners.isEmpty() || owners.stream().anyMatch(owner -> name.toString().endsWith(":" + owner))))
+                .forEach(name -> graphs.put(name, commit));
         var infos = new Changes();
         selected.data().forEach((name, data) -> {
             if (!selected.isNewest(data)) {
