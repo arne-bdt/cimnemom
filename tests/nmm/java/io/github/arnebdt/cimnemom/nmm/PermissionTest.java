@@ -794,6 +794,9 @@ class PermissionTest extends PermissionTestBase {
         for (var path : List.of("/datasets/", "/%64atasets/")) {
             assertProblem(as(SAM, "POST", path + dataset + "/unload", ""), 404, "not_found");
         }
+        // Anna can change data, but the official branch is for all users.
+        assertProblem(as(ANNA, "POST", "/datasets/" + dataset + "/unload", ""), 403, "forbidden");
+        assertProblem(as(ANNA, "POST", "/datasets/" + dataset + "/unload?branch=main", ""), 403, "forbidden");
         assertThat(as(BOSS, "POST", "/datasets/" + dataset + "/unload", "").statusCode()).isEqualTo(204);
         assertThat(as(SAM, "GET", "/datasets", null).body()).doesNotContain(dataset);
         assertThat(as(ANNA, "GET", "/datasets", null).body()).contains(dataset);

@@ -147,7 +147,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         assertThat(one.state(Selector.DEFAULT).names()).hasSize(10);
     }
 
-    // [utest->dsn~loaded-branches~1]
+    // [utest->dsn~loaded-branches~2]
     @Test
     void theBranchesOfAnOldDatabaseStayInMemory() throws Exception {
         try (var connection = POSTGRES.createConnection(""); var statement = connection.createStatement()) {

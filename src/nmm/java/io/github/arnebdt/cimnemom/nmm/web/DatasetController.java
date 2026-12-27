@@ -100,6 +100,13 @@ class DatasetController {
     @PostMapping({"/datasets/{name}/load", "/datasets/{name}/unload"})
     ResponseEntity<Void> load(@PathVariable String name, @RequestParam(required = false) String branch, HttpServletRequest request) {
         var function = request.getRequestURI().endsWith("/unload") ? "/unload" : "/load";
+        // Without the branch in the memory, nobody can read the official data.
+        if (function.equals("/unload") && !users.current().has(Right.CONFIGURE)) {
+            var known = users.protectedBranches(name);
+            if (branch == null ? !known.isEmpty() : known.contains(branch)) {
+                users.require(Right.APPROVE, "unload a protected branch");
+            }
+        }
         var parameter = branch == null ? "" : "?branch=" + StoreClient.encode(branch);
         store.send(HttpMethod.POST, path(name) + function + parameter, Requests.headers(request), new byte[0]).close();
         return ResponseEntity.noContent().build();

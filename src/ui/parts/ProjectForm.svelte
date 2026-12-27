@@ -1,5 +1,6 @@
 <script>
   import { Button, Checkbox, Select, SelectItem, TextArea, TextInput } from 'carbon-components-svelte'
+  import { isProtected } from '../lib/access.js'
   import { formOf, isOpen, problemOf, stepFrom } from '../lib/projects.js'
   /** The description of a new or an existing project. */
   let { project = null, others, branches, isBusy, text, send, cancel = null } = $props()
@@ -28,6 +29,12 @@
   <Select size="sm" labelText="Parent (it gets the changes)" bind:selected={form.parent}>
     {#each branches.filter((name) => name !== project?.branch) as name (name)}<SelectItem value={name} text={branchText(name)} />{/each}
   </Select>
+  {#if !project}
+    <Select size="sm" labelText="Branch with the changes" bind:selected={form.branch}>
+      <SelectItem value="" text="a new branch" />
+      {#each branches.filter((name) => name !== form.parent && !isProtected(name) && name !== 'main' && !others.some((other) => other.branch === name && !other.closed)) as name (name)}<SelectItem value={name} />{/each}
+    </Select>
+  {/if}
   <fieldset><TextArea rows={2} labelText="Description" bind:value={form.description} /></fieldset>
   {#if choices.length}
     <fieldset><legend class="bx--label">Projects that must be ready before</legend>

@@ -14,11 +14,8 @@ export function importPath(base, branch, kind = '') {
 
 /** The exchanges from which a difference can start, from new to old. After this exchange, the receiver of the file had the same data. */
 export function startsOf(log) {
-  const found = log.filter(({ result, models }) => result === 'DONE' && models.length).slice(0, 20)
-  const same = Object.groupBy(found, ({ time }) => showTime(time))
-  // Many files can arrive in one second.
-  const exact = ({ time }) => same[showTime(time)].length > 1 ? `, exactly ${time.slice(11).replace('Z', '')}` : ''
-  return found.map((item) => ({ id: item.id, text: `the ${item.type.toLowerCase()} of ${showTime(item.time)}${exact(item)}${item.receiver ? ` for ${item.receiver}` : ''} (${counted(item.models.length, 'model')})` }))
+  // Many files can arrive in one second. The number makes each text different.
+  return log.filter(({ result, models }) => result === 'DONE' && models.length).slice(0, 20).map((item) => ({ id: item.id, text: `the ${item.type.toLowerCase()} ${item.id} of ${showTime(item.time)}${item.receiver ? ` for ${item.receiver}` : ''} (${counted(item.models.length, 'model')})` }))
 }
 
 // [impl->dsn~receivers~1]
@@ -44,7 +41,7 @@ export function exportPath(base, context, isDifference, times = [], exchange = '
   return `${base}/cimxml?${parameters}`
 }
 
-// [impl->dsn~ui-export~3]
+// [impl->dsn~ui-export~4]
 export const FORMATS = [['cimxml', 'CIMXML models (.cimxml.zip)'], ['jsonld', 'JSON-LD for other RDF databases (.jsonld.gz)'], ['jelly', 'Jelly for other RDF databases (.jelly.gz)']]
 
 export function viewPath(base, context, format) {

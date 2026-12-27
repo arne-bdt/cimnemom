@@ -11,7 +11,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      CIMNEMOM_LOGIN_ADDRESS: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:8180}
+      CIMNEMOM_ADDRESS: ${CIMNEMOM_ADDRESS:-http://localhost:${CIMNEMOM_PORT:-8080}}
+      CIMNEMOM_LOGIN_ADDRESS: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:${CIMNEMOM_LOGIN_PORT:-8180}}
     secrets: [login-admin-password]
     networks: [login]
     depends_on: {nmm: {condition: service_healthy}, login: {condition: service_healthy}}

@@ -13,7 +13,7 @@ Each requirement in the list has a priority:
 
 This page is a plan. It is not a specification. The approved items in [the requirements](requirements/features.md) tell you what cimnemom must do. A milestone can change until its items have the status `approved`. The tables describe the goal of a milestone. The text above each table tells which parts operate now and which parts are open.
 
-The study [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases.md) compares the present state with the work of grid engineers. It also proposes the next parts.
+The study [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases.md) compares the state of 2026-12-26 with the work of grid engineers. It also proposes the next parts.
 
 The order of the milestones follows one idea. First, cimnemom stores and supplies correct data through standard interfaces. Then it adds control, planning functions and a web interface.
 
@@ -110,7 +110,7 @@ These parts operate: [boundaries](design/contexts.md), new objects with permanen
 
 Goal: Many users can prepare changes at the same time without an effect on shared data.
 
-[Branches and temporary branches](design/versions.md) operate as work areas. A user can update them from their parent and solve conflicts. A comparison of two selected work areas is open. Rules for a view, shared temporary branches and a summary of a work area are also open.
+[Branches and temporary branches](design/versions.md) operate as work areas. A user can update them from their parent and solve conflicts. The page "Compare" compares any two of them. Rules for a view, shared temporary branches and a summary of a work area are also open.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|

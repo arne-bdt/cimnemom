@@ -265,13 +265,15 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~10`
+`dsn~cimxml-interface~11`
 
 Status: approved
 
 `POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service reads the full models first. It then tries the difference models until all are applied or none fits. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
+
+The response header `Cimnemom-Left-Out` contains the number of the models that the context leaves out, for example results that do not agree with newer data. An export with the parameter `graph` does not count them. If the receiver has all models, the status is 204 without a file.
 
 An export can add rows to the register. A repeated request gives the same models. The size limit applies to the data after decompression, and to all files of an archive together.
 

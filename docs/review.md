@@ -96,6 +96,8 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R303 | 2026-12-27 | An export can start from an entry of the exchange log. For an entry with a receiver, all earlier exports to this receiver count. | A file with differences does not contain the data that did not change. The models of one entry alone thus do not tell what the receiver has. | `dsn~receivers~1` |
 | R304 | 2026-12-27 | The import offers to combine changes only if all models of the request can start from one commit. | A review found that a part of an archive had no effect after the combination, and no message told it. | `dsn~difference-model-import~8` |
 | R305 | 2026-12-27 | An import does not use a model as a base if its commit was in a temporary branch that disappeared. | A review found that a difference then replaced the complete grid with its own statements. | `dsn~difference-model-import~8` |
+| R306 | 2026-12-27 | Only a model manager or a model administrator can unload a protected branch. Other branches stay free. | A review found that each modeler could take the official data away from all users with one click. | `dsn~loaded-branches~2` |
+| R307 | 2026-12-27 | An export for a receiver that has all data gives the status 204, and not an error. | An import without a change also gives 204. The page showed a red error, although all was correct. | `dsn~cimxml-interface~11` |
 
 ## Questions
 

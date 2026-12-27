@@ -62,7 +62,7 @@ public interface EventLog {
     void append(long number, List<Entry> entries, Collection<UUID> deleted);
 
     /** The branches that must be in memory. */
-    // [impl->dsn~loaded-branches~1]
+    // [impl->dsn~loaded-branches~2]
     Set<String> loaded();
 
     /** Record the decision of a user to load or to unload branches. */

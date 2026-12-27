@@ -96,7 +96,7 @@ public class Datasets {
 
     /** Get the changes of other servers, and load the branches that a user wants in memory. This also occurs after the start. */
     // [impl->dsn~more-servers~2]
-    // [impl->dsn~loaded-branches~1]
+    // [impl->dsn~loaded-branches~2]
     @Scheduled(fixedDelayString = "${store.refresh-interval:1s}")
     public void refresh() {
         var loaded = logs.loaded();

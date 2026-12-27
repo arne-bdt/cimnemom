@@ -42,7 +42,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~10]
+// [impl->dsn~cimxml-interface~11]
 @RestController
 class CimXmlController {
 
@@ -185,6 +185,7 @@ class CimXmlController {
                 return null;
             }
             var prepared = exports.context(dataset, context, graphs, content, record);
+            response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));
             if (graphs != null && prepared.files().size() == 1) {
                 writeDocument(prepared, response);
             } else {
@@ -226,6 +227,10 @@ class CimXmlController {
 
     private void writeArchive(ModelExport.Prepared prepared, HttpServletResponse response) throws IOException {
         response.setHeader(HttpHeaders.ETAG, "\"" + prepared.context().commit() + "\"");
+        if (prepared.files().isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            return;
+        }
         response.setBufferSize(BYTES_BEFORE_SENDING);
         response.setContentType(Archives.ZIP);
         attachment(response, prepared.dataset() + ".cimxml.zip");

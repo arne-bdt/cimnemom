@@ -8,6 +8,7 @@
   import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
   import { factsQuery, identifier, linkCountsQuery, readFacts, readSearch, searchQuery } from '../lib/objects.js'
   import { useTerms } from '../lib/terms.svelte.js'
+  import { otherUnit } from '../lib/units.js'
   import { homes, localName } from '@cimnemom/cim'
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
@@ -173,6 +174,8 @@
                     {#if field.kind === 'choice' && form.inputOf(section, field) && terms.get(form.inputOf(section, field))?.comment}<p class="quiet">{terms.get(form.inputOf(section, field)).comment}</p>{/if}
                   {:else if field.kind === 'value'}
                     <TextInput size="sm" labelText={label} value={form.inputOf(section, field)} invalid={form.problems.has(key)} invalidText={form.problems.get(key) ?? ''} on:input={(event) => enter(key, `${event.detail ?? ''}`)} />
+                    {const same = $derived(otherUnit(form.inputOf(section, field), term?.unit))}
+                    {#if same}<p class="quiet">This is {same}.</p>{/if}
                   {:else}
                     <TextInput size="sm" readonly labelText={labels.get(field.property)} value={isNew && field.name === 'IdentifiedObject.mRID' ? form.object.slice(9) : field.before.map((value) => value.value).join(', ')} />
                   {/if}

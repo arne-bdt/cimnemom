@@ -89,8 +89,10 @@ export async function readResults(path, signal) {
 }
 
 /** Get a file. An error becomes a message and not a file with an error text. */
+/** @returns null if the server has nothing to send */
 export async function download(path) {
   const response = await send(path, {})
+  if (response.status === 204) return null
   const name = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
   return { content: await response.blob(), name, type: response.headers.get('Content-Type') ?? '',
     leftOut: Number(response.headers.get('Cimnemom-Left-Out') ?? 0) }

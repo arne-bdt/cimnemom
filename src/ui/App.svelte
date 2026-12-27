@@ -240,7 +240,7 @@
     <p>The server keeps changes in its memory until you save them. It deletes them after some time without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
   {:else if needsData && !isLoaded}
     <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
-    <p>Its data is in the database, but not in the memory of the server. <a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a></p>
+    <p>Its data is in the database, but not in the memory of the server. {#if session?.rights.includes('EDIT') || session?.rights.includes('CONFIGURE')}<a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a>{:else}Ask a modeler to load the branch.{/if}</p>
   {:else if needsData && data.problem}
     <Problem error={data.problem} />
   {:else if !data.datasets.length && !view.isGlobal}

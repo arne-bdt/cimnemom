@@ -179,7 +179,9 @@ test('a user can import, find, compare and export data', async ({ page, browserN
   })
   await test.step('unload and load the branch', async () => {
     await area('Files')
-    await page.getByRole('button', { name: 'Unload' }).click()
+    await page.getByRole('button', { name: 'Unload', exact: true }).click()
+    await expect(page.getByRole('dialog')).toContainText('no user can see its data')
+    await page.getByRole('button', { name: 'Unload the branch' }).click()
     await done('Unload')
     await area('Models')
     await expect(heading('The branch main is not loaded')).toBeVisible()
@@ -193,7 +195,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     expect((await download).suggestedFilename()).toMatch(/\.cimxml\.zip$/)
     await done('Export')
   })
-  // [utest->dsn~ui-export~3]
+  // [utest->dsn~ui-export~4]
   await test.step('export the view for a different database', async () => {
     for (const format of ['jelly', 'jsonld']) {
       await page.getByLabel('Format').selectOption(format)
@@ -350,7 +352,7 @@ test('a user can combine two differences that start from the same version', asyn
   await page.goto(`/?dataset=${dataset}&view=files`)
   await page.getByText('Only the differences from an earlier version').click()
   const receiver = page.getByLabel('The receiver has')
-  await receiver.selectOption({ label: await receiver.locator('option').filter({ hasText: 'the import of' }).last().textContent() })
+  await receiver.selectOption({ label: await receiver.locator('option').filter({ hasText: /the import \d+ of/ }).last().textContent() })
   const download = page.waitForEvent('download')
   await button('Export models').click()
   expect(readFileSync(await (await download).path()).length).toBeGreaterThan(500)
@@ -364,7 +366,7 @@ test('a user can combine two differences that start from the same version', asyn
   await expect(table('Last imports and exports').getByRole('row').nth(1)).toContainText('Centre A')
   // Now this receiver has all data.
   await button('Export models').click()
-  await expect(page.locator('.bx--inline-notification--error')).toContainText('There is no difference')
+  await expect(page.locator('.bx--inline-notification--success')).toContainText('There is no difference')
   expect(problems).toEqual([])
 })
 
@@ -458,7 +460,7 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
   })
-  // [utest->dsn~ui-export~3]
+  // [utest->dsn~ui-export~4]
   await test.step('export a scenario', async () => {
     await button(`Export ${one}`).click()
     await page.getByText('Only the first time as full models').click()
@@ -867,7 +869,7 @@ test('a user sees that the data changed, and can let the view reload automatical
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-projects~1]
+// [utest->dsn~ui-projects~2]
 test('a planner can see and solve the conflicts of projects', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, area, files } = start(page, browserName)
   const STATION = 'urn:uuid:10000000-0000-4000-8000-000000000001'
@@ -887,6 +889,20 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     await button('Make the project').click()
     await expect(heading('Wind park')).toBeVisible()
     await expect(page.getByText('project-wind-park', { exact: true })).toBeVisible()
+  })
+  await test.step('make a project with an existing branch', async () => {
+    const windPark = page.url()
+    await send('version/branches', { name: 'my-plan', from: 'main' })
+    await area('Projects')
+    await page.reload()
+    await button('New project').click()
+    await page.getByLabel('Title', { exact: true }).fill('Own plan')
+    await page.getByLabel('Target date').fill('2051-01-01')
+    await page.getByLabel('Branch with the changes').selectOption('my-plan')
+    await button('Make the project').click()
+    await expect(heading('Own plan')).toBeVisible()
+    await expect(page.getByText('my-plan', { exact: true })).toBeVisible()
+    await page.goto(windPark)
   })
   await test.step('see a conflict with a different project', async () => {
     await send('projects', { title: 'New name', branch: 'new-name', target: '2049-01-01' })
@@ -1001,6 +1017,9 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByRole('heading', { name: 'Result', exact: true })).toHaveCount(0)
   })
   await test.step('calculate two times together', async () => {
+    // With one scenario time, there is nothing to compare.
+    await page.goto(`/?dataset=${dataset}&view=differences`)
+    await expect(page.getByText('These are the same data.')).toBeVisible()
     const later = unzip(zip('grids'), 'Svedala_SSH').replace(/(FullModel rdf:about=")[^"]*/, '$1urn:uuid:30000000-0000-4000-8000-0000000000aa').replace(/(Model\.scenarioTime>)[^<]*/, '$12030-01-01T00:30:00Z')
     await send('POST', `/${dataset}/cimxml`, later, 'application/xml')
     await page.goto(`/?dataset=${dataset}&view=calculation&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)

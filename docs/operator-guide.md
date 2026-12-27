@@ -72,7 +72,7 @@ Use a different installation for tests, for example before an update. Each one n
 CIMNEMOM_PORT=8090 docker compose -p cimnemom-test up --build --detach --wait
 ```
 
-Use a second copy of the repository, with its own directories `secrets` and `backups`. With the login, also set `CIMNEMOM_LOGIN_PORT=8190`, `CIMNEMOM_LOGIN_ADDRESS=http://localhost:8190` and `CIMNEMOM_ADDRESS=http://localhost:8090`. To fill the test installation with real data, [restore a backup](#save-and-restore-the-data) in it.
+Use a second copy of the repository, with its own directories `secrets` and `backups`. With the login, also set `CIMNEMOM_LOGIN_PORT=8190`. To fill the test installation with real data, [restore a backup](#save-and-restore-the-data) in it.
 
 ## Add the login
 

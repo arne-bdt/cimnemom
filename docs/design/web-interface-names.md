@@ -19,13 +19,13 @@ Covers:
 Needs: impl, utest
 
 ### Units and Numbers
-`dsn~ui-units~1`
+`dsn~ui-units~2`
 
 Status: approved
 
 The unit comes from the parts `unit` and `multiplier` of the datatype in the schema. The page shows its usual symbol, for example `Ω` for `ohm`.
 
-In a table with objects, the header contains the unit. If all values of a column are very small or very large, the page selects a different prefix, for example mS for S. This prefix applies to the complete column. For one value on a page, the unit is next to the number. The field of a form always uses the unit of the schema, because the user enters the stored value.
+In a table with objects, the header contains the unit. If all values of a column are very small or very large, the page selects a different prefix, for example mS for S. This prefix applies to the complete column. For one value on a page, the unit is next to the number. The field of a form always uses the unit of the schema, because the user enters the stored value. If the tables show a different prefix, the text below the field shows the same value with this prefix.
 
 Numbers are at the right side of their column.
 

@@ -379,7 +379,7 @@ final class ContextResolution {
                 return;
             }
             throw new VersionException(Code.MODEL_CONFLICT, "The context needs two versions of the same data: " + text(known.data()) + " is " + known.reason()
-                    + ", and " + text(data) + " is " + reason + ". Select fewer authorities, or use the parameter start or model.");
+                    + ", and " + text(data) + " is " + reason + ". Select fewer authorities, or one start for the context. If one of the two is a boundary or common data, import it again and select this content.");
         }
         chosen.put(data.part().series(), new Chosen(data, isNewest(data), reason, null, null));
         dependencies.unknown(data).forEach(id -> missing.add(new Missing(data, id)));

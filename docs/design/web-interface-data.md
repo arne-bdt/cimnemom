@@ -237,7 +237,7 @@ Needs: impl, utest
 
 Status: approved
 
-The files page shows each branch with its state and with one button to load or unload it. If the selected branch is not loaded, the pages with data show a link to this list. The history is always available.
+The files page shows each branch with its state and with one button to load or unload it. Before it unloads a branch, the page explains the effect on all users and asks. If the selected branch is not loaded, the pages with data show a link to this list. A user who cannot load a branch sees whom to ask. The history is always available.
 
 Covers:
 - `req~ui-load-branches~1`
@@ -245,11 +245,11 @@ Covers:
 Needs: impl, utest
 
 ### Exports in the Web Interface
-`dsn~ui-export~3`
+`dsn~ui-export~4`
 
 Status: approved
 
-On the files page, the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the models of this exchange as the [base](model-exchange.md#export-of-a-difference-model). An exchange with more than 100 models is not in the list, because the address would be too long. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
+On the files page, the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the [number of this exchange](model-exchange.md#receivers-of-exports). If the receiver has all data, the page tells it, and this is not an error. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. Before the export, the page warns if data of the context is left out or missing, with a link to the reasons. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
 
 Covers:
 - `req~ui-export~1`

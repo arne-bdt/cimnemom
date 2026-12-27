@@ -10,7 +10,7 @@ const DATATYPES = { PerCent: '%', PU: 'pu' }
 
 const symbolOf = (unit) => unit.split(/Per(?=[A-Za-z])/).map((part) => SYMBOLS[part] ?? part).join('/')
 
-// [impl->dsn~ui-units~1]
+// [impl->dsn~ui-units~2]
 /**
  * The unit of a property.
  * @param unit       the name in the schema, for example "VPerVAr"
@@ -52,6 +52,12 @@ export function scaleOf(values, unit) {
 
 const NUMBERS = /#(float|double|decimal|integer|int|long|short|byte|nonNegativeInteger|positiveInteger|unsigned\w+)$/
 export const isNumeric = (datatype = '') => NUMBERS.test(datatype)
+
+/** The same quantity with the unit that the tables show, or an empty text if this is the unit of the schema. The user can enter a decimal comma. */
+export function otherUnit(input, unit) {
+  const value = input.trim().replace(',', '.')
+  return unit && scaleOf([value], unit).text !== unit.text ? showQuantity(value, unit) : ''
+}
 
 /** A value with its unit, for texts that are not a part of a page with elements. */
 export function showQuantity(value, unit) {

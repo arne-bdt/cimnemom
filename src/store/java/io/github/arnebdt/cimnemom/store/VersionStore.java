@@ -485,7 +485,7 @@ public final class VersionStore {
      *
      * @param branch the name of the branch, or null for all branches
      */
-    // [impl->dsn~loaded-branches~1]
+    // [impl->dsn~loaded-branches~2]
     public void setLoaded(String branch, boolean isLoaded, String author) {
         refresh();
         if (branch != null) {
@@ -519,7 +519,7 @@ public final class VersionStore {
     }
 
     /** Use the decisions of a different server, and load all missing data in a different thread. */
-    // [impl->dsn~loaded-branches~1]
+    // [impl->dsn~loaded-branches~2]
     void load(Set<String> expected) {
         if (!loaded.equals(expected)) {
             readLoaded();

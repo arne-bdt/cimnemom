@@ -59,5 +59,5 @@ fi
 remove_program
 trap - EXIT
 touch /tmp/ready
-echo "The demo is ready: http://localhost:8080. The users are uma, mona, max and ada. The password is $password."
+echo "The demo is ready: $CIMNEMOM_ADDRESS. The users are uma, mona, max and ada. The password is $password."
 exec sleep infinity

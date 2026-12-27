@@ -195,13 +195,13 @@ Covers:
 Needs: impl, utest
 
 ### Pages of the Projects
-`dsn~ui-projects~1`
+`dsn~ui-projects~2`
 
 Status: approved
 
 | Page | Content |
 |---|---|
-| List of projects | A time line, a table with one column for each check, a form for a new project, and the calculation of the future grid |
+| List of projects | A time line, a table with one column for each check, a form for a new project, and the calculation of the future grid. The new project gets a new branch or an existing one |
 | Project | The description, the findings with the values of all sides, the next steps and the history |
 
 The time line shows a shape and a color for the most important finding, and the table contains the same information as text. The page of a project tells to which grid the results of the rules apply. If a result is not complete, the page reads it again after 3 seconds.

@@ -37,14 +37,14 @@ class DatasetsController {
     }
 
     /** Load one branch or all branches of a dataset into the memory. The answer comes after the end of the operation. */
-    // [impl->dsn~loaded-branches~1]
+    // [impl->dsn~loaded-branches~2]
     @PostMapping("/datasets/{name}/load")
     ResponseEntity<Void> load(@PathVariable String name, @RequestParam(required = false) String branch, HttpServletRequest request) {
         return setLoaded(name, branch, true, request);
     }
 
     /** Release the memory of one branch or of all branches of a dataset. The data stays in the database. */
-    // [impl->dsn~loaded-branches~1]
+    // [impl->dsn~loaded-branches~2]
     @PostMapping("/datasets/{name}/unload")
     ResponseEntity<Void> unload(@PathVariable String name, @RequestParam(required = false) String branch, HttpServletRequest request) {
         return setLoaded(name, branch, false, request);

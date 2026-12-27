@@ -8,7 +8,7 @@ afterEach(() => { access.setSession(null); vi.unstubAllGlobals() })
 const project = (more) => ({ id: 'a', branch: 'project-a', title: 'A', target: '2030-01-01', parent: 'main', needs: [], status: 'PLANNED', closed: false, ...more })
 const view = (more, rest) => ({ project: project(more), ...rest })
 
-// [utest->dsn~ui-projects~1]
+// [utest->dsn~ui-projects~2]
 test('a cell shows the most important result', () => {
   const counts = { PARENT: { WARNING: 1, INFO: 5 }, PROJECTS: { CONFLICT: 2 } }
   expect(projects.cellOf(counts, 'PARENT')).toEqual({ style: 'outdated', sign: '▲', text: '1 warning' })
@@ -69,6 +69,7 @@ test('a form sends only the changed members', () => {
   const old = project({ description: 'text', needs: ['x'] })
   expect(projects.stepFrom({ ...projects.formOf(old), title: ' New ', description: '' }, old)).toEqual({ title: 'New', description: '' })
   expect(projects.stepFrom({ ...projects.formOf(old), needs: [] }, old)).toEqual({ needs: [] })
+  expect(projects.stepFrom({ ...projects.formOf(), title: 'New', target: '2030-01-01', branch: 'plan' })).toEqual({ branch: 'plan', title: 'New', target: '2030-01-01', parent: 'main' })
   expect(projects.stepFrom({ ...projects.formOf(), title: 'New', target: '2030-01-01' })).toEqual({ title: 'New', target: '2030-01-01', parent: 'main' })
   expect(projects.problemOf(projects.formOf())).not.toBe('')
   expect(projects.problemOf(projects.formOf(old))).toBe('')

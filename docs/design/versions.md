@@ -16,11 +16,13 @@ Covers:
 Needs: impl, utest
 
 ### Loaded Branches
-`dsn~loaded-branches~1`
+`dsn~loaded-branches~2`
 
 Status: approved
 
 `POST /datasets/{name}/load` loads all branches of a dataset, and `/unload` releases them. The parameter `branch` selects one branch. The answer to `load` comes when the data is in memory. The table `loaded_branch` records each loaded branch with the time and the author. A new branch and a new dataset are loaded.
+
+To unload a [protected branch](login.md), or all branches with a protected one, a user needs the right APPROVE or CONFIGURE. Without the official data in the memory, nobody can work.
 
 Each second, a server compares its memory with this table. Thus all servers follow the decision, also after a start. No server unloads a branch automatically.
 

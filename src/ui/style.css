@@ -21,7 +21,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .bar > *, .row > * { flex: 0 1 auto; width: auto; }
 .quiet { color: var(--cds-text-secondary); font-size: .9em; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.scroll { overflow-x: auto; margin-bottom: 1rem; }
+/* The position keeps the hidden texts for screen readers inside of the table. */
+.scroll { position: relative; overflow-x: auto; margin-bottom: 1rem; }
 .scroll td, .scroll tbody th { white-space: nowrap; vertical-align: top; }
 .scroll tbody th { font-weight: 600; text-align: left; }
 .scroll .text { white-space: normal; min-width: 12rem; }

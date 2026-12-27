@@ -93,7 +93,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(difference).contains("dm:DifferenceModel rdf:about=\"" + modelOf(third)).contains("Supersedes rdf:resource=\"urn:uuid:" + EQ).doesNotContain(second).contains(">v1<").contains(">v3<");
         assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&difference=true", null).body()).contains(second).contains(">v2<");
         // The receiver has the newest model already, or the server does not know its model.
-        assertProblem(send("GET", "/" + dataset + "/cimxml" + parameters + modelOf(third), null), 404, "not_found");
+        assertThat(send("GET", "/" + dataset + "/cimxml" + parameters + modelOf(third), null).statusCode()).isEqualTo(204);
         assertProblem(send("GET", "/" + dataset + "/cimxml" + parameters + "urn:uuid:" + id('f'), null), 404, "not_found");
         assertProblem(send("GET", "/" + dataset + "/cimxml" + parameters + "urn:uuid:" + EQ + "&base=" + second, null), 400, "invalid");
         assertProblem(send("GET", "/" + dataset + "/cimxml?base=" + second, null), 400, "invalid");
@@ -117,7 +117,7 @@ class ExchangeTest extends GridTestBase {
         // The last exchanged version is the one of B, but A does not have it.
         assertThat(send("GET", path + "Centre%20A&difference=true", null).body()).contains("Supersedes rdf:resource=\"" + modelOf(all)).contains(">eq<").contains(">eq 3<");
         assertThat(send("GET", path + "B&difference=true", null).body()).contains(">eq 2<").contains(">eq 3<");
-        assertProblem(send("GET", path + "B&difference=true", null), 404, "not_found");
+        assertThat(send("GET", path + "B&difference=true", null).statusCode()).isEqualTo(204);
         assertThat(JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body()).get(0).get("result").asString()).isEqualTo("NO_CHANGE");
         // A new receiver gets the complete model.
         assertThat(send("GET", path + "C&difference=true", null).body()).contains("md:FullModel");
@@ -147,7 +147,7 @@ class ExchangeTest extends GridTestBase {
         edit("SSH", "ssh 3");
         send("GET", "/" + dataset + "/cimxml?difference=true&receiver=A", null);
         // The last file did not arrive. The receiver still has the EQ from the first export.
-        assertProblem(send("GET", path + second + "&graph=cgmes:model:EQ", null), 404, "not_found");
+        assertThat(send("GET", path + second + "&graph=cgmes:model:EQ", null).statusCode()).isEqualTo(204);
         assertThat(send("GET", path + second + "&graph=cgmes:model:SSH", null).body()).contains(">ssh 2<", ">ssh 3<");
         assertProblem(send("GET", path + "999999999", null), 404, "not_found");
         assertProblem(send("GET", path + second + "&base=urn:uuid:" + EQ, null), 400, "invalid");
@@ -356,6 +356,8 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("TP", "").body()).contains("tp");
         loadSecondSsh();
         assertThat(versions(context("").get("leftOut"))).containsExactly("SV 1", "TP 1");
+        // The user must know that the file does not contain them.
+        assertThat(send("GET", "/" + dataset + "/cimxml", null).headers().firstValue("Cimnemom-Left-Out")).contains("2");
         assertProblem(select("TP", ""), 409, "model_conflict");
     }
 

@@ -24,6 +24,8 @@ You need Docker with Compose and a copy of this repository. One command starts c
 docker compose -f compose.demo.yaml up --build --wait
 ```
 
+Does a different program use the port 8080 or 8180? Then set the environment variables `CIMNEMOM_PORT` and `CIMNEMOM_LOGIN_PORT` before the first start.
+
 Open `http://localhost:8080`. The password of each user is `cimnemom-demo`:
 
 | User | Role | Examples |

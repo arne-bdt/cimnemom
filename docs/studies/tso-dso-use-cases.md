@@ -4,6 +4,8 @@ Date: 2026-12-26
 
 This study compares cimnemom with the processes of ENTSO-E and with the daily work of grid engineers. An agent wrote it. It is not a specification, and its proposals are not approved.
 
+The text describes the state of this date. Since then, the proposals P1 to P9 are built. Thus some parts that this study calls missing exist now.
+
 ## Result
 
 - **cimnemom is a good base for the work of a TSO before the exchange of models.** An engineer can keep one grid with many hours, calculate a full day, examine it with rules, and export it.
@@ -125,8 +127,6 @@ We recommend to keep this limit. The [guide of ENTSO-E](https://eepublicdownload
 ## Proposals
 
 The project owner decides which proposals become requirements. The effort is an estimate relative to the parts that exist.
-
-The experiments show the state before these changes. Since then, P1 to P9 are built.
 
 | Number | Proposal | Use cases | Effort |
 |---|---|---|---|

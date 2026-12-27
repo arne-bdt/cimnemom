@@ -31,7 +31,9 @@
     return async (signal) => {
       const [entries, calculations] = await Promise.all([wanted.at && wanted.at !== current.at ? differences.readEntries(now.base, wanted.at, signal) : now.entries,
         may('EDIT') ? readCalculations(now.base, signal).catch(() => []) : []])
-      const here = model.withTime(current, now.entries)
+      // With only one scenario time, the page also needs it to compare the two states.
+      const own = model.withTime(current, now.entries)
+      const here = { ...own, scenarioTime: own.scenarioTime || (model.scenarioTimes(now.entries.filter((entry) => !own.mas.length || own.mas.includes(entry.data.mas))).at(-1) ?? '') }
       const there = differences.selectionOf(here, wanted, entries)
       const results = calculations.filter((item) => item.branch && item.status === 'DONE').map((item) => ({ at: `branch=${item.branch}`, text: `the power flow of ${model.showTime(item.created)}` }))
       const facts = { here, there, times: model.scenarioTimes(entries.filter((entry) => !there.mas.length || there.mas.includes(entry.data.mas))), results }

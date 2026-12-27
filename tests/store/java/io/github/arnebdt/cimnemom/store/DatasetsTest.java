@@ -98,7 +98,7 @@ class DatasetsTest {
         assertThat(condition.getAsBoolean()).isTrue();
     }
 
-    // [utest->dsn~loaded-branches~1]
+    // [utest->dsn~loaded-branches~2]
     @Test
     void aUserDecidesWhichBranchesAreInMemory() throws Exception {
         var one = server(logs);

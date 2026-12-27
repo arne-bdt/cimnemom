@@ -1,13 +1,15 @@
 <script>
-  import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextInput } from 'carbon-components-svelte'
-  import { CONTENTS, may, mayChange, saveContent, whoChanges } from '../lib/access.js'
+  import { Button, Checkbox, InlineLoading, InlineNotification, Modal, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { CONTENTS, may, mayChange, mayMerge, saveContent, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
   import { describeFile, exportPath, FORMATS, importPath, loadPath, receiversOf, runSteps, save, startsOf, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
+  import { openContext } from '../lib/view.js'
   import { createBranch, isEdit, problemOfBranch, readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import ExternalNames from '../parts/ExternalNames.svelte'
+  import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   import TimeResolutions from '../parts/TimeResolutions.svelte'
@@ -86,6 +88,7 @@
   })
   const exportFiles = () => run([['Export', async () => {
     const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times, start, receiver) : viewPath(data.base, parameters, format))
+    if (!file) return 'There is no difference. The receiver has all data.'
     save(file.name, file.content)
     return describeFile(file)
   }]])
@@ -114,6 +117,8 @@
     return CONTENTS[content][1]
   }]])
   const otherContent = $derived(data.session.content === 'OFFICIAL' ? 'TEST' : 'OFFICIAL')
+  /** The branch that the user wants to unload. */
+  let unloaded = $state.raw(null)
   const setLoaded = (ref, isLoaded) => run([[`${isLoaded ? 'Unload' : 'Load'} the branch ${ref.name}`, async () => {
     await change(loadPath(data.dataset, ref.name, isLoaded), { author })
     return isLoaded ? 'The branch is not in the memory. Its data stays in the database.' : 'The branch is ready.'
@@ -131,6 +136,11 @@
     read(`${data.base}/schemas?${new URLSearchParams({ branch })}`, request.signal).then((list) => { known = { place: now, list }; schemaProblem = null })
       .catch((error) => { if (error.name !== 'AbortError') schemaProblem = error })
     return () => request.abort()
+  })
+  const loadReport = $derived.by(() => {
+    void changes
+    const [now, wanted] = [data, selection]
+    return async (signal) => (await openContext(now, wanted, signal)).report
   })
   const loadLog = $derived.by(() => {
     void changes
@@ -158,7 +168,7 @@
           <li><strong>Import the common data and the boundaries</strong>, if your grids use them.{@render modeler()}</li>
           <li><strong>Import the grids.</strong>{@render modeler()}</li>
         </ol>
-      {:else}<p>The RDFS files tell the server how to read the models. You find them in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">ENTSO-E Application Profiles Library</a>.{#if !may('CONFIGURE')} Only a model administrator can add them.{/if}</p>{/if}
+      {:else}<p>The RDFS files tell the server how to read the models. You find them in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">ENTSO-E Application Profiles Library</a>.{#if !may('CONFIGURE')}{' '}Only a model administrator can add them.{/if}</p>{/if}
       {#if isBranch && may('CONFIGURE')}{@render picker('schemas', 'Add schemas', '.rdf,.zip', `${data.base}/schemas?${new URLSearchParams({ branch })}`)}{/if}
       {#if schemaProblem}<p class="problem">{schemaProblem.message}</p>{/if}
       {#if schemas?.length}
@@ -172,7 +182,7 @@
     </section>
   {/if}
 {/snippet}
-{#snippet modeler()}{#if !may('EDIT')} Only a modeler can do this step.{/if}{/snippet}
+{#snippet modeler()}{#if !may('EDIT')}{' '}Only a modeler can do this step.{/if}{/snippet}
 
 <h1>Files</h1>
 <div aria-live="polite">
@@ -216,7 +226,7 @@
   {#if data.entries.length && isLoaded}
     <section>
       <h2>Export</h2>
-      <p>The export contains all models of the context.
+      <p>The export contains all models of the context. A result that does not agree with newer data is not in it.
         {format === 'cimxml' ? 'Changed data gets a new version and a new model identifier.' : 'Each profile is one named graph, with the same names as in the queries here.'}</p>
       <ContextForm entries={data.entries} {selection} {navigate} />
       <Select size="sm" labelText="Format" bind:selected={format}>
@@ -234,6 +244,7 @@
         {#if isDifference}<Select size="sm" labelText="The receiver has" helperText={hasNoStarts ? 'The list of the last exchanges is not available now.' : 'Data without an earlier version is complete in the file.'} bind:selected={start}>
           <SelectItem value="" text={receiver.trim() ? 'all that it got before' : 'the last exchanged version'} />{#each starts as { id, text } (id)}<SelectItem value={`${id}`} {text} />{/each}
         </Select>{/if}{/if}
+      {#if !times?.times.length}<Loader load={loadReport}>{#snippet children(report)}<Gaps {report} {selection} />{/snippet}</Loader>{/if}
       <Button size="small" disabled={Boolean(task)} on:click={exportFiles}>Export models</Button>
     </section>
   {/if}
@@ -258,16 +269,22 @@
     <Table label="Branches" columns={['Name', 'State', 'Action']}>
       {#each data.refs.filter((ref) => ref.type === 'branch') as ref (ref.name)}
         <tr><th scope="row">{ref.name}</th><td>{ref.loaded ? 'loaded' : 'not loaded'}</td>
-          <td>{#if may('EDIT') || may('CONFIGURE')}<Button kind="ghost" size="small" disabled={Boolean(task)} on:click={() => setLoaded(ref, ref.loaded)}>{ref.loaded ? 'Unload' : 'Load'}</Button>{/if}</td></tr>
+          <td>{#if ref.loaded ? may('CONFIGURE') || may('EDIT') && mayMerge(ref.name) : may('EDIT') || may('CONFIGURE')}<Button kind="ghost" size="small" disabled={Boolean(task)} on:click={() => { if (ref.loaded) unloaded = ref; else setLoaded(ref, false) }}>{ref.loaded ? 'Unload' : 'Load'}</Button>{/if}</td></tr>
       {/each}
     </Table>
     {#if may('EDIT') && !isEdit(selection)}
       <form class="row" onsubmit={makeBranch}>
         <TextInput size="sm" labelText="Name of the new branch" helperText={`It starts with the version that you see now: ${(selection.at || 'branch=main').replace('=', ' ')}.`} bind:value={newBranch} />
         <Button type="submit" size="small" kind="tertiary" disabled={Boolean(task) || Boolean(branchProblem)}>Make a branch</Button>
+        {#if newBranch.trim() && branchProblem}<span class="problem" role="status">{branchProblem}</span>{/if}
       </form>
     {/if}
   </section>
+
+  <Modal danger size="sm" open={Boolean(unloaded)} modalHeading={`Unload the branch ${unloaded?.name}?`} primaryButtonText="Unload the branch" secondaryButtonText="Keep it"
+    on:click:button--secondary={() => { unloaded = null }} on:close={() => { unloaded = null }} on:submit={() => { const ref = unloaded; unloaded = null; setLoaded(ref, true) }}>
+    <p>Then no user can see its data until somebody loads it again. The data stays in the database.</p>
+  </Modal>
 
   {#if schemas?.length || schemaProblem}{@render schemaSection()}{/if}
 
@@ -276,9 +293,9 @@
     <Loader load={loadLog}>
       {#snippet children(log)}
         {#if log.length}
-          <Table label="Last imports and exports" columns={['Time', 'Type', 'Result', 'Author', 'Receiver', 'Models']}>
+          <Table label="Last imports and exports" columns={[{ text: 'Number', isNumber: true }, 'Time', 'Type', 'Result', 'Author', 'Receiver', 'Models']}>
             {#each log.slice(0, 20) as item}
-              <tr><td><Time time={item.time} /></td><td>{item.type.toLowerCase()}</td><td class="text">{RESULTS[item.result] ?? item.result.toLowerCase()}{item.detail ? `: ${item.detail}` : ''}</td><td>{item.author}</td><td>{item.receiver ?? ''}</td><td class="number">{item.models.length}</td></tr>
+              <tr><td class="number">{item.id}</td><td><Time time={item.time} /></td><td>{item.type.toLowerCase()}</td><td class="text">{RESULTS[item.result] ?? item.result.toLowerCase()}{item.detail ? `: ${item.detail}` : ''}</td><td>{item.author}</td><td>{item.receiver ?? ''}</td><td class="number">{item.models.length}</td></tr>
             {/each}
           </Table>
         {:else}<p>There was no import and no export.</p>{/if}

@@ -35,7 +35,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Writes the models of a context as CIMXML for other systems. */
-// [impl->dsn~cimxml-interface~10]
+// [impl->dsn~cimxml-interface~11]
 @Component
 public class ModelExport {
 
@@ -91,6 +91,7 @@ public class ModelExport {
     /**
      * The files that an export can write.
      *
+     * @param files   the files. The list is empty if the receiver has all data.
      * @param leftOut the number of models of the dataset that the export does not contain
      */
     public record Prepared(String dataset, Context context, CimXml cimXml, List<File> files, long leftOut) {
@@ -162,7 +163,11 @@ public class ModelExport {
                 }
             }
         }
-        return prepare(dataset, context, graphs, content, record, 0);
+        long others = graphs == null ? context.leftOut().size() : 0;
+        if (others > 0) {
+            record.detail = "The archive does not contain " + others + " models of the context, because they do not agree with the other data.";
+        }
+        return prepare(dataset, context, graphs, content, record, others);
     }
 
     /** The models of the receiver, with the names of their graphs. The user must be able to read them. */
@@ -218,7 +223,6 @@ public class ModelExport {
         }).filter(file -> file.previous() == null || !file.previous().model().equals(file.model().entry().model())).toList();
         if (files.isEmpty()) {
             record.result = ExchangeLog.Result.NO_CHANGE;
-            throw new VersionException(Code.NOT_FOUND, "There is no difference. The data did not change after these models.");
         }
         files.forEach(file -> record.models.add(file.model().entry().model()));
         return new Prepared(dataset, context, cimXml, files, others);

@@ -31,7 +31,7 @@ export const CONTENTS = {
 export const saveContent = (dataset, content) => change(`/datasets/${encodeURIComponent(dataset)}/content`, { method: 'PUT', type: 'application/json', body: JSON.stringify(content) })
 export const may = (right) => session.rights.includes(right)
 /** The server makes the decision for each change. The page only hides actions that cannot succeed. */
-const isProtected = (branch) => session.protectedBranches.includes(branch)
+export const isProtected = (branch) => session.protectedBranches.includes(branch)
 export const mayMerge = (branch) => may('EDIT') && (may('APPROVE') || !isProtected(branch))
 /** A change that goes directly into a protected branch has no second person. */
 export const mayChange = (branch) => mayMerge(branch) && (!isProtected(branch) || session.grants.some((grant) => grant.approveOwn))

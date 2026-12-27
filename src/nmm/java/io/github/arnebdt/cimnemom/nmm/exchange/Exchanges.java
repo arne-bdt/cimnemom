@@ -51,8 +51,7 @@ public class Exchanges {
         try {
             return action.execute(exchange);
         } catch (IOException | RuntimeException e) {
-            // An export without a difference also gives the client an error, but nothing is wrong.
-            exchange.result = exchange.result == Result.NO_CHANGE ? Result.NO_CHANGE : Result.FAILED;
+            exchange.result = Result.FAILED;
             exchange.detail = users.visible(String.valueOf(e.getMessage()));
             throw e;
         } finally {

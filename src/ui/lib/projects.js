@@ -13,7 +13,7 @@ export const TODAY = () => new Date().toISOString().slice(0, 10)
 const pathOf = (base, ...parts) => [`${base}/projects`, ...parts.map(encodeURIComponent)].join('/')
 const post = (path, body, options) => change(path, { ...options, type: 'application/json', body: JSON.stringify(body) })
 
-// [impl->dsn~ui-projects~1]
+// [impl->dsn~ui-projects~2]
 export const readProjects = (base, wanted = {}, signal) => read(`${pathOf(base)}${Object.keys(wanted).length ? `?${new URLSearchParams(wanted)}` : ''}`, signal)
 export const readProject = (base, id, signal) => read(pathOf(base, id), signal)
 export const createProject = (base, step, options) => post(pathOf(base), step, options)
@@ -143,16 +143,18 @@ export function entryText(entry, i) {
 }
 
 const FIELDS = ['title', 'description', 'target', 'responsible', 'type', 'group', 'parent']
-export const formOf = (project = {}) => ({ ...Object.fromEntries(FIELDS.map((name) => [name, project[name] ?? ''])), parent: project.parent ?? 'main', needs: project.needs ?? [] })
+export const formOf = (project = {}) => ({ ...Object.fromEntries(FIELDS.map((name) => [name, project[name] ?? ''])), parent: project.parent ?? 'main', branch: project.branch ?? '', needs: project.needs ?? [] })
 export const problemOf = (form) => !form.title.trim() ? 'Enter a title.' : !/^\d{4}-\d{2}-\d{2}$/.test(form.target) ? 'Select a target date.' : ''
 /** Only the changed members. A member that is not in the request keeps its value. */
 export function stepFrom(form, project = null) {
   const old = project ? formOf(project) : { ...formOf(), parent: '' }
-  const step = Object.fromEntries(FIELDS.map((name) => [name, form[name].trim()]).filter(([name, value]) => value !== old[name]))
+  // A project never gets a different branch.
+  const own = !project && form.branch ? { branch: form.branch } : {}
+  const step = { ...own, ...Object.fromEntries(FIELDS.map((name) => [name, form[name].trim()]).filter(([name, value]) => value !== old[name])) }
   return form.needs.toSorted().join() === old.needs.toSorted().join() ? step : { ...step, needs: form.needs }
 }
 
-// [impl->dsn~ui-projects~1]
+// [impl->dsn~ui-projects~2]
 const GRIDS = 'cimnemom.grids'
 /** The names of the calculated grids and results. The server only knows the names of their branches. */
 export function gridName(branch, storage = sessionStorage) {

@@ -5,7 +5,7 @@ import { containerOf, keyProperties } from '../../src/ui/lib/keys.js'
 import { nameFrom, namesOfProperties, readable } from '../../src/ui/lib/names.js'
 import { cellsQuery, objectsQuery, readCells, readTargets, targetsQuery } from '../../src/ui/lib/objects.js'
 import { problemsOf, reviewsOf } from '../../src/ui/lib/start.js'
-import { isNumeric, scaleOf, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
+import { isNumeric, otherUnit, scaleOf, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
 import { readTable, readCsv, writeTable } from '../../src/ui/lib/table.js'
 import { MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf } from '../../src/ui/lib/views.js'
 import { existsSync, readFileSync } from 'node:fs'
@@ -37,7 +37,7 @@ it('gives an object without a name the name of the object to which it refers', (
   expect(targetsQuery(['urn:s'], ['cgmes:model:SV'], new Map([[`${CIM}IdentifiedObject`, new Map()]]))).toContain('?target ?np ?n')
 })
 
-// [utest->dsn~ui-units~1]
+// [utest->dsn~ui-units~2]
 describe('the units', () => {
   it('are readable', () => {
     expect([['VPerVAr', 'k'], ['m2'], ['m3Pers'], ['WPers', 'M'], ['ohm'], ['none', 'none', 'PU'], ['none', 'none', 'PerCent'], ['none', 'none', 'Money'], ['S', 'micro']].map((unit) => unitOf(...unit)?.text))
@@ -51,6 +51,8 @@ describe('the units', () => {
     expect(showQuantity('0', unitOf('S'))).toBe('0 S')
     expect(showQuantity('0.00001', unitOf('none', 'none', 'PU'))).toBe('0.00001 pu')
     expect(showQuantity('not a number', unitOf('S'))).toBe('not a number S')
+    // The form uses the unit of the schema, and shows the value of the tables also.
+    expect([otherUnit('6,58436e-5', unitOf('S')), otherUnit('1.5', unitOf('ohm')), otherUnit('', unitOf('S')), otherUnit('5', undefined)]).toEqual(['65.8436 µS', '', '', ''])
   })
   it('are equal for all numbers of a column', () => {
     const scale = scaleOf(['0.00002', '6.5e-5', ''], unitOf('S'))

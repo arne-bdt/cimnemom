@@ -35,7 +35,7 @@ services:
       KC_DB_USERNAME: keycloak
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       # The address for the browsers. In a network, a proxy must add TLS, and this is an address with https.
-      KC_HOSTNAME: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:8180}
+      KC_HOSTNAME: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:${CIMNEMOM_LOGIN_PORT:-8180}}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_ENABLED: "true"
       # Necessary with a proxy: xforwarded
@@ -44,7 +44,7 @@ services:
       # The security log also contains successful logins and all changes of accounts.
       KC_SPI_EVENTS_LISTENER__JBOSS_LOGGING__SUCCESS_LEVEL: info
       KC_LOG_CONSOLE_OUTPUT: json
-      CIMNEMOM_ADDRESS: ${CIMNEMOM_ADDRESS:-http://localhost:8080}
+      CIMNEMOM_ADDRESS: ${CIMNEMOM_ADDRESS:-http://localhost:${CIMNEMOM_PORT:-8080}}
     secrets: [login-database-password, login-admin-password, login-client-secret]
     volumes: ["./login:/opt/keycloak/data/import:ro"]
     ports: ["127.0.0.1:${CIMNEMOM_LOGIN_PORT:-8180}:8080"]
@@ -59,7 +59,7 @@ services:
 
   nmm:
     environment:
-      NMM_LOGIN_ISSUER: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:8180}/realms/cimnemom
+      NMM_LOGIN_ISSUER: ${CIMNEMOM_LOGIN_ADDRESS:-http://localhost:${CIMNEMOM_LOGIN_PORT:-8180}}/realms/cimnemom
       NMM_LOGIN_INTERNAL_ISSUER: http://login:8080/realms/cimnemom
       # Necessary with a proxy: native, and the host name of the proxy
       SERVER_FORWARD_HEADERS_STRATEGY:

@@ -74,7 +74,7 @@ The page of an object puts the [profiles](./profiles) together again. The first 
 
 Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Apply". The old value stays visible next to the new one. Change as many objects as you need. For many equal changes, "Edit the table" is faster.
 
-Does something not exist yet? On the page of a substation, open "Add a part" and select what you need, for example a voltage level. The new object is then already connected to its substation.
+Does something not exist yet? While you edit, the page of a substation has the list "Add a part". Select what you need, for example a voltage level. The new object is then already connected to its substation.
 
 Then select "See and save the changes". The page "Your changes" shows each changed object. You can undo each of them, or select "Discard …" for all. When you are satisfied, write a message and select "Save". All changes together become one commit.
 
@@ -116,7 +116,7 @@ A **project** is a plan with a target date and a branch of its own. Go to "Proje
 - "Parent": did somebody change the same data in `main`?
 - "Other projects": do two plans change the same objects? In the demo, two projects give the substation Alfavik different names.
 
-Select "New project" for a plan of your own. "Open the data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Use the newest data of the parent". A model manager selects "Agree to the project", and merges it later, when the plan becomes real.
+Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. "Open the data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Use the newest data of the parent". A model manager selects "Agree to the project", and merges it later, when the plan becomes real.
 
 And how does the grid look on a certain day? Enter a date below "Future grid" and select "Calculate". The server adds all agreed projects up to this date to `main`. You can also include the projects that are only planned. The result is a grid that you can open and validate, but nothing in `main` changes. The page also names each project that did not fit, with the reason.
 
@@ -172,9 +172,9 @@ If there is no solution, the page shows the reason. If the data has many scenari
 
 ### Would a second transformer help?
 
-The table names a transformer with 143 % of its limit. Open it, select "Make a copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.
+In the demo, the table names the transformer CT31_T401 of Svedala with more than 100 % of its limit. Open it, select "Make a copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.
 
-All this happens in your own copy of the data. If the idea is good, make a [project](#plan-the-grid-of-the-future) from it. If not, discard it.
+All this happens in your own copy of the data. If the idea is good, save it into a new branch. Then make a [project](#plan-the-grid-of-the-future) with this branch. If not, discard it.
 
 ### Where is space for a solar park?
 
