@@ -50,7 +50,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R257 | 2026-12-26 | A calculation needs the right EDIT, and only its author sees it. | It makes a branch, and it writes data with the permissions of the author. | `dsn~calculation-interface~4` |
 | R258 | 2026-12-26 | A calculation without a solution stores no result. | Its values are not correct, and a user can think that they are. | `dsn~powsybl-networks~2` |
 | R259 | 2026-12-26 | The module finds a boundary with the name of its graph. | PowSyBl did not find the boundaries of ReliCapGrid, because their headers use DCAT. It then calculated grids without a connection and showed no error. | `dsn~powsybl-queries~2` |
-| R260 | 2026-12-26 | The last module and its parameters are a setting of the user. There is no default for each dataset. | This is sufficient for one module. An administrator can already select a default for all users. | `dsn~user-settings~3` |
+| R260 | 2026-12-26 | The last module and its parameters are a setting of the user. There is no default for each dataset. | This is sufficient for one module. An administrator can already select a default for all users. | `dsn~user-settings~4` |
 | R261 | 2026-12-26 | The image of the PowSyBl module uses Alpine Linux, although its matrix library was built for a different C library. | The library uses only 25 usual functions of C, and a container test calculates a real grid. An image with Ubuntu had known vulnerabilities. | `dsn~container-images~1` |
 | R262 | 2026-12-26 | One calculation can have many scenario times. All results are in one temporary branch. | The user accepts or discards them together. One key and one branch are sufficient. | `dsn~calculations~4` |
 | R263 | 2026-12-26 | The module sends the waiting results together in one archive. | Parallel uploads into one branch repeated their work: more uploads at the same time were slower. | `dsn~powsybl-networks~2` |
@@ -98,6 +98,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R305 | 2026-12-27 | An import does not use a model as a base if its commit was in a temporary branch that disappeared. | A review found that a difference then replaced the complete grid with its own statements. | `dsn~difference-model-import~8` |
 | R306 | 2026-12-27 | Only a model manager or a model administrator can unload a protected branch. Other branches stay free. | A review found that each modeler could take the official data away from all users with one click. | `dsn~loaded-branches~2` |
 | R307 | 2026-12-27 | An export for a receiver that has all data gives the status 204, and not an error. | An import without a change also gives 204. The page showed a red error, although all was correct. | `dsn~cimxml-interface~11` |
+| R308 | 2026-12-27 | The page of an object shows values in per unit next to the physical values. The base power is a setting, with 100 MVA as the default. | The requirements list needs this (MV-16, MV-70). Forms and tables keep the physical values, because these are the stored values. | `req~ui-per-unit~1`, `dsn~ui-per-unit~1` |
 
 ## Questions
 

@@ -9,9 +9,11 @@ export const AUTOMATIC = 'automatic-reload'
 export const NAMES = 'names'
 /** The columns that the user selected, for each type */
 export const COLUMNS = 'columns'
+/** The base power in MVA for values in per unit, or 0 to hide them */
+export const BASE_POWER = 'base-power'
 /** The module for calculations, and the changed parameters of each module */
 export const CALCULATION = 'calculation'
-const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [], [NAMES]: 'readable', [COLUMNS]: {}, [CALCULATION]: {} }
+const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [], [NAMES]: 'readable', [COLUMNS]: {}, [BASE_POWER]: 100, [CALCULATION]: {} }
 
 function readOwn(storage) {
   try {

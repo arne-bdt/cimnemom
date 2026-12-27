@@ -1048,6 +1048,14 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await page.getByLabel('and the scenario time').selectOption({ index: 2 })
     await expect(page.getByText('These are the same data.')).toBeVisible()
   })
+  // [utest->dsn~ui-per-unit~1]
+  await test.step('see values in per unit', async () => {
+    await page.goto(`/?dataset=${dataset}&view=objects&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#ACLineSegment')}&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
+    await page.getByRole('main').getByRole('table').getByRole('link').first().click()
+    const row = page.getByRole('main').getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^x/ }) }).first()
+    await expect(row).toContainText(/Ω [\d.]+ pu/)
+    await expect(row.getByTitle(/^Per unit, with the base power 100 MVA and the base voltage \d+ kV$/)).toBeVisible()
+  })
   // [utest->dsn~ui-copy~1]
   await test.step('copy a transformer with its parts', async () => {
     const search = `/?dataset=${dataset}&view=objects&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#PowerTransformer')}&search=CT112_T401&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`

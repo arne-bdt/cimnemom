@@ -6,6 +6,8 @@
   import { NECESSARY_LINKS, possibleParts, readLinks } from '../lib/parts.js'
   import { namesOfProperties, readable } from '../lib/names.js'
   import { factsQuery, linkCountsQuery, linksQuery, readFacts } from '../lib/objects.js'
+  import { findBaseVoltage, needsVoltage, perUnit } from '../lib/perunit.js'
+  import { BASE_POWER, settingOf } from '../lib/settings.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { placesQuery } from '@cimnemom/diagrams'
   import { isContainer } from '@cimnemom/hierarchy'
@@ -25,7 +27,8 @@
   import Profile from '../parts/Profile.svelte'
   import Term from '../parts/Term.svelte'
   import Values from '../parts/Values.svelte'
-  let { selection, data, navigate } = $props()
+  let { selection, data, navigate, settings } = $props()
+  const power = $derived(settingOf(settings.list, BASE_POWER).value)
   const terms = useTerms()
   let title = $state('Object')
   /** The container of the object in the grid structure. */
@@ -49,8 +52,9 @@
         isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject)])
       const results = new Set(now.entries.filter((entry) => entry.result).map((entry) => entry.data.data))
       await terms.load([...new Set(factRows.map((row) => row.property.value))])
+      const voltage = factRows.some((row) => needsVoltage(terms.get(row.property.value)?.unit)) ? await findBaseVoltage(factRows, ask, graphs) : null
       title = object.name || names.get(wanted.object)?.label || localName(wanted.object)
-      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, report.models.filter((item) => !results.has(item.data)), classes, object.type), names, findings, external,
+      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, report.models.filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage,
         diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })
@@ -60,7 +64,7 @@
 
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
 <Loader {load}>
-  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external })}
+  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external, voltage })}
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
@@ -94,12 +98,16 @@
       {/if}
       {const general = $derived(findings.filter(({ path }) => !path.length || !labels.has(path[0])))}
       {#if general.length}<section class="problem"><h2>Results of the validation</h2><Findings findings={general} {selection} /></section>{/if}
+      {#snippet relative({ property, values })}
+        {const text = $derived(values.length === 1 ? perUnit(values[0].value, terms.get(property)?.unit, power, voltage) : '')}
+        {#if text}{' '}<span class="quiet" title={`Per unit, with the base power ${power} MVA${needsVoltage(terms.get(property).unit) ? ` and the base voltage ${voltage} kV` : ''}`}>{text}</span>{/if}
+      {/snippet}
       {#each object.groups as group (group.graph)}
         <h2><Profile of={group.profile} />{' '}{group.isHome ? 'creates this object' : 'adds more values'} <code class="quiet">{group.graph}</code></h2>
         <div class="by-profile"><Table label={`Values from ${group.graph}`} columns={['Property', 'Profile', 'Value', 'Description']}>
           {#each group.properties as item (item.property)}
             <tr><th scope="row"><Term iri={item.property} name={labels.get(item.property)} /></th><td><Profile of={group.profile} /></td>
-              <td class="text"><Values values={item.values} property={item.property} {names} {selection} hasTypes /><Findings findings={ofProperty(findings, item.property)} {selection} /></td>
+              <td class="text"><Values values={item.values} property={item.property} {names} {selection} hasTypes />{@render relative(item)}<Findings findings={ofProperty(findings, item.property)} {selection} /></td>
               <td class="text"><div class="short">{terms.get(item.property)?.comment ?? ''}</div></td></tr>
           {/each}
         </Table></div>

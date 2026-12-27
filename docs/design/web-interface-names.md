@@ -34,6 +34,32 @@ Covers:
 
 Needs: impl, utest
 
+### Values in per Unit
+`dsn~ui-per-unit~1`
+
+Status: approved
+
+The page of an object shows a value in per unit next to the physical value. The unit in the schema selects the base value:
+
+| Unit | Base value |
+|---|---|
+| W, VA, var | The base power S |
+| V | The base voltage U |
+| Ω | U² / S |
+| S | S / U² |
+| A | S / (√3 · U) |
+
+The base power is a [setting](settings.md) of the user. Its initial value is 100 MVA. If it is 0, the page shows no values in per unit.
+
+The base voltage is the nominal voltage of the `BaseVoltage` to which the object leads. If the object has no own link, the page follows the links to its voltage level, its node or its equipment. A transformer has a different base voltage for each winding, thus only its ends have values in per unit for impedances. If there is no base voltage, only powers have a value in per unit. The tooltip contains the base values.
+
+These values are only for reading. Forms, tables, files and queries use the physical values.
+
+Covers:
+- `req~ui-per-unit~1`
+
+Needs: impl, utest
+
 ### Keywords of the Profiles
 `dsn~ui-profiles~1`
 

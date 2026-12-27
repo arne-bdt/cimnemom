@@ -90,7 +90,7 @@ class PermissionTablesTest {
         official.set("Old", false);
     }
 
-    // [utest->dsn~user-settings~3]
+    // [utest->dsn~user-settings~4]
     @Test
     void keepsTheSettings() {
         settings(new SettingsStore.Memory());

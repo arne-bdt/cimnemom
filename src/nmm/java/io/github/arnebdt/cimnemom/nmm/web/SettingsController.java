@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The settings of the user for the web interface, and the defaults for all users. */
-// [impl->dsn~user-settings~3]
+// [impl->dsn~user-settings~4]
 @RestController
 class SettingsController {
 
@@ -37,6 +37,8 @@ class SettingsController {
         /** The properties that the tables show, for each type. The keys and the values are IRIs. */
         COLUMNS("columns", "{}", value -> value.isObject() && value.size() <= 200 && value.propertyStream().allMatch(type -> isIri(type.getKey())
                 && type.getValue().isArray() && type.getValue().size() <= 50 && type.getValue().valueStream().allMatch(item -> item.isString() && isIri(item.asString())))),
+        /** The base power in MVA for values in per unit. With 0, the pages do not show them. */
+        BASE_POWER("base-power", "100", value -> value.isNumber() && value.asDouble() >= 0 && value.asDouble() <= 1e6),
         /** The module for calculations, and its parameters with a different value than usual. The module examines the values. */
         CALCULATION("calculation", "{}", value -> value.isObject() && value.propertyStream().allMatch(item -> item.getKey().equals("module") ? isShort(item.getValue(), 60)
                 : item.getKey().equals("parameters") && item.getValue().isObject() && item.getValue().size() <= 20 && item.getValue().propertyStream().allMatch(module -> module.getKey().length() <= 60

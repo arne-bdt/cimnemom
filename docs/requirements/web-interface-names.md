@@ -32,6 +32,20 @@ Covers:
 
 Needs: dsn
 
+### Values in per Unit
+`req~ui-per-unit~1`
+
+Status: approved
+
+The web interface must show the electrical values of an object also in per unit. The user must be able to select one base power for all values.
+
+Rationale: Values in per unit are easy to compare between different voltages, and many calculation programs use them.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Profile of Each Property
 `req~ui-profiles~1`
 

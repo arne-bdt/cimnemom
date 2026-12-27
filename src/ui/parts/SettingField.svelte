@@ -1,7 +1,7 @@
 <script>
-  import { Button, Checkbox, Select, SelectItem } from 'carbon-components-svelte'
+  import { Button, Checkbox, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { readable } from '../lib/names.js'
-  import { APPEARANCE, CALCULATION, COLUMNS, NAMES, toggled } from '../lib/settings.js'
+  import { APPEARANCE, BASE_POWER, CALCULATION, COLUMNS, NAMES, toggled } from '../lib/settings.js'
   import { APPEARANCES } from '../lib/theme.js'
   import { RELOADS } from '../lib/views.js'
   /** The control for the value of one setting. An administrator can use the own columns as the default. */
@@ -13,6 +13,10 @@
   <Select size="sm" labelText={LISTS[name][0]} {disabled} selected={value} on:update={(event) => event.detail !== value && onchange(event.detail)}>
     {#each Object.entries(LISTS[name][1]) as [id, text] (id)}<SelectItem value={id} {text} />{/each}
   </Select>
+{:else if name === BASE_POWER}
+  <!-- The field sends the value when the user leaves it, and not after each character. -->
+  <TextInput size="sm" labelText="Base power in MVA" helperText="The page of an object also shows its values in per unit. With 0, it does not show them." {disabled} value={String(value)}
+    on:change={(event) => { const power = Number(String(event.detail ?? '').trim().replace(',', '.') || NaN); if (power >= 0 && power <= 1e6 && power !== value) onchange(power) }} />
 {:else if name === COLUMNS}
   <p>{Object.keys(value).length ? `Selected columns for: ${Object.keys(value).map(readable).join(', ')}.` : 'Each table shows the usual columns.'}{own ? '' : ' You select the columns above each table.'}</p>
   {#if own && JSON.stringify(own) !== JSON.stringify(value)}<Button size="small" kind="tertiary" on:click={() => onchange(own)}>Use my columns as the default</Button>{/if}

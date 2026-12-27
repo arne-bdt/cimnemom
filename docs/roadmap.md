@@ -140,7 +140,7 @@ The [scenarios](requirements/scenarios.md) operate. The [power flow](design/powe
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
-Steps W1 to W7 are complete, with the limits in the table of the steps. Two parts are open: values in per unit, and views that an administrator adds. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
+Steps W1 to W7 are complete, with the limits in the table of the steps. One part is open: views that an administrator adds. Values in per unit are only on the page of an object. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
 The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. The graphical editor follows with M9.
 
