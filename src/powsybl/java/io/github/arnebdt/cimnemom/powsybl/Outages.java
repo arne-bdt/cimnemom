@@ -45,7 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 /** Examines what happens if one element of the grid fails (N-1). */
-// [impl->dsn~powsybl-outages~3]
+// [impl->dsn~powsybl-outages~4]
 final class Outages {
 
     /** The answer must stay small. */

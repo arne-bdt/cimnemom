@@ -238,7 +238,7 @@ class Calculations implements DisposableBean {
     }
 
     /** Calculate many cases of the grid. The result contains only a report. */
-    // [impl->dsn~powsybl-outages~3]
+    // [impl->dsn~powsybl-outages~4]
     // [impl->dsn~powsybl-capacity~2]
     private Result examine(UUID id, Function function, Network network, LoadFlowParameters parameters, Map<String, String> values, Result base) {
         if (function == Function.OUTAGES) {

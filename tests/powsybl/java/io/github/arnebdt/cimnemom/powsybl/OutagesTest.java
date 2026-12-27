@@ -11,6 +11,7 @@ import com.powsybl.iidm.network.Identifiable;
 import com.powsybl.iidm.network.Line;
 import com.powsybl.iidm.network.Network;
 import com.powsybl.iidm.network.TopologyKind;
+import com.powsybl.iidm.network.TwoSides;
 import com.powsybl.iidm.network.TwoWindingsTransformer;
 import com.powsybl.iidm.network.test.EurostagTutorialExample1Factory;
 import com.powsybl.iidm.network.test.ThreeWindingsTransformerNetworkFactory;
@@ -23,13 +24,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Compares outages with separate power flows. */
-// [utest->dsn~powsybl-outages~3]
+// [utest->dsn~powsybl-outages~4]
 class OutagesTest {
 
     private final LoadFlowParameters parameters = Parameters.of(Map.of());
@@ -130,7 +133,6 @@ class OutagesTest {
         assertThat(examine(all, 0, 1)).usingRecursiveComparison().withEqualsForType((a, b) -> Math.abs(a - b) < 0.06, Double.class).isEqualTo(expected);
     }
 
-    /** The third winding has no connection. The transformer still supplies the load. */
     @Test
     void aSetCanContainTwoTypesOfLimits() {
         CapacitiesTest.overload(network, false);
@@ -147,6 +149,35 @@ class OutagesTest {
         }
     }
 
+    /** In the test grid, all limits for a short time are 500 A. The flow before the outage is already above this value. */
+    @Test
+    void aShortTimeLimitBelowThePermanentLimitHidesNothing() {
+        var expected = outagesWithOverloadOf("AL10", false);
+        assertThat(expected).hasSizeGreaterThan(5);
+        load();
+        assertThat(outagesWithOverloadOf("AL10", true)).isEqualTo(expected);
+    }
+
+    private Set<String> outagesWithOverloadOf(String name, boolean hasWrongLimit) {
+        var line = network.getLineStream().filter(item -> item.getNameOrId().equals(name)).findFirst().orElseThrow();
+        assertThat(line.getTerminal1().getI()).isGreaterThan(500);
+        line.cancelSelectedOperationalLimitsGroup1();
+        line.cancelSelectedOperationalLimitsGroup2();
+        for (var side : TwoSides.values()) {
+            var limits = (side == TwoSides.ONE ? line.newOperationalLimitsGroup1("test") : line.newOperationalLimitsGroup2("test")).newCurrentLimits()
+                    .setPermanentLimit(1.03 * line.getTerminal(side).getI());
+            if (hasWrongLimit) {
+                limits.beginTemporaryLimit().setName("short").setAcceptableDuration(600).setValue(500).endTemporaryLimit();
+            }
+            limits.add();
+            line.addSelectedOperationalLimitsGroups(side, "test");
+        }
+        var object = TripleWriter.identifier(line.getId()).getURI();
+        return examine(EnumSet.allOf(Outages.Kind.class), 0, 4).outages().stream().filter(outage -> outage.violations().stream().anyMatch(item -> item.object().equals(object)))
+                .map(Outages.Outage::name).collect(Collectors.toSet());
+    }
+
+    /** The third winding has no connection. The transformer still supplies the load. */
     @Test
     void examinesATransformerWithAnOpenWinding() {
         var grid = ThreeWindingsTransformerNetworkFactory.create();

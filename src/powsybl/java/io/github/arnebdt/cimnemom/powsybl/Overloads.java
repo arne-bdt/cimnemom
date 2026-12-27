@@ -25,9 +25,10 @@ import java.util.stream.Stream;
 /**
  * Finds the flows above their limits in the state of OpenLoadFlow. The class LimitViolationManager of OpenLoadFlow 3.0.2 keeps only one
  * violation for each set of limits. If a set contains a limit for the current and one for the apparent power, it compares the wrong values
- * with the state before. Thus this class compares each type of limit separately.
+ * with the state before (https://github.com/powsybl/powsybl-network-analysis/issues/1587). Thus this class compares each type of limit
+ * separately. It also ignores a limit for a short time below the permanent limit, because such an error in the data hides a new overload.
  */
-// [impl->dsn~powsybl-outages~3]
+// [impl->dsn~powsybl-outages~4]
 final class Overloads {
 
     private static final LimitScalingManager NO_SCALING = LimitScalingManager.create(List.of());
@@ -71,8 +72,9 @@ final class Overloads {
                     default -> Math.hypot(p, isFirst ? values.q1() : values.q2());
                 };
                 double scale = type == LimitType.CURRENT ? PerUnit.ib(bus.getNominalV()) : PerUnit.SB;
-                // The largest limit is the first one.
-                group.getSortedLimits().stream().filter(limit -> value > limit.getScaledValue()).findFirst().ifPresent(limit -> found.add(new LimitViolationBuilder()
+                // The largest limit is the first one, and the permanent limit is always the last one.
+                double permanent = group.getSortedLimits().getLast().getScaledValue();
+                group.getSortedLimits().stream().filter(limit -> value > limit.getScaledValue() && !(limit.getScaledValue() < permanent)).findFirst().ifPresent(limit -> found.add(new LimitViolationBuilder()
                         .subject(branch.getMainOriginalId()).operationalLimitsGroupId(group.getOperationalLimitsGroupId()).type(typeOf(type)).limitName(limit.getName())
                         .duration(limit.getAcceptableDuration()).limit(limit.getValue() * scale).value(value * scale).side(branch.getOriginalSide().orElse(side.toThreeSides())).build()));
             }

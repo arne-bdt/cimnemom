@@ -285,6 +285,7 @@ final class Capacities {
         private final Map<String, Result> results = new ConcurrentHashMap<>();
         /** The limits that are violated without a new connection. Each thread has its own network. */
         private final Map<LfNetwork, Reference> references = new ConcurrentHashMap<>();
+        private final Map<Overloads.End, Double> before;
 
         private Analysis(Network network, Options options, int all, Outages.Progress progress) {
             super(network, new SparseMatrixFactory(), new EvenShiloachGraphDecrementalConnectivityFactory<>(), List.of(), ReportNode.NO_OP);
@@ -292,6 +293,7 @@ final class Capacities {
             this.options = options;
             this.all = all;
             this.progress = progress;
+            this.before = Overloads.values(network);
         }
 
         @Override
@@ -329,7 +331,8 @@ final class Capacities {
             var voltages = known == null ? voltages(network, null, parameters) : known;
             var flows = known == null ? Overloads.of(network, createNetworkStateBranchFlows(parameters)) : known.getLimitViolations().stream().filter(item -> !Overloads.isVoltage(item)).toList();
             var all = Stream.concat(voltages.getLimitViolations().stream().filter(Overloads::isVoltage), flows.stream()).toList();
-            return new Reference(voltages, Overloads.values(flows), Limits.of(grid, all).stream().map(Analysis::keyOf).collect(Collectors.toSet()));
+            // OpenLoadFlow possibly lost one of two types. Thus the values then come from the grid.
+            return new Reference(voltages, known == null ? Overloads.values(flows) : before, Limits.of(grid, all).stream().map(Analysis::keyOf).collect(Collectors.toSet()));
         }
 
         private static String keyOf(Limits.Violation violation) {

@@ -318,15 +318,16 @@ Covers:
 Needs: impl, utest
 
 ### Outages with PowSyBl
-`dsn~powsybl-outages~3`
+`dsn~powsybl-outages~4`
 
 Status: approved
 
 The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. It uses as many threads as the module has parallel calculations. For fewer than 50 outages, it uses one thread. Each thread needs its own model of the grid. Thus the module makes only one report at a time, and the next report keeps the status `WAITING`. Power flows do not wait for a report.
 
 - **Elements:** lines, tie lines, HVDC lines, transformers and generators in operation. A transformer with three windings is in operation if two of them have a connection. Only the element fails. OpenLoadFlow can also open the next breakers, but in data without breakers this is a complete station.
-- **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. OpenLoadFlow examines only the selected sets of limits, thus the module first selects all sets of an end without a selection. PowSyBl leaves out a violation that is not more than 10 % larger than without the outage.
-- **Types of limits:** a set can contain limits for the current and for the apparent power. OpenLoadFlow then keeps only one of the two violations, and possibly compares it with the other type before the outage. Thus the module compares each type itself.
+- **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. OpenLoadFlow examines only the selected sets of limits, thus the module first selects all sets of an end without a selection. The module leaves out an overload that is not more than 10 % larger than without the outage.
+- **Types of limits:** a set can contain limits for the current and for the apparent power. OpenLoadFlow then keeps only one of the two violations, and possibly compares it with the other type before the outage. Thus the module compares each type itself. This is a [known error](https://github.com/powsybl/powsybl-network-analysis/issues/1587) of OpenLoadFlow.
+- **Wrong limits:** a limit for a short time below the permanent limit has no effect. If not, it hides a new overload, because the flow was above it before the outage.
 - **Lost load:** the load that has no supply after the outage. The exchange with a different grid is not a load, and the losses of a converter are not a load.
 - **Sequence:** outages without a solution, then the highest loading, then the largest lost load.
 

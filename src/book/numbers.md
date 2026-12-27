@@ -58,7 +58,7 @@ Is that plausible? Take line CL13. Replace everything after `WHERE` with this:
 ```
 :::
 
-The line can carry 3,600 A for ever, but only 500 A for ten minutes? It must be the other way round. A short time permits *more* current. So 500 A looks like a placeholder in the test data, and the line is fine.
+The line can carry 3,600 A for ever, but only 500 A for ten minutes? That cannot be correct, because a short time permits *more* current. Did somebody exchange the two values? No: each short-time current limit in Svedala is exactly 500 A, at 11 kV and at 400 kV. So 500 A looks like a placeholder in the test data, and the line is fine.
 
 One line remains with a violation of its permanent limit: CL5. There, the limit is 600 A.
 

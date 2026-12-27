@@ -8,7 +8,7 @@ import java.util.function.IntFunction;
  * The threads for calculations with many cases, for example outages. OpenLoadFlow makes a model of the grid for each thread.
  * Thus only one calculation with many cases operates at a time.
  */
-// [impl->dsn~powsybl-outages~3]
+// [impl->dsn~powsybl-outages~4]
 final class SharedThreads implements AutoCloseable {
 
     /** For a small number of cases, the preparation of more threads needs more time than it saves. */
