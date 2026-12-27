@@ -67,8 +67,21 @@ To go back to Svedala, press **Use sample data**.
 
 ## Older models
 
-The examples use CGMES 3.0. Models in CGMES 2.4.15 use an older namespace. Change the prefix:
+The examples use CGMES 3.0. Models in CGMES 2.4.15 use an older namespace. First, change the prefix:
 
 ```sparql
 PREFIX cim: <http://iec.ch/TC57/2013/CIM-schema-cim16#>
 ```
+
+This is sufficient for questions about names, containers, terminals, switch positions, voltages and flows. It is not sufficient for all pages, because more than the prefix is different:
+
+| Subject | CGMES 2.4.15 | CGMES 3.0, as in this book |
+|---|---|---|
+| [Limits](./numbers) | One value, `cim:CurrentLimit.value` in EQ | `normalValue` in EQ, and `value` in SSH |
+| [Boundary](./boundaries) | The profiles EQBD and TPBD | One file, new ones with the profile EQ |
+| [Profile in the header](./model-header) | For example `http://entsoe.eu/CIM/EquipmentCore/3/1` | For example `http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0` |
+| Extensions of ENTSO-E | The namespace `http://entsoe.eu/CIM/SchemaExtension/3/1#` | `http://iec.ch/TC57/CIM100-European#` |
+| In service | Only as a result, in SV | `cim:Equipment.inService` in SSH, and the result in SV |
+| [Identifiers](./identity) | Not always a UUID | A UUID |
+
+The rules in this book also belong to CGMES 3.0. They do not fit older models without a change.

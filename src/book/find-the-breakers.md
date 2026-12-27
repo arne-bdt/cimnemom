@@ -42,6 +42,8 @@ How many breakers does each substation have?
 
 <cim-example src="breakers-per-substation.rq"></cim-example>
 
+`GROUP BY` makes one row for each substation, and `COUNT` counts its breakers. The [next page](./count-and-add) explains both. Here, look at the numbers.
+
 Many small stations have none at all. You see them only because of the word `OPTIONAL`. It means: add this if you can, but keep the row in any case.
 
 ::: tip Try it
@@ -50,4 +52,4 @@ Remove `OPTIONAL` together with its braces and keep the two lines inside. The sm
 
 This is the most frequent surprise in SPARQL. A pattern without a match is not an error. The row just is not there.
 
-Next: [Who are you? Identity in CIM](./identity)
+Next: [Count and add](./count-and-add)

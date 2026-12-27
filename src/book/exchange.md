@@ -11,7 +11,7 @@ A breaker was built in 1998 and will stay for decades. Its position changes on a
 | TP | Topology | Which parts are electrically one point? |
 | SV | State Variables | What did the calculation find? Voltages and flows. |
 
-Where two grids meet, a small extra model describes the common points. It is the [boundary](./boundaries). Older versions have a special profile for it, Equipment Boundary (EQBD).
+Where two grids meet, a small extra model describes the common points. It is the [boundary](./boundaries). Older files use a special profile for it, Equipment Boundary (EQBD). New files use EQ.
 
 There are more profiles: Short Circuit (SC), Operation (OP), Dynamics (DY), and [two for pictures](#a-drawing-and-a-map), Diagram Layout (DL) and Geographical Location (GL).
 

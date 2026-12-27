@@ -26,6 +26,13 @@ If the origin does not matter, `FROM` merges graphs for one query. These are the
 
 Shorter, and a path can now walk through all profiles. The price: you no longer see which profile said what.
 
+Think of folders on a desk:
+
+- **`GRAPH`** opens one folder. Everything inside its braces must be in that folder, also each step of a path.
+- **`FROM`** takes the pages out of the named folders and puts them on one pile. Now a path can start in one profile and end in a different one.
+
+So if a path finds nothing, ask first: do all its steps lie in the same folder?
+
 ::: tip Try it
 Remove all four lines with `FROM`. Without `GRAPH` and without `FROM`, a query sees only the default graph, and in this book the default graph is empty. Some servers show the union of all graphs instead. This is a setting, and it explains many "works on my machine" moments.
 :::

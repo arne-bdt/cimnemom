@@ -3,9 +3,11 @@
 This repository contains two projects about CIM (Common Information Model) and CGMES, the format for network models of European grid operators.
 
 1. **Semantic Guide for CIM/CGMES**: an interactive book that operates fully in the browser. The reader can run and change each SPARQL and SHACL example.
-2. **cimnemom** (CIM-based NEtwork MOdel Management): services that keep network models with all their versions. Their interfaces are SPARQL, SHACL and CIMXML.
+2. **cimnemom** (CIM-based NEtwork MOdel Management): a server that keeps network models with all their versions. Its web interface shows the grid in tables, diagrams and maps. Users change data, plan projects, review changes and start power flows there. Programs use SPARQL, SHACL and CIMXML.
 
 Without the optional [login](docs/operator-guide.md#add-the-login), use the services only on your own computer. The project is not ready for productive use. The [roadmap](docs/roadmap.md) shows the plan.
+
+Agents write most of the code, the requirements and the decisions. The project owner sets the direction. The [review list](docs/review.md) shows who decided what.
 
 ## Read the book
 
@@ -79,6 +81,19 @@ python tools/docs.py check
 If your system has only the command `python3`, change `python` in `.claude/settings.json` and `AGENTS.md`.
 
 The project also uses a private knowledge base in the folder `resources`. It is not a part of this repository.
+
+## Build and test
+
+You need Node.js 22 or later, Java 25, Maven and Docker. The page about the [building blocks](docs/arc42/05-building-blocks.md) shows what is in `src/`.
+
+```text
+npm ci
+npm run ui:build
+mvn package
+npm test
+```
+
+`mvn package` also runs the Java tests. [AGENTS.md](AGENTS.md#commands) lists all commands, for example for the browser tests, and the rules of the project.
 
 ## Daily work
 

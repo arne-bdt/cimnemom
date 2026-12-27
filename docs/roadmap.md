@@ -13,9 +13,23 @@ Each requirement in the list has a priority:
 
 This page is a plan. It is not a specification. The approved items in [the requirements](requirements/features.md) tell you what cimnemom must do. A milestone can change until its items have the status `approved`. The tables describe the goal of a milestone. The text above each table tells which parts operate now and which parts are open.
 
-The study [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases.md) compares the state of 2026-12-26 with the work of grid engineers. It also proposes the next parts.
+The study [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases.md) compares the state of 2026-12-26 with the work of grid engineers. It also proposes the next parts. This page contains the present state.
 
-The order of the milestones follows one idea. First, cimnemom stores and supplies correct data through standard interfaces. Then it adds control, planning functions and a web interface.
+The numbers of the milestones are only names. They do not show an order, because parts of many milestones operate already.
+
+## CGMES 2.4.15
+
+Many grid operators still exchange models in CGMES 2.4.15. cimnemom has its main target in CGMES 3.0.
+
+| Function | State for CGMES 2.4.15 |
+|---|---|
+| Import, versions, SPARQL and export | They operate after the user loads the schemas of this version. The project tests this only with a small model. |
+| Power flow | The two modules read this version. All tests of the project use CGMES 3.0. |
+| Structure of the grid and diagrams | They expect the names of CGMES 3.0. |
+| Rules | ENTSO-E supplies the SHACL rules for CGMES 3.0. Own rules are possible. |
+| Conversion from and to CGMES 3.0 | It is planned, with a description of all assumptions. |
+
+The place of this work in the plan is [open question Q41](review.md#questions).
 
 ## Milestones
 
@@ -35,7 +49,14 @@ The order of the milestones follows one idea. First, cimnemom stores and supplie
 
 Goal: A client can import, change, query, check and export network models, and each version stays available.
 
-All functions of M1 operate.
+Almost all functions of M1 operate. These parts are open:
+
+- the combination of two change sets into one (NP-55)
+- statuses that an operator can configure (NP-53)
+- the export of one change set by its identifier (IF-25)
+- a free name for an import (IF-29), and its start and end time in the log (IF-6)
+- a validation as a step of the export (MV-30), and a filter for the results of a validation (MV-43)
+- a machine-readable description of the interfaces (NF-53, NF-76)
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -60,7 +81,7 @@ All functions of M1 operate.
 
 Goal: An organization can operate cimnemom safely, and only authorized persons can change official data.
 
-[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. These are the open parts of M2. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate. The [encrypted access](design/operation.md#encrypted-access), the parts lists and the [weekly test for vulnerabilities](design/operation.md#known-vulnerabilities) also operate.
+[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. These are open parts of M2. The change to a second instance (SEC-16) has no procedure and no test. The redundancy of the database (MV-2) is a task of the operator. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate. The [encrypted access](design/operation.md#encrypted-access), the parts lists and the [weekly test for vulnerabilities](design/operation.md#known-vulnerabilities) also operate.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -77,7 +98,7 @@ Goal: An organization can operate cimnemom safely, and only authorized persons c
 
 Goal: A planner can describe future changes as projects and get the network model for a future date.
 
-[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts are open: attached files, alternatives, the division of a project, different views of a project, and a search in the text of projects.
+[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts are open: attached files, alternatives, the division of a project, different views of a project, and a search in the text of projects. A selection of projects uses the date and the status, but no other property (NP-48).
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -93,7 +114,7 @@ Goal: A planner can describe future changes as projects and get the network mode
 
 Goal: Model authorities can divide a network model into frames and change their parts independently.
 
-These parts operate: [boundaries](design/contexts.md), new objects with permanent identifiers, and a [warning before a change breaks a link](design/web-interface-editing.md). A user can test names with own SHACL rules. All other parts are open.
+These parts operate: [boundaries](design/contexts.md), new objects with permanent identifiers, and a [warning before a change breaks a link](design/web-interface-editing.md). A user can test names with own SHACL rules. All other parts are open. A new line from an empty form gets no terminals, but a copy gets them (NF-91). Nothing keeps the limits at the two ends equal (MV-56).
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -136,13 +157,22 @@ The project owner also wants a function that generates a missing TP from EQ and 
 | Topology | It calculates the electrical nodes from the switch positions. It supplies the result to clients that show it. It generates a missing TP. | S: MV-34, WS-50 |
 | Bus-branch export | It combines the ratings of components in series, for example with the lowest rating. | S: MV-23 |
 | Operating data | It makes operating data from time series, for example schedules, outages and switch positions. A user can edit the mapping and see what it covers. | S: WS-23, WS-24 |
+| Power flow | [Modules](adr/0028-connect-calculation-modules-through-http.md) calculate it, also with outages. The first one uses PowSyBl, and an optional second one uses [Sparlectra](adr/0030-calculate-with-sparlectra-in-a-second-module.md). cimnemom supplies the case and stores the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
 | Cases | It stores cases, finds them again and combines them with network models for export. | S: WS-25, WS-26, WS-27 |
 
 ## M7: Web interface
 
 Goal: A user without SPARQL knowledge can find, read and change model data in a browser.
 
-Steps W1 to W7 are complete, with the limits in the table of the steps. One part is open: views that an administrator adds. Values in per unit are only on the page of an object. See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
+Steps W1 to W7 are complete, with the limits in the table of the steps. These parts are open:
+
+- views that an administrator adds (WS-73)
+- a search with a pattern in the pages (WS-37)
+- changes in a diagram (WS-59)
+- values in per unit in tables and forms (MV-70)
+- a mark for a test system (NF-89)
+
+ See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
 The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. The graphical editor follows with M9.
 
@@ -214,7 +244,6 @@ These requirements are not in a milestone. Some of them are mandatory in the lis
 
 | Area | Reason and possible solution | NMM requirements (IDs) |
 |---|---|---|
-| Power flow | [External modules](adr/0028-connect-calculation-modules-through-http.md) calculate it. The first one uses PowSyBl, and an optional second one uses [Sparlectra](adr/0030-calculate-with-sparlectra-in-a-second-module.md). cimnemom supplies the case and stores the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
 | Local work without a server | cimnemom is a server. A user can start a local instance, but there is no plan for automatic synchronization. | B3: WS-2, WS-3 |
 | Services of a supplier: security | These requirements apply to a company and its processes. An open project can only publish its development rules, test results and security reports. | S: SEC-22, SEC-23, SEC-24, SEC-25, SEC-31 |
 | Services of a supplier: support | A company that operates or sells cimnemom can supply incident management, service reports and training. | S: NF-6, NF-18, NF-26, NF-65. B5: NF-7, NF-8, NF-10, NF-16, NF-27, NF-48. B3: NF-11, NF-12, NF-13, NF-15, NF-17, NF-19, NF-33, NF-36. B1: NF-14, NF-20, NF-21, NF-32 |

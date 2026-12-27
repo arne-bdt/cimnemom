@@ -1,0 +1,22 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?end ?ratedU ?ratedS ?r ?x ?bus
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?transformer a cim:PowerTransformer ;
+      cim:IdentifiedObject.name "FT42_T401" .
+    ?e cim:PowerTransformerEnd.PowerTransformer ?transformer ;
+      cim:TransformerEnd.endNumber ?end ;
+      cim:TransformerEnd.Terminal ?terminal ;
+      cim:PowerTransformerEnd.ratedU ?ratedU ;
+      cim:PowerTransformerEnd.ratedS ?ratedS ;
+      cim:PowerTransformerEnd.r ?r ;
+      cim:PowerTransformerEnd.x ?x .
+  }
+  GRAPH cgmes:model:TP {
+    ?terminal cim:Terminal.TopologicalNode/cim:IdentifiedObject.name ?bus
+  }
+}
+ORDER BY ?end

@@ -54,7 +54,7 @@ A **retained** switch stays visible in the calculation, so it gets two buses eve
 
 ## Two kinds of model
 
-Models with connectivity nodes and switches are called node-breaker models. Some models have no switches at all: the terminals go directly to buses. They are called bus-branch models. Here TP is no result: nobody can calculate it, so somebody has to keep it, just like EQ. You can calculate a bus-branch model from a node-breaker model. You cannot go back, because the switches are gone.
+Models with connectivity nodes and switches are called node-breaker models. Some models have no connectivity nodes, and at most the retained switches: the terminals go directly to buses. They are called bus-branch models. Here TP is no result: nobody can calculate it, so somebody has to keep it, just like EQ. You can calculate a bus-branch model from a node-breaker model. You cannot go back, because the switches are gone.
 
 *Sources: descriptions in the CGMES 3.0 vocabularies; ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, for the rules on switches and buses.*
 

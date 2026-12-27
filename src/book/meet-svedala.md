@@ -18,7 +18,7 @@ There are 56 of them. The regions are called zones: `ZON_NORR` is the north, `ZO
 
 <cim-example src="power-balance.rq"></cim-example>
 
-A negative number means that power goes *into* the grid. So 33 machines supply 9,073 MW. The 73 loads take 8,243 MW, and 623 MW leave Svedala through seven lines to its neighbours.
+The query counts and adds. You learn that [later](./count-and-add). A negative number means that power goes *into* the grid. So 33 machines supply 9,073 MW. The 73 loads take 8,243 MW, and 623 MW leave Svedala through seven lines to its neighbours.
 
 This does not add up. About 208 MW are missing. Where are they?
 

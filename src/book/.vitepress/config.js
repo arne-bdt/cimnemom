@@ -24,6 +24,7 @@ export default {
       { text: 'Ask questions', items: [
         { text: 'Everything is a triple', link: '/what-is-rdf' },
         { text: 'Find the breakers', link: '/find-the-breakers' },
+        { text: 'Count and add', link: '/count-and-add' },
         { text: 'Identity', link: '/identity' },
         { text: 'Classes and inheritance', link: '/classes' },
         { text: 'The dictionary', link: '/dictionary' },
@@ -34,6 +35,7 @@ export default {
         { text: 'Switch positions', link: '/switch-state' },
         { text: 'Topology', link: '/topology' },
         { text: 'Numbers, units and limits', link: '/numbers' },
+        { text: 'Transformers and voltage', link: '/transformers' },
         { text: 'Power flow results', link: '/power-flow' },
       ] },
       { text: 'Exchange models', items: [

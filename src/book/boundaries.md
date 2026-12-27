@@ -32,8 +32,8 @@ The keyword `BD` tells you that this is a boundary. No profile tells you that, b
 | Version | Profile of a boundary | Keyword of the profile |
 |---|---|---|
 | CGMES 2.4.15 | Equipment Boundary and Topology Boundary | EQBD and TPBD |
-| CGMES 3.0 | Equipment Boundary. It still exists, but new software must use Core Equipment. | EQBD |
-| After 3.0 | Core Equipment, the same profile as for a grid | EQ |
+| CGMES 3.0, first edition | Equipment Boundary | EQBD |
+| CGMES 3.0 with the boundary specification of 2024 | Core Equipment, the same profile as for a grid. Equipment Boundary is only for the transition. | EQ |
 
 So the profile answers "which words are in the file?" and no longer "what is the file for?". The keyword in the newer header answers the second question. ENTSO-E gives exactly this example: a boundary and a grid can use the same profile, and different keywords keep them apart. An old header has no such keyword. Then you must know it from somewhere else.
 

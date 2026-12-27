@@ -39,7 +39,7 @@ WHERE {
 }
 ```
 
-This works because each property here has one value. A property with several values needs a comparison of the complete sets.
+This works because each property here has one value. A property with several values needs a comparison of the complete sets. The query also misses one more conflict: Ada changes a value, and Ben deletes it. Then there is no `?ben` to compare.
 :::
 
 ## No conflict, and still dark

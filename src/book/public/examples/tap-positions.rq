@@ -1,0 +1,25 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?transformer ?end ?low ?neutral ?high ?ssh ?sv ?factor
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?tap a cim:RatioTapChanger ;
+      cim:RatioTapChanger.TransformerEnd ?e ;
+      cim:TapChanger.lowStep ?low ;
+      cim:TapChanger.neutralStep ?neutral ;
+      cim:TapChanger.highStep ?high ;
+      cim:RatioTapChanger.stepVoltageIncrement ?percent .
+    ?e cim:TransformerEnd.endNumber ?end ;
+      cim:PowerTransformerEnd.PowerTransformer/cim:IdentifiedObject.name ?transformer .
+  }
+  GRAPH cgmes:model:SSH { ?tap cim:TapChanger.step ?ssh }
+  GRAPH cgmes:model:SV {
+    ?state cim:SvTapStep.TapChanger ?tap ; cim:SvTapStep.position ?sv
+  }
+  BIND (xsd:decimal(STR(?sv)) - ?neutral AS ?steps)
+  BIND (1 + ?steps * xsd:decimal(STR(?percent)) * 0.01 AS ?factor)
+}
+ORDER BY ?transformer

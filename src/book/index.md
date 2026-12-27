@@ -11,7 +11,7 @@ Start here: [Why CIM exists](./why-cim).
 
 **I am new to all of this.** Read from top to bottom. The pages are short, and most of them have a small challenge.
 
-**I know power systems, but not RDF.** Read the introduction quickly. Then take your time for [Everything is a triple](./what-is-rdf) and [Find the breakers](./find-the-breakers).
+**I know power systems, but not RDF.** Read the introduction quickly. Then take your time for [Everything is a triple](./what-is-rdf), [Find the breakers](./find-the-breakers) and [Count and add](./count-and-add). Continue with [Profiles](./profiles), and read to the end of [Power flow results](./power-flow). You can come back to Identity, Classes and the dictionary later.
 
 **I know RDF, but not power systems.** The introduction is for you, above all [Terminals and nodes](./terminals).
 

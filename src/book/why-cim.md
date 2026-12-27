@@ -25,6 +25,8 @@ The **Common Grid Model Exchange Standard**, CGMES, closes this gap for transmis
 | Standard | It answers |
 |---|---|
 | IEC 61970-301 | Which classes and properties exist? This is the core of CIM. |
+| IEC 61970-501 | How do we write the classes and properties as a schema (RDFS)? |
+| IEC 61970-452 and 456 | Which of them describe the equipment, and which ones the solved state? |
 | IEC 61970-552 | How do we write a model as an XML file (CIMXML)? |
 | IEC 61970-600-1 and 600-2 | Which parts do we exchange, and by which rules? This is CGMES. |
 

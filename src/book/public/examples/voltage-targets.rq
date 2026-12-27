@@ -1,0 +1,28 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?control ?bus ?target ?band ?voltage ?result
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?c a cim:TapChangerControl ;
+      cim:IdentifiedObject.name ?control ;
+      cim:RegulatingControl.Terminal ?terminal .
+  }
+  GRAPH cgmes:model:SSH {
+    ?c cim:RegulatingControl.enabled true ;
+      cim:RegulatingControl.targetValue ?target ;
+      cim:RegulatingControl.targetDeadband ?band .
+  }
+  GRAPH cgmes:model:TP {
+    ?terminal cim:Terminal.TopologicalNode ?node .
+    ?node cim:IdentifiedObject.name ?bus .
+  }
+  GRAPH cgmes:model:SV {
+    ?state cim:SvVoltage.TopologicalNode ?node ; cim:SvVoltage.v ?voltage
+  }
+  BIND (ABS(?voltage - ?target) > ?band / 2 AS ?missed)
+  BIND (IF(?missed, "outside the band", "good") AS ?result)
+}
+ORDER BY DESC(?result) ?control

@@ -1,0 +1,12 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?position (COUNT(?breaker) AS ?breakers)
+WHERE {
+  GRAPH cgmes:model:EQ { ?breaker a cim:Breaker }
+  GRAPH cgmes:model:SSH { ?breaker cim:Switch.open ?open }
+  BIND (IF(?open, "open", "closed") AS ?position)
+}
+GROUP BY ?position
+ORDER BY ?position

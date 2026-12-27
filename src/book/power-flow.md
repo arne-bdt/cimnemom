@@ -81,7 +81,7 @@ In FL11, the flow is from end 2 to end 1. The numbers of the ends say nothing ab
 - CL1: 491.567 − 480.449 = 11.118 MW
 - FL11: 410.045 − 391.892 = 18.153 MW
 
-This heats the air. For the active power, the sum must not be negative, because a line does not produce energy. Do the same with the last column, and you get −50 Mvar for CL1. That is not an error. A long line with little load behaves like a capacitor and supplies reactive power.
+This heats the air. For the active power, the sum must not be negative, because a line does not produce energy. Do the same with the last column, and you get −50 Mvar for CL1. That is not an error. A long line is also a capacitor. As long as it carries less than its natural load, it supplies reactive power. At 400 kV, this can be true for several hundred megawatts.
 
 The [cookbook](./cookbook#which-lines-lose-the-most) finds the lines with the largest losses. For the whole grid, you saw the sum in [Meet Svedala](./meet-svedala#who-makes-the-power-and-who-takes-it): 208 MW.
 

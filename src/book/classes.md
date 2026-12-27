@@ -8,7 +8,7 @@ Zero rows. The query is correct, and the data is correct too. What happened?
 
 ## A breaker does not say that it is a switch
 
-In CIM, a breaker is a kind of protected switch, and a protected switch is a kind of switch. The class tree looks like this:
+In CIM, a breaker is a kind of protected switch, and a protected switch is a kind of switch. This is a part of the class tree:
 
 ```
 IdentifiedObject
@@ -18,6 +18,7 @@ IdentifiedObject
          └─ Switch
             ├─ Disconnector
             ├─ GroundDisconnector
+            ├─ Fuse
             └─ ProtectedSwitch
                ├─ LoadBreakSwitch
                └─ Breaker

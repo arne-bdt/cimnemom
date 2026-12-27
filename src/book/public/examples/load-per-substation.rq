@@ -1,0 +1,18 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?substation (COUNT(?load) AS ?loads)
+  (SUM(xsd:decimal(STR(?p))) AS ?megawatt)
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?load a cim:ConformLoad ;
+      cim:Equipment.EquipmentContainer/cim:VoltageLevel.Substation ?s .
+    ?s cim:IdentifiedObject.name ?substation .
+  }
+  GRAPH cgmes:model:SSH { ?load cim:EnergyConsumer.p ?p }
+}
+GROUP BY ?s ?substation
+HAVING (SUM(xsd:decimal(STR(?p))) > 500)
+ORDER BY DESC(?megawatt)

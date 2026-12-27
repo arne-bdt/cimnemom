@@ -32,7 +32,7 @@ In CIMXML, the exchange format of IEC 61970-552, the mRID becomes the RDF identi
 
 `rdf:ID` introduces an object. `rdf:about` adds something to an object from another file. The `#` is not a mistake: `rdf:ID="_7b…"` and `rdf:about="#_7b…"` mean the same thing, *if both files have the same base address*. The underscore is there because an XML identifier must not start with a digit.
 
-A tool that knows CIMXML turns both spellings into `urn:uuid:7b87dfc6-…`. This is the form that you see in this book.
+A tool that knows CIMXML turns both spellings into `urn:uuid:7b87dfc6-…`. This is the form that you see in this book. In files for CGMES 2.4.15, you can also find identifiers that are not UUIDs. Then a tool must make a different address.
 
 ## The trap
 

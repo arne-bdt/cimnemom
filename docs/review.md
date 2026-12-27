@@ -199,6 +199,8 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R421 | 2026-12-27 | A direct merge of a branch in review takes only the commit for which somebody asked for the review. | A commit after this request went into the target, and nobody had read it. | `dsn~change-set-approval~2` |
 | R422 | 2026-12-27 | The documents tell to use one active container of each service. | Unsaved work, sessions and calculations are in the memory of one container. The old text promised more than the code does. | [Deployment](arc42/07-deployment.md#one-active-container) |
 | R423 | 2026-12-27 | The agent approved the new and changed items for R410 to R422. | You asked for the corrections of a review. They protect functions that you agreed to. | [Operation](requirements/operation.md) |
+| R470 | 2026-12-27 | The agent decided: the book gets the pages "Count and add" and "Transformers and voltage control", and a table with the differences of CGMES 2.4.15. | A review found these gaps. Many examples used groups and sums before any page explained them. |
+| R471 | 2026-12-27 | The agent decided: the roadmap names the open parts of complete milestones, and the power flow is a part of M6. | A comparison with the requirements list found statements that were too optimistic or old. |
 
 ## Questions
 
@@ -222,3 +224,4 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | Q29 | 2026-12-27 | Some bus-branch models in CGMES 3.0 contain connectivity nodes. There, a stored power flow replaces the topological nodes and their identifiers. Must the original nodes stay? | Until your answer, TP is a result in these grids, and the nodes change. |
 | Q30 | 2026-12-27 | A TP in CGMES 2.4.15 does not name SSH. Must a new result of a power flow remove the old TPs of other node-breaker authorities from the context? | They stay, and some terminals then have two nodes. This is a [known limit](design/contexts.md#role-of-a-topology). A context with `start=SV` contains only the correct TP. |
 | Q35 | 2026-12-27 | Can you supply a larger grid with CGMES 3.0 for the final comparison of the speed of PowSyBl and Sparlectra? | The [preliminary values](adr/0030-calculate-with-sparlectra-in-a-second-module.md#comparison-of-the-speed) are for Svedala. The script can use other files. |
+| Q41 | 2026-12-27 | When must cimnemom support CGMES 2.4.15 completely, and how: with a conversion at import, or with a second set of schemas and rules? | The [roadmap](roadmap.md#cgmes-2-4-15) tells what operates. Nothing changes before your answer. |
