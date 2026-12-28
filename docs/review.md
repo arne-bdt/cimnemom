@@ -317,6 +317,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R597 | 2026-12-28 | The book explains the descriptions of profiles (DX-PROF) with the files of ENTSO-E for CGMES 3.0. It also tells what they do not contain. | The project owner asked for it. The files exist already, thus the reader can query them. They name no boundary, and the ones for the Network Codes name no other profile. | `dsn~book-sample-data~1` |
 | R598 | 2026-12-28 | Five concepts describe workflows and modules, migration, size and servers, the archive of deliveries, and frames with conversion. | The project owner gave decisions, target sizes and two practice examples. Two independent reviews compared the concepts with them. | [Sequence of the next work](studies/next-steps.md) |
 | R599 | 2026-12-28 | The question Q44 and the part of Q46 about the profile `TSM` are closed. | The project owner answered them on 2026-12-28. | [Targets](studies/size-and-scenario-servers.md#targets-of-the-project-owner) |
+| R600 | 2026-12-28 | Six defects are corrected that analysis tools found. The most serious one: a long authority in a request kept a processor busy for 30 seconds, also without a permission for the list. | We compared the tools of a different project with alternatives. Each defect was reproduced or read in the code. | `PartOwnerTest`, `ModuleClientTest`, `ErrorsTest` |
 
 ## Questions
 

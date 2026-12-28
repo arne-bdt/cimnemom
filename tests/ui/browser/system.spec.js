@@ -872,7 +872,7 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
 
 // [utest->dsn~ui-csv~4]
 test('a user can add, change and delete objects with a CSV file', async ({ page, browserName }) => {
-  const { problems, dataset, heading, table, files } = start(page, `csv-${browserName}`)
+  const { problems, dataset, table, files } = start(page, `csv-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
   const open = (type) => page.goto(`/?dataset=${dataset}&view=objects&type=${encodeURIComponent(`http://iec.ch/TC57/CIM100#${type}`)}`)
   const saved = async (name) => {

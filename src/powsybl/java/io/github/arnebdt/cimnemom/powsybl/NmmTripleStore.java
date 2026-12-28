@@ -42,12 +42,12 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
     private static final String UUID = "urn:uuid:";
     /** The identifier of a model keeps its form. */
     private static final String MODEL = "FullModel";
-    /** Comparisons with a text that is a number or a boolean in the NMM service. */
     /** PowSyBl finds a boundary with the profile in its header. The headers of DCAT do not always contain it, but the service knows the boundaries. */
     private static final Pattern BOUNDARY = Pattern.compile("GRAPH \\?(\\w+) \\{\\s*\\?FullModel md:Model\\.profile \\?modelProfile \\.\\s*FILTER \\(regex\\(\\?modelProfile, \"EquipmentBoundary-\", \"i\"\\)\\)");
     /** The profiles for network codes have their own class for a boundary point. */
     private static final Pattern BOUNDARY_POINT = Pattern.compile("\\?BoundaryPoint\\s+a eu:BoundaryPoint ;\\s+eu:BoundaryPoint\\.ConnectivityNode ");
     private static final String BOUNDARY_NODE = "?BoundaryPoint eu:BoundaryPoint.ConnectivityNode|<https://cim4.eu/ns/nc#CommonResponsibilityPoint.ConnectivityNode> ";
+    /** Comparisons with a text that is a number or a boolean in the NMM service. */
     private static final Pattern NUMBER = Pattern.compile("(\\?(?:dc)?[sS]eq[12]) = \"");
     private static final Pattern REGEX = Pattern.compile("regex\\s*\\((\\?\\w+)\\s*,");
     private static final Pattern BOOLEAN = Pattern.compile("(boundaryPoint )\"(true|false)\"");

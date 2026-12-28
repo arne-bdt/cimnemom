@@ -3,7 +3,6 @@ package io.github.arnebdt.cimnemom.nmm;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import io.github.arnebdt.cimnemom.nmm.web.Requests;
 import io.github.arnebdt.cimnemom.web.SecurityLog;
 import java.net.URI;
 import java.net.URLDecoder;

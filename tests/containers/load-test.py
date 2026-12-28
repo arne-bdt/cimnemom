@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from modules import OPENER, URL, call, make_dataset, svedala
+from modules import OPENER, URL, make_dataset, svedala
 
 CIM = "http://iec.ch/TC57/CIM100#"
 TYPES = ["Substation", "ACLineSegment", "PowerTransformer", "Breaker", "ConformLoad", "SynchronousMachine"]

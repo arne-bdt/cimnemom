@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -27,7 +28,7 @@ public class AccessFilter extends OncePerRequestFilter {
 
     public AccessFilter(AccessSettings settings) {
         hosts = new HashSet<>(LOOPBACK);
-        settings.allowedHosts().forEach(host -> hosts.add(host.toLowerCase()));
+        settings.allowedHosts().forEach(host -> hosts.add(host.toLowerCase(Locale.ROOT)));
         queryOrigins = Set.copyOf(settings.queryOrigins());
     }
 
@@ -36,7 +37,7 @@ public class AccessFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         // An attacker can give the address of this server to a different host name.
         // A platform reads the health and the metrics with the IP address of the container. They contain no grid data.
-        if (!hosts.contains(request.getServerName().toLowerCase()) && !request.getRequestURI().startsWith("/actuator/")) {
+        if (!hosts.contains(request.getServerName().toLowerCase(Locale.ROOT)) && !request.getRequestURI().startsWith("/actuator/")) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }

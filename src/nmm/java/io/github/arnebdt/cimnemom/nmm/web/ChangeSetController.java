@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import tools.jackson.databind.json.JsonMapper;
 
 /** The change sets of a dataset and their reviews. */
 // [impl->dsn~change-sets~1]
@@ -36,12 +35,10 @@ class ChangeSetController {
 
     private final ChangeSets sets;
     private final Users users;
-    private final JsonMapper json;
 
-    ChangeSetController(ChangeSets sets, Users users, JsonMapper json) {
+    ChangeSetController(ChangeSets sets, Users users) {
         this.sets = sets;
         this.users = users;
-        this.json = json;
     }
 
     @Needs(Right.READ)

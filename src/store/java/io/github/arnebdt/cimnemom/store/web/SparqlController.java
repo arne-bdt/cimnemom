@@ -13,7 +13,6 @@ import io.github.arnebdt.cimnemom.store.query.Parameters;
 import io.github.arnebdt.cimnemom.store.query.SharedResults;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
 import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
-import io.github.arnebdt.cimnemom.store.query.View;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.http.HttpServletRequest;

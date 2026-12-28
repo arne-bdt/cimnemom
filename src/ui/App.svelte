@@ -110,7 +110,10 @@
       setSession(next.session)
       session = next.session
       // A later request could be faster than a change of the user. Thus the page reads the settings only one time.
-      settingList ??= await readSettings(session.login, storage)
+      if (!settingList) {
+        const list = await readSettings(session.login, storage)
+        settingList ??= list
+      }
       next.datasets = await read('/datasets', signal)
       if (!next.dataset && next.datasets.length) {
         const first = await defaultDataset(next.datasets, (name) => readSession(name, signal), storage)

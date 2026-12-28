@@ -170,6 +170,9 @@ public class ModuleClient {
     Module describe(String name) {
         try {
             var found = quick.get().uri(address(name, "/description")).retrieve().body(Description.class);
+            if (found == null) {
+                throw new RestClientException("The description is empty.");
+            }
             return new Module(name, true, found.title(), found.version(), found.functions() == null ? List.of(Function.POWER_FLOW) : found.functions(), found.parameters());
         } catch (RestClientException e) {
             LOG.warn("The module {} does not answer: {}", name, e.getMessage());

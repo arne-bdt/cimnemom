@@ -4,7 +4,6 @@ import io.github.arnebdt.cimnemom.web.Formats;
 import io.github.arnebdt.cimnemom.web.Slots;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
-import io.github.arnebdt.cimnemom.store.query.View;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;

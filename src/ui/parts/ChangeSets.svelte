@@ -1,5 +1,4 @@
 <script>
-  import * as model from '../lib/model.js'
   import { STATUSES, isOpen } from '../lib/reviews.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'

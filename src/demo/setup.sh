@@ -16,7 +16,8 @@ give_role() { admin -o /dev/null "$realm/users/$1/role-mappings/realm" -d "[$(ad
 identifier() { sed 's/^\[*{"id":"\([^"]*\)".*/\1/'; }
 # Make a user with one role.
 user() {
-  if [ "$(admin "$realm/users?exact=true&username=$1")" = "[]" ]; then
+  found="$(admin "$realm/users?exact=true&username=$1")"
+  if [ "$found" = "[]" ]; then
     admin -o /dev/null "$realm/users" -d "{\"username\":\"$1\",\"firstName\":\"$2\",\"lastName\":\"$3\",\"email\":\"$1@example.org\",\"emailVerified\":true,\"enabled\":true,\"credentials\":[{\"type\":\"password\",\"value\":\"$password\",\"temporary\":false}]}"
     give_role "$(admin "$realm/users?exact=true&username=$1" | identifier)" "$4"
     echo "The user $1 has the role $4."
@@ -52,7 +53,8 @@ if ! nmm "$service/demo/models" | grep -q '"cgmes:model:DL:svedala'; then
   nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20diagrams%20of%20Svedala" --data-binary @/demo/diagrams.zip "$service/demo/cimxml"
 fi
 # The projects are only for a new demo. A user can delete them.
-if [ "$(nmm "$service/demo/projects")" = "[]" ] && ! nmm "$service/demo/version/branches" | grep -q '"wind-park"'; then . /demo/projects.sh; fi
+projects="$(nmm "$service/demo/projects")"
+if [ "$projects" = "[]" ] && ! nmm "$service/demo/version/branches" | grep -q '"wind-park"'; then . /demo/projects.sh; fi
 # If the rules exist, the user can already have different ones.
 if ! nmm "$service/demo/profiles" | grep -q '"cgmes:shapes:'; then
   nmm -o /dev/null -X PUT -H "Content-Type: text/turtle" -H "SPARQL-VC-Message: Add%20the%20rules%20of%20the%20demo" --data-binary @/demo/rules.ttl "$service/demo/data?branch=main&graph=cgmes:shapes:demo"

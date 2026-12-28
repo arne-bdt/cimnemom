@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.web;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Locale;
 import org.apache.jena.query.QueryCancelledException;
 import org.apache.jena.query.QueryException;
 import org.apache.jena.rdfpatch.PatchException;
@@ -42,7 +43,7 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
             case BUSY -> HttpStatus.SERVICE_UNAVAILABLE;
             case TOO_MANY -> HttpStatus.TOO_MANY_REQUESTS;
         };
-        var problem = problem(status, e.code().name().toLowerCase(), e.getMessage());
+        var problem = problem(status, e.code().name().toLowerCase(Locale.ROOT), e.getMessage());
         if (!e.conflicts().isEmpty()) {
             problem.setProperty("conflicts", e.conflicts());
         }

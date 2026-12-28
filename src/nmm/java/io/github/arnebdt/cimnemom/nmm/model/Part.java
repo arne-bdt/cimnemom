@@ -192,8 +192,13 @@ public record Part(Kind kind, String profile, String owner, String time) {
 
     /** The authority without the scheme of its IRI, for example belgovia.bo_CGMES. */
     public static String owner(String authority) {
-        var name = authority == null ? "" : authority.strip().replaceFirst("^[A-Za-z][A-Za-z0-9+.-]*:/*", "").replaceFirst("[/#:]+$", "")
-                .replaceAll("[^A-Za-z0-9._-]", "_");
+        var name = authority == null ? "" : authority.strip().replaceFirst("^[A-Za-z][A-Za-z0-9+.-]*:/*", "");
+        // A regular expression for the end needs quadratic time for a long text of these characters.
+        int end = name.length();
+        while (end > 0 && "/#:".indexOf(name.charAt(end - 1)) >= 0) {
+            end--;
+        }
+        name = name.substring(0, end).replaceAll("[^A-Za-z0-9._-]", "_");
         if (name.isEmpty()) {
             throw new VersionException(Code.INVALID, "The header of the model does not tell its authority. Use the parameter mas.");
         }

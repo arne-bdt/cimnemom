@@ -1,7 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
 import io.github.arnebdt.cimnemom.data.Database;
-import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.sql.Timestamp;

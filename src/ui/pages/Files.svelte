@@ -3,7 +3,7 @@
   import { internalOf, may, mayChange, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
-  import { describeFile, exportPath, FORMATS, importPath, loadPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
+  import { describeFile, exportPath, FORMATS, importPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { Steps } from '../lib/steps.svelte.js'
   import { openContext } from '../lib/view.js'
@@ -160,6 +160,7 @@
         <TextInput size="sm" labelText="Message" placeholder="automatic" bind:value={message} />
       </div>
       <FilePicker id="models" label="Import models" accept=".xml,.zip,.cimx" isActive={!steps.text && hasSchemas} onchoose={choose} />
+      {#if schemaProblem}<p class="problem">{schemaProblem.message}</p>{/if}
       {#if !hasSchemas}<p class="quiet">You can import models after the dataset has schemas.</p>{/if}
     </section>
   {:else}

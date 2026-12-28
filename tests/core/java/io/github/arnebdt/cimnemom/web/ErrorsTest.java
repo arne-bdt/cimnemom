@@ -2,8 +2,10 @@ package io.github.arnebdt.cimnemom.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.EOFException;
 import java.io.IOException;
+import java.util.Locale;
 import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,5 +39,17 @@ class ErrorsTest {
     void aLostConnectionToADifferentServiceStaysAnError(CapturedOutput output) {
         errors.other(new IllegalStateException(new IOException("Broken pipe")), new MockHttpServletRequest("GET", "/b"), new MockHttpServletResponse());
         assertThat(output.getAll()).contains("ERROR", "Error in GET /b", "Broken pipe");
+    }
+
+    @Test
+    void theCodeOfAnErrorDoesNotDependOnTheLanguageOfTheComputer() {
+        var old = Locale.getDefault();
+        Locale.setDefault(Locale.of("tr", "TR"));
+        try {
+            var error = new VersionException(VersionException.Code.INVALID, "x");
+            assertThat(new Errors() { }.version(error, new MockHttpServletResponse()).getBody().toString()).contains("invalid");
+        } finally {
+            Locale.setDefault(old);
+        }
     }
 }
