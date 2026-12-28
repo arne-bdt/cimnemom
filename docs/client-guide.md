@@ -134,6 +134,22 @@ The parameter `scenarioTime` selects one time. Without it, the messages follow t
 
 In a browser, use `new EventSource(address)`. The [design](design/contexts.md#messages-about-changes) explains the messages.
 
+## Start a workflow
+
+A [workflow](design/workflows.md) does some steps in sequence, for example a copy, a validation and a power flow. An administrator saves its definition in the dataset. The repository contains [two examples](../src/demo/workflows). This request makes a scenario and starts the workflow of its source:
+
+```sh
+curl -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","workflow":"prepare-scenario","inputs":{"authority":"http://example.org/north"},"key":"tomorrow-1"}' http://localhost:8080/grid/scenarios
+```
+
+The answer has the status 202, and it contains the `id` of the run. If you get no answer, send the same request again: with the same `key`, there is only one run. Then ask for the run until its status is `DONE`, `FAILED` or `STOPPED`:
+
+```sh
+curl "http://localhost:8080/runs/ID?after=0"
+```
+
+With `after`, the answer waits until the history has an entry with a larger number, for 20 seconds at most. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
+
 ## Export internal data
 
 The operator can select [internal profiles](design/login.md#internal-profiles), for example `TSM`. An export then does not contain their data. The header of the answer names them:

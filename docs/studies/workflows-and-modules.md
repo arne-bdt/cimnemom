@@ -48,6 +48,7 @@ These decisions are of 2026-12-28:
 | A module describes itself, and the page makes the form from this description | [Interface of a module](../design/power-flow.md#interface-of-a-module) |
 | The functions are a fixed list: `POWER_FLOW`, `OUTAGES`, `CAPACITY` | `ModuleClient.java` |
 | A module gets a key. It can read one commit and write into one temporary branch, with the permissions of the user | [Keys](../design/power-flow.md#keys-for-calculations), `src/nmm/java/io/github/arnebdt/cimnemom/nmm/access/CalculationKeys.java` |
+| The service part of WF1 is complete: definitions, engine, tasks and interface. The pages do not exist yet | [Design](../design/workflows.md) |
 | Calculations and keys are only in memory. A restart deletes them | [Calculations](../design/power-flow.md#calculations-in-the-nmm-service) |
 | A calculation of many times has the status `DONE` if one time has a result | `Calculations.java` |
 | Temporary branches are in the memory of one store. They disappear after a restart, or after 24 hours without use | [Temporary branches](../design/versions.md#temporary-branches) |

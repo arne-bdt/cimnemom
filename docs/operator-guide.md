@@ -42,6 +42,10 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_MAX_IMPORT_SIZE` | NMM service | The [size limit](design/operation.md#limits-for-requests) for one import, one graph or one patch | `4GB` |
 | `NMM_MAX_QUERIES` | NMM service | The number of queries and validations of one user at the same time | `16` |
 | `NMM_MAX_CALCULATIONS` | NMM service | The number of open calculations of one user | `50` |
+| `NMM_WORKFLOW_THREADS` | NMM service | The number of steps of [workflows](design/workflows.md) at the same time | `8` |
+| `NMM_WORKFLOW_LEASE` | NMM service | A step starts again if its server gives no sign of life during this time | `30s` |
+| `NMM_WORKFLOW_RETENTION` | NMM service | The time after which the service deletes a run that ended. The maximum is 330 days. | `90d` |
+| `NMM_MAX_WORKFLOW_RUNS` | NMM service | The number of open runs of workflows of one user | `20` |
 | `NMM_STORE_SECRET` | NMM service | The same secret as in `STORE_CLIENT_SECRET` | none, but `compose.yaml` uses the password of the database |
 | `NMM_LOGIN_ISSUER` | NMM service | The address of the login server and its realm. It starts the login. | no login |
 | `NMM_LOGIN_INTERNAL_ISSUER` | NMM service | The same realm at an address that only the service uses | `NMM_LOGIN_ISSUER` |
