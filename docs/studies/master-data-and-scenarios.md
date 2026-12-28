@@ -4,7 +4,7 @@ Date: 2026-12-28
 
 This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification, and nothing of it is in the code.
 
-- **"Study" is the new name of a scenario.** The product and the other documents use "scenario" until the [renaming](#renaming). "Scenario time" stays, because it is a term of CIM.
+- **"Study" is the new name of a scenario.** The product and the other documents use the old word until the [renaming](#renaming). "Scenario time" stays, because it is a term of CIM.
 - **Rules of the project owner** are only in the [next section](#rules-of-the-project-owner).
 - All other content is a **proposal**. The [open questions](#open-questions) need an answer of the project owner.
 - Statements about the present behavior come from reading the code. A test examined only the [proposal of a type](#the-type-of-a-profile).
@@ -21,7 +21,12 @@ The project owner gave these rules on 2026-12-28:
 | Power flow | No | Yes. It needs EQ and SSH, and for a bus-branch grid also TP |
 | Store, branches, merges, history of the commits | Yes | Yes |
 
-- **Name:** a scenario becomes a study. This is a separate step after the merge of the present branches.
+- **Name:** a scenario becomes a study in all places, also in the interface and in the names of graphs. Two words for one thing would cause confusion. This is a separate step after the merge of the present branches.
+- **Source of a study:** always the master data. Imported deliveries can be a second source.
+- **Period:** a study can have one single time, a week, or each length between them. Each profile has its own times. Some profiles are static for the complete period, others change each hour or each quarter of an hour.
+- **Corrections** can go from a study back to the master data.
+- **Header of an export:** the time of creation is the time of the export. The scenario time is the time for which the data is valid.
+- **Late corrections:** the server does not record since when they are true in reality.
 - **Bus-branch grids in the master data** need TP there. The product does not support this with special functions, but it must not prevent it.
 
 The types of the profiles come from the ENTSO-E NMM Implementation Guide, version 1.0, Figure 9 (page 30).
@@ -130,16 +135,16 @@ The end of the period of a `dcat:Dataset` also stays only in the header.
 
 ### Export
 
-A header needs a time again. `md:Model.scenarioTime` is mandatory in the shapes of ENTSO-E.
+The time of creation in the header is the time of the export. The header also needs a scenario time, because `md:Model.scenarioTime` is mandatory in the shapes of ENTSO-E. Data without a time has no such value. We propose:
 
-| Case | Time in the header |
+| Case | Scenario time in the header |
 |---|---|
 | The data and its dependencies are the same as in an exchanged model | The registered header, as today |
 | The user gives a time | This time |
 | All other cases in a study | The start of the period |
 | All other cases in master data | The time of the commit that made the content, but not before the time of the version that it replaces |
 
-The present moment is not suitable: each export would make a new model, and `req~same-export~1` prevents this. The models of one export can thus have different times. If a receiver needs one time, the user gives it.
+The present moment is not suitable as the scenario time: each export would make a new model, and `req~same-export~1` prevents this. The models of one export can thus have different times. If a receiver needs one time, the user gives it.
 
 ### A file with the wrong type
 
@@ -170,7 +175,7 @@ The present moment is not suitable: each export would make a new model, and `req
 | Selection | Default |
 |---|---|
 | Version of the master data: a branch, a tag, a commit, the branch of a project, or a [future grid](../design/projects.md#calculation-of-the-future-grid) | `main` |
-| Period | Tomorrow in the time zone of the dataset. The source has no times that can supply it |
+| Period | Each length, from one time to a week. The default is tomorrow in the time zone of the dataset, because the source has no times |
 | Authorities and structural profiles | All |
 | Origin of the operating data: files, [deliveries](delivery-archive.md#a-scenario-from-deliveries), [time series](time-series.md), a different study, or nothing | Nothing |
 
@@ -272,7 +277,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
-| TY0 | [Renaming](#renaming) from scenario to study | Read one clear word | M | Merge of the present branches |
+| TY0 | [Renaming](#renaming) from scenario to study | Read one clear word | L | Merge of the present branches |
 | TY1 | Type of a dataset and of a profile, with the proposal. The pages show it. No new projects in a study | See if a dataset is master data or a study | M | – |
 | TY2 | Master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
 | TY3 | Study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
@@ -286,26 +291,19 @@ TY2 needs a new decision that replaces parts of ADR 13 and ADR 27. The requireme
 
 ## Renaming
 
-The project owner decided the word. The extent is a proposal. A count found approximately 850 uses of "scenario" for the dataset in 99 files. A further 700 uses are "scenario time" and stay.
+The project owner decided to rename everything: the web interface, API paths, names of graphs, database, code, tests, identifiers of items, book and documents. Only "scenario time" stays. A count found approximately 850 uses of the old word for the dataset in 99 files. A further 700 uses are "scenario time".
 
-| Extent | Content | Cost |
-|---|---|---|
-| **Words for users (recommended)** | "Study" in the web interface, book, glossary, documents and all new names. API paths, the graph `cgmes:scenario` and the identifiers of items stay | Medium. An alias keeps saved links with `view=scenarios`. The code keeps the old word |
-| Also the interface | New API paths and values. The old ones operate for some releases | Medium. Clients must change |
-| Also the graph name | A new name for `cgmes:scenario` | Large. The history keeps the old name, thus the code reads two names forever. The graph also controls permissions |
-
-- The documents in `docs/studies` call themselves a "study" today. Their texts must use "concept". The folder can stay.
-- New functions, for example workflows and the archive, must use "study" from the start.
+- **Datasets that exist:** old commits contain the graph `cgmes:scenario`. An update of the database changes this name in all commits one time. Thus the code knows only the new name. A test with a real older database is necessary.
+- **Programs:** the old API paths disappear in the same release. The notes of the release contain a table with the old and the new paths.
+- **Saved links** to a page with the old word open the new page.
+- The documents in `docs/studies` call themselves a "study" today. They move to `docs/concepts`, and their texts use "concept".
+- One release contains only the renaming. Thus a reader of the history can find it.
 
 ## Open questions
 
 | Number | Question | Recommendation |
 |---|---|---|
-| 1 | Do the API paths and the graph name keep the word "scenario"? | Yes, see [Renaming](#renaming) |
-| 2 | Can the EQ of a delivered grid come from the delivery and not from the master data? Your rules for the archive and for the studies do not agree here | Yes, with [one source for each authority](#deliveries-with-an-eq-of-their-own) |
-| 3 | Can a user propose a structural change of a study for the master data? | Yes, [with a preview](#from-a-study-back-to-the-master-data) |
-| 4 | Which time does an export of changed master data get? | The time of the user, or the [time of the commit](#export) |
-| 5 | Must the server know since when a late correction is true in reality? The guide describes this case (page 61). It is also Q7 of the [review list](../review.md#questions) | Not at first. The history shows only the time of the commit. A comment can contain the date |
+| 1 | The master data and a delivery can contain an EQ of the same authority. Which one does a study use? | That of the master data, if the user does not select the delivery. See [one source for each authority](#deliveries-with-an-eq-of-their-own) |
 
 ## Proposed terms
 
