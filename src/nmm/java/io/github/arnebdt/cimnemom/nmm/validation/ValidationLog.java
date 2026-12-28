@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -224,7 +225,14 @@ public interface ValidationLog {
 
         @Override
         public Map<String, List<Report>> open() {
-            return Map.of();
+            var found = new java.util.TreeMap<String, List<Report>>();
+            rows.forEach((dataset, reports) -> {
+                var open = sorted(reports.values().stream().map(Row::report).filter(report -> !report.status().isDone())).toList().reversed();
+                if (!open.isEmpty()) {
+                    found.put(dataset, open);
+                }
+            });
+            return found;
         }
 
         @Override
@@ -264,6 +272,8 @@ public interface ValidationLog {
     record Postgres(Database database) implements ValidationLog {
 
         private static final JsonMapper JSON = JsonMapper.shared();
+        /** PostgreSQL cannot store the character with the code 0. After an escaped backslash, the same text is not this character. */
+        private static final Pattern ZERO = Pattern.compile("(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000");
 
         @Override
         public void put(String dataset, Report report, String input, byte[] results) {
@@ -275,8 +285,7 @@ public interface ValidationLog {
                     statement.setString(2, dataset);
                     statement.setObject(3, report.commit());
                     statement.setBoolean(4, report.status().isDone());
-                    // PostgreSQL cannot store the character with the code 0.
-                    statement.setString(5, JSON.writeValueAsString(report).replace("\\u0000", ""));
+                    statement.setString(5, ZERO.matcher(JSON.writeValueAsString(report)).replaceAll("$1"));
                     statement.setBytes(6, results);
                     statement.setString(7, input);
                     statement.setString(8, scope(report));

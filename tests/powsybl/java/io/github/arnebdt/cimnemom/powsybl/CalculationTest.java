@@ -1,6 +1,16 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.UUID;
 import java.util.ArrayList;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +25,7 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -182,6 +193,134 @@ class CalculationTest {
             var models = send("GET", "/" + several + "/context?branch=" + state.get("branch").asString() + "&scenarioTime=" + time, "", 200);
             assertThat(models.get("models").findValuesAsString("profile")).as(models.toString()).contains("SV", "TP", "SSH");
         }
+    }
+
+    /** Answers an upload instead of the NMM service. */
+    private interface Upload {
+        /** @return the status of an error, or 0 if the service must answer */
+        int answer(int number, String type) throws Exception;
+    }
+
+    private static volatile Upload upload = (number, type) -> 0;
+    private static final AtomicInteger UPLOADS = new AtomicInteger();
+
+    /** A server between the module and the NMM service. It removes the key, because these calculations do not come from the NMM service. */
+    private static HttpServer proxy() throws IOException {
+        var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                var body = exchange.getRequestBody().readAllBytes();
+                var type = exchange.getRequestHeaders().getFirst("Content-Type");
+                int error = exchange.getRequestURI().getPath().endsWith("/cimxml") ? upload.answer(UPLOADS.incrementAndGet(), type) : 0;
+                if (error > 0) {
+                    var text = "{\"detail\":\"The model is not correct.\"}".getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(error, text.length);
+                    exchange.getResponseBody().write(text);
+                    return;
+                }
+                var request = HttpRequest.newBuilder(URI.create(SERVICES.address() + exchange.getRequestURI())).method(exchange.getRequestMethod(), HttpRequest.BodyPublishers.ofByteArray(body));
+                for (var name : List.of("Accept", "Content-Type")) {
+                    if (exchange.getRequestHeaders().containsKey(name)) {
+                        request.header(name, exchange.getRequestHeaders().getFirst(name));
+                    }
+                }
+                var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+                response.headers().firstValue("Content-Type").ifPresent(value -> exchange.getResponseHeaders().add("Content-Type", value));
+                exchange.sendResponseHeaders(response.statusCode(), response.body().length == 0 ? -1 : response.body().length);
+                exchange.getResponseBody().write(response.body());
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException(e);
+            }
+        });
+        server.start();
+        return server;
+    }
+
+    private static Calculations.State waitFor(Calculations module, UUID id, Calculations.Status... expected) {
+        var state = module.get(id, null);
+        for (int i = 0; !List.of(expected).contains(state.status()); i++) {
+            assertThat(i).as(state.toString()).isLessThan(30);
+            state = module.get(id, state.status());
+        }
+        return state;
+    }
+
+    /** While one upload operates, the results of the others go together into the next one. */
+    // [utest->dsn~powsybl-results~3]
+    @Test
+    void anIncorrectResultHasNoEffectOnTheOthers() throws Exception {
+        var server = proxy();
+        var module = new Calculations(new PowsyblSettings(URI.create("http://localhost:" + server.getAddress().getPort()), Duration.ofMinutes(1), 3, 3, "test"));
+        try {
+            var commit = send("GET", "/" + dataset + "/version/branches/main", "", 200).get("commit").asString();
+            var branch = send("POST", "/" + dataset + "/version/branches", "{\"temporary\":true}", 201).get("name").asString();
+            var request = new Calculations.Request(dataset, commit, branch, List.of(), null, null, true, "key", "Test", Map.of(), Calculations.Function.POWER_FLOW);
+            // The module stores each result alone after a rejection. The first one of them is not correct.
+            var states = storeTogether(module, request, (number, type) -> type.contains("zip") ? 422 : number == 3 ? 400 : 0);
+            assertThat(states).extracting(Calculations.State::status).containsExactlyInAnyOrder(Calculations.Status.DONE, Calculations.Status.DONE, Calculations.Status.FAILED);
+            assertThat(states.getFirst().status()).isEqualTo(Calculations.Status.DONE);
+            assertThat(states).filteredOn(state -> state.status() == Calculations.Status.FAILED).singleElement().satisfies(state -> {
+                assertThat(state.message()).isEqualTo("The NMM service returned the status 400: The model is not correct.");
+                // The user can still read the values.
+                assertThat(state.result().values()).isNotEmpty();
+            });
+            // The first upload, the archive and two single results. Nobody needs the result of the stopped calculation.
+            assertThat(UPLOADS).hasValue(4);
+            assertThat(send("GET", "/" + dataset + "/version/branches/" + branch, "", 200).get("commit").asString()).isNotEqualTo(commit);
+
+            // If the service has a problem, a repetition of each upload does not help.
+            states = storeTogether(module, request, (number, type) -> type.contains("zip") ? 503 : 0);
+            assertThat(states).extracting(Calculations.State::status).containsExactly(Calculations.Status.DONE, Calculations.Status.FAILED, Calculations.Status.FAILED);
+            assertThat(UPLOADS).hasValue(2);
+            upload = (number, type) -> 0;
+            var last = UUID.randomUUID();
+            module.start(last, request);
+            assertThat(waitFor(module, last, Calculations.Status.DONE, Calculations.Status.FAILED).status()).isEqualTo(Calculations.Status.DONE);
+        } finally {
+            upload = (number, type) -> 0;
+            module.destroy();
+            server.stop(0);
+        }
+    }
+
+    /**
+     * Start four calculations. The upload of the first one waits until the others have a result, and the user stops the last one.
+     *
+     * @return the ends of the first three calculations
+     */
+    private static List<Calculations.State> storeTogether(Calculations module, Calculations.Request request, Upload answers) throws Exception {
+        var isUploading = new CountDownLatch(1);
+        var others = new CountDownLatch(1);
+        UPLOADS.set(0);
+        upload = (number, type) -> {
+            if (number == 1) {
+                isUploading.countDown();
+                others.await(60, TimeUnit.SECONDS);
+            }
+            return answers.answer(number, type);
+        };
+        var ids = Stream.generate(UUID::randomUUID).limit(4).toList();
+        module.start(ids.getFirst(), request);
+        assertThat(isUploading.await(60, TimeUnit.SECONDS)).isTrue();
+        for (var id : ids.subList(1, 4)) {
+            module.start(id, request);
+        }
+        // A calculation is not in this list when its result is ready for the upload.
+        var running = (Map<?, ?>) ReflectionTestUtils.getField(module, "running");
+        for (int i = 0; !running.isEmpty(); i++) {
+            assertThat(i).isLessThan(1200);
+            Thread.sleep(50);
+        }
+        for (var id : ids) {
+            assertThat(module.get(id, null).status()).isEqualTo(Calculations.Status.STORING);
+        }
+        module.stop(ids.getLast());
+        others.countDown();
+        assertThat(module.get(ids.getLast(), null)).extracting(Calculations.State::status, Calculations.State::message).containsExactly(Calculations.Status.FAILED, "The calculation was stopped.");
+        return ids.subList(0, 3).stream().map(id -> waitFor(module, id, Calculations.Status.DONE, Calculations.Status.FAILED)).toList();
     }
 
     // [utest->dsn~powsybl-parameters~4]

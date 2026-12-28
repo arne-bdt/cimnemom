@@ -379,7 +379,7 @@ class ProjectRules {
             var outcome = switch (result.report().status()) {
                 // Without a result, the next date must compare with the last correct one.
                 case FAILED -> new Outcome(before == null ? keys : before.keys(), List.of(), result.report().data(), false);
-                default -> new Outcome(keys, added, result.report().data(), result.report().status() != io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Status.INCOMPLETE);
+                default -> new Outcome(keys, added, result.report().data(), !result.report().hasError());
             };
             if (outcome.isComplete()) {
                 outcomes.put(input, outcome);

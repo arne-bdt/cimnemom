@@ -26,9 +26,6 @@ import java.util.Map;
 // [impl->dsn~context-parameters~1]
 public record ContextRequest(Selector selector, List<String> authorities, Instant scenarioTime, String start, String version, List<String> models) {
 
-    /** The names of the parameters for the context, without the parameters for the commit. */
-    private static final List<String> NAMES = List.of("mas", "scenarioTime", "start", "version", "model");
-
     public ContextRequest {
         if ((start == null ? 0 : 1) + (version == null ? 0 : 1) + (models.isEmpty() ? 0 : 1) > 1) {
             throw new VersionException(Code.INVALID, "Use only one of the parameters start, version and model.");
@@ -92,9 +89,5 @@ public record ContextRequest(Selector selector, List<String> authorities, Instan
             text.append("&version=").append(StoreClient.encode(version));
         }
         return text.toString();
-    }
-
-    static boolean isParameter(String name) {
-        return NAMES.contains(name);
     }
 }

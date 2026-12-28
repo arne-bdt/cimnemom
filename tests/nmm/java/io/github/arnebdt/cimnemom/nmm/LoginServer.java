@@ -70,8 +70,9 @@ final class LoginServer {
         return "http://localhost:" + server.getAddress().getPort() + "/realms/test";
     }
 
+    /** The token is valid for longer than all tests together, because the tests of all classes share some tokens. */
     String token(String user, List<String> roles, String... groups) {
-        return token(user, roles, List.of(groups), issuer(), CLIENT, Instant.now().plusSeconds(300));
+        return token(user, roles, List.of(groups), issuer(), CLIENT, Instant.now().plusSeconds(3600));
     }
 
     String token(String user, List<String> roles, List<String> groups, String issuer, String audience, Instant end) {

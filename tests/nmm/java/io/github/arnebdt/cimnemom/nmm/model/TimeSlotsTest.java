@@ -62,6 +62,12 @@ class TimeSlotsTest {
         var slots = TimeSlots.of(null, Map.of("SSH", "hourly"));
         var time = Instant.parse("2026-01-01T02:00:00Z");
         assertThat(slots.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", "2026-01-01T03:00:00Z"), time)).isTrue();
+        // The end is not a part of the period. The data that follows starts at this time.
+        var period = data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", "2026-01-01T02:00:00Z");
+        assertThat(slots.covers(period, time.minusNanos(1))).isTrue();
+        assertThat(slots.covers(period, time)).isFalse();
+        assertThat(slots.covers(period, period.start())).isTrue();
+        assertThat(slots.covers(period, period.start().minusNanos(1))).isFalse();
         assertThat(slots.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", null), time)).isFalse();
         assertThat(TimeSlots.NONE.covers(data("model", CimHeaderForm.DATASET, "2026-01-01T00:00:00Z", null), time)).isTrue();
         assertThat(TimeSlots.NONE.covers(model("2026-01-01T01:00:00Z"), time)).isFalse();

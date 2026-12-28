@@ -530,4 +530,236 @@ class ProjectTest extends GridTestBase {
                 + "','predicate':'http://www.w3.org/1999/02/22-rdf-syntax-ns#type','use':'PARENT'}]}"));
         assertThat(query("SELECT ?c { GRAPH <" + NEW + "> { ?a <" + CIM + "Test.code> ?c } }", "&branch=address")).isEqualTo("c\nold\n");
     }
+
+    /** Use the newest data of the parent, and take one side for all these graphs. */
+    private HttpResponse<String> updateWith(String id, String side, String... graphs) throws Exception {
+        var choices = new ArrayList<String>();
+        for (var graph : graphs) {
+            choices.add("{'graph':'" + graph + "','use':'" + side + "'}");
+        }
+        return post("/projects/" + id + "/update", "{'choices':[" + String.join(",", choices) + "]}");
+    }
+
+    private String values(String graph, String branch) throws Exception {
+        return query("SELECT ?o { GRAPH <" + graph + "> { ?s ?p ?o } } ORDER BY ?o", "&branch=" + branch).replace("\n", " ").strip();
+    }
+
+    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-update~1]
+    @Test
+    void aGraphThatIsNotAModelIsOneConflict() throws Exception {
+        update("main", insert("urn:x:notes", "<urn:a> cim:n 'old'") + ";" + insert("urn:x:same", "<urn:a> cim:n 'old'"));
+        var id = project("notes", "2030-01-01", "");
+        update("notes", insert("urn:x:notes", "<urn:b> cim:n 'mine'") + ";" + insert("urn:x:own", "<urn:a> cim:n 'own'"));
+        update("main", insert("urn:x:same", "<urn:a> cim:n 'new'"));
+        // Each side changed other graphs. This is no conflict.
+        assertThat(kinds(get(id))).isEmpty();
+        json(post("/projects/" + id + "/update", "{}"));
+        assertThat(values("urn:x:notes", "notes")).isEqualTo("o mine old");
+        assertThat(values("urn:x:same", "notes")).isEqualTo("o new old");
+        assertThat(values("urn:x:own", "notes")).isEqualTo("o own");
+
+        update("main", insert("urn:x:notes", "<urn:c> cim:n 'theirs'"));
+        var before = head("notes");
+        var finding = get(id).get("checks").get("findings").get(0);
+        assertThat(finding.get("kind").asString()).isEqualTo("GRAPH");
+        assertThat(finding.get("severity").asString()).isEqualTo("CONFLICT");
+        assertThat(finding.get("graph").asString()).isEqualTo("urn:x:notes");
+        assertProblem(post("/projects/" + id + "/update", "{}"), 409, "merge_conflict");
+        // A decision about a different graph is not sufficient.
+        assertProblem(updateWith(id, "PROJECT", "urn:x:own"), 409, "merge_conflict");
+        assertThat(head("notes")).isEqualTo(before);
+        json(updateWith(id, "PROJECT", "urn:x:notes"));
+        assertThat(values("urn:x:notes", "notes")).isEqualTo("o mine old");
+
+        update("notes", insert("urn:x:notes", "<urn:b> cim:n 'mine 2'"));
+        update("main", insert("urn:x:notes", "<urn:c> cim:n 'theirs 2'"));
+        json(updateWith(id, "PARENT", "urn:x:notes"));
+        assertThat(values("urn:x:notes", "notes")).isEqualTo("o old theirs theirs 2");
+        assertThat(values("urn:x:own", "notes")).isEqualTo("o own");
+    }
+
+    private void deleteModel(String branch) throws Exception {
+        assertThat(send("DELETE", "/" + dataset + "/data?branch=" + branch + "&graph=" + encode(OLD), null).statusCode()).isBetween(200, 204);
+    }
+
+    // [utest->dsn~project-transfer~2]
+    @Test
+    void theDeletionOfAChangedModelIsAConflict() throws Exception {
+        var keep = project("keep", "2030-01-01", "");
+        deleteModel("keep");
+        // Without a change in the parent, the deletion is only a change of the project.
+        assertThat(kinds(get(keep))).isEmpty();
+        update("main", set(OLD, STATION, "IdentifiedObject.name", "changed"));
+        assertThat(kinds(get(keep))).containsExactly("GRAPH");
+        assertProblem(post("/projects/" + keep + "/update", "{}"), 409, "merge_conflict");
+        json(updateWith(keep, "PARENT", OLD));
+        assertThat(names(OLD, "keep")).isEqualTo("n Station B changed eq");
+
+        // A second project before this line would add its own findings to the first one at any time.
+        var drop = project("drop", "2030-01-01", "");
+        deleteModel("drop");
+        update("main", set(OLD, STATION, "IdentifiedObject.name", "changed again"));
+        assertProblem(post("/projects/" + drop + "/update", "{}"), 409, "merge_conflict");
+        json(updateWith(drop, "PROJECT", OLD));
+        assertThat(names(OLD, "drop")).isEqualTo("n");
+        // The description of the model must also disappear.
+        assertThat(json(send("GET", "/" + dataset + "/context?branch=drop", null)).get("models").isEmpty()).isTrue();
+        assertThat(merge("drop").statusCode()).isEqualTo(200);
+        assertThat(names(OLD, "main")).isEqualTo("n");
+    }
+
+    // [utest->dsn~project-transfer~2]
+    @Test
+    void aProjectCanRestoreAModelThatTheParentDeleted() throws Exception {
+        var id = project("wind", "2030-01-01", "");
+        update("wind", insert(OLD, station(WIND, "Wind")));
+        assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode(OLD), null).statusCode()).isBetween(200, 204);
+        assertThat(kinds(get(id))).containsExactly("GRAPH");
+        json(updateWith(id, "PROJECT", OLD));
+        assertThat(names(OLD, "wind")).isEqualTo("n Station A Station B Wind eq");
+        assertThat(merge("wind").statusCode()).isEqualTo(200);
+        assertThat(json(send("GET", "/" + dataset + "/context", null)).get("models").findValuesAsString("data")).containsExactly(OLD);
+        assertThat(names(OLD, "main")).isEqualTo("n Station A Station B Wind eq");
+    }
+
+    // [utest->dsn~project-transfer~2]
+    @Test
+    void theTwoSidesCanMakeTheSameData() throws Exception {
+        var graph = OLD.replace(":EQ:", ":SSH:");
+        var id = project("wind", "2030-01-01", "");
+        var mine = load(zip(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "mine", id('e'))), "application/zip", "branch=wind");
+        assertThat(mine.statusCode()).as(mine.body()).isEqualTo(201);
+        load(model(SSH2, "SteadyStateHypothesis", NORTH, T1, 1, "theirs", id('e')));
+        assertThat(kinds(get(id))).containsExactly("GRAPH");
+        json(updateWith(id, "PROJECT", graph));
+        assertThat(names(graph, "wind")).isEqualTo("n mine");
+        assertThat(kinds(get(id))).isEmpty();
+    }
+
+    /** The first model of the grid with a description in its header. */
+    private static String described(char id, int version, String description) {
+        return model(id(id), "CoreEquipment", NORTH, T1, version, "eq").replace("</md:FullModel>", "<md:Model.description>" + description + "</md:Model.description></md:FullModel>");
+    }
+
+    // [utest->dsn~project-transfer~2]
+    @Test
+    void theDescriptionOfAModelCanHaveAConflict() throws Exception {
+        var info = OLD.replace("model:", "model-info:");
+        var property = "http://iec.ch/TC57/61970-552/ModelDescription/1#Model.description";
+        for (var side : List.of("PROJECT", "PARENT")) {
+            createDataset();
+            load(described('6', 1, "old"));
+            var id = project("wind", "2030-01-01", "");
+            // The two sides import a new version of the same model with the same objects.
+            var mine = load(zip(described('8', 3, "mine")), "application/zip", "branch=wind");
+            assertThat(mine.statusCode()).as(mine.body()).isEqualTo(201);
+            assertThat(kinds(get(id))).isEmpty();
+            load(described('7', 2, "theirs"));
+            assertThat(kinds(get(id))).containsExactly("VALUE");
+            var finding = get(id).get("checks").get("findings").get(0);
+            assertThat(finding.get("graph").asString()).isEqualTo(info);
+            assertThat(finding.get("predicate").asString()).isEqualTo(property);
+            assertThat(finding.get("before").get(0).get("value").asString()).isEqualTo("old");
+            assertThat(finding.get("project").get(0).get("value").asString()).isEqualTo("mine");
+            assertThat(finding.get("other").get(0).get("value").asString()).isEqualTo("theirs");
+            assertProblem(post("/projects/" + id + "/update", "{}"), 409, "merge_conflict");
+            json(post("/projects/" + id + "/update", "{'choices':[{'graph':'" + info + "','subject':'" + OLD + "','predicate':'" + property + "','use':'" + side + "'}]}"));
+            assertThat(query("SELECT ?d { GRAPH <" + info + "> { <" + OLD + "> <" + property + "> ?d } }", "&branch=wind")).isEqualTo(side.equals("PROJECT") ? "d\nmine\n" : "d\ntheirs\n");
+        }
+    }
+
+    // [utest->dsn~project-status~1]
+    @Test
+    void aCancelledProjectDoesNotGoIntoItsParent() throws Exception {
+        var id = project("wind", "2030-01-01", "");
+        update("wind", insert(OLD, station(WIND, "Wind")));
+        json(post("/projects/" + id, "{'status':'CANCELLED','comment':'No money'}"));
+        var before = head("main");
+        assertProblem(merge("wind"), 412, "precondition_failed");
+        assertThat(head("main")).isEqualTo(before);
+        json(post("/projects/" + id, "{'status':'PLANNED'}"));
+        assertThat(merge("wind").statusCode()).isEqualTo(200);
+        assertThat(get(id).get("project").get("status").asString()).isEqualTo("IN_OPERATION");
+    }
+
+    // [utest->dsn~project-records~1]
+    // [utest->dsn~project-status~1]
+    @Test
+    void anIncorrectProjectGetsAnErrorAndMakesNoBranch() throws Exception {
+        var unknown = "018f0000-0000-7000-8000-000000000000";
+        assertProblem(post("/projects", "{'title':'x','branch':'x','target':'2030-01-01','status':'AGREED'}"), 400, "invalid");
+        assertProblem(post("/projects", "{'title':'" + "x".repeat(201) + "','branch':'x','target':'2030-01-01'}"), 400, "invalid");
+        assertProblem(post("/projects", "{'title':'x','branch':'x','target':'2030-01-01','needs':['" + unknown + "']}"), 404, "not_found");
+        assertProblem(post("/projects", "{'title':'x','branch':'x','target':'2030-01-01','parent':'x'}"), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/version/branches/x", null), 404, "not_found");
+        assertThat(json(send("GET", "/" + dataset + "/projects", null)).isEmpty()).isTrue();
+
+        var id = project("a", "2030-01-01", "");
+        assertProblem(post("/projects/" + id, "{'branch':'other'}"), 400, "invalid");
+        assertProblem(post("/projects/" + unknown, "{'title':'x'}"), 404, "not_found");
+        assertThat(send("DELETE", "/" + dataset + "/version/branches/a", null).statusCode()).isEqualTo(204);
+        // Without its branch, the project is only a part of the history.
+        assertProblem(post("/projects/" + id, "{'status':'PLANNED'}"), 412, "precondition_failed");
+        assertProblem(post("/projects/" + id + "/update", "{}"), 412, "precondition_failed");
+        assertProblem(post("/projects/grid", "{'date':'2031-01-01','from':'nothing'}"), 404, "not_found");
+        assertProblem(post("/projects/grid", "{'projects':['" + unknown + "']}"), 404, "not_found");
+    }
+
+    // [utest->dsn~project-checks~2]
+    @Test
+    void aBranchThatIsNotLoadedHasAReasonAndNotAResult() throws Exception {
+        var a = project("a", "2030-01-01", "");
+        var b = project("b", "2031-01-01", "");
+        update("a", set(OLD, STATION, "IdentifiedObject.name", "a"));
+        update("b", set(OLD, STATION, "IdentifiedObject.name", "b"));
+        assertThat(send("POST", "/datasets/" + dataset + "/unload?branch=a", "").statusCode()).isEqualTo(204);
+        update("main", set(OLD, OTHER_STATION, "IdentifiedObject.name", "new"));
+        assertThat(get(a).get("checks").get("problem").asString()).contains("The branch a is not in memory");
+        assertThat(get(b).get("checks").has("problem")).isFalse();
+        assertThat(send("POST", "/datasets/" + dataset + "/load?branch=a", "").statusCode()).isEqualTo(204);
+        // The result is correct again without a new commit.
+        assertThat(get(a).get("checks").has("problem")).isFalse();
+        assertThat(kinds(get(a))).containsExactly("OTHER_VALUE");
+    }
+
+    // [utest->dsn~future-grid~1]
+    @Test
+    void theServiceKeepsOnlyTheNewestGrids() throws Exception {
+        var id = project("wind", "2030-01-01", "");
+        var branches = new ArrayList<String>();
+        for (int i = 0; i < 22; i++) {
+            update("wind", set(OLD, STATION, "IdentifiedObject.name", "wind " + i));
+            branches.add(json(post("/projects/grid", "{'projects':['" + id + "']}")).get("branch").asString());
+        }
+        assertThat(branches).doesNotHaveDuplicates();
+        assertProblem(send("GET", "/" + dataset + "/version/branches/" + branches.get(0), null), 404, "not_found");
+        assertProblem(send("GET", "/" + dataset + "/version/branches/" + branches.get(1), null), 404, "not_found");
+        for (int i : new int[] {2, 21}) {
+            assertThat(names(OLD, branches.get(i))).contains("wind " + i);
+        }
+        // Somebody can delete a result, or change it. Then the service calculates it again.
+        assertThat(send("DELETE", "/" + dataset + "/version/branches/" + branches.get(21), null).statusCode()).isBetween(200, 204);
+        var next = json(post("/projects/grid", "{'projects':['" + id + "']}")).get("branch").asString();
+        assertThat(names(OLD, next)).contains("wind 21");
+        update(next, set(OLD, STATION, "IdentifiedObject.name", "a test"));
+        var last = json(post("/projects/grid", "{'projects':['" + id + "']}")).get("branch").asString();
+        assertThat(last).isNotEqualTo(next);
+        assertThat(names(OLD, last)).contains("wind 21");
+    }
+
+    // [utest->dsn~project-rules~2]
+    @Test
+    void aRuleSetWithoutItsShapesIsNotComplete() throws Exception {
+        var more = "/" + dataset + "/data?graph=" + encode("cgmes:shapes:more");
+        assertThat(send("PUT", more, "<urn:more> a <http://www.w3.org/ns/shacl#NodeShape> .", "Content-Type", TURTLE).statusCode()).isEqualTo(201);
+        putNameRule("{'rules':[{'name':'names','title':'Names','shapes':['names','more'],'project':'BACKGROUND'}]}");
+        assertThat(send("DELETE", more, null).statusCode()).isBetween(200, 204);
+        var id = project("bad", "2031-01-01", "");
+        update("bad", insert(OLD, station(WIND, "bad!")));
+        var checks = rules(id);
+        // The other shapes gave a result. But the user must see that the findings are not complete.
+        assertThat(kinds(get(id))).containsExactly("RULE");
+        assertThat(checks.get("rules").get("status").asString()).isEqualTo("INCOMPLETE");
+    }
 }

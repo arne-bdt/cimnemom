@@ -50,6 +50,30 @@ class RegisterTest {
         }
     }
 
+    // [utest->dsn~delete-steps~1]
+    @Test
+    void aDeletionKeepsTheModelsOfOtherCommitsAndDatasets() {
+        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
+        try (var database = Database.open(settings, "nmm").orElseThrow()) {
+            for (var register : List.of(new Register.Memory(), new Register.Postgres(database))) {
+                var models = List.of("urn:uuid:a", "urn:uuid:b", "urn:uuid:c");
+                var all = List.of(entry("urn:uuid:a", "1", ExchangeLog.Type.IMPORT), entry("urn:uuid:b", "2", ExchangeLog.Type.EXPORT), entry("urn:uuid:c", "3", ExchangeLog.Type.IMPORT));
+                register.add("First", all);
+                register.add("second", all);
+                register.delete("FIRST", List.of(all.get(0).revision(), all.get(1).revision(), UUID.randomUUID()));
+                assertThat(register.models("first", models)).containsOnlyKeys("urn:uuid:c");
+                assertThat(register.models("second", models)).hasSize(3);
+                register.delete("first", List.of());
+                assertThat(register.models("first", models)).hasSize(1);
+                // The version of a deleted export is free again.
+                register.add("first", List.of(entry("urn:uuid:d", "2", ExchangeLog.Type.EXPORT)));
+                register.delete("Second");
+                assertThat(register.models("second", models)).isEmpty();
+                assertThat(register.models("first", List.of("urn:uuid:c", "urn:uuid:d"))).hasSize(2);
+            }
+        }
+    }
+
     // [utest->dsn~newer-tables~1]
     @Test
     void anOldVersionDoesNotUseTheTablesOfANewVersion() {

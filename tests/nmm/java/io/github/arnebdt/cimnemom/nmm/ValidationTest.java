@@ -208,4 +208,39 @@ class ValidationTest extends ValidationTestBase {
         return json(send("GET", "/" + dataset + "/profiles", null)).get("profiles").valueStream().filter(profile -> profile.get("isDescribed").asBoolean())
                 .map(profile -> profile.get("name").asString()).toList();
     }
+
+    /** A rule set with two sets of shapes. Somebody deletes the second one later. */
+    private void requireShapesThatDisappear() throws Exception {
+        putShapes("names", NAMES);
+        putShapes("gone", "<urn:gone> a <http://www.w3.org/ns/shacl#NodeShape> .");
+        requireRules("{\"name\":\"names\",\"shapes\":[\"names\",\"gone\"],\"commit\":\"REQUIRED\"}");
+        assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:gone"), null).statusCode()).isBetween(200, 204);
+    }
+
+    // [utest->dsn~validation-gate~2]
+    @Test
+    void anIncompleteValidationStopsTheAction() throws Exception {
+        load(eq("good"));
+        requireShapesThatDisappear();
+        var before = head();
+        var rejected = rename("main", "good 2");
+        assertProblem(rejected, 422, "rules");
+        assertThat(rejected.body()).contains("The rule set names gave no complete report");
+        assertThat(head()).isEqualTo(before);
+        var id = JsonMapper.shared().readTree(rejected.body()).get("validations").get(0).asString();
+        var report = json(send("GET", "/" + dataset + "/validations/" + id, null));
+        assertThat(report.get("status").asString()).isEqualTo("INCOMPLETE");
+        assertThat(report.get("steps").toString()).contains("The dataset has no shapes with this name.");
+    }
+
+    /** The old results have no effect on the action. But the shapes without a report could find a new one. */
+    // [utest->dsn~validation-gate~2]
+    @Test
+    void oldResultsDoNotHideAnIncompleteValidation() throws Exception {
+        load(eq("bad"));
+        requireShapesThatDisappear();
+        var before = head();
+        assertProblem(load(zip(ssh(SSH1, 1, "5")), "application/zip"), 422, "rules");
+        assertThat(head()).isEqualTo(before);
+    }
 }

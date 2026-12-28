@@ -491,4 +491,17 @@ class ContextTest extends GridTestBase {
             assertThat(south.next()).contains("event:change", "\"cgmes:model:EQ\"");
         }
     }
+
+    // [utest->dsn~context-resolution~4]
+    @Test
+    void anAuthorityWithOnlyAnOldResultGetsTheReason() throws Exception {
+        loadNorth();
+        load(model(id('5'), "StateVariables", SOUTH, T1, 1, "merged", TP, SSH1));
+        assertThat(versions(context("scenarioTime=" + T1 + mas(SOUTH)).get("models"))).contains("SV 1");
+        loadSecondSsh();
+        var answer = send("GET", "/" + dataset + "/context?scenarioTime=" + T1 + mas(SOUTH), null);
+        assertProblem(answer, 409, "model_conflict");
+        assertThat(answer.body()).contains("does not agree with the newest data", "set start=SV");
+        assertThat(versions(context("start=SV&scenarioTime=" + T1 + mas(SOUTH)).get("models"))).contains("SV 1", "SSH 1");
+    }
 }

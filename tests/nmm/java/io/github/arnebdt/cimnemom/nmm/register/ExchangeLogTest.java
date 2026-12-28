@@ -46,6 +46,11 @@ class ExchangeLogTest {
                 assertThat(each.find("SENT", first).orElseThrow().models()).containsExactly("m1", "m2");
                 assertThat(each.sent("Sent", "Centre", List.of("m1", "m3", "m4", "urn:uuid:1"), Long.MAX_VALUE)).containsExactly("m3", "m1");
                 assertThat(each.sent("sent", "other", List.of("m1"), Long.MAX_VALUE)).isEmpty();
+                // The deletion of a dataset keeps the entries of the others.
+                each.add("kept", one);
+                each.delete("SENT");
+                assertThat(each.entries("sent", 10)).isEmpty();
+                assertThat(each.entries("kept", 10)).hasSize(1);
             }
         }
     }

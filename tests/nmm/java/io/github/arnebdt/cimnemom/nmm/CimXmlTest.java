@@ -554,6 +554,49 @@ class CimXmlTest {
         }
     }
 
+    // [utest->dsn~cimxml-writer~5]
+    @Test
+    void anExportNeverLosesAStatementOfTheHeader() {
+        load(full(M1, "a", false));
+        var model = "<urn:uuid:" + M1 + "> <http://iec.ch/TC57/61970-552/ModelDescription/1#Model.description> ";
+        cimXml.writeFull(with(header(), model + "'text' ."), part(), java.io.OutputStream.nullOutputStream());
+        for (var extra : new String[] {":x a cim:Breaker .", model + "'a'@en .", model + "[] .", model + "'\\u0001' .", "<urn:uuid:" + M1 + "> <urn:x:> 1 ."}) {
+            assertThatThrownBy(() -> cimXml.writeFull(with(header(), extra), part(), java.io.OutputStream.nullOutputStream())).as(extra)
+                    .isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.INVALID));
+        }
+        // A statement about the model in the wrong graph would disappear also.
+        assertCode(() -> cimXml.writeFull(header(), with(part(), model + "'text' ."), java.io.OutputStream.nullOutputStream()), Code.INVALID);
+    }
+
+    private static Graph with(Graph graph, String turtle) {
+        var changed = GraphMemFactory.createDefaultGraphSameTerm();
+        graph.find().forEach(changed::add);
+        graph(turtle).find().forEach(changed::add);
+        return changed;
+    }
+
+    // [utest->dsn~difference-model-export~5]
+    @Test
+    void aDifferenceModelCannotContainEachChange() {
+        load(full(M1, "a", false));
+        var before = header();
+        var out = java.io.OutputStream.nullOutputStream();
+        assertCode(() -> cimXml.writeDifference(before, part(), before, part(), out), Code.INVALID);
+        load(full(M2, "b", false));
+        cimXml.writeDifference(before, part(), header(), with(part(), ":x a cim:Breaker ."), out);
+        // The receiver could not find a blank node of its own model.
+        assertCode(() -> cimXml.writeDifference(before, part(), header(), with(part(), ":" + B1 + " cim:a [ a cim:StreetAddress ] ."), out), Code.INVALID);
+    }
+
+    // [utest->dsn~cimxml-reader~5]
+    @Test
+    void anImportWithoutSchemasTellsTheReason() {
+        cimXml = new CimXml(Schemas.EMPTY);
+        assertThatThrownBy(() -> load(full(M1, "a", false))).isInstanceOf(VersionException.class).hasMessageContaining("schema");
+        assertThat(store.branches()).containsOnlyKeys(Selector.MAIN);
+        assertThat(store.state(Selector.DEFAULT).graphNames()).isEmpty();
+    }
+
     // [utest->dsn~difference-model-import~8]
     @Test
     void aDifferenceModelNeedsItsOwnIri() {

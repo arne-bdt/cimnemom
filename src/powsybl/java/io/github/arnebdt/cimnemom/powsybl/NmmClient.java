@@ -160,10 +160,12 @@ public final class NmmClient {
     }
 
     private static String reason(int status, byte[] body) {
+        var text = "The NMM service returned the status " + status;
         try {
-            return "The NMM service returned the status " + status + ": " + JSON.readValue(body, Problem.class).detail();
+            var detail = JSON.readValue(body, Problem.class).detail();
+            return detail == null ? text + "." : text + ": " + detail;
         } catch (RuntimeException e) {
-            return "The NMM service returned the status " + status + ".";
+            return text + ".";
         }
     }
 

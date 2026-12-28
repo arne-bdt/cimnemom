@@ -1,0 +1,299 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
+import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Report;
+import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Status;
+import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
+import io.github.arnebdt.cimnemom.version.Uuid7;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.test.context.ContextConfiguration;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The behavior of the service if the store is slow or gives errors. A proxy between the two services makes these situations. */
+@SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm", "nmm.validation-threads=1",
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ContextConfiguration(initializers = StoreFailureTest.Proxy.class)
+class StoreFailureTest extends GridTestBase {
+
+    private static final String JSON = "application/json";
+    private static final String SHAPES = """
+            @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> . @prefix : <http://example.org/> .
+            :Breaker a sh:NodeShape ; sh:targetClass cim:Breaker ; sh:property :Name .
+            :Name a sh:PropertyShape ; sh:path cim:IdentifiedObject.name ; sh:pattern "^good" ; sh:message "The name is bad." .
+            """;
+
+    /** Answers a request instead of the store. */
+    private interface Failure {
+        /** @return false if the store must answer */
+        boolean answer(HttpExchange exchange, String path) throws Exception;
+    }
+
+    private static final Failure NONE = (exchange, path) -> false;
+    private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+    private static volatile Failure failure = NONE;
+
+    @Autowired
+    private ValidationLog log;
+    @Autowired
+    private ConfigurableApplicationContext context;
+
+    /** This runs after the settings of the base class. Thus the address of the proxy replaces the address of the store. */
+    static final class Proxy implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+        @Override
+        public void initialize(ConfigurableApplicationContext context) {
+            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("proxy", Map.of("nmm.store-url", "http://localhost:" + startProxy())));
+        }
+    }
+
+    private static int startProxy() {
+        HttpServer server;
+        try {
+            server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                if (!failure.answer(exchange, exchange.getRequestMethod() + " " + exchange.getRequestURI())) {
+                    forward(exchange);
+                }
+            } catch (IOException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IOException(e);
+            }
+        });
+        server.start();
+        return server.getAddress().getPort();
+    }
+
+    private static void forward(HttpExchange exchange) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort() + exchange.getRequestURI()))
+                .method(exchange.getRequestMethod(), HttpRequest.BodyPublishers.ofByteArray(exchange.getRequestBody().readAllBytes()));
+        exchange.getRequestHeaders().forEach((name, values) -> {
+            if (!List.of("host", "connection", "content-length", "transfer-encoding", "expect", "upgrade", "http2-settings").contains(name.toLowerCase(java.util.Locale.ROOT))) {
+                values.forEach(value -> request.header(name, value));
+            }
+        });
+        var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+        response.headers().map().forEach((name, values) -> {
+            if (!List.of("content-length", "transfer-encoding", "connection", "date").contains(name)) {
+                values.forEach(value -> exchange.getResponseHeaders().add(name, value));
+            }
+        });
+        send(exchange, response.statusCode(), response.body());
+    }
+
+    private static void send(HttpExchange exchange, int status, byte[] body) throws IOException {
+        exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
+        exchange.getResponseBody().write(body);
+    }
+
+    private static boolean send(HttpExchange exchange, int status, String type, String body) throws IOException {
+        exchange.getRequestBody().readAllBytes();
+        exchange.getResponseHeaders().add("Content-Type", type);
+        send(exchange, status, body.getBytes(StandardCharsets.UTF_8));
+        return true;
+    }
+
+    @AfterEach
+    void repair() {
+        failure = NONE;
+    }
+
+    private static JsonNode json(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
+        return JsonMapper.shared().readTree(response.body());
+    }
+
+    private void rules(String triggers) throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
+        assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), SHAPES, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
+        json(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"names\",\"shapes\":[\"names\"]," + triggers + "}]}", "Content-Type", JSON));
+    }
+
+    /** @return the new commit */
+    private String rename(String branch, String name) throws Exception {
+        var response = tryRename(branch, name);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return id(response);
+    }
+
+    private HttpResponse<String> tryRename(String branch, String name) throws Exception {
+        var graph = "GRAPH <cgmes:model:EQ:example.org_north:20260101T003000Z> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ";
+        return send("POST", "/" + dataset + "/update?branch=" + branch, "DELETE { " + graph + "?n } } INSERT { " + graph + "'" + name + "' } } WHERE { " + graph + "?n } }",
+                "Content-Type", "application/sparql-update");
+    }
+
+    private String head(String branch) throws Exception {
+        return json(send("GET", "/" + dataset + "/version/branches/" + branch, null)).get("commit").asString();
+    }
+
+    private List<String> statuses(String commit) throws Exception {
+        return json(send("GET", "/" + dataset + "/validations?commit=" + commit, null)).findValuesAsString("status");
+    }
+
+    private void waitFor(String commit, String status) throws Exception {
+        for (int i = 0; !statuses(commit).equals(List.of(status)); i++) {
+            assertThat(i).as(statuses(commit) + " and not " + status).isLessThan(400);
+            Thread.sleep(25);
+        }
+    }
+
+    // [utest->dsn~validation-queue~1]
+    // [utest->dsn~delete-steps~1]
+    @Test
+    void onlyTheNewestChangeOfAnEditWaitsForItsValidation() throws Exception {
+        rules("\"edit\":\"BACKGROUND\"");
+        var edit = json(send("POST", "/" + dataset + "/version/branches", "{\"temporary\":true}", "Content-Type", JSON)).get("name").asString();
+        var other = json(send("POST", "/" + dataset + "/version/branches", "{\"temporary\":true}", "Content-Type", JSON)).get("name").asString();
+        var isRunning = new CountDownLatch(1);
+        var end = new CountDownLatch(1);
+        failure = (exchange, path) -> {
+            if (path.contains("/shacl")) {
+                isRunning.countDown();
+                end.await(20, TimeUnit.SECONDS);
+            }
+            return false;
+        };
+        var first = rename(edit, "good 1");
+        assertThat(isRunning.await(20, TimeUnit.SECONDS)).isTrue();
+        var second = rename(edit, "bad 2");
+        var different = rename(other, "bad");
+        assertThat(statuses(second)).containsExactly("QUEUED");
+        var third = rename(edit, "bad 3");
+        assertThat(statuses(first)).containsExactly("RUNNING");
+        assertThat(statuses(second)).containsExactly("REPLACED");
+        // The user deletes the newest step. Then nobody needs its validation.
+        var deleted = send("DELETE", "/" + dataset + "/version/branches/" + edit + "/commits/" + third, null, "If-Match", "\"" + third + "\"");
+        assertThat(deleted.statusCode()).as(deleted.body()).isBetween(200, 204);
+        end.countDown();
+        waitFor(first, "CONFORMS");
+        waitFor(different, "VIOLATIONS");
+        assertThat(statuses(third)).isEmpty();
+        assertThat(statuses(second)).containsExactly("REPLACED");
+    }
+
+    // [utest->dsn~validation-queue~1]
+    @Test
+    void aRestartContinuesTheOpenValidations() throws Exception {
+        rules("\"commit\":\"OFF\"");
+        var commit = UUID.fromString(rename("main", "bad"));
+        var running = report(commit, "names", Status.RUNNING);
+        var unknown = report(commit, "deleted", Status.QUEUED);
+        var done = report(commit, "names", Status.CONFORMS);
+        for (var report : List.of(running, unknown, done)) {
+            log.put(dataset, report, null, null);
+        }
+        context.publishEvent(new ApplicationReadyEvent(new SpringApplication(), new String[0], context, Duration.ZERO));
+        for (int i = 0; !log.get(dataset, running.id()).orElseThrow().status().isDone(); i++) {
+            assertThat(i).isLessThan(400);
+            Thread.sleep(25);
+        }
+        assertThat(log.get(dataset, running.id()).orElseThrow().status()).isEqualTo(Status.VIOLATIONS);
+        // The rule set does not exist now. The report tells this, and it does not wait without end.
+        var failed = log.get(dataset, unknown.id()).orElseThrow();
+        assertThat(failed.status()).isEqualTo(Status.FAILED);
+        assertThat(failed.message()).startsWith("The server stopped, and it cannot continue the validation");
+        assertThat(log.get(dataset, done.id())).contains(done);
+    }
+
+    private static Report report(UUID commit, String rules, Status status) {
+        var now = Instant.parse("2026-01-01T00:00:00Z");
+        return new Report(Uuid7.create(Instant.now()), commit, "main", rules, Trigger.COMMIT, status, List.of(NORTH), Instant.parse(T1), "anna", now, null, 0, 0, 0, null, List.of(), List.of(), commit, 0, 0, null, null);
+    }
+
+    // [utest->dsn~validation-gate~2]
+    @Test
+    void anErrorOfTheStoreStopsAnActionThatNeedsAValidation() throws Exception {
+        rules("\"commit\":\"REQUIRED\"");
+        var before = head("main");
+        // A proxy or a load balancer does not send the JSON document of the store.
+        failure = (exchange, path) -> path.contains("/shacl") && send(exchange, 502, "text/html", "<h1>Bad Gateway</h1>");
+        var rejected = tryRename("main", "good 2");
+        assertProblem(rejected, 422, "rules");
+        assertThat(rejected.body()).contains("gave no complete report");
+        // The store can also fail before the validation starts.
+        failure = (exchange, path) -> path.contains("/graphs") && send(exchange, 500, "text/plain", "x");
+        assertThat(tryRename("main", "good 3").statusCode()).isGreaterThanOrEqualTo(422);
+        failure = NONE;
+        assertThat(head("main")).isEqualTo(before);
+        rename("main", "good 4");
+    }
+
+    /** The old report has no results of one set of shapes. If the service used it, the old results of this set would look new. */
+    // [utest->dsn~validation-gate~2]
+    @Test
+    void anIncompleteOldReportIsNotTheListOfTheKnownResults() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "bad"));
+        for (var name : List.of("first", "second")) {
+            var shapes = SHAPES.replace("http://example.org/", "http://example.org/" + name + "/");
+            assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:" + name), shapes, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
+        }
+        json(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"names\",\"shapes\":[\"first\",\"second\"],\"commit\":\"REQUIRED\"}]}", "Content-Type", JSON));
+        failure = (exchange, path) -> path.contains("/shacl") && path.contains("second") && send(exchange, 502, "text/html", "<h1>Bad Gateway</h1>");
+        json(send("POST", "/" + dataset + "/validations?rules=names&mas=" + encode(NORTH) + "&scenarioTime=" + encode(T1), ""));
+        waitFor(head("main"), "VIOLATIONS");
+        failure = NONE;
+        var graph = "cgmes:model:EQ:example.org_north:20260101T003000Z";
+        var update = "INSERT { GRAPH <" + graph + "> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.description> 'new' } } WHERE { GRAPH <" + graph + "> { ?s a <http://iec.ch/TC57/CIM100#Breaker> } }";
+        var response = send("POST", "/" + dataset + "/update?branch=main", update, "Content-Type", "application/sparql-update");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    }
+
+    // [utest->dsn~managed-change~2]
+    @Test
+    void theServiceTriesAChangeAgainButNotWithoutEnd() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        var before = head("main");
+        var attempts = new AtomicInteger();
+        var outdated = "{\"title\":\"Precondition Failed\",\"status\":412,\"code\":\"precondition_failed\",\"detail\":\"The branch has a new commit.\"}";
+        failure = (exchange, path) -> path.startsWith("POST") && path.contains("/version/commits") && attempts.incrementAndGet() <= 3 && send(exchange, 412, "application/problem+json", outdated);
+        var changed = rename("main", "new");
+        assertThat(attempts).hasValue(4);
+        assertThat(head("main")).isEqualTo(changed).isNotEqualTo(before);
+
+        attempts.set(0);
+        failure = (exchange, path) -> path.startsWith("POST") && path.contains("/version/commits") && attempts.incrementAndGet() > 0 && send(exchange, 412, "application/problem+json", outdated);
+        var busy = tryRename("main", "newer");
+        assertProblem(busy, 503, "busy");
+        assertThat(busy.body()).contains("The change has no effect. Try again.");
+        assertThat(attempts).hasValue(25);
+        failure = NONE;
+        assertThat(head("main")).isEqualTo(changed);
+        // The lock of the many attempts is free again.
+        rename("main", "newest");
+    }
+}

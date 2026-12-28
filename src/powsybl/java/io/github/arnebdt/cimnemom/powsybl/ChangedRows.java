@@ -30,6 +30,8 @@ import org.apache.jena.sparql.syntax.ElementWalker;
 // [impl->dsn~powsybl-updates~5]
 final class ChangedRows {
 
+    private static final Pattern EXISTS = Pattern.compile("\\bEXISTS\\b", Pattern.CASE_INSENSITIVE);
+
     /** A property that some objects have now, but not before, or the opposite, or with more than one value. */
     private final Set<Node> unsafe = new HashSet<>();
     /** The new values: property, object, value. */
@@ -111,7 +113,8 @@ final class ChangedRows {
     /** Find the places that use a changed property. The result is false if one of them does more than to show the value. */
     private boolean find(String query, List<Use> uses) {
         var parsed = QueryFactory.create(query);
-        if (!parsed.isSelectType() || parsed.hasAggregators() || parsed.hasLimit()) {
+        // The walk below does not see the pattern of an EXISTS, because it is in an expression.
+        if (!parsed.isSelectType() || parsed.hasAggregators() || parsed.hasLimit() || EXISTS.matcher(query).find()) {
             return false;
         }
         var isSafe = new boolean[] {true};

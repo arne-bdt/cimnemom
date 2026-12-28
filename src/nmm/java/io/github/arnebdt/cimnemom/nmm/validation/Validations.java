@@ -357,7 +357,8 @@ public class Validations implements DisposableBean {
         try {
             var input = input(prepare(dataset, before, scope), rule);
             return Optional.ofNullable(log.newestByInput(dataset, List.of(input)).get(input))
-                    .filter(item -> item.status() == Status.CONFORMS || item.status() == Status.VIOLATIONS).orElse(null);
+                    // The missing results of a set with an error would look new.
+                    .filter(item -> item.status() == Status.CONFORMS || item.status() == Status.VIOLATIONS && !item.hasError()).orElse(null);
         } catch (VersionException e) {
             // The version before has no data for this validation.
             return null;

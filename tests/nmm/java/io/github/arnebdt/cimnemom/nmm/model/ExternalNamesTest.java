@@ -57,4 +57,15 @@ class ExternalNamesTest {
                 .hasMessageContaining("UTF-8");
         assertThatThrownBy(() -> ExternalNames.graph("a:b", "http://example.org/north")).isInstanceOf(VersionException.class);
     }
+
+    // [utest->dsn~external-names~1]
+    @Test
+    void anImportHasLimits() {
+        assertThatThrownBy(() -> read("Identifier,External name\n" + ID + "," + "x".repeat(10_000) + "\n")).isInstanceOf(VersionException.class).hasMessageContaining("line 2");
+        // A file with the wrong column gives a short answer, and not one sentence for each line.
+        assertThatThrownBy(() -> read("Identifier,External name\n" + "x,1\n".repeat(5000))).isInstanceOf(VersionException.class)
+                .satisfies(e -> assertThat(e.getMessage()).contains("Line 2 ").hasSizeLessThan(1000));
+        // A short line has no name.
+        assertThatThrownBy(() -> read("Identifier,External name\n" + ID + "\n")).hasMessageContaining("contains no external name");
+    }
 }
