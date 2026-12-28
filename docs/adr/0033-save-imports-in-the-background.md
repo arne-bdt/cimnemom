@@ -33,14 +33,14 @@ We use option 3 for imports, and option A for all other changes.
 - The client selects the background with a parameter. The default is option 1, thus existing programs keep their answer. The web interface uses the background.
 - Only an import in the background can start from an unsaved commit. All commits, branches and tags of users start from saved commits.
 - One transaction saves one commit. The queue has one sequence for each dataset, because a commit needs its parents. The encoding of the graphs is parallel.
-- The exchange log contains the import before the client gets an answer. Thus the service can name a lost import after a crash.
+- The exchange log and the register contain the import before the store gets the commit. Thus the service can name a lost import after a crash and delete its entries. An entry in the memory only would need a second form of the register, and code to make the entries again after a restart.
 - The copy of data into a new dataset does not use the background. It only writes references, and needed 3 s to 6 s for 35 grids.
 
 ## Consequences
 
 - The database never contains a part of a commit. The rules for the backup do not change: a backup contains saved commits only.
 - A crash of the store deletes each unsaved import, also if many users already read it. The time for this is short if the database operates. If the database does not answer, it can be long, and the page shows this.
-- A user can see a result that the restart then deletes. Thus an export and a calculation wait for the save.
+- A user can see a result that the restart then deletes. Thus an export and a calculation wait for the save. The result of a query does not wait.
 - During a large import, an edit into a usual branch can wait, for a maximum of one minute. Edits in a temporary branch do not wait. Today, both wait for the lock.
 - The unsaved commits need memory. The store limits them, and then the next import waits.
 - Other servers see the data later than the server with the import. We already recommend only [one active server](../arc42/07-deployment.md#one-active-container).

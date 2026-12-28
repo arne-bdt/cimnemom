@@ -406,7 +406,7 @@ Status: proposed
 
 In the format for the [transfer of changes](model-exchange.md#transfer-of-changes), a new graph can name a different new graph of the same request as its base. It then contains only the deleted and the added statements. A base must be a complete graph.
 
-The store uses this base and does not search for a similar graph. It makes the [content](#contents-with-a-base) directly from the two sets. It tests that the base contains all deleted statements and no added ones, and that the graph does not exist on the branch. If not, it rejects the request.
+The store uses this base and does not search for a similar graph. It makes the [content](#contents-with-a-base) directly from the two sets. It tests that the base contains all deleted statements and no added ones, and that the graph does not exist on the branch. If not, it rejects the request. The test of the permissions comes first. Thus the error does not tell if a hidden graph exists.
 
 A new graph that is the base of others becomes a complete content. If the memory already contains an equal graph of the same series, the store uses that one. All other new graphs use the search for [similar graphs](#similar-graphs).
 
@@ -434,18 +434,26 @@ Each dataset has one queue. A thread takes the first commit, encodes its graphs,
 | Read any version, also the unsaved commit | Immediately |
 | A new commit with `save=background` | It can start from an unsaved commit, and goes to the end of the queue |
 | Commit without the parameter, merge into a usual branch, new branch or tag, deletion of a branch, graph copies | It waits until the queue is empty. Then it operates as usual |
-| New temporary branch from an unsaved commit, or a merge of it into a temporary branch | It waits until this commit is saved |
-| Changes in a temporary branch | Immediately |
+| New temporary branch from an unsaved commit, or any commit in a temporary branch with an unsaved parent, for example a merge | It waits until this commit is saved |
+| Other changes in a temporary branch | Immediately |
 | Unload a branch | It waits until the queue is empty |
-| Delete the dataset | The store discards the queue |
+| Delete the dataset | The store deletes the dataset first. Then it discards the queue |
 
-Thus only a commit with `save=background` can have an unsaved parent. While a request waits for the empty queue, later commits with the parameter wait behind it. A request waits for a maximum of one minute. Then it gets the status 503 and the code `busy`, and nothing changed.
+Thus only a commit with `save=background` can have an unsaved parent. While a request waits for the empty queue, later commits with the parameter wait behind it. The store compares the expected commit before the wait and again after it. A request waits for a maximum of one minute, also for space in the queue. Then it gets the status 503 and the code `busy`, and nothing changed.
 
-**Limit.** The unsaved commits of all datasets need a maximum of one quarter of the Java memory. The store estimates 160 bytes for each statement. If the queue is full, a new commit waits for space. The setting is `store.unsaved-limit`. A larger commit is possible if the queue is empty.
+**Limit.** The unsaved commits of all datasets need a maximum of one quarter of the Java memory. The store estimates 160 bytes for each statement. If the queue is full, a new commit waits for space. It does not hold the lock of the dataset during this wait, because the end of a save needs this lock. The setting is `store.unsaved-limit`. A larger commit is possible if the queue is empty.
 
-**The database does not answer.** The store tries again after 1 second, then after longer times up to 30 seconds. It does not stop to try. If the connection broke during a transaction, the store first reads the events. Thus it finds a commit that the database accepted.
+**The database does not answer.** This includes a lost connection and a full disk. The store tries again after 1 second, then after longer times up to 30 seconds. It does not stop to try. If the connection broke during a transaction, the store first reads the events. Thus it finds a commit that the database accepted. After all other errors, the store makes a maximum of five attempts. Without this limit, one incorrect commit would stop all edits of the dataset until a restart.
 
-**The store cannot save a commit.** This occurs if the second reading finds a different content, or if a different server changed the same branch. The store then discards this commit and all unsaved commits that start from it. The branch points to its last saved commit again. An event of a different server on a different branch only changes the number of the next event.
+**Different servers.** The store compares each event that it reads with its queue. An event on a different branch only changes the number of the next event. If the event changes or deletes the branch of an unsaved commit, the store discards this commit. Without this test, the next save would move the branch away from the commit of the other server.
+
+**The store cannot save a commit.** This occurs in these cases:
+
+- The second reading finds a different content.
+- A different server changed the same branch or deleted the dataset.
+- Five attempts failed.
+
+The store then discards this commit and all unsaved commits that start from it. The branch points to its last saved commit again, also for the parameter `asOf`.
 
 **Stop.** At a normal stop, the store accepts no new requests and saves the queue. The limit is two minutes, with the setting `store.stop-timeout`. The container needs a longer limit for its own stop. If the store stops earlier, the unsaved commits disappear, and the log names them.
 
@@ -468,12 +476,12 @@ Status: proposed
 | Member `state` | Meaning |
 |---|---|
 | `SAVED` | The database contains the commit and all commits before it |
-| `SAVING` | The commit waits in the queue, or the store writes it. The member `problem` tells why the last attempt failed |
+| `SAVING` | The store has the request, but the database does not have the commit. This starts before the store reads the body. The member `problem` tells why the last attempt failed |
 | `FAILED` | The commit does not exist any more. The member `problem` tells the reason |
 
 With the parameter `wait`, the answer comes when the state is not `SAVING`, or after this number of seconds. The maximum is 60. Thus a program that needs saved data can also use the background.
 
-The store keeps the last 1,000 failures in the memory. For an unknown commit, the status is 404. The NMM service has the same address. It also uses the [exchange log](model-exchange.md#exchange-log), thus it can tell `FAILED` after a restart. A commit of a temporary branch gives the status 400.
+The store keeps the last 1,000 failures in the memory. For an unknown commit, the status is 404. The NMM service has the same address. For an import, it uses the [exchange log](model-exchange.md#exchange-log). Thus it can tell `FAILED` after a restart, and `SAVED` only after the row has the result `DONE`. A commit of a temporary branch gives the status 400.
 
 Each user with the right to read the dataset gets the state. Only the author gets the member `problem`.
 

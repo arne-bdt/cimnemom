@@ -355,9 +355,10 @@ The thread of the request unzips the archive, one file after the other. It reads
 
 These limits protect the memory:
 
-- The unzipped files that wait for a reader or are in work need a maximum of one quarter of the Java memory. Then the unzipping waits. The setting is `nmm.import-memory`.
-- A file with more than 256 MB does not wait in the memory. The thread of the request reads it as a stream.
-- Four imports operate at the same time. The others wait before the service reads their bodies. The setting is `nmm.parallel-imports`.
+- The unzipped files of all imports together have a maximum size of one quarter of the Java memory. The setting is `nmm.import-memory`. A file counts until the end of its import, because its graph needs more memory than the file.
+- If this limit is full, only the oldest import continues to unzip. It can also be larger than the limit. Thus two imports cannot stop each other.
+- A file that is larger than one eighth of the limit does not wait in the memory. The thread of the request reads it as a stream.
+- Four imports operate at the same time, from the start of the reading until their commit. The others wait before the service reads their bodies. After five minutes, they get the status 503 with the code `busy`. The setting is `nmm.parallel-imports`.
 
 The service does not write the files to a disk, because its container has no space for them. The [limit for the size](#cimxml-interface) and for the levels of an archive does not change. Jelly files use the same threads.
 
@@ -445,12 +446,12 @@ Needs: impl, utest
 
 Status: proposed
 
-The service reads several imports at the same time, but only one import of a dataset at a time calculates and sends its commit. Without this, all others get the status 412 and send their data again.
+The service reads several imports at the same time, but only one import of a dataset at a time calculates and sends its commit. Without this, all others get the status 412 and send their data again. A [change of a user](#changes-with-correct-information) that was too slow two times waits for the same lock. Thus continuous imports cannot stop it.
 
 With the parameter `request`, a client gives an import a UUID. With the parameter `after`, the next import names the UUID of the import before it:
 
-- The service reads the files immediately, but makes the commit only after the commit of the named import.
-- If the named import fails, this import also fails with the code `import_before`, because it can need the missing data.
+- The import starts to read its files only after the named import started. Thus each import that waits has an older one before it, and the oldest one can always continue. The commit follows after the commit of the named import.
+- If the named import fails, this import also fails with the code `import_before`, because it can need the missing data. The same applies if the save of the named import fails before this commit.
 - The two requests can arrive in the wrong sequence. The service waits one minute for an unknown UUID. Then the import fails.
 
 The service keeps these identifiers in the memory for one hour, separately for each user and dataset. An import without `after` is independent.
@@ -471,21 +472,27 @@ The service waits for the database and answers with 201 in these cases, also wit
 
 - The branch has a [mandatory rule set](validation.md#validation-before-an-action).
 - The import is into a [temporary branch](versions.md#temporary-branches). Then nothing changes.
-- The import contains only versions that go [beside the branch](#commits-of-an-import).
+- The import contains versions that go [beside the branch](#commits-of-an-import). After a restart, the service finds only the commit on the branch, and not these versions.
 
 The sequence of the steps is:
 
-1. The service writes a row with the result `SAVING` into the [exchange log](#exchange-log). The row contains the identifier of the future commit. If this fails, there is no import.
-2. It sends the commit to the store. If the store rejects it, the row gets the result `FAILED`.
-3. The client gets the status 202. The [register](#register-of-the-exchanged-models) contains the new entries only in the memory. All functions of the register see them.
-4. When the store tells that the commit is saved, one transaction writes the entries into the table and changes the result to `DONE`. Then the automatic validations start.
-5. If the store lost the commit or could not save it, the entries disappear. The row gets the result `FAILED` with a text for the author. The text names the authorities, the profiles, the period, the number of the models and the first names of files.
+1. One transaction writes a row with the result `SAVING` into the [exchange log](#exchange-log), and the new entries into the [register](#register-of-the-exchanged-models). They contain the identifier of the future commit. If this fails, there is no import.
+2. The service sends the commit to the store. If the store rejects it, step 5 follows. If the service gets no answer, the store can still have the commit. Then the row stays, and the [state](versions.md#state-of-a-save) decides.
+3. The client gets the status 202.
+4. When the store tells that the commit is saved, the row gets the result `DONE`. Then the automatic validations start.
+5. If the store lost the commit or could not save it, one transaction deletes the entries and changes the result to `FAILED`. The row gets a text for the author. The text names the authorities, the profiles, the period, the number of the models and the first names of files.
 
-A read never writes entries of a commit that is not saved.
+If the database does not accept step 4 or step 5, the service tries again. If the row does not exist any more, somebody deleted the dataset. Then the service does nothing.
 
-**Restart of the NMM service.** For each row with `SAVING`, the service asks the store for the commit. It makes the missing entries from the received headers in the commit, and then does step 4 or step 5. A store that does not answer is not a reason for step 5.
+**Restart of the NMM service.** The service reads all rows with `SAVING` and asks the store for their commits. Then it does step 4 or step 5. A store that does not answer is not a reason for step 5.
 
-**Other functions.** Some functions write the identifier of a commit into the database or into a file. They wait until the commit is saved. These functions are the export of models, the copy into a new dataset, validations, reviews, projects and calculations. After one minute, they give the status 503 with the code `busy`.
+**Entries of an unsaved commit.** Their commit can disappear. Thus only an import into a branch that contains this commit can use them immediately. If it fails, the store also discards the later import. In all other cases:
+
+- An import into a different branch waits for the save before it uses the entry. Without this rule, saved data could contain links to a lost commit.
+- An export ignores the entry, as it ignores the models of a [temporary branch that disappeared](#identifiers-of-an-export). A receiver must not get a header that supersedes a lost model.
+- The clean-up before an import does not delete the entry.
+
+**Other functions.** Some functions write the identifier of a commit into the database or into a file. They wait until the commit is saved. These functions are the two types of export, the copy into a new dataset, validations, reviews, projects and calculations. After one minute, they give the status 503 with the code `busy`. For a commit of a temporary branch, nothing changes. A query does not wait. Its result can contain data that later disappears.
 
 Covers:
 - `req~background-import~1`
