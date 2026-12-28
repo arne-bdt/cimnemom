@@ -6,7 +6,9 @@ import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
 import java.util.Collection;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.graph.impl.GraphBase;
 import org.apache.jena.util.iterator.ExtendedIterator;
@@ -68,12 +70,20 @@ final class LazyGraph extends GraphBase {
 
     @Override
     public boolean isEmpty() {
+        checkOpen();
         return size == 0;
     }
 
     @Override
     protected ExtendedIterator<Triple> graphBaseFind(Triple pattern) {
         return open().find(pattern);
+    }
+
+    // [impl->dsn~graph-streams~1]
+    @Override
+    public Stream<Triple> stream(Node subject, Node predicate, Node object) {
+        checkOpen();
+        return open().stream(subject, predicate, object);
     }
 
     @Override

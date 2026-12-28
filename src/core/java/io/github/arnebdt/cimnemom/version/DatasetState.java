@@ -13,7 +13,6 @@ import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphMapLink;
-import org.apache.jena.sparql.core.DatasetGraphReadOnly;
 import org.apache.jena.sparql.core.GraphView;
 import org.apache.jena.sparql.core.Quad;
 
@@ -188,7 +187,7 @@ public final class DatasetState implements State {
     public DatasetGraph asDataset() {
         var dataset = new DatasetGraphMapLink(graph(Quad.defaultGraphIRI));
         graphNames().forEach(name -> dataset.addGraph(name, graph(name)));
-        return new DatasetGraphReadOnly(dataset);
+        return new ReadOnlyDataset(dataset);
     }
 
     /** One graph with the triples of the selected graphs. */

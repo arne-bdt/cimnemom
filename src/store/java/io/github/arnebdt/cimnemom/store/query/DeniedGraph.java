@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store.query;
 
 import io.github.arnebdt.cimnemom.web.Access;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.graph.impl.GraphBase;
@@ -20,6 +21,13 @@ final class DeniedGraph extends GraphBase {
     @Override
     protected ExtendedIterator<Triple> graphBaseFind(Triple pattern) {
         return NullIterator.instance();
+    }
+
+    // [impl->dsn~graph-streams~1]
+    @Override
+    public Stream<Triple> stream(Node subject, Node predicate, Node object) {
+        checkOpen();
+        return Stream.empty();
     }
 
     @Override

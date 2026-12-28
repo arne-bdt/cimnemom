@@ -25,6 +25,13 @@
       <artifactId>jena-shacl</artifactId>
     </dependency>
     <dependency>
+      <!-- The tests that each graph of Jena must pass. -->
+      <groupId>org.apache.jena</groupId>
+      <artifactId>jena-core</artifactId>
+      <classifier>tests</classifier>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-postgresql</artifactId>
       <scope>test</scope>

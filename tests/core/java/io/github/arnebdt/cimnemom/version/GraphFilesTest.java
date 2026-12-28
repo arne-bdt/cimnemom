@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.NodeFactory;
@@ -248,12 +249,37 @@ class GraphFilesTest {
         }
     }
 
+    // [utest->dsn~graph-streams~1]
+    @Test
+    void aStreamOpensAFileAndContinuesAfterItsDeletion() {
+        try (var files = new GraphFiles(directory, NO_LIMIT, NAMES)) {
+            var graph = new LazyGraph(2000, () -> open(files, 1));
+            assertThat(reads).hasValue(0);
+            var stream = graph.stream();
+            var name = NodeFactory.createURI("urn:s7");
+            assertThat(graph.stream(name, null, null)).hasSize(1);
+            assertThat(reads).hasValue(1);
+            files.clean(keys -> Set.of());
+            assertThat(directory.resolve("k1.graph")).doesNotExist();
+            assertThat(stream.parallel().collect(Collectors.toSet())).isEqualTo(triples(1));
+            // The next stream makes the file again.
+            assertThat(graph.stream().count()).isEqualTo(2000);
+            assertThat(reads).hasValue(2);
+        }
+        var missing = new LazyGraph(1, () -> {
+            throw new MissingGraphException("test");
+        });
+        assertThatThrownBy(missing::stream).isInstanceOf(MissingGraphException.class);
+        assertThat(missing.isMissing()).isTrue();
+    }
+
     @Test
     void manyThreadsCanUseTheSameFiles() {
         long limit = 200_000;
         try (var files = new GraphFiles(directory, limit, NAMES)) {
             var graphs = IntStream.range(0, 12).mapToObj(i -> (Graph) new LazyGraph(2000, () -> open(files, i))).toList();
             IntStream.range(0, 400).parallel().forEach(i -> assertThat(new HashSet<>(graphs.get(i % 12).find().toList())).isEqualTo(triples(i % 12)));
+            IntStream.range(0, 400).parallel().forEach(i -> assertThat(graphs.get(i % 12).stream().parallel().collect(Collectors.toSet())).isEqualTo(triples(i % 12)));
         }
     }
 }

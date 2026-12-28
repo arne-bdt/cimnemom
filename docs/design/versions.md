@@ -252,6 +252,27 @@ Covers:
 
 Needs: impl, utest
 
+### Streams of Graphs
+`dsn~graph-streams~1`
+
+Status: approved
+
+Each graph that the services read has its own streams. The usual stream of Jena uses an iterator, and threads cannot share its work well.
+
+- A stream of a [packed graph](#packed-graphs) reads a part of one list. Threads can divide this part into halves.
+- The number of the results is known before the search makes nodes. Only a search for a subject and an object, but for no predicate, must read the triples to count them.
+- The iterator and the stream of a packed graph are the same object. Thus they always give the same results in the same sequence, also if threads share the work.
+- All other graphs use the streams of their parts, also the graphs of a dataset for queries. A union contains each triple one time and opens its files at the same time.
+- The graph with the time limit also examines the time in its streams.
+- A closed graph gives an error, also for a stream.
+
+All these graphs must pass the tests that Jena has for its own graphs. The library `jena-core` with the classifier `tests` contains them. Most of our graphs are only for reading. Thus the tests make a graph again after each change.
+
+Covers:
+- `req~large-results~1`
+
+Needs: impl, utest
+
 ### Graph Files
 `dsn~graph-files~1`
 

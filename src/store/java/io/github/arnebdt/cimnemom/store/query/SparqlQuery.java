@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.store.query;
 
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
+import io.github.arnebdt.cimnemom.version.ReadOnlyDataset;
 import io.github.arnebdt.cimnemom.web.RecentTexts;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -21,7 +22,6 @@ import org.apache.jena.riot.resultset.ResultSetLang;
 import org.apache.jena.shared.impl.PrefixMappingImpl;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphMapLink;
-import org.apache.jena.sparql.core.DatasetGraphReadOnly;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.exec.QueryExec;
 
@@ -96,7 +96,7 @@ public final class SparqlQuery {
         var result = new DatasetGraphMapLink(parts.isEmpty() ? Graph.emptyGraph : View.union(parts));
         query.getNamedGraphURIs().stream().distinct().map(NodeFactory::createURI).filter(data::containsGraph)
                 .forEach(name -> result.addGraph(name, data.getGraph(name)));
-        return new DatasetGraphReadOnly(result);
+        return new ReadOnlyDataset(result);
     }
 
     /**

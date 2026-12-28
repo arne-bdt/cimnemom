@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.store.query;
 
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.ReadOnlyDataset;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -22,7 +23,6 @@ import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
-import org.apache.jena.sparql.core.DatasetGraphReadOnly;
 import org.apache.jena.sparql.core.Quad;
 
 /**
@@ -139,7 +139,7 @@ public final class View {
 
     /** The dataset for queries. Nobody can change it. */
     public DatasetGraph dataset(DatasetState state) {
-        return isEmpty() ? state.asDataset() : new DatasetGraphReadOnly(ViewDataset.of(this, state, graph -> graph));
+        return isEmpty() ? state.asDataset() : new ReadOnlyDataset(ViewDataset.of(this, state, graph -> graph));
     }
 
     /** The stored graph that a change of a name applies to. */

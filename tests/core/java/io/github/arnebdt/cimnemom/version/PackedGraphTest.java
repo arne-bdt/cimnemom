@@ -1,13 +1,21 @@
 package io.github.arnebdt.cimnemom.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Random;
 import java.util.Set;
+import java.util.Spliterator;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -62,6 +70,16 @@ class PackedGraphTest {
         var found = packed.find(pattern).toList();
         assertThat(new HashSet<>(found)).as(pattern.toString()).hasSameSizeAs(found).isEqualTo(Set.copyOf(expected.find(pattern).toList()));
         assertThat(packed.contains(pattern)).isEqualTo(!found.isEmpty());
+        assertThat(stream(packed, pattern).toList()).isEqualTo(found);
+        assertThat(stream(packed, pattern).parallel().toList()).isEqualTo(found);
+        assertThat(stream(packed, pattern).count()).isEqualTo(found.size());
+        var collected = new ArrayList<Triple>();
+        packed.find(pattern).forEachRemaining(collected::add);
+        assertThat(collected).isEqualTo(found);
+    }
+
+    private static Stream<Triple> stream(Graph graph, Triple pattern) {
+        return graph.stream(pattern.getSubject(), pattern.getPredicate(), pattern.getObject());
     }
 
     @Test
@@ -89,6 +107,110 @@ class PackedGraphTest {
                 }
             }
         }
+    }
+
+    /** All patterns that the triple matches: with and without its subject, predicate and object. */
+    private static List<Triple> patterns(Triple triple) {
+        return IntStream.range(0, 8).mapToObj(form -> Triple.createMatch((form & 1) == 0 ? triple.getSubject() : null,
+                (form & 2) == 0 ? triple.getPredicate() : null, (form & 4) == 0 ? triple.getObject() : null)).toList();
+    }
+
+    /** Split the source as often as possible, and examine the sizes. */
+    private static void split(Spliterator<Triple> source, List<Triple> found) {
+        long size = source.estimateSize();
+        boolean isExact = source.hasCharacteristics(Spliterator.SIZED);
+        assertThat(source.hasCharacteristics(Spliterator.SUBSIZED)).isEqualTo(isExact);
+        assertThat(source.getExactSizeIfKnown()).isEqualTo(isExact ? size : -1);
+        var first = source.trySplit();
+        if (first == null) {
+            assertThat(size).isLessThanOrEqualTo(1);
+            int before = found.size();
+            source.forEachRemaining(found::add);
+            assertThat(found.size() - before).isBetween(isExact ? (int) size : 0, (int) size);
+            assertThat(source.tryAdvance(found::add)).isFalse();
+            assertThat(source.trySplit()).isNull();
+            assertThat(source.estimateSize()).isZero();
+            return;
+        }
+        assertThat(first.characteristics()).isEqualTo(source.characteristics());
+        assertThat(first.estimateSize() + source.estimateSize()).isEqualTo(size);
+        assertThat(Math.abs(first.estimateSize() - source.estimateSize())).isLessThanOrEqualTo(1);
+        split(first, found);
+        split(source, found);
+    }
+
+    // [utest->dsn~graph-streams~1]
+    @Test
+    void threadsCanShareAStream() {
+        var graph = random(new Random(3), 5000, 40, 3);
+        var packed = pack(graph);
+        int notExact = 0;
+        for (var triple : graph.find().toList().subList(0, 50)) {
+            for (var pattern : patterns(triple)) {
+                var expected = packed.find(pattern).toList();
+                var found = new ArrayList<Triple>();
+                split(stream(packed, pattern).spliterator(), found);
+                assertThat(found).isEqualTo(expected);
+
+                // A thread can read some results before it splits the source.
+                var source = stream(packed, pattern).spliterator();
+                found.clear();
+                assertThat(source.tryAdvance(found::add)).isTrue();
+                split(source, found);
+                assertThat(found).isEqualTo(expected);
+
+                assertThat(source.characteristics() & (Spliterator.ORDERED | Spliterator.DISTINCT | Spliterator.NONNULL | Spliterator.IMMUTABLE | Spliterator.CONCURRENT))
+                        .isEqualTo(Spliterator.ORDERED | Spliterator.DISTINCT | Spliterator.NONNULL | Spliterator.IMMUTABLE);
+                assertThatThrownBy(() -> source.tryAdvance(null)).isInstanceOf(NullPointerException.class);
+                assertThatThrownBy(() -> source.forEachRemaining(null)).isInstanceOf(NullPointerException.class);
+                notExact += source.hasCharacteristics(Spliterator.SIZED) ? 0 : 1;
+            }
+        }
+        // Only a search for a subject and an object without a predicate must read the triples to count them.
+        assertThat(notExact).isEqualTo(50);
+        assertThat(packed.stream().peek(triple -> {
+            throw new IllegalStateException();
+        }).count()).isEqualTo(packed.size());
+    }
+
+    // [utest->dsn~graph-streams~1]
+    @Test
+    void manyThreadsReadOneGraph() throws Exception {
+        var graph = random(new Random(4), 100_000, 10_000, 30);
+        var packed = pack(graph);
+        var expected = Set.copyOf(graph.find().toList());
+        assertThat(packed.stream().parallel().collect(Collectors.toSet())).isEqualTo(expected);
+        assertThat(packed.stream().parallel().filter(expected::contains).count()).isEqualTo(graph.size());
+        // The threads do not change the sequence.
+        var sequence = packed.find().toList();
+        assertThat(packed.stream().parallel().toList()).isEqualTo(sequence);
+        for (int i = 0; i < 100; i++) {
+            assertThat(packed.stream().parallel().findFirst()).contains(sequence.getFirst());
+        }
+        try (var threads = Executors.newFixedThreadPool(16)) {
+            var results = new ArrayList<Future<Boolean>>();
+            for (int i = 0; i < 64; i++) {
+                var predicate = NodeFactory.createURI("urn:p" + i % 30);
+                boolean isParallel = i % 2 == 0;
+                results.add(threads.submit(() -> {
+                    var stream = packed.stream(null, predicate, null);
+                    return (isParallel ? stream.parallel() : stream).collect(Collectors.toSet()).equals(graph.find(null, predicate, null).toSet());
+                }));
+            }
+            for (var result : results) {
+                assertThat(result.get()).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void anIteratorEndsWithAnError() {
+        var packed = pack(random(new Random(5), 3, 1, 1));
+        var found = packed.find();
+        found.toList();
+        assertThatThrownBy(found::next).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(found::remove).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> packed.find(null, NodeFactory.createURI("urn:unknown"), null).next()).isInstanceOf(NoSuchElementException.class);
     }
 
     @Test

@@ -1,7 +1,9 @@
 package io.github.arnebdt.cimnemom.store.web;
 
 import java.time.Duration;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.graph.impl.GraphBase;
 import org.apache.jena.query.QueryCancelledException;
@@ -32,6 +34,14 @@ final class TimeLimitedGraph extends GraphBase {
             checkTime();
             return triple;
         });
+    }
+
+    // [impl->dsn~graph-streams~1]
+    @Override
+    public Stream<Triple> stream(Node subject, Node predicate, Node object) {
+        checkOpen();
+        checkTime();
+        return graph.stream(subject, predicate, object).peek(triple -> checkTime());
     }
 
     @Override

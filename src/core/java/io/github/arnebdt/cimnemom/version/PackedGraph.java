@@ -7,7 +7,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Spliterator;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import java.util.zip.CRC32C;
 import org.apache.jena.datatypes.RDFDatatype;
 import org.apache.jena.datatypes.TypeMapper;
@@ -17,7 +22,6 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.graph.impl.GraphBase;
 import org.apache.jena.util.iterator.ExtendedIterator;
 import org.apache.jena.util.iterator.NiceIterator;
-import org.apache.jena.util.iterator.NullIterator;
 
 /**
  * A graph in one block of bytes, usually a file in the address space of the process. Nobody can change it, thus many threads can read it.
@@ -78,6 +82,8 @@ public final class PackedGraph extends GraphBase {
     private final Map<String, Integer> typeNumbers = new HashMap<>();
     /** The IRIs that are not a urn:uuid are usually classes and enumeration values. Two threads can make the same node, and this is correct. */
     private final Node[] iris;
+    /** An empty result never changes, thus all threads can use the same object. */
+    private final Found nothing = new Found(0, 0, 0, ANY, null, null);
 
     /** The time of the last new file, and not the exact time. Thus most searches only read it. */
     private volatile AtomicLong clock = new AtomicLong();
@@ -407,12 +413,20 @@ public final class PackedGraph extends GraphBase {
 
     @Override
     protected boolean graphBaseContains(Triple pattern) {
-        var found = graphBaseFind(pattern);
-        try {
-            return found.hasNext();
-        } finally {
-            found.close();
-        }
+        return search(pattern).hasNext();
+    }
+
+    @Override
+    protected ExtendedIterator<Triple> graphBaseFind(Triple pattern) {
+        return search(pattern);
+    }
+
+    /** The number of the results is usually known. Thus {@link Stream#count()} makes no nodes. Many threads can share the work. */
+    // [impl->dsn~graph-streams~1]
+    @Override
+    public Stream<Triple> stream(Node subject, Node predicate, Node object) {
+        checkOpen();
+        return StreamSupport.stream(search(Triple.createMatch(subject, predicate, object)), false);
     }
 
     private int number(Node node) {
@@ -423,92 +437,170 @@ public final class PackedGraph extends GraphBase {
         return bytes.getShort(triplePredicateAt + triple * 2) & 0xffff;
     }
 
-    @Override
-    protected ExtendedIterator<Triple> graphBaseFind(Triple pattern) {
+    private int objectOf(int triple) {
+        return bytes.getInt(tripleObjectAt + triple * 4);
+    }
+
+    private Found search(Triple pattern) {
         use();
         // In a search in many graphs, most of them do not know the subject. Thus this test comes first.
         int subject = number(pattern.getSubject());
         if (subject == NONE) {
-            return NullIterator.instance();
+            return nothing;
         }
         var name = pattern.getPredicate();
         int predicate = name == null || !name.isConcrete() ? ANY : predicateNumbers.getOrDefault(name, NONE);
         int object = predicate == NONE ? NONE : number(pattern.getObject());
         if (object == NONE) {
-            return NullIterator.instance();
+            return nothing;
         }
+        int index = 0;
+        int start = 0;
+        int end = triples;
         if (subject >= 0) {
-            return new Found(list(subjectAt, subject), list(subjectAt, subject + 1), 0, predicate, object, pattern);
+            start = list(subjectAt, subject);
+            end = list(subjectAt, subject + 1);
+        } else if (object >= 0) {
+            index = byObjectAt;
+            start = list(objectAt, object);
+            end = list(objectAt, object + 1);
+        } else if (predicate >= 0) {
+            index = byPredicateAt;
+            start = list(predicateAt, predicate);
+            end = list(predicateAt, predicate + 1);
         }
-        if (object >= 0) {
-            return new Found(list(objectAt, object), list(objectAt, object + 1), byObjectAt, predicate, object, pattern);
+        if (predicate >= 0 && index != byPredicateAt) {
+            // In each list for one term, the predicates are in their sequence.
+            start = first(index, start, end, false, predicate);
+            end = first(index, start, end, false, predicate + 1);
+            if (subject >= 0 && object >= 0) {
+                // For a subject and a predicate, the objects are in their sequence.
+                start = first(index, start, end, true, object);
+                end = start < end && objectOf(start) == object ? start + 1 : start;
+            }
         }
-        if (predicate >= 0) {
-            return new Found(list(predicateAt, predicate), list(predicateAt, predicate + 1), byPredicateAt, ANY, object, pattern);
-        }
-        return new Found(0, triples, 0, predicate, object, pattern);
+        return new Found(index, start, end, subject >= 0 && predicate < 0 ? object : ANY, subject >= 0 ? pattern.getSubject() : null, object >= 0 ? pattern.getObject() : null);
     }
 
     private int list(int start, int number) {
         return bytes.getInt(start + number * 4);
     }
 
-    private final class Found extends NiceIterator<Triple> {
+    private int triple(int index, int position) {
+        return index == 0 ? position : bytes.getInt(index + position * 4);
+    }
+
+    /** The first position with this predicate or object, or a later one. */
+    private int first(int index, int from, int to, boolean isObject, int wanted) {
+        int low = from;
+        int high = to;
+        while (high - low > LINEAR_SEARCH) {
+            int middle = (low + high) >>> 1;
+            int triple = triple(index, middle);
+            if ((isObject ? objectOf(triple) : predicateOf(triple)) < wanted) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        while (low < high) {
+            int triple = triple(index, low);
+            if ((isObject ? objectOf(triple) : predicateOf(triple)) >= wanted) {
+                break;
+            }
+            low++;
+        }
+        return low;
+    }
+
+    /**
+     * The results of a search: a part of a list. It is the iterator and also the source of a stream, thus the two give the same results.
+     * Only one thread can use an object, but a stream can split it for more threads.
+     */
+    // [impl->dsn~graph-streams~1]
+    private final class Found extends NiceIterator<Triple> implements Spliterator<Triple> {
+        /** The list with the positions of the triples, or 0. */
         private final int index;
-        private final int predicate;
-        private final int object;
+        /** Only the triples with this object are results, or {@link PackedGraph#ANY} if all triples of the part are results. */
+        private final int wanted;
         private final Node subjectNode;
         private final Node objectNode;
         private final int end;
         private int position;
-        private Triple next;
         private int lastSubject = NONE;
         private Node lastSubjectNode;
 
-        /** @param index the list with the positions of the triples, or 0. In each list for one term, the predicates are in their sequence. */
-        private Found(int start, int end, int index, int predicate, int object, Triple pattern) {
+        private Found(int index, int start, int end, int wanted, Node subjectNode, Node objectNode) {
             this.index = index;
-            this.predicate = predicate;
-            this.object = object;
-            this.subjectNode = pattern.getSubject() != null && pattern.getSubject().isConcrete() ? pattern.getSubject() : null;
-            this.objectNode = object >= 0 ? pattern.getObject() : null;
-            boolean isLong = predicate >= 0 && end - start > LINEAR_SEARCH;
-            this.position = isLong ? first(start, end, predicate) : start;
-            this.end = isLong ? first(position, end, predicate + 1) : end;
-        }
-
-        private int triple(int at) {
-            return index == 0 ? at : bytes.getInt(index + at * 4);
-        }
-
-        /** The first position with this predicate or a later one. */
-        private int first(int from, int to, int wanted) {
-            int low = from;
-            int high = to;
-            while (low < high) {
-                int middle = (low + high) >>> 1;
-                if (predicateOf(triple(middle)) < wanted) {
-                    low = middle + 1;
-                } else {
-                    high = middle;
-                }
-            }
-            return low;
+            this.position = start;
+            this.end = end;
+            this.wanted = wanted;
+            this.subjectNode = subjectNode;
+            this.objectNode = objectNode;
         }
 
         @Override
         public boolean hasNext() {
-            while (next == null && position < end) {
-                int triple = triple(position++);
-                int foundPredicate = predicateOf(triple);
-                int foundObject = bytes.getInt(tripleObjectAt + triple * 4);
-                if ((predicate < 0 || foundPredicate == predicate) && (object < 0 || foundObject == object)) {
-                    next = Triple.create(subject(triple), predicates[foundPredicate], objectNode != null ? objectNode : node(foundObject));
+            if (wanted != ANY) {
+                while (position < end && objectOf(triple(index, position)) != wanted) {
+                    position++;
                 }
             }
-            return next != null;
+            return position < end;
         }
 
+        @Override
+        public Triple next() {
+            if (!hasNext()) {
+                throw new NoSuchElementException();
+            }
+            return make(triple(index, position++));
+        }
+
+        @Override
+        public boolean tryAdvance(Consumer<? super Triple> action) {
+            Objects.requireNonNull(action);
+            if (!hasNext()) {
+                return false;
+            }
+            action.accept(make(triple(index, position++)));
+            return true;
+        }
+
+        @Override
+        public void forEachRemaining(Consumer<? super Triple> action) {
+            Objects.requireNonNull(action);
+            while (hasNext()) {
+                action.accept(make(triple(index, position++)));
+            }
+        }
+
+        @Override
+        public Spliterator<Triple> trySplit() {
+            int middle = (position + end) >>> 1;
+            if (middle == position) {
+                return null;
+            }
+            var first = new Found(index, position, middle, wanted, subjectNode, objectNode);
+            position = middle;
+            return first;
+        }
+
+        @Override
+        public long estimateSize() {
+            return end - position;
+        }
+
+        @Override
+        public int characteristics() {
+            return ORDERED | DISTINCT | NONNULL | IMMUTABLE | (wanted == ANY ? SIZED | SUBSIZED : 0);
+        }
+
+        private Triple make(int triple) {
+            return Triple.create(subject(triple), predicates[predicateOf(triple)], objectNode != null ? objectNode : node(objectOf(triple)));
+        }
+
+        /** Usually, the triples of one subject come together. */
         private Node subject(int triple) {
             if (subjectNode != null) {
                 return subjectNode;
@@ -519,16 +611,6 @@ public final class PackedGraph extends GraphBase {
                 lastSubjectNode = node(number);
             }
             return lastSubjectNode;
-        }
-
-        @Override
-        public Triple next() {
-            if (!hasNext()) {
-                throw new NoSuchElementException();
-            }
-            var result = next;
-            next = null;
-            return result;
         }
     }
 }
