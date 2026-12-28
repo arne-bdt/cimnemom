@@ -17,6 +17,19 @@ The study [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases
 
 The numbers of the milestones are only names. They do not show an order, because parts of many milestones operate already.
 
+## Sequence of the next work
+
+The study [Sequence of the next work](studies/next-steps.md) contains all steps, their size and their dependencies. The project owner selected the sequence of block A. The other blocks are a proposal.
+
+| Block | Content | Concept |
+|---|---|---|
+| A | Warning at a merge, quality gates, notebooks, limits for each role, Jelly-SPARQL in the web interface, CIM Graph Explorer | [Quality gates](studies/workflows-and-modules.md#quality-gates) |
+| B | Large grids on one server | [Size and servers](studies/size-and-scenario-servers.md) |
+| C | A scenario prepares itself: series from a file, missing hours, workflows, external modules, generated TP | [Workflows and modules](studies/workflows-and-modules.md), [time series](studies/time-series.md) |
+| D | New versions of profiles, with a migration | [Migration](studies/schema-migration.md) |
+| E | Archive of delivered grid models, with a conversion from CGMES 2.4.15 | [Archive](studies/delivery-archive.md), [frames and conversion](studies/frames-and-conversion.md) |
+| F | Many users of one scenario on several servers | [Size and servers](studies/size-and-scenario-servers.md) |
+
 ## CGMES 2.4.15
 
 Many grid operators still exchange models in CGMES 2.4.15. cimnemom has its main target in CGMES 3.0.
@@ -29,7 +42,7 @@ Many grid operators still exchange models in CGMES 2.4.15. cimnemom has its main
 | Rules | ENTSO-E supplies the SHACL rules for CGMES 3.0. Own rules are possible. |
 | Conversion from and to CGMES 3.0 | It is planned, with a description of all assumptions. |
 
-The place of this work in the plan is [open question Q41](review.md#questions).
+The project owner prefers a separate converter to a full support in the server. See the [concept](studies/frames-and-conversion.md#steps-for-the-converter). The final decision is [open question Q41](review.md#questions).
 
 ## Milestones
 

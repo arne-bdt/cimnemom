@@ -1,0 +1,339 @@
+# Concept: Target Size, Users and Several Scenario Servers
+
+Date: 2026-12-28
+
+This study tells how much data and how many users cimnemom can serve now. It then proposes how several servers can work on the same scenario. An agent wrote it, and it is not a specification. Only the targets come from the project owner.
+
+## Summary
+
+- **The largest profile is possible now.** The import of one EQ file of 808 MB needed 2 to 4 minutes. A change of one value needed 0.2 s.
+- **35 grids are possible.** 35 copies of a large test model operated on a computer with 23 GB of memory. They have half of the target size. The full size is a calculation.
+- **A setting that exists saves most of the memory.** With all large grid graphs in files, 35 copies need 43 MB of Java memory instead of 6.2 GB. The usual queries stay as fast.
+- **Reading has reserves, saving does not.** With 160 busy users on 3.5 cores, 95 % of the lists came in 0.5 s. But 95 % of the saves needed up to 31 s.
+- **Two servers can already work on one database.** We tested this. A saved change of one server was visible on the other one after 0.5 s (median). Unsaved work stays on one server.
+- **Proposal:** each scenario server is a complete pair of `store` and `nmm`. Each user stays on one server. All servers save into the same database. This needs little new code.
+- **Two parts must become better first:** many saves at the same moment, and the search through all grids. More servers do not solve them.
+
+## Targets of the project owner
+
+The project owner gave these targets on 2026-12-28. They answer the earlier question Q44 of the review list.
+
+| Target | Value |
+|---|---|
+| Largest single profile | 800 MB as CIMXML |
+| Master data of a TSO | 1 GB, possibly in several smaller profiles |
+| Scenario of a DSO | Its own grid and a maximum of two TSO grids |
+| Scenario for Europe | 35 grids of 100 MB to 600 MB as node-breaker models, with an average of 250 MB, on a server with much more memory |
+| Users of master data | Some dozens, with a maximum of 12 who work intensively at the same time |
+| Users of one scenario | A maximum of 300 at the same time, for example on 10 servers with 30 users each |
+
+## Measurements
+
+### The data and the computer
+
+The large test model comes from the [conformity assessment of ENTSO-E](https://www.entsoe.eu/data/cim/cim-conformity-and-interoperability/). It has 118 MB as CIMXML: EQ 81 MB, SSH 14 MB, TP 9 MB and SV 14 MB. The service counts 1.32 million statements for each copy. The files contain 1.42 million. The probable reason is that SSH and TP repeat the type of approximately 113,000 objects, and a query counts an equal statement one time.
+
+Each copy had its own authority, and all its identifiers were different. This is the worst case for the memory. The large single file contains the equipment of 10 copies in one EQ model of 808 MB.
+
+Limits of these measurements:
+
+- The computer had 12 cores and 23 GB of memory. The database and the simulated users also used it, and at times other programs. Thus the times are not exact.
+- The test model has connectivity nodes, but no switches. A real node-breaker model has a different mix of classes.
+- 35 copies are 4.1 GB of CIMXML. This is approximately half of the target of 8.75 GB.
+- The section [Not tested](#not-tested) contains more limits.
+
+### Many grids in one dataset
+
+The default settings keep SV in [files](../design/versions.md#graph-files) and all other graphs in the memory.
+
+| Copies | Statements | Java memory of the store | Database | Import of the last copy |
+|---|---|---|---|---|
+| 1 | 1.3 million | 0.2 GB | 26 MB | 18 s |
+| 10 | 13 million | 1.9 GB | 181 MB | 12 s |
+| 35 | 46 million | 6.2 GB | 609 MB | 11 s |
+
+- The memory increases linearly: 157 MB for one million statements that are not in files.
+- The time of an import does not depend on the data that exists.
+- `nmm` needed 0.1 GB between the imports, and a maximum of 1.5 GB during an import.
+- After a restart, the store loaded 35 copies in 18 s to 30 s. With the start of the services, the first answer came after 34 s to 39 s.
+
+### One very large file
+
+| Step with one EQ model of 808 MB, 9.5 million statements | Time | Largest Java memory |
+|---|---|---|
+| Import | 124 s | `nmm` 4.4 GB, `store` 4.0 GB |
+| Import, if `nmm` can use only 3 GB of Java memory | 247 s | 3 GB |
+| Keep the model in the memory | – | `store` 1.4 GB |
+| Change one value in a temporary branch | 0.1 s to 0.2 s | – |
+| Save (merge) | 0.2 s | – |
+| Export as an archive, 85 MB | 66 s to 76 s | `nmm` 5.7 GB |
+| First answer after a restart | 15 s | – |
+
+The values for "largest" include memory that Java did not clean yet. **One failure:** with a limit of 1.5 GB for its container, `nmm` stopped with a lack of memory. This occurred when we imported the same copy of 118 MB again. With 2.5 GB, it operated.
+
+### Typical requests
+
+Each value is the median of five requests without other users. All times include `nmm`.
+
+| Request | 5 copies | 20 copies | 35 copies | 35 copies, all in files |
+|---|---|---|---|---|
+| List of 50 objects, one authority | 45 ms | 35 ms | 37 ms | 39 ms |
+| All links to an object, all authorities | 36 ms | 42 ms | 61 ms | 69 ms |
+| Change one value | 73 ms | 50 ms | 50 ms | 84 ms |
+| Save (merge) | 75 ms | 58 ms | 62 ms | 95 ms |
+| Search for a part of a name, all authorities | 0.9 s | 6.3 s | **16.7 s** | 7.5 s with the change below |
+| Count all statements, all authorities | 5 s | 47 s | **56 s** | 27 s with the change below, for 40 million statements |
+
+Requests for one authority do not become slower with more grids. A request for all authorities can stop: the time limit of a query is 60 s.
+
+**Reason:** a name in a context can show many stored graphs. The class `UnionGraph` in `src/store` shows each statement one time. For this, it looks for each statement in all earlier graphs. The work thus increases with the square of the number of grids.
+
+**A tested solution:** a small filter remembers the subjects of the earlier graphs. Almost no statement then needs the search. This is a change of one class. The search needed 6.7 s instead of 16.7 s. The result stays exact, and a random test confirms this. A sorted list of 50 objects of all authorities did not become faster: 3.4 s before and 4.0 s after. Only three test classes ran with this change.
+
+### All large graphs in files
+
+[ADR 26](../adr/0026-read-large-graphs-from-files.md) introduced compact files for SV. The code already permits this with one setting: `STORE_FILES_GRAPHS=cgmes:model:`.
+
+| 35 copies | Default | All grid graphs in files |
+|---|---|---|
+| Java memory of the store without work | 6.2 GB | 43 MB |
+| Files | 0.3 GB, calculated | 1.5 GB |
+| Memory limit of the container in the test | 11 GB to 13 GB | 4 GB |
+| First answer after a restart | 34 s to 39 s | 28 s if the store makes the files, 21 s if they exist |
+
+The tests "all in files" also contained the quicker search from the section above. The computer was not equally busy in all tests. Thus compare only large differences.
+
+The computer also needs free memory for approximately the size of the files.
+
+The file of 808 MB also operates in this mode. The store needed 36 MB of Java memory after the import, instead of 1.4 GB. But during the import, it still used up to 4.1 GB. The import needed 146 s, and the export 80 s to 100 s.
+
+### Many users
+
+We used the simulated users of `tests/containers/load-test.py`. Each user makes one step after 2 to 6 seconds, without a longer pause. A step has three to five queries. Each tenth step changes a value and saves it into the branch `main`. A person usually works more slowly. Thus we call this an **intensive user**.
+
+The first two tests used the default settings and all 12 cores. The other tests had all grid graphs in files. There, each store could use 2.5 cores, and each `nmm` one core. Two servers thus had 7 cores in total.
+
+| Dataset with 35 copies | 30 users, 12 cores | 300 users, 12 cores | 160 users, one server, 3.5 cores | 160 users, two servers, 7 cores |
+|---|---|---|---|---|
+| Requests in each second | 27 | 156 | 99 | 112 |
+| Cores that the server used | 2.1 | 6.9 | 2.7 | 2.2 for the first server |
+| List of 50 objects: median, 95 % | 0.05 s, 0.15 s | 0.75 s, 2.3 s | 0.14 s, 0.47 s | 0.11 s, 0.41 s |
+| Change a value: median, 95 % | 0.08 s, 0.19 s | 0.75 s, 2.1 s | 0.57 s, 2.0 s | 0.35 s, 1.5 s |
+| Save: median, 95 % | 0.11 s, 0.49 s | 0.87 s, **26 s** | 9.7 s, **31 s** | 0.66 s, **24 s** |
+
+- One save with 300 users got a conflict, because two users changed the same value. No other request failed.
+- With 300 users, all 12 cores were busy. The simulated users and the database needed a part of them.
+- One core served approximately 60 users in the test with 160 users. We calculate with 30 users for each core, because real queries are different.
+
+**Saves are the limit.** Only approximately two users saved in each second. All saves into one branch come one after the other. `nmm` first asks the store for the result of the merge, and then sends the commit. If a different save was faster, `nmm` starts again. After two attempts, a client takes a lock. But new clients without the lock can still be faster.
+
+A second server did not solve this: 95 % of the saves still needed up to 24 s. A strict queue in one server also did not. In a test with 300 users, the slowest saves needed 20 s instead of 26 s, but the median became 16 s.
+
+Thus the order of the clients is not the main cause. Probably, one save takes too long while the server also answers queries. We did not find the exact cause. SZ1 below starts with this analysis.
+
+With a small dataset and no queries of others, one server completed 4 saves in each second for one client, and 18 for 32 clients. Two servers completed 15 for 32 clients, and one save got the status 503. If each of 300 users saves one time in two minutes, 2.5 saves in each second are necessary. The dataset with 35 copies did not reach this together with the queries.
+
+## Sizes of the servers
+
+This table separates measurements from calculations. The calculations use 11,500 statements for 1 MB of CIMXML, 157 MB of Java memory and 33 MB of files for one million statements. The memory limit of the container is two times the data, as in the [operator guide](../operator-guide.md). For files, it is 4 GB for the process and two times the size of the files. An import of 800 MB needs a minimum of 6 GB in the store.
+
+| Target | CIMXML | Statements | `store`, graphs in the memory | `store`, graphs in files | `nmm` for the import | Basis |
+|---|---|---|---|---|---|---|
+| One profile | 0.8 GB | 9.5 million | 9 GB (6 GB is probably sufficient) | 6 GB | 4 GB to 9 GB | **Measured** |
+| 35 copies of the test model | 4.1 GB | 46 million | 11 GB to 13 GB | 4 GB | 2.5 GB | **Measured** |
+| Master data of a TSO | 1 GB | 12 million | 6 GB | 6 GB | 4 GB to 9 GB | Calculated |
+| DSO with two TSO grids | 2 GB (0.8 + 2 × 0.6) | 23 million | 8 GB | 6 GB | 4 GB to 9 GB | Calculated |
+| 35 grids, one time | 8.75 GB | 100 million | 32 GB | 11 GB | 4 GB | Calculated |
+| 35 grids, 24 hours of SSH | + 25 GB | + 16 million (assumption) | + 5 GB | + 1 GB | 4 GB | Assumption |
+
+- **Assumption for the hours:** 10,000 values are different in each hour and grid. The store keeps only [differences](../design/versions.md#similar-graphs), with two statements for each value. This is 10,000 × 2 × 35 × 23. The [simulation for the archive](delivery-archive.md#storage-measurement) had 21,771 changed statements in each hour for the test model, thus a similar number. A grid of 250 MB can have two times more.
+- **Cores:** calculate one core for each 30 intensive users, and add 4 cores for imports, validations and Java. A server for 30 users then needs 5 cores, and a server for 100 users needs 8 cores. Calculation modules need more.
+- **Disk:** the database needs approximately 1.3 GB for the first version of 35 grids. SV for each hour needs more.
+- **Time of the import:** 35 grids of 250 MB need approximately 16 to 23 minutes. The study about the [archive](delivery-archive.md#comparison) contains the estimate for 24 hours.
+
+## What the present code permits
+
+| Subject | Present state | Evidence |
+|---|---|---|
+| Two stores on one database | It operates. Each event number exists one time. The faster server wins, and the other one calculates again | [More than one server](../design/versions.md#more-than-one-server), `VersionStore.write`, and our test |
+| Time until other servers know a commit | Median 0.5 s, maximum 1.0 s in 20 tests. Each store asks the database each second | `Datasets.refresh`, `store.refresh-interval` |
+| Two users change the same value on two servers | The second save gets a conflict, the same as on one server | Our test: status 409 |
+| Temporary branch on a different server | Status 404. The branch is only in the memory of one store | Our test, `VersionStore.temporary` |
+| Loaded branches | One list for all servers. Thus each server loads **all** loaded datasets | Table `loaded_branch` |
+| Sessions and keys of calculations | In the memory of one `nmm` | [Login](../design/login.md#sessions-of-a-browser), `CalculationKeys` |
+| Calculations | A module knows one address of `nmm`. A calculation of a different `nmm` fails | `POWSYBL_NMM_URL` in `compose.yaml` |
+| Messages about changes | Each `nmm` asks its own store each second. Thus a message comes after approximately 1 s to 2 s | `ContextEvents` |
+| Validations | At its start, each `nmm` starts all open validations again, also those of a different server | `Validations.continueOpen` |
+| Saves in a queue | The lock is only in one process | `ModelChanges.LOCKS` |
+| Clean-up of old snapshots | Each store deletes them each hour. It keeps the contents that its **own** files use, but it does not know the files of other stores. Another store can then answer with the status 503 and must calculate a graph again. This is from the code, and no test shows it. We expect no loss of data | `Contents.inFiles`, `PostgresEventLogs.deleteSnapshots` |
+
+Thus the [deployment view](../arc42/07-deployment.md#one-active-container) correctly permits only one active pair now. But the common history without lost changes exists.
+
+## Options for several servers
+
+| Option | Advantages | Disadvantages |
+|---|---|---|
+| **A. Equal servers.** Each server is a pair of `store` and `nmm` with all data of the scenario. Each user stays on one server. All servers save into one database | Uses the present code. Each server continues alone. A user always sees own work immediately | Each server needs its own memory. Others see a commit up to 1 s later. Saves from many servers can stop each other |
+| **B. One writer, several readers.** All changes go to one server, and the others only answer queries | Simple rule for saves | An edit needs reads **and** writes on the same temporary branch, thus almost all work of an engineer goes to the writer. The writer is a single point of failure |
+| **C. Divide the grids.** Each server has some authorities | Least memory for each server | Queries, contexts, borders and power flows need all grids. We would need a distributed query |
+| **D. Divide the scenarios.** Each server has some scenarios | Simple. A busy scenario does not disturb others or the master data | Does not help if 300 users work on one scenario |
+| **E. One larger server** | No new code. 300 intensive users need approximately 14 cores (calculated) | One failure stops all users. Not tested. The queue for saves can become the limit |
+
+**Proposal: D and A together, and E until then.** A group of servers has a list of its datasets. A group can have one server or more. One group is for the master data. A large scenario gets a group of its own.
+
+Option A has a cost: ten servers for 35 grids need ten times the memory. With graphs in files, this is 11 GB for each server and not 32 GB. Fewer and larger servers need less. Thus three servers with 8 cores for 100 users each are a better start than ten servers. One more server is the reserve for a failure.
+
+```mermaid
+flowchart TB
+  U1[Users of the master data] --> P
+  U2[300 users of one scenario] --> P
+  P[Proxy: one host name for each group, a cookie for each user]
+  subgraph G1[Group: master data]
+    M1[nmm + store + modules]
+  end
+  subgraph G2[Group: scenario A]
+    S1[nmm + store + modules<br/>server 1]
+    S2[nmm + store + modules<br/>server 2]
+    S3[nmm + store + modules<br/>server 3]
+  end
+  P --> M1
+  P --> S1
+  P --> S2
+  P --> S3
+  M1 --> D[(PostgreSQL)]
+  S1 --> D
+  S2 --> D
+  S3 --> D
+```
+
+## The proposal in detail
+
+### Each user stays on one server
+
+The proxy Caddy is already a part of the [encrypted access](../design/operation.md#encrypted-access). Its [policy `cookie`](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#load-balancing) selects a server at the first request, and all later requests go there. If this server does not answer, Caddy selects a different one and replaces the cookie. Thus also a **short** failure moves a user permanently. The unsaved work is then on the first server, and the user cannot reach it.
+
+- The session, the temporary branches, the caches and the calculations of a user are then on one server. They need no change.
+- Each group has its own host name, for example `scenario-a.example.org`. Otherwise, the session cookies of two groups replace each other. The user logs in at Keycloak only one time.
+- A program must also keep the cookie. A module gets the correct address [with each task](workflows-and-modules.md#who-calls-whom). For this, the proxy has one path for each server.
+
+An alternative keeps all sessions and temporary branches in the database. Then each server can answer each request, but this is a large change of the store.
+
+### What a user sees
+
+| Case | Behavior |
+|---|---|
+| Own changes, and saved changes on the same server | Immediately |
+| Saved changes of a colleague on a different server | After 1 s at most, and a message after 2 s at most |
+| Unsaved changes of a colleague | Not visible, except with the name of the temporary branch, and only on the same server |
+| Two users change the same value | The second user gets a conflict and selects the correct value |
+
+**Proposal:** each server asks the database each second for new commits, as now. A shorter time is only a setting. The alternative is [`NOTIFY`](https://www.postgresql.org/docs/18/sql-notify.html) of PostgreSQL. It sends a message immediately after a commit. But each server then needs one more permanent connection, and it must still ask after a lost connection.
+
+### Parallel saves of 300 users
+
+The [three-way merge](../design/versions.md#three-way-merge) finds conflicts for each property of an object. Users who change different values thus have no conflict. But the queue is too slow. The proposal has four parts:
+
+1. **A shorter save.** Measure each part of a save under load, and improve the slowest one. This comes first, because the other parts only divide the waiting time in a better way.
+2. **One queue for all servers.** An [advisory lock](https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS) of PostgreSQL for each branch replaces the lock in the process. If a server stops, its connection ends, and PostgreSQL releases the lock. The disadvantage is one database connection for each save that waits.
+3. **Reserve for saves.** Large queries must not take all cores. The number of [queries at the same time](../design/operation.md#queries-at-the-same-time) is 32 now, also on a computer with 4 cores. We propose two for each core.
+4. **A measurement** of the waiting time, for the page of the operator.
+
+### Failure and unsaved work
+
+If one server stops, the proxy sends its users to the other servers. Usually, they log in again without a password. But their unsaved work is lost. This is also a [known risk](../arc42/11-risks.md#risks-and-technical-debt) of one server.
+
+**Possible solution:** the store writes each unsaved commit also into the database, as a **draft**. It contains only the changes, thus it is small. A different server opens the draft when its author continues.
+
+- Advantages: a failure or an update does not cause a loss of work. An operator can stop a server at any time.
+- Disadvantages: each step of an edit writes into the database. The store must delete old drafts. Results of calculations are large, thus they stay without a draft at first.
+
+The database stays a single point of failure. Its replication is a task of the operator.
+
+### Start and stop servers
+
+The unit is always the complete pair with its modules. A store that serves the `nmm` of a different pair would not know its temporary branches.
+
+| Platform | How it operates |
+|---|---|
+| Docker Compose | A small file `compose.server.yaml` contains `store`, `nmm` and the modules. Each server is a [project](https://docs.docker.com/compose/how-tos/project-name/) with its own name: `docker compose -p scenario-a-2 -f compose.server.yaml up`. The proxy knows the names of a maximum of, for example, 10 servers. It ignores servers that do not answer |
+| Kubernetes | One Pod contains the pair. A [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/) gives each Pod a permanent name and a volume for the files. `kubectl scale` changes the number |
+
+- **Start:** a new server needs approximately 30 s until it answers with 35 copies (measured). New users go to it. Present users stay on their server.
+- **Stop:** new users must go to other servers, and present users stay until they saved. This is an **open technical point**: the policy `cookie` has no such state. One idea is a second list of servers for requests without a cookie. We must test this before SZ6. With drafts, the operator can stop a server immediately.
+- **Not proposed:** the NMM service starts containers itself. For this, it needs the control of Docker or Kubernetes, and thus of the complete computer.
+
+Each service opens a maximum of 10 database connections. Ten pairs thus need 200, but PostgreSQL usually permits [100](https://www.postgresql.org/docs/18/runtime-config-connection.html). The operator must increase this limit. All servers must have the same version of cimnemom, because an update can change the tables.
+
+## Proposed numbers for the quality requirements
+
+These numbers are proposals. "Reference" is a computer with 16 cores, 64 GB of memory and an SSD. An intensive user is a simulated user of the test above.
+
+| Number | Requirement | Present value on 12 cores |
+|---|---|---|
+| 1 | Import one profile of 800 MB in 3 minutes | 124 s to 146 s |
+| 2 | Export this profile in 2 minutes | 66 s to 100 s |
+| 3 | Serve one dataset with 35 grids and 100 million statements with 64 GB of memory | 46 million with 4 GB |
+| 4 | Answer again in 2 minutes after a restart with 35 grids | 39 s with 46 million statements |
+| 5 | With 100 intensive users on one server, answer 95 % of the pages, lists and changes in 1 s | 160 users on 3.5 cores: lists 0.5 s, changes 2.0 s |
+| 6 | With 100 intensive users, complete 95 % of the saves in 3 s | 0.5 s with 30 users, 31 s with 160 users on 3.5 cores |
+| 7 | Search a part of a name in 35 grids in 3 s | 16.7 s, and 6.7 s with the tested change |
+| 8 | Serve 300 intensive users of one scenario with several servers, with the times of 5 and 6 | Not measured |
+| 9 | Show a saved change on all servers of the group in 2 s | 1.0 s |
+| 10 | After the failure of one server, let its users continue in 1 minute, and without the loss of a complete step after SZ8 | Unsaved work is lost |
+| 11 | Build a scenario of 35 grids with 24 hours from the archive in a time that the project owner selects | More than 1.5 hours, calculated |
+| 12 | Serve 12 intensive users of the master data on 4 cores with the times of 5 | Not measured |
+
+## Steps
+
+Each step gives a user something usable. The sizes are rough: S, M or L. Each step first needs approved requirements.
+
+| Step | What a user or an operator gets | Size | Needs |
+|---|---|---|---|
+| SZ1. Quick saves | Shorter waiting times: find the cause of the slow saves, correct it, and make the queue fair | M | – |
+| SZ2. Large graphs in files | 35 copies of the test model on a computer with 16 GB. Tests, one new default, and rules for the memory in the operator guide | S | – |
+| SZ3. Quick search in all grids | The filter from this study with all tests, and several threads for the search | S to M | – |
+| SZ4. Demonstration and numbers | A script that makes the 35 copies and the large file, and the approved quality requirements | S | SZ1, SZ2, SZ3 |
+| SZ5. Servers for groups of datasets | The master data and a large scenario on different servers, and links between them in the list of the datasets | M | SZ2 |
+| SZ6. Several servers for one scenario | The queue and the clean-up through the database, and a server name for each validation. Files for Compose and the proxy, with a tested stop. A test with 300 users | L | SZ1, SZ5 |
+| SZ7. Quicker import of many models | Several models at the same time, and less work for each model | M | – |
+| SZ8. Drafts | A failure, an update or a stop of a server causes no loss of work | M to L | The decision of the project owner |
+
+SZ1 to SZ4 also help an installation with only one server. Examples for Kubernetes and a page with all servers can follow if an operator needs them.
+
+For the clean-up in SZ6, one server with a lock in the database is sufficient, if each server records the contents that its files use. A test needs two stores with files.
+
+## Effects on other subjects
+
+- **Workflows and modules:** one server operates a [run](workflows-and-modules.md#restart-repetition-and-cancel). Its row in the database needs the name of the server.
+- **Events for other systems:** each server finds each commit. The [events of the runs](workflows-and-modules.md#events-for-other-systems) thus come from one table with numbers.
+- **Archive:** a scenario with 24 hours for 35 grids is much larger than each test here. SZ7 is important for it.
+- **Migration:** the study about [new profile versions](schema-migration.md#activation-during-work) contains the sequence for several servers.
+
+## Open questions for the project owner
+
+| Question | Recommendation |
+|---|---|
+| Are 300 users people who work without a pause, or open browsers? | Use 300 open browsers with 100 intensive users as the first target. Three servers are then a safe start |
+| Must unsaved work survive the failure of a server? | Not in the first version. Nobody asked for it, and SZ8 is large. Until then, tell the users to save frequently |
+| Can you give one real node-breaker grid, or its counts of classes and changed values in each hour? | It replaces the assumptions in the table of the sizes |
+
+A saved change is visible on all servers after 1 s, and we do not plan a shorter time. We propose one database for the master data and all scenarios. A new scenario then needs no export and no import. The operator starts and stops the servers, with a command or a schedule.
+
+## Proposed new terms
+
+These terms are not in the [glossary](../glossary.md). They are proposals.
+
+| Term | Meaning |
+|---|---|
+| scenario server | One store and one NMM service, with their modules, that serve the same users |
+| server group | One or more scenario servers with the same list of datasets |
+| draft | A copy of unsaved changes in the database, only for their author |
+| intensive user | A user who makes one step each 2 to 6 seconds in a test |
+
+## Not tested
+
+- One server with more than 12 cores, and servers on more than one computer.
+- 100 million statements in one dataset, and hours of operating data in this size.
+- SHACL validations and power flows of 35 grids, also with graphs in files.
+- Slow disks. All files were in the memory of the operating system.
+- A proxy with several servers, a failure during the work, and the login with more than one `nmm`.

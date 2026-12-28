@@ -12,7 +12,9 @@ The quality requirements are items in `docs/requirements/`. This table is only a
 | Size | `req~memory~2`, `req~large-results~1` |
 | Security | `req~web-pages~1`, `req~no-remote~1`, `req~book-private-data~1` |
 
-These measurements exist. No item contains a number for the size or for the users at the same time. This is an [open question](../review.md#questions) (Q44).
+The project owner gave [targets](../studies/size-and-scenario-servers.md#targets-of-the-project-owner) for the size and for the users at the same time. The [numbers for the items](../studies/size-and-scenario-servers.md#proposed-numbers-for-the-quality-requirements) are a proposal. No item contains them.
+
+These measurements exist:
 
 | Subject | Measurement |
 |---|---|

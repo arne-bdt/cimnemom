@@ -18,6 +18,8 @@ You do not need knowledge about databases for the first part. It ends before [Wo
 
 The first five [steps](#steps) need no database and no examples of real series. No question is open.
 
+On 2026-12-28, the project owner decided that series come from files first. Thus steps 6, 7 and 10 have a [new sequence](next-steps.md#series-from-a-file-ts6). The profile `TSM` is available for other services, and the setting for internal profiles stays optional.
+
 **If you know the previous version, read only the sections with these links.** The values of the example did not change.
 
 ## The idea and the example

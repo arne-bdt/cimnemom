@@ -1,0 +1,449 @@
+# Frames, and Conversion between CGMES 2.4.15 and 3.0
+
+Date: 2026-12-28
+
+This study has two independent parts. Part 1 explains frames and proposes the first functions for them. Part 2 proposes a converter between CGMES 2.4.15 and 3.0. An agent wrote the study. It is not a specification, and nobody approved its proposals.
+
+The words "frame", "model part" and "edge model" are [proposed terms](#proposed-terms). They are not in the [glossary](../glossary.md).
+
+## Result
+
+| Subject | Proposal |
+|---|---|
+| Frames | Use one authority for each model part. Do not change the key of the working data. |
+| First function for frames | Move objects between two authorities in one commit. |
+| Large master data profile | Cut it by profile first, with a [migration package](schema-migration.md#three-types-of-steps). Cut it by region only if different teams own the regions. |
+| CGMES 2.4.15 | Keep only CGMES 3.0 and later in the working data. Convert at the border of the system. |
+| Converter | Write a Java library with a command line in OpenCGMES. Start with 2.4.15 to 3.0. |
+
+## Decisions of the project owner
+
+- cimnemom possibly needs no support of CGMES 2.4.15 if OpenCGMES contains a stable converter for both directions. This is a tendency, and not a final decision.
+- The project owner did not examine the concept of frames before this study.
+- The target for the largest single profile is 800 MB as CIMXML. The master data of a transmission system operator (TSO) can have 1 GB, possibly in several smaller profiles. The study about [sizes](size-and-scenario-servers.md#targets-of-the-project-owner) contains all targets.
+
+# Part 1: Frames
+
+## The idea
+
+No organization models the complete grid. Each one models its own area and needs simplified or complete models of its neighbors. Frames describe this division before anybody supplies data.
+
+| Word | Meaning | Comparison |
+|---|---|---|
+| Frame | A named area of responsibility, for example "transmission grid of country A" | An empty picture frame |
+| Model part | The data that fills a frame at one time, for example an EQ | The picture |
+| Boundary | The small area between frames, with the points that both sides agreed on | The wood between two pictures |
+| Edge model | A simplified replacement for a neighbor, usually one injection at each boundary point | A grey card in place of a picture |
+| Model specification | The list of the frames, the boundaries and the edge models that make one complete model | The plan for the wall |
+
+ENTSO-E defines a frame as the named representation of an area of responsibility. The source is section 3.12 of its [Boundary and Common Data Exchange Specification](https://www.entsoe.eu/Documents/CIM_documents/Grid_Model_CIM/Boundary_and_Common_Data_Exchange_Specification_v1-0-0.pdf). The [NMM guide](https://eepublicdownloads.blob.core.windows.net/public-cdn-container/clean-documents/CIM_documents/Grid_Model_CIM/Network_Model/CIM-based_Network_Model_Management_Implementation_Guide_v1.0.pdf) recommends frames in section 6.2, but does not explain them. Two reports of EPRI from 2014 explain them best. They are [Using the CIM for network analysis data management](https://restservice.epri.com/publicdownload/000000003002002587/0/Product) (chapter 8), and [Network Model Manager requirements](https://restservice.epri.com/publicdownload/000000003002003053/0/Product) (chapter 6).
+
+Two rules make the idea useful:
+
+1. Data in a frame refers only to its own data, to its boundaries and to common data. It never refers directly to the neighbor.
+2. The boundary is as small as possible. Usually it contains only connectivity nodes. The equipment and its terminals stay in the frames.
+
+Thus each side can change its data alone. The other side must agree only if the boundary changes.
+
+### Example 1: Two TSOs
+
+```mermaid
+flowchart LR
+  subgraph A["Frame: TSO A"]
+    LA["Half of the line, with its terminal"]
+  end
+  subgraph B["Boundary A–B"]
+    N(("Node X"))
+  end
+  subgraph C["Frame: TSO B"]
+    LB["Half of the line, with its terminal"]
+  end
+  LA --> N
+  LB --> N
+```
+
+TSO A models its half of the line up to node X. TSO B does the same. For its own study, TSO A replaces the data of B with an edge model: one injection at node X. For a common study, it uses the full data of B. The data of A is the same in both studies.
+
+### Example 2: One TSO with two DSOs
+
+```mermaid
+flowchart TB
+  subgraph R["Frame: region"]
+    direction TB
+    T["Frame: TSO, 380 and 220 kV"]
+    X(("Boundary: transformer busbar 1"))
+    Y(("Boundary: transformer busbar 2"))
+    D1["Frame: DSO 1, 110 kV and below"]
+    D2["Frame: DSO 2, 110 kV and below"]
+    T --- X --- D1
+    T --- Y --- D2
+  end
+```
+
+The region is a frame that contains three frames. A DSO can divide its frame again, for example by feeder. The boundary is in a substation, and not on a line between countries. ENTSO-E permits this explicitly (section 3.4 of its specification).
+
+If a DSO takes over a 110 kV substation, objects move to its frame, and the boundary also moves. The identifiers of the objects must stay the same.
+
+## What cimnemom has already
+
+| Need | Present state | Source |
+|---|---|---|
+| Separate data for each part | The key contains the purpose, the profile, the authority and the scenario time | `src/nmm/java/io/github/arnebdt/cimnemom/nmm/model/Part.java`, [ADR 13](../adr/0013-separate-working-data-from-exchanged-models.md) |
+| Boundaries and common data | They are separate purposes with the same history and functions | [Model exchange](../design/model-exchange.md) |
+| Assembled models | A context combines selected authorities and shows the source of each object | [Contexts](../design/contexts.md) |
+| Rights | Each permission names an authority and a profile | [ADR 20](../adr/0020-give-permissions-for-authorities-and-profiles.md) |
+| Warning about broken links | The editor shows them before "Save" | [Editing](../design/web-interface-editing.md) |
+| Parts of an object | The copy function finds terminals, ends and limits through the schema | `src/ui/lib/parts.js` |
+| Change of many graphs in one step | A commit is a version of the complete dataset | [Versions](../design/versions.md) |
+
+These parts are missing: a list of frames, stored model specifications, edge models, and moves between authorities. In the list of ENTSO-E, these are NP-21, NP-23, NP-34, and NP-36 to NP-40. NP-1 and NP-26 are only partly complete. The code does not evaluate the property `dcterms:spatial`, which names the frame in a `dcat:Dataset`.
+
+## Cut by profile or cut by region?
+
+We assume that several smaller profiles are a **cut by profile**: each new profile contains different classes and properties of the same grid. A frame is a **cut by region**: each part contains all classes for a different area. The two cuts are independent, and an organization can use both.
+
+We measured both cuts with the EQ of RealGrid. This is the largest public test grid of ENTSO-E, with 81 MB and 133,041 objects.
+
+| Measurement | Cut by profile | Cut by region |
+|---|---|---|
+| Part that leaves the main file | Limits: 31 % of the bytes. Short circuit: 9 % of the statements | Seven regions with 8 % to 17 % each, and 8 % that belongs to no region |
+| Links across the cut | 18,140 from the limits to the main part, and none back | 142, from 139 lines between regions |
+
+The method for the region is simple: an object belongs to the region of its container or of its node. Real data can give different values.
+
+| Effect | Cut by profile | Cut by region |
+|---|---|---|
+| Size of the largest graph | Stays large. The connections and the equipment stay together | Becomes much smaller, if the regions are similar |
+| Permissions | For a subject, for example "protection team changes limits". This operates today | For an area, for example "DSO 1". This operates today if each region is an authority |
+| Queries | A query that names `cgmes:model:EQ` does not find the moved properties. It must also name the new graph | No change. In a context, `cgmes:model:EQ` shows all selected regions |
+| Validation | Each profile needs its own schema and rules. The official rules need a union of the profiles | The official rules apply. A check of one region alone reports links to the other regions |
+| Merges | The number of conflicts changes little, because a conflict is for one property | The same |
+| Export for others | An official EQ needs all profiles in one file. This function does not exist | An official EQ of the organization needs all regions in one file. This function also does not exist |
+
+**Recommendation.** Make the cut by profile now, because the subjects and the teams already exist. Use regions if different teams change different areas, or if one graph becomes too large. For a grid with 800 MB, regions are the only cut that makes the main part much smaller.
+
+## How to store frames
+
+| Option | Advantage | Disadvantage |
+|---|---|---|
+| **A. One authority for each model part** (recommended) | Permissions, contexts, history, projects and comparisons operate without a change | The authority in the header is then the name of a part. An official file needs the name of the organization at export |
+| B. The frame becomes a new element of the key | The authority keeps its meaning | All names of graphs, all permissions, the register and all pages change. Clients also change |
+| C. The frame is only a mark on objects, and queries filter with it | No migration | No permissions for an area, and no separate history or export |
+
+With option A, a frame is an entry in a list. The entry has a name, its authorities, its boundaries, and possibly a larger frame. A model specification is a saved selection of these entries.
+
+## The smallest useful function: move objects
+
+A user moves a substation from the TSO to a DSO as follows:
+
+1. The user makes a temporary branch and selects objects, for example one substation.
+2. The service adds their parts, with the rule of the copy function.
+3. The user selects the new authority. The service shows how many statements move in each profile and scenario time.
+4. The service lists each link that now goes from one authority to the other. For each connectivity node in this list, it proposes a move to the boundary.
+5. The service writes all changes in one commit. The identifiers stay the same.
+6. The usual review follows. An export gives one difference model for each authority.
+
+The **cut by profile** is a [migration package](schema-migration.md#three-types-of-steps) and not this function. It changes the schemas, and it must also apply to unloaded branches, projects and old scenarios. The two use the same internal code to move statements between graphs.
+
+These rules are necessary:
+
+- The user needs the right to delete in the old part and the right to create in the new part.
+- Both sides must approve the move of a boundary node. In the first version, a review comment is sufficient.
+- An open project that changes a moved object gets a conflict. The service must name these projects before the move.
+
+**Alternative:** an import of two prepared difference models gives the same data. This operates today if both files are correct. But nobody then checks the links or connects the two changes. For one large migration, a SPARQL script is a good alternative.
+
+## Steps for frames
+
+| Step | Content | After it, the user can | Size |
+|---|---|---|---|
+| F1 | Move of objects to a different authority in a temporary branch, with the list of links | Hand over a substation | M |
+| F2 | Export of several authorities or profiles as one official model with one authority | Cut the data and still supply the same files | M |
+| F3 | List of frames and saved selections | Select "TSO with DSO 1" with one name | S |
+| F4 | Edge models: one injection for each boundary node, with values from an SV | Replace a neighbor for a study, and go back | L |
+
+F2 comes first if you cut the data by profile. Without it, a cut has an effect on each receiver of the files. The cut itself needs MI2 of the [migration](schema-migration.md#steps). F3 and F4 wait until a user needs them.
+
+These parts can wait: automatic boundaries, better equivalents than injections, the exchange of model specifications, and a graphical move.
+
+# Part 2: Conversion between CGMES 2.4.15 and 3.0
+
+## Why a converter?
+
+| Option | Advantage | Disadvantage |
+|---|---|---|
+| **A. Convert at the border of the system** (recommended) | One vocabulary for queries, pages, rules and modules. Other projects can use the library | Some conversions need assumptions. The received file and the working data are different |
+| B. Support both versions in the NMM | No loss, and the export is the same as the import | Each page, diagram, rule set, mapping and own query needs two forms. One context cannot join both versions |
+| C. Convert through the PowSyBl network | It exists, with both versions for import and export | It changes most objects (see below). It is made for calculations |
+
+Option B is not small. The roadmap tells that the [structure of the grid and the diagrams](../roadmap.md#cgmes-2-4-15) expect the names of CGMES 3.0. The [mapping of time series](time-series.md) also does not accept the older namespace.
+
+A roadmap in preparation at ENTSO-E names [2028](https://eepublicdownloads.entsoe.eu/clean-documents/SOC%20documents/meetings/2026/2600624_SOC_TOP_11.0_D.1_Minutes.pdf) for the start of CGMES services. We assume that this means version 3.0. Thus the converter is useful for some years, and then mainly for archives.
+
+## Existing converters
+
+| Tool | What it does | License | Result for us |
+|---|---|---|---|
+| [CimPal CGMES Converter](https://github.com/Ch-Ivanov/CimPal-CGMES-Converter) | 2.4.15 to 3.0, and a cut of the boundary for each border. Release 2025.10.13. Its text tells that DC is possibly not complete | EUPL-1.2 | No way back, no tests in the repository, a desktop program with global variables. We must not copy its code into a library with Apache-2.0. We can compare its results |
+| [PowSyBl](https://powsybl.readthedocs.io/projects/powsybl-core/en/stable/grid_exchange_formats/cgmes/export.html) | Reads and writes CIM 16 and CIM 100 through its own network model | [MPL-2.0](https://github.com/powsybl/powsybl-core/blob/main/LICENSE.txt) | Good for the test of a result, not for the conversion |
+| [pandapower converter](https://www.iee.fraunhofer.de/en/application-fields/energy-grids/cim-cgmes-converter.html) | Imports both versions. The separate export writes only 2.4.15 | The import is open source, the export needs a license | Not a converter between versions |
+
+We found no open source converter from 3.0 to 2.4.15 that keeps the CIM objects. ENTSO-E also tells that the open source tools for this are [not of production quality](https://www.entsoe.eu/Documents/CIM_documents/Grid_Model_CIM/QandA_on_CIM_CGMES_based_data_exchange_implementation_v1-0-1.pdf) (section 8.3).
+
+A trial with PowSyBl 1.18 for Python and the node-breaker SmallGrid showed the limit of option C. The export kept the identifiers of 4,889 of 9,520 objects. A part of the other objects are results without a permanent identifier. But 1,222 connectivity nodes, 369 bays and 784 limits also lost their identifiers. This was the default configuration.
+
+## Differences between the versions
+
+We compared the official RDFS files of both versions with a script. Dynamics has separate numbers, because no power flow needs it.
+
+| Item | Without Dynamics | Only Dynamics |
+|---|---|---|
+| Classes only in 3.0 | 30 | 26 |
+| Classes only in 2.4.15 | 2 | 6 |
+| Properties only in 3.0 | 58 | 188 |
+| Properties only in 2.4.15 | 32 | 84 |
+| Properties in a different profile | 50, together with Dynamics | – |
+| Properties with a different cardinality | 45 | 40 |
+
+In total, 3,113 properties have the same name in both versions. Six datatypes and 22 enumerations also changed.
+
+Each of the 122 classes and properties outside of Dynamics that exist in only one version has a proposed rule:
+
+| Type of the rule | 2.4.15 to 3.0 | 3.0 to 2.4.15 |
+|---|---|---|
+| Nothing to do | 63 | 10 |
+| Mechanical, no loss | 6 | 5 |
+| Rule or assumption | 39 | 31 |
+| Information is lost | 10 | 71 |
+| Necessary data is missing | 4 | 5 |
+
+**The way forward is easy. The way back loses all functions that are new in 3.0.**
+
+### What converts without loss
+
+- The two namespaces, and the identifiers of the profiles in the header
+- The datatype `Simple_Float`, which became `Float` (268 properties)
+- Properties that only moved, for example `EnergySource.voltageAngle` from EQ to SSH
+- Diagrams and geographical data, except the main address of a location
+
+### What needs a rule or an assumption
+
+| Subject | 2.4.15 to 3.0 | 3.0 to 2.4.15 |
+|---|---|---|
+| Boundary | Two files (EQBD and TPBD) become one. Each boundary node gets a `BoundaryPoint` | A TPBD must be made. It needs the TP |
+| Values of limits | The value in EQ becomes `normalValue`, and also the value in each SSH | Two values become one. The SSH value is correct for one hour, the EQ value for the equipment |
+| `Equipment.inService` | Mandatory in 3.0. The proposal is `true`, except if SV and terminals show a different state | No such property. The equipment gets open terminals |
+| Bus-branch grid | Each topological node needs a new connectivity node | Nothing, or a grid without switches |
+| `GeneratingUnit.initialP`, `tculControlMode` | No place in 3.0 | Mandatory in 2.4.15. Take the power from SSH, and the mode from the control |
+| `Terminal.TopologicalNode` | Optional | Mandatory in TP, from the connectivity node |
+| Unit of `VsConverter.droop` | Divide by the rated voltage | Multiply |
+
+### What is lost on the way back
+
+Batteries, solar and wind units with power electronics, cuts and clamps, sensors, locked switches, and the switch results in SV have no place in 2.4.15. A battery can become an equivalent injection. Then the power flow stays the same, but the type of the plant is lost.
+
+For the public test grids, the table shows the share of statements whose class or property does not exist in the other version. Rules can restore many of them. The files of a grid can contain more than one variant:
+
+| Grid | Direction | Statements | Share |
+|---|---|---|---|
+| MiniGrid, node-breaker | 2.4.15 to 3.0 | 10,795 | 0.4 % |
+| SmallGrid, node-breaker | 2.4.15 to 3.0 | 261,978 | below 0.1 % |
+| SmallGrid | 3.0 to 2.4.15 | 167,875 | 4.0 % |
+| RealGrid | 3.0 to 2.4.15 | 1,415,406 | 3.7 % |
+| FullGrid, with almost all classes | 3.0 to 2.4.15 | 11,849 | 6.2 % |
+
+## Trial with power flows
+
+We wrote a throwaway converter with approximately 15 rules for both directions. We then calculated each grid with PowSyBl before and after the conversion.
+
+| Grid | Conversion | Result compared with the source |
+|---|---|---|
+| RealGrid, bus-branch (9,070 branches) | 2.4.15 to 3.0, with new nodes, and back | Equal flows and voltages, with differences below 0.00001 MW and kV |
+| SmallGrid, node-breaker (115 buses) | 2.4.15 to 3.0, and back | Equal flows and voltages |
+| SmallGrid | 3.0 to 2.4.15 | Equal |
+| MicroGrid, bus-branch | 2.4.15 to 3.0, with new nodes | Equal |
+| MicroGrid | 3.0 to 2.4.15 | Equal |
+| Svedala (104 buses) | 3.0 to 2.4.15, without the rule for `inService` | Equal |
+| MiniGrid | 2.4.15 to 3.0 | **No comparison of flows.** The calculation did not start, also with the source, because no generator controls the voltage. The numbers of branches and limits are equal |
+| MiniGrid | 3.0 to 2.4.15 | **No comparison of flows.** The calculation found no solution, also with the source. The numbers of buses, branches and limits are equal |
+
+PowSyBl counts fewer buses after new nodes: in RealGrid 5,806 in place of 6,051. The official 3.0 version of RealGrid also gives 5,806. We did not examine the cause. In the trial, PowSyBl did not control voltages and taps.
+
+These results show that the plan is possible. They also show four traps:
+
+1. **Bus-branch grids need the new nodes.** Without them, PowSyBl rejected the converted MicroGrid, because a busbar had no container. After one more rule, the power flow was the same.
+2. **An apparently correct rule can make a grid useless.** In one published 3.0 version of Svedala, 1,868 of 1,934 objects have `inService` = `false`. The rule "out of service means open terminals" then disconnected all generators. Without this rule, the power flow was the same.
+3. **An equal power flow does not prove everything.** The import of PowSyBl did not use `inService` in this trial. Thus a second check must compare the data.
+4. **The TPBD needs the nodes of the boundary.** Without them, the grid got three more lines and buses. The largest difference was only 0.007 MW, thus a weak test does not find this.
+
+## Identifiers and the conversion record
+
+- **Objects keep their identifiers.** New objects get a UUID version 5 from the identifier of their source. Thus each run gives the same result.
+- **Identifiers that are not UUIDs** also get a UUID version 5. The record contains the pairs. 2.4.15 permits such identifiers.
+- **Each converted model gets a new model identifier.** The content is different, thus the old one is incorrect. The converter calculates it from the source identifier, the version of the rules and the options. It calculates the references in the header in the same way.
+
+The converter writes a **conversion record** for each model. This separate file contains the version of the rules, the options, and the identifiers and checksums of the sources. For each rule, it lists the changed objects with the old and the new value.
+
+Thus a person can read all assumptions. The way back can use the lost values again, if the object did not change since then.
+
+The trial measured the way 2.4.15 to 3.0 to 2.4.15 **without** a record. In RealGrid, 1,342 of 857,952 statements did not come back, and all of them were `initialP`. SmallGrid has 52,837 statements, and 25 did not come back. 19 of them were `initialP`. The other six were names of countries that are different in the two boundary files of the source. The result also contained 9,542 new `mRID` statements. A record can restore the first group and delete the second one. We did not measure the way 3.0 to 2.4.15 to 3.0.
+
+**Alternative:** keep the original file, and return it if nobody changed the data. This is simpler, and it has no loss. We propose both: the original for unchanged data, and the record for changed data.
+
+## Dependencies between files and hours
+
+| Output | Needs |
+|---|---|
+| EQ 3.0 | EQ, EQBD. In a bus-branch grid also TP and TPBD |
+| SSH 3.0 | SSH, and from EQ: the equipment, the switches and the values of the limits. SV only as a check |
+| TP 3.0 | TP, TPBD, and EQ in a bus-branch grid |
+| SV 3.0 | SV, and SSH for the positions of the switches |
+| EQ 2.4.15 | EQ, and SSH for `initialP` |
+| TPBD 2.4.15 | EQBD and TP |
+
+**Hours.** The converter reads EQ and the boundary one time and keeps a small index. All SSH, TP and SV files of the day then use this index. The new node of a topological node must be the same in each hour. The UUID version 5 guarantees this. But if a bus-branch TP changes between hours, a constant EQ is not possible. Then the converter must make one EQ for each different topology, or stop. We propose to stop and tell the times.
+
+**Difference models.** A direct conversion is incorrect if a rule needs context. For example, a new limit in an EQ difference changes each SSH. Thus the converter applies the difference to the full model, converts both states, and calculates a new difference. OpenCGMES already has the class `FastDeltaGraph` for the first step.
+
+For an archive with one full model and 23 differences, the converter keeps the previous hour in the memory. It converts only the complete model of the current hour.
+
+## Relation to a missing TP
+
+A function that generates TP from EQ and SSH is a different function. The [roadmap](../roadmap.md#m6-topology-and-operating-cases) contains it. The converter needs it in two cases only:
+
+- A 3.0 grid without TP must become 2.4.15. There, each terminal in TP needs a topological node.
+- A boundary has no TP, and 2.4.15 needs a TPBD.
+
+The first converter needs a TP in these cases, or it stops with a clear error. Later, it calls the generator. A generator cannot help a bus-branch grid, because the input has no nodes.
+
+## Check of the result
+
+1. **Structure:** the schema of the target version knows each class and property, and each mandatory property exists.
+2. **Rules:** the SHACL rules of ENTSO-E for [3.0](https://github.com/entsoe/CGMES-AP) and for [2.4.15](https://github.com/entsoe/QoCDC-AP). The second repository covers a part of the quality rules (license Apache-2.0). Thus the sentence about rules in the present roadmap is incomplete. We compare the results before and after the conversion, because the source can already have errors.
+3. **Power flow:** PowSyBl calculates both versions with the same parameters. The test compares buses, islands, flows, voltages and the number of limits.
+4. **Official pairs:** MiniGrid, SmallGrid, MicroGrid and RealGrid exist in both versions. The two files are not exact translations. In SmallGrid, 103 loads have a different class. In RealGrid, no branch has the same identifier, and the total load is different. Thus the pairs help to find rules, but they are not an exact test.
+
+## Speed
+
+The target is 35 authorities with 24 hours in each hour. This is 840 hourly sets, thus one set in 4.3 seconds. With the 3.0 files of RealGrid, SSH, TP and SV of one hour have 37 MB.
+
+| Case | Data in one hour | Average |
+|---|---|---|
+| One EQ for each authority and day | 34 GB | 9 MB/s |
+| Also a new EQ in each hourly set | 99 GB | 28 MB/s |
+
+A throwaway Java program read the XML stream, changed the namespaces and wrote it into nothing. It reached about 80 MB/s with one thread, and 340 MB/s with eight threads. This is an upper limit: it contains no rules, no index, no archive and no disk. The target thus seems possible with streams. We must measure this again with the real rules.
+
+The large EQ needs an index with only the necessary values. The converter must not build a complete graph for SSH, TP and SV.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph O["OpenCGMES"]
+    R["Rules as tables and small Java classes"]
+    L["Library cgmes-convert"]
+    X["cimxml: parser and writer"]
+    K["Command line"]
+    R --> L
+    X --> L
+    L --> K
+  end
+  subgraph N["cimnemom"]
+    I["Import and export"]
+    S["Archive of received files"]
+  end
+  L --> I
+  S -- "original files" --> I
+```
+
+| Place in cimnemom | Advantage | Disadvantage |
+|---|---|---|
+| **The NMM service calls the library at import and export** (recommended) | One step for the user. No transfer to a second service | A large conversion uses the memory and the processor of the service |
+| An external module | Separate resources, own version | One more container. The import then waits for a module |
+| Only the command line | No work in cimnemom | Each user needs a script |
+
+The conversion occurs when a file enters a dataset, and not when it arrives in an archive. The archive keeps the original. Thus only the hours that a scenario needs cost time.
+
+A sketch of the interface:
+
+```java
+var converter = CgmesConverter.create(CGMES_3_0, options);
+try (var grid = converter.open(equipment, boundaries)) {   // read one time
+    for (var hour : hours) {
+        Record record = grid.convert(hour.files(), output); // streams, one thread for each hour
+    }
+}
+```
+
+Each rule has a number, a text for users, and a test. Mechanical rules are entries in a table. A program compares this table with the RDFS files. Thus a missing rule for a class makes the build fail.
+
+A [migration](../adr/0012-keep-the-schemas-in-the-datasets.md) changes a dataset, and the converter changes files. The two need no common interface now. A migration package can call the converter as a [module step](schema-migration.md#cgmes-2-4-15-and-3-0) for one permanent change.
+
+## Steps for the converter
+
+| Step | Content | Acceptance test with public data | Size |
+|---|---|---|---|
+| C1 | 2.4.15 to 3.0 for EQ, SSH, TP, SV and boundary of node-breaker grids. Command line and record | SmallGrid: equal flows. MiniGrid: only structure and data. For the two, no new errors from the 3.0 rules. Each changed statement is in the record | M |
+| C2 | Import into cimnemom with automatic detection. The original stays available | A user imports SmallGrid 2.4.15 and sees the diagrams. Equal power flow | S |
+| C3 | Bus-branch grids, identifiers that are not UUIDs, DL and GL. Index for all hours | MicroGrid and RealGrid: equal flows. A repeated run gives equal files | M |
+| C4 | 3.0 to 2.4.15 with the record. Export option in cimnemom | 2.4.15 to 3.0 to 2.4.15 gives equal statements. Svedala: equal flows, and a report of all losses | L |
+| C5 | Difference models, batch with many hours | Official difference files of MicroGrid: the difference and the full model give the same result. 840 sets of RealGrid in one hour | M |
+| C6 | DC grids and Dynamics, only if a user needs them | FullGrid, and SmallGrid with HVDC. The rules for some machine values need an answer of ENTSO-E | L |
+
+The [2.4.15 test grids](https://www.entsoe.eu/Documents/CIM_documents/Grid_Model_CIM/CGMES_v2.4.15_TestConfigurations_v4.0.3.zip) and the [3.0 test grids](https://www.entsoe.eu/Documents/CIM_documents/Grid_Model_CIM/CGMES_ConformityAssessmentScheme_TestConfigurations_v3-0-3.zip) are public. ENTSO-E [tells](https://www.entsoe.eu/data/cim/cim-conformity-and-interoperability/) that their license is CC BY-SA 4.0. The tests can load them at build time.
+
+After C1 to C3, a user can receive all usual 2.4.15 grids. C4 is necessary only if a receiver still needs 2.4.15.
+
+## Consequences for the NMM
+
+If the project owner agrees, these promises change:
+
+| Present text | New text |
+|---|---|
+| Roadmap: 2.4.15 operates in the store after the user loads the schemas | The store still accepts each CIM schema. But the pages, diagrams and modules promise only CGMES 3.0 and later |
+| Roadmap: "ENTSO-E supplies the SHACL rules for CGMES 3.0" | Rules for 2.4.15 also exist. The converter uses them for its tests |
+| Time series study: the profile for 2.4.15 follows later | Delete this promise. The conversion occurs before |
+| Known limits for a TP without SSH, for example in [contexts](../design/contexts.md#role-of-a-topology), and Q30 | The converted TP names its SSH if the source files belong together. The limit then applies only to unconverted data |
+| Q41 | Closed with the decision about the converter |
+
+We do not propose to delete code now. The parser of OpenCGMES reads 2.4.15, and the converter needs this. The two power flow modules also read it at no cost. Before step C3 is complete, the present text must stay.
+
+## Limits of this study
+
+- The rules for DC, Dynamics and short circuit are not tested.
+- All trials used published test grids. Real files contain more errors.
+- We did not run CimPal or the SHACL rules on converted files.
+- The statements about licenses are not legal advice.
+- All sizes of steps are estimates.
+
+## Dependencies on other subjects
+
+| Subject | Dependency |
+|---|---|
+| Changes of schemas | The cut by profile is a [migration package](schema-migration.md). F1 uses the same internal code |
+| [Archive](delivery-archive.md) of delivered grid models | It keeps the original 2.4.15 files. The conversion occurs when a scenario uses them |
+| Topology | The generator replaces the need for a TP in step C4 |
+
+## Open questions
+
+| Question | Recommendation |
+|---|---|
+| Are the smaller profiles a cut by class and property, or do different teams or DSOs own different regions? | A cut by class and property, as we assume. Start with limits and short circuit. In RealGrid, nothing refers to the limits. Then only F2 is necessary |
+| Is the converter the only support for 2.4.15? | Yes, after step C3. Until then, the present functions stay |
+| Must you send 2.4.15 to others, or only receive it? | If you only receive it, stop after C3 |
+
+These points are only defaults:
+
+- An authority in cimnemom can be a part of an organization, with one official name at export.
+- Equipment with `inService` = `false` gets open terminals in 2.4.15. The converter stops with an error if SV shows a flow through it.
+- An hourly model in 2.4.15 gets the SSH value of a limit. Equipment alone gets the EQ value.
+- The archive stores only the original. Equal input gives equal output.
+- The converter starts in the fork of OpenCGMES. We propose it to the original project after C3, with the test results.
+
+## Proposed terms
+
+These terms are proposals for the glossary: "frame", "model part", "edge model" and "model specification" as in [the idea](#the-idea). There are two more:
+
+- **conversion:** the change of a model file from one version of CGMES to a different one
+- **conversion record:** the list of the rules, the assumptions and the lost values of one conversion
