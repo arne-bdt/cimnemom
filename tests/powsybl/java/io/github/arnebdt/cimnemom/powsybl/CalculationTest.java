@@ -33,7 +33,7 @@ class CalculationTest {
     @BeforeAll
     static void start() throws Exception {
         SERVICES.start();
-        dataset = SERVICES.datasetWith(Cgmes3Catalog.svedala().dataSource(), ".*xml");
+        dataset = SERVICES.datasetWith(Cgmes3Catalog.svedala().dataSource(), ".*xml", TestServices::inService);
     }
 
     @AfterAll
@@ -70,7 +70,7 @@ class CalculationTest {
     }
 
     // [utest->dsn~calculation-module-interface~7]
-    // [utest->dsn~powsybl-networks~2]
+    // [utest->dsn~powsybl-networks~3]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {
         var module = send("GET", "/modules", "", 200).get(0);
@@ -97,7 +97,7 @@ class CalculationTest {
         // Without a step, there is no solution. Then there is also no result.
         var tooFew = ",\"parameters\":{\"maxNewtonRaphsonIterations\":\"1\",\"voltageInitMode\":\"UNIFORM_VALUES\"}";
         var failed = calculate("", tooFew);
-        // The cache of OpenLoadFlow would tell a success now, because nothing changed.
+        // Nothing changed, but a calculation without a solution must not become a success.
         assertThat(calculate("", tooFew).get("status").asString()).isEqualTo("FAILED");
         assertThat(failed.get("status").asString()).isEqualTo("FAILED");
         assertThat(run(failed).get("problem").asString()).contains("no solution");
@@ -150,7 +150,7 @@ class CalculationTest {
     }
 
     /** Each time has other loads. The results must belong to their time, although the module calculates two times at the same time. */
-    // [utest->dsn~powsybl-networks~2]
+    // [utest->dsn~powsybl-networks~3]
     @Test
     void calculatesManyTimesInParallel() throws Exception {
         var source = Cgmes3Catalog.svedala().dataSource();
@@ -158,7 +158,7 @@ class CalculationTest {
         var name = source.listNames(".*SSH.*xml").iterator().next();
         String text;
         try (var in = source.newInputStream(name)) {
-            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            text = TestServices.inService(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
         var times = new ArrayList<String>();
         for (int i = 0; i < 6; i++) {
@@ -184,7 +184,7 @@ class CalculationTest {
         }
     }
 
-    // [utest->dsn~powsybl-parameters~3]
+    // [utest->dsn~powsybl-parameters~4]
     @Test
     void examinesTheParameters() {
         var all = Parameters.descriptions();
@@ -203,6 +203,6 @@ class CalculationTest {
         var specific = changed.getExtension(com.powsybl.openloadflow.OpenLoadFlowParameters.class);
         assertThat(specific.getMaxOuterLoopIterations()).isEqualTo(7);
         assertThat(specific.getSlackBusCountryFilter()).hasSize(2);
-        assertThat(specific.isNetworkCacheEnabled()).isTrue();
+        assertThat(specific.isNetworkCacheEnabled()).isFalse();
     }
 }

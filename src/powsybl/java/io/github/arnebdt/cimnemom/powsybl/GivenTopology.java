@@ -86,8 +86,9 @@ record GivenTopology(Map<Node, Node> nodes, List<String> open, boolean isComplet
     /**
      * @param calculated the topology of PowSyBl for the complete grid
      * @param operating  the SSH data
+     * @param out        the terminals of equipment that is out of service
      */
-    Translation translate(List<Triple> calculated, Collection<Graph> operating) {
+    Translation translate(List<Triple> calculated, Collection<Graph> operating, Set<Node> out) {
         var links = calculated.stream().filter(triple -> triple.getPredicate().getURI().endsWith("." + NODE) || triple.getPredicate().getURI().endsWith(".DC" + NODE)).toList();
         var names = new HashMap<Node, Set<Node>>();
         var places = new HashMap<Node, Node>();
@@ -95,7 +96,7 @@ record GivenTopology(Map<Node, Node> nodes, List<String> open, boolean isComplet
         for (var isConnected : List.of(true, false)) {
             for (var link : links) {
                 var given = nodes.get(link.getSubject());
-                if (given == null || given.equals(link.getObject()) || isConnected != isConnected(link.getSubject(), operating)) {
+                if (given == null || given.equals(link.getObject()) || isConnected == (out.contains(link.getSubject()) || !isConnected(link.getSubject(), operating))) {
                     continue;
                 }
                 var place = places.putIfAbsent(given, link.getObject());

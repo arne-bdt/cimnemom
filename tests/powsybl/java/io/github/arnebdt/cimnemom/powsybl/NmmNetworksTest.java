@@ -64,7 +64,7 @@ class NmmNetworksTest {
     }
 
     private static String datasetWith(ReadOnlyDataSource files, String names) throws Exception {
-        return SERVICES.datasetWith(files, names);
+        return SERVICES.datasetWith(files, names, TestServices::inService);
     }
 
     private static NmmNetworks service(String dataset) {
@@ -99,7 +99,9 @@ class NmmNetworksTest {
     private static void assertSame(ReadOnlyDataSource files) throws Exception {
         var expected = lines(fromFiles(files));
         assertThat(expected).hasSizeGreaterThan(50);
-        var actual = lines(service(datasetWith(files)).load(ALL).network());
+        // PowSyBl ignores the service status in the files, and this module does not.
+        var dataset = datasetWith(files);
+        var actual = lines(service(dataset).load(ALL).network());
         // A complete text of two networks does not help a person.
         assertThat(without(actual, expected)).as("only in the network of the service").isEmpty();
         assertThat(without(expected, actual)).as("only in the network of the files").isEmpty();
@@ -196,7 +198,7 @@ class NmmNetworksTest {
         assertThat(without(others, lines)).as("only in the new network").isEmpty();
     }
 
-    // [utest->dsn~powsybl-updates~4]
+    // [utest->dsn~powsybl-updates~5]
     @Test
     void newValuesChangeTheSameNetwork() throws Exception {
         for (var files : List.of(Cgmes3Catalog.svedala().dataSource(), Cgmes3Catalog.microGrid().dataSource())) {
@@ -221,7 +223,7 @@ class NmmNetworksTest {
         }
     }
 
-    // [utest->dsn~powsybl-updates~4]
+    // [utest->dsn~powsybl-updates~5]
     @Test
     void aResultDoesNotChangeTheNetworkButNewEquipmentDoes() throws Exception {
         var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());

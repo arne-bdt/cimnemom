@@ -2,11 +2,19 @@ package io.github.arnebdt.cimnemom.powsybl;
 
 import com.powsybl.commons.PowsyblException;
 import com.powsybl.computation.local.LocalComputationManager;
+import com.powsybl.iidm.network.Bus;
 import com.powsybl.iidm.network.Network;
+import com.powsybl.iidm.network.ShuntCompensator;
+import com.powsybl.iidm.network.TapChanger;
+import com.powsybl.iidm.network.ThreeWindingsTransformer;
+import com.powsybl.iidm.network.extensions.ReferenceTerminals;
+import com.powsybl.iidm.network.extensions.SlackTerminal;
 import com.powsybl.loadflow.LoadFlow;
 import com.powsybl.loadflow.LoadFlowParameters;
+import com.powsybl.loadflow.LoadFlowParameters.VoltageInitMode;
 import com.powsybl.loadflow.LoadFlowResult;
-import com.powsybl.openloadflow.NetworkCache;
+import com.powsybl.na.network.impl.Networks;
+import com.powsybl.openloadflow.OpenLoadFlowParameters;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Tasks;
@@ -18,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,6 +34,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -83,6 +94,11 @@ class Calculations implements DisposableBean {
     private static final int MAX_ENTRIES = 200_000;
     private static final String VIOLATED = "Violated limits";
     private static final String HIGHEST = "Highest loading";
+    /** The other modules use the same names. */
+    private static final String MISSED = "Generators that do not reach their voltage";
+    private static final String START = "Start values";
+    /** The message of OpenLoadFlow if a start value is absent */
+    private static final Pattern UNDEFINED = Pattern.compile("Voltage (magnitude |angle )?is undefined for ");
     private static final Logger LOG = LoggerFactory.getLogger(Calculations.class);
 
     private final PowsyblSettings settings;
@@ -182,7 +198,7 @@ class Calculations implements DisposableBean {
                     request.incomplete());
             var parameters = Parameters.of(values);
             var start = System.nanoTime();
-            entry = networks.take(service, request.dataset(), selection, Parameters.needsLoadDetails(parameters));
+            entry = networks.take(service, request.dataset(), selection, needsVoltages(parameters));
             var authority = request.isPowerFlow() ? NmmNetworks.owner(entry.loaded(), request.authority()) : null;
             var times = new LinkedHashMap<String, Long>();
             start = measure(times, "load", start);
@@ -191,9 +207,9 @@ class Calculations implements DisposableBean {
             var answer = calculate(entry, parameters, !values.containsKey(Parameters.START));
             start = measure(times, "calculate", start);
             // Without a solution, the voltages of the last step have no meaning.
-            var limits = answer.isFullyConverged() ? Limits.of(entry.loaded().network()) : null;
-            var result = new Result(answer.isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), null, null, times);
-            if (!answer.isFullyConverged()) {
+            var limits = answer.result().isFullyConverged() ? Limits.of(entry.loaded().network()) : null;
+            var result = new Result(answer.result().isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), null, null, times);
+            if (!answer.result().isFullyConverged()) {
                 networks.giveBack(entry);
                 entry = null;
                 set(id, Status.FAILED, "The power flow has no solution. The service stored no result.", result);
@@ -203,9 +219,8 @@ class Calculations implements DisposableBean {
                 next(id, Status.CALCULATING, result);
                 var report = examine(id, request.function(), entry.loaded().network(), parameters, values, result);
                 measure(times, request.function() == Function.OUTAGES ? "outages" : "capacity", start);
-                // The analysis used variants of the network. The next power flow starts without the old cache.
-                deleteCache(entry.loaded().network());
-                entry.setResult(null);
+                // The analysis changed the network for a moment. Thus the next power flow does not use the result in it.
+                entry.setResult(null, null);
                 networks.giveBack(entry);
                 entry = null;
                 set(id, Status.DONE, null, report);
@@ -251,6 +266,7 @@ class Calculations implements DisposableBean {
 
     private static List<Value> withBase(List<Value> values, Result base, String text) {
         var all = new ArrayList<>(values);
+        base.values().stream().filter(value -> value.name().equals(START)).forEach(all::add);
         base.values().stream().filter(value -> value.name().equals(VIOLATED) || value.name().equals(HIGHEST)).map(value -> new Value(value.name() + text, value.value(), value.unit())).forEach(all::add);
         return all;
     }
@@ -366,50 +382,98 @@ class Calculations implements DisposableBean {
         return now;
     }
 
-    /**
-     * OpenLoadFlow continues from the last result in its cache, because this is quicker. It can be too far away. Then start again without it.
-     *
-     * <p>After a calculation without a solution, the cache of OpenLoadFlow 3.0.2 is not correct: if nothing changes, the next answer is a success.
-     * Thus the module deletes it.
-     *
-     * @param isAutomatic false if the user selected the start values. Then the calculation must not continue from the last one.
-     */
-    // [impl->dsn~powsybl-networks~2]
-    static LoadFlowResult calculate(WarmNetworks.Entry entry, LoadFlowParameters parameters, boolean isAutomatic) {
-        var network = entry.loaded().network();
-        if (!isAutomatic) {
-            deleteCache(network);
-        }
-        var last = entry.result();
-        var result = run(network, parameters);
-        if (isAutomatic && last != null) {
-            if (!result.isFullyConverged()) {
-                deleteCache(network);
-                result = run(network, parameters);
-            } else if (result.getComponentResults().stream().allMatch(part -> part.getIterationCount() == 0)) {
-                // No value of the grid changed. This answer does not contain the balance.
-                return last;
-            }
-        }
-        if (!result.isFullyConverged()) {
-            deleteCache(network);
-        }
-        entry.setResult(result.isFullyConverged() ? result : null);
-        return result;
+    /** @param isWithoutVoltages true if the user selected the voltages of the data as the start values, but the data does not contain them */
+    record Answer(LoadFlowResult result, boolean isWithoutVoltages) {
     }
 
-    private static void deleteCache(Network network) {
-        NetworkCache.AC_LF_INSTANCE.findEntry(network).filter(cache -> cache.getValues() != null).ifPresent(cache -> {
-            cache.getValues().forEach(NetworkCache.Value::close);
-            cache.setValues(null);
+    /** Test if the voltages in the network have an effect on the result. Then they must come from the data, and not from an earlier calculation. */
+    static boolean needsVoltages(LoadFlowParameters parameters) {
+        return parameters.getVoltageInitMode() == VoltageInitMode.PREVIOUS_VALUES || OpenLoadFlowParameters.get(parameters).isStartWithFrozenACEmulation();
+    }
+
+    /**
+     * Calculate the power flow, or use the last result if neither the data nor the parameters changed.
+     *
+     * <p>Each calculation starts without the last one. OpenLoadFlow 3.0.2 can continue from it with its NetworkCache, but this can give wrong results: the cache ignores some changes,
+     * for example the position of a switch. Also with correct data, the last limits of the generators can lead to a different result.
+     *
+     * @param entry       a new network if the parameters {@linkplain #needsVoltages need the voltages} of the data
+     * @param isAutomatic false if the user selected the start values. Then the module always calculates.
+     */
+    // [impl->dsn~powsybl-networks~3]
+    static Answer calculate(WarmNetworks.Entry entry, LoadFlowParameters parameters, boolean isAutomatic) {
+        var last = entry.result(parameters);
+        if (isAutomatic && last.isPresent()) {
+            return new Answer(last.get(), false);
+        }
+        var network = entry.loaded().network();
+        entry.setResult(null, null);
+        forgetPositions(network);
+        if (!needsVoltages(parameters)) {
+            forgetState(network);
+        }
+        var used = parameters;
+        LoadFlowResult result;
+        try {
+            result = run(network, used);
+        } catch (PowsyblException e) {
+            if (parameters.getVoltageInitMode() != VoltageInitMode.PREVIOUS_VALUES || !UNDEFINED.matcher(String.valueOf(e.getMessage())).lookingAt()) {
+                throw e;
+            }
+            used = parameters.copy().setVoltageInitMode(VoltageInitMode.DC_VALUES);
+            forgetState(network);
+            result = run(network, used);
+        }
+        forgetVoltages(network);
+        entry.setResult(result.isFullyConverged() ? result : null, used);
+        return new Answer(result, used != parameters);
+    }
+
+    /**
+     * Remove the results of an earlier calculation, and the voltages and flows of the data. OpenLoadFlow would use the last slack node again, and the slack node has an effect on the
+     * result. The export would use the last angle reference if OpenLoadFlow does not write a new one.
+     */
+    private static void forgetState(Network network) {
+        Networks.resetState(network);
+        SlackTerminal.reset(network);
+        ReferenceTerminals.reset(network);
+    }
+
+    /** OpenLoadFlow writes the calculated positions only for the parts that it calculates. The other parts must not show those of an earlier result. */
+    private static void forgetPositions(Network network) {
+        network.getTwoWindingsTransformerStream().forEach(item -> {
+            item.getOptionalRatioTapChanger().ifPresent(TapChanger::unsetSolvedTapPosition);
+            item.getOptionalPhaseTapChanger().ifPresent(TapChanger::unsetSolvedTapPosition);
         });
+        network.getThreeWindingsTransformerStream().flatMap(ThreeWindingsTransformer::getLegStream).forEach(leg -> {
+            leg.getOptionalRatioTapChanger().ifPresent(TapChanger::unsetSolvedTapPosition);
+            leg.getOptionalPhaseTapChanger().ifPresent(TapChanger::unsetSolvedTapPosition);
+        });
+        network.getShuntCompensatorStream().forEach(ShuntCompensator::unsetSolvedSectionCount);
+    }
+
+    /**
+     * Some nodes have no connection with equipment that can supply a voltage, for example a busbar between open switches. OpenLoadFlow does not know them. They would keep the voltage
+     * of the input.
+     */
+    private static void forgetVoltages(Network network) {
+        for (var level : network.getVoltageLevels()) {
+            var view = level.getBusBreakerView();
+            var known = level.getBusView().getBusStream().flatMap(bus -> view.getBusStreamFromBusViewBusId(bus.getId())).map(Bus::getId).collect(Collectors.toSet());
+            view.getBusStream().filter(bus -> !known.contains(bus.getId())).forEach(bus -> bus.setV(Double.NaN).setAngle(Double.NaN));
+        }
     }
 
     private static LoadFlowResult run(Network network, LoadFlowParameters parameters) {
-        return LoadFlow.find("OpenLoadFlow").run(network, network.getVariantManager().getWorkingVariantId(), LocalComputationManager.getDefault(), parameters);
+        try {
+            return LoadFlow.find("OpenLoadFlow").run(network, network.getVariantManager().getWorkingVariantId(), LocalComputationManager.getDefault(), parameters);
+        } catch (CompletionException e) {
+            throw e.getCause() instanceof PowsyblException cause ? cause : e;
+        }
     }
 
-    private static List<Value> values(LoadFlowResult result, Limits.Report limits, Network network) {
+    private static List<Value> values(Answer answer, Limits.Report limits, Network network) {
+        var result = answer.result();
         var values = new ArrayList<Value>();
         // A person needs these values first.
         if (limits != null) {
@@ -427,6 +491,13 @@ class Calculations implements DisposableBean {
             values.add(new Value("Iterations" + name, String.valueOf(part.getIterationCount()), null));
             number(values, "Distributed active power" + name, part.getDistributedActivePower());
             part.getSlackBusResults().forEach(slack -> number(values, "Imbalance at the slack node " + nameOf(network, slack.getId()) + name, slack.getActivePowerMismatch()));
+        }
+        long missed = limits == null ? 0 : VoltageTargets.missed(network);
+        if (missed > 0) {
+            values.add(new Value(MISSED, String.valueOf(missed), null));
+        }
+        if (answer.isWithoutVoltages()) {
+            values.add(new Value(START, "The data does not contain the voltages of all nodes. The calculation started with a DC power flow.", null));
         }
         return values;
     }

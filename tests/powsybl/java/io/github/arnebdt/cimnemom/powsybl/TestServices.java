@@ -10,7 +10,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -73,13 +75,23 @@ final class TestServices implements AutoCloseable {
     }
 
     String datasetWith(ReadOnlyDataSource files, String names) throws Exception {
+        return datasetWith(files, names, text -> text);
+    }
+
+    /** The Svedala model of the library is an old version: the service status is false for all switches, lines, loads and so on, although the grid operates. This is the correct status. */
+    static String inService(String text) {
+        return text.replace("inService>false<", "inService>true<");
+    }
+
+    /** @param change changes the text of each file before the import */
+    String datasetWith(ReadOnlyDataSource files, String names, UnaryOperator<String> change) throws Exception {
         var dataset = dataset();
         var zip = new ByteArrayOutputStream();
         try (var out = new ZipOutputStream(zip)) {
             for (var name : files.listNames(names)) {
                 out.putNextEntry(new ZipEntry(name));
                 try (var in = files.newInputStream(name)) {
-                    in.transferTo(out);
+                    out.write(change.apply(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8));
                 }
             }
         }

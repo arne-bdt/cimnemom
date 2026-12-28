@@ -52,11 +52,22 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
     private static final Pattern REGEX = Pattern.compile("regex\\s*\\((\\?\\w+)\\s*,");
     private static final Pattern BOOLEAN = Pattern.compile("(boundaryPoint )\"(true|false)\"");
 
+    /** The three queries for values that depend on the service status, and their columns */
+    private static final String POSITION = "Switch.open";
+    private static final String SWITCH = "Switch";
+    private static final String OPEN = "open";
+    private static final String CONNECTION = "cim:ACDCTerminal.connected";
+    private static final String TERMINAL = "Terminal";
+    private static final String CONNECTED = "connected";
+    private static final String INJECTION = "EquivalentInjection";
+    private static final String INJECTED = "EquivalentInjection.p ";
+
     private final Function<String, PropertyBags> source;
     private final Map<String, String> files = new HashMap<>();
     /** PowSyBl sends some queries more than one time. */
     private final Map<String, CompletableFuture<PropertyBags>> results = new ConcurrentHashMap<>();
     private final ExecutorService threads;
+    private ServiceStatus service = ServiceStatus.NONE;
 
     NmmTripleStore(NmmClient client, NmmClient.Selection selection, NmmClient.Report report, int threads) {
         super(new TripleStoreOptions());
@@ -95,7 +106,7 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
      * Use the results of an earlier commit. The changes are all differences between the models of the two commits.
      * Only the queries that cannot show them go to the service again.
      */
-    // [impl->dsn~powsybl-updates~4]
+    // [impl->dsn~powsybl-updates~5]
     void reuse(NmmTripleStore earlier, ChangedRows changes) {
         earlier.results.entrySet().parallelStream().filter(entry -> entry.getValue().isDone() && !entry.getValue().isCompletedExceptionally()).forEach(entry ->
                 changes.apply(entry.getKey(), entry.getValue().join(), this::text).ifPresent(rows -> results.putIfAbsent(entry.getKey(),
@@ -183,11 +194,48 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
 
     @Override
     public PropertyBags query(String query) {
+        // PowSyBl can change a result.
+        var rows = new PropertyBags(rows(query).stream().map(bag -> (PropertyBag) bag.clone()).toList());
+        applyService(query, rows);
+        return rows;
+    }
+
+    /** @return the rows with the values of the data, also for equipment that is out of service. Do not change them. */
+    PropertyBags rows(String query) {
         try {
-            // PowSyBl can change a result.
-            return new PropertyBags(start(query).join().stream().map(bag -> (PropertyBag) bag.clone()).toList());
+            return start(query).join();
         } catch (CompletionException e) {
             throw e.getCause() instanceof RuntimeException cause ? cause : e;
+        }
+    }
+
+    /** From now on, PowSyBl gets a grid in which this equipment has no connection. */
+    void setService(ServiceStatus service) {
+        this.service = service;
+    }
+
+    /** The rows in memory keep the values of the data. Thus a later change of the service status, of a position or of a connection gives the correct result. */
+    // [impl->dsn~powsybl-switch-service~1]
+    private void applyService(String query, PropertyBags rows) {
+        if (query.contains(POSITION)) {
+            replace(rows, SWITCH, service.out(), Map.of(OPEN, "true"));
+        } else if (query.contains(CONNECTION) && !query.contains("cim:DCTerminal")) {
+            replace(rows, TERMINAL, service.terminals(), Map.of(CONNECTED, "false"));
+        } else if (query.contains(INJECTED)) {
+            // PowSyBl adds an injection at a boundary to the line, and then its terminal has no effect.
+            replace(rows, INJECTION, service.out(), Map.of("p", "0", "q", "0", "regulationStatus", "false"));
+        }
+    }
+
+    private void replace(PropertyBags rows, String column, Set<Node> out, Map<String, String> values) {
+        var objects = out.stream().map(node -> text(column, node)).collect(Collectors.toSet());
+        for (var row : rows) {
+            if (!row.containsKey(column)) {
+                throw new IllegalStateException("This version of PowSyBl reads the state of the equipment in a different way: " + row.keySet());
+            }
+            if (objects.contains(row.get(column))) {
+                row.putAll(values);
+            }
         }
     }
 

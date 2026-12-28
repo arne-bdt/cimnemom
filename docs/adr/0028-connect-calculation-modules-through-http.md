@@ -58,6 +58,8 @@ We measured a grid with 95 MB of EQ, SSH, TP and SV in CIMXML. The computer has 
 | 16 times of this grid, for networks in memory, with four calculations in parallel | 18.6 s |
 | – the same, but with one upload for each result | 27.5 s |
 
+The module does not use the network cache of OpenLoadFlow any more, because it gave [wrong results](../design/power-flow.md#powsybl-networks-in-memory). The two rows for 16 times also contain its effect, and nobody measured them again. We measured the repeated power flow again with the model RealGrid of CGMES 3.0. It needed 0.12 s to 0.19 s with the cache, and 0.41 s to 0.60 s without it. The time of the update stays the same.
+
 The two networks are identical. All 432,804 lines of their XML form are the same.
 
 We also examined if queries of our own are quicker. If a query names the graph and does not use the union of all graphs, it needs 86% to 30% of the time. But the conversion operates during the queries, thus the import becomes less than one second quicker. We keep the queries of PowSyBl, because each new version can change them.

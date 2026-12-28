@@ -2,7 +2,7 @@
 
 Start the system with compose.yaml and compose.sparlectra.yaml first, without a login.
 """
-# [utest->dsn~sparlectra-power-flow~1]
+# [utest->dsn~sparlectra-power-flow~2]
 # [utest->dsn~sparlectra-outages~1]
 
 import sys

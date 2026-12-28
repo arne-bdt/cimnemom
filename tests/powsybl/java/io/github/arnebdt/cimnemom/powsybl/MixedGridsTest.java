@@ -91,7 +91,7 @@ class MixedGridsTest {
 
     private static String svedala() throws Exception {
         // The voltages of SV are not part of the comparison.
-        return SERVICES.datasetWith(Cgmes3Catalog.svedala().dataSource(), ".*_(EQ|SSH|TP)(_.*)?\\.xml");
+        return SERVICES.datasetWith(Cgmes3Catalog.svedala().dataSource(), ".*_(EQ|SSH|TP)(_.*)?\\.xml", TestServices::inService);
     }
 
     @Test
@@ -198,7 +198,7 @@ class MixedGridsTest {
                 + "<urn:uuid:00000000-0000-4000-8000-000000000002> a cim:ConformLoad ; cim:IdentifiedObject.name 'new' ; cim:Equipment.EquipmentContainer ?level } "
                 + "WHERE { " + load + ". ?load cim:Equipment.EquipmentContainer ?level }");
         change(extended, "", "INSERT DATA { GRAPH <SSH> { <urn:uuid:00000000-0000-4000-8000-000000000001> a cim:Terminal ; cim:ACDCTerminal.connected true . "
-                + "<urn:uuid:00000000-0000-4000-8000-000000000002> a cim:ConformLoad ; cim:Equipment.inService true ; cim:EnergyConsumer.p 1 ; cim:EnergyConsumer.q 0 } }");
+                + "<urn:uuid:00000000-0000-4000-8000-000000000002> a cim:ConformLoad ; cim:EnergyConsumer.p 1 ; cim:EnergyConsumer.q 0 } }");
         assertNamed(extended);
     }
 

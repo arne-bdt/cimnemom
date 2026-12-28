@@ -198,7 +198,7 @@ public final class NmmClient {
     }
 
     /** @return nothing if the newer commit does not contain the older one */
-    // [impl->dsn~powsybl-updates~4]
+    // [impl->dsn~powsybl-updates~5]
     Optional<Differences> differences(String older, String newer, String graph) {
         var response = send("/version/changes?commit=" + newer + "&since=" + older + "&graph=" + encode(graph), HttpResponse.BodyHandlers.ofInputStream(),
                 request -> request.header("Accept", "application/rdf-patch"));

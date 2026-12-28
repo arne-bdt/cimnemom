@@ -46,6 +46,22 @@ function with_second_transformer(table)
     copies = [(line[1] * " B", line[2], (first(item) => rename(last(item)) for item in line[3:end])...) for line in table if line[1] in names]
     return [table; copies]
 end
+"A second breaker in the station B. It is in service."
+const SECOND_BREAKER = ([Example.EQUIPMENT; ("NX", "ConnectivityNode", "ConnectivityNode.ConnectivityNodeContainer" => :B110); ("Breaker 2", "Breaker", "Equipment.EquipmentContainer" => :B110, "Switch.normalOpen" => false, "Switch.retained" => false);
+        [("Breaker 2 $number", "Terminal", "Terminal.ConductingEquipment" => Symbol("Breaker 2"), "Terminal.ConnectivityNode" => node, "ACDCTerminal.sequenceNumber" => number) for (number, node) in ((1, :NB), (2, :NX))]],
+    [Example.STATE; ("Breaker 2", "Breaker", "Switch.open" => false, "Equipment.inService" => true)])
+"The breaker is closed, but it is out of service."
+out_of_service(line) = line[1] == "Breaker" ? (line..., "Equipment.inService" => false) : line
+
+"A static var compensator at the load, with a control of the voltage"
+compensator(; is_on = true, is_enabled = true) = ([Example.EQUIPMENT; ("Compensator", "StaticVarCompensator", "Equipment.EquipmentContainer" => :B20, "StaticVarCompensator.capacitiveRating" => 10, "StaticVarCompensator.inductiveRating" => -10, "StaticVarCompensator.slope" => 0, "RegulatingCondEq.RegulatingControl" => Symbol("Control C"));
+        ("Compensator 1", "Terminal", "Terminal.ConductingEquipment" => :Compensator, "Terminal.ConnectivityNode" => :NL, "ACDCTerminal.sequenceNumber" => 1); ("Control C", "RegulatingControl", "RegulatingControl.Terminal" => Symbol("Compensator 1"), "RegulatingControl.mode" => "RegulatingControlModeKind#voltage")],
+    [Example.STATE; ("Compensator", "StaticVarCompensator", "StaticVarCompensator.q" => 0, "RegulatingCondEq.controlEnabled" => is_on); ("Control C", "RegulatingControl", "RegulatingControl.enabled" => is_enabled, "RegulatingControl.discrete" => false, "RegulatingControl.targetValue" => 21, "RegulatingControl.targetValueUnitMultiplier" => "UnitMultiplier#k")])
+
+unit_of(network, name, net = network.imported.net) = net.prosumpsVec[network.imported.element_by_mrid["_" * Example.mrid(name)][2]]
+"The part of the imbalance that a generator compensates"
+part(network, name, net = network.imported.net) = (unit = unit_of(network, name, net); something(unit.pRes, unit.pVal) - unit.pVal)
+
 bus(network, name) = network.imported.net.busDict[network.imported.topo.bus_name[only(mrid for mrid in network.nodes if network.imported.store.objects[mrid].attrs[:name] == name)]]
 voltage(network, name) = abs(PowerFlow.state(network.imported.net).voltages[bus(network, name)])
 
@@ -76,8 +92,45 @@ Logging.with_logger(Logging.NullLogger()) do
         @test !Grid.is_input(Grid.read_objects(Example.document(Example.EQUIPMENT), "EQ"))
     end
 
+    @testset "Equipment out of service" begin
+        # [utest->dsn~sparlectra-switch-service~1]
+        loaded(change; tables = (Example.EQUIPMENT, Example.STATE)) = (data = store(; tables, state = change); (data, Grid.calculate_topology!(data)))
+        # A closed switch that is out of service does not conduct, also if it is the only switch or if no switch is in service.
+        @test length(last(loaded(identity))) == 3
+        @test length(last(loaded(out_of_service))) == 4
+        @test length(last(loaded(out_of_service; tables = SECOND_BREAKER))) == 4
+        @test length(last(loaded(line -> line[1] == "Breaker" ? (line..., "Equipment.inService" => true) : line))) == 3
+        # XML Schema permits 1 and 0 for true and false.
+        @test length(last(loaded(line -> line[1] == "Breaker" ? (line..., "Equipment.inService" => 0) : line))) == 4
+        @test length(last(loaded(with("Breaker", "Switch.open", 1)))) == 4
+
+        # An SSH model can use the general class for equipment that has no other value in it. Then the class comes from the EQ model.
+        general(names, value) = [Example.STATE; [(name, "Equipment", "Equipment.inService" => value) for name in names]]
+        for value in (false, 0)
+            network, iterations = solve(store(; tables = (Example.EQUIPMENT, general(["Line 1"], value))), options())
+            line(name) = network.imported.net.branchVec[network.imported.element_by_mrid["_" * Example.mrid(name)][2]]
+            state = PowerFlow.state(network.imported.net)
+            flow(name) = haskey(network.imported.element_by_mrid, "_" * Example.mrid(name)) ? abs(PowerFlow.flow(state, network.imported.element_by_mrid["_" * Example.mrid(name)][2], :from)) : 0.0
+            @test iterations > 0 && flow("Line 1") == 0 && flow("Line 2") > 30
+            @test Sparlectra.branch_terminal_state(line("Line 2")) === :closed
+        end
+        # All objects of a kind can be out of service at the same time. The part behind them then has no voltage.
+        network, _ = solve(store(; tables = (Example.EQUIPMENT, general(["Transformer"], false))), options())
+        @test voltage(network, "NL") == 0 && voltage(network, "NB") > 1
+        without(name) = first(solve(store(; state = line -> line[1] == name ? (line..., "Equipment.inService" => false) : line), options()))
+        units(network, is_generator) = count(unit -> Sparlectra.isGenerator(unit) == is_generator, network.imported.net.prosumpsVec)
+        @test units(without("Load"), false) == 0 && units(without("Load"), true) == 2
+        @test units(without("Generator B"), true) == 1 && units(without("Generator B"), false) == 1
+        network, _ = solve(store(), options())
+        @test voltage(without("Capacitor"), "NL") < voltage(network, "NL") - 1e-4
+        # 1 is in service, and 0 is not. Only the boolean values change.
+        network, _ = solve(store(; state = line -> line[1] == "Generator A" ? (line..., "Equipment.inService" => 1) : line[1] == "Generator B" ? (line..., "Equipment.inService" => 0) : line), options())
+        @test units(network, true) == 1 && haskey(network.imported.element_by_mrid, "_" * Example.mrid("Generator A"))
+        @test network.imported.store.objects["_" * Example.mrid("Capacitor")].attrs[:sections] == "1"
+    end
+
     @testset "Power flow" begin
-        # [utest->dsn~sparlectra-power-flow~1]
+        # [utest->dsn~sparlectra-power-flow~2]
         network, iterations = solve(store(), options())
         @test iterations > 0
         @test voltage(network, "NA") ≈ 112 / 110 atol = 1e-6
@@ -122,12 +175,94 @@ Logging.with_logger(Logging.NullLogger()) do
         network, iterations = solve(store(; equipment = Example.in_two_parts, state = Example.in_two_parts), options())
         @test iterations > 0 && length(network.case.references) == 2
 
+        # A generator at the wrong limit is in the result, but not a generator with a fixed reactive power.
+        network, iterations = solve(store(; state = with("Control B", "RegulatingControl.targetValue", 118)), options())
+        control = only(control for control in network.case.controls if control.node == bus(network, "NB"))
+        PowerFlow.set_side!(network.imported.net, control, :low)
+        @test ("Generators that do not reach their voltage", "1") in [(item.name, item.value) for item in Calculations.balance(network, iterations, options())]
+        only(control.units).minQ = 5
+        @test PowerFlow.wrong_voltages(network.case) == 0
+
         # A load that the lines cannot supply has no solution.
         @test last(solve(store(; state = with("Load", "EnergyConsumer.p", 3000)), options())) === nothing
     end
 
+    @testset "Imbalance" begin
+        # [utest->dsn~sparlectra-imbalance~1]
+        # The generator B is at its limit, or it has no voltage control. In both cases, it compensates its part.
+        states = [with("Control B", "RegulatingControl.targetValue", 118), with("Generator B", "RegulatingCondEq.controlEnabled", false)]
+        keys_and_ratios = ("PROPORTIONAL_TO_GENERATION_P_MAX" => 200 / 50, "PROPORTIONAL_TO_GENERATION_P" => 40 / 20, "PROPORTIONAL_TO_GENERATION_REMAINING_MARGIN" => 160 / 30)
+        for change in states, (balanceType, ratio) in keys_and_ratios
+            network, _ = solve(store(; state = line -> with("Generator B", "RotatingMachine.p", -20)(change(line))), options(; balanceType))
+            @test !unit_of(network, "Generator B").isRegulated && part(network, "Generator B") > 0.01
+            @test part(network, "Generator A") / part(network, "Generator B") ≈ ratio atol = 1e-4
+        end
+        # A generator without power is not in operation.
+        network, _ = solve(store(; state = with("Generator B", "RotatingMachine.p", 0)), options())
+        @test part(network, "Generator B") == 0 && part(network, "Generator A") > 20
+        # Without a distribution, only the reference compensates the imbalance.
+        network, _ = solve(store(; state = states[1]), options(; distributedSlack = false))
+        @test part(network, "Generator B") ≈ 0 atol = 1e-6
+
+        # The factors come from the data if the user wants this.
+        factors = (line -> line[1] in ("Unit A", "Unit B") ? (line..., "GeneratingUnit.normalPF" => line[1] == "Unit A" ? 1 : 3) : line)
+        network, _ = solve(store(; equipment = factors, state = states[1]), options(; balanceType = "PROPORTIONAL_TO_GENERATION_PARTICIPATION_FACTOR"))
+        @test part(network, "Generator B") / part(network, "Generator A") ≈ 3 atol = 1e-4
+
+        # The exchange with a different grid has a fixed power.
+        exchange = ([Example.EQUIPMENT; ("Exchange", "EquivalentInjection", "Equipment.EquipmentContainer" => :B20, "EquivalentInjection.minP" => 0, "EquivalentInjection.maxP" => 100); ("Exchange 1", "Terminal", "Terminal.ConductingEquipment" => :Exchange, "Terminal.ConnectivityNode" => :NL, "ACDCTerminal.sequenceNumber" => 1)],
+            [Example.STATE; ("Exchange", "EquivalentInjection", "EquivalentInjection.p" => -5, "EquivalentInjection.q" => 0, "EquivalentInjection.regulationStatus" => false)])
+        network, _ = solve(store(; tables = exchange), options())
+        @test part(network, "Exchange") == 0
+        @test part(network, "Generator A") / part(network, "Generator B") ≈ 4 atol = 1e-4
+
+        # The same rule applies after an outage, and with the control of tap changers.
+        # [utest->dsn~sparlectra-outages~1]
+        network, _ = solve(store(; state = states[1]), options(; tapChangerControlOn = true))
+        @test part(network, "Generator A") / part(network, "Generator B") ≈ 4 atol = 1e-4
+        case = deepcopy(network.case)
+        PowerFlow.open!(case.net.branchVec[network.imported.element_by_mrid["_" * Example.mrid("Line 1")][2]])
+        @test PowerFlow.solve!(case, options(; tapChangerControlOn = true); starts = (:previous => false,), before = last(PowerFlow.parts_of(network.imported.net))) > 0
+        Sparlectra.distributeBusResults!(case.net)
+        @test only(control.side for control in case.controls if control.node == bus(network, "NB")) === :high
+        @test part(network, "Generator A", case.net) / part(network, "Generator B", case.net) ≈ 4 atol = 1e-4
+        @test part(network, "Generator B", case.net) > part(network, "Generator B")
+    end
+
+    @testset "Compensators" begin
+        # [utest->dsn~sparlectra-compensators~1]
+        # The target is 5 % above the nominal voltage. This is not an error of the data.
+        network, _ = solve(store(; tables = compensator()), options())
+        @test voltage(network, "NL") ≈ 21 / 20 atol = 1e-6
+        power = unit_of(network, "Compensator").qRes
+        @test 1 < abs(power) < 40
+        # At its limit, the compensator does not control the voltage.
+        weak(line) = with("Compensator", "StaticVarCompensator.capacitiveRating", 200)(with("Compensator", "StaticVarCompensator.inductiveRating", -200)(line))
+        network, _ = solve(store(; tables = compensator(), equipment = weak), options())
+        @test voltage(network, "NL") < 21 / 20 - 0.001
+        @test unit_of(network, "Compensator").qRes ≈ 2 atol = 0.02
+        # The SSH model can stop the control.
+        for tables in (compensator(; is_on = false), compensator(; is_enabled = false))
+            network, _ = solve(store(; tables), options())
+            @test unit_of(network, "Compensator").qRes ≈ 0 atol = 1e-6
+        end
+        # In old data, the compensator itself contains the mode and the voltage. They have no effect if a control object exists.
+        own(value) = line -> line[1] == "Compensator" && any(item -> item isa Pair && first(item) == "StaticVarCompensator.slope", line) ? (line..., "StaticVarCompensator.sVCControlMode" => "SVCControlMode#voltage", "StaticVarCompensator.voltageSetPoint" => value) : line
+        without_control(value) = line -> filter(item -> !(item isa Pair && first(item) == "RegulatingCondEq.RegulatingControl" && line[1] == "Compensator"), own(value)(line))
+        for value in (20, 21)
+            old, _ = solve(store(; tables = compensator(), equipment = without_control(value)), options())
+            @test unit_of(old, "Compensator").isRegulated
+            @test voltage(old, "NL") ≈ value / 20 atol = 1e-6
+            network, _ = solve(store(; tables = compensator(; is_enabled = false), equipment = own(value)), options())
+            @test !unit_of(network, "Compensator").isRegulated
+            @test unit_of(network, "Compensator").qRes ≈ 0 atol = 1e-6
+        end
+        # A compensator is not a generator, thus it compensates no active power.
+        @test part(network, "Compensator") == 0
+    end
+
     @testset "Tap changers" begin
-        # [utest->dsn~sparlectra-power-flow~1]
+        # [utest->dsn~sparlectra-power-flow~2]
         # [utest->dsn~sparlectra-outages~1]
         # Two parallel transformers have different controls for the same voltage. They make the same steps.
         tables = with_second_transformer.((Example.EQUIPMENT, Example.STATE))
@@ -151,6 +286,35 @@ Logging.with_logger(Logging.NullLogger()) do
         PowerFlow.open!(PowerFlow.find_trafo_branch(case.net, failed))
         @test PowerFlow.solve!(case, options(; tapChangerControlOn = true); starts = (:previous => false,), before = last(PowerFlow.parts_of(net))) > 0
         @test leader.trafo != failed && PowerFlow.wrong_taps(case.net) == 0
+        # The module can go back to an earlier state. Then the positions and the powers are also the earlier ones.
+        case, state = deepcopy(network.case), deepcopy(network.case)
+        for control in Sparlectra.tap_controllers(case.net)
+            control.target_vm_pu = 1.0
+        end
+        @test PowerFlow.solve!(case, options(; tapChangerControlOn = true)) > 0
+        ratios(item) = [branch.tap_ratio for branch in item.net.branchVec]
+        share(item) = Sparlectra.rectangular_pf_status(item.net).distributed_slack_lambda_p_mw
+        @test ratios(case) != ratios(state) && share(case) != share(state)
+        network_before = case.net
+        PowerFlow.restore!(case, state)
+        @test case.net === network_before && ratios(case) == ratios(state) && share(case) == share(state)
+        @test all(control -> all(unit -> any(other -> other === unit, case.net.prosumpsVec), control.units), case.controls)
+        # If a method has no solution, the next one starts with the first positions, also without reactive limits.
+        for useReactiveLimits in (true, false)
+            settings = options(; tapChangerControlOn = true, maxIterations = 3, useReactiveLimits)
+            data = store(; state = with("Tap control", "RegulatingControl.targetValue", 23))
+            network = PowerFlow.import_network(data, Grid.calculate_topology!(data), settings)
+            positions = ratios(network.case)
+            @test PowerFlow.solve!(network.case, settings) === nothing && ratios(network.case) == positions
+        end
+        # The permitted range of the voltage is smaller than one step. Thus the tap changer would go up and down without an end.
+        network, iterations = solve(store(; state = with("Tap control", "RegulatingControl.targetDeadband", 0.02)), options(; tapChangerControlOn = true))
+        @test iterations > 0 && abs(voltage(network, "NL") - 20.5 / 20) < 0.0125
+        @test only(Sparlectra.tap_controllers(network.imported.net)).locked && PowerFlow.wrong_taps(network.imported.net) == 1
+        # The next calculation starts without this stop.
+        only(Sparlectra.tap_controllers(network.imported.net)).deadband_vm_pu = 0.0125
+        @test PowerFlow.solve!(network.case, options(; tapChangerControlOn = true)) > 0
+        @test !only(Sparlectra.tap_controllers(network.imported.net)).locked && PowerFlow.wrong_taps(network.imported.net) == 0
         # The result shows a voltage that the tap changers cannot reach.
         network, iterations = solve(store(; tables, state = with("Tap control", "RegulatingControl.targetValue", 30)), options(; tapChangerControlOn = true))
         @test ("Voltages that the tap changers do not reach", "1") in [(item.name, item.value) for item in Calculations.balance(network, iterations, options())]
@@ -262,6 +426,32 @@ Logging.with_logger(Logging.NullLogger()) do
             Calculations.stop_all!(engine)
             HTTP.forceclose(server)
             HTTP.forceclose(nmm)
+        end
+    end
+
+    @testset "Many time stamps" begin
+        # [utest->dsn~sparlectra-imbalance~1]
+        # [utest->dsn~sparlectra-data~1]
+        # The calculations use the same equipment from the memory, but each one has its own SSH model.
+        engine = Calculations.Engine(3)
+        services = [Example.service(; graphs = Dict("EQ" => Example.document(Example.EQUIPMENT), "SSH" => Example.document(Example.STATE; change = line -> with("Generator B", "RotatingMachine.p", -power)(line[1] == "Breaker" && power == 20 ? out_of_service(line) : line)))) for power in (5, 20, 45)]
+        function calculate(place, id)
+            request = Calculations.Request(Client.Service(services[place][2], "example", "key", 60), Client.Selection("1", "result", String[], nothing, false), nothing, "", options(; balanceType = "PROPORTIONAL_TO_GENERATION_P"), true)
+            Calculations.start!(engine, id, request)
+            state = Calculations.get_state(engine, id, nothing)
+            while !(state.status in ("DONE", "FAILED"))
+                state = Calculations.get_state(engine, id, state.status)
+            end
+            return [(item.name, item.value) for item in state.result.values]
+        end
+        try
+            alone = [calculate(place, "alone $place") for place in 1:3]
+            @test allunique(alone)
+            together = fetch.([Threads.@spawn(calculate(mod1(i, 3), "together $i")) for i in 1:18])
+            @test all(i -> together[i] == alone[mod1(i, 3)], 1:18)
+        finally
+            Calculations.stop_all!(engine)
+            foreach(service -> HTTP.forceclose(service[1]), services)
         end
     end
 

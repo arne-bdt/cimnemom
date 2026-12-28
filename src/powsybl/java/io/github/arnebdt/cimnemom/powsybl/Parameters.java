@@ -20,7 +20,7 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 /** The parameters of a calculation: their description, their examination, and their effect in PowSyBl. */
-// [impl->dsn~powsybl-parameters~3]
+// [impl->dsn~powsybl-parameters~4]
 final class Parameters {
 
     enum Type { BOOLEAN, INTEGER, NUMBER, TEXT, LIST }
@@ -76,7 +76,7 @@ final class Parameters {
         var result = new LinkedHashMap<String, Common>();
         var modes = new ArrayList<String>(List.of(AUTOMATIC));
         Arrays.stream(VoltageInitMode.values()).map(Enum::name).forEach(modes::add);
-        add(result, START, "Start values", "AUTOMATIC continues from the last calculation in memory. If there is none, or if this fails, it starts with a DC power flow.",
+        add(result, START, "Start values", "AUTOMATIC uses the last result again if the data and the parameters did not change. In all other cases, it starts with a DC power flow. PREVIOUS_VALUES starts with the voltages (SV) of the data. If the data does not contain all of them, it also starts with a DC power flow, and the result tells this.",
                 "Start", Type.TEXT, AUTOMATIC, modes, (all, value) -> all.setVoltageInitMode(value.equals(AUTOMATIC) ? VoltageInitMode.DC_VALUES : VoltageInitMode.valueOf(value)));
         flag(result, "distributedSlack", "Distribute the imbalance", "More than one generator or load compensates the difference between generation and load.", "Balance", true, LoadFlowParameters::setDistributedSlack);
         add(result, "balanceType", "Distribution key", "The size that controls how much each generator or load compensates.", "Balance", Type.TEXT,
@@ -176,7 +176,7 @@ final class Parameters {
                 specific.put(name, value);
             }
         });
-        OpenLoadFlowParameters.create(result).update(specific).setNetworkCacheEnabled(true);
+        OpenLoadFlowParameters.create(result).update(specific);
         return result;
     }
 
@@ -201,10 +201,5 @@ final class Parameters {
 
     private static double number(Map<String, String> values, Parameter parameter) {
         return Double.parseDouble(values.getOrDefault(parameter.name(), parameter.initial()));
-    }
-
-    /** Only these keys need the extension of the loads that stops the fast repetition of a calculation. */
-    static boolean needsLoadDetails(LoadFlowParameters parameters) {
-        return parameters.getBalanceType() == BalanceType.PROPORTIONAL_TO_CONFORM_LOAD;
     }
 }

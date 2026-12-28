@@ -23,6 +23,12 @@ const VERSIONS = Dict("http://iec.ch/TC57/2013/CIM-schema-cim16#" => "2.4.15", "
 "The header of a model is not a part of the grid."
 const HEADERS = (:FullModel, :Dataset)
 
+"The boolean values that this module or Sparlectra reads"
+const BOOLEANS = ("open", "normalOpen", "retained", "inService", "connected", "controlEnabled", "enabled", "regulationStatus", "regulationCapability", "grounded", "boundaryPoint", "isInfiniteDuration", "ltcFlag")
+
+"XML Schema also permits 1 and 0. Sparlectra knows only true and false."
+boolean(value::String) = value == "1" ? "true" : value == "0" ? "false" : value
+
 "Sparlectra uses the identifiers of CIMXML."
 key(iri::String) = startswith(iri, UUID) ? string('_', SubString(iri, 10)) : iri
 
@@ -48,7 +54,7 @@ end
 function read_objects(document::Vector{UInt8}, source::String)
     drafts = Dict{String,Draft}()
     multirefs = CGMESMultiRefs()
-    properties = Dict{String,_ElementName}()
+    properties = Dict{String,Tuple{_ElementName,Bool}}()
     words = Dict{String,String}()
     version = Ref("")
     last_subject = ""
@@ -63,9 +69,12 @@ function read_objects(document::Vector{UInt8}, source::String)
             draft.class = Symbol(local_name(object))
             return
         end
-        property = get!(() -> _ElementName(local_name(predicate)), properties, predicate)
+        property, is_boolean = get!(properties, predicate) do
+            name = local_name(predicate)
+            return _ElementName(name), last(split(name, '.')) in BOOLEANS
+        end
         if is_literal
-            _property_key!(draft.attrs, property, object)
+            _property_key!(draft.attrs, property, is_boolean ? boolean(object) : object)
         elseif startswith(object, '_') || !any(name -> startswith(object, name), VOCABULARIES)
             _property_key!(draft.refs, property, object; multi = multirefs, mrid = subject)
         else
@@ -128,6 +137,8 @@ const RETAINED = SWITCHES[1:6]
 
 flag(object::CIMObject, name::Symbol, default::Bool) = (value = get(object.attrs, name, nothing); value === nothing ? default : value == "true")
 
+"A switch that is out of service does not conduct. Equipment without a value is in service. Sparlectra itself obeys the values of all other equipment."
+# [impl->dsn~sparlectra-switch-service~1]
 is_open(switch::CIMObject) = flag(switch, :open, flag(switch, :normalOpen, false)) || !flag(switch, :inService, true)
 
 """

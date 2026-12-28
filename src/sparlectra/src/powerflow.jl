@@ -2,7 +2,7 @@
 module PowerFlow
 
 using ..Grid
-using ..Grid: objects_of
+using ..Grid: flag, objects_of
 using ..Parameters: Options
 import Sparlectra
 using Sparlectra: ControlConfig, DistributedSlackConfig, Net, PowerFlowConfig, PowerTransformerControl, ProSumer, QLimitConfig, StartModeConfig, find_trafo_branch, tap_controllers
@@ -52,6 +52,8 @@ function import_network(store::CGMESStore, nodes::Set{String}, options::Options)
         rethrow()
     end
     set_reactive_limits!(imported)
+    control_compensators!(imported)
+    options.is_distributed && set_shares!(imported, options.key)
     group_tap_changers!(imported.net)
     return Network(imported, nodes, Case(imported.net, controls_of(imported, options), Set{Int}()))
 end
@@ -96,7 +98,7 @@ end
 Sparlectra 2.1.2 does not trust the signs of the reactive limits. It makes them symmetrical, for example -350 to 350 Mvar from 0 to 350 Mvar.
 Then generators keep a voltage that they cannot keep. CIM defines the signs, thus this function sets the limits of the data.
 """
-# [impl->dsn~sparlectra-power-flow~1]
+# [impl->dsn~sparlectra-power-flow~2]
 function set_reactive_limits!(imported::CGMESImportResult)
     curves = Dict{String,Vector{NTuple{3,Float64}}}()
     for point in objects_of(imported.store, :CurveData)
@@ -119,12 +121,65 @@ function set_reactive_limits!(imported::CGMESImportResult)
 end
 
 """
+Sparlectra stops the voltage control of a static var compensator if its target is more than 0.005 per unit from the start voltage. It expects the voltage of an SV model there.
+But this module does not read SV, thus the start voltage is only a usual value. This function sets the control of the SSH model again.
+
+Sparlectra also uses the mode in the compensator itself if the control object stops the control. In that case, this function stops the control again.
+"""
+# [impl->dsn~sparlectra-compensators~1]
+function control_compensators!(imported::CGMESImportResult)
+    net, store = imported.net, imported.store
+    for compensator in objects_of(store, :StaticVarCompensator)
+        kind, place = get(imported.element_by_mrid, compensator.mrid, (:none, 0))
+        kind === :generator && flag(compensator, :controlEnabled, true) || continue
+        unit = net.prosumpsVec[place]
+        control = get(store.objects, get(compensator.refs, :RegulatingControl, ""), nothing)
+        # Old data has no control object. Then the compensator itself contains the mode and the voltage.
+        mode, target = control === nothing ? (get(compensator.attrs, :sVCControlMode, ""), number(compensator, :voltageSetPoint)) : (get(control.attrs, :mode, ""), number(control, :targetValue))
+        if !endswith(mode, "voltage") || control !== nothing && !flag(control, :enabled, true)
+            unit.isRegulated, unit.vm_pu = false, nothing
+            continue
+        end
+        (unit.isRegulated || target === nothing) && continue
+        # Sparlectra already uses a compensator that controls the voltage of a different node.
+        value = target / net.nodeVec[unit.comp.cFrom_bus].comp.cVN
+        0.8 < value < 1.2 || continue
+        unit.isRegulated, unit.vm_pu = true, value
+    end
+    Sparlectra.refreshBusTypesFromProsumers!(net)
+    # Sparlectra calculates the limits of a node from the generators with a voltage control.
+    Sparlectra.buildQLimits!(net)
+end
+
+"The equipment that can compensate a part of the imbalance. The exchange with other grids and the converters have a fixed power."
+const GENERATORS = (:SynchronousMachine, :ExternalNetworkInjection, :PowerElectronicsConnection, :EnergySource)
+
+"""
+Each generator in operation compensates a part of the imbalance, also a generator at its reactive limit or without a voltage control.
+Without this function, Sparlectra uses only the generators that control a voltage at the start of a solution. But this module changes the control of generators at a limit, and then starts a new solution.
+Only the key `:imported` of Sparlectra has no such rule. Thus this function calculates the factors for the other keys, and the calculation always uses `:imported`.
+"""
+# [impl->dsn~sparlectra-imbalance~1]
+function set_shares!(imported::CGMESImportResult, key::Symbol)
+    key === :imported && return
+    for class in GENERATORS, generator in objects_of(imported.store, class)
+        kind, place = get(imported.element_by_mrid, generator.mrid, (:none, 0))
+        kind in (:generator, :external_grid) || continue
+        unit = imported.net.prosumpsVec[place]
+        power, highest = something(unit.pVal, 0.0), something(unit.maxP, 0.0)
+        share = key === :pmax_weighted ? highest : key === :pg_weighted ? power : highest - power
+        # A generator without active power is not in operation.
+        unit.participationFactor = power == 0 ? 0.0 : max(share, 0.0)
+    end
+end
+
+"""
 Independent controllers of the same voltage move parallel transformers in different directions, and then a large current flows between them.
 Sparlectra makes a group only if the transformers have the same `TapChangerControl`. Thus this function makes one group for each controlled node.
 The first transformer controls the voltage, and the others make the same steps. In a group, the controlled node is at the same side of all transformers.
 A transformer in the opposite direction keeps its position.
 """
-# [impl->dsn~sparlectra-power-flow~1]
+# [impl->dsn~sparlectra-power-flow~2]
 function group_tap_changers!(net::Net)
     leaders = Dict{String,PowerTransformerControl}()
     side(control) = (branch = find_trafo_branch(net, control.trafo); target = net.busDict[control.target_bus]; target == branch.fromBus ? :from : target == branch.toBus ? :to : :none)
@@ -161,7 +216,7 @@ function config(net::Net, options::Options; start::Symbol, is_damped::Bool, has_
         # A DC power flow supplies the start values. A calculation after an outage starts with the values of the network.
         start_mode = StartModeConfig(; dc_seed_unconditional = false, start_projection = start === :dc, flatstart = start === :flat, voltage_mode = :classic),
         qlimits = QLimitConfig(; ignore_q_limits = !has_limits, guard_log = false),
-        distributed_slack = DistributedSlackConfig(; enabled = options.is_distributed, p_mode = options.key, fallback = :ref_only))
+        distributed_slack = DistributedSlackConfig(; enabled = options.is_distributed, p_mode = :imported, fallback = :ref_only))
 end
 
 """
@@ -169,7 +224,7 @@ Calculate the power flow. The result is the number of iterations, or nothing if 
 `starts` contains the methods for the start values. If one has no solution, the module tries the next one.
 `before` contains the parts of the grid before an outage.
 """
-# [impl->dsn~sparlectra-power-flow~1]
+# [impl->dsn~sparlectra-power-flow~2]
 function solve!(case::Case, options::Options; starts = (:dc => false, :flat => false, :flat => true), before = nothing)
     net = case.net
     initial = [(node._vm_pu, node._va_deg) for node in net.nodeVec]
@@ -189,6 +244,7 @@ function solve!(case::Case, options::Options; starts = (:dc => false, :flat => f
             set_side!(net, control, :none)
             start === :previous || set_voltage!(control, control.value)
         end
+        foreach(control -> control.locked = false, tap_controllers(net))
         Sparlectra.refreshBusTypesFromProsumers!(net)
         # The tap changers and shunts move later. Without the reactive limits, they would move to wrong positions.
         iterations = attempt!(net, config(net, options; start, is_damped); has_control = false)
@@ -206,34 +262,55 @@ const TOLERANCES = (reactive = 0.01, voltage = 1e-4)
 const MAXIMUM_PASSES = 40
 
 """
-If the generators at a node need more than their reactive limits, they stay at the limit. Some limits have an effect on others, thus there are two methods.
+If the generators at a node need more than their reactive limits, they stay at the limit. Some limits have an effect on others, thus there is more than one method.
 First, Sparlectra finds the limits. In some grids, generators then stay at a limit although they could control their voltage.
 In that case, the module itself changes the generators, and calculates the power flow after each change. The better result is valid.
+If both methods have no solution, the tap changers and shunts keep their positions until both methods are complete, and move after that.
 """
-function control_voltages!(case::Case, options::Options, permitted::Float64)
-    options.has_reactive_limits || return change!(case, options; has_limits = false)
-    base = copy_of(case)
-    first_result = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false, has_limits = true))
+function control_voltages!(case::Case, options::Options, permitted::Float64; has_control = !isempty(Sparlectra.collect_outer_controllers(case.net)))
+    base = deepcopy(case)
+    if !options.has_reactive_limits
+        iterations = change!(case, options; has_limits = false)
+        # The next method must start with the same positions of the tap changers.
+        iterations === nothing && restore!(case, base)
+        return iterations
+    end
+    first_result = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false, has_limits = true); has_control)
     if first_result !== nothing
         adopt!(case)
-        more = change!(case, options; may_release = false, is_controlled = true)
+        more = change!(case, options; may_release = false, has_control, is_controlled = true)
         first_result = more === nothing ? nothing : first_result + more
         more === nothing || largest_error(case) > permitted || return first_result
     end
-    first_error, first_state = largest_error(case), copy_of(case)
+    first_error, first_state = largest_error(case), first_result === nothing ? base : deepcopy(case)
     restore!(case, base)
-    second_result = change!(case, options)
+    second_result = change!(case, options; has_control)
     second_result === nothing || first_result === nothing || largest_error(case) <= first_error || (second_result = nothing)
     second_result === nothing || return second_result
-    first_result === nothing || restore!(case, first_state)
-    return first_result
+    restore!(case, first_state)
+    first_result === nothing && has_control || return first_result
+    third_result = control_voltages!(case, options, permitted; has_control = false)
+    more = third_result === nothing ? nothing : change!(case, options; may_release = false)
+    more === nothing || return third_result + more
+    restore!(case, base)
+    return nothing
+end
+
+"""
+Set everything that a calculation changes to an earlier state. This includes the positions of the tap changers, and the parts of the imbalance.
+The network stays the same object, because the data set refers to it.
+"""
+function restore!(case::Case, state::Case)
+    source = deepcopy(state)
+    foreach(name -> setfield!(case.net, name, getfield(source.net, name)), fieldnames(Net))
+    copy!(case.controls, source.controls)
 end
 
 """
 Change the generators until all of them have a correct state. The result is the number of iterations, or nothing if there is no solution.
-`is_controlled` is true if the tap changers and shunts already have their positions.
+`is_controlled` is true if the tap changers and shunts already have their positions. Without `has_control`, they do not move.
 """
-function change!(case::Case, options::Options; has_limits = true, may_release = true, is_controlled = isempty(Sparlectra.collect_outer_controllers(case.net)))
+function change!(case::Case, options::Options; has_limits = true, may_release = true, has_control = !isempty(Sparlectra.collect_outer_controllers(case.net)), is_controlled = !has_control)
     iterations = 0
     # Each generator can go back to the control of its voltage only one time. Without this rule, some grids have no end.
     released = Set{Int}()
@@ -248,25 +325,11 @@ function change!(case::Case, options::Options; has_limits = true, may_release = 
             set_side!(case.net, control, :none)
         end
         Sparlectra.refreshBusTypesFromProsumers!(case.net)
-        more = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false))
+        more = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false); has_control)
         more === nothing && return nothing
         iterations += more
     end
     return nothing
-end
-
-"The values that a calculation changes"
-copy_of(case::Case) = ([(node._vm_pu, node._va_deg) for node in case.net.nodeVec], [(control.side, first(control.units).vm_pu) for control in case.controls])
-
-function restore!(case::Case, (voltages, controls))
-    for (node, (magnitude, angle)) in zip(case.net.nodeVec, voltages)
-        node._vm_pu, node._va_deg = magnitude, angle
-    end
-    for (control, (side, value)) in zip(case.controls, controls)
-        set_side!(case.net, control, side)
-        value === nothing || set_voltage!(control, value)
-    end
-    Sparlectra.refreshBusTypesFromProsumers!(case.net)
 end
 
 "Use the limits that Sparlectra found."
@@ -317,8 +380,11 @@ end
 is_dead(case::Case, control::Control) = control.node in case.net.isoNodes
 largest_error(case::Case) = maximum(control -> is_dead(case, control) ? 0.0 : error_of(case.net, control), case.controls; init = 0.0)
 
-"The number of voltages that differ from their target although the generators could change them"
-wrong_voltages(case::Case) = count(control -> !is_dead(case, control) && error_of(case.net, control) > 10TOLERANCES.voltage, case.controls)
+"The number of generators whose voltage differs from its target although they could change it"
+wrong_voltages(case::Case) = sum(control -> count(can_control, control.units), Iterators.filter(control -> !is_dead(case, control) && error_of(case.net, control) > 10TOLERANCES.voltage, case.controls); init = 0)
+
+"A generator with a fixed reactive power cannot control a voltage, and a compensator is not a generator."
+can_control(unit::ProSumer) = unit.comp.cTyp != Sparlectra.StaticVarCompensator && something(unit.maxQ, Inf) - something(unit.minQ, -Inf) > 2TOLERANCES.reactive
 
 "The number of controlled voltages that the tap changers do not reach"
 wrong_taps(net::Net) = count(tap_controllers(net)) do control
@@ -352,15 +418,38 @@ function attempt!(net::Net, config::PowerFlowConfig; has_control = true)
             iterations, status = Sparlectra.runpf!(net; config)
             return status == 0 ? iterations : nothing
         end
-        result = Sparlectra.run_control!(net; pf_config = config, control_config = ControlConfig(; trace = false))
+        run() = Sparlectra.run_control!(net; pf_config = config, control_config = ControlConfig(; trace = true, log_iterations = false))
+        result = run()
+        iterations = result.total_pf_iterations
+        if result.status === :max_outer_iterations && stop_hunting!(net, result.trace)
+            result = run()
+            iterations += result.total_pf_iterations
+        end
         # If the tap changers and shunts do not stop, the result is not a stable state.
-        return result.last_pf_status === :ok && result.status !== :max_outer_iterations ? result.total_pf_iterations : nothing
+        return result.last_pf_status === :ok && result.status !== :max_outer_iterations ? iterations : nothing
     catch error
         # Sparlectra throws an error of this type if one part of the grid has no solution.
         error isa ErrorException || rethrow()
         @debug "No solution" error
         return nothing
     end
+end
+
+"""
+Some tap changers go up and down without an end. For example, a step moves generators to a limit, and then the next step has the opposite effect.
+This function stops these tap changers at their last position. The result is true if there is such a tap changer.
+"""
+# [impl->dsn~sparlectra-power-flow~2]
+function stop_hunting!(net::Net, trace)
+    is_stopped = false
+    for control in tap_controllers(net)
+        control.enabled && !control.locked || continue
+        name = Sparlectra.control_name(control)
+        steps = diff([row.tap_ratio for row in trace if row.controller_name == name])
+        any(>(1e-9), steps) && any(<(-1e-9), steps) || continue
+        control.locked = is_stopped = true
+    end
+    return is_stopped
 end
 
 "The parts of the grid that have no connection to each other. The second result gives the part of each node, or 0."

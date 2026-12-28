@@ -27,13 +27,15 @@ import org.apache.jena.sparql.syntax.ElementWalker;
  * Puts changed values into the rows of an earlier query. This is possible if the query only shows the value and does not use it for a different purpose.
  * In all other cases, there is no result, and the service must answer the query again.
  */
-// [impl->dsn~powsybl-updates~4]
+// [impl->dsn~powsybl-updates~5]
 final class ChangedRows {
 
     /** A property that some objects have now, but not before, or the opposite, or with more than one value. */
     private final Set<Node> unsafe = new HashSet<>();
     /** The new values: property, object, value. */
     private final Map<Node, Map<Node, Node>> values = new HashMap<>();
+    /** The properties that at least one object lost. */
+    private final Set<Node> lost = new HashSet<>();
 
     private ChangedRows() {
     }
@@ -56,13 +58,19 @@ final class ChangedRows {
             }
         }
         // Statements that disappeared without a new value
-        old.forEach(key -> result.unsafe.add(key.getLast()));
+        old.forEach(key -> result.lost.add(key.getLast()));
+        result.unsafe.addAll(result.lost);
         return result;
     }
 
     boolean contain(String property) {
         var node = NodeFactory.createURI(property);
         return values.containsKey(node) || unsafe.contains(node);
+    }
+
+    /** For an absent value, PowSyBl keeps the previous one. But a new network then gets a default value. */
+    boolean loseValuesExcept(String property) {
+        return lost.stream().anyMatch(item -> !item.getURI().equals(property));
     }
 
     private record Use(String object, Node property, String value) {

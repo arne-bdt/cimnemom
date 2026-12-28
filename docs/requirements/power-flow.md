@@ -58,11 +58,11 @@ Covers:
 Needs: dsn
 
 ### Network for PowSyBl
-`req~powsybl-network~1`
+`req~powsybl-network~2`
 
 Status: approved
 
-The PowSyBl module must read a grid of the server without CIMXML files. The network must be the same as the network that PowSyBl reads from the files of this grid.
+The PowSyBl module must read a grid of the server without CIMXML files. The network must be the same as the network that PowSyBl reads from the files of this grid. The only exception is [equipment out of service](#equipment-out-of-service).
 
 If data is missing, the module must return an error.
 
@@ -107,6 +107,34 @@ The PowSyBl module must calculate a grid in which some authorities have connecti
 If a terminal has no connection in the data, the module must return an error. A result must never replace a topology that is an input.
 
 Rationale: With an old or missing topology, a power flow can have a solution that looks correct.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
+### Equipment out of Service
+`req~switch-service~1`
+
+Status: approved
+
+Equipment that is out of service must have no effect in a calculation. Equipment without a value for its service status is in service.
+
+Rationale: Without this rule, a calculation can connect two separate parts of the grid. It can also use a line that is out of service.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
+### Generators That Do Not Reach Their Voltage
+`req~voltage-targets~1`
+
+Status: approved
+
+A generator can stay at a reactive limit although it could bring its voltage nearer to the target. If a power flow has such a solution, the result must contain the number of these generators.
+
+Rationale: The library reports a success in this case. The user must know that the result can be wrong.
 
 Covers:
 - `feat~power-flow~1`

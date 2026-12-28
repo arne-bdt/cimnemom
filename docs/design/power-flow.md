@@ -104,12 +104,12 @@ PowSyBl finds the nodes of a boundary with the profile in an `md:FullModel` head
 An error occurs if a model is missing, if there is no EQ or SSH, or if the header of a grid is not an `md:FullModel`. A client can permit missing models. An error also occurs if terminals have neither a connectivity node nor a topological node.
 
 Covers:
-- `req~powsybl-network~1`
+- `req~powsybl-network~2`
 
 Needs: impl, utest
 
 ### PowSyBl Reads Only the Changes
-`dsn~powsybl-updates~4`
+`dsn~powsybl-updates~5`
 
 Status: approved
 
@@ -118,23 +118,52 @@ A network in memory can get the values of a newer commit or of a different time.
 | Difference | Result |
 |---|---|
 | SSH data | The same network with new values |
-| SV data, and TP data that is a [result](contexts.md#role-of-a-topology) | None. The network keeps its voltages as start values |
+| SV data, and TP data that is a [result](contexts.md#role-of-a-topology) | None. They have no effect on the next calculation |
+| An SSH value that disappeared, but not `Equipment.inService` | A new network, because PowSyBl keeps the previous value |
 | All other data, or different authorities | A new network |
 
 1. The module keeps all SSH statements in memory. It gets the [differences](versions.md) between the two commits. For a different time, or if the newer commit does not contain the older one, it reads all statements and compares them.
 2. It keeps the rows of the queries that PowSyBl uses for an update. It puts the new values into these rows.
-3. PowSyBl then does its usual update with these rows.
+3. PowSyBl then does its usual update with these rows. The state of the [equipment out of service](#equipment-out-of-service-in-powsybl) changes only in the copy for PowSyBl.
 
 The network also gets the scenario time of the new data, because PowSyBl writes this time into the results.
 
 The class `ChangedRows` puts a value into a row only if the query shows this value and does not use it for a different purpose. It also needs one old value and one new value for each object. In all other cases, the service answers the query again.
 
-PowSyBl makes a switch for each terminal that is not connected, and its search for these switches is slow. The module omits this step if no terminal has a new connection status.
+Before an update, the module deletes the reference priorities of all generators. PowSyBl otherwise keeps the priority of a generator that was out of service.
+
+PowSyBl makes a switch for each terminal that is not connected, and its search for these switches is slow. The module omits this step if no terminal has a new connection status and no equipment has a new service status.
 
 If an error occurs, the network can contain old and new values. The client must then load it again.
 
 Covers:
 - `req~powsybl-update~1`
+
+Needs: impl, utest
+
+### Equipment out of Service in PowSyBl
+`dsn~powsybl-switch-service~1`
+
+Status: approved
+
+PowSyBl ignores `Equipment.inService` of all equipment. It reads only the positions of the switches and the connections of the terminals. The class `ServiceStatus` thus finds the equipment that is out of service. It uses the SSH statements that the module keeps in memory, and needs no additional query.
+
+**Rule:** the module obeys each value. Equipment without a value is in service.
+
+The class of an object comes from the EQ model, because an SSH model can use only the general class `Equipment`. An object with `Switch.open` in SSH is a switch.
+
+**Effect:** the class `NmmTripleStore` changes only the copy of the rows for PowSyBl:
+
+- A switch is open.
+- The terminals of other equipment have no connection.
+- An equivalent injection also has no power and does not control the voltage.
+
+The rows in memory keep the values of the data. Thus an [update](#powsybl-reads-only-the-changes) stays correct if a position, a connection or a service status changes. If a new version of PowSyBl reads these values with different columns, an error occurs.
+
+**Known limit:** the service status of busbar sections and generating units has no effect.
+
+Covers:
+- `req~switch-service~1`
 
 Needs: impl, utest
 
@@ -330,7 +359,7 @@ Covers:
 Needs: impl, utest
 
 ### Parameters of PowSyBl
-`dsn~powsybl-parameters~3`
+`dsn~powsybl-parameters~4`
 
 Status: approved
 
@@ -338,9 +367,11 @@ The module describes ten parameters of PowSyBl with explanations of its own. The
 
 Three parameters are only for outages: the types of the elements, the lowest nominal voltage, and the quick calculation. Five parameters are only for the capacity: load or generation, the largest power, the power factor, and the lowest and highest nominal voltage.
 
-These parameters are not available: files for tests, the network cache, and the lists of switches and transformers for this cache. The module controls them.
+These parameters are not available: files for tests, the network cache, and the lists of switches and transformers for this cache. The module [does not use this cache](#powsybl-networks-in-memory).
 
-The usual start value is `AUTOMATIC`. A calculation then continues from the last one in memory. If this is not possible, it starts with a DC power flow.
+The usual start value is `AUTOMATIC`. The module then uses the last result again if the data and the parameters did not change. In all other cases, a calculation starts with a DC power flow.
+
+The value `PREVIOUS_VALUES` starts with the voltages (SV) of the data, and never with those of an earlier calculation. Thus the module makes a new network. If the data does not contain all voltages, the module starts with a DC power flow. The result then contains the value `Start values` with this reason.
 
 Covers:
 - `req~calculation-parameters~1`
@@ -363,6 +394,25 @@ The values of the result also contain the number of all violations and the highe
 
 Covers:
 - `req~calculation-limits~1`
+
+Needs: impl, utest
+
+### Voltage Targets in PowSyBl
+`dsn~powsybl-voltage-targets~1`
+
+Status: approved
+
+OpenLoadFlow can report a success although a generator stays at the wrong reactive limit. After a power flow with a solution, the class `VoltageTargets` counts the generators with voltage control in these two cases:
+
+- The generator supplies its lowest reactive power, and the voltage is too low.
+- The generator supplies its highest reactive power, and the voltage is too high.
+
+The tolerances are 0.01 Mvar and 0.001 per unit. A generator with a constant reactive power does not count. A static var compensator does not count either.
+
+The result contains the number as `Generators that do not reach their voltage`. If the number is 0, this value is absent. The reports about outages and the capacity do not contain it.
+
+Covers:
+- `req~voltage-targets~1`
 
 Needs: impl, utest
 
@@ -412,23 +462,30 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Networks in Memory
-`dsn~powsybl-networks~2`
+`dsn~powsybl-networks~3`
 
 Status: approved
 
-The module keeps the last used networks and their voltages in memory. A new calculation with the same dataset and the same authorities takes such a network and [reads only the changes](#powsybl-reads-only-the-changes). If possible, the network has the same scenario time. Only one calculation can use a network at the same time. The settings `powsybl.networks` and `powsybl.calculations` contain the limits.
+The module keeps the last used networks in memory. A new calculation with the same dataset and the same authorities takes such a network and [reads only the changes](#powsybl-reads-only-the-changes). If possible, the network has the same scenario time. Only one calculation can use a network at the same time. The settings `powsybl.networks` and `powsybl.calculations` contain the limits.
 
 | Case | Reaction |
 |---|---|
-| No value changed | The module uses the result in memory. |
-| No solution from the last voltages | The module deletes the cache of OpenLoadFlow and starts again with a DC power flow. |
-| Still no solution | The status is `FAILED`, and the server stores no result. The network stays in memory. |
-| The user selected the start values | The module deletes the cache of OpenLoadFlow before the power flow. |
+| No value and no parameter changed, and the start value is `AUTOMATIC` | The module uses the last result again. |
+| All other cases | The module calculates again. It starts with a DC power flow, or with the selected start values. |
+| The user selected the start values | The module always calculates. |
+| After outages or the capacity | The next power flow calculates again. |
+| No solution | The status is `FAILED`, and the server stores no result. The network stays in memory. |
 | Error during an update | The module discards the network. |
 
 The storage of a result has its own thread, thus the next power flow does not wait for it. During an upload, the other results of the same calculation wait. The module then sends all of them in one archive. Two uploads into one branch at the same time disturb each other, because each one makes a commit.
 
-OpenLoadFlow makes a new model of the grid after each change of a load that has the extension `LoadDetail`. The module deletes this extension if the distribution key does not need it.
+The module does not use the class `NetworkCache` of OpenLoadFlow 3.0.2, because it gave [old or wrong results](../review.md#decisions) (R364):
+
+- The cache ignores some changes, for example the position of a usual switch. OpenLoadFlow then writes only a warning and keeps the old model of the grid.
+- PowSyBl writes the voltages and power flows of the SV input into the network. If nothing changes electrically, the cache does not write its own result again. The network then shows the input as a result.
+- Also with correct data, a continued calculation can stop with different generators at their limits.
+
+Thus the last calculation has no effect on the next one. Before each calculation, the module deletes the solved positions of tap changers and shunts. It also deletes the voltages, the power flows, the slack node and the angle reference. OpenLoadFlow can otherwise use the last slack node again. After it, the module deletes the voltages of nodes that OpenLoadFlow does not calculate, for example an isolated busbar.
 
 Covers:
 - `req~calculation-speed~1`

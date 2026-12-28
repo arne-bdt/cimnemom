@@ -18,6 +18,7 @@ import com.powsybl.cgmes.model.triplestore.CgmesModelTripleStore;
 import com.powsybl.commons.report.ReportNode;
 import com.powsybl.iidm.network.Network;
 import com.powsybl.iidm.network.NetworkFactory;
+import com.powsybl.iidm.network.extensions.ReferencePriorities;
 import com.powsybl.triplestore.api.QueryCatalog;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import java.io.ByteArrayOutputStream;
@@ -59,15 +60,22 @@ public final class NmmNetworks {
      * @param used the links to the working data. The results contain them.
      */
     public record LoadedNetwork(Network network, NmmClient.Selection selection, String commit, String authority, List<String> used, Memory memory) {
+
+        /** Test if the network still has the values of an earlier update. Each update with new values has its own rows. */
+        boolean hasSameValues(LoadedNetwork earlier) {
+            return network == earlier.network && memory.store() == earlier.memory.store();
+        }
     }
 
     /**
      * The answers of the service, for the next update of the network.
      *
-     * @param given the topology that is an input, or null if all authorities have the same type of grid
+     * @param terminals the terminals of each object. They are the same as long as the network is the same.
+     * @param service   the equipment that is out of service
+     * @param given     the topology that is an input, or null if all authorities have the same type of grid
      */
-    record Memory(Conversion.Config config, String cim, NmmClient.Report report, NmmTripleStore store, Map<String, Graph> hypothesis, GivenTopology given,
-                  BiFunction<NmmNetworks, NmmClient.Selection, LoadedNetwork> reload) {
+    record Memory(Conversion.Config config, String cim, NmmClient.Report report, NmmTripleStore store, Map<String, Graph> hypothesis, Map<Node, List<Node>> terminals, ServiceStatus service,
+                  GivenTopology given, BiFunction<NmmNetworks, NmmClient.Selection, LoadedNetwork> reload) {
     }
 
     private final NmmClient client;
@@ -91,9 +99,9 @@ public final class NmmNetworks {
                               NetworkFactory factory, ReportNode messages) {
         var report = client.context(selection);
         requireComplete(report, selection.isIncomplete());
-        var store = new NmmTripleStore(client, selection, report, THREADS);
         var cim = namespace(report, selection);
         var hypothesis = CompletableFuture.supplyAsync(() -> hypothesis(report, selection));
+        var store = new NmmTripleStore(client, selection, report, THREADS);
         try (store) {
             // The queries with a parameter need the result of a different query.
             var name = "CIM" + CgmesNamespace.CIM_LIST.stream().filter(item -> item.getNamespace().equals(cim)).findFirst().orElseThrow().getVersion();
@@ -101,9 +109,13 @@ public final class NmmNetworks {
             store.answerWithGraphs(catalog.get("graph"));
             store.prepare(catalog.values().stream().filter(query -> !query.isBlank() && !query.contains("{0}")).toList());
             var given = givenTopology(report, selection, new CgmesModelTripleStore(cim, store, ""));
+            var terminals = ServiceStatus.terminals(store.rows(catalog.get("terminals")));
+            var service = ServiceStatus.of(cim, hypothesis.join().values(), terminals);
+            store.setService(service);
             var network = new Conversion(model(cim, store, given), config, before, after, factory).convert(messages);
             store.keep(new QueryCatalog(name + "-update.sparql").values().stream().filter(query -> !query.isBlank()).toList());
-            return loaded(network, selection, new Memory(config, cim, report, store, hypothesis.join(), given, (networks, next) -> networks.load(next, config, before, after, factory, messages)));
+            return loaded(network, selection, new Memory(config, cim, report, store, hypothesis.join(), terminals, service, given,
+                    (networks, next) -> networks.load(next, config, before, after, factory, messages)));
         } catch (CompletionException e) {
             throw e.getCause() instanceof NmmException cause ? cause : e;
         }
@@ -173,12 +185,12 @@ public final class NmmNetworks {
 
     /**
      * Read the newest data, or the data of a different time. If only SSH data changed, the result contains the same network with new values.
-     * Then a calculation can continue from its last result. In all other cases, the result contains a new network.
+     * In all other cases, the result contains a new network. This also applies if a value other than the service status disappeared.
      *
-     * <p>The voltages of the SV model are only start values. A new SV model alone does not change the network.
+     * <p>PowSyBl can write the voltages and flows of the SV model into the network. They are not a result of a calculation. A new SV model alone does not change the network.
      * After an error, the network can contain old and new values. Then load it again.
      */
-    // [impl->dsn~powsybl-updates~4]
+    // [impl->dsn~powsybl-updates~5]
     public LoadedNetwork update(LoadedNetwork loaded, NmmClient.Selection selection, ReportNode messages) {
         return updateIfPossible(loaded, selection, messages).orElseGet(() -> loaded.memory().reload().apply(this, selection));
     }
@@ -192,28 +204,35 @@ public final class NmmNetworks {
             return Optional.empty();
         }
         if (hypotheses(old.report()).equals(hypotheses(report))) {
-            return Optional.of(loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, old.store(), old.hypothesis(), old.given(), old.reload())));
+            return Optional.of(loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, old.store(), old.hypothesis(), old.terminals(), old.service(), old.given(), old.reload())));
         }
         var hypothesis = new HashMap<>(old.hypothesis());
         var changes = change(hypothesis, old.report(), report, selection);
+        if (changes.loseValuesExcept(old.cim() + "Equipment.inService")) {
+            return Optional.empty();
+        }
+        var service = ServiceStatus.of(old.cim(), hypothesis.values(), old.terminals());
         var store = new NmmTripleStore(client, selection, report, THREADS);
+        store.setService(service);
         try (store) {
             var model = model(old.cim(), store, old.given());
             model.setQueryCatalog("-update");
             store.reuse(old.store(), changes);
             var config = old.config();
             var mode = config.getCreateFictitiousSwitchesForDisconnectedTerminalsMode();
-            if (!changes.contain(old.cim() + "ACDCTerminal.connected")) {
+            if (!changes.contain(old.cim() + "ACDCTerminal.connected") && service.terminals().equals(old.service().terminals())) {
                 // PowSyBl made these switches before. Its search for them needs more time than all other steps.
                 config.createFictitiousSwitchesForDisconnectedTerminalsMode(FictitiousSwitchesCreationMode.NEVER);
             }
+            // PowSyBl keeps the priority of a terminal that was out of service. Each update sets the priorities of all generators again.
+            loaded.network().getGenerators().forEach(generator -> generator.removeExtension(ReferencePriorities.class));
             try {
                 new Conversion(model, config).update(loaded.network(), messages);
             } finally {
                 config.createFictitiousSwitchesForDisconnectedTerminalsMode(mode);
             }
         }
-        return Optional.of(loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, store, hypothesis, old.given(), old.reload())));
+        return Optional.of(loaded(loaded.network(), selection, new Memory(old.config(), old.cim(), report, store, hypothesis, old.terminals(), service, old.given(), old.reload())));
     }
 
     /** The exact versions of all models that need a new network if they change. */
@@ -347,7 +366,7 @@ public final class NmmNetworks {
         }
         var values = statements(states, CgmesSubset.STATE_VARIABLES, owner, used, context, (writer, model) -> StateVariablesExport.write(loaded.network(), writer, context, model));
         if (given != null) {
-            var translation = given.translate(nodes, loaded.memory().hypothesis().values());
+            var translation = given.translate(nodes, loaded.memory().hypothesis().values(), loaded.memory().service().terminals());
             nodes = given.isComplete() ? List.of() : translation.topology(nodes);
             values = translation.states(values);
         }

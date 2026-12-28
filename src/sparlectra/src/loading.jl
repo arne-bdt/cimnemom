@@ -47,7 +47,11 @@ function load(cache::Cache, service::Service, selection::Selection)
         any(model -> model.profile == "TP" && model.authority == authority, changing) ||
             throw(Problem("The equipment of $authority has terminals without a connection, and the selected data contains no TP model of it."))
     end
-    store = add_all(overlay(equipment.store), service, selection, sort(changing; by = model -> model.profile, rev = true))
+    graphs = read_all(service, selection, sort(changing; by = model -> model.profile, rev = true))
+    store = overlay(equipment.store)
+    for (model, objects) in graphs
+        store = add!(store, objects, model.data, Symbol(model.profile), model.authority)
+    end
     nodes = calculate_topology!(store)
     grids = filter(is_grid, models)
     used = [link(model) for model in grids if model.profile in ("EQ", "SSH") || model in changing]
@@ -79,12 +83,5 @@ function equipment!(cache::Cache, service::Service, selection::Selection, models
 end
 
 read_all(service, selection, models) = asyncmap(model -> model => read_objects(graph(service, selection, model), model.data), models; ntasks = 4)
-
-function add_all(store::CGMESStore, service, selection, models)
-    for (model, objects) in read_all(service, selection, models)
-        store = add!(store, objects, model.data, Symbol(model.profile), model.authority)
-    end
-    return store
-end
 
 end

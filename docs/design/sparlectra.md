@@ -20,8 +20,22 @@ Covers:
 
 Needs: impl, utest
 
+### Equipment out of Service in Sparlectra
+`dsn~sparlectra-switch-service~1`
+
+Status: approved
+
+The rule is the [same as for PowSyBl](power-flow.md#equipment-out-of-service-in-powsybl). Sparlectra itself obeys the service status of the equipment that it imports. It does not know equivalent shunts.
+
+The module calculates the topology itself. There, a switch that is out of service is open. Sparlectra knows only the values `true` and `false`. XML Schema also permits 1 and 0, thus the module changes them.
+
+Covers:
+- `req~switch-service~1`
+
+Needs: impl, utest
+
 ### Voltages and Reactive Limits
-`dsn~sparlectra-power-flow~1`
+`dsn~sparlectra-power-flow~2`
 
 Status: approved
 
@@ -34,13 +48,52 @@ Sparlectra solves the equations. The module controls the generators, because Spa
 
 The method of the module calculates the power flow, and then examines each generator. A generator above its limit keeps the limit. A generator that could reach its voltage again gets its control back, but only one time. The better one of the two results applies.
 
-In some grids, no result is correct for all generators. The result then contains the number of generators that do not reach their voltage.
+If both methods have no solution, the tap changers and shunts keep their positions until the generators have a stable state. They move after that. Before each new method, the module sets the complete network back to its earlier state.
 
-All transformers that control the voltage of the same node are thus one group. The first one in operation controls the voltage, and the others make the same steps. If the node is at the opposite side of a transformer, this one keeps its position. The tap changers move only after the first solution. If they do not stop, there is no solution. The result contains the number of voltages that the tap changers do not reach.
+In some grids, the module finds no result that is correct for all generators. The result then contains the number of generators that do not reach their voltage. The name of the value is the same as for [PowSyBl](power-flow.md#voltage-targets-in-powsybl). The module counts all generators that control a voltage with an error of more than 0.001 per unit. Compensators and generators with a constant reactive power do not count.
+
+All transformers that control the voltage of the same node are thus one group. The first one in operation controls the voltage, and the others make the same steps. If the node is at the opposite side of a transformer, this one keeps its position. The tap changers move only after the first solution. The result contains the number of voltages that the tap changers do not reach.
+
+Some tap changers go up and down without an end. For example, a step moves generators to a limit, and the next step has the opposite effect. After 20 steps, the module holds the tap changers that moved in both directions at their last position, and calculates again. If the others do not stop either, there is no solution. The next method starts with all tap changers free. The report about outages does not tell which tap changers the module held.
 
 A part of the grid without a generator gets no voltage. Each other part has its own reference node.
 
 The start values come from a DC power flow. If there is no solution, the module tries neutral values, and then smaller steps.
+
+Covers:
+- `req~sparlectra-calculations~1`
+- `req~sparlectra-comparison~1`
+- `req~voltage-targets~1`
+
+Needs: impl, utest
+
+### Distribution of the Imbalance
+`dsn~sparlectra-imbalance~1`
+
+Status: approved
+
+Each generator with active power compensates a part of the imbalance. This also applies to a generator at its reactive limit, and to one without voltage control. The rule is the same for outages and for the control of tap changers. The exchange with other grids and the converters have a constant power.
+
+Sparlectra uses only the generators that control a voltage at the start of a solution. Its documentation describes this. But the module changes generators at a limit and then starts a new solution. They would then compensate nothing. Thus the module calculates the factors itself, and gives them to Sparlectra with the mode `:imported`.
+
+If the user selects the participation factors of the data, the module does not change them.
+
+Covers:
+- `req~sparlectra-calculations~1`
+- `req~sparlectra-comparison~1`
+
+Needs: impl, utest
+
+### Static Var Compensators
+`dsn~sparlectra-compensators~1`
+
+Status: approved
+
+A compensator controls its voltage if the SSH model enables this. Sparlectra stops the control if the target differs by more than 0.005 per unit from the start voltage. It expects the voltage of an SV model there. But the module reads no SV, thus it sets the control again.
+
+In old data, the compensator has no object for its control. The module then uses the mode and the voltage of the compensator itself.
+
+If the control object is off or controls a different value, the compensator does not control the voltage. This also applies if the compensator itself contains a mode and a voltage.
 
 Covers:
 - `req~sparlectra-calculations~1`
