@@ -1,6 +1,11 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -440,5 +445,48 @@ class ExchangeTest extends GridTestBase {
         var names = send("GET", "/" + dataset + "/data?graph=" + encode(graph), null).body();
         assertThat(names).contains("next").doesNotContain("shared");
         assertThat(send("GET", "/" + dataset + "/models", null).body()).doesNotContain("cgmes:model:DL");
+    }
+
+    // [utest->dsn~model-export~4]
+    @Test
+    void exportsAtTheSameTimeUseTheSameIdentifier() throws Exception {
+        loadNorth();
+        for (int round = 0; round < 3; round++) {
+            edit("EQ", "edit " + round);
+            var tasks = Collections.nCopies(8, (Callable<String>) () -> export("EQ"));
+            var found = new ArrayList<String>();
+            try (var threads = Executors.newFixedThreadPool(tasks.size())) {
+                for (var each : threads.invokeAll(tasks)) {
+                    found.add(identifier(each.get()) + " " + version(each.get()));
+                }
+            }
+            assertThat(found).containsOnly(found.getFirst());
+            assertThat(found.getFirst()).endsWith(" " + (round + 2));
+        }
+    }
+
+    // [utest->dsn~model-register~3]
+    @Test
+    void oneIdentifierCannotHaveTwoContentsInOneArchive() throws Exception {
+        var before = head();
+        var one = model(EQ, "CoreEquipment", NORTH, T1, 1, "one");
+        var response = load(zip(one, model(EQ, "CoreEquipment", NORTH, T1, 1, "two")), "application/zip");
+        assertProblem(response, 409, "model_conflict");
+        assertThat(response.body()).contains("urn:uuid:" + EQ, "different content");
+        assertThat(head()).isEqualTo(before);
+        // The server did not keep the identifier. The same file two times is no problem.
+        load(one, one);
+    }
+
+    // [utest->dsn~period-export~1]
+    // [utest->dsn~exchange-log~3]
+    @Test
+    void theLogTellsThatAnArchiveIsNotComplete() throws Exception {
+        loadNorth();
+        loadSecondSsh();
+        var response = client.send(request("GET", "/" + dataset + "/cimxml?scenarioTime=" + T1 + "&until=" + T1, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(textOf(response.body())).contains("ssh 2").doesNotContain(">sv<", ">ssh 1<");
+        assertThat(send("GET", "/" + dataset + "/cimxml/log?limit=1", null).body()).contains("does not contain", "do not agree with the other data");
     }
 }

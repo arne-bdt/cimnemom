@@ -460,4 +460,35 @@ class ContextTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/context/differences?with=" + encode("branch=nothing"), null).statusCode()).isEqualTo(404);
         assertThat(send("GET", "/" + dataset + "/context/differences?with=&name=x", null).statusCode()).isEqualTo(400);
     }
+
+    // [utest->dsn~context-events~2]
+    @Test
+    void theMessagesEndTogetherWithTheDataset() throws Exception {
+        loadNorth();
+        try (var context = events(mas(NORTH)); var all = new EventStream(client, request("GET", "/" + dataset + "/models/events", new byte[0]))) {
+            context.next();
+            all.next();
+            assertThat(send("DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
+            for (var stream : List.of(context, all)) {
+                assertThat(stream.next()).contains("event:end", "not available");
+                assertThat(stream.next()).isEqualTo(EventStream.CLOSED);
+            }
+        }
+    }
+
+    // [utest->dsn~context-events~2]
+    @Test
+    void aContextCanLoseItsDataAndGetItAgain() throws Exception {
+        loadNorth();
+        load(model(id('5'), "CoreEquipment", SOUTH, T1, 1, "south"));
+        try (var south = events("mas=" + encode(SOUTH))) {
+            south.next();
+            var graphs = "<cgmes:%s:EQ:example.org_south:20260101T003000Z>";
+            assertThat(update("DROP GRAPH " + graphs.formatted("model") + " ; DROP GRAPH " + graphs.formatted("model-info")).statusCode()).isEqualTo(201);
+            assertThat(south.next()).contains("event:change", "\"cgmes:model:EQ\"");
+            assertProblem(send("GET", "/" + dataset + "/context?mas=" + encode(SOUTH), null), 404, "not_found");
+            load(model(id('6'), "CoreEquipment", SOUTH, T1, 2, "south again"));
+            assertThat(south.next()).contains("event:change", "\"cgmes:model:EQ\"");
+        }
+    }
 }

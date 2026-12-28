@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
+import io.github.arnebdt.cimnemom.nmm.access.Grants;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSet;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
@@ -10,14 +12,17 @@ import io.github.arnebdt.cimnemom.nmm.project.Project;
 import io.github.arnebdt.cimnemom.nmm.project.ProjectLog;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.web.Access.Operation;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -252,5 +257,72 @@ class PermissionTablesTest {
         assertThat(log.ofBranch("grid", "a")).contains(project(ids.get(2), "a"));
         assertThat(log.list("GRID")).hasSize(3);
         assertThatThrownBy(() -> log.update("grid", UUID.randomUUID(), current -> current)).hasMessageContaining("There is no project");
+    }
+
+    private static Grants grants(String subject) {
+        return new Grants(List.of(new Grants.Grant(subject, "Grid", "http://example.org/north", "EQ", EnumSet.allOf(Operation.class), true),
+                new Grants.Grant(subject, "*", "*", "*", EnumSet.of(Operation.READ), false)));
+    }
+
+    // [utest->dsn~grant-history~2]
+    @Test
+    void keepsAllVersionsOfThePermissions() throws Exception {
+        permissions(new GrantLog.Memory());
+        try (var database = open()) {
+            permissions(new GrantLog.Postgres(database));
+        }
+        try (var database = open()) {
+            var log = new GrantLog.Postgres(database);
+            assertThat(log.newest().number()).isEqualTo(2);
+            assertThat(log.newest().grants()).isEqualTo(grants("user:Zo\u00eb \"\\"));
+            onlyOneAdministratorSucceeds(log);
+        }
+    }
+
+    private static void permissions(GrantLog log) {
+        // Before the first change, the usual permissions apply.
+        assertThat(log.newest()).isEqualTo(log.completeHistory(10).getFirst());
+        assertThat(log.newest().number()).isZero();
+        assertThat(log.newest().grants().grants()).isNotEmpty();
+        assertThat(log.history(10)).isEmpty();
+        assertOutdated(() -> log.add(1, "max", grants("user:max")));
+        log.add(0, "anna", grants("user:anna"));
+        var second = log.add(1, "Zo\u00eb", grants("user:Zo\u00eb \"\\"));
+        assertThat(second.number()).isEqualTo(2);
+        for (long old : new long[] {0, 1, 3}) {
+            assertOutdated(() -> log.add(old, "max", grants("user:max")));
+        }
+        assertThat(log.newest().author()).isEqualTo("Zo\u00eb");
+        assertThat(log.newest().time()).isBetween(Instant.now().minusSeconds(60), Instant.now().plusSeconds(1));
+        assertThat(log.completeHistory(10)).extracting(GrantLog.Version::number).containsExactly(2L, 1L, 0L);
+        assertThat(log.completeHistory(2)).extracting(GrantLog.Version::number).containsExactly(2L, 1L);
+        assertThat(log.history(10).get(1).grants()).isEqualTo(grants("user:anna"));
+    }
+
+    private static void assertOutdated(ThrowingCallable action) {
+        assertThatThrownBy(action).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(VersionException.Code.PRECONDITION_FAILED));
+    }
+
+    /** Two servers read the same version. The second one waits for the end of the first transaction, and then the version exists. */
+    private static void onlyOneAdministratorSucceeds(GrantLog log) throws Exception {
+        try (var first = POSTGRES.createConnection(""); var other = POSTGRES.createConnection(""); var threads = Executors.newSingleThreadExecutor()) {
+            first.setAutoCommit(false);
+            first.createStatement().executeUpdate("INSERT INTO nmm.grant_version (number, time, author, grants) SELECT 3, time, 'first', grants FROM nmm.grant_version WHERE number = 2");
+            var second = threads.submit(() -> log.add(2, "second", grants("user:second")));
+            for (int i = 0; ; i++) {
+                try (var rows = other.createStatement().executeQuery("SELECT count(*) FROM pg_locks WHERE NOT granted")) {
+                    rows.next();
+                    if (rows.getInt(1) > 0) {
+                        break;
+                    }
+                }
+                assertThat(i).as("The second server does not wait.").isLessThan(500);
+                Thread.sleep(20);
+            }
+            first.commit();
+            assertThatThrownBy(second::get).cause().isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(VersionException.Code.PRECONDITION_FAILED));
+        }
+        assertThat(log.newest().author()).isEqualTo("first");
+        assertThat(log.history(10)).hasSize(3);
     }
 }

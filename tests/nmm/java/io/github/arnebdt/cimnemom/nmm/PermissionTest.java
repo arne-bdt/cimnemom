@@ -891,4 +891,25 @@ class PermissionTest extends PermissionTestBase {
         }
         assertThat(answers.get(0)).isEqualTo(answers.get(1)).contains("true");
     }
+
+    // [utest->dsn~protected-branches~1]
+    @Test
+    void onlyAManagerDeletesOrUnloadsOfficialData() throws Exception {
+        loadSecret();
+        grant(entries(entry("role:model-user", "*", "*", "[\"READ\"]", false), entry("role:modeler", "*", "*", ALL, false), entry("role:model-manager", "*", "*", ALL, true)));
+        for (var name : List.of("release", "work")) {
+            assertThat(branch(BOSS, name).statusCode()).isEqualTo(201);
+        }
+        var branches = "/" + dataset + "/version/branches/";
+        assertDenied(as(ANNA, "DELETE", branches + "release", null));
+        assertDenied(as(ADMIN, "DELETE", branches + "release", null));
+        assertDenied(as(ANNA, "DELETE", branches + "work?data=true", null));
+        assertDenied(as(ANNA, "POST", "/datasets/" + dataset + "/unload?branch=release", null));
+        assertDenied(as(ANNA, "POST", "/datasets/" + dataset + "/unload", null));
+        assertThat(json(as(READER, "GET", "/" + dataset + "/version/refs", null)).toString()).contains("\"release\"", "\"work\"").doesNotContain("\"loaded\":false");
+        // A usual branch needs no approval.
+        assertThat(as(ANNA, "POST", "/datasets/" + dataset + "/unload?branch=work", null).statusCode()).isEqualTo(204);
+        assertThat(as(ANNA, "DELETE", branches + "work", null).statusCode()).isEqualTo(204);
+        assertThat(as(MANAGER, "DELETE", branches + "release", null).statusCode()).isEqualTo(204);
+    }
 }

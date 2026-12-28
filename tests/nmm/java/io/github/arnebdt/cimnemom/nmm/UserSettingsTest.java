@@ -2,6 +2,8 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
@@ -76,5 +78,23 @@ class UserSettingsTest extends PermissionTestBase {
         } finally {
             set(ADMIN, path, "{\"value\":\"system\",\"canChange\":true}");
         }
+    }
+
+    // [utest->dsn~user-settings~4]
+    @Test
+    void theSettingsOfACalculationHaveLimits() throws Exception {
+        var parameter = "{\"module\":\"PowSyBl\",\"parameters\":{\"PowSyBl\":{\"%s\":\"%s\"}}}";
+        for (var correct : List.of("{}", "{\"module\":\"PowSyBl\"}", parameter.formatted("n".repeat(100), "v".repeat(1000)))) {
+            assertThat(set(ANNA, "calculation", correct).statusCode()).as(correct).isEqualTo(200);
+            assertThat(setting(ANNA, "calculation").get("value").toString()).isEqualTo(correct);
+        }
+        var many = IntStream.range(0, 201).mapToObj(i -> "\"p" + i + "\":\"1\"").collect(Collectors.joining(","));
+        for (var wrong : List.of("[]", "{\"other\":1}", "{\"module\":1}", "{\"module\":\"" + "m".repeat(61) + "\"}", "{\"parameters\":[]}", "{\"parameters\":{\"a\":[]}}",
+                "{\"parameters\":{\"a\":{\"b\":1}}}", parameter.formatted("n".repeat(101), "v"), parameter.formatted("n", "v".repeat(1001)), "{\"parameters\":{\"a\":{" + many + "}}}")) {
+            assertProblem(set(ANNA, "calculation", wrong), 400, "invalid");
+        }
+        // The last correct value stays.
+        assertThat(setting(ANNA, "calculation").get("value").toString()).contains("v".repeat(1000));
+        set(ANNA, "calculation", "{}");
     }
 }

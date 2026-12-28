@@ -103,4 +103,27 @@ class LoginTest extends PermissionTestBase {
         assertThat(get(browser, "/session").statusCode()).isEqualTo(401);
         LOGIN.nonce = null;
     }
+
+    // [utest->dsn~login-session~2]
+    @Test
+    void aValidAccessTokenNeedsNoNewOne() throws Exception {
+        var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        LOGIN.user = "anna";
+        LOGIN.roles = List.of("modeler");
+        LOGIN.seconds = 300;
+        LOGIN.isClosed = false;
+        login(browser);
+        var before = LOGIN.refreshes.get();
+        // The login server can have a short interruption. The user continues the work until the end of the token.
+        LOGIN.isClosed = true;
+        try {
+            for (int i = 0; i < 3; i++) {
+                assertThat(get(browser, "/session").body()).contains("\"user\":\"anna\"");
+            }
+            assertThat(LOGIN.refreshes.get()).isEqualTo(before);
+        } finally {
+            LOGIN.isClosed = false;
+            LOGIN.nonce = null;
+        }
+    }
 }

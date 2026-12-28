@@ -1,6 +1,14 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -163,5 +171,41 @@ class ValidationTest extends ValidationTestBase {
         }
         assertProblem(send("GET", "/" + dataset + "/profiles/NONE", null), 409, "model_conflict");
         assertProblem(send("POST", "/" + dataset + "/profiles", "<a/>", "Content-Type", "application/rdf+xml"), 400, "invalid");
+    }
+
+    // [utest->dsn~profile-interface~1]
+    @Test
+    void readsAnArchiveWithDescriptions() throws Exception {
+        var text = "<urn:%1$s> a <http://www.w3.org/ns/dx/prof/Profile> ; <http://www.w3.org/ns/dx/prof/hasToken> \"%1$s\" .";
+        var rdf = send("GET", "/" + dataset + "/profiles/SSH", null).body();
+        var path = "/" + dataset + "/profiles";
+        var twice = archive(Map.of("a.ttl", text.formatted("EQ"), "b.ttl", text.formatted("EQ")));
+        assertProblem(post(path, twice), 400, "invalid");
+        assertProblem(post(path, archive(Map.of("a.ttl", text.formatted("EQ"), "b.ttl", "<urn:a>"))), 400, "invalid");
+        assertProblem(post(path, archive(Map.of("readme.txt", "x"))), 400, "invalid");
+        // An archive with an error changes nothing.
+        assertThat(described()).isEmpty();
+        assertThat(post(path, archive(Map.of("EQ.TTL", text.formatted("EQ"), "folder/ssh.rdf", rdf, "readme.txt", "x"))).statusCode()).isEqualTo(201);
+        assertThat(described()).containsExactlyInAnyOrder("EQ", "SSH");
+    }
+
+    private HttpResponse<String> post(String path, byte[] archive) throws Exception {
+        return client.send(request("POST", path, archive, "Content-Type", "application/zip"), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static byte[] archive(Map<String, String> files) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            for (var file : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(file.getKey()));
+                zip.write(file.getValue().getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private List<String> described() throws Exception {
+        return json(send("GET", "/" + dataset + "/profiles", null)).get("profiles").valueStream().filter(profile -> profile.get("isDescribed").asBoolean())
+                .map(profile -> profile.get("name").asString()).toList();
     }
 }
