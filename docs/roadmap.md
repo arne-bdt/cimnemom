@@ -29,6 +29,7 @@ The study [Sequence of the next work](studies/next-steps.md) contains all steps,
 | D | New versions of profiles, with a migration | [Migration](studies/schema-migration.md) |
 | E | Conversion from and to CGMES 2.4.15, and an archive of delivered grid models | [Archive](studies/delivery-archive.md), [frames and conversion](studies/frames-and-conversion.md) |
 | F | Many users of one scenario on several servers | [Size and servers](studies/size-and-scenario-servers.md) |
+| G | Master data without times, and scenarios with times. It has its [own place](studies/next-steps.md#g-master-data-and-scenarios) in the sequence | [Master data and scenarios](studies/master-data-and-scenarios.md) |
 
 ## CGMES 2.4.15
 

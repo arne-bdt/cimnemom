@@ -78,7 +78,7 @@ flowchart LR
   powerflow -- failure --> failed
 ```
 
-**Make the hours.** The task `HOURS` takes one SSH of each authority in the source as the template. By default, this is the newest one that applies at the start of the period. The user can select a different one. The task writes a copy for each time slot of the period, with its own scenario time and information, in one commit. The links to EQ and to the other inputs stay the same. It never replaces an hour that exists. The service counts the hours in UTC, thus a local day can have 23 or 25.
+**Make the hours.** The task `HOURS` takes one SSH of each authority in the source as the template. By default, this is the newest one that applies at the start of the period. The user can select a different one. By the [rules for master data](master-data-and-scenarios.md#rules-of-the-project-owner), such a source has no SSH. The template then comes from a [different origin](master-data-and-scenarios.md#object-registry-and-mapping-of-time-series). The task writes a copy for each time slot of the period, with its own scenario time and information, in one commit. The links to EQ and to the other inputs stay the same. It never replaces an hour that exists. The service counts the hours in UTC, thus a local day can have 23 or 25.
 
 There are two ways to connect the tasks:
 

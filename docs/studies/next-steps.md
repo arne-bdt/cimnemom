@@ -25,12 +25,13 @@ These decisions are of 2026-12-28:
 - A changed model keeps its authority. A user can change only the data of the own organization.
 - An export as CGMES 3.0 contains connectivity nodes, also for bus-branch grids. The working data does not need them.
 - We publish nothing that is made from RealGrid.
+- Master data and scenarios are two types of datasets. See the [rules](master-data-and-scenarios.md#rules-of-the-project-owner).
 
 The steps in each block, their content and their sequence are a proposal.
 
 ## The sequence
 
-The blocks A to F are in their order. Each row is a release. Work without a common dependency can also occur at the same time.
+The blocks A to F are in their order. Block G has its own rule for its place. Each row is a release. Work without a common dependency can also occur at the same time.
 
 ### A. Better daily work
 
@@ -111,6 +112,20 @@ The blocks A to F are in their order. Each row is a release. Work without a comm
 
 **First usable result:** SZ5.
 
+### G. Master data and scenarios
+
+The [concept](master-data-and-scenarios.md#steps) contains the steps TY1 to TY7, their sizes and their dependencies. This block is a proposal. Its letter does not show its place in the sequence:
+
+| Steps | Place | Reason |
+|---|---|---|
+| TY1, TY2, TY3 | After SZ7, and before TS10, WF1, D3 and D5 | The last four steps make or fill a scenario. Without the types, we build them for mixed datasets and then change them |
+| TY6 | With TY2 | A gate for a power flow can never pass in master data |
+| TY4 | After TY3 | The demo needs the two types |
+| TY5 | After TY4 | Users first need scenarios from their master data |
+| TY7 | After TY3, and before MI4 | Without old projects with times, the migration of projects has fewer cases |
+
+**First usable result:** TY1.
+
 ### Later, when a user needs it
 
 | Subject | Steps |
@@ -153,7 +168,7 @@ A workflow gets the newest uploaded file of a group. Another program can upload 
 
 ## Open questions for the project owner
 
-The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it.
+The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions).
 
 | Number | Question | Recommendation |
 |---|---|---|

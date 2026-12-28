@@ -35,6 +35,8 @@ The project owner stated this on 2026-12-28:
 | Size and time | See the [targets](size-and-scenario-servers.md#targets-of-the-project-owner) |
 | Master data | Several own profiles for redispatch. The grid models of the authorities are not a part of it |
 
+The later [rules for master data and scenarios](master-data-and-scenarios.md#rules-of-the-project-owner) tell that a scenario copies the structural data. An [open question](master-data-and-scenarios.md#open-questions) asks where the EQ of a delivered grid comes from.
+
 ## The second example, sentence by sentence
 
 | Sentence | Present state | What is missing |

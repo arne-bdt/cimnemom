@@ -763,7 +763,7 @@ We tested the mapping with a draft of the profile and the code of the NMM servic
 
 ## Steps
 
-Each step is a release of its own. Steps 1 to 5 need no database and no examples of real series.
+Each step is a release of its own. Steps 1 to 5 need no database and no examples of real series. The rules for master data without times change the [coverage and the template](master-data-and-scenarios.md#object-registry-and-mapping-of-time-series) of the steps 5 and 10.
 
 | Step | Content | After it, the user can | Necessary requirements |
 |---|---|---|---|
