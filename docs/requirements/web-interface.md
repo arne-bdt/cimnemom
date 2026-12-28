@@ -41,13 +41,13 @@ Covers:
 Needs: dsn
 
 ### Local Time
-`req~ui-local-time~1`
+`req~ui-local-time~2`
 
 Status: approved
 
-The web interface must show each time in the time zone of the user, together with its difference from UTC.
+The web interface must show each time in the time zone of the user. Each page must show the name of this time zone one time. If a local time occurs two times, the web interface must also show its difference from UTC.
 
-Rationale: The services use only UTC. Users plan their work in local time.
+Rationale: The services use only UTC. Users plan their work in local time. In a table, the same difference in each cell makes the times difficult to read.
 
 Covers:
 - `feat~web-interface~1`
@@ -124,6 +124,62 @@ The web interface must have a menu with groups for the different types of work. 
 All functions must be available on a small screen and with the keyboard.
 
 Rationale: Users with different tasks use different pages. A new user must find the next step without a course.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Readable Names for Versions
+`req~ui-version-names~1`
+
+Status: approved
+
+The web interface must name each version by its purpose, for example the project of a branch. The technical name must also be visible.
+
+Rationale: A user knows the project, but not the name of its branch. Other programs need the technical name.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### First Dataset
+`req~ui-first-dataset~1`
+
+Status: approved
+
+If the address does not contain a dataset, the web interface must open the last dataset of the user, or official data. It must not open a scenario if the user can open other data.
+
+Rationale: A user must not take the data of a study for the official data.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Explanation of a Problem
+`req~ui-problems~1`
+
+Status: approved
+
+If something fails, the web interface must tell what failed and why. If a second try can help, the web interface must offer it. If a main button is not active, the reason must be visible.
+
+Rationale: A user must know the next step.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Menu for a Role
+`req~ui-menu~1`
+
+Status: approved
+
+The menu must contain only the pages that are useful for the rights of the user. The address of each page must operate for all users.
+
+Rationale: A short menu is quicker to read. A link from a different user must open the page and show the reason if something is not permitted.
 
 Covers:
 - `feat~web-interface~1`

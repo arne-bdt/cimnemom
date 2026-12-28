@@ -81,7 +81,7 @@
   {#if made}<p class="row centered"><Button size="small" href={model.writeSelection(open(made))}>Open the scenario {made}</Button> <a href={model.writeSelection(open(made, { view: 'calculation' }))}>Calculate with it</a></p>{/if}
 </div>
 
-<Loader {load}>
+<Loader {load} title="The scenarios did not load">
   {#snippet children(list)}
     <Table label="Datasets" columns={['Name', 'Made from', 'Period', 'Authorities', 'Action']}>
       {#each list as { dataset, scenario, isLoaded } (dataset)}
@@ -132,7 +132,7 @@
       <fieldset><legend class="bx--label">Profiles that the scenario does not get</legend>
         <div class="choices">{#each profiles as item (item)}<Checkbox labelText={item} checked={omit.includes(item)} on:check={(event) => { if (event.detail !== omit.includes(item)) omit = toggle(omit, item, event.detail) }} />{/each}</div></fieldset>
       <Button type="submit" size="small" disabled={Boolean(task) || Boolean(problem)}>Make the scenario</Button>
-      {#if name && problem}<span class="missing" role="status">{problem}</span>{/if}
+      {#if problem}<span class={name ? 'missing' : 'reason'} role="status">{problem}</span>{/if}
     </form>
   {/if}
 </section>

@@ -29,15 +29,15 @@ The demo has a login, and this book never sends a password or a token. So **Use 
 
 ## Find your way
 
-The menu groups the pages by the type of work. Above each page, you select the **Dataset** and the **Version**. The version is usually a branch, and `main` is the one that all users share. The button "Help" explains the page and links to a chapter of this book.
+The menu groups the pages by the type of work. Above each page, you select the **Dataset** and the **Version**. "Current data (main)" is the version that all users share. The other versions have the names of projects and changes, with the name of the branch in parentheses. The same bar tells the time zone of all times. The button "Help" explains the page and links to a chapter of this book.
 
-If you are lost, go to "Start". It shows your open work, the reviews that wait for you, and the problems in the data.
+If you are lost, go to "Start". It shows how many substations, lines and loads the grid has, your open work, the reviews that wait for you, the problems in the data, and the last changes.
 
 ## Bring in your data
 
 *The problem: a CIMXML file does not say which values are numbers, and models depend on each other.*
 
-In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Files" and follow this sequence:
+In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets and branches" for the first two steps, and to "Import and export" for the others:
 
 1. **A dataset.** Enter a name and select "Make a dataset". It is a container with a history of its own.
 2. **Schemas.** Select "Add schemas" and take the RDFS files of your profiles from [ENTSO-E](https://github.com/entsoe/CGMES-AP). They are the [dictionary](./dictionary): from them, the server knows types and units.
@@ -58,13 +58,13 @@ No data for tomorrow yet? At the end of the page "Models", you can copy the inpu
 
 There are three ways to an object:
 
-- **Search** for a name or an identifier. A star replaces any text, for example `T1*`. The key `/` starts the search on each page.
-- **Data** lists all types. Select one to see its objects. "Show as a table" gives you the columns that you want.
+- **Search** for a name, a type or an identifier. While you write, you see the first proposals: "line" gives you all line segments. A star replaces any text, for example `T1*`. The key `/` starts the search on each page.
+- **Data** starts with the usual equipment and its numbers, and then lists all types. A general type contains its special ones: "Energy consumer" also has the conform loads. Select a type to see its objects. "Show as a table" gives you the columns that you want.
 - **Grid structure**, a view of "Data", goes from a region to its substations and voltage levels.
 
-Your colleagues with the map system do not say "T1". They say "4711". Under "Files", you can load a list of such names for each system. The search then finds the transformer as 4711 also, and its page shows both names. The list tells you even more: a name without an object is a gap between the two systems.
+Your colleagues with the map system do not say "T1". They say "4711". Under "Import and export", you can load a list of such names for each system. The search then finds the transformer as 4711 also, and its page shows both names. The list tells you even more: a name without an object is a gap between the two systems.
 
-The page of an object puts the [profiles](./profiles) together again. The first table is from the profile that creates the object, and the others add more values. A keyword such as EQ or SSH stands next to each value. Names with a dotted line have a description from the schema. At the end, you see which objects refer to this one.
+The page of an object puts the [profiles](./profiles) together again. The first table, usually "Core Equipment", is from the profile that creates the object, and the others add more values. A keyword such as EQ or SSH stands next to each value. Names with a dotted line have a description from the schema. At the end, you see which objects refer to this one.
 
 "Diagrams and map" shows the same objects as a picture, if the data contains [DL or GL](./exchange#a-drawing-and-a-map). With "Make a diagram", you get a new one from the connections in the data.
 
@@ -72,13 +72,13 @@ The page of an object puts the [profiles](./profiles) together again. The first 
 
 *The problem: a half-complete change must not disturb the others.*
 
-Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Apply". The old value stays visible next to the new one. Change as many objects as you need. For many equal changes, "Edit the table" is faster.
+Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Add to your changes". The old value stays visible next to the new one. If the new one is very different, it gets a mark. A decimal point in the wrong place is a mistake that everybody makes once. Change as many objects as you need. For many equal changes, "Edit the table" is faster.
 
 Does something not exist yet? While you edit, the page of a substation has the list "Add a part". Select what you need, for example a voltage level. The new object is then already connected to its substation.
 
-Then select "See and save the changes". The page "Your changes" shows each changed object. You can undo each of them, or select "Discard …" for all. When you are satisfied, write a message and select "Save". All changes together become one commit.
+The header now shows "Your changes" with their number, on each page. With a login, you find them in a different browser too. Select this link when you are ready. The page "Your changes" shows each changed object. You can undo each of them, or select "Discard …" for all. When you are satisfied, write a message and select "Save". All changes together become one commit.
 
-Only a model manager can change `main`. So the page asks `mona` for the name of a new branch. A [branch](./parallel-plans#do-it-every-day) is a line of versions with a name, next to `main`.
+Only a model manager can change `main`. So the changes of `mona` go into a new branch, and the page proposes a name for it. A [branch](./parallel-plans#do-it-every-day) is a line of versions with a name, next to `main`.
 
 What if somebody changed the same value before you saved? The server saves nothing and shows the two sides. You select the correct value. This is the [three-way merge](./parallel-plans#put-the-changes-together) with a person for the difficult part.
 
@@ -100,7 +100,7 @@ A report without results does not mean that the grid is correct. It means that [
 
 *The problem: nobody finds their own mistakes.*
 
-After `mona` saves into her new branch, she sees the page "Review". It lists all changes of the branch. She enters a title and selects "Ask for a review". This makes a **change set**: a proposal with a status and a history of comments.
+After `mona` saves into her new branch, she sees the page "Review". It lists all changes of the branch. The title is already there, taken from her message. She selects "Ask for a review". This makes a **change set**: a proposal with a status and a history of comments.
 
 Now it is the turn of `max`. The change set waits on his page "Start". He reads the changes and has two choices:
 
@@ -176,7 +176,7 @@ To examine the [failure of single elements](./power-flow#what-if-a-line-fails), 
 
 If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
 
-A whole day needs some time, and you do not have to wait on this page. "Your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
+A whole day needs some time, and you do not have to wait on this page. "See all your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
 
 ### Would a second transformer help?
 
@@ -212,7 +212,7 @@ The history keeps the module, its version, the parameters that you changed, and 
 
 *The problem: the receiver must know exactly what you sent.*
 
-Go to "Files" and look at "Export". Select the authorities and the time, and then "Export models". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
+Go to "Import and export" and look at "Export". Select the authorities and the time, and then "Export models". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
 
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 

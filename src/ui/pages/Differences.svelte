@@ -63,7 +63,7 @@
 
 <h1>Compare</h1>
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
-<Loader {load}>
+<Loader {load} title="The comparison did not load">
   {#snippet children({ here, there, times, results, report, names, known })}
     {const [hereName, thereName] = $derived(differences.namesOfStates(here, there, (at) => versionName(at, results), model.showAuthority))}
     <div class="row">

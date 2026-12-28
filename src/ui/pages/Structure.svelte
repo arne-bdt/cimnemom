@@ -67,7 +67,7 @@
 <div class="title-line"><h1>Data</h1></div>
 <DataViews {selection} />
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
-<Loader {load}>
+<Loader {load} title="The grid structure did not load">
   {#snippet children({ report, show, roots, read, open, object, children: containers, content })}
     <Gaps {report} {selection} />
     {#if !show.isAvailable}

@@ -45,7 +45,7 @@
 {#snippet commitLink(other)}<a href={link({ view: 'commit', commit: other })}><code>{other.slice(-8)}</code></a>{/snippet}
 
 <h1>{title}</h1>
-<Loader {load}>
+<Loader {load} title="The commit did not load">
   {#snippet children({ commit, undoneBy, isInHistory, isStep })}
     {#if !commit}
       <p role="status">This commit does not exist. Usually, somebody undid this step before it was saved. <a href={link({ view: 'history' })}>Show the history</a></p>

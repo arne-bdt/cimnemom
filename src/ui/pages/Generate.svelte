@@ -144,7 +144,7 @@
         <TextInput size="sm" labelText="Name" placeholder={proposal(result)} bind:value={name} />
         <div class="row"><Button size="small" type="submit" disabled={Boolean(task) || (scope === 'selected' && !chosen.size) || Boolean(owner.problem)}>Make the diagram</Button>
           {#if task}<InlineLoading description={task} />{/if}</div>
-        {#if problem}<Problem error={problem} />{/if}
+        {#if problem}<Problem error={problem} title="The diagram was not made" />{/if}
       </form>
     {/if}
   {/snippet}

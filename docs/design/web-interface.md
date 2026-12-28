@@ -41,14 +41,16 @@ Covers:
 Needs: impl, utest
 
 ### Times
-`dsn~ui-local-time~1`
+`dsn~ui-local-time~2`
 
 Status: approved
 
-The browser supplies the time zone. Each time has its difference from UTC, for example `2026-10-25 02:30 +01:00`, because this hour occurs two times when the summer time ends. The requests to the service always contain UTC.
+The browser supplies the time zone. The bar above each page shows its name one time, for example "Times: Europe/Brussels". The times on the page do not repeat it.
+
+One hour occurs two times when the summer time ends. Only in this hour, a time also has its difference from UTC, for example `2026-10-25 02:30 +01:00`. For each other time, this difference is visible when the pointer is on the time. The requests to the service always contain UTC.
 
 Covers:
-- `req~ui-local-time~1`
+- `req~ui-local-time~2`
 
 Needs: impl, utest
 
@@ -130,7 +132,7 @@ A page subscribes to the [messages about changes](contexts.md#messages-about-cha
 | Models, history | All working data of the branch |
 | Types, objects, tables, grid structure, context, diagrams, map | The selected context |
 
-A tag, a commit and a temporary branch have no messages. The pages for files, rules, validation, reviews and changes also have none, because the user enters data there.
+A tag, a commit and a temporary branch have no messages. The pages for the exchange, datasets, rules, validation, reviews and changes also have none, because the user enters data there.
 
 The page sends the commit of the data that it shows. Thus it also learns about a change between the reading and the subscription.
 
@@ -175,7 +177,7 @@ Needs: impl, utest
 
 Status: approved
 
-The file `src/ui/lib/views.js` is the only list of the pages. It contains the name, the help and the chapter of the book for each page. The menu has the groups "Work", "Check" and "Manage".
+The file `src/ui/lib/views.js` is the only list of the pages. It contains the name, the help and the chapter of the book for each page. The menu has the groups "Work", "Check" and "Manage". The page with the [unsaved changes](web-interface-editing.md#link-to-the-unsaved-changes) is in the header and not in the menu.
 
 The search in the header operates on all pages. The key `/` moves the cursor to it. On a small screen, a button opens the menu.
 
@@ -183,5 +185,79 @@ The page "Data" contains the [types](web-interface-data.md#list-of-the-types) an
 
 Covers:
 - `req~ui-pages~1`
+
+Needs: impl, utest
+
+### Names of the Versions
+`dsn~ui-version-names~1`
+
+Status: approved
+
+The selection of the version shows these names. The technical name is in parentheses.
+
+| Version | Name |
+|---|---|
+| Branch `main` | "Official data", "Scenario data" or "Current data", as the [type of the data](scenarios.md) tells |
+| Branch of an open project | "Project" and the title of the project |
+| Branch with an open change set | "Changes" and the title of the change set |
+| Other branch | "Branch" and its name |
+| Tag, commit or time | "Marked state", "State of one change" or "State of" |
+
+The page does not wait for the titles. If the service cannot supply them, the page shows the names of the branches.
+
+Covers:
+- `req~ui-version-names~1`
+
+Needs: impl, utest
+
+### Selection of the First Dataset
+`dsn~ui-first-dataset~1`
+
+Status: approved
+
+The browser keeps the name of the last dataset that is not a scenario. If the address contains no dataset, the page opens this one. If the user cannot open it, the first dataset with official data applies, and then the first one with test data. A scenario opens only if there is no other dataset.
+
+To know the type of the data, the page reads the session for each dataset. It does this only if it does not know the last dataset.
+
+Covers:
+- `req~ui-first-dataset~1`
+
+Needs: impl, utest
+
+### Messages about Problems
+`dsn~ui-problems~1`
+
+Status: approved
+
+The title of a message names the content that did not load, or the action that was not successful. The text below it is the reason from the service.
+
+The button "Try again" does the same again. It is visible after an interruption, after an error of the service, and after an error in the page. If the service rejects a request with a status from 400 to 499, a second try usually cannot help. Then there is no button. The exceptions are the statuses 408 and 429.
+
+If a main button is not active, a text next to it tells what is absent.
+
+Covers:
+- `req~ui-problems~1`
+
+Needs: impl, utest
+
+### Entries of the Menu
+`dsn~ui-menu~1`
+
+Status: approved
+
+The [list of the pages](#menu-help-and-search) contains the rights for which a page is useful:
+
+| Page | Rights |
+|---|---|
+| Calculations | Edit |
+| Datasets and branches, Rules | Edit or Configure |
+
+All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
+
+The page "Your calculations" is below the entry "Calculations".
+
+Covers:
+- `req~ui-menu~1`
+- `req~ui-user~1`
 
 Needs: impl, utest

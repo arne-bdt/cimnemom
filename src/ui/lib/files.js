@@ -3,7 +3,7 @@ import { counted } from './names.js'
 
 /** Functions for the page with the files and the branches. */
 
-// [impl->dsn~ui-files~1]
+// [impl->dsn~ui-files~2]
 export const typeOf = (name) => /\.(zip|cimx)$/i.test(name) ? 'application/zip' : 'application/xml'
 
 export function importPath(base, branch, kind = '') {
@@ -62,7 +62,7 @@ export function describeFile({ name, content, leftOut = 0 }) {
   return leftOut ? `${size}. ${leftOut} ${leftOut === 1 ? 'model is' : 'models are'} not in the file: outside the period, or not in agreement with the other data.` : size
 }
 
-// [impl->dsn~ui-load-branches~1]
+// [impl->dsn~ui-load-branches~2]
 export const loadPath = (dataset, branch, isLoaded) =>
   `/datasets/${encodeURIComponent(dataset)}/${isLoaded ? 'unload' : 'load'}?${new URLSearchParams({ branch })}`
 

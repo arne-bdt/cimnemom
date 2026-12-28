@@ -1,9 +1,8 @@
 <script>
   import { Button, Checkbox, TextInput } from 'carbon-components-svelte'
-  import { homes, localName, profileOf } from '@cimnemom/cim'
+  import { homes, localName, profileOf, withSubclasses } from '@cimnemom/cim'
   import { query } from '../lib/api.js'
   import { sendChanges } from '../lib/changes.js'
-  import { withSubclasses } from '../lib/edit.js'
   import * as model from '../lib/model.js'
   import { counted, readable } from '../lib/names.js'
   import * as parts from '../lib/parts.js'
@@ -111,7 +110,7 @@
             {const count = $derived(new Set(result.others.map(({ graph }) => graph)).size)}
             <Checkbox labelText={`Also copy the values from ${counted(count, 'model')} of other scenario times`} bind:checked={isForAll} />
           {/if}
-          {#if problem}<Problem error={problem} />{/if}
+          {#if problem}<Problem error={problem} title="The object was not copied" />{/if}
           <div class="row">
             <Button type="submit" disabled={isBusy || !name.trim()}>Copy {counted(selected.length, 'object')}</Button>
             <Button kind="secondary" disabled={isBusy} on:click={() => navigate({ view: 'object' })}>Cancel</Button>

@@ -41,30 +41,41 @@ export function contextParameters(selection) {
   return parameters
 }
 
-// [impl->dsn~ui-local-time~1]
+// [impl->dsn~ui-local-time~2]
 const formats = new Map()
 const zoneOfBrowser = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
-/** A time in the time zone of the user. The offset is always visible, because one hour occurs two times at the end of the summer time. */
-export function showTime(time, zone = zoneOfBrowser()) {
-  if (!time) return ''
+/** The bar of the page shows the time zone one time, for all times of the page. */
+export const zoneName = (zone = zoneOfBrowser()) => zone.replaceAll('_', ' ')
+
+/** The parts of a time: the date, the time and the difference from UTC. */
+function partsOf(time, zone) {
   if (!formats.has(zone)) formats.set(zone, new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', timeZoneName: 'longOffset',
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }))
   const part = Object.fromEntries(formats.get(zone).formatToParts(new Date(time)).map(({ type, value }) => [type, value]))
-  const seconds = part.second === '00' ? '' : `:${part.second}`
-  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}${seconds} ${/^GMT(\+00:00)?$/.test(part.timeZoneName) ? 'UTC' : part.timeZoneName.replace('GMT', '')}`
+  return { day: `${part.year}-${part.month}-${part.day}`, clock: `${part.hour}:${part.minute}${part.second === '00' ? '' : `:${part.second}`}`,
+    offset: /^GMT(\+00:00)?$/.test(part.timeZoneName) ? 'UTC' : part.timeZoneName.replace('GMT', '') }
 }
+const HOUR = 3600 * 1000
+/** At the end of the summer time, one hour occurs two times. Only there, the text has the difference from UTC. */
+function clockOf(time, zone) {
+  const { clock, offset } = partsOf(time, zone)
+  const isRepeated = [-HOUR, HOUR].some((step) => partsOf(Date.parse(time) + step, zone).clock === clock)
+  return isRepeated ? `${clock} ${offset}` : clock
+}
+/** A time in the time zone of the user. */
+export const showTime = (time, zone = zoneOfBrowser()) => time ? `${partsOf(time, zone).day} ${clockOf(time, zone)}` : ''
+/** The time with its difference from UTC, for a text outside of the page or for a detail. */
+export const showFullTime = (time, zone = zoneOfBrowser()) => time ? `${partsOf(time, zone).day} ${partsOf(time, zone).clock} ${partsOf(time, zone).offset}` : ''
 // [impl->dsn~ui-change-table~1]
 /** The times for which some data applies. The end is not a part of it. */
-export function showPeriod({ from, until } = {}, zone = undefined) {
+export function showPeriod({ from, until } = {}, zone = zoneOfBrowser()) {
   if (!from && !until) return 'for all times'
   if (from === until) return `only at ${showTime(from, zone)}`
   if (!until) return `from ${showTime(from, zone)}`
   if (!from) return `until ${showTime(until, zone)}`
-  const [a, b] = [from, until].map((time) => showTime(time, zone).split(' '))
-  // The day and the offset are usually the same.
-  const start = a[2] === b[2] ? `${a[0]} ${a[1]}` : a.join(' ')
-  return `from ${start} to ${a[0] === b[0] ? `${b[1]} ${b[2]}` : b.join(' ')}`
+  const isSameDay = partsOf(from, zone).day === partsOf(until, zone).day
+  return `from ${showTime(from, zone)} to ${isSameDay ? clockOf(until, zone) : showTime(until, zone)}`
 }
 export const showAuthority = (authority) => (authority ?? '').replace(/^[a-z][a-z0-9+.-]*:\/*/i, '')
 

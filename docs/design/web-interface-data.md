@@ -3,21 +3,23 @@
 The requirements are in [web-interface-data.md](../requirements/web-interface-data.md). The general design is in [web-interface.md](web-interface.md).
 
 ### Start Page
-`dsn~ui-start~2`
+`dsn~ui-start~3`
 
 Status: approved
 
 The page has these parts:
 
+- The [usual types](#usual-equipment) of the newest scenario time.
 - The changes that the user did not save, and the reviews that wait for this user.
 - The last validation of the version, and the models that are outdated or that need unknown models.
 - The open [projects](projects.md) with a conflict, with an older model than their parent, or with a problem of their dates.
 - The authorities and the newest scenario time.
+- The five newest commits.
 
 Each entry is a link to the page with the next step.
 
 Covers:
-- `req~ui-start~1`
+- `req~ui-start~2`
 
 Needs: impl, utest
 
@@ -103,24 +105,28 @@ The third condition is necessary for one class only: `cim:Equipment` in SSH of C
 The page shows an object with the type and the name from the profile that creates it. If a graph contains a class that its schema does not know, the page uses this graph only if no other graph creates the object.
 
 Covers:
-- `req~ui-types~2`
+- `req~ui-types~3`
 - `req~ui-object~1`
 
 Needs: impl, utest
 
 ### List of the Types
-`dsn~ui-types~2`
+`dsn~ui-types~3`
 
 Status: approved
 
-The page reads the [report](contexts.md#report) of the context and counts the objects for each graph and type. It shows each type with the number from the [profile that creates its objects](#profile-that-creates-an-object). The list also contains the concrete classes of the schemas without objects. The filter for a profile also finds the classes that the profile only describes. Types that no profile creates here are in a second table.
+The page reads the [report](contexts.md#report) of the context and counts the objects for each graph and type. It shows each type with the number from the [profile that creates its objects](#profile-that-creates-an-object). The list also contains the concrete classes of the schemas without objects. The filter for a profile also finds the classes that the profile only describes. Types that no profile creates here are in a second table. The list first contains only the types with objects.
+
+The number of a type includes the objects of its subtypes. The links `rdfs:subClassOf` of all schemas tell which types these are, thus the program needs no list of classes. SSH describes a line as equipment. Such a description does not count, because EQ already creates the line.
+
+The page of a type shows the objects of all its subtypes, with a column for the type. A general type that no profile creates is in the list only if the user filters the names.
 
 If the user selected no scenario time, the page uses the newest one. A table of objects shows 50 lines and is sorted by name.
 
 If the context left data out, or if a model is missing, each page about objects shows a warning with a link to the reasons. The queries then use the available data. For this, they select the graphs with a text and not with an IRI, because the service [rejects](contexts.md#errors-instead-of-gaps) the names of graphs with gaps.
 
 Covers:
-- `req~ui-types~2`
+- `req~ui-types~3`
 - `req~ui-incorrect-objects~1`
 
 Needs: impl, utest
@@ -165,16 +171,16 @@ A text without wildcards can be at each position in the name. With `*` or `?`, t
 If objects have the same name, the parts of diagrams and maps are after the other objects. The page shows 200 objects at most, and it tells the user if there are more.
 
 Covers:
-- `req~ui-search~1`
+- `req~ui-search~2`
 
 Needs: impl, utest
 
 ### Object Page
-`dsn~ui-object~1`
+`dsn~ui-object~2`
 
 Status: approved
 
-The page shows one table for each profile. The first table is from the profile that creates the object. A property that occurs in more than one profile is only in the first table that contains it. If a different profile has a different value, the page shows it as a contradiction.
+The page shows one table for each profile. The heading is the title of the profile in its schema, with the keyword. The names of the graphs are in the part "Origin of the values". The first table is from the profile that creates the object. A property that occurs in more than one profile is only in the first table that contains it. If a different profile has a different value, the page shows it as a contradiction.
 
 The unit comes from the datatype of the property in the schema. A link shows the name and the type of the other object. If the context does not contain this object, the link has the mark `missing`. For the objects that use this object, the page shows the number for each property and 300 links at most.
 
@@ -198,10 +204,12 @@ Covers:
 
 Needs: impl, utest
 
-### Files Page
-`dsn~ui-files~1`
+### Page for Import and Export
+`dsn~ui-files~2`
 
 Status: approved
+
+The page "Import and export" keeps the address `view=files`. It also contains the [names in other systems](external-names.md) and the last exchanges. The administration of the dataset is on a [different page](#datasets-and-branches).
 
 The page sends one file after the other, and each file or archive becomes one commit. After an error, it does not send the files after it, because they can need the file with the error. The page shows the result for each file.
 
@@ -209,14 +217,14 @@ Without a login, the user enters a name on this page. The browser keeps it and s
 
 An export uses the parameters of the context.
 
-If the dataset has no schemas, the page starts with the three steps of a first import: schemas, common data and boundaries, grids. It names the role that can do each step, and an import is not possible before the first step.
+If the dataset has no schemas, the page starts with the three steps of a first import: schemas, common data and boundaries, grids. It names the role that can do each step, and an import is not possible before the first step. The first step is a link to the page with the schemas.
 
 Covers:
 - `req~ui-files~1`
 
 Needs: impl, utest
 
-### Combine a Difference on the Files Page
+### Combine a Difference with Newer Data
 `dsn~ui-combine-differences~1`
 
 Status: approved
@@ -232,12 +240,14 @@ Covers:
 
 Needs: impl, utest
 
-### Loaded Branches on the Files Page
-`dsn~ui-load-branches~1`
+### Datasets and Branches
+`dsn~ui-load-branches~2`
 
 Status: approved
 
-The files page shows each branch with its state and with one button to load or unload it. Before it unloads a branch, the page explains the effect on all users and asks. If the selected branch is not loaded, the pages with data show a link to this list. A user who cannot load a branch sees whom to ask. The history is always available.
+The page "Datasets and branches" contains the branches, the schemas, the [time resolutions](web-interface-editing.md#time-resolutions-in-the-web-interface) and the type of the data. There, a user can also make a branch or a dataset.
+
+The page shows each branch with its state and with one button to load or unload it. Before it unloads a branch, the page explains the effect on all users and asks. If the selected branch is not loaded, the pages with data show a link to this list. A user who cannot load a branch sees whom to ask. The history is always available.
 
 Covers:
 - `req~ui-load-branches~1`
@@ -249,7 +259,7 @@ Needs: impl, utest
 
 Status: approved
 
-On the files page, the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the [number of this exchange](model-exchange.md#receivers-of-exports). If the receiver has all data, the page tells it, and this is not an error. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. Before the export, the page warns if data of the context is left out or missing, with a link to the reasons. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
+On the page "Import and export", the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the [number of this exchange](model-exchange.md#receivers-of-exports). If the receiver has all data, the page tells it, and this is not an error. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. Before the export, the page warns if data of the context is left out or missing, with a link to the reasons. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
 
 Covers:
 - `req~ui-export~1`
@@ -363,5 +373,39 @@ After a stop, the focus stays at the same place. If the row disappears, the focu
 
 Covers:
 - `req~calculation-overview~1`
+
+Needs: impl, utest
+
+### Usual Equipment
+`dsn~ui-usual-types~1`
+
+Status: approved
+
+Tiles show the usual types with their numbers. A tile is a link to the objects of the type, and the tile also has links to its two largest subtypes.
+
+The package `@cimnemom/hierarchy` knows the links from equipment to its container. All classes below the classes with these links are equipment. The page shows the substations and the equipment types with the most objects, nine tiles at most. A subtype has no tile of its own if its general type has one.
+
+If the schemas do not contain these links, the types with the most objects apply.
+
+Covers:
+- `req~ui-usual-types~1`
+
+Needs: impl, utest
+
+### Proposals of the Search
+`dsn~ui-proposals~1`
+
+Status: approved
+
+The search shows proposals below its field: four types and eight objects at most. The search in the header, on the start page and on the page "Data" operate in the same way.
+
+- The query starts when the user stops to write for 250 ms, and only with two characters or more. A new character stops the old query.
+- The service stops the query after 50 names. The objects whose name starts with the text are first.
+- A type is a proposal if its name contains words that start with the words of the user. Complete words are first. The numbers of the types come from one query for each version and context.
+
+The arrow keys move through the proposals. "Enter" opens the selected one, or starts the usual search if none is selected. "Escape" closes the list. The page with the results also shows the types.
+
+Covers:
+- `req~ui-search~2`
 
 Needs: impl, utest

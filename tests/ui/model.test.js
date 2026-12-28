@@ -76,16 +76,19 @@ it('shows short texts', () => {
   expect(model.showAuthority('http://belgovia.bo/CGMES')).toBe('belgovia.bo/CGMES')
 })
 
-// [utest->dsn~ui-local-time~1]
+// [utest->dsn~ui-local-time~2]
 it('shows times in the time zone of the user', () => {
-  expect(model.showTime('2026-01-01T00:30:00Z', 'UTC')).toBe('2026-01-01 00:30 UTC')
-  expect(model.showTime('2026-07-01T23:30:15.123Z', 'Europe/Brussels')).toBe('2026-07-02 01:30:15 +02:00')
+  expect(model.showTime('2026-01-01T00:30:00Z', 'UTC')).toBe('2026-01-01 00:30')
+  expect(model.showTime('2026-07-01T23:30:15.123Z', 'Europe/Brussels')).toBe('2026-07-02 01:30:15')
   // This hour occurs two times. Only the offset is different.
   expect(['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z'].map((time) => model.showTime(time, 'Europe/Brussels'))).toEqual(['2026-10-25 02:30 +02:00', '2026-10-25 02:30 +01:00'])
+  expect(['2026-10-24T23:30:00Z', '2026-10-25T02:30:00Z'].map((time) => model.showTime(time, 'Europe/Brussels'))).toEqual(['2026-10-25 01:30', '2026-10-25 03:30'])
   expect(model.showTime(null)).toBe('')
+  // The page shows the time zone one time. A detail has the difference from UTC.
+  expect([model.zoneName('America/New_York'), model.showFullTime('2026-07-01T23:30:00Z', 'Europe/Brussels'), model.showFullTime('2026-07-01T23:30:00Z', 'UTC')]).toEqual(['America/New York', '2026-07-02 01:30 +02:00', '2026-07-01 23:30 UTC'])
 })
 
-// [utest->dsn~ui-types~2]
+// [utest->dsn~ui-types~3]
 it('uses the newest scenario time if the user selected none', () => {
   const selection = model.readSelection('')
   const entries = [entry('SSH', '2026-01-01T01:30:00Z'), entry('SSH', '2026-01-01T00:30:00Z')]

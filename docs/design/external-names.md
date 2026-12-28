@@ -53,7 +53,7 @@ Status: approved
 
 The search sends a second query for the external names, with the same rules for wildcards. Objects that it finds are first in the list, and a column shows the system and the name. The query returns only objects of the selected context.
 
-The page of an object shows each external name with its system. The page "Files" shows all lists with their numbers. For each list, one number tells how many names have no object in the selected data. Another number tells how many names have more than one object. The store counts them, thus the numbers are correct for a list of each size. Below the lists, the page shows the first 100 names of each group. A name with more than one object can be correct, for example for a line with many segments. Thus the page shows it, but does not call it an error.
+The page of an object shows each external name with its system. The page "Import and export" shows all lists with their numbers. For each list, one number tells how many names have no object in the selected data. Another number tells how many names have more than one object. The store counts them, thus the numbers are correct for a list of each size. Below the lists, the page shows the first 100 names of each group. A name with more than one object can be correct, for example for a line with many segments. Thus the page shows it, but does not call it an error.
 
 Covers:
 - `req~ui-external-names~1`

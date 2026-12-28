@@ -46,7 +46,7 @@
 <svelte:head><title>Compare – {selection.dataset} – cimnemom</title></svelte:head>
 
 <h1>Compare the scenario {data.dataset}</h1>
-<Loader {load}>
+<Loader {load} title="The comparison did not load">
   {#snippet children({ origin, others, wanted, names, objects })}
     {const list = $derived(visible(objects, wanted))}
     <p>This scenario was made from {origin.source}, commit {origin.sourceCommit.slice(-8)}.</p>

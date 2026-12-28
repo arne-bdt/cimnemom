@@ -12,6 +12,10 @@ const PARENTS = ['SubGeographicalRegion.Region', 'Substation.Region', 'Line.Regi
 const INNER = ['VoltageLevel.Substation', 'DCConverterUnit.Substation', 'Bay.VoltageLevel']
 const EQUIPMENT = ['Equipment.EquipmentContainer', 'EquivalentEquipment.EquivalentNetwork']
 
+/** The classes that have a link to their container. All equipment is below them. */
+const ROOTS = EQUIPMENT.map((name) => name.split('.')[0])
+export const isEquipmentRoot = (type) => ROOTS.includes(localName(type))
+
 const all = (classes, names) => namespaces(classes).flatMap((namespace) => names.map((name) => iri(namespace + name)))
 const values = (variable, classes, names) => `VALUES ${variable} { ${all(classes, names).join(' ')} }`
 const name = (classes, variable) => `OPTIONAL { ${values('?np', classes, ['IdentifiedObject.name'])} ${variable} ?np ?n }`

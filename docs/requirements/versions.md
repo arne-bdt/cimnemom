@@ -315,6 +315,20 @@ Covers:
 
 Needs: dsn
 
+### List the Edits of a User
+`req~own-edits~1`
+
+Status: approved
+
+The server must list the temporary branches that a user made to edit data. It must give this list only to the same user.
+
+Rationale: A user continues the work in a different browser.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Delete Steps of a Temporary Branch
 `req~delete-steps~1`
 

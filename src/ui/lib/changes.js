@@ -141,6 +141,14 @@ export async function readVisible({ base, names, sides, classes, graphs }, value
 /** The changes of a branch since its newest common commit with a different branch. If there are too many, the list is null. */
 export const changesSince = (base, branch, since, signal) => changesOf(base, [['branch', branch]], since, signal)
 
+// [impl->dsn~ui-own-edits~1]
+/** The number of the changed objects, or null if there are too many of them or if only other data changed. */
+export async function countChanges(base, { branch, into }, signal) {
+  const { changes, others } = await changesSince(base, branch, into, signal)
+  const count = new Set(changes?.map(({ subject }) => subject)).size
+  return !changes || !count && others.length ? null : count
+}
+
 export const isModel = ({ graph }) => /^cgmes:(model|boundary|common):/.test(graph)
 /** Shapes and schemas are not objects of a model. The user must see all the same that they changed. */
 export const otherGraphs = (changes) => [...new Set(changes.filter((change) => !isModel(change) && !/^cgmes:\w+-info:/.test(change.graph)).map(({ graph }) => graph))].sort()

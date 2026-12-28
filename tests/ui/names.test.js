@@ -5,9 +5,9 @@ import { containerOf, keyProperties } from '../../src/ui/lib/keys.js'
 import { nameFrom, namesOfProperties, readable } from '../../src/ui/lib/names.js'
 import { cellsQuery, objectsQuery, readCells, readTargets, targetsQuery } from '../../src/ui/lib/objects.js'
 import { problemsOf, reviewsOf } from '../../src/ui/lib/start.js'
-import { isNumeric, otherUnit, scaleOf, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
+import { columnScale, isNumeric, largeChange, otherUnit, scaleOf, showFixed, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
 import { readTable, readCsv, writeTable } from '../../src/ui/lib/table.js'
-import { MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf } from '../../src/ui/lib/views.js'
+import { HEADER, MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf, menuFor } from '../../src/ui/lib/views.js'
 import { existsSync, readFileSync } from 'node:fs'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
@@ -59,6 +59,23 @@ describe('the units', () => {
     expect(scale.text).toBe('µS')
     expect(['0.00002', '6.5e-5'].map((value) => showNumber(value, scale.shift))).toEqual(['20', '65'])
   })
+  // [utest->dsn~ui-decimals~1]
+  it('have the same number of decimals in one column', () => {
+    const show = (values, unit) => { const { shift, decimals } = columnScale(values, unit); return values.map((value) => showFixed(value, shift, decimals)) }
+    expect(show(['56.2244', '112.448', '749.661', '90'], unitOf('W', 'M'))).toEqual(['56.22', '112.45', '749.66', '90.00'])
+    expect(show(['2.10316', '14.7167'], unitOf('ohm'))).toEqual(['2.103', '14.717'])
+    expect(show(['1', '20'])).toEqual(['1', '20'])
+    // A small number does not become zero, and a very large number keeps its usual text.
+    expect(show(['0.0004', '100.5'])).toEqual(['0.0004', '100.50'])
+    expect(show(['123456789.5', '1.5'])).toEqual(['123456789.5', '1.5'].map((value) => showNumber(value)))
+    expect(show(['text', '1.25', ''])).toEqual(['text', '1.25', ''])
+  })
+  // [utest->dsn~ui-large-change~1]
+  it('show if a change is unusually large', () => {
+    const float = 'http://www.w3.org/2001/XMLSchema#float'
+    expect([['112.448', '7.5'], ['100', '149'], ['100', '151'], ['2', '50'], ['5', '-5'], ['0', '7'], ['', '7'], ['5', 'x']].map(([a, b]) => largeChange(a, b, float))).toEqual(['−93 %', '', '+51 %', '25 times the old value', '−200 %', '', '', ''])
+    expect(largeChange('1', '2', float.replace('float', 'integer'))).toBe('')
+  })
   it('never change the number itself', () => {
     expect(showNumber('412.3456789')).toBe('412.3457')
     expect(showNumber('1234567890123')).toBe('1234567890123')
@@ -76,9 +93,9 @@ describe('the columns of a list', () => {
     expect(keyProperties([`${CIM}IdentifiedObject.name`, `${CIM}Other.a`])).toEqual([`${CIM}Other.a`])
   })
   it('can sort the objects', () => {
-    const query = objectsQuery({ type: `${CIM}Breaker`, graphs: ['cgmes:model:EQ'] }, new Map(), 1, { sort: `${CIM}Switch.open`, isDown: true, all: ['cgmes:model:EQ', 'cgmes:model:SSH'] })
-    expect(query).toContain('ORDER BY DESC(MIN(?v)) ?object').toContain('"cgmes:model:SSH"').toContain('OFFSET 50')
-    expect(objectsQuery({ type: 'urn:t', graphs: [] }, new Map())).toContain('ORDER BY LCASE(MIN(STR(?n)))')
+    const query = objectsQuery({ types: [`${CIM}Breaker`, `${CIM}Fuse`], graphs: ['cgmes:model:EQ'] }, new Map(), 1, { sort: `${CIM}Switch.open`, isDown: true, all: ['cgmes:model:EQ', 'cgmes:model:SSH'] })
+    expect(query).toContain('ORDER BY DESC(MIN(?v)) ?object').toContain('"cgmes:model:SSH"').toContain('OFFSET 50').toContain(`VALUES ?kind { <${CIM}Breaker> <${CIM}Fuse> }`)
+    expect(objectsQuery({ types: ['urn:t'], graphs: [] }, new Map())).toContain('ORDER BY LCASE(MIN(STR(?n)))')
   })
   it('take a value from the profile that creates the object', () => {
     const row = (graph, value) => ({ graph: uri(graph), object: uri('urn:a'), property: uri('urn:p'), value: literal(value) })
@@ -119,7 +136,7 @@ it('writes a line with the units, and ignores it in a file', () => {
   expect(readCsv(`${text}x,1\r\n`, [column]).problems).toEqual(['Line 4 has no identifier.'])
 })
 
-// [utest->dsn~ui-start~2]
+// [utest->dsn~ui-start~3]
 describe('the first page', () => {
   const set = (author, status, more = {}) => ({ author, status, into: 'main', closed: false, ...more })
   const sets = [set('anna', 'DRAFT'), set('anna', 'IN_REVIEW'), set('max', 'IN_REVIEW'), set('anna', 'APPROVED'), set('anna', 'REJECTED', { closed: true })]
@@ -150,8 +167,18 @@ describe('the table of the pages', () => {
       if (part) expect(titles, name).toContain(part)
     }
   })
-  it('has each page in the menu, or below an entry of the menu', () => {
-    const menu = MENU.flatMap(([, views]) => views)
+  // [utest->dsn~ui-menu~1]
+  it('shows only the entries that a role can use, and the page that is open', () => {
+    const names = (rights, view = 'start') => menuFor(rights, view).flatMap(([, views]) => views)
+    expect(names(['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'])).toEqual(MENU.flatMap(([, views]) => views))
+    expect(['calculation', 'datasets', 'rules'].filter((view) => names(['READ']).includes(view))).toEqual([])
+    // Each user can see the own permissions there.
+    expect(names(['READ'])).toContain('permissions')
+    expect(names(['READ'], 'rules')).toContain('rules')
+    expect(names(['READ', 'EDIT'], 'calculations')).toContain('calculation')
+  })
+  it('has each page in the menu, in the header, or below an entry of the menu', () => {
+    const menu = [...HEADER, ...MENU.flatMap(([, views]) => views)]
     expect(Object.keys(VIEWS).filter((name) => !menu.includes(areaOf(name)))).toEqual([])
     expect(RELOADS.map).toBe('Map')
   })

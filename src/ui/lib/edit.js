@@ -100,16 +100,6 @@ export const classesOf = (classes, type) => {
   return [...new Set([type, ...[...profiles].map((profile) => classIn(classes, type, profile)).filter(Boolean)])]
 }
 
-/** A class and all classes below it, from all profiles. */
-export function withSubclasses(classes, type) {
-  const found = new Set([type])
-  for (let size = 0; size !== found.size;) {
-    size = found.size
-    for (const [key, parents] of classes.parents) if (parents.some((parent) => found.has(parent))) found.add(key.slice(key.indexOf(' ') + 1))
-  }
-  return [...found]
-}
-
 /** The stored graphs in which the user can make an object of the class. */
 export const targetsFor = (models, classes, type) => models.filter((item) => rank(classes, type, item.graph) === 0)
 /** The graph for a new object, or an empty text if the user must select it. Boundaries and common data are never the first proposal. */

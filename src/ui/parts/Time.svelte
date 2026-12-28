@@ -1,6 +1,6 @@
 <script>
-  import { showTime } from '../lib/model.js'
+  import { showFullTime, showTime } from '../lib/model.js'
   let { time } = $props()
 </script>
 
-{#if time}<time datetime={time} title={`${time} (UTC)`}>{showTime(time)}</time>{/if}
+{#if time}<time datetime={time} title={`${showFullTime(time)}, in UTC: ${time}`}>{showTime(time)}</time>{/if}

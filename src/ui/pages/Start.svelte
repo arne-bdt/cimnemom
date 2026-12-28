@@ -1,15 +1,19 @@
 <script>
-  import { Button, Search } from 'carbon-components-svelte'
-  import { getSession, may, mayMerge } from '../lib/access.js'
+  import { Button } from 'carbon-components-svelte'
+  import { CONTENTS, getSession, may, mayMerge } from '../lib/access.js'
   import { read } from '../lib/api.js'
+  import { readContext } from '../lib/find.js'
   import * as model from '../lib/model.js'
   import { readChangeSets } from '../lib/reviews.js'
   import { countText, isDone, statusKind, statusSentence } from '../lib/rules.js'
   import { readEdits } from '../lib/session.js'
   import { cellOf, readProjects } from '../lib/projects.js'
+  import { usualTypes } from '../lib/objects.js'
   import { problemsOf, projectsOf, reviewsOf } from '../lib/start.js'
   import Loader from '../parts/Loader.svelte'
   import Marks from '../parts/Marks.svelte'
+  import SearchField from '../parts/SearchField.svelte'
+  import TypeTiles from '../parts/TypeTiles.svelte'
   import Time from '../parts/Time.svelte'
   /** The tasks of the user: find an object, continue the work, review changes, and see the problems in the data. */
   let { selection, data, navigate } = $props()
@@ -22,6 +26,16 @@
       const [sets, projects, reports] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal)])
       return { projects: projectsOf(projects), hasProjects: projects.length > 0, reviews: reviewsOf(sets, getSession(), mayMerge), report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
     }
+  })
+  const newer = $derived({ ...selection, ...model.NO_DETAILS, mas: [], scenarioTime: '', start: '', version: '' })
+  const loadTypes = $derived.by(() => {
+    const [now, wanted] = [data, newer]
+    return async () => { const { types, classes } = await readContext(now, wanted); return usualTypes(types, classes) }
+  })
+  const loadCommits = $derived.by(() => {
+    const { base } = data
+    const parameters = new URLSearchParams(model.versionParameters(selection.at))
+    return (signal) => read(`${base}/version/history?${parameters}`, signal)
   })
   const edits = $derived(readEdits().filter((edit) => edit.dataset === data.dataset))
   const problems = $derived(problemsOf(data.entries))
@@ -37,13 +51,15 @@
 {/snippet}
 
 <h1>{selection.dataset}</h1>
+<p>This is the model of a power grid{CONTENTS[data.session.content] ? `. ${CONTENTS[data.session.content][1]}` : '.'}</p>
 {#if !data.entries.length}
-  <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{#if !may('CONFIGURE')} A model administrator adds them.{/if}{:else if may('CONFIGURE')}First, <a href={link({ view: 'files' })}>add the schemas</a> of the profiles (RDFS files). Then a modeler can import the first files.{:else}A modeler can import the first files.{/if}</p>
+  <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{#if !may('CONFIGURE')} A model administrator adds them.{/if}{:else if may('CONFIGURE')}First, <a href={link({ view: 'datasets' })}>add the schemas</a> of the profiles (RDFS files). Then a modeler can import the first files.{:else}A modeler can import the first files.{/if}</p>
 {:else}
   <form class="search" onsubmit={(event) => { event.preventDefault(); if (text.trim()) navigate({ view: 'objects', search: text.trim() }) }}>
-    <Search bind:value={text} labelText="Name or identifier" placeholder="Name or identifier of an object, for example T1*" />
+    <SearchField id="search" selection={newer} {data} {navigate} bind:value={text} label="Name or identifier" placeholder="Name, type or identifier, for example T1*" />
     <Button type="submit" size="field">Search</Button>
   </form>
+  <Loader load={loadTypes}>{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={newer} />{/if}{/snippet}</Loader>
   <div class="tiles">
     <Loader {load}>
       {#snippet children({ projects, hasProjects, reviews, report })}
@@ -77,6 +93,13 @@
       <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], scenarioTime: newest })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
       <p><a href={link({ view: 'structure', mas: [], scenarioTime: newest })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], scenarioTime: newest })}>All types</a>{' '}<a href={link({ view: 'diagrams' })}>Diagrams and map</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
       {#if newest}<p class="quiet">Newest scenario time: <Time time={newest} /></p>{/if}
+    </section>
+    <section class="tile">
+      <h2>Last changes</h2>
+      <Loader load={loadCommits}>{#snippet children(commits)}
+        <ul>{#each commits.slice(0, MOST) as commit (commit.id)}<li><a href={link({ view: 'commit', commit: commit.id })}>{commit.message || `Commit ${commit.id.slice(-8)}`}</a> <span class="quiet">{commit.author}, <Time time={commit.time} /></span></li>{:else}<li>There is no change.</li>{/each}</ul>
+        {#if commits.length > MOST}<p><a href={link({ view: 'history' })}>History</a></p>{/if}
+      {/snippet}</Loader>
     </section>
   </div>
 {/if}

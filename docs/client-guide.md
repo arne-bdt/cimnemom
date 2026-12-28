@@ -34,7 +34,7 @@ curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels
 curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
 ```
 
-The start page `http://localhost:8080/` is the web interface. On the page "Files", you can make a dataset, add schemas, and import and export models. You can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Scenarios", you make and compare copies for studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
+The start page `http://localhost:8080/` is the web interface. On the page "Datasets and branches", you can make a dataset and add schemas. On the page "Import and export", you can import and export models. There, you can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Scenarios", you make and compare copies for studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 
@@ -77,6 +77,8 @@ To edit data in many steps, make a [temporary branch](design/versions.md#tempora
 curl -H "Content-Type: application/json" -d '{"from":"main","temporary":true}' http://localhost:8080/grid/version/branches
 curl -H "Content-Type: application/json" -d '{"into":"main","from":"temporary-..."}' http://localhost:8080/grid/version/merge
 ```
+
+With the member `into`, the server also remembers the branch into which you will save. `/{dataset}/version/edits` then lists [your own edits](design/versions.md#edits-of-a-user).
 
 To delete the last steps of a temporary branch, name the first step that must disappear. The header `If-Match` contains the newest commit of the branch:
 
@@ -133,7 +135,7 @@ In a browser, use `new EventSource(address)`. The [design](design/contexts.md#me
 
 ## Use the data in a different database
 
-On the page "Files", select the format JSON-LD or Jelly and export the context. With `curl`:
+On the page "Import and export", select the format JSON-LD or Jelly and export the context. With `curl`:
 
 ```text
 curl -OJ "http://localhost:8080/grid/context/data?format=jsonld&scenarioTime=2026-01-01T00:30:00Z"

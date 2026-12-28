@@ -7,7 +7,7 @@
   import { counted, readable } from '../lib/names.js'
   import { dataText } from '../lib/places.js'
   import { useTerms } from '../lib/terms.svelte.js'
-  import { showNumber } from '../lib/units.js'
+  import { largeChange, showNumber } from '../lib/units.js'
   import ObjectLink from './ObjectLink.svelte'
   import Profile from './Profile.svelte'
   import Table from './Table.svelte'
@@ -91,6 +91,7 @@
 {#snippet before()}{@render header('Before')}{/snippet}
 {#snippet after()}{@render header('After')}{/snippet}
 {#snippet difference()}{@render header('Difference')}{/snippet}
+{#snippet mark(row)}{const large = $derived(largeChange(row.before[0]?.value, row.after[0]?.value, row.after[0]?.datatype))}{#if large}<small class="outdated cell-note">▲ {large}</small>{/if}{/snippet}
 {#snippet choice(label, name, list)}
   {#if list.length > 1 || filter[name]}
     <Select size="sm" labelText={label} selected={filter[name]} on:update={(event) => event.detail !== filter[name] && select({ [name]: event.detail })}>
@@ -146,7 +147,7 @@
             {#if hasPlaces}<td>{placeText(object.graph)}</td>{/if}
             {#if columns.hasUnits}<td>{measure.scale.text}</td>{/if}
             <td class={columns.isNumber ? 'number' : 'text'}>{@render values(row, 'before')}</td><td class={columns.isNumber ? 'number' : 'text'}>{@render values(row, 'after')}</td>
-            {#if columns.hasDifference}<td class="number">{measure.isNumber && table.differenceOf(row) !== null ? showNumber(String(table.differenceOf(row)), measure.scale.shift) : ''}</td>{/if}
+            {#if columns.hasDifference}<td class="number">{measure.isNumber && table.differenceOf(row) !== null ? showNumber(String(table.differenceOf(row)), measure.scale.shift) : ''}{@render mark(row)}</td>{/if}
           {:else}
             <td><strong>{table.stateText(object)}</strong><Profile of={profileOf(object.graph)} /></td>
             {#if hasPlaces}<td>{placeText(object.graph)}</td>{/if}

@@ -30,18 +30,31 @@ function start(page, browserName) {
   const table = (name) => page.getByRole('region', { name, exact: true })
   const done = (text) => expect(page.locator('.bx--inline-notification--success').filter({ hasText: text })).toBeVisible()
   const area = async (name) => page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name, exact: true }).click()
+  const addSchemas = async (...names) => {
+    await page.locator('#schemas').setInputFiles(names.map(schema))
+    await done(names.at(-1))
+  }
+  /** Add schemas from a different page, and go to the import. */
+  const moreSchemas = async (...names) => {
+    await area('Datasets and branches')
+    await addSchemas(...names)
+    await area('Import and export')
+  }
   const files = async () => {
     await test.step('make a dataset with schemas', async () => {
-      await page.goto('/?view=files')
+      await page.goto('/?view=datasets')
       await page.getByLabel('Your name').fill('Zoë')
       await page.getByLabel('Name of the new dataset').fill(dataset)
       await page.getByRole('button', { name: 'Make a dataset' }).click()
       await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+      // The old address of the page "Files" opens the page for the exchange.
+      await page.goto(`/?view=files&dataset=${dataset}`)
       await expect(page.getByText('Do these steps in this sequence:')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Import models' })).toBeDisabled()
-      await page.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
-      await done('SteadyStateHypothesis')
+      await page.getByRole('link', { name: 'Add the schemas' }).click()
+      await addSchemas('Equipment', 'SteadyStateHypothesis')
       await expect(table('Schemas').getByRole('row')).toHaveCount(3)
+      await area('Import and export')
       await expect(page.getByRole('button', { name: 'Import models' })).toBeEnabled()
     })
     await test.step('import models', async () => {
@@ -50,7 +63,7 @@ function start(page, browserName) {
       await expect(table('Last imports and exports')).toContainText('Zoë')
     })
   }
-  return { problems, dataset, heading, table, done, area, files }
+  return { problems, dataset, heading, table, done, area, files, moreSchemas }
 }
 
 /** One user does the complete work of the first step: from an empty server to an export. */
@@ -60,13 +73,18 @@ test('a user can import, find, compare and export data', async ({ page, browserN
   await test.step('see the working data with local times', async () => {
     await area('Models')
     await expect(table('Data by scenario time').getByRole('row')).toHaveCount(3)
-    await expect(table('Data by scenario time')).toContainText('2026-01-01 01:30 +01:00')
+    await expect(table('Data by scenario time')).toContainText('2026-01-01 01:30')
+    // The time zone is in the bar, and not in each cell.
+    await expect(table('Data by scenario time')).not.toContainText('+01:00')
+    await expect(page.locator('.bar')).toContainText('Times: ')
   })
   await test.step('see each type only in the profile that creates it', async () => {
     await area('Data')
     const row = table('Types').getByRole('row').filter({ has: page.getByRole('link', { name: 'Breaker', exact: true }) })
     await expect(row).toContainText(/^Breaker\s*EQ\s*SSH\s*1\s*A mechanical switching device/)
-    // The list also contains the concrete classes without objects.
+    await expect(table('Types').getByRole('link', { name: 'Disconnector', exact: true })).toHaveCount(0)
+    // The list can also contain the concrete classes without objects.
+    await page.getByText('Only types with objects').click()
     await expect(table('Types').getByRole('link', { name: 'Disconnector', exact: true })).toBeVisible()
     await page.getByText('Only types with objects').click()
     await expect(table('Types').getByRole('link', { name: 'Disconnector', exact: true })).toHaveCount(0)
@@ -74,7 +92,37 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(table('Types').getByRole('link', { name: 'Substation', exact: true })).toHaveCount(0)
     await expect(row).toBeVisible()
     await page.getByLabel('Profile', { exact: true }).selectOption('')
-    await expect(table('Types that are only described').getByRole('row')).toHaveCount(2)
+    // SSH describes the transformer as equipment. The object is already in the number of the transformers.
+    await expect(table('Types that are only described')).toHaveCount(0)
+    await expect(table('Types').getByRole('link', { name: 'Equipment', exact: true })).toHaveCount(0)
+    await page.getByRole('searchbox', { name: 'Filter the types' }).fill('equipment')
+    await expect(table('Types').getByRole('link', { name: 'Equipment', exact: true })).toBeVisible()
+  })
+  // [utest->dsn~ui-usual-types~1]
+  await test.step('see the objects of the subtypes with the general type', async () => {
+    await page.getByRole('list', { name: 'Usual types' }).getByRole('link', { name: '1 Breaker', exact: true }).click()
+    await expect(heading('Breaker')).toBeVisible()
+    await page.goto(`/?dataset=${dataset}&view=objects&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#Switch')}`)
+    await expect(table('Objects').getByRole('link', { name: 'Breaker <b>1</b>' })).toBeVisible()
+    await page.goto(`/?dataset=${dataset}&view=objects`)
+  })
+  // [utest->dsn~ui-proposals~1]
+  await test.step('select a proposal of the search with the keyboard', async () => {
+    const search = page.getByRole('combobox', { name: 'Find an object', exact: true })
+    const proposals = page.getByRole('listbox', { name: 'Proposals' })
+    await search.fill('brea')
+    await expect(proposals.getByRole('option').first()).toContainText(/^Breaker\s*all 1 object/)
+    await expect(proposals.getByRole('option').nth(1)).toContainText('Breaker <b>1</b>')
+    await search.press('ArrowDown')
+    await search.press('ArrowDown')
+    await search.press('Enter')
+    await expect(heading('Breaker <b>1</b>')).toBeVisible()
+    await search.fill('nor')
+    await expect(proposals).toBeVisible()
+    await search.press('Escape')
+    await expect(proposals).toBeHidden()
+    await search.fill('')
+    await page.goto(`/?dataset=${dataset}&view=objects`)
   })
   await test.step('go through the structure of the grid', async () => {
     await page.getByRole('link', { name: 'Grid structure' }).click()
@@ -91,15 +139,15 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await page.goto(`/?dataset=${dataset}&view=objects`)
   })
   await test.step('open an object', async () => {
-    await page.getByRole('link', { name: 'Breaker', exact: true }).click()
+    await table('Types').getByRole('link', { name: 'Breaker', exact: true }).click()
     // A name from a file never becomes HTML.
     await page.getByRole('link', { name: 'Breaker <b>1</b>' }).click()
     await expect(heading('Breaker <b>1</b>')).toBeVisible()
     await expect(page.getByRole('rowheader', { name: 'Name', exact: true })).toHaveCount(1)
-    await expect(table('Values from cgmes:model:SSH')).toContainText('Open')
-    await table('Values from cgmes:model:EQ').getByRole('link', { name: 'North 110' }).click()
+    await expect(table('Values from the profile SSH')).toContainText('Open')
+    await table('Values from the profile EQ').getByRole('link', { name: 'North 110' }).click()
     await expect(heading('North 110')).toBeVisible()
-    await expect(table('Values from cgmes:model:EQ')).toContainText('missing')
+    await expect(table('Values from the profile EQ')).toContainText('missing')
     await expect(page.locator('details').filter({ hasText: 'Equipment container' })).toContainText('Breaker <b>1</b>')
   })
   await test.step('go back, and open the same address again', async () => {
@@ -119,16 +167,18 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(card).toHaveCount(0)
     // The pointer can already be on the link after the last click.
     await page.mouse.move(0, 0)
-    await table('Values from cgmes:model:EQ').getByRole('link', { name: 'North 110' }).hover()
+    await table('Values from the profile EQ').getByRole('link', { name: 'North 110' }).hover()
     await expect(page.getByRole('group', { name: 'Preview', exact: true })).toContainText('Voltage level')
     await page.mouse.move(0, 0)
   })
   // [utest->dsn~official-data~1]
   await test.step('mark the data as official', async () => {
-    await page.goto(`/?dataset=${dataset}&view=files`)
+    await page.goto(`/?dataset=${dataset}&view=datasets`)
     await expect(page.locator('.bar')).toContainText('Test data')
     await page.getByRole('button', { name: 'Mark as official data' }).click()
-    await expect(page.locator('.bar')).toContainText('Official data')
+    await expect(page.locator('.bar .content')).toHaveText('Official data')
+    // [utest->dsn~ui-version-names~1]
+    await expect(page.getByLabel('Version', { exact: true }).locator('option').first()).toHaveText('Official data (main)')
   })
   await test.step('see the result of the last selection, also if an older request is slow', async () => {
     let isFirst = true
@@ -138,7 +188,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
       await route.continue().catch(() => {})
     })
     await page.goto(`/?dataset=${dataset}&view=objects`)
-    await page.getByRole('searchbox', { name: 'Search for a name or an identifier' }).fill('North*')
+    await page.getByRole('combobox', { name: 'Search for a name or an identifier' }).fill('North*')
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     await expect(table('Objects that were found')).toContainText('North 110')
     await page.waitForTimeout(2000)
@@ -148,19 +198,19 @@ test('a user can import, find, compare and export data', async ({ page, browserN
   await test.step('search', async () => {
     await area('Data')
     const search = async (text) => {
-      await page.getByRole('searchbox', { name: 'Search for a name or an identifier' }).fill(text)
+      await page.getByRole('combobox', { name: 'Search for a name or an identifier' }).fill(text)
       await page.getByRole('button', { name: 'Search', exact: true }).click()
     }
     await search('*1')
     await expect(page.getByRole('status').filter({ hasText: 'objects' })).toHaveText('2 of 2 objects.')
     await page.getByRole('link', { name: 'Line 1' }).click()
-    await expect(table('Values from cgmes:model:EQ')).toContainText('1.5 Ω')
+    await expect(table('Values from the profile EQ')).toContainText('1.5 Ω')
     await area('Data')
     await search(BREAKER.slice(9))
     await expect(table('Objects that were found').getByRole('link')).toHaveText('Breaker <b>1</b>')
   })
   await test.step('see what a new import changed', async () => {
-    await area('Files')
+    await area('Import and export')
     await page.locator('#models').setInputFiles(data('eq-new-name.xml'))
     await done('eq-new-name.xml')
     await area('Models')
@@ -185,7 +235,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(page.getByRole('status').filter({ hasText: 'context' })).toHaveText('The context contains 2 models. Left out: 0. Missing: 0.')
   })
   await test.step('unload and load the branch', async () => {
-    await area('Files')
+    await area('Datasets and branches')
     await page.getByRole('button', { name: 'Unload', exact: true }).click()
     await expect(page.getByRole('dialog')).toContainText('no user can see its data')
     await page.getByRole('button', { name: 'Unload the branch' }).click()
@@ -197,6 +247,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await done('Load')
   })
   await test.step('export the models', async () => {
+    await area('Import and export')
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Export models' }).click()
     expect((await download).suggestedFilename()).toMatch(/\.cimxml\.zip$/)
@@ -224,7 +275,7 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
   const button = (name) => page.getByRole('button', { name, exact: true })
   const open = (parameters) => page.goto(`/?dataset=${dataset}&${parameters}`)
   const edit = async (name) => {
-    await page.getByRole('searchbox', { name: 'Search for a name or an identifier' }).fill(name)
+    await page.getByRole('combobox', { name: 'Search for a name or an identifier' }).fill(name)
     await button('Search').click()
     await table('Objects that were found').getByRole('link').first().click()
     await button('Edit').click()
@@ -239,21 +290,24 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
     await expect(page.getByRole('textbox', { name: /^Name/ })).toHaveCount(1)
     await page.getByLabel(/^r in Ω/).fill('2,5')
     await expect(page.getByText('Enter a number with a decimal point')).toBeVisible()
-    await expect(button('Apply')).toBeDisabled()
+    await expect(button('Add to your changes')).toBeDisabled()
     await page.getByLabel(/^r in Ω/).fill('2.5')
-    await button('Apply').click()
-    await expect(table('Values from cgmes:model:EQ')).toContainText('2.5 Ω')
+    // [utest->dsn~ui-large-change~1]
+    await expect(page.getByText(/large change/)).toBeVisible()
+    await button('Add to your changes').click()
+    await expect(table('Values from the profile EQ')).toContainText('2.5 Ω')
   })
   await test.step('add a value of a profile that knows only the general class', async () => {
     await page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Data', exact: true }).click()
     await edit('Transformer 1')
     await page.getByLabel('In service (necessary)').selectOption('false')
-    await button('Apply').click()
-    await expect(table('Values from cgmes:model:SSH')).toContainText(/In service\s*SSH\s*false/)
+    await button('Add to your changes').click()
+    await expect(table('Values from the profile SSH')).toContainText(/In service\s*SSH\s*false/)
   })
   await test.step('continue after the page was closed', async () => {
     await open('view=objects')
-    await page.getByRole('link', { name: 'Continue' }).click()
+    // [utest->dsn~ui-own-edits~1]
+    await page.getByRole('link', { name: 'Your changes (2)', exact: true }).click()
     await expect(table('Changes').getByRole('row').nth(1)).toHaveText(/^Line 1\s*AC line segment\s*r\s*EQ\s*Ω\s*1\.5\s*2\.5\s*1/)
   })
   await test.step('make an object with a link', async () => {
@@ -268,11 +322,11 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
     await page.getByLabel('Open (necessary)', { exact: true }).selectOption('false')
     await button('Add the object').click()
     await expect(heading('Breaker 2')).toBeVisible()
-    await expect(table('Values from cgmes:model:EQ')).toContainText('North 110')
-    await expect(table('Values from cgmes:model:SSH')).toContainText('Open')
+    await expect(table('Values from the profile EQ')).toContainText('North 110')
+    await expect(table('Values from the profile SSH')).toContainText('Open')
   })
   await test.step('see the links that a deletion makes incorrect, and undo it', async () => {
-    await table('Values from cgmes:model:EQ').getByRole('link', { name: 'North 110' }).click()
+    await table('Values from the profile EQ').getByRole('link', { name: 'North 110' }).click()
     await button('Edit').click()
     await button('Delete the object …').click()
     await expect(page.getByText('2 links to this object stay')).toBeVisible()
@@ -310,13 +364,13 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
     await open('view=objects')
     await edit('Breaker 2')
     await page.getByLabel('Name (necessary)', { exact: true }).fill('Wrong')
-    await button('Apply').click()
+    await button('Add to your changes').click()
     await expect(heading('Wrong')).toBeVisible()
     await changes()
     await button('Discard …').click()
     await button('Discard all changes').click()
     await expect(heading('Models').or(page.getByRole('heading', { level: 1 }))).toBeVisible()
-    await expect(page.getByText('You did not save')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /^Your changes/ })).toHaveCount(0)
   })
   expect(problems).toEqual([])
 })
@@ -411,7 +465,7 @@ test('a user can see and undo a saved commit', async ({ page, browserName }) => 
     await page.reload()
     await table('Decisions').getByText('Use the value before the commit').click()
     await button('Show the preview').click()
-    await expect(button('Save the undo')).toBeDisabled()
+    await expect(page.getByLabel('Name of the new branch')).toHaveValue(/-\d{4}-\d\d-\d\d$/)
     await page.getByLabel('Name of the new branch').fill('back')
     await button('Save the undo').click()
     await expect(heading('Review')).toBeVisible()
@@ -460,8 +514,8 @@ test('a user can undo steps that nobody saved', async ({ page, browserName }) =>
   const edit = async (label, value) => {
     await button('Edit').click()
     await page.getByLabel(label).first().fill(value)
-    await button('Apply').click()
-    await expect(table('Values from cgmes:model:EQ')).toContainText(value)
+    await button('Add to your changes').click()
+    await expect(table('Values from the profile EQ')).toContainText(value)
   }
   await files()
   await page.goto(`/?dataset=${dataset}&view=objects&search=Line`)
@@ -669,7 +723,7 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
     await page.getByRole('link', { name: 'Line 1' }).click()
     await button('Edit').click()
     await page.getByLabel(/^r in Ω/).fill('500')
-    await button('Apply').click()
+    await button('Add to your changes').click()
     await expect(heading('Line 1')).toBeVisible()
     await page.getByRole('link', { name: 'See and save the changes' }).click()
     await page.getByRole('link', { name: 'Validate the data with your changes' }).click()
@@ -705,6 +759,7 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
   const [one, two] = [`${dataset}-one`, `${dataset}-two`]
   await files()
   await test.step('set the time resolution of a profile', async () => {
+    await area('Datasets and branches')
     await page.getByLabel('Time resolution of SSH').selectOption('hourly')
     await page.getByLabel('Time zone for the start of a day').fill('Europe/Brussels')
     await button('Save the time resolutions').click()
@@ -782,13 +837,20 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
     })
     await expect(cell('Name')).toHaveValue('Pasted name')
     await cell('Normal open').fill('maybe')
-    await expect(page.getByRole('alert')).toContainText('Select true or false')
-    await expect(button('Apply')).toBeDisabled()
+    await expect(cell('Normal open')).toHaveAccessibleDescription(/Select true or false/)
+    await button('Go to the first one').click()
+    await expect(cell('Normal open')).toBeFocused()
+    await expect(button('Add to your changes')).toBeDisabled()
     await button('Cancel').click()
+    // The columns stay the same, and a link shows the name of its object.
+    await expect(cell('Equipment container')).toHaveValue('North 110')
+    await cell('Equipment container').fill('Nor')
+    await page.getByRole('listbox', { name: 'Objects' }).getByRole('option', { name: /^North 110/ }).click()
+    await expect(cell('Equipment container')).toHaveValue('North 110')
     await cell('Name').fill('Typed name')
-    await button('Apply').click()
-    await expect(page.getByText('1 object has new values.')).toBeVisible()
-    await expect(table('Objects as a table').getByRole('rowheader')).toHaveText('Typed name')
+    await button('Add to your changes').click()
+    await expect(page.getByText('1 object has new values in your copy.')).toBeVisible()
+    await expect(cell('Name')).toHaveValue('Typed name')
   })
   await test.step('import a file', async () => {
     const send = (text) => page.locator('#csv').setInputFiles({ name: 'breakers.csv', mimeType: 'text/csv', buffer: Buffer.from(text) })
@@ -796,8 +858,8 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
     await expect(page.getByText('Line 2 has no identifier.')).toBeVisible()
     await send(csv.replace('Breaker <b>1</b>', 'From a file'))
     await expect(page.getByText('This file changes 1 object.')).toBeVisible()
-    await button('Apply the file').click()
-    await expect(table('Objects as a table').getByRole('rowheader')).toHaveText('From a file')
+    await button('Add the file to your changes').click()
+    await expect(cell('Name')).toHaveValue('From a file')
     await page.getByRole('link', { name: 'See and save the changes' }).click()
     await expect(heading('Your changes')).toBeVisible()
     await expect(table('Changes')).toContainText('From a file')
@@ -822,7 +884,7 @@ test('a user can find an object with its name in a different system', async ({ p
   })
   await test.step('search for the name', async () => {
     await page.goto(`/?dataset=${dataset}&view=objects`)
-    await page.getByRole('searchbox', { name: 'Search for a name or an identifier' }).fill('471*')
+    await page.getByRole('combobox', { name: 'Search for a name or an identifier' }).fill('471*')
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     const row = table('Objects that were found').getByRole('row').nth(1)
     await expect(row).toContainText('GIS 4711')
@@ -834,18 +896,16 @@ test('a user can find an object with its name in a different system', async ({ p
 })
 
 test('a user can see objects on a diagram and on a map', async ({ page, browserName }) => {
-  const { problems, dataset, heading, table, done, area, files } = start(page, `picture-${browserName}`)
+  const { problems, dataset, heading, table, done, area, files, moreSchemas } = start(page, `picture-${browserName}`)
   const drawing = page.getByRole('application')
   await files()
   await test.step('see which data the views need', async () => {
     await area('Diagrams and map')
     await expect(page.getByText('It is usually in the profile GL.')).toBeVisible()
     await expect(page.getByText('It is usually in the profile DL.').first()).toBeVisible()
-    await area('Files')
   })
   await test.step('import positions', async () => {
-    await page.locator('#schemas').setInputFiles([schema('DiagramLayout'), schema('GeographicalLocation')])
-    await done('GeographicalLocation')
+    await moreSchemas('DiagramLayout', 'GeographicalLocation')
     await page.locator('#models').setInputFiles([data('dl.xml'), data('gl.xml')])
     await done('gl.xml')
   })
@@ -933,7 +993,7 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
 })
 
 test('a user can make a diagram of a grid without diagrams', async ({ page, browserName }) => {
-  const { problems, dataset, heading, done, area, files } = start(page, `make-${browserName}`)
+  const { problems, dataset, heading, done, area, files, moreSchemas } = start(page, `make-${browserName}`)
   const drawing = page.getByRole('application')
   const symbol = (name) => drawing.locator(`[data-symbol="${name}"]`)
   const make = async (name) => {
@@ -949,8 +1009,7 @@ test('a user can make a diagram of a grid without diagrams', async ({ page, brow
   const statements = async () => (await page.request.post(`/${dataset}/sparql`, { data: 'SELECT (COUNT(*) AS ?n) { GRAPH <cgmes:model:DL:example.org_south:20260101T003000Z> { ?s ?p ?o } }', headers: { 'Content-Type': 'application/sparql-query', Accept: 'text/csv' } })).text()
   await files()
   await test.step('import a grid with the results of a power flow', async () => {
-    await page.locator('#schemas').setInputFiles([schema('DiagramLayout'), schema('StateVariables')])
-    await done('StateVariables')
+    await moreSchemas('DiagramLayout', 'StateVariables')
     await page.locator('#models').setInputFiles([data('grid.xml'), data('sv.xml')])
     await done('sv.xml')
   })
@@ -1001,12 +1060,11 @@ const upperGrid = () => fileOf('upper.xml', Buffer.from(readFileSync(data('grid.
   .replaceAll('example.org/south', 'example.org/upper').replaceAll('>East<', '>Upper East<').replaceAll('>West<', '>Upper West<')))
 
 test('a diagram of two authorities is common data', async ({ page, browserName }) => {
-  const { problems, dataset, heading, table, done, files } = start(page, `shared-${browserName}`)
+  const { problems, dataset, heading, table, done, files, moreSchemas } = start(page, `shared-${browserName}`)
   const GRAPH = 'cgmes:common:DL:example.org_region:20260101T003000Z'
   const [SOUTH, UPPER] = ['mas=http%3A%2F%2Fexample.org%2Fsouth', 'mas=http%3A%2F%2Fexample.org%2Fupper']
   await files()
-  await page.locator('#schemas').setInputFiles([schema('DiagramLayout')])
-  await done('DiagramLayout')
+  await moreSchemas('DiagramLayout')
   await page.locator('#models').setInputFiles([fileOf('grid.xml', readFileSync(data('grid.xml'))), upperGrid()])
   await done('upper.xml')
   await test.step('enter an authority for the diagram', async () => {
@@ -1067,7 +1125,7 @@ test('a user sees that the data changed, and can let the view reload automatical
     const answer = await page.request.post(`/${dataset}/update`, { data: update, headers: { 'Content-Type': 'application/sparql-update' } })
     expect(answer.status(), await answer.text()).toBe(201)
   }
-  const values = table('Values from cgmes:model:EQ')
+  const values = table('Values from the profile EQ')
   await files()
   await expect(automatic).toHaveCount(0)
   await page.goto(`/?dataset=${dataset}&view=objects&search=Line`)
@@ -1128,7 +1186,7 @@ test('a user sees that the data changed, and can let the view reload automatical
     expect(answer.ok(), await answer.text()).toBe(true)
     await expect(notice).toContainText('The data changed: SSH')
     await button('Reload').click()
-    await expect(page.locator('details.selection > summary')).toContainText('2026-01-01 02:30 +01:00')
+    await expect(page.locator('details.selection > summary')).toContainText('2026-01-01 02:30')
   })
   expect(problems).toEqual([])
 })
@@ -1422,7 +1480,8 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
   // [utest->dsn~ui-calculation-overview~1]
   await test.step('see all calculations', async () => {
     await page.goto(`/?dataset=${dataset}`)
-    await area('Your calculations')
+    await area('Calculations')
+    await page.getByRole('link', { name: 'See all your calculations' }).click()
     await expect(heading('Your calculations')).toBeVisible()
     const row = table('Your calculations').getByRole('row').nth(1)
     await expect(row).toContainText(/^Capacity for connections.*successful.*Discard.*0:00:\d\d/)
@@ -1539,10 +1598,10 @@ test('a user can copy and extend a line of a bus-branch grid', async ({ page, br
     await expect(heading('Second')).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: 'Second T1', exact: true }).click()
     await expect(heading('Second T1')).toBeVisible()
-    await expect(table('Values from cgmes:model:TP')).toContainText('Node c')
+    await expect(table('Values from the profile TP')).toContainText('Node c')
   })
   await test.step('the form of a new terminal contains the topological node', async () => {
-    await table('Values from cgmes:model:EQ').getByRole('link', { name: 'Second', exact: true }).click()
+    await table('Values from the profile EQ').getByRole('link', { name: 'Second', exact: true }).click()
     await expect(heading('Second')).toBeVisible()
     await page.getByText('Add a part').click()
     await page.getByRole('list').getByRole('link', { name: 'Terminal', exact: true }).click()

@@ -41,7 +41,7 @@
     </Table>
     <div class="row">
       <TextInput size="sm" labelText="Time zone for the start of a day" helperText="For example Europe/Brussels" disabled={!canEdit} value={now.timeZone} on:input={(event) => { edited = { ...now, timeZone: `${event.detail ?? ''}` } }} />
-      {#if canEdit}<Button size="small" kind="tertiary" disabled={isBusy || !edited} on:click={() => save(settingsOf(now.timeZone, now.profiles))}>Save the time resolutions</Button>{/if}
+      {#if canEdit}<Button size="small" kind="tertiary" disabled={isBusy || !edited} on:click={() => save(settingsOf(now.timeZone, now.profiles))}>Save the time resolutions</Button>{#if !edited}<p class="reason" role="status">You changed no value.</p>{/if}{/if}
     </div>
   {/snippet}
 </Loader>

@@ -43,7 +43,7 @@
 
 <h1>Context</h1>
 <ContextForm entries={data.entries} {selection} {navigate} />
-<Loader {load}>
+<Loader {load} title="The context did not load">
   {#snippet children(report)}
     <p role="status">The context contains {counted(report.models.length, 'model')}. Left out: {report.leftOut.length}. Missing: {report.missing.length}.</p>
     {#if report.missing.length}

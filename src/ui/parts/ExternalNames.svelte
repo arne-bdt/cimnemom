@@ -84,7 +84,7 @@
         {#each authorities as item (item)}<SelectItem value={item} text={model.showAuthority(item)} />{/each}
       </Select>
     </div>
-    {#if system && problem}<p class="problem" role="status">{problem}</p>{/if}
+    {#if problem}<p class={system ? 'missing' : 'reason'} role="status">{problem}</p>{/if}
     <p><label class="bx--btn bx--btn--tertiary bx--btn--sm picker" for="external-names" aria-disabled={isBusy || Boolean(problem)}>Load names</label>
       <input class="hidden" id="external-names" type="file" accept=".csv,text/csv" disabled={isBusy || Boolean(problem)} onchange={choose} /></p>
   {/if}

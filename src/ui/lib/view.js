@@ -13,6 +13,15 @@ export async function openContext(data, selection, signal) {
   return { report, classes, graphs, ask: (sparql) => query(data.base, parameters, sparql, signal) }
 }
 
+const profileNames = new WeakMap()
+// [impl->dsn~ui-object~2]
+/** The titles of the profiles from the schemas of a version, for example "Core Equipment" for EQ. Without them, the page is still complete. */
+export function readProfileNames(data, selection) {
+  if (!profileNames.has(data)) profileNames.set(data, read(`${data.base}/schemas?${new URLSearchParams(model.versionParameters(selection.at))}`)
+    .then((list) => new Map(list.filter(({ title }) => title).map(({ name, title }) => [name, title.replace(/ (Vocabulary|Profile)$/i, '')])), () => new Map()))
+  return profileNames.get(data)
+}
+
 const BLOCK = 200
 /** Small queries, thus one address or one time limit is not a problem. */
 async function inBlocks(context, iris, sparql) {

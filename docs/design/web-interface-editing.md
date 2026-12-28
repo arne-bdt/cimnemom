@@ -9,7 +9,7 @@ Status: approved
 
 The first use of "Edit" makes a [temporary branch](versions.md#temporary-branches). The address of the page contains this branch as `at`, and the branch of the user as `into`. Thus the changes stay after a reload.
 
-The browser keeps the names of the temporary branches that the user did not save. The pages show a link to continue. If the server does not know the branch now, the page tells the user, because the server keeps these branches only in memory.
+The pages show a [link to the unsaved changes](#link-to-the-unsaved-changes). If the server does not know the branch now, the page tells the user, because the server keeps these branches only in memory.
 
 A user cannot edit a tag or an old commit. Each request contains the commit that the form shows. Thus a change in a different window causes an error and not a loss of data.
 
@@ -155,12 +155,12 @@ Covers:
 
 Needs: impl, utest
 
-### Time Resolutions on the Files Page
+### Time Resolutions in the Web Interface
 `dsn~ui-time-resolutions~1`
 
 Status: approved
 
-The files page shows the [settings](scenarios.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
+The page "Datasets and branches" shows the [settings](scenarios.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
 
 Covers:
 - `req~ui-time-resolutions~1`
@@ -168,18 +168,22 @@ Covers:
 Needs: impl, utest
 
 ### Table with Many Objects
-`dsn~ui-table~2`
+`dsn~ui-table~3`
 
 Status: approved
 
 Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 5,000 objects at most and shows 50 on each page. It shows eight of the [usual columns](web-interface-names.md#usual-columns), and the user can select different ones.
 
-A link is an identifier in the table, and the page shows the name of the object when the pointer is on it. Text from a spreadsheet goes to the selected cell and to the cells to the right of it and below it. The user must apply or cancel the inputs before the next page.
+The columns stay the same when the user starts to edit. The user changes the name in the first column. A table of a type also contains the objects of its [subtypes](web-interface-data.md#list-of-the-types).
 
-"Apply" sends all changes of the page as one update to the [temporary branch](#temporary-branch-for-changes).
+A cell with a link shows the name of the object. The user writes a part of a name and selects an object from the proposals, or enters an identifier. The proposals contain only the types that the schema permits. In a CSV file, a link is an identifier.
+
+The reason for an incorrect value is below its cell. A button above the table goes to the first one. Text from a spreadsheet goes to the selected cell and to the cells to the right of it and below it. The user must add or cancel the inputs before the next page.
+
+"Add to your changes" sends all changes of the page as one update to the [temporary branch](#temporary-branch-for-changes).
 
 Covers:
-- `req~ui-table~1`
+- `req~ui-table~2`
 
 Needs: impl, utest
 
@@ -224,5 +228,51 @@ A changed field has a colored line at its left side and the text "Before:" with 
 
 Covers:
 - `req~ui-changed-fields~1`
+
+Needs: impl, utest
+
+### Link to the Unsaved Changes
+`dsn~ui-own-edits~1`
+
+Status: approved
+
+The header of each page has the link "Your changes" while the user has unsaved changes in the dataset. It shows the number of the changed objects. If there are [too many changes](web-interface-history.md#limits-of-the-table), or if only other data changed, it shows no number. If the user has changes for more than one branch, the link opens a list of them.
+
+With a login, the page reads the [edits of the user](versions.md#edits-of-a-user) each time when it loads a version. This list replaces the list of the browser. Thus the user finds the changes in a different browser, and does not see the changes of the user before in the same browser. If the request fails, the list of the browser applies.
+
+Without a login, the service does not know the user, and only the browser keeps the list.
+
+Covers:
+- `req~ui-own-edits~1`
+
+Needs: impl, utest
+
+### Form to Save
+`dsn~ui-save-form~1`
+
+Status: approved
+
+If the user cannot change the branch, the form contains a name for a new branch. The proposal is the name of the user and the date, for example `mona-2026-12-27`. If this name exists, it gets a number. The user can enter a different name.
+
+The form is not visible while conflicts are open. After the save, the page for the review proposes the message of the newest commit as the title. It does not use the messages of merges.
+
+A form and a table have the button "Add to your changes". Only the page "Your changes" has the button "Save".
+
+Covers:
+- `req~ui-save-form~1`
+
+Needs: impl, utest
+
+### Large Changes
+`dsn~ui-large-change~1`
+
+Status: approved
+
+A number gets a mark if it changed by more than 50 % of the old value. The mark contains the size of the change. It is in the form, in the table for many objects and in the [table of the changes](web-interface-history.md#table-of-the-changes).
+
+If the old value is zero, there is no mark. Whole numbers, for example the position of a tap changer, also have none.
+
+Covers:
+- `req~ui-large-change~1`
 
 Needs: impl, utest

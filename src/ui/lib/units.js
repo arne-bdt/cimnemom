@@ -50,6 +50,41 @@ export function scaleOf(values, unit) {
   return { text: `${PREFIXES.get(exponent)}${unit.symbol}`, shift: unit.exponent - exponent }
 }
 
+/** For these numbers, the usual text with a power of ten is easier to read. */
+const [MAX_FIXED, DIGITS_OF_COLUMN, MAX_DECIMALS] = [1e7, 5, 6]
+// [impl->dsn~ui-decimals~1]
+/** The number of decimals for all numbers of one column, or null if each number keeps its own ones. The largest number gets five digits. */
+export function decimalsOf(values, shift = 0) {
+  const shown = values.filter(isNumber).map((value) => showNumber(value, shift)).filter((text) => !text.includes('·'))
+  const largest = Math.max(0, ...shown.map((text) => Math.abs(Number(text))))
+  const most = Math.max(0, ...shown.map((text) => (text.split('.')[1] ?? '').length))
+  if (!most || !largest || largest >= MAX_FIXED) return null
+  return Math.min(most, MAX_DECIMALS, Math.max(0, DIGITS_OF_COLUMN - 1 - Math.floor(Math.log10(largest))))
+}
+/** A small number that would become zero keeps its own decimals. */
+export function showFixed(value, shift = 0, decimals = null) {
+  const text = showNumber(value, shift)
+  if (decimals === null || !isNumber(text)) return text
+  const fixed = Number(text).toFixed(decimals)
+  return Number(fixed) || !Number(text) ? fixed : text
+}
+/** The unit and the decimals for the numbers of one column. */
+export function columnScale(values, unit) {
+  const scale = scaleOf(values, unit)
+  return { ...scale, decimals: decimalsOf(values, scale.shift) }
+}
+
+const LARGE = 0.5
+// [impl->dsn~ui-large-change~1]
+/** The relative change, for example "−93 %", if it is unusually large. Otherwise the text is empty. A step or a different count has no such mark. */
+export function largeChange(before, after, datatype = '') {
+  const [a, b] = [before, after].map((value) => `${value ?? ''}`.trim())
+  if (!isNumeric(datatype) || /#(?!float$|double$|decimal$)/.test(datatype) || !isNumber(a) || !isNumber(b) || !Number(a)) return ''
+  const share = (Number(b) - Number(a)) / Math.abs(Number(a))
+  if (Math.abs(share) <= LARGE) return ''
+  return share >= 9 ? `${Math.round(Number(b) / Number(a)).toLocaleString('en')} times the old value` : `${share < 0 ? '−' : '+'}${Math.round(Math.abs(share) * 100)} %`
+}
+
 const NUMBERS = /#(float|double|decimal|integer|int|long|short|byte|nonNegativeInteger|positiveInteger|unsigned\w+)$/
 export const isNumeric = (datatype = '') => NUMBERS.test(datatype)
 

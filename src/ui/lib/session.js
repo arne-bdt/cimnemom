@@ -3,7 +3,7 @@ import { change, read } from './api.js'
 
 /**
  * The edits that the user did not save. The data is in a temporary branch of the server. The browser only keeps the names,
- * thus the user can continue after the browser was closed.
+ * thus the user can continue after the browser was closed. With a login, the server also knows the names.
  */
 
 const EDITS = 'cimnemom.edits'
@@ -34,12 +34,21 @@ export function rememberEdit(edit, storage = localStorage) {
   storage.setItem(EDITS, JSON.stringify([...readEdits(storage), edit]))
 }
 
+// [impl->dsn~ui-own-edits~1]
+/** With a login, the list of the server replaces the list of the browser. Thus the user finds the edits of a different browser, and not those of a different user. */
+export async function syncEdits(dataset, signal, storage = localStorage) {
+  if (!getSession().login) return
+  const own = await read(`/${encodeURIComponent(dataset)}/version/edits`, signal)
+  storage.setItem(EDITS, JSON.stringify([...readEdits(storage).filter((edit) => edit.dataset !== dataset), ...own.map(({ branch, into }) => ({ dataset, into, branch }))]))
+}
+
 const branches = (dataset) => `/${encodeURIComponent(dataset)}/version/branches`
 
 /** Make a temporary branch, or use the edit of the same branch that exists. */
 export async function startEdit(dataset, into) {
+  await syncEdits(dataset)
   for (const edit of readEdits().filter((item) => item.dataset === dataset && item.into === into)) if (await exists(edit)) return edit
-  const { name } = await change(branches(dataset), { type: 'application/json', body: JSON.stringify({ from: into, temporary: true }) })
+  const { name } = await change(branches(dataset), { type: 'application/json', body: JSON.stringify({ from: into, temporary: true, into }) })
   const edit = { dataset, into, branch: name }
   rememberEdit(edit)
   return edit
@@ -51,10 +60,11 @@ export async function startEdit(dataset, into) {
  * @param fill sends the changes to the temporary branch
  */
 export async function startEditAt(dataset, into, commit, fill) {
+  await syncEdits(dataset)
   for (const edit of readEdits().filter((item) => item.dataset === dataset && item.into === into)) {
     if (await exists(edit)) throw new Error(`You have changes for the branch ${into} that nobody saved. Save or discard them first.`)
   }
-  const { name } = await change(branches(dataset), { type: 'application/json', body: JSON.stringify({ from: commit, temporary: true }) })
+  const { name } = await change(branches(dataset), { type: 'application/json', body: JSON.stringify({ from: commit, temporary: true, into }) })
   try {
     await fill(name)
   } catch (error) {
@@ -90,6 +100,18 @@ export async function createBranch(dataset, name, from) {
 export const deleteBranch = (dataset, name) => change(`${branches(dataset)}/${encodeURIComponent(name)}`, { method: 'DELETE' })
 export const problemOfBranch = (name, refs) => !name ? 'Enter a name for the branch.' : !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.startsWith('temporary-') ? 'Use letters, numbers, dots, hyphens and underscores.'
   : refs.some((ref) => ref.name === name) ? 'This name exists.' : ''
+
+// [impl->dsn~ui-save-form~1]
+/** A name for a new branch that is free, for example "mona-2026-12-27". */
+export function proposeBranch(user, refs, today = new Date()) {
+  const name = user.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+|-+$/g, '').slice(0, 60) || 'changes'
+  const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((part) => `${part}`.padStart(2, '0')).join('-')
+  const start = `${name.startsWith('temporary-') ? 'changes' : name}-${day}`
+  for (let number = 1; ; number++) {
+    const text = number > 1 ? `${start}-${number}` : start
+    if (!problemOfBranch(text, refs)) return text
+  }
+}
 
 /** A new identifier. The function randomUUID of the browser does not operate on a page without HTTPS. */
 export function newIdentifier() {

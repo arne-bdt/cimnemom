@@ -71,9 +71,12 @@ public final class VersionStore {
         private volatile UUID head;
         /** The time of the last use, from {@link System#nanoTime}. */
         private volatile long lastUse = System.nanoTime();
+        /** Who edits here, or null if this is not an edit. */
+        private final Edit edit;
 
-        private Temporary(UUID head) {
+        private Temporary(UUID head, Edit edit) {
             this.head = head;
+            this.edit = edit;
         }
     }
 
@@ -262,13 +265,45 @@ public final class VersionStore {
      */
     // [impl->dsn~temporary-branches~1]
     public String createTemporaryBranch(Selector from) {
+        return createEdit(from, null, null);
+    }
+
+    /**
+     * A temporary branch with the edits of one user.
+     *
+     * @param into    the branch that gets the changes later
+     * @param commit  the newest commit of the edit
+     * @param created the time of the start
+     */
+    public record Edit(String branch, String into, String author, UUID commit, Instant created) {
+    }
+
+    /**
+     * Make a temporary branch for the edits of a user. The user can find it again in {@link #edits}.
+     *
+     * @param into the usual branch that gets the changes later, or null if this is not an edit of a user
+     */
+    // [impl->dsn~own-edits~1]
+    public String createEdit(Selector from, String into, String author) {
         return write(() -> {
+            if (into != null) {
+                target(branches, "branch", into);
+            }
             var commit = resolve(from);
             state(commit.id());
-            var name = Selector.TEMPORARY + Uuid7.create(clock.instant());
-            temporary.put(name, new Temporary(commit.id()));
+            var now = clock.instant();
+            var name = Selector.TEMPORARY + Uuid7.create(now);
+            temporary.put(name, new Temporary(commit.id(), into == null ? null : new Edit(name, into, author, commit.id(), now)));
             return name;
         });
+    }
+
+    /** The edits of one user, with the newest one first. The list is not a use of the branches. */
+    // [impl->dsn~own-edits~1]
+    public List<Edit> edits(String author) {
+        return temporary.values().stream().filter(branch -> branch.edit != null && branch.edit.author().equals(author))
+                .map(branch -> new Edit(branch.edit.branch(), branch.edit.into(), author, branch.head, branch.edit.created()))
+                .sorted(Comparator.comparing(Edit::created).thenComparing(Edit::branch).reversed()).toList();
     }
 
     public boolean isBranch(String name) {

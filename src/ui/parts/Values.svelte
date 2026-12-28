@@ -3,11 +3,11 @@
   import { showTime } from '../lib/model.js'
   import { choiceName, readable } from '../lib/names.js'
   import { useTerms } from '../lib/terms.svelte.js'
-  import { isNumeric, scaleOf, showNumber } from '../lib/units.js'
+  import { isNumeric, scaleOf, showFixed } from '../lib/units.js'
   import ObjectLink from './ObjectLink.svelte'
   /**
    * The values of one property: links to objects, values of an enumeration, times, or numbers with their unit.
-   * @param scale the unit of a column. Then the cells show no unit, because the header shows it.
+   * @param scale the unit and the decimals of a column. Then the cells show no unit, because the header shows it.
    */
   let { values, property, names = new Map(), selection = null, scale = null, empty = '–', hasTypes = false } = $props()
   const terms = useTerms()
@@ -27,6 +27,6 @@
   {:else if value.datatype?.endsWith('#dateTime')}<time datetime={value.value} title={value.value}>{showTime(value.value)}</time>
   {:else if isNumber(value)}
     {const own = $derived(scale ?? scaleOf([value.value], term?.unit))}
-    <span class="quantity" title={`${value.value}${term?.unit ? ` ${term.unit.text}` : ''}`}>{showNumber(value.value, own.shift)}{scale || !own.text ? '' : ` ${own.text}`}</span>
+    <span class="quantity" title={`${value.value}${term?.unit ? ` ${term.unit.text}` : ''}`}>{showFixed(value.value, own.shift, own.decimals)}{scale || !own.text ? '' : ` ${own.text}`}</span>
   {:else}{value.value}{/if}
 {:else}<span class="quiet">{empty}</span>{/each}

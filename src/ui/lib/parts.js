@@ -1,5 +1,5 @@
-import { PREFIXES, inGraphs, iri, localName, profileOf } from '@cimnemom/cim'
-import { creatable, withSubclasses } from './edit.js'
+import { PREFIXES, inGraphs, iri, localName, profileOf, withSubclasses } from '@cimnemom/cim'
+import { creatable } from './edit.js'
 
 /**
  * Objects with their parts. A part is an object that must have a link to a different object, for example a terminal of a line.

@@ -25,4 +25,4 @@
 </script>
 
 {#if may('EDIT') && (isEdit(selection) || into)}<Button size="small" {kind} disabled={isBusy} on:click={start}>{@render children()}</Button>{/if}
-{#if problem}<Problem error={problem} />{/if}
+{#if problem}<Problem error={problem} title="The copy for your changes was not made" />{/if}

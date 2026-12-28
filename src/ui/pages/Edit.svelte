@@ -8,8 +8,8 @@
   import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
   import { factsQuery, identifier, linkCountsQuery, readFacts, readSearch, searchQuery } from '../lib/objects.js'
   import { useTerms } from '../lib/terms.svelte.js'
-  import { otherUnit } from '../lib/units.js'
-  import { homes, localName } from '@cimnemom/cim'
+  import { largeChange, otherUnit } from '../lib/units.js'
+  import { homes, localName, withSubclasses } from '@cimnemom/cim'
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
   import { openContext, readNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -69,7 +69,7 @@
   })
 
   const find = (result, field) => async (text) => {
-    const allowed = new Set(edit.withSubclasses(result.classes, field.range))
+    const allowed = new Set(withSubclasses(result.classes, field.range))
     const { context } = result
     const iri = identifier(text)
     if (iri) return { objects: [...(await readNames(context, [iri])).values()].filter((object) => allowed.has(object.type)), isComplete: true }
@@ -120,7 +120,7 @@
   <p>You can change data in a copy of a branch. Other users see your changes only after you save them.</p>
   <StartEdit {selection} {navigate} change={{}} kind="primary">Start to edit</StartEdit>
 {:else}
-  <Loader {load}>
+  <Loader {load} title="The form did not load">
     {#snippet children(result)}
       {#if result.choice}
         <h1>New object</h1>
@@ -179,7 +179,7 @@
                   {:else}
                     <TextInput size="sm" readonly labelText={labels.get(field.property)} value={isNew && field.name === 'IdentifiedObject.mRID' ? form.object.slice(9) : field.before.map((value) => value.value).join(', ')} />
                   {/if}
-                  {#if isChanged}<p class="before">Before: <Values values={field.before} property={field.property} names={result.names} empty="no value" /> <button type="button" class="copy" onclick={() => forget(key)}>Restore<span class="hidden">{' '}{labels.get(field.property)}</span></button></p>{/if}
+                  {#if isChanged}<p class="before">Before: <Values values={field.before} property={field.property} names={result.names} empty="no value" />{const large = $derived(field.kind === 'value' && !form.problems.has(key) ? largeChange(field.before[0]?.value, form.inputOf(section, field), field.datatype) : '')}{#if large}{' '}<strong class="outdated">▲ large change: {large}</strong>{/if} <button type="button" class="copy" onclick={() => forget(key)}>Restore<span class="hidden">{' '}{labels.get(field.property)}</span></button></p>{/if}
                   <Findings {findings} {selection} />
                 </div>
               {/each}
@@ -187,11 +187,13 @@
           </details>
         {/each}
         {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => labels.get(field.property)).join(', ')}. You can add them later.</p>{/if}
-        {#if problem}<Problem error={problem} />{/if}
+        {#if problem}<Problem error={problem} title="Your values were not added" />{/if}
+        {const reason = $derived(form.problems.size ? `Correct ${counted(form.problems.size, 'value')} first.` : form.changes.length ? '' : isNew ? 'Select the working data for the new object first.' : 'You changed no value.')}
         <div class="row">
-          <Button disabled={isBusy || form.problems.size > 0 || !form.changes.length} on:click={() => send(result, form.changes, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Apply'}</Button>
+          <Button disabled={isBusy || form.problems.size > 0 || !form.changes.length} on:click={() => send(result, form.changes, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Add to your changes'}</Button>
           <Button kind="secondary" disabled={isBusy} on:click={() => { entered = new Map(); navigate(isNew ? { ...model.NO_DETAILS, view: 'objects', type: selection.type } : { view: 'object' }) }}>Cancel</Button>
           {#if !isNew && !isDeleting}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { isDeleting = true }}>Delete the object …</Button>{/if}
+          {#if reason}<p class="reason" role="status">{reason}</p>{/if}
         </div>
         {#if isDeleting}
           <InlineNotification kind="warning" lowContrast hideCloseButton title={`Delete ${result.name || 'this object'}?`}

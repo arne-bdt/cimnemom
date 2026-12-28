@@ -59,6 +59,22 @@ Covers:
 
 Needs: impl, utest
 
+### Edits of a User
+`dsn~own-edits~1`
+
+Status: approved
+
+A client can add the member `into` to the request for a [temporary branch](#temporary-branches). It names the usual branch into which the user will save the changes. The server then keeps the author of the request together with the branch. If the usual branch does not exist, the status is 404. With `into`, a branch that is not temporary gets the status 400.
+
+`GET /{dataset}/version/edits` lists these branches of one author, with the newest one first. Each entry has the members `branch`, `into`, `author`, `commit` and `created`. The request does not count as a use of the branches, thus they disappear after the usual time.
+
+The author is the header `SPARQL-VC-Author`. Without this header, the list is empty. With a login, the NMM service [sets this header](login.md) for each request. Thus a user cannot read the list of a different user.
+
+Covers:
+- `req~own-edits~1`
+
+Needs: impl, utest
+
 ### Deletion of Steps
 `dsn~delete-steps~1`
 

@@ -16,7 +16,7 @@
 
 <h1>Before you continue</h1>
 <p class="notice">{text}</p>
-{#if problem}<Problem error={problem} />{/if}
+{#if problem}<Problem error={problem} title="This did not reach the service" />{/if}
 <div class="row">
   <Button size="small" disabled={isBusy} on:click={() => run(confirm)}>I accept</Button>
   <Button size="small" kind="tertiary" disabled={isBusy} on:click={() => run(logout)}>Log out</Button>

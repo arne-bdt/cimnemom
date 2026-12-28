@@ -120,11 +120,11 @@ describe('the table of the changes', () => {
   })
   it('tells for which times the data applies', () => {
     const period = (from, until) => showPeriod({ from, until }, 'Europe/Brussels')
-    expect(period('2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z')).toBe('from 2026-01-01 11:00 to 12:00 +01:00')
-    expect(period('2025-12-31T23:00:00Z', '2026-01-01T23:00:00Z')).toBe('from 2026-01-01 00:00 to 2026-01-02 00:00 +01:00')
+    expect(period('2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z')).toBe('from 2026-01-01 11:00 to 12:00')
+    expect(period('2025-12-31T23:00:00Z', '2026-01-01T23:00:00Z')).toBe('from 2026-01-01 00:00 to 2026-01-02 00:00')
     // The offset changes in this hour.
     expect(period('2026-10-25T00:00:00Z', '2026-10-25T01:00:00Z')).toBe('from 2026-10-25 02:00 +02:00 to 02:00 +01:00')
-    expect([period(), period('2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z'), period('2026-01-01T10:00:00Z')]).toEqual(['for all times', 'only at 2026-01-01 11:00 +01:00', 'from 2026-01-01 11:00 +01:00'])
+    expect([period(), period('2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z'), period('2026-01-01T10:00:00Z')]).toEqual(['for all times', 'only at 2026-01-01 11:00', 'from 2026-01-01 11:00'])
     expect(table.linesOf(loads, places).map(({ data, text: line }) => `${data}: ${line}`)).toEqual(['SSH of North: 1 new energy consumer, 2 energy consumers changed', 'EQ of North: 1 AC line segment changed'])
     expect(table.linesOf(loads, places)[1].period).toBe('for all times')
     expect(table.linesOf(loads, places)[0].period).toMatch(/^at 2 times from /)

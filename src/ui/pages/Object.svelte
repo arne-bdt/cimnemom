@@ -13,7 +13,7 @@
   import { isContainer } from '@cimnemom/hierarchy'
   import { localName, sourcesOf } from '@cimnemom/cim'
   import { branchOf, isEdit } from '../lib/session.js'
-  import { openContext, readNames } from '../lib/view.js'
+  import { openContext, readNames, readProfileNames } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Copy from '../parts/Copy.svelte'
   import Findings from '../parts/Findings.svelte'
@@ -47,14 +47,14 @@
         .sort((a, b) => localName(a.property).localeCompare(localName(b.property), 'en'))
       const iris = [...new Set([...factRows.filter((row) => row.value.type === 'uri').map((row) => row.value.value), ...linkRows.filter((row) => row.s.type === 'uri').map((row) => row.s.value)])]
       const isUsedBy = (name) => users.some((item) => localName(item.property) === name)
-      const [names, findings, places, links, external] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
+      const [names, findings, places, links, external, profileNames] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
         isUsedBy('DiagramObject.IdentifiedObject') ? Promise.all(sourcesOf(classes, graphs, 'DiagramObject').map((source) => ask(placesQuery(source, wanted.object)))) : [],
-        isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject)])
+        isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject), readProfileNames(now, wanted)])
       const results = new Set(now.entries.filter((entry) => entry.result).map((entry) => entry.data.data))
       await terms.load([...new Set(factRows.map((row) => row.property.value))])
       const voltage = factRows.some((row) => needsVoltage(terms.get(row.property.value)?.unit)) ? await findBaseVoltage(factRows, ask, graphs) : null
       title = object.name || names.get(wanted.object)?.label || localName(wanted.object)
-      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, report.models.filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage,
+      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, report.models.filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage, profileNames,
         diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })
@@ -63,8 +63,8 @@
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
 
 <ContextForm entries={data.entries} {selection} {navigate} isShort />
-<Loader {load}>
-  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external, voltage })}
+<Loader {load} title="The object did not load">
+  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external, voltage, profileNames })}
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
@@ -103,8 +103,8 @@
         {#if text}{' '}<span class="quiet" title={`Per unit, with the base power ${power} MVA${needsVoltage(terms.get(property).unit) ? ` and the base voltage ${voltage} kV` : ''}`}>{text}</span>{/if}
       {/snippet}
       {#each object.groups as group (group.graph)}
-        <h2><Profile of={group.profile} />{' '}{group.isHome ? 'creates this object' : 'adds more values'} <code class="quiet">{group.graph}</code></h2>
-        <div class="by-profile"><Table label={`Values from ${group.graph}`} columns={['Property', 'Profile', 'Value', 'Description']}>
+        <h2>{profileNames.get(group.profile) ?? 'Values from the profile'}{' '}<Profile of={group.profile} /></h2>
+        <div class="by-profile"><Table label={`Values from the profile ${group.profile}`} columns={['Property', 'Profile', 'Value', 'Description']}>
           {#each group.properties as item (item.property)}
             <tr><th scope="row"><Term iri={item.property} name={labels.get(item.property)} /></th><td><Profile of={group.profile} /></td>
               <td class="text"><Values values={item.values} property={item.property} {names} {selection} hasTypes />{@render relative(item)}<Findings findings={ofProperty(findings, item.property)} {selection} /></td>
@@ -112,6 +112,8 @@
           {/each}
         </Table></div>
       {/each}
+      <details><summary>Origin of the values</summary>
+        <ul>{#each object.groups as group (group.graph)}<li><Profile of={group.profile} />{' '}{group.isHome ? 'creates this object' : 'adds more values'}: <code>{group.graph}</code></li>{/each}</ul></details>
     {/if}
     {#if users?.length}
       <h2>Objects that refer to this object</h2>

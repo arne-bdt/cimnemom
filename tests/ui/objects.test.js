@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
 import { exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
+import { findTypes } from '../../src/ui/lib/find.js'
 import * as objects from '../../src/ui/lib/objects.js'
 import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
 import { iri, commonProperties, homes, rank, readClasses } from '@cimnemom/cim'
@@ -36,7 +37,7 @@ describe('the profile that creates an object', () => {
   })
 })
 
-// [utest->dsn~ui-types~2]
+// [utest->dsn~ui-types~3]
 it('counts each object one time, although more than one profile contains it', () => {
   const count = (graph, type, number) => ({ graph: uri(graph), type: uri(CIM + type), count: literal(`${number}`) })
   const types = objects.readTypes([count(SSH, 'Breaker', 7), count(EQ, 'Breaker', 7), count(SSH, 'Equipment', 3), count(EQ, 'Line', 2), count('cgmes:boundary:EQ', 'Line', 4)], classes)
@@ -46,6 +47,42 @@ it('counts each object one time, although more than one profile contains it', ()
   expect(objects.allTypes(types.filter(({ name }) => name !== 'Line'), classes).map(({ name, count, creators, describers, isCreated }) => [name, count, creators, describers, isCreated])).toEqual([
     ['Analog', 0, ['OP'], [], true], ['Breaker', 7, ['EQ'], ['SSH'], true], ['Equipment', 3, ['SSH'], ['SSH'], false], ['Line', 0, ['EQ', 'EQBD'], [], true], ['TopologicalNode', 0, ['TP'], [], true]])
   expect(objects.allTypes([], classes).map(({ name }) => name)).not.toContain('Equipment')
+})
+
+describe('a type with subtypes', () => {
+  // This schema has no class of CIM. The rules must operate for each RDFS file.
+  const own = (name, parent, isConcrete = true) => row('X', name, parent, isConcrete ? 'concrete' : '')
+  const schema = readClasses([own('Thing', null, false), own('Tool', 'Thing'), own('Saw', 'Tool'), own('Chain', 'Saw'), own('Plan', 'Thing')])
+  const type = (name, count, graph = 'cgmes:model:X') => ({ type: CIM + name, name, graphs: count ? [graph] : [], count, isCreated: true, creators: ['X'], describers: [] })
+  const types = objects.withSubtypes([type('Tool', 0), type('Saw', 2), type('Chain', 3, 'cgmes:common:X'), type('Plan', 9)], schema)
+  const find = (name) => types.find((item) => item.name === name)
+  // [utest->dsn~ui-types~3]
+  it('also counts the objects of its subtypes', () => {
+    expect(types.map(({ name, total, parts }) => [name, total, parts.map((part) => part.name)])).toEqual([['Chain', 3, []], ['Plan', 9, []], ['Saw', 5, ['Chain']], ['Thing', 14, ['Plan', 'Chain', 'Saw']], ['Tool', 5, ['Chain', 'Saw']]])
+    expect([find('Thing').isGeneral, find('Tool').isGeneral]).toEqual([true, undefined])
+    expect(objects.membersOf(find('Tool'))).toEqual({ types: ['Chain', 'Saw'].map((name) => CIM + name), graphs: ['cgmes:common:X', 'cgmes:model:X'] })
+    expect(objects.membersOf(type('Plan', 0) && { ...type('Plan', 0), parts: [] }).types).toEqual([`${CIM}Plan`])
+  })
+  it('does not count an object two times if a profile describes it with a more general class', () => {
+    const count = (graph, name, number) => ({ graph: uri(graph), type: uri(CIM + name), count: literal(`${number}`) })
+    const found = objects.withSubtypes(objects.allTypes(objects.readTypes([count(EQ, 'Breaker', 7), count(SSH, 'Equipment', 7)], classes), classes), classes)
+    expect(found.find(({ name }) => name === 'Equipment')).toMatchObject({ total: 7, isGeneral: true })
+  })
+  // [utest->dsn~ui-usual-types~1]
+  it('gives the usual types', () => {
+    expect(objects.usualTypes(types, schema).map(({ name }) => name)).toEqual(['Plan', 'Saw', 'Tool', 'Chain'])
+    const grid = readClasses([row('EQ', 'Equipment'), row('EQ', 'Switch', 'Equipment', 'concrete'), row('EQ', 'Breaker', 'Switch', 'concrete'), row('EQ', 'Load', 'Equipment', 'concrete'), row('EQ', 'Substation', null, 'concrete'), row('EQ', 'Terminal', null, 'concrete')])
+    const list = objects.withSubtypes([type('Switch', 1), type('Breaker', 5), type('Load', 3), type('Substation', 2), type('Terminal', 50)], grid)
+    expect(objects.usualTypes(list, grid).map(({ name, total }) => [name, total])).toEqual([['Substation', 2], ['Switch', 6], ['Load', 3]])
+  })
+  // [utest->dsn~ui-proposals~1]
+  it('is a proposal of the search', () => {
+    const named = (name, total, isGeneral) => ({ type: CIM + name, name, total, isGeneral })
+    const list = [named('LinearShuntCompensator', 46), named('ACLineSegment', 107), named('Line', 105), named('DCLine', 0), named('Conductor', 107, true), named('ConformLoad', 75)]
+    const names = (text) => findTypes(list, text).map(({ name }) => name)
+    expect(names('line*')).toEqual(['Line', 'ACLineSegment', 'LinearShuntCompensator'])
+    expect([names('ac line'), names('ACLineS'), names('con'), names('xyz'), names('*')]).toEqual([['ACLineSegment'], ['ACLineSegment'], ['ConformLoad', 'Conductor'], [], []])
+  })
 })
 
 // [utest->dsn~ui-profiles~1]
@@ -86,7 +123,7 @@ describe('the search', () => {
   })
 })
 
-// [utest->dsn~ui-object~1]
+// [utest->dsn~ui-object~2]
 describe('the facts of an object', () => {
   const fact = (graph, property, value) => ({ graph: uri(graph), property: uri(property), value })
   const breaker = [fact(SSH, TYPE, uri(`${CIM}Breaker`)), fact(EQ, TYPE, uri(`${CIM}Breaker`)), fact(SSH, `${CIM}Switch.open`, literal('true')), fact(EQ, NAME, literal('B1')), fact(SSH, NAME, literal('B1'))]
@@ -150,7 +187,7 @@ describe('the changes of a commit', () => {
   })
 })
 
-// [utest->dsn~ui-files~1]
+// [utest->dsn~ui-files~2]
 describe('the files', () => {
   it('have the addresses of the service', () => {
     expect([typeOf('a.ZIP'), typeOf('a.xml'), typeOf('a.rdf')]).toEqual(['application/zip', 'application/xml', 'application/xml'])
@@ -181,7 +218,7 @@ describe('the files', () => {
   })
 })
 
-// [utest->dsn~ui-load-branches~1]
+// [utest->dsn~ui-load-branches~2]
 it('loads and unloads a branch', () => {
   expect(loadPath('a b', 'main', true)).toBe('/datasets/a%20b/unload?branch=main')
   expect(loadPath('g', 'x', false)).toBe('/datasets/g/load?branch=x')

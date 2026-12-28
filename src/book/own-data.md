@@ -15,7 +15,7 @@ A SPARQL server loads RDF data and answers queries over HTTP. Two that work well
 
 ## With cimnemom
 
-The [README](https://github.com/arne-bdt/cimnemom#readme) shows how to start the server. To load files, use the page "Files" of its [web interface](./work-with-cimnemom#bring-in-your-data), or the commands in the [guide for clients](https://github.com/arne-bdt/cimnemom/blob/main/docs/client-guide.md#first-steps). Load the RDFS files of your profiles first. They tell cimnemom which values are numbers and which are [text](./numbers). ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP).
+The [README](https://github.com/arne-bdt/cimnemom#readme) shows how to start the server. To load files, use the page "Import and export" of its [web interface](./work-with-cimnemom#bring-in-your-data), or the commands in the [guide for clients](https://github.com/arne-bdt/cimnemom/blob/main/docs/client-guide.md#first-steps). Load the RDFS files of your profiles first. They tell cimnemom which values are numbers and which are [text](./numbers). ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP).
 
 cimnemom uses the same graph names as this book: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` and so on. So you can run the examples on your model without a change. If your dataset holds many grids or many hours, choose them in the address, for example `http://localhost:8080/grid/sparql?scenarioTime=2022-06-16T23:30:00Z&mas=http://svedala.sd/CGMES`. The query itself stays the same. All [boundaries](./boundaries) together are in `cgmes:boundary:EQ`, and common data is in `cgmes:common:EQ`.
 

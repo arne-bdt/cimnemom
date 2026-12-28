@@ -79,6 +79,24 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(BOSS, "GET", "/" + dataset + "/version/history", null).body()).doesNotContain("somebody");
     }
 
+    // [utest->dsn~own-edits~1]
+    @Test
+    void nobodySeesTheEditsOfOthers() throws Exception {
+        loadSecret();
+        var path = "/" + dataset + "/version/edits";
+        var name = json(as(BOSS, "POST", "/" + dataset + "/version/branches", "{\"temporary\":true,\"into\":\"main\"}", "Content-Type", JSON)).get("name").asString();
+        var own = json(as(BOSS, "GET", path, null));
+        assertThat(own.size()).isEqualTo(1);
+        assertThat(List.of(own.get(0).get("branch").asString(), own.get(0).get("into").asString())).containsExactly(name, "main");
+        // The header of a client never selects a different user.
+        assertThat(as(ANNA, "GET", path, null, "SPARQL-VC-Author", "boss").body()).isEqualTo("[]");
+        assertThat(as(READER, "GET", path + "?author=boss", null).body()).isEqualTo("[]");
+        assertThat(as(null, "GET", path, null).statusCode()).isEqualTo(401);
+        // The list of the branches does not contain the edit.
+        assertThat(as(ANNA, "GET", "/" + dataset + "/version/refs", null).body()).doesNotContain(name);
+        assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", "{\"name\":\"x\",\"into\":\"main\"}", "Content-Type", JSON).statusCode()).isEqualTo(400);
+    }
+
     // Reading
 
     // [utest->dsn~grants~4]
@@ -121,7 +139,7 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/data", List.of("data", "data?prefix=cgmes:model", "data?commit=" + changed));
         paths.put("/{dataset}/{function}/**", List.of("version/history", "version/history?branch=work", "version/commits/" + changed, "version/commits/" + changed + "/graphs",
                 "version/commits/" + changed + "/changes", "version/commits/" + head + "/changes", "version/changes?since=main&branch=work", "version/refs", "version/commits?since=main&branch=work",
-                "version/reverts?since=" + first + "&branch=work"));
+                "version/reverts?since=" + first + "&branch=work", "version/edits"));
         paths.put("/{dataset}/context", List.of("context?mas=" + encode(NORTH), "context?branch=work&mas=" + encode(NORTH)));
         paths.put("/{dataset}/models", List.of("models", "models?branch=work"));
         paths.put("/{dataset}/cimxml", List.of("cimxml?mas=" + encode(NORTH)));

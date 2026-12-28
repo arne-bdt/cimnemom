@@ -57,7 +57,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
   }
   const done = (page, text) => expect(page.locator('.bx--inline-notification--success').filter({ hasText: text })).toBeVisible()
 
-  const admin = await open(names.admin, '/?view=files')
+  const admin = await open(names.admin, '/?view=datasets')
   await test.step('an administrator makes a dataset and permissions', async () => {
     // The address is the same after the login.
     await admin.getByLabel('Name of the new dataset').fill(dataset)
@@ -65,6 +65,8 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
     await admin.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
     await done(admin, 'SteadyStateHypothesis')
+    await admin.goto(`/?view=files&dataset=${dataset}`)
+    await expect(admin.getByText('Your role does not permit an import.')).toBeVisible()
     await expect(admin.locator('#models')).toHaveCount(0)
     await admin.goto('/?view=permissions')
     // The tests of the other browsers change the same permissions at the same time. The server then rejects one change.
@@ -130,6 +132,8 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(anna.locator('main')).not.toContainText('SSH')
     await anna.goto(`/?view=files&dataset=${dataset}`)
     await expect(anna.locator('main')).toContainText('Only a model manager can change the branch main.')
+    await anna.getByRole('link', { name: 'Datasets and branches' }).click()
+    await expect(anna.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
     await expect(anna.getByRole('button', { name: 'Make a dataset' })).toHaveCount(0)
   })
   await test.step('a modeler saves an edit into a new branch', async () => {
@@ -138,10 +142,21 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await anna.getByRole('link', { name: 'Breaker <b>1</b>' }).click()
     await anna.getByRole('button', { name: 'Edit', exact: true }).click()
     await anna.getByLabel('Name (necessary)', { exact: true }).fill('Breaker of Anna')
-    await anna.getByRole('button', { name: /^Apply/ }).click()
+    await anna.getByRole('button', { name: 'Add to your changes' }).click()
     // The page opens the object after the server has the change.
     await expect(anna.getByRole('heading', { name: 'Breaker of Anna', level: 1 })).toBeVisible()
+    // [utest->dsn~ui-own-edits~1]
+    // The user finds the changes in a different browser, and a different user does not see them.
+    const other = await open(names.anna, `/?view=start&dataset=${dataset}`)
+    await other.getByRole('link', { name: 'Your changes (1)', exact: true }).click()
+    await expect(other.getByRole('region', { name: 'Changes', exact: true })).toContainText('Breaker of Anna')
+    await other.context().close()
+    await max.reload()
+    await expect(max.getByRole('navigation', { name: 'Pages', exact: true })).toBeVisible()
+    await expect(max.getByRole('link', { name: /^Your changes/ })).toHaveCount(0)
     await anna.getByRole('link', { name: 'See and save the changes' }).click()
+    // [utest->dsn~ui-save-form~1]
+    await expect(anna.getByLabel('Name of the new branch')).toHaveValue(new RegExp(`^${names.anna}-\\d{4}-\\d\\d-\\d\\d$`))
     await anna.getByLabel('Name of the new branch').fill('work')
     await anna.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(anna.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible()

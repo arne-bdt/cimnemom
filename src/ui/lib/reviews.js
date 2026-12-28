@@ -20,6 +20,9 @@ const post = (path, body, options) => change(path, { ...options, type: 'applicat
 export const propose = (base, body, options) => post(pathOf(base), body, options)
 export const addStep = (base, set, body, options) => post(`${pathOf(base)}/${encodeURIComponent(set.id)}`, body, options)
 
+/** A proposal for the title: the newest message of a user. The server writes the other messages. */
+export const titleFrom = (commits) => (commits.map(({ message }) => message.split('\n')[0].trim()).find((message) => message && !/^(Merge|Revert) /.test(message)) ?? '').slice(0, MAX_TITLE)
+
 export const isOpen = (set) => set.status === 'DRAFT' || set.status === 'IN_REVIEW'
 
 /** The steps that the user can do now. The server examines each step again. */

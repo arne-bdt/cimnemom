@@ -36,7 +36,7 @@
 
 {#if isShort}
   <details class="selection">
-    <summary>{selection.mas.length ? selection.mas.map(showAuthority).join(', ') : 'All authorities'}, {showTime(withTime(selection, entries).scenarioTime) || 'the only scenario time'}{selection.start ? `, newest ${selection.start}` : ''}{selection.version ? `, version ${selection.version}` : ''}</summary>
+    <summary>{selection.mas.length ? selection.mas.map(showAuthority).join(', ') : 'All authorities'}, {showTime(withTime(selection, entries).scenarioTime || scenarioTimes(entries)[0]) || 'no scenario time'}{selection.start ? `, newest ${selection.start}` : ''}{selection.version ? `, version ${selection.version}` : ''}</summary>
     {@render form()}
   </details>
 {:else}

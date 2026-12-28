@@ -109,7 +109,7 @@
 <p class="quiet">An undo makes a new commit with the opposite changes. The commit <code>{commit.id.slice(-8)}</code> stays in the history.</p>
 {#if commit.parents.length > 1}<p>This commit combined two versions. The undo cancels all changes that came from the other version. If you merge the same branch later, these changes do not come back. To get them back, undo the undo.</p>{/if}
 <div aria-live="polite">{#if isBusy}<InlineLoading description="Save the undo …" />{/if}{#if notice}<p class="problem">{notice}</p>{/if}</div>
-{#if problem}<Problem error={problem} />{/if}
+{#if problem}<Problem error={problem} title="The undo was not saved" />{/if}
 <Loader {load}>
   {#snippet children(content)}
     {#if content.conflicts}

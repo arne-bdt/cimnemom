@@ -1,14 +1,19 @@
 /** An error with the message and the code of the service. */
 export class ServiceError extends Error {
-  constructor(message, code, conflicts = [], reports = [], start = null) {
+  constructor(message, code, conflicts = [], reports = [], start = null, status = 0) {
     super(message)
     this.code = code
+    this.status = status
     this.conflicts = conflicts
     this.reports = reports
     /** The commit at which a client can make a branch to combine the changes. */
     this.start = start
   }
 }
+
+// [impl->dsn~ui-problems~1]
+/** A second try can help, for example after a break of the network. It cannot help if the request itself is not possible. */
+export const canRetry = ({ status = 0 }) => status < 400 || status >= 500 || [408, 429].includes(status)
 
 async function send(path, options) {
   let response
@@ -25,7 +30,7 @@ async function send(path, options) {
     throw new ServiceError('Your session ended. The page opens the login.', 'login')
   }
   const problem = await response.json().catch(() => ({}))
-  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations, problem.start)
+  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations, problem.start, response.status)
 }
 
 /** Read JSON from the service. */

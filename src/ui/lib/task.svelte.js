@@ -1,3 +1,5 @@
+import { canRetry } from './api.js'
+
 /** One action of the user at a time, with its message while it operates, and its problem. */
 export class Task {
   text = $state('')
@@ -17,6 +19,8 @@ export class Task {
     } catch (error) {
       const isOld = error.code === 'precondition_failed'
       this.problem = isOld ? new Error(this.#changed) : error
+      this.problem.action = text
+      if (!isOld && canRetry(error)) this.problem.retry = () => this.run(text, action)
       if (isOld) this.#reload()
     }
     this.text = ''

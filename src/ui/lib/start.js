@@ -4,7 +4,7 @@ import { isOpen } from './reviews.js'
 
 /** Functions for the first page. */
 
-// [impl->dsn~ui-start~2]
+// [impl->dsn~ui-start~3]
 /**
  * The change sets that are important for the user.
  * @param mayMerge tells if the user can change a branch

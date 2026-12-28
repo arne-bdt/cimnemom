@@ -3,11 +3,11 @@
 The general requirements are in [web-interface.md](web-interface.md).
 
 ### Start Page
-`req~ui-start~1`
+`req~ui-start~2`
 
 Status: approved
 
-The first page must show the open work of the user, the problems in the data and the available grids. It must let a user search for an object.
+The first page must show the open work of the user, the problems in the data and the available grids. It must also show the [usual types](#usual-types) and the last changes. It must let a user search for an object.
 
 Rationale: A user continues with a task, and does not start with a function of the program.
 
@@ -62,17 +62,17 @@ Covers:
 Needs: dsn
 
 ### Types of Objects
-`req~ui-types~2`
+`req~ui-types~3`
 
 Status: approved
 
 The web interface must show a sorted list of all concrete classes in the schemas. For each class, it must show the profiles, the number of objects in the context, and the description from the schema.
 
-The web interface must let a user select the classes of one profile, and only the classes with objects.
+The web interface must let a user select the classes of one profile. It must first show only the classes with objects, and let the user add the others.
 
-It must count each object one time, also if more than one profile contains it.
+An object of a subclass must also be an object of the more general class, in the number and in the list. The web interface must count each object one time, also if more than one profile contains it.
 
-Rationale: A user sees what a model contains before the user searches for one object.
+Rationale: A user sees what a model contains before the user searches for one object. A user who looks for loads does not know that the data contains only the subclasses.
 
 Covers:
 - `feat~web-interface~1`
@@ -110,11 +110,11 @@ Covers:
 Needs: dsn
 
 ### Search for Objects
-`req~ui-search~1`
+`req~ui-search~2`
 
 Status: approved
 
-The web interface must find objects by a part of the name, by a pattern with wildcards and by the identifier.
+The web interface must find objects by a part of the name, by a pattern with wildcards and by the identifier. It must also find types by their name. While the user writes, it must propose types and objects.
 
 Rationale: A user usually knows the name of the equipment, and an error message usually contains only the identifier.
 
@@ -222,5 +222,19 @@ The values that answer the question of the user must be the first ones. If a cal
 Covers:
 - `feat~web-interface~1`
 - `feat~power-flow~1`
+
+Needs: dsn
+
+### Usual Types
+`req~ui-usual-types~1`
+
+Status: approved
+
+The web interface must show the usual equipment with the number of its objects. This must operate with each schema that the dataset contains.
+
+Rationale: The complete list of the types is long. Most users look for only some of them.
+
+Covers:
+- `feat~web-interface~1`
 
 Needs: dsn

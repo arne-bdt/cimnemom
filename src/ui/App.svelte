@@ -1,18 +1,23 @@
 <script>
   import { Content, Header, HeaderUtilities, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
-  import { query, read, readWithCommit } from './lib/api.js'
+  import { canRetry, query, read, readWithCommit } from './lib/api.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from '@cimnemom/cim'
   import Card from './parts/Card.svelte'
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
   import Notice from './parts/Notice.svelte'
+  import SearchField from './parts/SearchField.svelte'
   import Updates from './parts/Updates.svelte'
   import { eventsAddress } from './lib/refresh.js'
   import { APPEARANCE, NAMES, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
   import { CONTENTS, confirmNotice, logout, readSession, setSession } from './lib/access.js'
-  import { isEdit, readEdits, forgetEdit } from './lib/session.js'
-  import { gridName } from './lib/projects.js'
+  import { isEdit, readEdits, forgetEdit, syncEdits } from './lib/session.js'
+  import { countChanges } from './lib/changes.js'
+  import { defaultDataset, rememberDataset } from './lib/datasets.js'
+  import { gridName, readProjects } from './lib/projects.js'
+  import { readChangeSets } from './lib/reviews.js'
+  import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { FIRST, VIEWS, bookOf, keyOf } from './lib/views.js'
 
@@ -106,12 +111,14 @@
       settingList ??= await readSettings(session.login, storage)
       next.datasets = await read('/datasets', signal)
       if (!next.dataset && next.datasets.length) {
-        next.dataset = next.datasets[0]
-        // The first dataset can be a scenario, and its branches are not protected.
-        next.session = await readSession(next.dataset, signal)
+        const first = await defaultDataset(next.datasets, (name) => readSession(name, signal), storage)
+        next.dataset = first.dataset
+        next.session = first.session
         setSession(next.session)
       }
       if (next.dataset) {
+        // Without the list of the server, the list of the browser applies.
+        await syncEdits(next.dataset, signal).catch((error) => { if (error.name === 'AbortError') throw error })
         next.base = `/${encodeURIComponent(next.dataset)}`
         version = new URLSearchParams(model.versionParameters(at))
         try {
@@ -127,7 +134,10 @@
         let classes
         next.schema = () => classes ??= query(next.base, version, CLASSES).then(readClasses)
       }
-      if (next.dataset) terms.use(next, version)
+      if (next.dataset) {
+        terms.use(next, version)
+        rememberDataset(next.dataset, next.session, storage)
+      }
       data = next
       problem = null
     } catch (error) {
@@ -144,16 +154,48 @@
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
   /** The name of a calculated grid of the future, or null. */
   const grid = $derived(!isEdit(selection) && selection.at.startsWith('branch=temporary-') ? gridName(selection.at.slice(7)) : null)
-  /** The changes that the user did not save, if the user does not edit now. */
-  const openEdits = $derived.by(() => { void data; void address; return isEdit(selection) ? [] : readEdits().filter((edit) => edit.dataset === data?.dataset) })
+  // [impl->dsn~ui-own-edits~1]
+  /** The changes that the user did not save. The user can also open the address of an edit that this browser does not know. */
+  const edits = $derived.by(() => {
+    if (!data?.dataset) return []
+    void address
+    const known = readEdits().filter((edit) => edit.dataset === data.dataset)
+    const now = isEdit(selection) && !isGone ? { dataset: data.dataset, branch: selection.at.slice(7), into: selection.into } : null
+    return now ? [now, ...known.filter((edit) => edit.branch !== now.branch)] : known
+  })
+  /** The number of the changed objects in each edit, or null if the page does not know it. */
+  let counts = $state.raw(new Map())
+  const editKeys = $derived(JSON.stringify(edits.map(({ branch, into }) => ({ branch, into }))))
+  $effect(() => {
+    const [base, list, request] = [data?.base, JSON.parse(editKeys), new AbortController()]
+    Promise.all(list.map(async (edit) => {
+      const count = await countChanges(base, edit, request.signal).catch((error) => { if (error.code === 'not_found') forgetEdit(data.dataset, edit.branch); return null })
+      return [edit.branch, count]
+    })).then((found) => { if (!request.signal.aborted) counts = new Map(found) })
+    return () => request.abort()
+  })
+  const shownEdits = $derived(isEdit(selection) ? edits.slice(0, 1) : edits)
+  const editCount = $derived(shownEdits.length && shownEdits.every(({ branch }) => typeof counts.get(branch) === 'number') ? shownEdits.reduce((sum, { branch }) => sum + counts.get(branch), 0) : null)
+  const editLink = $derived(shownEdits.length === 1 ? { at: `branch=${shownEdits[0].branch}`, into: shownEdits[0].into } : { at: selection.at, into: selection.into })
   /** While the data of a different version loads, the messages would not agree with the page. */
   const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(data.base, selection) : null)
   const Page = $derived(files[`./pages/${view.page}.svelte`])
   const current = $derived(data && { ...selection, dataset: data.dataset })
+  // [impl->dsn~ui-version-names~1]
+  /** The titles of the projects and the change sets. The page does not wait for them. */
+  let titles = $state.raw(NO_TITLES)
+  $effect(() => {
+    const [now, request] = [data, new AbortController()]
+    if (!now?.base || now.problem) return
+    Promise.all([readProjects(now.base, {}, request.signal), readChangeSets(now.base, request.signal)].map((answer) => answer.catch(() => []))).then(([projects, sets]) => {
+      if (!request.signal.aborted) titles = titlesOf(projects, sets, now.session?.content)
+    })
+    return () => request.abort()
+  })
   const versions = $derived.by(() => {
-    const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${ref.type} ${ref.name}${ref.loaded === false ? ' (not loaded)' : ''}` }))
+    const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${versionName(`${ref.type}=${ref.name}`, titles)}${ref.loaded === false ? ' – not loaded' : ''}` }))
     const key = selection.at || 'branch=main'
-    return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `your changes for ${selection.into}` : grid?.name ?? key.replace('=', ' ') }]
+    return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `Your changes for ${selection.into}` : grid?.name ?? versionName(key, titles) }]
   })
   // [impl->dsn~ui-pages~1]
   let isMenuOpen = $state(false)
@@ -186,10 +228,11 @@
   {#if !session?.notice}<button type="button" class="user opener" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}>Menu</button>{/if}
   {#if data?.datasets.length && !session?.notice}
     <form class="find" role="search" onsubmit={find}>
-      <input type="search" bind:this={searchField} bind:value={searched} aria-label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find an object (key /)" />
+      <SearchField id="find" selection={{ ...current, type: '' }} {data} {navigate} bind:field={searchField} bind:value={searched} label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find an object (key /)" />
     </form>
   {/if}
   <HeaderUtilities>
+    {#if edits.length && !session?.notice}<a class="user own-changes" href={link({ ...editLink, dataset: data.dataset, view: 'changes' })} aria-current={selection.view === 'changes' ? 'page' : undefined}>Your changes{editCount === null ? '' : ` (${editCount.toLocaleString('en')})`}</a>{/if}
     {#if session?.login}<a class="user name" href={link({ view: 'settings' })} title="Your settings">{session.name}</a>
       <button class="user" type="button" onclick={() => logout().catch((error) => { problem = error })}>Log out</button>{/if}
   </HeaderUtilities>
@@ -197,12 +240,12 @@
 {#if session?.notice}
 <Content><Notice text={session.notice} confirm={async () => { await confirmNotice(session.notice); reloads++ }} {logout} /></Content>
 {:else}
-<Menu {selection} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
+<Menu {selection} {session} logout={() => logout().catch((error) => { problem = error })} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
 
 <Content>
   <div class="bar">
     {#if data?.datasets.length}
-      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: selection.view === 'files' ? 'files' : FIRST })}>
+      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets'].includes(selection.view) ? selection.view : FIRST })}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
@@ -211,6 +254,7 @@
       </Select>
     {/if}
     {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
+    <span class="zone quiet">Times: {model.zoneName()}</span>
     <button type="button" class="help" aria-expanded={hasHelp} onclick={() => { hasHelp = !hasHelp }}>Help</button>
   </div>
   {#if hasHelp}
@@ -224,15 +268,11 @@
   {#if data && grid}
     <div class="editing" role="status">You see {grid.name}. It is a calculation, thus you cannot change it. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>{grid.view === 'projects' ? 'Show the projects' : 'Adopt or discard it'}</a></div>
   {/if}
-  {#each openEdits as edit (edit.branch)}
-    <div class="editing">You did not save your changes for the branch {edit.into}.
-      <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue</a></div>
-  {/each}
-  {#if settingProblem && selection.view !== 'settings'}<Problem error={settingProblem} />{/if}
+  {#if settingProblem && selection.view !== 'settings'}<Problem error={settingProblem} title="The setting was not saved" />{/if}
   {#if isBusy && !data}
     <Loading withOverlay={false} small description="Loading" />
   {:else if problem}
-    <Problem error={problem} />
+    <Problem error={problem} title="The page did not load" retry={() => reloads++} />
   {:else if grid && data.problem?.code === 'not_found'}
     <h1>This result does not exist now</h1>
     <p>The server keeps a calculated result only for some time. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>Calculate it again</a></p>
@@ -241,13 +281,14 @@
     <p>The server keeps changes in its memory until you save them. It deletes them after some time without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
   {:else if needsData && !isLoaded}
     <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
-    <p>Its data is in the database, but not in the memory of the server. {#if session?.rights.includes('EDIT') || session?.rights.includes('CONFIGURE')}<a href={model.writeSelection({ ...current, view: 'files' })}>Load the branch</a>{:else}Ask a modeler to load the branch.{/if}</p>
+    <p>Its data is in the database, but not in the memory of the server. {#if session?.rights.includes('EDIT') || session?.rights.includes('CONFIGURE')}<a href={model.writeSelection({ ...current, view: 'datasets' })}>Load the branch</a>{:else}Ask a modeler to load the branch.{/if}</p>
     {#if selection.calculation}<p>The page shows your calculation after somebody loads the branch. The calculation stays in <a href={link({ view: 'calculations' })}>your calculations</a> until the next start of the server.</p>{/if}
   {:else if needsData && data.problem}
-    <Problem error={data.problem} />
+    <Problem error={data.problem} title={`The data of ${versions.find(({ key }) => key === (selection.at || 'branch=main'))?.text ?? selection.at} did not load`} retry={canRetry(data.problem) ? () => reloads++ : undefined} />
+    {#if data.problem.code === 'not_found' && selection.at}<p><a href={link({ view: FIRST, at: '', into: '' })}>Show the current data</a></p>{/if}
   {:else if !data.datasets.length && !view.isGlobal}
     <h1>Welcome</h1>
-    <p>There is no dataset. {#if session?.rights.includes('CONFIGURE')}<a href="?view=files">Make the first dataset and import files</a>.{:else}A model administrator can make the first dataset.{/if}</p>
+    <p>There is no dataset. {#if session?.rights.includes('CONFIGURE')}<a href="?view=datasets">Make the first dataset</a>.{:else}A model administrator can make the first dataset.{/if}</p>
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
     {#key keyOf(selection)}

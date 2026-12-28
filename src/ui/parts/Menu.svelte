@@ -1,12 +1,12 @@
 <script>
   import * as model from '../lib/model.js'
-  import { MENU, VIEWS, areaOf } from '../lib/views.js'
+  import { VIEWS, areaOf, menuFor } from '../lib/views.js'
   /** The menu. On a small screen, a button opens it. */
-  let { selection, isOpen, close } = $props()
+  let { selection, session, isOpen, close, logout } = $props()
 </script>
 
 <nav id="menu" class={['menu', isOpen && 'open']} aria-label="Pages">
-  {#each MENU as [group, views] (group)}
+  {#each menuFor(session?.rights ?? [], selection.view) as [group, views] (group)}
     <h2 id={`menu-${group}`}>{group}</h2>
     <ul aria-labelledby={`menu-${group}`}>
       {#each views as view (view)}
@@ -14,5 +14,7 @@
       {/each}
     </ul>
   {/each}
+  <!-- The header of a small screen has no space for this. -->
+  {#if session?.login}<div class="account"><h2 id="menu-account">{session.name}</h2><button type="button" onclick={logout}>Log out</button></div>{/if}
 </nav>
 {#if isOpen}<button type="button" class="shade" aria-label="Close the menu" onclick={close}></button>{/if}

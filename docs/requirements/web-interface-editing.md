@@ -128,13 +128,13 @@ Covers:
 Needs: dsn
 
 ### Change Many Objects in a Table
-`req~ui-table~1`
+`req~ui-table~2`
 
 Status: approved
 
 The web interface must show the objects of one type in a table. It must let the user change the cells and paste cells from a spreadsheet.
 
-The rules for the values must be the same as in the form.
+The rules for the values must be the same as in the form. The columns must stay the same when the user starts to edit. A link must show the name of its object. The reason for an incorrect value must be at its cell.
 
 Rationale: A user frequently changes the same property of many objects.
 
@@ -185,6 +185,49 @@ Status: approved
 The form must mark each changed field, and it must show the old value next to it. The web interface must let a user go back to the old value of one field.
 
 Rationale: A user sees an incorrect input before the user saves it.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Find Unsaved Changes Again
+`req~ui-own-edits~1`
+
+Status: approved
+
+While a user has unsaved changes, each page must show a link to them. With a login, the user must also find them in a different browser. No other user must see them in a list.
+
+Rationale: Unsaved work that nobody finds is lost work.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~parallel-work~1`
+
+Needs: dsn
+
+### Simple Way to Save
+`req~ui-save-form~1`
+
+Status: approved
+
+The page that saves changes must propose a name for a new branch. The page for a review must propose a title.
+
+Rationale: The name of a branch is not important for most users, and it must not stop them.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Mark for a Large Change
+`req~ui-large-change~1`
+
+Status: approved
+
+The web interface must mark a changed number that is very different from the old one. The user must be able to save it all the same.
+
+Rationale: A decimal point in the wrong position gives a correct number with a wrong value.
 
 Covers:
 - `feat~web-interface~1`

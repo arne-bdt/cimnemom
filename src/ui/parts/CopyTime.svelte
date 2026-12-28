@@ -46,5 +46,5 @@
     <input class="bx--text-input bx--text-input--sm" {id} type="datetime-local" required value={toLocal(to)} onchange={(event) => { entered = toUtc(event.currentTarget.value) }} /></div>
   <Button type="submit" size="small" disabled={Boolean(task.text || problem || nameProblem)}>{grid ? 'Make the branch' : 'Copy the data'}</Button>
 </form>
-{#if problem && to}<p class="missing" role="status">{problem}</p>{/if}
+{#if problem}<p class={to ? 'missing' : 'reason'} role="status">{problem}</p>{/if}
 {#if task.problem}<Problem error={task.problem} />{/if}

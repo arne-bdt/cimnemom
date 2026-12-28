@@ -1,13 +1,19 @@
 <script>
   import { InlineLoading } from 'carbon-components-svelte'
+  import { canRetry } from '../lib/api.js'
   import { startLoading } from '../lib/loading.js'
   import Problem from './Problem.svelte'
-  /** Load data for a part of a page. The function gets a signal that stops the requests of an old selection. */
-  let { load, children } = $props()
+  /**
+   * Load data for a part of a page. The function gets a signal that stops the requests of an old selection.
+   * @param title tells what did not load if there is a problem
+   */
+  let { load, children, title = 'This content did not load' } = $props()
+  let tries = $state(0)
   let result = $state.raw(null)
   let error = $state.raw(null)
   let isBusy = $state(true)
   $effect(() => {
+    void tries
     const request = new AbortController()
     const stop = startLoading()
     isBusy = true
@@ -21,7 +27,7 @@
 {#if isBusy && !result && !error}
   <InlineLoading description="Loading …" />
 {:else if error}
-  <Problem {error} />
+  <Problem {error} {title} retry={canRetry(error) ? () => { tries++ } : undefined} />
 {:else if result}
   <div aria-busy={isBusy}>{@render children(result)}</div>
 {/if}

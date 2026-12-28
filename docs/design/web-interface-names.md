@@ -117,3 +117,19 @@ Covers:
 - `req~ui-preview~1`
 
 Needs: impl, utest
+
+### Decimals of a Column
+`dsn~ui-decimals~1`
+
+Status: approved
+
+All numbers of a column get the same number of decimals. The largest number of the page gets five digits, and there are never more decimals than in the data. For example, a column with 749.661 and 56.2244 shows 749.66 and 56.22.
+
+A small number that would become zero keeps its own digits. If a number has more than seven digits before the decimal point, all numbers keep their own decimals.
+
+The switch "Show all digits" shows the numbers without this limit. The complete number is also visible when the pointer is on it. A field for an input always contains the complete number.
+
+Covers:
+- `req~ui-decimals~1`
+
+Needs: impl, utest

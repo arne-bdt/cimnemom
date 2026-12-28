@@ -3,7 +3,7 @@
   import { may, mayMerge } from '../lib/access.js'
   import { changesSince, describeChanges, merge } from '../lib/changes.js'
   import * as model from '../lib/model.js'
-  import { MAX_TITLE, addStep, propose, readChangeSet, readChangeSets } from '../lib/reviews.js'
+  import { MAX_TITLE, addStep, propose, readChangeSet, readChangeSets, titleFrom } from '../lib/reviews.js'
   import { otherText } from '../lib/places.js'
   import { readProjects } from '../lib/projects.js'
   import { branchOf, readAuthor } from '../lib/session.js'
@@ -20,7 +20,8 @@
   let { selection, data, navigate, reload } = $props()
   const INTO = 'main'
   const branch = $derived(branchOf(selection))
-  let title = $state('')
+  /** The proposal applies until the user enters a title. */
+  let enteredTitle = $state(null)
   let comment = $state('')
   let isBusy = $state(false)
   let problem = $state.raw(null)
@@ -30,9 +31,9 @@
     const [now, name] = [data, branch]
     return async (signal) => {
       if (!name || name === INTO) return { sets: await readChangeSets(now.base, signal) }
-      const [{ changes, others, commit, common }, set, projects] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal), readProjects(now.base, { branch: name }, signal)])
+      const [{ changes, others, commit, common }, set, projects, commits] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal), readProjects(now.base, { branch: name }, signal), readSteps(now.base, name, INTO, signal)])
       const result = await describeChanges(now, changes, { before: common, after: commit }, signal)
-      return { commit, common, others, set, project: projects[0]?.project, result, commits: result ? [] : await readSteps(now.base, name, INTO, signal) }
+      return { commit, common, others, set, project: projects[0]?.project, result, commits }
     }
   })
   const without = (sets) => [...names].filter((name) => name !== INTO && !sets.some((set) => set.branch === name && !set.closed))
@@ -60,11 +61,12 @@
     const set = await addStep(data.base, content.set, { status, comment: text, commit: status === 'APPROVED' ? content.commit : undefined }, { author: readAuthor() })
     if (status === 'APPROVED') showCommit(set.merged)
   })
-  const start = (status) => run(async () => {
+  const start = (title, status) => run(async () => {
     await propose(data.base, { branch, into: INTO, title, comment, status }, { author: readAuthor() })
-    title = comment = ''
+    enteredTitle = null
+    comment = ''
   })
-  const mergeDirectly = () => run(async () => {
+  const mergeDirectly = (title) => run(async () => {
     const { commit } = await merge(data.base, INTO, branch, { author: readAuthor(), message: title.trim() || `Merge the branch ${branch}` })
     showCommit(commit.id)
   })
@@ -73,7 +75,7 @@
 <svelte:head><title>Review – {selection.dataset} – cimnemom</title></svelte:head>
 
 <h1>Review</h1>
-<Loader {load}>
+<Loader {load} title="The review did not load">
   {#snippet children(content)}
     {#if content.sets}
       <p>A change set proposes the changes of a branch for the branch {INTO}. A model manager reads them, and then approves or rejects them.</p>
@@ -86,7 +88,7 @@
       {const isNew = $derived(!content.set || content.set.status === 'APPROVED' && !isEmpty(content))}
       <p><a href={link({ view: 'review', at: '' })}>All change sets</a></p>
       {#if content.project}<p>This is the branch of the project <a href={link({ view: 'project', project: content.project.id })}>{content.project.title}</a>, with the target date {content.project.target}.</p>{/if}
-      {#if problem}<Problem error={problem} />{/if}
+      {#if problem}<Problem error={problem} title="The step was not saved" />{/if}
       {#if isBusy}<InlineLoading description="Send …" />{/if}
       {#if !isNew}<ChangeSet set={content.set} commit={content.commit} {isBusy} run={(wanted, text) => step(content, wanted, text)} />{/if}
       <p>These are the changes of the branch <strong>{branch}</strong> that the branch {INTO} does not contain.</p>
@@ -96,15 +98,17 @@
       {:else}
         {#if content.others.length}<p>The branch {content.result && !content.result.objects.length ? '' : 'also '}changes: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
         {#if isNew && may('EDIT')}
+          {const title = $derived(enteredTitle ?? titleFrom(content.commits))}
           <section>
             <h2>Propose these changes</h2>
             <div class="stack wide">
-              <TextInput size="sm" labelText="Title" maxlength={MAX_TITLE} placeholder="What do you change?" bind:value={title} />
+              <TextInput size="sm" labelText="Title" maxlength={MAX_TITLE} placeholder="What do you change?" value={title} on:input={(event) => { enteredTitle = `${event.detail ?? ''}` }} />
               <TextArea rows={2} labelText="Comment" placeholder="Why is this necessary?" bind:value={comment} />
               <div class="row">
-                <Button size="small" disabled={isBusy || !title.trim()} on:click={() => start('IN_REVIEW')}>Ask for a review</Button>
-                <Button size="small" kind="tertiary" disabled={isBusy || !title.trim()} on:click={() => start('DRAFT')}>Keep as a draft</Button>
-                {#if mayMerge(INTO)}<Button size="small" kind="ghost" disabled={isBusy} on:click={mergeDirectly}>Merge into {INTO} without a review</Button>{/if}
+                <Button size="small" disabled={isBusy || !title.trim()} on:click={() => start(title, 'IN_REVIEW')}>Ask for a review</Button>
+                <Button size="small" kind="tertiary" disabled={isBusy || !title.trim()} on:click={() => start(title, 'DRAFT')}>Keep as a draft</Button>
+                {#if mayMerge(INTO)}<Button size="small" kind="ghost" disabled={isBusy} on:click={() => mergeDirectly(title)}>Merge into {INTO} without a review</Button>{/if}
+                {#if !title.trim()}<p class="reason" role="status">Enter a title first.</p>{/if}
               </div>
             </div>
           </section>

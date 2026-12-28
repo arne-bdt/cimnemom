@@ -1,4 +1,5 @@
-import { PREFIXES, commonProperties, homes, inGraphs, iri, localName, profileOf, rank, text } from '@cimnemom/cim'
+import { PREFIXES, commonProperties, homes, inGraphs, iri, localName, profileOf, rank, text, withSubclasses } from '@cimnemom/cim'
+import { isEquipmentRoot } from '@cimnemom/hierarchy'
 import { unitOf } from './units.js'
 
 /** Queries for objects, and functions that change the results into the content of the pages. */
@@ -36,7 +37,7 @@ export function readTypes(rows, classes) {
   }).sort((a, b) => compare(a.name, b.name) || compare(a.type, b.type))
 }
 
-// [impl->dsn~ui-types~2]
+// [impl->dsn~ui-types~3]
 /**
  * All concrete classes of the schemas, also without objects.
  * The members "creators" and "describers" are the profiles that create the objects, and the profiles that only add values.
@@ -53,16 +54,56 @@ export function allTypes(types, classes) {
   return [...all.values()].sort((a, b) => compare(a.name, b.name) || compare(a.type, b.type))
 }
 
+// [impl->dsn~ui-types~3]
+/**
+ * Each type with its subtypes. The member "total" also counts the objects of the subtypes, and "parts" has the subtypes with objects.
+ * A general class that no profile creates is in the list if it has such subtypes. For it, "isGeneral" is true.
+ */
+export function withSubtypes(types, classes) {
+  const byType = new Map(types.map((item) => [item.type, item]))
+  const isCounted = (item) => Boolean(item?.count && item.isCreated)
+  const names = new Set([...byType.keys(), ...classes.keys()])
+  return [...names].flatMap((type) => {
+    const known = byType.get(type)
+    const parts = withSubclasses(classes, type).slice(1).map((name) => byType.get(name)).filter(isCounted).sort((a, b) => b.count - a.count || compare(a.name, b.name))
+    // SSH describes a line as equipment. These objects are already in the number of the lines.
+    const own = parts.length && !known?.isCreated ? null : known
+    if (!own && !parts.length) return []
+    const item = own ?? { type, name: localName(type), graphs: [], count: 0, isCreated: true, isGeneral: true, creators: [...new Set(parts.flatMap(({ creators }) => creators))].sort(compare), describers: [] }
+    return [{ ...item, parts, total: parts.reduce((sum, { count }) => sum + count, item.count) }]
+  }).sort((a, b) => compare(a.name, b.name) || compare(a.type, b.type))
+}
+/** The types whose objects a page must read for a type, with the graphs that create them. */
+export function membersOf({ type, count, graphs, parts }) {
+  const items = [...count || !parts.length ? [{ type, graphs }] : [], ...parts]
+  return { types: items.map((item) => item.type), graphs: [...new Set(items.flatMap((item) => item.graphs))] }
+}
+
+// [impl->dsn~ui-usual-types~1]
+/**
+ * The types that most users look for: the substations, and the equipment with the most objects. The links to the containers tell which classes are equipment.
+ * A subtype is a part of its more general type. For a different schema, the types with the most objects apply.
+ */
+export function usualTypes(types, classes, most = 9) {
+  const used = types.filter((item) => item.total && !item.isGeneral && item.isCreated).sort((a, b) => b.total - a.total || compare(a.name, b.name))
+  const equipment = new Set([...classes.keys()].filter(isEquipmentRoot).flatMap((root) => withSubclasses(classes, root)))
+  const found = used.filter(({ type }) => equipment.has(type))
+  if (!found.length) return used.slice(0, most)
+  const below = new Set(found.flatMap(({ parts }) => parts.map(({ type }) => type)))
+  return [...used.filter(({ name }) => name === 'Substation'), ...found.filter(({ type }) => !below.has(type))].slice(0, most)
+}
+
 // [impl->dsn~ui-columns~1]
 /**
  * One page of the objects of a type. One more row than necessary tells if there is a next page.
+ * @param types the type and its subtypes
  * @param sort the property, or "description". An empty text means the name.
  * @param all  all graphs of the context, because a different profile can contain the property
  */
-export function objectsQuery({ type, graphs }, classes, page = 0, { sort = '', isDown = false, all = graphs } = {}) {
+export function objectsQuery({ types, graphs }, classes, page = 0, { sort = '', isDown = false, all = graphs } = {}) {
   const key = !sort ? 'LCASE(MIN(STR(?n)))' : sort === 'description' ? 'LCASE(MIN(STR(?d)))' : 'MIN(?v)'
-  return `SELECT ?object (MIN(?n) AS ?name) (MIN(?d) AS ?description) WHERE {
-  ${inGraphs(graphs, `?object a ${iri(type)} . ${optional(classes, 'name', '?n')} ${optional(classes, 'description', '?d')}`)}
+  return `SELECT ?object (SAMPLE(?kind) AS ?type) (MIN(?n) AS ?name) (MIN(?d) AS ?description) WHERE {
+  ${inGraphs(graphs, `VALUES ?kind { ${list(types)} } ?object a ?kind . ${optional(classes, 'name', '?n')} ${optional(classes, 'description', '?d')}`)}
   ${sort && sort !== 'description' ? `OPTIONAL { ${inGraphs(all, `?object ${iri(sort)} ?v`).replaceAll('?graph', '?other')} }` : ''}
 }
 GROUP BY ?object
@@ -116,8 +157,8 @@ export function readTargets(rows) {
 }
 
 /** The identifiers of many objects, sorted by name. Use only the graphs that create the objects: an object without a name in one graph has no smallest name. */
-export const allObjectsQuery = (type, graphs, classes, limit) => `SELECT ?object WHERE {
-  ${inGraphs(graphs, `?object a ${iri(type)} . ${optional(classes, 'name', '?n')}`)}
+export const allObjectsQuery = (types, graphs, classes, limit) => `SELECT ?object WHERE {
+  ${inGraphs(graphs, `VALUES ?kind { ${list(types)} } ?object a ?kind . ${optional(classes, 'name', '?n')}`)}
 }
 GROUP BY ?object
 ORDER BY LCASE(MIN(STR(?n))) ?object
@@ -137,11 +178,11 @@ export function identifier(search) {
 }
 
 // [impl->dsn~ui-search~1]
-export const searchQuery = (search, graphs, classes, type = '') => `SELECT ?graph ?object ?type ?name WHERE {
+export const searchQuery = (search, graphs, classes, type = '', limit = SEARCH_LIMIT) => `SELECT ?graph ?object ?type ?name WHERE {
   ${inGraphs(graphs, `VALUES ?np { ${list(commonProperties(classes, 'name'))} } ?object ?np ?name . FILTER(${nameFilter(search.trim())}) ?object a ?type .`)}
   ${type.length ? `FILTER(?type IN (${[type].flat().map(iri).join(', ')}))` : ''}
 }
-LIMIT ${SEARCH_LIMIT}`
+LIMIT ${limit}`
 
 /** The symbol of a breaker has the same name as the breaker. The user usually wants the breaker. */
 const isPicture = ({ graph }) => ['DL', 'GL'].includes(profileOf(graph))
@@ -221,7 +262,7 @@ export const linksQuery = (object, graphs) => `SELECT DISTINCT ?property ?s WHER
 }
 LIMIT ${LINK_LIMIT}`
 
-// [impl->dsn~ui-object~1]
+// [impl->dsn~ui-object~2]
 /**
  * Put the facts of one object into groups, one for each profile. The first group is the profile that creates the object.
  * A property that occurs in more than one profile is only in the first group that contains it. A different value is a contradiction.

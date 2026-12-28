@@ -19,13 +19,13 @@ const models = [{ graph: 'cgmes:model:EQ', data: EQ, mas: 'north' }, { graph: 'c
 const [A, B, C] = ['a', 'b', 'c'].map((digit) => `urn:uuid:${digit.repeat(8)}-0000-4000-8000-000000000000`)
 const fact = (object, graph, property, value) => ({ object: uri(object), graph: uri(graph), property: uri(property === TYPE ? TYPE : CIM + property), value })
 const facts = [A, B].flatMap((object) => [fact(object, EQ, TYPE, uri(`${CIM}Breaker`)), fact(object, EQ, 'IdentifiedObject.name', literal(object === A ? 'one' : '=two')), fact(object, EQ, 'Breaker.current', literal('1.0', { datatype: `${XSD}float` }))])
-const rows = table.readRows(facts, { objects: [A, B, C], type: `${CIM}Breaker`, homes: [EQ], models, fields, classes })
+const rows = table.readRows(facts, { objects: [A, B, C], types: [`${CIM}Breaker`], homes: [EQ], models, fields, classes })
 const columns = table.columnsOf(rows)
 const choices = new Map([[`${CIM}Kind`, [`${CIM}Kind.oil`, `${CIM}Kind.air`]]])
 const cell = (object, name) => `${object} ${CIM}${name}`
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.property.split('#')[1].replace(/^.*\./, '')} ${c.value.value.replace(CIM, '')}`)
 
-// [utest->dsn~ui-table~2]
+// [utest->dsn~ui-table~3]
 describe('the table', () => {
   it('has one row for each object that exists, and the name first', () => {
     expect(rows.map(({ object }) => object)).toEqual([A, B])

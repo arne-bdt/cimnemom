@@ -57,6 +57,21 @@ export function readClasses(rows) {
   return classes
 }
 
+const children = new WeakMap()
+// [impl->dsn~ui-types~3]
+/** A class and all classes below it, from all profiles. */
+export function withSubclasses(classes, type) {
+  if (!children.has(classes)) {
+    const below = new Map()
+    for (const [key, parents] of classes.parents) for (const parent of parents) below.set(parent, [...below.get(parent) ?? [], key.slice(key.indexOf(' ') + 1)])
+    children.set(classes, below)
+  }
+  const found = new Set([type])
+  // The set grows during the loop. A circle in an incorrect file is not a problem.
+  for (const item of found) for (const child of children.get(classes).get(item) ?? []) found.add(child)
+  return [...found]
+}
+
 /** 0: the profile creates the objects. 1: the profile does not know the class. 2: the profile only describes the objects. */
 export function rank(classes, type, graph) {
   const entry = classes.get(type)?.get(profileOf(graph))

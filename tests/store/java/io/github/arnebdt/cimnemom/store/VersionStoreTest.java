@@ -555,6 +555,25 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 4");
     }
 
+    // [utest->dsn~own-edits~1]
+    @Test
+    void listsOnlyTheEditsOfOneUser() {
+        put(MAIN, ":a :p 1");
+        store.createTemporaryBranch(Selector.DEFAULT);
+        var name = store.createEdit(Selector.DEFAULT, MAIN, "anna");
+        var other = store.createEdit(Selector.DEFAULT, MAIN, "max");
+        var step = put(name, ":a :p 2").orElseThrow();
+        assertThat(store.edits("anna")).singleElement().satisfies(edit -> {
+            assertThat(List.of(edit.branch(), edit.into(), edit.commit())).containsExactly(name, MAIN, step.id());
+            assertThat(edit.created()).isNotNull();
+        });
+        assertThat(store.edits("max")).extracting(VersionStore.Edit::branch).containsExactly(other);
+        assertThat(store.edits("anonymous")).isEmpty();
+        assertCode(() -> store.createEdit(Selector.DEFAULT, "unknown", "anna"), Code.NOT_FOUND);
+        store.deleteBranch(name, false, "anna");
+        assertThat(store.edits("anna")).isEmpty();
+    }
+
     // [utest->dsn~changes-since~2]
     @Test
     void calculatesTheChangesSinceTheCommonCommit() {

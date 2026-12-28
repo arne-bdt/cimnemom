@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.change;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
@@ -363,7 +364,7 @@ public class ModelChanges {
     /** Make a branch at the newest commit of a different branch. */
     public UUID createBranch(String dataset, String name, String from, HttpHeaders headers) {
         var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
-        var body = prepareBranch(dataset, JSON.writeValueAsBytes(new NewBranch(name, from, false)), author);
+        var body = prepareBranch(dataset, JSON.writeValueAsBytes(new NewBranch(name, from, false, null)), author);
         var send = new HttpHeaders();
         send.setContentType(MediaType.APPLICATION_JSON);
         send.set(VersionHeaders.AUTHOR, VersionHeaders.encode(author));
@@ -374,7 +375,7 @@ public class ModelChanges {
         }
     }
 
-    private record NewBranch(String name, String from, Boolean temporary) {
+    private record NewBranch(String name, String from, Boolean temporary, @JsonInclude(JsonInclude.Include.NON_NULL) String into) {
     }
 
     /** Validate the start of a new branch, if a rule set needs this. The result is the exact start. */
@@ -385,7 +386,7 @@ public class ModelChanges {
             branch = JSON.readValue(body, NewBranch.class);
         } catch (JacksonException e) {
             // The store could read a request that this service cannot read. Then no rule applies to it.
-            throw new VersionException(Code.INVALID, "The request is not correct JSON with the members name, from and temporary.");
+            throw new VersionException(Code.INVALID, "The request is not correct JSON with the members name, from, temporary and into.");
         }
         if (branch == null) {
             throw new VersionException(Code.INVALID, "The request needs the member name or temporary.");
@@ -403,7 +404,7 @@ public class ModelChanges {
             validations.require(dataset, branch.name(), null, from, required, triggers, author);
         }
         // The start can have a new commit after the validation.
-        return JSON.writeValueAsBytes(new NewBranch(branch.name(), from.toString(), false));
+        return JSON.writeValueAsBytes(new NewBranch(branch.name(), from.toString(), false, branch.into()));
     }
 
     /** The calculation of a revert, before the new revisions. */

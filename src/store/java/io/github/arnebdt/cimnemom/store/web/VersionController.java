@@ -64,8 +64,12 @@ class VersionController {
     record GraphSize(String name, long size) {
     }
 
-    /** A request for a new branch or a new tag. The start is the name of a branch or a tag, or a commit ID. */
-    record NewRef(String name, String from, Boolean temporary) {
+    /**
+     * A request for a new branch or a new tag. The start is the name of a branch or a tag, or a commit ID.
+     *
+     * @param into for a temporary branch with the edits of a user: the branch that gets the changes later
+     */
+    record NewRef(String name, String from, Boolean temporary, String into) {
     }
 
     record Contains(boolean contains) {
@@ -109,11 +113,22 @@ class VersionController {
             if (body.name() != null) {
                 throw new VersionException(Code.INVALID, "The server selects the name of a temporary branch.");
             }
-            var name = store.createTemporaryBranch(find(store, body.from()));
+            var name = store.createEdit(find(store, body.from()), body.into(), Version.of(dataset, request).info().author());
             return created(dataset, "branches", new Ref("branch", name, store.resolve(new Selector(name, null, null, null)).id(), true));
+        }
+        if (body.into() != null) {
+            throw new VersionException(Code.INVALID, "Only a temporary branch can have the member into.");
         }
         var commit = store.createBranch(body.name(), find(store, body.from()), Version.of(dataset, request).info().author());
         return created(dataset, "branches", new Ref("branch", body.name(), commit.id(), true));
+    }
+
+    /** The temporary branches with the edits of the author in the header. Without this header, the list is empty. */
+    // [impl->dsn~own-edits~1]
+    @GetMapping("/edits")
+    List<VersionStore.Edit> edits(@PathVariable String dataset, HttpServletRequest request) {
+        return request.getHeader(VersionHeaders.AUTHOR) == null ? List.of()
+                : datasets.get(dataset).edits(Version.of(dataset, request).info().author());
     }
 
     @PostMapping("/tags")

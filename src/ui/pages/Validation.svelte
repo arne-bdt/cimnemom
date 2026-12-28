@@ -97,7 +97,7 @@
 
 <svelte:head><title>Validation – {selection.dataset} – cimnemom</title></svelte:head>
 
-{#if problem}<Problem error={problem} />{/if}
+{#if problem}<Problem error={problem} title="The validation did not start" />{/if}
 {#if selection.report}
   <h1>Report</h1>
   <p><a href={link({ view: 'validation' })}>Back to the validation</a></p>
@@ -116,7 +116,7 @@
       </dl>
       {#if report.message}<p>{report.message}</p>{/if}
       {#each steps.failed as step (step.shapes)}<InlineNotification kind="error" lowContrast hideCloseButton focusOnOpen={false} title={step.shapes} subtitle={step.message} />{/each}
-      {#if content.error}<Problem error={content.error} />{/if}
+      {#if content.error}<Problem error={content.error} title="The details of the report did not load" />{/if}
       {#if report.violations + report.warnings + report.infos}
         <div class="row">
           {#if content.opened}<Button size="small" kind="tertiary" on:click={() => saveTable(content)}>Save as a table (CSV)</Button>{/if}

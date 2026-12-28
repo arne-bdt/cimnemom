@@ -13,21 +13,23 @@ export const manyFactsQuery = (objects, graphs) => `SELECT ?object ?graph ?prope
   ${inGraphs(graphs, '?object ?property ?value')}
 }`
 
-// [impl->dsn~ui-table~2]
+// [impl->dsn~ui-table~3]
 /**
  * One row for each object. A row has the same sections as the form of this object, thus the two pages change the same graphs.
  *
+ * @param types the type and its subtypes
  * @param homes the stored graphs whose profile creates objects of this type
  */
-export function readRows(rows, { objects, type, homes, models, fields, classes }) {
+export function readRows(rows, { objects, types, homes, models, fields, classes }) {
   const facts = new Map(objects.map((object) => [object, []]))
   for (const row of rows) facts.get(row.object.value)?.push({ graph: row.graph.value, property: row.property.value, value: row.value })
   return objects.flatMap((object) => {
     const own = facts.get(object)
-    const home = own.find((fact) => fact.property === TYPE && fact.value.value === type && homes.includes(fact.graph))?.graph
-    if (!home) return []
+    const place = own.find((fact) => fact.property === TYPE && types.includes(fact.value.value) && homes.includes(fact.graph))
+    if (!place) return []
+    const [home, type] = [place.graph, place.value.value]
     const list = sections({ type, home, models, facts: own, fields, classes })
-    return [{ object, facts: own, sections: list, cells: new Map(list.flatMap((section) => section.fields.map((field) => [field.property, { key: `${section.graph} ${field.property}`, field }]))) }]
+    return [{ object, type, facts: own, sections: list, cells: new Map(list.flatMap((section) => section.fields.map((field) => [field.property, { key: `${section.graph} ${field.property}`, field }]))) }]
   })
 }
 
@@ -52,7 +54,7 @@ export function inputOf(text, field, choices = new Map()) {
   if (field.kind === 'link') {
     const items = text.split(/\s+/).filter(Boolean)
     const links = items.map(identifier)
-    if (links.includes(null)) return { problem: 'Enter the identifier of an object.' }
+    if (links.includes(null)) return { problem: 'Select an object from the list, or enter its identifier.' }
     return links.length > 1 && !field.isMany ? { problem: 'Only one object is possible.' } : { input: links }
   }
   if (field.kind === 'choice') {

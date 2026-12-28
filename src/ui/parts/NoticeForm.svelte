@@ -26,4 +26,4 @@
   {/snippet}
 </Loader>
 <p role="status">{message}</p>
-{#if problem}<Problem error={problem} />{/if}
+{#if problem}<Problem error={problem} title="The notice was not saved" />{/if}

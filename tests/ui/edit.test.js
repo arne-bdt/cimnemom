@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { getSession, setSession } from '../../src/ui/lib/access.js'
 import { questions, readConflicts, resolution } from '../../src/ui/lib/conflict.js'
 import * as edit from '../../src/ui/lib/edit.js'
-import { readClasses } from '@cimnemom/cim'
+import { readClasses, withSubclasses } from '@cimnemom/cim'
 import * as session from '../../src/ui/lib/session.js'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
@@ -66,7 +67,7 @@ describe('the form', () => {
   })
   it('knows the classes that the user can create or select', () => {
     expect(edit.creatable(models, classes)).toEqual(['ACLineSegment', 'Breaker', 'Substation'].map((name) => CIM + name))
-    expect(edit.withSubclasses(classes, `${CIM}Equipment`).toSorted()).toEqual(['ACLineSegment', 'Breaker', 'Equipment'].map((name) => CIM + name))
+    expect(withSubclasses(classes, `${CIM}Equipment`).toSorted()).toEqual(['ACLineSegment', 'Breaker', 'Equipment'].map((name) => CIM + name))
   })
   it.each([['float', '1,5', false], ['float', '-1.5e3', true], ['integer', '1.5', false], ['boolean', 'yes', false], ['dateTime', '2026-01-01T00:00:00', false], ['dateTime', '2026-01-01T00:00:00Z', true],
     ['date', '2026-13-01', false], ['string', 'all', true]])('tests a value with the datatype %s: %s', (type, value, isCorrect) => {
@@ -163,6 +164,30 @@ describe('the changes that the user did not save', () => {
     expect(session.readEdits(own).map(({ dataset }) => dataset)).toEqual(['h'])
     own.setItem('cimnemom.edits', '{"no":"list"}')
     expect(session.readEdits(own)).toEqual([])
+  })
+  // [utest->dsn~ui-own-edits~1]
+  it('come from the service after a login, thus a different browser finds them', async () => {
+    const own = storage()
+    session.rememberEdit({ dataset: 'g', branch: 'temporary-of-another-user', into: 'main' }, own)
+    session.rememberEdit({ dataset: 'h', branch: 'temporary-3', into: 'main' }, own)
+    const fetch = vi.fn(async () => new Response(JSON.stringify([{ branch: 'temporary-2', into: 'work', author: 'anna' }])))
+    vi.stubGlobal('fetch', fetch)
+    // Without a login, the service does not know the user. The list of the browser stays.
+    await session.syncEdits('g', undefined, own)
+    expect(fetch).not.toHaveBeenCalled()
+    setSession({ ...getSession(), login: true })
+    await session.syncEdits('g', undefined, own)
+    expect(fetch.mock.calls[0][0]).toBe('/g/version/edits')
+    expect(session.readEdits(own).map(({ dataset, branch, into }) => [dataset, branch, into])).toEqual([['h', 'temporary-3', 'main'], ['g', 'temporary-2', 'work']])
+    setSession(null)
+    vi.unstubAllGlobals()
+  })
+  // [utest->dsn~ui-save-form~1]
+  it('get a proposal for the name of the new branch', () => {
+    const day = new Date(2026, 11, 7)
+    const refs = [{ type: 'branch', name: 'mona-2026-12-07' }]
+    expect(['mona', 'Mona Møller', 'Jörg', '', 'temporary-x', '-'].map((name) => session.proposeBranch(name, refs, day)))
+      .toEqual(['mona-2026-12-07-2', 'Mona-M-ller-2026-12-07', 'Jorg-2026-12-07', 'changes-2026-12-07', 'changes-2026-12-07', 'changes-2026-12-07'])
   })
   it('are possible only for a branch', () => {
     expect(['', 'branch=work', 'branch=temporary-1', 'tag=v1', 'commit=1'].map((at) => session.branchOf({ at }))).toEqual(['main', 'work', null, null, null])

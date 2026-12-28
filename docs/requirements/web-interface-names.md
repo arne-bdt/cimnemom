@@ -101,3 +101,17 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Equal Decimals in a Column
+`req~ui-decimals~1`
+
+Status: approved
+
+In a table with objects, the numbers of one column must have the same number of decimals. The user must be able to see all digits.
+
+Rationale: Numbers are easy to compare only if their decimal points are below each other.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

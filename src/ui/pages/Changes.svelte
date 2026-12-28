@@ -6,7 +6,7 @@
   import { inverse } from '../lib/edit.js'
   import * as model from '../lib/model.js'
   import { localName } from '@cimnemom/cim'
-  import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, readAuthor, writeAuthor } from '../lib/session.js'
+  import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, readAuthor, readEdits, writeAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { counted } from '../lib/names.js'
   import { otherText } from '../lib/places.js'
@@ -37,6 +37,7 @@
   let conflicts = $state.raw(null)
   let answers = $state({})
   let isDiscarding = $state(false)
+  const others = $derived(readEdits().filter((edit) => edit.dataset === data.dataset && edit.branch !== branch))
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
 
   // A filter of the table changes only the address. Then the page must not read the changes again.
@@ -116,13 +117,17 @@
   const nameOf = (object) => conflicts.names.get(object.iri)?.name || localName(object.iri)
 </script>
 
-<svelte:head><title>Changes – {selection.dataset} – cimnemom</title></svelte:head>
+<svelte:head><title>Your changes – {selection.dataset} – cimnemom</title></svelte:head>
 
 {#snippet side(item, key)}<Values values={item[key]} property={item.property} names={conflicts.names} empty="no value" />{/snippet}
 
 <h1>Your changes</h1>
 <div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
 {#if task.problem}<Problem error={task.problem} />{/if}
+{#if others.length}
+  <p>{isEdit(selection) ? 'You also have changes for a different branch' : 'You did not save these changes'}:</p>
+  <ul>{#each others as edit (edit.branch)}<li><a href={link({ at: `branch=${edit.branch}`, into: edit.into })}>Changes for the branch {edit.into}</a></li>{/each}</ul>
+{/if}
 
 {#if conflicts}
   <section class="problem">
@@ -149,16 +154,18 @@
     {#if conflicts.others.length}
       <p>This page cannot solve the conflicts in the information of these models: {#each conflicts.others as graph (graph)}<code>{graph}</code>{' '}{/each}</p>
     {:else}
-      <Button size="small" disabled={Boolean(task.text) || questions(conflicts.objects).some((key) => !answers[key])} on:click={solve}>Use the selected values</Button>
+      {const open = $derived(questions(conflicts.objects).filter((key) => !answers[key]).length)}
+      {#if open}<p role="status">{counted(open, 'conflict needs', 'conflicts need')} your decision.</p>{/if}
+      <Button size="small" disabled={Boolean(task.text) || open > 0} on:click={solve}>Use the selected values</Button>
     {/if}
     <Button size="small" kind="ghost" on:click={() => { conflicts = null }}>Cancel</Button>
   </section>
 {/if}
 
-<Loader {load}>
+<Loader {load} title="Your changes did not load">
   {#snippet children(content)}
     {#if !content.isEdit}
-      <p>You do not edit a branch at this time. <a href={link({ view: 'objects' })}>Open an object</a> and select "Edit".</p>
+      <p>{others.length ? 'To make new changes:' : 'You have no open changes. To change data:'} <a href={link({ view: 'objects' })}>open an object</a> and select "Edit".</p>
     {:else}
       {#if content.isTooMuch}
         <TooMany {selection} commits={content.steps} entries={data.entries}>You can save or discard them all the same.</TooMany>
@@ -171,8 +178,8 @@
       <Reports {selection} {data} commit={content.commit} isShort />
       {#if content.others?.length}<p>You {content.result?.objects.length ? 'also ' : ''}changed: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
       {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{/if}
-      {#if content.isTooMuch || content.result.objects.length || content.others.length}
-        <SaveInto {data} branch={selection.into} name={`the branch ${selection.into}`} {isDirect} isBusy={Boolean(task.text) || Boolean(conflicts)} bind:author bind:message placeholder="What did you change, and why?" onsave={save} />
+      {#if !conflicts && (content.isTooMuch || content.result.objects.length || content.others.length)}
+        <SaveInto {data} branch={selection.into} name={`the branch ${selection.into}`} {isDirect} isBusy={Boolean(task.text)} bind:author bind:message placeholder="What did you change, and why?" onsave={save} />
       {/if}
       {#if isDiscarding}
         <p class="problem">This deletes all of your changes. You cannot undo it.
