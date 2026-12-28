@@ -13,11 +13,11 @@ This study describes how cimnemom can keep the grid models that other authoritie
 1. The archive is a part of the NMM service with its own tables. It is not a dataset, and the store does not know it.
 2. It keeps the **original files** without a change of one byte. One file of a day is complete. All others are differences from it, compressed by Zstandard.
 3. A connector is a small external program. It gets the files from an exchange platform for grid models and sends them to cimnemom.
-4. The conversion from CGMES 2.4.15 to 3.0 occurs when a scenario uses the files, and not before.
-5. A scenario starts from two sources: one commit of the master data, and selected files of the archive. The service imports the last hour first. According to the code, the present store then makes the wanted projection. A test must prove this.
+4. After the arrival, the archive also **prepares** the data: it converts each file to CGMES 3.0 and stores it in the form of the store. The original stays the evidence.
+5. A scenario starts from two sources: one commit of the master data, and selected files of the archive. It only refers to the prepared data. In a prototype, this needed 1 s to 2 s for 35 grids and 24 hours.
 6. Own profiles refer to a grid object directly with its mRID. A small registry gives this object a name.
 
-In a measurement, a day of one large grid needs 37 MB in place of 167 MB in ZIP files. The [calculation](#storage-measurement) shows the conditions.
+In a measurement, a day of one large grid without SV needs 22 MB in place of 98 MB in ZIP files. The [calculation](#storage-measurement) shows the conditions.
 
 ## Decisions of the project owner
 
@@ -25,17 +25,15 @@ The project owner stated this on 2026-12-28:
 
 | Topic | Statement |
 |---|---|
-| Source | Each hour, the models of about 35 authorities for the next 24 hours arrive from an exchange platform. The format is CGMES 2.4 today |
+| Source | Each hour, the models of about 35 authorities for the next 24 hours arrive from an exchange platform. The format is CGMES 2.4 today. The models are bus-branch, with EQ, SSH and TP and without SV |
 | Storage | One full model and 23 differences, as compact as possible. No queries are necessary at first |
 | Tables | The relational database contains the headers, the time of arrival and the result of an optional validation |
 | Overview | All hours of a week, with the authorities that delivered them |
 | Scenario | The user selects the state of the master data, the hours and the authorities |
 | Projection | In a scenario, the last hour is the full model. All earlier hours are differences from it |
 | Own data | After the grids, the master data enters the scenario if its references have a target. A log contains the other references |
-| Size | A scenario must be possible for 35 grids with 250 MB each on average |
+| Size and time | See the [targets](size-and-scenario-servers.md#targets-of-the-project-owner) |
 | Master data | Several own profiles for redispatch. The grid models of the authorities are not a part of it |
-
-The project owner is not sure if cimnemom needs CGMES 2.4.15 when a stable converter exists.
 
 ## The second example, sentence by sentence
 
@@ -51,7 +49,7 @@ The project owner is not sure if cimnemom needs CGMES 2.4.15 when a stable conve
 | Tables with headers, times and validation result | **Partly.** Table `model` has the header, `exchange` has the time | Tables of the archive |
 | Overview for the next week | **Missing** | Page |
 | Select master data, hours and authorities for a scenario | **Partly.** A scenario has one source dataset, one period and a list of authorities | Second source, single hours |
-| Last hour as full model, earlier hours as differences | **Partly.** See [Projection](#projection-in-the-scenario) | A constant sequence of the import |
+| Last hour as full model, earlier hours as differences | **Partly.** See [Projection](#projection-in-the-scenario) | [Prepared data](#prepared-data) |
 | Import master data with a target, and record the others | **Missing.** The copy of a scenario does not examine references | [Selection and report](#import-of-the-master-data) |
 | Start the generation of DL for all substations in parallel | **Partly.** The [browser](../adr/0022-calculate-diagrams-in-the-browser.md) calculates diagrams | A module without a browser, and a workflow |
 | Import the newest schedules in parallel | **Missing** | Steps TS6 and TS10 of the [time series](time-series.md#steps) |
@@ -74,35 +72,17 @@ The project owner is not sure if cimnemom needs CGMES 2.4.15 when a stable conve
 
 ### Comparison
 
-| Subject | A: dataset with unloaded branches | B: own tables with original files (recommended) | C: own tables with Jelly graphs |
+| Subject | A: dataset with unloaded branches | B: own tables with original files | C: own tables with Jelly graphs |
 |---|---|---|---|
 | New code | Little: header table and overview | Archive, page, selection | The same as B, and a parser at arrival |
 | Import | Needs the branch in memory | Needs only the header | Parses each file |
-| Size for one day | 96 MB to 140 MB | 37 MB to 63 MB | At least 68 MB (all differences, also for SV) |
+| Size for one day, with SV | 96 MB to 140 MB | 37 MB to 63 MB | At least 68 MB (all differences, also for SV) |
 | Evidence of the received file | No. The statements stay, but not the bytes | Yes, with a SHA-256 value | No |
 | CGMES 2.4.15 | Needs a dataset with these schemas | Needs nothing | Needs the schemas for datatypes |
 | Delete one version | Not possible | Possible | Possible |
-| Start of a scenario | Quick copy, if no conversion is necessary | **Slow: parse and convert** | Medium |
+| Start of a scenario | Some seconds, if the source is in the memory | **Slow: parse and convert** | Some seconds |
 
-We recommend B. It satisfies the example, and it needs no schemas. The sizes come from the [measurement](#storage-measurement) with RealGrid.
-
-**The disadvantage of B is time.** Each new scenario parses and converts its files again. The present import needed 8 s to 9 s for 0.95 million statements ([risks](../arc42/11-risks.md#risks-and-technical-debt)). One day of RealGrid has 12.2 million statements. This estimate is linear and not a measurement:
-
-| 35 grids, 24 hours | With SV | Without SV |
-|---|---|---|
-| Size of RealGrid (118 MB for each hour) | 1.1 hours | 0.7 hours |
-| Target size (250 MB for each hour) | 2.3 hours | 1.4 hours |
-
-The conversion from 2.4.15 needs more time. With the [upper limit of the speed](frames-and-conversion.md#speed) for one thread, it adds at least 10 minutes for the target size without SV. **This is probably too long for daily work.** The project owner must select a target time. D3 measures 35 copies of RealGrid, and only then we decide between B alone and B with a cache.
-
-Four measures help:
-
-- The user selects only the necessary hours and authorities.
-- SV is optional, because the scenario calculates its own power flow.
-- The service parses and converts several grids at the same time.
-- A workflow prepares the usual scenario before the user needs it.
-
-If this is not sufficient, option C becomes a cache for converted graphs. The original files stay.
+**We recommend B and C together.** The original files are the evidence, and they need the smallest space. The prepared data makes the start of a scenario quick. The archive can delete it and make it again. The sizes come from the [measurement](#storage-measurement) with RealGrid.
 
 ### Database or files on a disk?
 
@@ -115,6 +95,7 @@ We recommend PostgreSQL for the start. Header and content are then in one transa
 | `delivery_run` | Archive, connector, start, end, requested period, numbers of new, known and failed files, error text |
 | `delivered_model` | Identifier, authority, profiles, scenario time, business process, version, creation time, time of arrival, dependencies, superseded models, complete header, file name, content, status |
 | `delivered_content` | SHA-256 of the original XML, size, base or null, compressed data |
+| `prepared_content` | Model, content in the form of the store, versions of the schemas and of the converter, status, error text |
 | `delivered_validation` | Model or complete hour, rule set and its version, result `OK`, `WARNING`, `ERROR` or `NOT_POSSIBLE`, numbers, report |
 
 - An installation can have more than one archive. Each has its own [permissions](../design/login.md#permissions).
@@ -171,6 +152,7 @@ An error does not delete a file. The archive only stops the automatic selection 
 | All versions of the files | 14 days |
 | Newest valid version of each hour | 90 days |
 | Files that a scenario used | As long as the scenario exists |
+| Prepared data of the newest version | 7 days. The archive can make it again from the original |
 
 A base stays until no other file uses it. A user with the right "Configure" sets the periods. An hour without a file content stays visible in the overview.
 
@@ -197,7 +179,7 @@ Each status has a symbol and a text, and not only a color. A click shows the ver
 | Commit of the master data | Newest commit of `main` |
 | Hours and authorities | The marked cells |
 | Version of each file | Newest valid version. "As known at a time" is also possible |
-| Profiles | All, but without SV |
+| Profiles | EQ, SSH and TP |
 | Missing hours | Stay missing |
 
 A missing hour can get the files of a different hour. ENTSO-E publishes [replacement rules](https://www.entsoe.eu/Documents/CIM_documents/Grid_Model_CIM/EMF%20requirements%20specification%20v3_Approved.pdf) (section 6.7). We propose a manual selection first. The page shows the replacement, and the scenario records it.
@@ -209,22 +191,74 @@ The scenario records the archive, all identifiers, the SHA-256 values and the ve
 | Place | Advantage | Disadvantage |
 |---|---|---|
 | Before the archive | Only one version in the system. Quick start of a scenario | The original is lost, or it needs space two times. An error of the converter damages the archive. Each file costs time, also if nobody uses it |
-| **At the start of a scenario (recommended)** | The original is the evidence. A better converter also applies to old files. The archive needs no converter | Each scenario needs the time again |
+| At the start of a scenario | The original is the evidence. A better converter also applies to old files | Each scenario needs the time again |
+| **After the arrival, into the prepared data (recommended)** | The original stays the evidence. A scenario starts in some seconds. A better converter prepares the files again | Work for files that nobody uses |
 
-The study about [frames and conversion](frames-and-conversion.md) describes the converter. It gives the converted model a new identifier and writes a conversion record. The conversion of SSH also needs EQ. Thus it operates on a complete grid, and not on single differences. Until the converter exists, the archive can keep files of 2.4.15, but scenarios with all functions need files of 3.0.
+The study about [frames and conversion](frames-and-conversion.md) describes the converter. It gives the converted model a new identifier and writes a conversion record. The conversion of SSH also needs EQ. Thus it keeps an index of the grid. Until the converter exists, the archive can keep files of 2.4.15, but scenarios with all functions need files of 3.0.
 
 ### Projection in the scenario
 
-Is the wanted projection already automatic? Almost:
+The project owner wants the last hour as the full model. The prepared data can have a different base, for example the first file that arrived. A user does not see this, and the size is almost equal. In our simulation, SSH of 24 hours needs 10.4 MB with the first hour as the base. With the last hour, it needs 10.6 MB.
 
-1. The first graph of a series in memory becomes the base. A series is one authority and one profile ([similar graphs](../design/versions.md#similar-graphs)).
-2. In one commit, the names decide the sequence. Thus the **earliest** hour becomes the base today (`forEachSeries` in `src/core/java/io/github/arnebdt/cimnemom/version/GraphTasks.java`).
-3. With two commits, the first one decides. If the service imports the last hour first, the last hour becomes the base.
-4. The database keeps this relation. Thus it stays the same after a restart.
+A scenario refers to the prepared contents with their base. Without prepared data, the import saves the last hour first. Then it becomes the base ([similar graphs](../design/versions.md#similar-graphs)). If an export must contain the last hour as the full model, the export calculates this. This depends on an [open question](#open-questions).
 
-Point 3 is from the code, and no test proves it. A test must also contain a similar graph of a different scenario in memory, because the store can select it as the base. This saves memory, but the base is then not the last hour. A strict rule needs a small change of the store.
+## Time to build a scenario
 
-The size does not depend much on the selected hour. In our simulation, SSH of 24 hours needs 10.4 MB with the first hour as the base and 10.6 MB with the last one. SV gets no base, because more than one third of its statements change.
+### Method
+
+A prototype built a scenario of 35 copies of RealGrid with 24 hours, EQ, SSH and TP. Each copy has its own identifiers. The last hour is complete, and 23 difference models start from it. **The number of changes is an assumption:** in each hour, 16,244 values change in SSH and 133 connections in TP ("usual"). The data was in CGMES 3.0, and the files were in the memory of the operating system.
+
+The computer was a laptop with 6 cores, 12 threads and 23 GB of memory. Other programs used it, with a load average of 2 to 19. An independent repetition is a part of the values.
+
+### Results
+
+| Way for 35 grids and 24 hours | All hours saved |
+|---|---|
+| Present import, calculated from 3 grids with approximately 20 s each | 12 minutes |
+| Present import of 24 full models for each grid, calculated from 2 grids | 29 minutes |
+| Prototype from files, reader of the product, with the second reading of the store | 90 s to 103 s |
+| The same without the second reading | 57 s to 72 s |
+| Prototype with a direct reader for CIMXML, without the second reading, new process | 32 s to 66 s |
+| The same in a process that already operates | 27 s to 29 s |
+| Prepared data, present function "scenario" | 3 s to 6 s |
+| Prepared data, prototype | 1.0 s to 1.5 s |
+
+**A user waits longer than this.** Probably, the store reads the data again before it answers. With the direct reader, all hours were readable 23 s after the last save, thus after 68 s in the best run. In the same run, the last hour was readable after 45 s, and the list of the models came after 88 s. With the reader of the product and the second reading, this gives approximately 115 s to 140 s (calculated).
+
+Our conclusions:
+
+- **Less than 2 minutes from files is probable** with SZ7, but it is close to the limit on this computer. A server with more cores is probably quicker. Nobody measured this.
+- **30 seconds need prepared data.** The prototype opened the last hour after 1.1 s to 4.5 s and all 1,715 graphs after 4 s to 6.5 s. It has no HTTP, no SPARQL and no permissions, thus the product will be slower.
+- The present time has one main cause. The import makes a complete graph from each difference model, and the store calculates the difference again. For one grid and one thread, this costs 15.4 s, and the direct way costs 0.5 s.
+- `COPY` of PostgreSQL gave no clear gain over `INSERT`.
+
+**The conversion from CGMES 2.4.15** is not in these times. It adds at least [7 s with differences or 39 s with full models](frames-and-conversion.md#speed) (calculated).
+
+### Memory for 24 hours
+
+| 35 copies of RealGrid with 24 hours, usual | Java memory of the store | Files |
+|---|---|---|
+| All graphs in the memory, calculated from one grid | 10.9 GB | – |
+| Complete graphs in files, as the setting permits today | 5.1 GB | 1.3 GB |
+| Differences also in files (SZ9), prototype | 22 MB | 2.5 GB |
+
+If 50,768 values change in each hour, the second row needs approximately 21 GB (calculated from 4 grids).
+
+### Prepared data
+
+After the arrival, a queue reads the file, converts it if necessary, and tests it. It stores one complete content for each group, and all others as differences from it. The store uses the same form today. If the converter or a schema changes, the queue prepares the files again.
+
+- **Cost:** 215 s of processor time for one day of 35 grids as differences, and approximately three times more for 24 full models. If all 24 hours arrive again each hour, this is less than 20 % of one core (calculated). The conversion is not included.
+- **New in the store:** contents that belong to no dataset, and a commit that names contents directly.
+- **Only the newest version** of each hour is prepared.
+- **Files without preparation** use the normal import with the improvements of [SZ7](size-and-scenario-servers.md#quick-import-of-24-hours). They will always exist.
+
+### Not tested
+
+- Real deliveries, larger grids, chains of differences, and 24 full models in the prototype.
+- Several scenario servers, a validation, and the first start after a restart of the computer.
+- Edits in a scenario that the prototype made.
+- The direct reader gives some short-circuit properties in EQ a different datatype. SZ10 must correct this.
 
 ## Import of the master data
 
@@ -314,19 +348,17 @@ For Svedala, the usual sums are 15.6 MB (ZIP), 8.7 MB (present store) and 2.9 MB
 - Level 3 is not sufficient: SSH alone then needs 47 MB. Level 12 needed 0.4 s to 1.1 s for each file, and reading needed less than 0.02 s.
 - For 35 grids, the writing needs about 26 minutes of one processor core for each complete day. This is an extrapolation.
 
-**Extrapolation** for 35 authorities, one version of each hour, 30 days for each month. The values do not include headers, reports and the overhead of PostgreSQL:
+**Extrapolation** for 35 authorities, one version of each hour, 30 days for each month. The rows for RealGrid are without SV, as the present deliveries. The values do not include headers, reports and the overhead of PostgreSQL:
 
 | Size of one hourly model | Method | Day | Month | Year |
 |---|---|---|---|---|
-| RealGrid, 118 MB CIMXML | ZIP | 5.8 GB | 175 GB | 2.1 TB |
-| | Present store, usual | 3.4 GB | 101 GB | 1.2 TB |
-| | XML with a base, usual to difficult | 1.3 to 2.2 GB | 39 to 66 GB | 0.5 to 0.8 TB |
-| 250 MB CIMXML (linear) | ZIP | 12.4 GB | 372 GB | 4.5 TB |
+| RealGrid, 104 MB CIMXML | ZIP | 3.4 GB | 103 GB | 1.3 TB |
+| | Present store, usual | 0.8 GB | 23 GB | 0.3 TB |
+| | XML with a base, usual to difficult | 0.8 to 1.3 GB | 23 to 39 GB | 0.3 to 0.5 TB |
+| Future: 250 MB CIMXML with SV (linear) | ZIP | 12.4 GB | 372 GB | 4.5 TB |
 | | XML with a base, usual to difficult | 2.8 to 4.7 GB | 83 to 141 GB | 1.0 to 1.7 TB |
 
-We assume that the 250 MB include EQ, SSH, TP and SV of one hour.
-
-**The number of versions is more important than the format.** Each hour, the platform offers the next 24 hours. In the worst case, each hour gets 24 versions. Then 35 grids of the size of RealGrid need up to 26 GB each day (usual), if EQ does not change. If only few files are new, the size stays near the table. Real deliveries must show the correct number. Files of 600 MB to 800 MB are not measured. The base must then be in memory for each read.
+**The number of versions is more important than the format.** Each hour, the platform offers the next 24 hours. In the worst case, each hour gets 24 versions. Then 35 grids of the size of RealGrid need up to 13 GB each day (usual, without SV), if EQ does not change. If only few files are new, the size stays near the table. Real deliveries must show the correct number. Files of 600 MB to 800 MB are not measured. The base must then be in memory for each read.
 
 ## Workflow steps and external modules
 
@@ -337,7 +369,8 @@ The study about [workflows and modules](workflows-and-modules.md) defines the en
 | Get files from the platform | External module | Each organization uses a different platform |
 | Store, overview, retention | Core | Generic for all sources |
 | Validate an hour | Queue in the archive | It makes no commit. Own rules are possible |
-| Build the scenario from files, with conversion | Task of the service | Needs the register, the store and the projection |
+| Prepare the data, with conversion | Queue in the archive | It makes no commit |
+| Build the scenario from prepared data | Task of the service | Needs the register and the store |
 | Import the master data with a report, and fill the registry | Tasks of the service | Generic |
 | Generate DL, import schedules, optimize | Modules | Other subjects |
 
@@ -349,18 +382,18 @@ The archive needs no new trigger. A workflow with a time as its trigger can prep
 |---|---|---|---|
 | D1 | Tables, storage with a base, upload on a page and through HTTP, download, manual deletion. Overview of a week | See who delivered which hour, and get each original file | M |
 | D2 | Example connector for a directory, runs, list of known identifiers, permissions, events | Fill the archive automatically | S |
-| D3 | Scenario from the archive for files in CGMES 3.0. Last hour first. Measurement with 35 copies of RealGrid, and the decision about a cache | Work with selected hours and authorities | L |
-| D4 | Converter in D3 for CGMES 2.4.15 | Use the present deliveries | S, after C3 of the [converter](frames-and-conversion.md#steps-for-the-converter) |
+| D8 | [Prepared data](#prepared-data) after the arrival, with status and new preparation. A commit that refers to contents | Nothing alone. It makes D3 quick | L |
+| D3 | Scenario from the archive. Measurement of the complete way from files in CGMES 2.4.15 | Work with selected hours and authorities | M |
 | D5 | Import of the master data with a report | See which own data applies to the scenario | M |
 | D6 | Validation and automatic retention | Trust the overview, and limit the size | M |
 | D7 | Simple registry from the archive, and selection in forms | Edit own data without UUIDs | S to M |
 
-D1 and D2 have a value without all other steps. They do not depend on the converter or on the workflow engine. The tasks of D3 and D5 use the engine (WF1). The time for 35 grids also depends on SZ7 of the [sizes](size-and-scenario-servers.md#steps).
+D1 and D2 have a value without all other steps. They do not depend on the converter or on the workflow engine. The tasks of D3 and D5 use the engine (WF1). D8 needs SZ7 and SZ9 of the [sizes](size-and-scenario-servers.md#steps), and C2 of the [converter](frames-and-conversion.md#steps-for-the-converter) for the present deliveries. The earlier step D4 is a part of D8.
 
 ## Risks and assumptions
 
 - The simulation does not show how real files differ. Repeat it with some real days before D1 is complete. Such files stay private.
-- The start of a scenario can need too much time. Measure it in D3, first with few grids.
+- Prepared data is a cache with a cost: approximately 0.7 GB in the database and 2.5 GB of files for each day of 35 grids. Several scenarios share one content, thus one damaged row has an effect on all. Add a hash value also for differences.
 - We assume that authorities do not refer to the ZIP file itself as evidence. The archive keeps the XML files, and not the ZIP file around them.
 
 ## Open questions
@@ -368,10 +401,10 @@ D1 and D2 have a value without all other steps. They do not depend on the conver
 | Question | Recommendation |
 |---|---|
 | Must the archive keep the original bytes as evidence? | Yes. They also need the smallest space |
-| Must the archive keep SV? It is about 40 % of the size | Keep it for 14 days. Omit it from new scenarios |
 | How long must files and versions stay? | 14 days for all versions, 90 days for the newest one, and the files of scenarios |
 | Why must the last hour be the full model? Is the reason the memory, or the exchange with a different system? | For the memory, each hour is equally good. For an export, we need a rule for the sequence |
-| How long can the start of a scenario with 35 grids and 24 hours take? | 30 minutes, and less than 5 minutes for a few grids (assumption). A cache is then probably necessary |
+
+Question 19 of the [sequence](next-steps.md#open-questions-for-the-project-owner) asks for the form of the deliveries.
 
 These points are only defaults: an hour with a validation error needs a manual selection, and a missing hour gets no automatic replacement.
 

@@ -9,6 +9,7 @@ This study tells how much data and how many users cimnemom can serve now. It the
 - **The largest profile is possible now.** The import of one EQ file of 808 MB needed 2 to 4 minutes. A change of one value needed 0.2 s.
 - **35 grids are possible.** 35 copies of a large test model operated on a computer with 23 GB of memory. They have half of the target size. The full size is a calculation.
 - **A setting that exists saves most of the memory.** With all large grid graphs in files, 35 copies need 43 MB of Java memory instead of 6.2 GB. The usual queries stay as fast.
+- **24 hours for 35 grids need one more step.** The differences between the hours need 5.1 GB of Java memory today. They must also go to files.
 - **Reading has reserves, saving does not.** With 160 busy users on 3.5 cores, 95 % of the lists came in 0.5 s. But 95 % of the saves needed up to 31 s.
 - **Two servers can already work on one database.** We tested this. A saved change of one server was visible on the other one after 0.5 s (median). Unsaved work stays on one server.
 - **Proposal:** each scenario server is a complete pair of `store` and `nmm`. Each user stays on one server. All servers save into the same database. This needs little new code.
@@ -23,24 +24,43 @@ The project owner gave these targets on 2026-12-28. They answer the earlier ques
 | Largest single profile | 800 MB as CIMXML |
 | Master data of a TSO | 1 GB, possibly in several smaller profiles |
 | Scenario of a DSO | Its own grid and a maximum of two TSO grids |
-| Scenario for Europe | 35 grids of 100 MB to 600 MB as node-breaker models, with an average of 250 MB, on a server with much more memory |
+| Scenario for Europe, today | 35 bus-branch grids, each approximately as large as the test model RealGrid, with EQ, SSH and TP and without SV. 24 hours as one full model and 23 difference models |
+| Time to build this scenario | Less than 2 minutes, as a comparable system in production. 30 seconds are feasible |
+| Scenario for Europe, in the future | 35 grids of 100 MB to 600 MB as node-breaker models, with an average of 250 MB, on a server with much more memory |
 | Users of master data | Some dozens, with a maximum of 12 who work intensively at the same time |
-| Users of one scenario | A maximum of 300 at the same time, for example on 10 servers with 30 users each |
+| Users of one scenario | 300 open browsers with 100 intensive users, for example on several servers |
 
 ## Measurements
 
 ### The data and the computer
 
-The large test model comes from the [conformity assessment of ENTSO-E](https://www.entsoe.eu/data/cim/cim-conformity-and-interoperability/). It has 118 MB as CIMXML: EQ 81 MB, SSH 14 MB, TP 9 MB and SV 14 MB. The service counts 1.32 million statements for each copy. The files contain 1.42 million. The probable reason is that SSH and TP repeat the type of approximately 113,000 objects, and a query counts an equal statement one time.
+The large test model is RealGrid from the [conformity assessment of ENTSO-E](https://www.entsoe.eu/data/cim/cim-conformity-and-interoperability/). It has 118 MB as CIMXML: EQ 81 MB, SSH 14 MB, TP 9 MB and SV 14 MB. The service counts 1.32 million statements for each copy. The files contain 1.42 million. The probable reason is that SSH and TP repeat the type of approximately 113,000 objects, and a query counts an equal statement one time.
 
 Each copy had its own authority, and all its identifiers were different. This is the worst case for the memory. The large single file contains the equipment of 10 copies in one EQ model of 808 MB.
 
 Limits of these measurements:
 
 - The computer had 12 cores and 23 GB of memory. The database and the simulated users also used it, and at times other programs. Thus the times are not exact.
-- The test model has connectivity nodes, but no switches. A real node-breaker model has a different mix of classes.
+- The test model has connectivity nodes, but no switches. The section [Test grids](#test-grids) contains an import of node-breaker grids.
 - 35 copies are 4.1 GB of CIMXML. This is approximately half of the target of 8.75 GB.
 - The section [Not tested](#not-tested) contains more limits.
+
+### Test grids
+
+The conformity tests and ReliCapGrid contain **no large node-breaker grid**. The largest ones are Svedala and SmallGrid, with an EQ of less than 5 MB. We made two large ones:
+
+| Grid | EQ | Switches | Use | Limits |
+|---|---|---|---|---|
+| Open data of a real transmission grid, exported by PowSyBl | 249 MB | 85,706 | Size and topology, with 24 real hours | No values for loads and generators, and no `inService` in SSH |
+| RealGrid with generated bays | 277 MB | 88,024 | Tests with a power flow | All couplers are closed, thus it does not test split busbars. The slack supplies 2,883 MW, as in RealGrid |
+
+- **Test:** the power flow of the second grid has the same result as RealGrid on all 9,070 branches, with a maximum difference of 0.0003 MW. PowSyBl counts 6,051 buses in place of 5,806, and we do not know the cause.
+- **Three copies with ties** have an EQ of 832 MB. Only their structure is tested.
+- **Import with EQ, SSH, TP and SV:** 48 s for each of the two grids (413 MB and 458 MB, load average 3). 35 such grids need 28 minutes one after the other (calculated).
+- **New problem:** PowSyBl needed 137 s to read RealGrid with bays, and 8 s for RealGrid.
+- **Topology:** in one day of the real grid, all 24 hours were different. Usually, 14 to 194 voltage levels changed in an hour.
+
+**License.** The [web page of ENTSO-E](https://www.entsoe.eu/data/cim/cim-conformity-and-interoperability/) tells CC BY-SA 4.0 for the test configurations. But the files in the package 3.0.3 tell CC BY-NC-SA 4.0, thus no commercial use. Until ENTSO-E explains this, we do not publish RealGrid or a grid from it. A script can make the grid on the computer of the tester. The open data has the license CDLA-Permissive-2.0. Its link is an [open question](next-steps.md#open-questions-for-the-project-owner).
 
 ### Many grids in one dataset
 
@@ -144,12 +164,11 @@ This table separates measurements from calculations. The calculations use 11,500
 | Master data of a TSO | 1 GB | 12 million | 6 GB | 6 GB | 4 GB to 9 GB | Calculated |
 | DSO with two TSO grids | 2 GB (0.8 + 2 × 0.6) | 23 million | 8 GB | 6 GB | 4 GB to 9 GB | Calculated |
 | 35 grids, one time | 8.75 GB | 100 million | 32 GB | 11 GB | 4 GB | Calculated |
-| 35 grids, 24 hours of SSH | + 25 GB | + 16 million (assumption) | + 5 GB | + 1 GB | 4 GB | Assumption |
 
-- **Assumption for the hours:** 10,000 values are different in each hour and grid. The store keeps only [differences](../design/versions.md#similar-graphs), with two statements for each value. This is 10,000 × 2 × 35 × 23. The [simulation for the archive](delivery-archive.md#storage-measurement) had 21,771 changed statements in each hour for the test model, thus a similar number. A grid of 250 MB can have two times more.
 - **Cores:** calculate one core for each 30 intensive users, and add 4 cores for imports, validations and Java. A server for 30 users then needs 5 cores, and a server for 100 users needs 8 cores. Calculation modules need more.
 - **Disk:** the database needs approximately 1.3 GB for the first version of 35 grids. SV for each hour needs more.
-- **Time of the import:** 35 grids of 250 MB need approximately 16 to 23 minutes. The study about the [archive](delivery-archive.md#comparison) contains the estimate for 24 hours.
+- **Time of the import:** 35 grids of 250 MB need approximately 16 to 23 minutes. With SV, this agrees with the [node-breaker grids](#test-grids).
+- **24 hours:** the study about the archive contains the [time](delivery-archive.md#time-to-build-a-scenario) and the [memory](delivery-archive.md#memory-for-24-hours).
 
 ## What the present code permits
 
@@ -277,10 +296,10 @@ These numbers are proposals. "Reference" is a computer with 16 cores, 64 GB of m
 | 5 | With 100 intensive users on one server, answer 95 % of the pages, lists and changes in 1 s | 160 users on 3.5 cores: lists 0.5 s, changes 2.0 s |
 | 6 | With 100 intensive users, complete 95 % of the saves in 3 s | 0.5 s with 30 users, 31 s with 160 users on 3.5 cores |
 | 7 | Search a part of a name in 35 grids in 3 s | 16.7 s, and 6.7 s with the tested change |
-| 8 | Serve 300 intensive users of one scenario with several servers, with the times of 5 and 6 | Not measured |
+| 8 | Serve 300 open browsers with 100 intensive users of one scenario on several servers, with the times of 5 and 6 | Not measured |
 | 9 | Show a saved change on all servers of the group in 2 s | 1.0 s |
 | 10 | After the failure of one server, let its users continue in 1 minute, and without the loss of a complete step after SZ8 | Unsaved work is lost |
-| 11 | Build a scenario of 35 grids with 24 hours from the archive in a time that the project owner selects | More than 1.5 hours, calculated |
+| 11 | Build a scenario with 24 hours of 35 grids like RealGrid. All hours are readable after 2 minutes from files, and after 30 seconds from prepared data | 12 minutes, calculated. See the [measurements](delivery-archive.md#time-to-build-a-scenario) |
 | 12 | Serve 12 intensive users of the master data on 4 cores with the times of 5 | Not measured |
 
 ## Steps
@@ -292,13 +311,29 @@ Each step gives a user something usable. The sizes are rough: S, M or L. Each st
 | SZ1. Quick saves | Shorter waiting times: find the cause of the slow saves, correct it, and make the queue fair | M | – |
 | SZ2. Large graphs in files | 35 copies of the test model on a computer with 16 GB. Tests, one new default, and rules for the memory in the operator guide | S | – |
 | SZ3. Quick search in all grids | The filter from this study with all tests, and several threads for the search | S to M | – |
-| SZ4. Demonstration and numbers | A script that makes the 35 copies and the large file, and the approved quality requirements | S | SZ1, SZ2, SZ3 |
+| SZ4. Demonstration and numbers | Scripts that make the 35 copies with 24 hours, the large file and the node-breaker grids. A repeatable measurement, also with chains and with 24 full models. The approved quality requirements | M | SZ1, SZ2, SZ3, SZ7, SZ9 |
 | SZ5. Servers for groups of datasets | The master data and a large scenario on different servers, and links between them in the list of the datasets | M | SZ2 |
 | SZ6. Several servers for one scenario | The queue and the clean-up through the database, and a server name for each validation. Files for Compose and the proxy, with a tested stop. A test with 300 users | L | SZ1, SZ5 |
-| SZ7. Quicker import of many models | Several models at the same time, and less work for each model | M | – |
+| SZ7. Quick import of 24 hours | See [below](#quick-import-of-24-hours) | M | – |
 | SZ8. Drafts | A failure, an update or a stop of a server causes no loss of work | M to L | The decision of the project owner |
+| SZ9. Differences in files | 35 grids with 24 hours on a computer with 16 GB, if the test shows it. The compact files also contain added and deleted statements | M | SZ2 |
+| SZ10. Direct reader for CIMXML | A reader without a graph, in the external library. Only if SZ7 does not reach its target | M | SZ7 |
 
-SZ1 to SZ4 also help an installation with only one server. Examples for Kubernetes and a page with all servers can follow if an operator needs them.
+SZ1 to SZ4, SZ7 and SZ9 also help an installation with only one server. Examples for Kubernetes and a page with all servers can follow if an operator needs them.
+
+### Quick import of 24 hours
+
+Today, the import makes a complete graph from each difference model, and the store calculates the same difference again. SZ7 changes this:
+
+1. The service sends and stores a difference model as a difference. It tests that the deleted statements exist and that the added statements do not.
+2. It reads several files at the same time, with a limit for the memory.
+3. It saves the last hour first. After a commit, the store loads only the new contents.
+4. In a chain, each difference starts from the hour before. The service first combines the chain into one difference from the full model, because a base never has a base itself.
+5. The list of the models becomes quicker. In the test, it came 20 s after all other answers.
+
+**A decision is necessary at the start.** The store reads each encoded content again and compares it. This protects the data, but it costs approximately 30 s to 45 s for 35 grids. We propose to keep this second reading and to look for a cheaper method. If this is not sufficient, SZ10 comes earlier.
+
+**Acceptance test:** the usual data of the [measurement](delivery-archive.md#time-to-build-a-scenario) is readable for all hours in less than 2 minutes, with the second reading. The result is equal to that of the present import, also if more than one third of a graph changes. The present store then makes a complete graph (`GraphContent.needsNewBase`). SZ7 must decide if it stays a difference.
 
 For the clean-up in SZ6, one server with a lock in the database is sufficient, if each server records the contents that its files use. A test needs two stores with files.
 
@@ -306,16 +341,14 @@ For the clean-up in SZ6, one server with a lock in the database is sufficient, i
 
 - **Workflows and modules:** one server operates a [run](workflows-and-modules.md#restart-repetition-and-cancel). Its row in the database needs the name of the server.
 - **Events for other systems:** each server finds each commit. The [events of the runs](workflows-and-modules.md#events-for-other-systems) thus come from one table with numbers.
-- **Archive:** a scenario with 24 hours for 35 grids is much larger than each test here. SZ7 is important for it.
+- **Archive:** a scenario with 24 hours for 35 grids needs SZ7 and SZ9.
 - **Migration:** the study about [new profile versions](schema-migration.md#activation-during-work) contains the sequence for several servers.
 
 ## Open questions for the project owner
 
 | Question | Recommendation |
 |---|---|
-| Are 300 users people who work without a pause, or open browsers? | Use 300 open browsers with 100 intensive users as the first target. Three servers are then a safe start |
 | Must unsaved work survive the failure of a server? | Not in the first version. Nobody asked for it, and SZ8 is large. Until then, tell the users to save frequently |
-| Can you give one real node-breaker grid, or its counts of classes and changed values in each hour? | It replaces the assumptions in the table of the sizes |
 
 A saved change is visible on all servers after 1 s, and we do not plan a shorter time. We propose one database for the master data and all scenarios. A new scenario then needs no export and no import. The operator starts and stops the servers, with a command or a schedule.
 
@@ -333,7 +366,8 @@ These terms are not in the [glossary](../glossary.md). They are proposals.
 ## Not tested
 
 - One server with more than 12 cores, and servers on more than one computer.
-- 100 million statements in one dataset, and hours of operating data in this size.
+- 100 million statements in one dataset.
+- The number of values that change in each hour of a real delivery.
 - SHACL validations and power flows of 35 grids, also with graphs in files.
 - Slow disks. All files were in the memory of the operating system.
 - A proxy with several servers, a failure during the work, and the login with more than one `nmm`.

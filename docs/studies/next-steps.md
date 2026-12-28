@@ -16,13 +16,17 @@ These decisions are of 2026-12-28:
 - A merge that leaves a link to a deleted object gives a warning. It does not stop.
 - A migration has rules before and after it. A failure changes nothing, and the data stays readable. A correction step and a correction branch are both necessary.
 - The profile TSM is available for other services.
-- The [target sizes](size-and-scenario-servers.md#targets-of-the-project-owner) are known.
+- The [targets](size-and-scenario-servers.md#targets-of-the-project-owner) for sizes, users and the time to build a scenario are known.
+- The order of the blocks B to F is correct.
+- cimnemom receives **and** sends CGMES 2.4.15.
+- The present deliveries are bus-branch grids, and the test grids come from the conformity tests.
+- Edge models get equivalent injections, with a method from the literature.
 
-All other parts of the sequence are a proposal.
+The steps in each block, their content and their sequence are a proposal.
 
 ## The sequence
 
-The blocks A to F are in the proposed order. Each row is a release. Work without a common dependency can also occur at the same time.
+The blocks A to F are in their order. Each row is a release. Work without a common dependency can also occur at the same time.
 
 ### A. Better daily work
 
@@ -43,9 +47,11 @@ The blocks A to F are in the proposed order. Each row is a release. Work without
 | Step | Content | Size | Needs | Benefit for the user |
 |---|---|:-:|---|---|
 | SZ2 | [Large graphs in files](size-and-scenario-servers.md#all-large-graphs-in-files) as the default | S | – | 35 test grids on a computer with 16 GB |
+| SZ9 | Differences between hours in files | M | SZ2 | 24 hours of 35 grids on the same computer, if the test shows it |
+| SZ7 | [Quick import of 24 hours](size-and-scenario-servers.md#quick-import-of-24-hours) | M | – | A scenario from files in approximately 2 minutes, and not in 12 |
 | SZ3 | Quick search in all grids | S to M | – | A search in 35 grids needs some seconds |
 | SZ1 | Quick saves with many users | M | – | No long wait after "Save" |
-| SZ4 | Demonstration with 35 grids, and numbers for the quality | S | SZ1, SZ2, SZ3 | Anybody can repeat the proof |
+| SZ4 | Demonstration with 35 grids, 24 hours and node-breaker grids, and numbers for the quality | M | SZ1, SZ2, SZ3, SZ7, SZ9 | Anybody can repeat the proof |
 
 **First usable result:** SZ2, because the setting exists already.
 
@@ -79,17 +85,18 @@ The blocks A to F are in the proposed order. Each row is a release. Work without
 
 | Step | Content | Size | Needs | Benefit for the user |
 |---|---|:-:|---|---|
+| C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) for bus-branch grids, both directions. Library and command line | L | – | Convert the present deliveries with a command |
+| C2 | Converter in the import and the export, also for difference models | M | C1 | Receive a day in 2.4.15, change it, and send the changes back |
 | D1 | [Archive](delivery-archive.md#steps) with the overview of a week | M | – | See who delivered which hour |
 | D2 | Connector with an own schedule | S | D1 | The archive fills itself |
-| C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) from CGMES 2.4.15 to 3.0 for node-breaker grids | M | – | Convert files with a command |
-| C2 | Converter in the import | S | C1 | Use a 2.4.15 grid with all functions |
-| C3 | Bus-branch grids, other identifiers, DL, GL, all hours | M | C1 | Receive all usual 2.4.15 grids |
-| SZ7 | Quicker import of many models | M | – | Shorter waiting time for large scenarios |
-| D3 | Scenario from the archive, with a measurement of 35 grids | L | D1, WF1, SZ2, SZ7 | Work with selected hours and authorities |
-| D4 | Conversion in D3 | S | D3, C3 | Use the present deliveries |
+| D8 | [Prepared data](delivery-archive.md#prepared-data) after the arrival, converted | L | D1, C2, SZ7, SZ9 | The next step becomes quick |
+| D3 | Scenario from the archive, with a measurement of 35 grids | M | D8, WF1 | Start a scenario with selected hours and authorities in some seconds, if the measurement shows it |
+| C3 | Converter for node-breaker grids, other identifiers, SV, DL, GL | M | C2 | Exchange all usual 2.4.15 grids |
+| C4 | Speed of the converter | M | C2 | Files without preparation also reach the target time |
+| C5 | Replacements for classes that exist only in 3.0 | S | C2 | Send grids with batteries and edge models |
 | D5 | Import of own master data with a report | M | D3 | Costs and ramps are in the scenario, and missing links are visible |
 
-**First usable result:** D1 with D2. The example also needs external modules for DL and for the optimization.
+**First usable result:** C2. It does not need the archive or the workflow engine. Thus C1 and C2 can start at the same time as block C. The example also needs external modules for DL and for the optimization.
 
 ### F. Many users of one scenario
 
@@ -108,11 +115,11 @@ The blocks A to F are in the proposed order. Each row is a release. Work without
 | Workflows | WF6 (times, commits, review), WF7 (webhooks), WF8 (`forEach`) |
 | Migration | MI5 (modules), MI6 (old files), MI7 (large models, several servers), MI8 (drafts of packages) |
 | Archive | D6 (validation, retention), D7 (registry) |
-| Converter | C4 (3.0 to 2.4.15), C5 (difference models, speed), C6 (DC, Dynamics) |
+| Converter | C6 (DC, Dynamics) |
 | Time series | TS7 (interface of a provider and TimescaleDB), TS8 (other selections of time), TS9 (connect an area) |
 | Notebooks | NB3 (more help, reload of single queries, bars and maps) |
-| Servers | SZ8 (drafts of unsaved work) |
-| Frames | F3 (list of frames), F4 (edge models) |
+| Servers | SZ8 (drafts of unsaved work), SZ10 (direct reader for CIMXML, if SZ7 is not sufficient) |
+| Frames | F3 (list of frames, S). Then the [edge models](network-equivalents.md#steps): F4a (injections) and F4b (quality test). F4c (module for better equivalents), F4d (24 hours) and F4e (short circuit) follow |
 
 Retention (D6) becomes urgent when the connector operates each hour. Until then, a user deletes old files by hand.
 
@@ -142,12 +149,10 @@ A workflow gets the newest uploaded file of a group. Another program can upload 
 
 ## Open questions for the project owner
 
-The questions are in the sequence of the blocks.
+The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it.
 
 | Number | Question | Recommendation |
 |---|---|---|
-| 1 | Is the order of the blocks correct: first example, migration, second example, many users? | Yes. Move block D forward if a new profile version is near |
-| 2 | Are the 300 users all active, or open browsers? | Plan 300 open browsers with 100 intensive users |
 | 3 | Which rights apply if a workflow uses a module: those of the module or those of the person who starts it? | Those of the module, limited to its confirmed profiles |
 | 4 | Can users edit a scenario during its initialization? | Yes, with a notice |
 | 5 | Who can stop the work of other users (also Q28)? | The person who started it, and "Configure" |
@@ -156,14 +161,17 @@ The questions are in the sequence of the blocks.
 | 8 | Who can open a correction branch? | The right "Approve". "Edit" is sufficient to work in it |
 | 9 | Must a second person always approve a migration package or a scheduled workflow that changes data? | No. The present rule for own changes applies |
 | 10 | Must files with old profile versions convert at import? | Only as an option for each dataset, and without losses |
-| 11 | How long can the start of a scenario with 35 grids and 24 hours take? | 30 minutes. The present estimate is more than 1.5 hours, thus a cache is probably necessary |
-| 12 | How long must delivered files stay, and is SV necessary? | All versions and SV 14 days, the newest version 90 days, and files of a scenario as long as it exists |
+| 12 | How long must delivered files stay? | All versions 14 days, the newest version 90 days, and files of a scenario as long as it exists |
 | 13 | Why must the last hour be the full model: for the memory, or for an export? | For the memory, each hour is equally good. Only an export needs a rule |
-| 14 | Is the converter the only support for CGMES 2.4.15, and must you also send this version? | Yes, after C3. If you only receive it, C4 is not necessary |
 | 15 | Is the cut of the large profile by class and property, or by region and team? | By class and property. Then F2 is sufficient |
 | 16 | Must unsaved work survive the failure of a server? | Not at first. Decide again after SZ6 |
-| 17 | Can you supply private examples: one real node-breaker grid, and some days of deliveries? | Yes, or only their counts. They replace the largest assumptions |
 | 18 | Can the [proposed terms](#proposed-terms) go into the glossary? | Yes, when the first step of a subject starts |
+| 19 | Do the files arrive as 24 full models or as difference models? If they are differences: do they start from the full model or from the hour before? How many values change in an hour? | We support all forms. The answer decides the size of SZ7 and D8 |
+| 20 | Will users calculate outages with [edge models](network-equivalents.md)? Which error is acceptable? | Build F4a and F4b first. Use 5 % of the permitted load and 0.01 p.u. until grid engineers agree to other values |
+| 21 | Under which authority do changes to a grid of a different organization go out? | Your own authority. A changed SSH of the other grid only if the process with this partner permits it |
+| 22 | A converted bus-branch grid has [no connectivity nodes](frames-and-conversion.md#bus-branch-grids-get-no-connectivity-nodes). ENTSO-E demands them in 3.0. Do you agree? | Yes, because TP changes each hour. Each export as 3.0 to others makes the nodes |
+| 23 | Can you ask ENTSO-E which [license](size-and-scenario-servers.md#test-grids) applies to the test configurations? | Yes. Until then, we publish no grid made from RealGrid |
+| 24 | Can a document link to the open data of the real node-breaker grid? The address contains the name of a grid operator | Yes, because a license needs its source |
 
 ## Proposed terms
 

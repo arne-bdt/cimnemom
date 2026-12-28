@@ -31,7 +31,7 @@ Read only the file that you need for the task.
 | What did an agent decide? | `docs/review.md`, and `docs/review-archive.md` for older decisions |
 | What do grid engineers need, and what is missing? | `docs/studies/tso-dso-use-cases.md` |
 | How can values from time series enter a scenario? | `docs/studies/time-series.md`. The project owner agreed to this concept. Its table of steps tells what is complete. |
-| What comes next, and in which sequence? | `docs/studies/next-steps.md`. It links to the concepts for workflows, migration, size, archive and conversion. |
+| What comes next, and in which sequence? | `docs/studies/next-steps.md`. It links to the concepts for workflows, migration, size, archive, conversion and network equivalents. |
 | Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
 | All other architecture topics | `docs/arc42/` |
 
