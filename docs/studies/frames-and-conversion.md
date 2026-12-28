@@ -14,7 +14,7 @@ The words "frame", "model part" and "edge model" are [proposed terms](#proposed-
 | First function for frames | Move objects between two authorities in one commit. |
 | Large master data profile | Cut it by profile first, with a [migration package](schema-migration.md#three-types-of-steps). Cut it by region only if different teams own the regions. |
 | CGMES 2.4.15 | Keep only CGMES 3.0 and later in the working data. Convert at the border of the system. |
-| Converter | Write a Java library with a command line in OpenCGMES. Build both directions together, and bus-branch grids first. |
+| Converter | Write a Java library with a command line. Build both directions together, and bus-branch grids first. Step C1 is [complete](#result-of-step-c1). |
 
 ## Decisions of the project owner
 
@@ -239,6 +239,8 @@ Each of the 122 classes and properties outside of Dynamics that exist in only on
 | `Terminal.TopologicalNode` | Optional | Mandatory in TP, from the connectivity node |
 | Unit of `VsConverter.droop` | Divide by the rated voltage | Multiply |
 
+This table is the first proposal. The [rules of the converter](../conversion-rules.md) apply now.
+
 ### What is lost on the way back
 
 Batteries, solar and wind units with power electronics, cuts and clamps, sensors, locked switches, and the switch results in SV have no place in 2.4.15. A battery can become an equivalent injection. Then the power flow stays the same, but the type of the plant is lost. The project owner accepted such losses, and no additional file is necessary.
@@ -338,7 +340,7 @@ In a test with 24 hours of MicroGrid, a limit that changed at 10:00 only gave on
 | Output | Needs |
 |---|---|
 | EQ 3.0 | EQ, EQBD |
-| SSH 3.0 | SSH, and from EQ: the equipment, the switches and the values of the limits. SV only as a check |
+| SSH 3.0 | SSH, and from EQ: the equipment, the switches and the values of the limits |
 | TP 3.0 | TP, TPBD |
 | SV 3.0 | SV, and SSH for the positions of the switches |
 | EQ 2.4.15 | EQ, and SSH for `initialP` and the limits |
@@ -446,6 +448,32 @@ The [2.4.15 test grids](https://www.entsoe.eu/Documents/CIM_documents/Grid_Model
 
 After C1 and C2, a user can receive and send the present deliveries.
 
+### Result of step C1
+
+The [converter](../design/conversion.md) operates in both directions, as a library and as a command. The [document of the rules](../conversion-rules.md) contains all assumptions. The module is in cimnemom, and a move to OpenCGMES stays possible.
+
+| Test | Result |
+|---|---|
+| MicroGrid, 2.4.15 to 3.0 and back, with the record | 4,294 statements, no difference |
+| RealGrid, the same test | 855,751 statements, no difference |
+| RealGrid with changes in 3.0: 40 machines with a new power, one out of service, three limits | Only these 44 values and the headers are different after the way back |
+| Svedala and a second ReliCapGrid model, 3.0 to 2.4.15 and back, with the record | 77,334 statements, no difference |
+| Power flow of MicroGrid in PowSyBl: source, 3.0 with nodes, and 2.4.15 without the record | Equal flows and voltages |
+| Power flow of RealGrid, the same test | The largest difference is 0.000012 MW and 0.000001 kV |
+| Memory for RealGrid | A Java heap of 250 MB is sufficient |
+| Time for RealGrid (61 MB in four files), up to eight threads | 8 s to 3.0, 10 s back. Other work used the computer at the same time |
+
+In the way back without a record, RealGrid loses 1,347 values of `initialP`. With connectivity nodes, 245 ends of lines without a flow have no voltage in the result of PowSyBl.
+
+The step did not test files of daily operation and files of 800 MB. The Sparlectra module did not calculate files of this converter.
+
+These parts of the concept changed during the work:
+
+- The terminals decide about `inService`, and the converter does not compare them with SV.
+- One boundary node keeps one identifier in all grids. Thus two grids join.
+- EQ takes nothing from TP in the working data ([rules V3 and V4](../conversion-rules.md#base-voltages-and-equivalent-injections)).
+- Some SHACL rules do not apply to converted files. The document of the rules [lists them](../conversion-rules.md#official-shacl-rules-that-converted-files-violate).
+
 ## Consequences for the NMM
 
 After step C3, these promises change:
@@ -463,7 +491,7 @@ We do not propose to delete code now. The parser of OpenCGMES reads 2.4.15, and 
 
 - The rules for DC, Dynamics and short circuit are not tested.
 - All trials used published test grids. Real files contain more errors.
-- We did not run CimPal or the SHACL rules on converted files.
+- We did not run CimPal on converted files.
 - The hours of RealGrid were simulated, and the boundary was not a part of the tests with a record.
 - The replacement for power electronics and the chain of model identifiers are not tested.
 - The statements about licenses are not legal advice.
@@ -488,9 +516,9 @@ The questions 21, 22 and 23 of the [sequence](next-steps.md#open-questions-for-t
 These points are only defaults:
 
 - An authority in cimnemom can be a part of an organization, with one official name at export.
-- Equipment with `inService` = `false` gets open terminals in 2.4.15. The converter stops with an error if SV shows a flow through it.
+- Equipment with `inService` = `false` gets open terminals in 2.4.15. The converter does not compare this with SV.
 - Equal input gives equal output.
-- The converter starts in the fork of OpenCGMES. We propose it to the original project after C3, with the test results.
+- The converter starts in cimnemom. We can propose it to OpenCGMES after C3, with the test results.
 
 ## Proposed terms
 

@@ -103,7 +103,7 @@ The blocks A to F are in their order, with one exception that the project owner 
 
 | Step | Content | Size | Needs | Benefit for the user |
 |---|---|:-:|---|---|
-| C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) for bus-branch grids, both directions. Library and command line | L | – | Convert the present deliveries with a command |
+| C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) for bus-branch grids, both directions. Library and command line. **Complete** | L | – | Convert the present deliveries with a command |
 | C2 | Converter in the import and the export, also for difference models | M | C1 | Receive a day in 2.4.15, change it, and send the changes back |
 | D1 | [Archive](delivery-archive.md#steps) with overlapping imports and the overview of a week | L | – | See who delivered which hour in which import |
 | D2 | Connector with an own schedule, and automatic retention | M | D1 | The archive fills itself and does not grow for ever |

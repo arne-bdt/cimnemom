@@ -41,7 +41,7 @@ Many grid operators still exchange models in CGMES 2.4.15. cimnemom has its main
 | Power flow | The two modules read this version. All tests of the project use CGMES 3.0. |
 | Structure of the grid and diagrams | They expect the names of CGMES 3.0. |
 | Rules | ENTSO-E supplies the SHACL rules for CGMES 3.0. Own rules are possible. |
-| Conversion from and to CGMES 3.0 | It is planned, with a description of all assumptions. |
+| Conversion from and to CGMES 3.0 | A [command](design/conversion.md#command) converts bus-branch grids in both directions, with a [description of all assumptions](conversion-rules.md). The import and the export do not use it at this time. |
 
 The project owner needs to receive and send this version, and prefers a separate converter to a full support in the server. See the [concept](studies/frames-and-conversion.md#steps-for-the-converter).
 
