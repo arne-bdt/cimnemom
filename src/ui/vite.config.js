@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
+import { stylesWhileWriting } from './styles-while-writing.js'
 
 // The styles of Carbon load their fonts from a server of IBM. The page permits only its own service, thus it uses the fonts of the computer.
 const noRemoteFonts = { name: 'no-remote-fonts', enforce: 'pre', transform: (code, id) => /carbon-components-svelte.*\.css/.test(id) ? code.replace(/@font-face\s*{[^}]*}/g, '') : null }
@@ -13,9 +14,6 @@ const knownColors = { name: 'known-colors', enforce: 'pre', transform(code, id) 
   const unknown = [...new Set(code.match(/--cds-[a-z0-9-]+/g))].filter((name) => !carbon.includes(`${name}:`))
   if (unknown.length) this.error(`Carbon does not supply ${unknown.join(', ')}.`)
 } }
-
-// The development server puts the styles into the page as text, and the policy of the page rejects this. The page that a user gets keeps its strict policy.
-const stylesWhileWriting = { name: 'styles-while-writing', apply: 'serve', transformIndexHtml: (html) => html.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'") }
 
 const SERVICE = process.env.NMM ?? 'http://localhost:8080'
 
