@@ -14,6 +14,7 @@ import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
+import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -33,13 +34,13 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Reads CIMXML models of other systems into a branch. */
-// [impl->dsn~cimxml-interface~12]
+// [impl->dsn~cimxml-interface~13]
 @Component
 public class ModelImport {
 
-    /** The files of a request. The schemas of the dataset tell how to read them. */
+    /** The files of a request. */
     public interface Files {
-        List<CimDatasetGraph> read(CimXml cimXml) throws IOException;
+        void read(FileReading.Target target) throws IOException;
     }
 
     /**
@@ -58,8 +59,11 @@ public class ModelImport {
     private final WorkingDataCache workingData;
     private final Exchanges exchanges;
     private final Roles roles;
+    private final FileReading reading;
 
-    public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Roles roles, Users users) {
+    public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Roles roles, Users users,
+                       FileReading reading) {
+        this.reading = reading;
         this.users = users;
         this.store = store;
         this.changes = changes;
@@ -77,6 +81,13 @@ public class ModelImport {
      * @param disable the IRIs of the shapes that the store must ignore, or null
      */
     public Imported load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable) throws IOException {
+        try (var place = reading.enter()) {
+            return load(dataset, version, files, place, mas, kind, shapes, disable);
+        }
+    }
+
+    private Imported load(String dataset, Version version, Files files, FileReading.Place place, String mas, String kind, String shapes, List<String> disable)
+            throws IOException {
         return exchanges.record(dataset, Type.IMPORT, version.info().author(), record -> {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
@@ -85,15 +96,36 @@ public class ModelImport {
             var known = version.start(store, dataset);
             var schemasKey = schemas.key(known);
             var cimXml = schemas.of(known);
-            var models = files.read(cimXml);
-            models.forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, models, target, shapes, disable));
+            files.read(place.files(cimXml));
+            var received = place.finish(headers -> links(dataset, version.branch(), known, headers));
+            received.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
+            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, received, target, shapes, disable));
             var result = imported.result();
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
             record.detail = imported.leftOut();
             return imported;
         });
+    }
+
+    /**
+     * Find the difference models whose base nobody knows. This only saves time: the {@link Importer} tests the complete headers again.
+     */
+    // [impl->dsn~import-links~1]
+    private ModelLinks links(String dataset, String branch, RemoteState head, List<CimXml.Header> headers) {
+        if (headers.stream().noneMatch(CimXml.Header::isDifference)) {
+            return new ModelLinks(headers, id -> false);
+        }
+        var access = users.forChange(dataset, branch);
+        var entries = register.models(dataset, headers.stream().flatMap(header -> header.supersedes().stream()).distinct().toList());
+        var links = new ModelLinks(headers, id -> entries.containsKey(id) && access.canRead(entries.get(id).graph()));
+        if (links.problems().isEmpty()) {
+            return links;
+        }
+        // Possibly, only the branch knows the model, because an import stopped before it changed the register.
+        var present = workingData.of(dataset, head.commit()).values().stream().filter(data -> data.imported() != null && access.canRead(data.part().model()))
+                .map(WorkingData::imported).collect(Collectors.toSet());
+        return new ModelLinks(headers, id -> present.contains(id) || entries.containsKey(id) && access.canRead(entries.get(id).graph()));
     }
 
     private Importer.Reader reader(String dataset, UUID head, Access access) {
@@ -156,8 +188,9 @@ public class ModelImport {
         }
     }
 
-    private Imported commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, List<CimDatasetGraph> models,
+    private Imported commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
                             Part.Target target, String shapes, List<String> disable) {
+        var models = received.models();
         var start = version.start(store, dataset);
         var head = start.commit();
         if (!schemas.key(start).equals(schemasKey)) {
@@ -166,7 +199,7 @@ public class ModelImport {
         var newest = workingData.of(dataset, head);
         forgetDiscarded(dataset, models, newest.values());
         var plan = new Importer(start, newest, cimXml, reader(dataset, head, users.forChange(dataset, version.branch())), target,
-                Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(models);
+                Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(received);
         users.requireAnyChange(dataset, version.branch(), plan.sent());
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
             var last = store.head(dataset, version.branch());

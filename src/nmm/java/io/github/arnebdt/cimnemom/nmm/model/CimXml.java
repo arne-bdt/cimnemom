@@ -1,13 +1,18 @@
 package io.github.arnebdt.cimnemom.nmm.model;
 
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
+import de.soptim.opencgmes.cimxml.CimXmlDocumentContext;
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import de.soptim.opencgmes.cimxml.graph.CimModelHeader;
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
+import de.soptim.opencgmes.cimxml.parser.ReaderCIMXML_StAX_SR;
+import de.soptim.opencgmes.cimxml.parser.system.StreamCimXmlToDatasetGraph;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import de.soptim.opencgmes.cimxml.sparql.core.LinkedCimDatasetGraph;
 import de.soptim.opencgmes.cimxml.writer.CimXmlWriter;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
+import io.github.arnebdt.cimnemom.version.ChangedGraph;
+import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -16,11 +21,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -35,10 +42,15 @@ import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
+import org.apache.jena.riot.SysRIOT;
+import org.apache.jena.riot.system.ErrorHandler;
+import org.apache.jena.riot.system.ErrorHandlerFactory;
 import org.apache.jena.riot.system.StreamRDFBase;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.util.XML11Char;
 import org.apache.jena.vocabulary.RDF;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Reads and writes CIMXML (IEC 61970-552): full models and difference models. */
 public final class CimXml {
@@ -60,6 +72,11 @@ public final class CimXml {
     private static final Pattern CIM = Pattern.compile("http://iec\\.ch/TC57/(CIM100#|\\d{4}/CIM-schema-cim\\d+#)|https://cim\\.ucaiug\\.io/ns#");
     /** The media type of a Jelly document. */
     public static final String JELLY = "application/x-jelly-rdf";
+    private static final Logger LOG = LoggerFactory.getLogger(CimXml.class);
+    private static final Set<CimXmlDocumentContext> CONTENT = EnumSet.of(CimXmlDocumentContext.body, CimXmlDocumentContext.forwardDifferences,
+            CimXmlDocumentContext.reverseDifferences, CimXmlDocumentContext.preconditions);
+    /** An error becomes an exception, and nobody sees a warning. */
+    private static final ErrorHandler SILENT = ErrorHandlerFactory.errorHandlerIgnoreWarnings(ErrorHandlerFactory.noLogger);
     private final Schemas schemas;
     private static final Set<Node> PREVIOUS = Stream.of(CimHeaderForm.values()).map(CimHeaderForm::previous).collect(Collectors.toUnmodifiableSet());
     private final CimXmlParser parser;
@@ -75,14 +92,95 @@ public final class CimXml {
         return schemas;
     }
 
-    /** Read one CIMXML document. */
+    /**
+     * What the header of a document tells about the links between models.
+     *
+     * @param supersedes the models that this model replaces
+     */
+    public record Header(String model, boolean isDifference, List<String> supersedes) {
+
+        public static Header of(CimDatasetGraph document) {
+            return of(document.getModelHeader());
+        }
+
+        private static Header of(CimModelHeader header) {
+            return new Header(correctIri(header.getModel()).toString(), header.isDifferenceModel(), CimXml.supersedes(header));
+        }
+    }
+
+    private static final class HeaderEnd extends RuntimeException {
+        private HeaderEnd() {
+            super(null, null, false, false);
+        }
+    }
+
+    /**
+     * Read only the start of a document, up to its content. The header of a difference model can continue after the differences. Thus the
+     * complete document can tell more.
+     *
+     * @return empty if the start is not correct. Then the reader of the complete document tells the problem.
+     */
+    // [impl->dsn~import-reading~1]
+    public Optional<Header> header(InputStream in) {
+        var target = new StreamCimXmlToDatasetGraph() {
+            @Override
+            public void setCurrentContext(CimXmlDocumentContext context) {
+                if (CONTENT.contains(context)) {
+                    throw new HeaderEnd();
+                }
+                super.setCurrentContext(context);
+            }
+        };
+        try {
+            new ReaderCIMXML_StAX_SR(SILENT).read(in, parser.getCimProfileRegistry(), target);
+        } catch (HeaderEnd e) {
+            // This is the usual end.
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(target.getModelHeader()).map(Header::of);
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** Tells the name of the file in each warning, because many threads read files at the same time. */
+    private record FileErrors(String file) implements ErrorHandler {
+        @Override
+        public void warning(String message, long line, long column) {
+            LOG.warn("{}: {}", file, SysRIOT.fmtMessage(message, line, column));
+        }
+
+        @Override
+        public void error(String message, long line, long column) {
+            SILENT.error(message, line, column);
+        }
+
+        @Override
+        public void fatal(String message, long line, long column) {
+            SILENT.fatal(message, line, column);
+        }
+    }
+
     public CimDatasetGraph read(InputStream in) {
+        return read(in, null);
+    }
+
+    /**
+     * Read one CIMXML document. Many threads can do this at the same time.
+     *
+     * @param file the name for messages in the log, or null
+     */
+    public CimDatasetGraph read(InputStream in, String file) {
         if (schemas.isEmpty()) {
             throw schemas.missing("this model");
         }
         CimDatasetGraph model;
         try {
-            model = parser.parseCimModel(in);
+            var target = new StreamCimXmlToDatasetGraph();
+            new ReaderCIMXML_StAX_SR(file == null ? ErrorHandlerFactory.errorHandlerStd : new FileErrors(file)).read(in, parser.getCimProfileRegistry(), target);
+            model = target.getCimDatasetGraph();
         } catch (RiotException | IllegalArgumentException | IllegalStateException e) {
             throw new VersionException(Code.INVALID, "This is not a CIMXML document: " + e.getMessage());
         } catch (Exception e) {
@@ -183,7 +281,11 @@ public final class CimXml {
 
     /** The models that a full model or a difference model replaces. */
     public static List<String> supersedes(CimDatasetGraph document) {
-        return document.getModelHeader().getSupersedes().stream().map(CimXml::correctIri).map(Node::toString).sorted().toList();
+        return supersedes(document.getModelHeader());
+    }
+
+    private static List<String> supersedes(CimModelHeader header) {
+        return header.getSupersedes().stream().map(CimXml::correctIri).map(Node::toString).sorted().toList();
     }
 
     public static Node model(CimDatasetGraph document) {
@@ -268,16 +370,22 @@ public final class CimXml {
         if (base.model().equals(iri)) {
             throw new VersionException(Code.MODEL_CONFLICT, "The difference model has the same IRI as the model that it changes: " + iri);
         }
-        requireAll(base.content(), stream(document.getReverseDifferences(), document), "reverse differences");
+        // The base can be the last model of a long chain. A search in it needs no complete graph.
+        var step = new GraphChange();
+        stream(document.getReverseDifferences(), document).forEach(step.deletions()::add);
+        requireAll(base.content(), step.deletions().stream(), "reverse differences");
         requireAll(base.content(), stream(document.getPreconditions(), document), "preconditions");
-        var content = copy(base.content());
-        stream(document.getReverseDifferences(), document).forEach(content::delete);
         stream(document.getForwardDifferences(), document).forEach(triple -> {
-            if (content.contains(triple)) {
+            boolean isDeleted = step.deletions().contains(triple);
+            if (!isDeleted && base.content().contains(triple) || !step.additions().add(triple)) {
                 throw new VersionException(Code.MODEL_CONFLICT, "The model contains a statement of the forward differences: " + triple);
             }
-            content.add(triple);
         });
+        // A file can delete a statement and add it again. This is no change.
+        var again = step.additions().stream().filter(step.deletions()::contains).toList();
+        again.forEach(step.additions()::remove);
+        again.forEach(step.deletions()::remove);
+        var content = ChangedGraph.of(base.content(), step);
         var kind = target.kind() == null ? base.part().kind() : target.kind();
         return model(iri, header(base, document.getModelHeader()), content, new Part.Target(target.authority(), kind));
     }

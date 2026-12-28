@@ -13,6 +13,8 @@ import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.GraphSeries;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -34,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
@@ -143,6 +146,8 @@ public final class Importer {
     private final Set<String> fromOtherData = new HashSet<>();
     /** The models that go to the branch. */
     private final List<Candidate> selected = new ArrayList<>();
+    /** The contents of models from the server. */
+    private final Map<String, Graph> contents = new HashMap<>();
 
     /**
      * @param state  the newest commit of the branch
@@ -189,22 +194,34 @@ public final class Importer {
     }
 
     public Plan plan(List<CimDatasetGraph> documents) {
-        this.documents = documents;
+        return plan(new FileReading.Received(documents, Collections.nCopies(documents.size(), null), documents.size()));
+    }
+
+    /** @throws VersionException with the problems of all files, if there are some */
+    Plan plan(FileReading.Received received) {
+        this.documents = received.models();
         register.models(identifiers(documents));
         // The commit contains the received header. It is sufficient if the register does not have the entry.
         for (var data : newest.values()) {
             data.receivedHeader().ifPresent(header -> register.addIfUnknown(Register.Entry.of(
                     NodeFactory.createURI(data.imported()), data.part(), data.revision(), now, ExchangeLog.Type.IMPORT, header)));
         }
-        readAll(documents);
+        var problems = new FileProblems();
+        readAll(problems);
         var changes = new Changes();
-        for (var model : models.values()) {
-            var entry = register.model(model.model().toString());
-            if (entry != null) {
-                requireSame(model, entry);
+        for (int i = 0; i < documents.size(); i++) {
+            var model = models.get(CimXml.model(documents.get(i)).toString());
+            if (model != null && !candidates.containsKey(model.model().toString())) {
+                var entry = register.model(model.model().toString());
+                problems.attempt(i, () -> {
+                    if (entry != null) {
+                        requireSame(model, entry);
+                    }
+                });
+                candidates.put(model.model().toString(), new Candidate(model, entry));
             }
-            candidates.put(model.model().toString(), new Candidate(model, entry));
         }
+        problems.check(received.files(), names(received));
         var main = Uuid7.create(now);
         var beside = assignCommits(main, changes);
         var steps = new ArrayList<Step>();
@@ -213,6 +230,7 @@ public final class Importer {
             add(commit, step.changes());
             steps.add(step);
         }
+        create(main, changes);
         add(main, changes);
         var entries = candidates.values().stream().filter(item -> item.isNew() && !item.isWorkingData()).map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
                 ExchangeLog.Type.IMPORT, item.model.header())).toList();
@@ -255,35 +273,57 @@ public final class Importer {
 
     // Read
 
-    private void readAll(List<CimDatasetGraph> documents) {
-        for (var document : documents) {
-            if (document.isFullModel()) {
-                add(cimXml.full(document, targetOf(document)));
+    private static FileProblems.Names names(FileReading.Received received) {
+        return new FileProblems.Names() {
+            @Override
+            public String file(int position) {
+                return received.names().get(position);
             }
-        }
-        var waiting = new ArrayList<>(documents.stream().filter(CimDatasetGraph::isDifferenceModel).toList());
-        while (!waiting.isEmpty()) {
-            VersionException problem = null;
-            boolean progress = false;
-            for (var document : List.copyOf(waiting)) {
-                // The sequence of difference models in an archive is not known. Try again after the others.
-                try {
-                    var base = base(document);
-                    var model = cimXml.difference(document, base, target);
-                    requireNoEdit(base, model);
-                    add(model);
-                    bases.put(model.model().toString(), base.model().toString());
-                    if (!base.part().equals(model.part())) {
-                        fromOtherData.add(model.model().toString());
+
+            @Override
+            public String model(int position) {
+                return CimXml.model(received.models().get(position)).toString();
+            }
+        };
+    }
+
+    /** What the service reads before it makes a model. The base is null for a full model. */
+    private record Input(Model base, Part.Target target) {
+    }
+
+    /** Make the full models, and then the difference models from the links in their headers. */
+    // [impl->dsn~import-links~1]
+    private void readAll(FileProblems problems) {
+        var links = new ModelLinks(documents.stream().map(CimXml.Header::of).toList(), id -> readable(id).isPresent());
+        links.report(problems);
+        for (var level : links.levels()) {
+            var inputs = new HashMap<Integer, Input>();
+            for (int i : level) {
+                var base = links.base(i);
+                links.skip(i, problems);
+                problems.attempt(i, () -> inputs.put(i, base == null ? new Input(null, targetOf(documents.get(i))) : new Input(base(base), target)));
+            }
+            // The models of one level do not need each other. The register and the store are not for many threads, thus the threads do not use them.
+            var made = new ConcurrentHashMap<Integer, Model>();
+            GraphTasks.forEach(inputs.keySet(), i -> problems.attempt(i, () -> {
+                var input = inputs.get(i);
+                made.put(i, input.base() == null ? cimXml.full(documents.get(i), input.target()) : cimXml.difference(documents.get(i), input.base(), input.target()));
+            }));
+            for (int i : level) {
+                problems.attempt(i, () -> {
+                    var base = inputs.get(i).base();
+                    var model = made.get(i);
+                    if (base != null) {
+                        requireNoEdit(base, model);
                     }
-                    waiting.remove(document);
-                    progress = true;
-                } catch (VersionException e) {
-                    problem = e;
-                }
-            }
-            if (!progress) {
-                throw problem;
+                    add(model);
+                    if (base != null) {
+                        bases.put(model.model().toString(), base.model().toString());
+                        if (!base.part().equals(model.part())) {
+                            fromOtherData.add(model.model().toString());
+                        }
+                    }
+                });
             }
         }
     }
@@ -318,26 +358,27 @@ public final class Importer {
         return new VersionException(Code.MODEL_CONFLICT, "The model " + model + " exists with different content. A new version of a model must have a new IRI.");
     }
 
-    /** Find the model that a difference model changes. */
-    private Model base(CimDatasetGraph document) {
-        var ids = CimXml.supersedes(document);
-        for (var id : ids) {
-            if (models.containsKey(id)) {
-                return models.get(id);
-            }
-            var entry = register.model(id);
-            // The result contains the content of the base. For hidden data, the answer is the same as for an unknown model.
-            if (entry != null && reader.access().canRead(entry.graph())) {
-                var graph = NodeFactory.createURI(entry.graph());
-                var header = entry.headerGraph();
-                return new Model(Part.of(graph).orElseThrow(), entry.node(), CimHeaderForm.of(header, entry.node()).orElseThrow(), header, content(entry));
-            }
-        }
-        throw new VersionException(Code.MODEL_CONFLICT, "The server does not know the model that the difference model "
-                + CimXml.model(document) + " supersedes: " + ids);
+    /** The result contains the content of the model. For hidden data, the answer is the same as for an unknown model. */
+    private Optional<Register.Entry> readable(String id) {
+        return Optional.ofNullable(register.model(id)).filter(entry -> reader.access().canRead(entry.graph()));
     }
 
+    /** Get the model that a difference model changes. */
+    private Model base(ModelLinks.Base base) {
+        if (base.position() >= 0) {
+            return models.get(base.model());
+        }
+        var entry = readable(base.model()).orElseThrow();
+        var header = entry.headerGraph();
+        return new Model(Part.of(NodeFactory.createURI(entry.graph())).orElseThrow(), entry.node(), CimHeaderForm.of(header, entry.node()).orElseThrow(), header, content(entry));
+    }
+
+    /** Many files can start from the same model. The service reads it one time. */
     private Graph content(Register.Entry entry) {
+        return contents.computeIfAbsent(entry.model(), id -> read(entry));
+    }
+
+    private Graph read(Register.Entry entry) {
         var graph = NodeFactory.createURI(entry.graph());
         var current = newest.get(graph);
         return current != null && current.revision().equals(entry.revision()) ? state.graph(graph) : reader.read(entry.revision(), graph);
@@ -587,7 +628,36 @@ public final class Importer {
         return indirect;
     }
 
+    /** The data that the branch does not contain gets the internal form: the last time of each group is complete. */
+    // [impl->dsn~import-differences~1]
+    private void create(UUID commit, Changes changes) {
+        var groups = new HashMap<String, List<Model>>();
+        for (var candidate : candidates.values()) {
+            var model = candidate.model;
+            // A graph without statements does not exist.
+            if (candidate.isNew() && candidate.commit.equals(commit) && !state.contains(model.part().model()) && !model.content().isEmpty()) {
+                groups.computeIfAbsent(model.part().series(), name -> new ArrayList<>()).add(model);
+            }
+        }
+        var arranged = new ConcurrentHashMap<String, List<GraphSeries.Member>>();
+        GraphTasks.forEach(groups.keySet(), series -> {
+            var group = groups.get(series);
+            // A time without a part of a second comes before the same time with such a part.
+            group.sort(Comparator.comparing(model -> model.part().time().replace("Z", "")));
+            arranged.put(series, GraphSeries.arrange(group.stream().map(Model::content).toList()));
+        });
+        arranged.forEach((series, members) -> {
+            var group = groups.get(series);
+            for (int i = 0; i < members.size(); i++) {
+                var member = members.get(i);
+                changes.create(group.get(i).part().model(), member.graph(),
+                        new Changes.Created(member.isComplete() ? null : group.get(member.base()).part().model(), member.change()));
+            }
+        });
+    }
+
     private void add(UUID commit, Changes changes) {
+        var created = changes.newGraphs();
         for (var candidate : candidates.values()) {
             if (candidate.isNew() && candidate.commit.equals(commit)) {
                 var model = candidate.model;
@@ -615,7 +685,9 @@ public final class Importer {
                     indirect = new ArrayList<>(indirect);
                     indirect.addAll(moveIndirect(links));
                 }
-                changes.graphs().putAll(Changes.replace(state, model.part().model(), model.content()).graphs());
+                if (!created.contains(model.part().model())) {
+                    changes.graphs().putAll(Changes.replace(state, model.part().model(), model.content()).graphs());
+                }
                 changes.graphs().putAll(Changes.replace(state, model.part().info(),
                         WorkingData.create(model.part(), model.header(), model.model(), !candidate.isWorkingData(), target.authority(), commit,
                                 links, indirect, missing)).graphs());

@@ -125,6 +125,15 @@ public final class GraphContent {
         return BaseGraphs.contains(BaseGraphs.series(name));
     }
 
+    /** Make a complete content for other graphs of a request. If an equal one is in memory, they use that one. */
+    // [impl->dsn~created-graphs~1]
+    static GraphContent base(Node name, Set<Triple> triples) {
+        return BaseGraphs.findEqual(BaseGraphs.series(name), triples).orElseGet(() -> {
+            var pool = new NodePool();
+            return complete(name, target -> triples.forEach(triple -> target.accept(pool.share(triple))));
+        });
+    }
+
     /** Make a content. If there is a similar complete graph, the result contains only the differences. */
     public static GraphContent of(Node name, Set<Triple> triples) {
         return of(BaseGraphs.series(name), triples, new NodePool());
@@ -162,7 +171,12 @@ public final class GraphContent {
     }
 
     static boolean needsNewBase(GraphContent base, int differences) {
-        return differences > Math.max(BaseGraphs.MIN_TRIPLES, base.size() / GraphState.MAX_DIFFERENCES_PART_OF_BASE);
+        return needsNewBase(base.size(), differences);
+    }
+
+    /** Test if the differences from a complete graph are so large that the other graph must also be complete. */
+    static boolean needsNewBase(int size, int differences) {
+        return differences > Math.max(BaseGraphs.MIN_TRIPLES, size / GraphState.MAX_DIFFERENCES_PART_OF_BASE);
     }
 
     public boolean isComplete() {

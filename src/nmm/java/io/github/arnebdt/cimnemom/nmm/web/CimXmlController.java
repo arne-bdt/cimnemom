@@ -1,6 +1,5 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
-import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
@@ -9,6 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.exchange.ChangesLeftOut;
 import io.github.arnebdt.cimnemom.nmm.exchange.Differences;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
+import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
 import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelExport;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelImport;
@@ -28,12 +28,11 @@ import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayOutputStream;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -44,7 +43,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~12]
+// [impl->dsn~cimxml-interface~13]
 @RestController
 class CimXmlController {
 
@@ -92,11 +91,16 @@ class CimXmlController {
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
                                 HttpServletRequest request) throws IOException {
         var version = Version.of(request);
-        var imported = imports.load(dataset, version, cimXml -> {
+        var imported = imports.load(dataset, version, files -> {
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
             var type = request.getContentType();
-            return Archives.isArchive(type) ? readArchive(in, cimXml)
-                    : MediaType.parseMediaType(type).equalsTypeAndSubtype(MediaType.parseMediaType(CimXml.JELLY)) ? cimXml.readJelly(in) : List.of(cimXml.read(in));
+            if (Archives.isArchive(type)) {
+                readArchive(in, files);
+            } else if (MediaType.parseMediaType(type).equalsTypeAndSubtype(MediaType.parseMediaType(CimXml.JELLY))) {
+                files.jelly(null, in);
+            } else {
+                files.xml(null, in);
+            }
         }, mas, kind, shapes, disable);
         var headers = new HttpHeaders();
         if (imported.leftOut() != null) {
@@ -105,22 +109,20 @@ class CimXmlController {
         return Requests.response(dataset, imported.result(), headers);
     }
 
-    private List<CimDatasetGraph> readArchive(InputStream in, CimXml cimXml) throws IOException {
-        var models = new ArrayList<CimDatasetGraph>();
-        var jelly = new ArrayList<byte[]>();
-        Archives.read(in, maxImportBytes, (name, content) -> {
-            if (name.endsWith(".xml")) {
-                models.add(cimXml.read(content));
-            } else if (name.endsWith(".jelly")) {
-                jelly.add(content.readAllBytes());
+    private void readArchive(InputStream in, FileReading.Target files) throws IOException {
+        var hasFiles = new AtomicBoolean();
+        Archives.readNamed(in, maxImportBytes, (path, content) -> {
+            if (Archives.hasEnding(path, ".xml")) {
+                files.xml(path, content);
+                hasFiles.set(true);
+            } else if (Archives.hasEnding(path, ".jelly")) {
+                files.jelly(path, content);
+                hasFiles.set(true);
             }
         });
-        // [impl->dsn~jelly-import~2]
-        jelly.parallelStream().map(content -> cimXml.readJelly(new ByteArrayInputStream(content))).toList().forEach(models::addAll);
-        if (models.isEmpty()) {
+        if (!hasFiles.get()) {
             throw new VersionException(Code.INVALID, "The archive contains no XML document and no Jelly document.");
         }
-        return models;
     }
 
     /** The imports and exports from new to old. */

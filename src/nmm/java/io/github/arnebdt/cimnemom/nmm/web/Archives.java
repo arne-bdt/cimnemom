@@ -26,6 +26,13 @@ final class Archives {
         void read(String name, InputStream content) throws IOException;
     }
 
+    /** Reads one file of an archive. The path is the name for a message, for example "north.zip/north_SSH.xml". */
+    interface NamedReader {
+        void read(String path, InputStream content) throws IOException;
+    }
+
+    private static final int MAX_PATH = 300;
+
     static boolean isArchive(String contentType) {
         return MediaType.parseMediaType(ZIP).equalsTypeAndSubtype(MediaType.parseMediaType(contentType));
     }
@@ -36,27 +43,38 @@ final class Archives {
      * @param maxBytes the limit for all files together
      */
     static void read(InputStream in, long maxBytes, Reader reader) throws IOException {
+        readNamed(in, maxBytes, (path, content) -> reader.read(path.toLowerCase(Locale.ROOT), content));
+    }
+
+    /** The same with the original names. */
+    static void readNamed(InputStream in, long maxBytes, NamedReader reader) throws IOException {
         try {
-            read(in, 0, new AtomicLong(maxBytes), reader);
+            read(in, "", new AtomicLong(maxBytes), reader);
         } catch (ZipException | EOFException e) {
             throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
         }
     }
 
-    private static void read(InputStream in, int depth, AtomicLong remaining, Reader reader) throws IOException {
-        // The names of the entries can use an old character set. They are not important here.
+    private static void read(InputStream in, String archive, AtomicLong remaining, NamedReader reader) throws IOException {
+        // The names of the entries can use an old character set. They are only for messages.
         var zip = new ZipInputStream(in, StandardCharsets.ISO_8859_1);
         var content = new LimitedInputStream(zip, remaining);
         for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-            var name = entry.getName().toLowerCase(Locale.ROOT);
-            if (name.endsWith(".zip")) {
-                if (depth > 0) {
+            var name = entry.getName().replaceAll("\\p{Cntrl}", "?");
+            // The end of a path is the important part.
+            var path = archive + name.substring(Math.max(0, name.length() - MAX_PATH));
+            if (hasEnding(path, ".zip")) {
+                if (!archive.isEmpty()) {
                     throw new VersionException(Code.INVALID, "The archive has too many levels.");
                 }
-                read(content, depth + 1, remaining, reader);
+                read(content, path + "/", remaining, reader);
             } else {
-                reader.read(name, content);
+                reader.read(path, content);
             }
         }
+    }
+
+    static boolean hasEnding(String path, String ending) {
+        return path.toLowerCase(Locale.ROOT).endsWith(ending);
     }
 }

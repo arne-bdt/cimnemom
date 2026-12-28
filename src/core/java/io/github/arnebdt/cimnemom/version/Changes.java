@@ -4,10 +4,14 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
@@ -36,6 +40,98 @@ public final class Changes {
     /** The bytes of changes that nobody can change. */
     private final Map<Node, Known> blobs = new HashMap<>();
 
+    /**
+     * A graph that the dataset does not contain before the commit.
+     *
+     * @param base the graph of the same changes that contains most of its triples, or null
+     * @param step the change that makes the graph from its base. Without a base, it adds all triples.
+     */
+    // [impl->dsn~created-graphs~1]
+    public record Created(Node base, GraphChange step) {
+    }
+
+    private record Prepared(GraphChange change, Created created, GraphContent content) {
+    }
+
+    /** More data about new graphs. The other changes contain all their triples also. Thus each test of the changes includes them. */
+    private final Map<Node, Prepared> created = new HashMap<>();
+
+    /**
+     * Add a graph that the dataset does not contain now.
+     *
+     * @param content all its triples
+     * @param created how to make the graph from a graph that these changes contain already
+     */
+    // [impl->dsn~created-graphs~1]
+    public void create(Node name, Graph content, Created created) {
+        var change = new GraphChange(new GraphStatements(() -> content), Set.of());
+        graphs.put(key(name), change);
+        this.created.put(key(name), new Prepared(change, created, null));
+    }
+
+    /** Tell how to make a new graph. The result is empty if a graph is not new, or if somebody changed it later. */
+    public Optional<Created> created(Node graph) {
+        return prepared(graph).filter(item -> item.content() == null).map(Prepared::created).filter(item -> item.base() == null || prepared(item.base()).isPresent());
+    }
+
+    private Optional<Prepared> prepared(Node graph) {
+        var known = created.get(graph);
+        return known != null && known.change() == graphs.get(graph) ? Optional.of(known) : Optional.empty();
+    }
+
+    /** The content of a new graph, if {@link #createAll} prepared it. */
+    Optional<GraphContent> content(Node graph) {
+        return prepared(graph).map(Prepared::content);
+    }
+
+    /** The graphs that must not exist before the commit. */
+    public Set<Node> newGraphs() {
+        return created.keySet().stream().filter(name -> prepared(name).isPresent()).collect(Collectors.toSet());
+    }
+
+    /**
+     * Prepare the contents of new graphs from a client.
+     *
+     * @throws VersionException if a graph does not agree with its base
+     */
+    // [impl->dsn~created-graphs~1]
+    public void createAll(Map<Node, Created> request) {
+        var bases = new HashSet<Node>();
+        request.forEach((name, item) -> {
+            if (item.base() == null) {
+                return;
+            }
+            var base = request.get(item.base());
+            if (base == null || base.base() != null) {
+                throw new VersionException(Code.INVALID, "The base of the new graph " + name + " must be a complete new graph of the same request: " + item.base());
+            }
+            bases.add(item.base());
+        });
+        var contents = new ConcurrentHashMap<Node, GraphContent>();
+        // The other graphs need these. A search for similar graphs also finds them.
+        GraphTasks.forEach(bases, name -> contents.put(name, GraphContent.base(name, request.get(name).step().additions())));
+        GraphTasks.forEach(request.keySet().stream().filter(name -> !bases.contains(name) && request.get(name).base() != null).toList(),
+                name -> contents.put(name, relative(name, contents.get(request.get(name).base()), request.get(name).step())));
+        GraphTasks.forEachSeries(request.keySet().stream().filter(name -> !contents.containsKey(name)).toList(), 1,
+                names -> contents.put(names.getFirst(), GraphContent.of(names.getFirst(), request.get(names.getFirst()).step().additions())));
+        contents.forEach((name, content) -> {
+            if (content.size() == 0) {
+                throw new VersionException(Code.INVALID, "The new graph " + name + " has no statements.");
+            }
+            var change = new GraphChange(new GraphStatements(content::view), Set.of());
+            graphs.put(name, change);
+            created.put(name, new Prepared(change, null, content));
+        });
+    }
+
+    private static GraphContent relative(Node name, GraphContent base, GraphChange step) {
+        var view = base.view();
+        if (!step.deletions().stream().allMatch(view::contains) || step.additions().stream().anyMatch(view::contains)) {
+            throw new VersionException(Code.INVALID, "The differences of the new graph " + name + " do not agree with its base.");
+        }
+        return GraphContent.relative(base, step.additions(), step.deletions());
+    }
+
     /** Add the changes of a graph that came from its bytes. */
     public void put(Node graph, GraphChange change, Blobs bytes) {
         graphs.put(key(graph), change);
@@ -52,6 +148,7 @@ public final class Changes {
     Changes effective(BiFunction<Node, GraphChange, GraphChange> effect) {
         var result = new Changes();
         result.blobs.putAll(blobs);
+        result.created.putAll(created);
         graphs.forEach((name, change) -> {
             var kept = effect.apply(name, change);
             if (!kept.isEmpty()) {

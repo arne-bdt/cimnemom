@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,6 +32,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public abstract class Errors extends ResponseEntityExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(Errors.class);
+    private static final int MAX_PROBLEMS = 100;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record ProblemInFile(String file, String model, String message) {
+    }
 
     @ExceptionHandler
     ResponseEntity<Object> version(VersionException e, HttpServletResponse response) {
@@ -50,6 +56,12 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
         }
         if (e.start() != null) {
             problem.setProperty("start", e.start());
+        }
+        if (!e.fileProblems().isEmpty()) {
+            // [impl->dsn~import-problems~1]
+            problem.setProperty("problemCount", e.fileProblems().size());
+            problem.setProperty("problems", e.fileProblems().stream().limit(MAX_PROBLEMS).map(item ->
+                    new ProblemInFile(item.file(), item.model(), item.code() == VersionException.Code.FORBIDDEN ? denied(item.message()) : visible(item.message()))).toList());
         }
         return send(problem, response, e);
     }
@@ -108,6 +120,11 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
 
     /** Remove data from a message that the user must not see. */
     protected String visible(String detail) {
+        return detail;
+    }
+
+    /** Complete a message about a missing permission. */
+    protected String denied(String detail) {
         return detail;
     }
 

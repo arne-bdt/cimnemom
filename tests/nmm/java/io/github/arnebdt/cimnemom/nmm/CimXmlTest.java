@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-class CimXmlTest {
+public class CimXmlTest {
 
     public static final String M1 = "11111111-1111-4111-8111-111111111111";
     public static final String M2 = "22222222-2222-4222-8222-222222222222";

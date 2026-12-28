@@ -315,11 +315,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~12`
+`dsn~cimxml-interface~13`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service reads the full models first. It then tries the difference models until all are applied or none fits. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
+`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
 
@@ -349,7 +349,7 @@ Needs: impl, utest
 ### Read Files at the Same Time
 `dsn~import-reading~1`
 
-Status: proposed
+Status: approved
 
 The thread of the request unzips the archive, one file after the other. It reads the header of each file immediately and gives the file to a group of reader threads. The service has one reader thread for each processor, with a maximum of eight for all imports. All schemas are registered before the first file.
 
@@ -362,10 +362,9 @@ These limits protect the memory:
 
 The service does not write the files to a disk, because its container has no space for them. The [limit for the size](#cimxml-interface) and for the levels of an archive does not change. Jelly files use the same threads.
 
-The header can continue after the differences. Thus the early header is only for the test of the [links](#links-between-the-files). The commit uses the header of the complete file. If the two headers disagree about the identifier, the profile, the time or the superseded models, the service examines the links again.
+The header can continue after the differences. Thus the early header is only for the test of the [links](#links-between-the-files). The commit uses the header of the complete file. If a link seems incorrect, the service first compares the two headers of this file. If they do not agree, it reads all files and examines the links again.
 
 Covers:
-- `req~parallel-imports~1`
 - `req~import-any-sequence~1`
 
 Needs: impl, utest
@@ -373,7 +372,7 @@ Needs: impl, utest
 ### Links between the Files
 `dsn~import-links~1`
 
-Status: proposed
+Status: approved
 
 The superseded models in the headers connect the files. The names of the files, their sequence and the scenario times have no effect on these links. The service first searches the superseded model in the request, and then in the [register](#register-of-the-exchanged-models).
 
@@ -397,7 +396,7 @@ Needs: impl, utest
 ### Differences Stay Differences
 `dsn~import-differences~1`
 
-Status: proposed
+Status: approved
 
 The service does not make a complete graph from each difference model. It keeps two sets for each model: the statements that it deletes from a full model, and the statements that it adds. All models of a chain refer to the same full model.
 
@@ -425,16 +424,16 @@ Needs: impl, utest
 ### Problems in the Files
 `dsn~import-problems~1`
 
-Status: proposed
+Status: approved
 
-An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive.
+An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive. For a file in an inner archive, the name contains both names, for example `delivery.zip/north_SSH_05.xml`.
 
 ```json
-{"code": "model_conflict", "message": "2 of 49 files have a problem. The first one is …", "problemCount": 2,
+{"code": "model_conflict", "detail": "2 of 49 files have a problem. The first one is …", "problemCount": 2,
  "problems": [{"file": "north_SSH_05.xml", "model": "urn:uuid:…", "message": "…"}]}
 ```
 
-A file has only its first problem. A problem of the complete archive, for example its size or a missing end, stops the import immediately. The rules for hidden data apply to each entry. Thus the text for hidden data is the same as for unknown data. The log of the service names the file in each warning of the parser.
+If the request contains only one file, the answer has no list. A file has only its first problem. A problem of the complete archive, for example its size or a missing end, stops the import immediately. The rules for hidden data apply to each entry. Thus the text for hidden data is the same as for unknown data. The log of the service names the file in each warning of the parser.
 
 Covers:
 - `req~import-problems~1`

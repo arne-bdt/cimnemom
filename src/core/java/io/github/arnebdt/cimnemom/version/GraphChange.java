@@ -32,8 +32,41 @@ public record GraphChange(Set<Triple> additions, Set<Triple> deletions) {
         deletions.add(triple);
     }
 
+    /** The change that cancels this one. */
+    // [impl->dsn~import-differences~1]
+    GraphChange opposite() {
+        return new GraphChange(deletions, additions);
+    }
+
+    /**
+     * Combine two steps into one. This needs no graph.
+     *
+     * @param next a step from the graph that this change makes. Each step can delete only existing triples and add only missing ones.
+     */
+    // [impl->dsn~import-differences~1]
+    GraphChange then(GraphChange next) {
+        var result = new GraphChange();
+        // A triple that the two steps change in opposite directions is the same as before.
+        addWithout(result.deletions, deletions, next.additions);
+        addWithout(result.deletions, next.deletions, additions);
+        addWithout(result.additions, additions, next.deletions);
+        addWithout(result.additions, next.additions, deletions);
+        return result;
+    }
+
+    private static void addWithout(Set<Triple> target, Set<Triple> triples, Set<Triple> without) {
+        for (var triple : triples) {
+            if (!without.contains(triple)) {
+                target.add(triple);
+            }
+        }
+    }
+
     /** Keep only the changes that have an effect on the graph. */
     public GraphChange effectiveOn(Graph graph) {
+        if (deletions.isEmpty() && graph.isEmpty()) {
+            return this;
+        }
         // Usually, each change has an effect. Then no copy is necessary.
         if (additions.stream().noneMatch(graph::contains) && deletions.stream().allMatch(graph::contains)) {
             return this;

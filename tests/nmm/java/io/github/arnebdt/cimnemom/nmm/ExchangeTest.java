@@ -1,12 +1,17 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import java.io.ByteArrayOutputStream;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
@@ -488,5 +493,81 @@ class ExchangeTest extends GridTestBase {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(textOf(response.body())).contains("ssh 2").doesNotContain(">sv<", ">ssh 1<");
         assertThat(send("GET", "/" + dataset + "/cimxml/log?limit=1", null).body()).contains("does not contain", "do not agree with the other data");
+    }
+
+    /** A difference model for a different time than its base. */
+    private static String change(String id, String base, String time, String oldName, String newName) {
+        return CimXmlTest.difference(id, base, oldName, newName).replace("http://example.org/TestEquipment/1.0", "http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0")
+                .replaceAll("(?s)<cim:Breaker .*?</cim:Breaker>", "")
+                .replace("<md:Model.Supersedes", "<md:Model.modelingAuthoritySet>" + NORTH + "</md:Model.modelingAuthoritySet><md:Model.version>1</md:Model.version><md:Model.scenarioTime>"
+                        + time + "</md:Model.scenarioTime><md:Model.Supersedes");
+    }
+
+    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-differences~1]
+    // [utest->dsn~created-graphs~1]
+    @Test
+    void aChainOverManyTimesGivesOneGraphForEachTime() throws Exception {
+        var full = model(id('1'), "SteadyStateHypothesis", NORTH, "2026-01-01T00:00:00Z", 1, "v0");
+        var documents = new ArrayList<String>();
+        for (int hour = 8; hour > 0; hour--) {
+            documents.add(change(id((char) ('1' + hour)), id((char) ('0' + hour)), "2026-01-01T0" + hour + ":00:00Z", "v" + (hour - 1), "v" + hour));
+        }
+        documents.add(full);
+        load(documents.toArray(String[]::new));
+        for (int hour = 0; hour < 9; hour++) {
+            assertThat(select("SSH:example.org_north:20260101T0" + hour + "0000Z", "").body()).contains("v" + hour).doesNotContain("v" + (hour + 1));
+        }
+        // The server knows all models.
+        assertThat(load(zip(documents.toArray(String[]::new)), "application/zip").statusCode()).isEqualTo(204);
+        // The next delivery starts from a time in the middle.
+        load(change(id('a'), id('5'), "2026-01-01T09:00:00Z", "v4", "v9"));
+        assertThat(select("SSH:example.org_north:20260101T090000Z", "").body()).contains("v9");
+        // A change of the last time has no effect on the others, although their contents refer to it.
+        var update = "DELETE WHERE { GRAPH <cgmes:model:SSH:example.org_north:20260101T080000Z> { ?s ?p ?o } }";
+        assertThat(send("POST", "/" + dataset + "/update", update, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
+        assertThat(select("SSH:example.org_north:20260101T030000Z", "").body()).contains("v3");
+    }
+
+    // [utest->dsn~import-problems~1]
+    @Test
+    void theAnswerNamesEachIncorrectFile() throws Exception {
+        var before = head();
+        var inner = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(inner)) {
+            zip.putNextEntry(new ZipEntry("North_SSH.XML"));
+            zip.write("<a/>".getBytes(StandardCharsets.UTF_8));
+        }
+        var body = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(body)) {
+            zip.putNextEntry(new ZipEntry("correct.xml"));
+            zip.write(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq").getBytes(StandardCharsets.UTF_8));
+            zip.putNextEntry(new ZipEntry("Delivery.zip"));
+            zip.write(inner.toByteArray());
+            zip.putNextEntry(new ZipEntry("unfinished.xml"));
+            zip.write(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh").replace("</rdf:RDF>", "").getBytes(StandardCharsets.UTF_8));
+        }
+        var response = load(body.toByteArray(), "application/zip");
+        assertProblem(response, 400, "invalid");
+        var problem = JsonMapper.shared().readTree(response.body());
+        assertThat(problem.get("problemCount").asInt()).isEqualTo(2);
+        assertThat(problem.get("problems").get(0).get("file").asString()).isEqualTo("Delivery.zip/North_SSH.XML");
+        assertThat(problem.get("problems").get(0).has("model")).isFalse();
+        assertThat(problem.get("problems").get(1).get("file").asString()).isEqualTo("unfinished.xml");
+        assertThat(problem.get("problems").get(1).get("model").asString()).isEqualTo("urn:uuid:" + SSH1);
+        assertThat(problem.get("detail").asString()).startsWith("2 of 3 files have a problem. The first one is Delivery.zip/North_SSH.XML: ");
+        assertThat(head()).isEqualTo(before);
+    }
+
+    // [utest->dsn~import-problems~1]
+    @Test
+    void theAnswerContainsAMaximumOf100Problems() throws Exception {
+        var documents = new String[120];
+        Arrays.fill(documents, "text");
+        var response = load(zip(documents), "application/zip");
+        assertProblem(response, 400, "invalid");
+        var problem = JsonMapper.shared().readTree(response.body());
+        assertThat(problem.get("problemCount").asInt()).isEqualTo(120);
+        assertThat(problem.get("problems")).hasSize(100);
     }
 }

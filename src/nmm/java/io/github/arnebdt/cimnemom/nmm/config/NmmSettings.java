@@ -35,6 +35,8 @@ import org.springframework.util.unit.DataSize;
  * @param workflowRetention how long the service keeps a run of a workflow after its end
  * @param maxWorkflowRuns   the number of open runs of workflows of one user
  * @param storeSecret       the secret that the store knows also, or null
+ * @param importMemory      the size limit for the files of all imports together after decompression, or null for one quarter of the Java memory
+ * @param parallelImports   the number of imports at the same time
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -59,7 +61,9 @@ public record NmmSettings(
         @DefaultValue("30s") Duration workflowLease,
         @DefaultValue("90d") Duration workflowRetention,
         @DefaultValue("20") int maxWorkflowRuns,
-        String storeSecret) {
+        String storeSecret,
+        DataSize importMemory,
+        @DefaultValue("4") int parallelImports) {
 
     // [impl->dsn~internal-profiles~1]
     public NmmSettings {

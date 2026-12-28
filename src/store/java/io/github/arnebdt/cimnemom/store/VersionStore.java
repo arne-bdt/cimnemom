@@ -896,9 +896,19 @@ public final class VersionStore {
         refresh();
         var head = head(branch, expected);
         var state = state(head);
-        var changes = state.effective(edit.apply(state));
+        var requested = edit.apply(state);
+        requireNew(state, requested);
+        var changes = state.effective(requested);
         checkGraphNames(changes);
         return new Trial(commit(head), changes);
+    }
+
+    /** The test of the permissions comes before this. Thus the message does not tell that a hidden graph exists. */
+    // [impl->dsn~created-graphs~1]
+    private static void requireNew(DatasetState before, Changes changes) {
+        changes.newGraphs().stream().filter(before::contains).findFirst().ifPresent(name -> {
+            throw new VersionException(Code.INVALID, "The branch contains the graph " + name + ", thus a commit cannot create it.");
+        });
     }
 
     private void requireContains(String branch, UUID head, UUID id) {
@@ -922,6 +932,7 @@ public final class VersionStore {
 
     private Optional<Commit> commit(String branch, List<UUID> parents, NewCommit options, Commit.Info info, Changes changes) {
         var before = state(parents.getFirst());
+        requireNew(before, changes);
         var effective = before.effective(changes);
         checkGraphNames(effective);
         if (effective.isEmpty() && parents.size() == 1) {

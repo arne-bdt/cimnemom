@@ -156,6 +156,35 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         assertThat(one.state(Selector.DEFAULT).names()).hasSize(10);
     }
 
+    // [utest->dsn~created-graphs~1]
+    // [utest->dsn~content-base~1]
+    @Test
+    void theDatabaseContainsNewGraphsWithTheirBase() {
+        var logs = newLogs();
+        var info = new Commit.Info("Ada", "");
+        var one = new VersionStore(logs.create("one"), Clock.systemUTC());
+        one.commit("main", null, info, state -> createdHours(0, 5));
+        assertThat(sizes().subList(0, 2)).containsExactly(1L, 4L);
+        // The last hour is the complete one.
+        long complete = database.read(connection -> {
+            try (var rows = connection.createStatement().executeQuery("SELECT count(*) FROM delta d JOIN content c ON c.id = d.additions "
+                    + "WHERE c.base IS NULL AND d.graph LIKE '%T140000Z'")) {
+                rows.next();
+                return rows.getLong(1);
+            }
+        });
+        assertThat(complete).isEqualTo(1);
+        // Two datasets share the equal graph.
+        var two = new VersionStore(logs.create("two"), Clock.systemUTC());
+        two.commit("main", null, info, state -> createdHours(3, 5));
+        assertThat(sizes().subList(0, 2)).containsExactly(1L, 5L);
+        // The base stays while a different dataset uses it.
+        logs.delete("one");
+        assertThat(sizes().subList(0, 2)).containsExactly(1L, 1L);
+        var read = new VersionStore(newLogs().open("two"), Clock.systemUTC()).state(Selector.DEFAULT);
+        createdHours(3, 5).graphs().forEach((name, change) -> assertThat(Set.copyOf(read.graph(name).find().toList())).isEqualTo(change.additions()));
+    }
+
     // [utest->dsn~loaded-branches~2]
     @Test
     void theBranchesOfAnOldDatabaseStayInMemory() throws Exception {

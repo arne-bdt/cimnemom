@@ -402,7 +402,7 @@ Needs: impl, utest
 ### New Graphs with a Base
 `dsn~created-graphs~1`
 
-Status: proposed
+Status: approved
 
 In the format for the [transfer of changes](model-exchange.md#transfer-of-changes), a new graph can name a different new graph of the same request as its base. It then contains only the deleted and the added statements. A base must be a complete graph.
 
@@ -414,7 +414,6 @@ The store makes these contents before it takes the lock of the dataset. Under th
 
 Covers:
 - `req~memory~2`
-- `req~parallel-imports~1`
 
 Needs: impl, utest
 

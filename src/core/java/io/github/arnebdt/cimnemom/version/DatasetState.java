@@ -131,7 +131,9 @@ public final class DatasetState implements State {
     public DatasetState apply(Changes changes) {
         var next = new ConcurrentHashMap<>(graphs);
         Consumer<Node> work = name -> {
-            var graph = state(name).apply(BaseGraphs.series(name), changes.graphs().get(name), new NodePool());
+            // The content of a new graph can exist already.
+            var graph = changes.content(name).filter(content -> !contains(name)).map(GraphState::of)
+                    .orElseGet(() -> state(name).apply(BaseGraphs.series(name), changes.graphs().get(name), new NodePool()));
             if (graph.size() == 0) {
                 next.remove(name);
             } else {

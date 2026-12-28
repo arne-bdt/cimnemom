@@ -128,7 +128,7 @@ Needs: dsn
 ### Files in Any Sequence
 `req~import-any-sequence~1`
 
-Status: proposed
+Status: approved
 
 The files of one import can be in any sequence, and their difference models can have any structure. Examples are a chain from time to time, differences from one full model, and several full models. The result must be the same as for the same data in full models.
 
@@ -144,7 +144,7 @@ Needs: dsn
 ### Report All Incorrect Files Together
 `req~import-problems~1`
 
-Status: proposed
+Status: approved
 
 If the server cannot import some files of an archive, one answer must name each of these files and its problem.
 

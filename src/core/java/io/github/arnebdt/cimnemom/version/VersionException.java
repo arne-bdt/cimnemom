@@ -30,9 +30,20 @@ public class VersionException extends RuntimeException {
     public record Conflict(String graph, String subject, String predicate) {
     }
 
+    /**
+     * The problem of one file.
+     *
+     * @param file  the name of the file, or null
+     * @param model the identifier of its model, or null
+     */
+    // [impl->dsn~import-problems~1]
+    public record FileProblem(String file, String model, Code code, String message) {
+    }
+
     private final Code code;
     private final transient List<Conflict> conflicts;
     private final UUID start;
+    private final transient List<FileProblem> problems;
 
     public VersionException(Code code, String message) {
         this(code, message, List.of());
@@ -43,10 +54,33 @@ public class VersionException extends RuntimeException {
     }
 
     private VersionException(Code code, String message, List<Conflict> conflicts, UUID start) {
+        this(code, message, conflicts, start, List.of());
+    }
+
+    private VersionException(Code code, String message, List<Conflict> conflicts, UUID start, List<FileProblem> problems) {
         super(message);
         this.code = code;
         this.conflicts = conflicts;
         this.start = start;
+        this.problems = problems;
+    }
+
+    /**
+     * The same error, with the problems of all files. This is the first one of them.
+     *
+     * @param files the number of files in the request
+     */
+    // [impl->dsn~import-problems~1]
+    public VersionException withProblems(int files, List<FileProblem> all) {
+        var first = all.getFirst();
+        var name = first.file() != null ? first.file() : first.model();
+        return new VersionException(code, all.size() + " of " + files + (all.size() == 1 ? " files has a problem. " : " files have a problem. The first one is ")
+                + (name == null ? "" : name + ": ") + first.message(), conflicts, start, all);
+    }
+
+    /** The problems of all files, or an empty list if this is not an error of files. */
+    public List<FileProblem> fileProblems() {
+        return problems;
     }
 
     /** @param start the commit at which a client can make a branch to combine the changes, or null */

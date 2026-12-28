@@ -1228,4 +1228,98 @@ class VersionStoreTest {
         }
         store.refresh();
     }
+
+    private static Node hour(int hour) {
+        return NodeFactory.createURI("http://example.org/SSH:20260101T" + (10 + hour) + "0000Z");
+    }
+
+    private static Graph values(int hour) {
+        var graph = org.apache.jena.graph.GraphMemFactory.createDefaultGraphSameTerm();
+        for (int i = 0; i < 1500; i++) {
+            graph.add(NodeFactory.createURI("urn:d" + i), G, NodeFactory.createLiteralString(i < 100 ? hour + "." + i : "x"));
+        }
+        return graph;
+    }
+
+    /** New graphs with the last one as the base of all others, in the form that a client sends. */
+    static Changes createdHours(int first, int last) {
+        var graphs = java.util.stream.IntStream.range(first, last).mapToObj(VersionStoreTest::values).toList();
+        var changes = new Changes();
+        var members = io.github.arnebdt.cimnemom.version.GraphSeries.arrange(graphs);
+        for (int i = members.size() - 1; i >= 0; i--) {
+            var member = members.get(i);
+            changes.create(hour(first + i), member.graph(), new Changes.Created(member.isComplete() ? null : hour(first + member.base()), member.change()));
+        }
+        var bytes = new java.io.ByteArrayOutputStream();
+        io.github.arnebdt.cimnemom.data.Blobs.writeChanges(changes, bytes);
+        return io.github.arnebdt.cimnemom.data.Blobs.readFinalChanges(new java.io.ByteArrayInputStream(bytes.toByteArray()));
+    }
+
+    private void assertHours(UUID commit, int number) {
+        for (int i = 0; i < number; i++) {
+            assertThat(store.state(at(commit)).graph(hour(i)).find().toSet()).isEqualTo(values(i).find().toSet());
+        }
+    }
+
+    // [utest->dsn~created-graphs~1]
+    @Test
+    void newGraphsWithABaseGiveTheSameVersionsAsCompleteGraphs() {
+        var commit = store.commit(MAIN, null, INFO, state -> createdHours(0, 4)).orElseThrow();
+        assertThat(commit.additions()).isEqualTo(6000);
+        assertThat(commit.deletions()).isZero();
+        assertThat(commit.graphs()).hasSize(4);
+        var complete = store.commit(MAIN, null, INFO, state -> {
+            var changes = new Changes();
+            for (int i = 0; i < 4; i++) {
+                changes.graphs().putAll(Changes.replace(DatasetState.EMPTY, NodeFactory.createURI("http://example.org/other" + i), values(i)).graphs());
+            }
+            return changes;
+        }).orElseThrow();
+        assertThat(complete.additions()).isEqualTo(commit.additions());
+        assertThat(complete.objects().getFirst().changed()).isEqualTo(commit.objects().getFirst().changed()).isEqualTo(1500);
+        // An edit of the last hour, which is the base of the others, changes no other hour.
+        var edit = store.commit(MAIN, null, INFO, state -> Changes.replace(state, hour(3), graph(":a :p 1"))).orElseThrow();
+        var small = store.commit(MAIN, null, INFO, state -> {
+            var changes = new Changes();
+            changes.in(hour(1)).add(Triple.create(G, G, G));
+            return changes;
+        }).orElseThrow();
+        for (int round = 0; round < 2; round++) {
+            assertHours(commit.id(), 4);
+            assertHours(edit.id(), 3);
+            assertThat(store.state(at(edit.id())).size(hour(3))).isEqualTo(1);
+            assertThat(store.state(at(small.id())).size(hour(1))).isEqualTo(1501);
+            assertThat(store.changes(commit.id()).graphs().get(hour(0)).additions()).isEqualTo(values(0).find().toSet());
+            assertThat(store.changes(commit.id()).deletions()).isZero();
+            assertThat(store.changesSince(at(small.id()), at(commit.id()), name -> true).changes().graphs().keySet()).contains(hour(1), hour(3)).doesNotContain(hour(0), hour(2));
+            reopen();
+        }
+    }
+
+    // [utest->dsn~created-graphs~1]
+    @Test
+    void aNewGraphMustNotExist() {
+        var head = store.commit(MAIN, null, INFO, state -> createdHours(0, 2)).orElseThrow().id();
+        assertCode(() -> store.commit(MAIN, null, INFO, state -> createdHours(1, 4)), Code.INVALID);
+        assertCode(() -> store.attempt(MAIN, null, state -> createdHours(1, 4)), Code.INVALID);
+        assertThat(store.resolve(Selector.DEFAULT).id()).isEqualTo(head);
+        // The client must know first that the branch moved.
+        assertCode(() -> store.commit(MAIN, UUID.randomUUID(), INFO, state -> createdHours(1, 4)), Code.PRECONDITION_FAILED);
+        assertThat(store.attempt(MAIN, head, state -> createdHours(2, 4)).changes().additions()).isEqualTo(3000);
+        store.commit(MAIN, head, INFO, state -> createdHours(2, 4));
+        assertHours(store.resolve(Selector.DEFAULT).id(), 4);
+    }
+
+    // [utest->dsn~created-graphs~1]
+    @Test
+    void aTemporaryBranchAlsoGetsNewGraphs() {
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var commit = store.commit(name, null, INFO, state -> createdHours(0, 3)).orElseThrow().id();
+        assertHours(commit, 3);
+        store.commit(name, null, INFO, state -> Changes.replace(state, hour(2), graph(":a :p 1")));
+        store.merge(MAIN, branch(name), null, INFO);
+        reopen();
+        assertHours(store.resolve(Selector.DEFAULT).id(), 2);
+        assertThat(store.state(Selector.DEFAULT).size(hour(2))).isEqualTo(1);
+    }
 }

@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -48,6 +49,16 @@ public final class Blobs {
     private static final int LEVEL = 3;
     /** The first bytes of changes: "CNC1". */
     private static final int CHANGES = 0x434e4331;
+    /** The first bytes of changes that also contain new graphs: "CNC2". */
+    private static final int CHANGES_WITH_NEW = 0x434e4332;
+    /** What the entry of a graph contains in this format. */
+    private static final int CHANGE = 0;
+    private static final int NEW = 1;
+    private static final int NEW_WITH_BASE = 2;
+
+    /** @param base the name of the base of a new graph, or null */
+    private record GraphEntry(Node name, int kind, Node base) {
+    }
 
     private Blobs() {
     }
@@ -91,24 +102,43 @@ public final class Blobs {
     public static void writeChanges(Changes changes, OutputStream target) {
         try {
             var out = new DataOutputStream(target);
-            out.writeInt(CHANGES);
-            out.writeInt(changes.graphs().size());
             var graphs = List.copyOf(changes.graphs().entrySet());
+            var created = graphs.stream().map(graph -> changes.created(graph.getKey())).toList();
+            // An older store can read the first format. Thus the second one is only for changes that need it.
+            boolean hasNew = created.stream().anyMatch(Optional::isPresent);
+            out.writeInt(hasNew ? CHANGES_WITH_NEW : CHANGES);
+            out.writeInt(graphs.size());
             // Two blobs for each graph: the deletions and the additions
             var blobs = new byte[graphs.size() * 2][];
             forEach(blobs.length, changes.isLarge(), i -> {
-                var change = graphs.get(i / 2).getValue();
+                var change = created.get(i / 2).filter(item -> item.base() != null).map(Changes.Created::step).orElse(graphs.get(i / 2).getValue());
                 blobs[i] = write((i % 2 == 0 ? change.deletions() : change.additions()).stream());
             });
             for (int i = 0; i < blobs.length; i++) {
                 if (i % 2 == 0) {
-                    writeBytes(out, graphs.get(i / 2).getKey().toString().getBytes(StandardCharsets.UTF_8));
+                    writeName(out, graphs.get(i / 2).getKey());
+                    if (hasNew) {
+                        writeKind(out, created.get(i / 2));
+                    }
                 }
                 writeBytes(out, blobs[i]);
             }
             out.flush();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void writeName(DataOutputStream out, Node name) throws IOException {
+        writeBytes(out, name.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    // [impl->dsn~created-graphs~1]
+    private static void writeKind(DataOutputStream out, Optional<Changes.Created> created) throws IOException {
+        var base = created.map(Changes.Created::base).orElse(null);
+        out.writeByte(created.isEmpty() ? CHANGE : base == null ? NEW : NEW_WITH_BASE);
+        if (base != null) {
+            writeName(out, base);
         }
     }
 
@@ -126,12 +156,15 @@ public final class Blobs {
     }
 
     public static Changes readChanges(InputStream source) {
-        var names = new ArrayList<Node>();
-        var blobs = readBlobs(source, names);
+        var entries = new ArrayList<GraphEntry>();
+        var blobs = readBlobs(source, entries);
+        if (entries.stream().anyMatch(entry -> entry.kind() != CHANGE)) {
+            throw new VersionException(Code.INVALID, "Only a commit can contain new graphs in the binary format.");
+        }
         var sets = readAll(blobs);
         var changes = new Changes();
-        for (int i = 0; i < names.size(); i++) {
-            var change = changes.in(names.get(i));
+        for (int i = 0; i < entries.size(); i++) {
+            var change = changes.in(entries.get(i).name());
             sets.get(2 * i).forEach(change::delete);
             sets.get(2 * i + 1).forEach(change::add);
         }
@@ -144,19 +177,30 @@ public final class Blobs {
      */
     // [impl->dsn~changes-transfer~2]
     public static Changes readFinalChanges(InputStream source) {
-        var names = new ArrayList<Node>();
-        var blobs = readBlobs(source, names);
+        var entries = new ArrayList<GraphEntry>();
+        var blobs = readBlobs(source, entries);
         var sets = readAll(blobs);
         var changes = new Changes();
-        for (int i = 0; i < names.size(); i++) {
+        var created = new LinkedHashMap<Node, Changes.Created>();
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.get(i);
+            var name = Changes.key(entry.name());
             var deletions = sets.get(2 * i);
             var additions = sets.get(2 * i + 1);
-            if (changes.graphs().containsKey(Changes.key(names.get(i))) || additions.stream().anyMatch(deletions::contains)) {
+            if (changes.graphs().containsKey(name) || created.containsKey(name) || additions.stream().anyMatch(deletions::contains)) {
                 throw new VersionException(Code.INVALID, "The changes contain a graph two times, or they add and delete the same statement.");
             }
-            changes.put(names.get(i), new GraphChange(Collections.unmodifiableSet(additions), Collections.unmodifiableSet(deletions)),
+            if (entry.kind() != CHANGE) {
+                if (entry.kind() == NEW && !deletions.isEmpty()) {
+                    throw new VersionException(Code.INVALID, "The new graph " + name + " has no base, thus it cannot delete statements.");
+                }
+                created.put(name, new Changes.Created(entry.base() == null ? null : Changes.key(entry.base()), new GraphChange(additions, deletions)));
+                continue;
+            }
+            changes.put(name, new GraphChange(Collections.unmodifiableSet(additions), Collections.unmodifiableSet(deletions)),
                     new Changes.Blobs(blobs.get(2 * i + 1), blobs.get(2 * i)));
         }
+        changes.createAll(created);
         return changes;
     }
 
@@ -170,16 +214,22 @@ public final class Blobs {
         return sets;
     }
 
-    /** Read the names of the graphs, and two blobs for each of them. */
-    private static List<byte[]> readBlobs(InputStream source, List<Node> names) {
+    /** Read the entries of the graphs, and two blobs for each of them. */
+    private static List<byte[]> readBlobs(InputStream source, List<GraphEntry> entries) {
         var blobs = new ArrayList<byte[]>();
         try {
             var in = new DataInputStream(new BufferedInputStream(source));
-            if (in.readInt() != CHANGES) {
+            int format = in.readInt();
+            if (format != CHANGES && format != CHANGES_WITH_NEW) {
                 throw new VersionException(Code.INVALID, "The request does not contain changes in the binary format.");
             }
             for (int graphs = in.readInt(); graphs > 0; graphs--) {
-                names.add(NodeFactory.createURI(new String(readBytes(in), StandardCharsets.UTF_8)));
+                var name = readName(in);
+                int kind = format == CHANGES ? CHANGE : in.readByte();
+                if (kind < CHANGE || kind > NEW_WITH_BASE) {
+                    throw new VersionException(Code.INVALID, "The changes in the binary format have an unknown entry for the graph " + name + ".");
+                }
+                entries.add(new GraphEntry(name, kind, kind == NEW_WITH_BASE ? readName(in) : null));
                 blobs.add(readBytes(in));
                 blobs.add(readBytes(in));
             }
@@ -187,6 +237,10 @@ public final class Blobs {
             throw new VersionException(Code.INVALID, "The changes in the binary format are not complete: " + e.getMessage());
         }
         return blobs;
+    }
+
+    private static Node readName(DataInputStream in) throws IOException {
+        return NodeFactory.createURI(new String(readBytes(in), StandardCharsets.UTF_8));
     }
 
     private static byte[] readBytes(DataInputStream in) throws IOException {

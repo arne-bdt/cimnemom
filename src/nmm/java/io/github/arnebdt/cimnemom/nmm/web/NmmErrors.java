@@ -94,6 +94,11 @@ class NmmErrors extends Errors {
                 response, e);
     }
 
+    @Override
+    protected String denied(String detail) {
+        return users.withReason(detail);
+    }
+
     /** A message must not contain the names of data that the user cannot read. */
     // [impl->dsn~permission-enforcement~1]
     @Override

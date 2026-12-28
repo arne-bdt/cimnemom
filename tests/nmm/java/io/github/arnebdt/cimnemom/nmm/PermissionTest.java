@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -933,5 +934,25 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ANNA, "POST", "/datasets/" + dataset + "/unload?branch=work", null).statusCode()).isEqualTo(204);
         assertThat(as(ANNA, "DELETE", branches + "work", null).statusCode()).isEqualTo(204);
         assertThat(as(MANAGER, "DELETE", branches + "release", null).statusCode()).isEqualTo(204);
+    }
+
+    // [utest->dsn~permission-enforcement~1]
+    // [utest->dsn~import-problems~1]
+    // [utest->dsn~created-graphs~1]
+    @Test
+    void anImportOfNewDataNeedsThePermissionForEachFile() throws Exception {
+        loadForSam();
+        token = SAM;
+        var permitted = model(id('5'), "CoreEquipment", SOUTH, T2, 1, "permitted");
+        var response = load(zip(permitted, model(id('6'), "CoreEquipment", NORTH, T2, 1, "new")), "application/zip", "branch=sam");
+        assertDenied(response);
+        assertThat(JsonMapper.shared().readTree(response.body()).get("problems").get(0).get("file").asString()).isEqualTo("folder/1.xml");
+        // For hidden data, the text is the same as for unknown data.
+        response = load(zip(permitted, CimXmlTest.difference(id('9'), EQ, "x", "y")), "application/zip", "branch=sam");
+        assertProblem(response, 409, "model_conflict");
+        assertThat(JsonMapper.shared().readTree(response.body()).get("problems").get(0).get("message").asString())
+                .contains("The server does not know the model").doesNotContain("cgmes:");
+        assertThat(as(SAM, "GET", "/" + dataset + "/data?branch=sam&graph=" + encode(OWN.replace("003000", "013000")), null).statusCode()).isEqualTo(404);
+        assertThat(load(zip(permitted), "application/zip", "branch=sam").statusCode()).isEqualTo(201);
     }
 }

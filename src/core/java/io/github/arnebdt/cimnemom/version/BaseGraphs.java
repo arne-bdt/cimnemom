@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.version;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -91,6 +92,28 @@ final class BaseGraphs {
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    /** Find a graph of the series with exactly these triples. */
+    // [impl->dsn~created-graphs~1]
+    static Optional<GraphContent> findEqual(String series, Set<Triple> content) {
+        var entries = SERIES.getOrDefault(series, List.of()).stream().filter(entry -> entry.size() == content.size()).toList();
+        if (entries.isEmpty()) {
+            return Optional.empty();
+        }
+        var sketch = sketch(content.iterator());
+        return entries.stream().filter(entry -> Arrays.equals(entry.sketch(), sketch)).map(entry -> entry.graph().get())
+                .filter(graph -> graph != null && !graph.isMissing() && contains(graph, content)).findFirst();
+    }
+
+    /** The graph only saves memory. If the process cannot read it now, the search continues. */
+    private static boolean contains(GraphContent graph, Set<Triple> triples) {
+        try {
+            var view = graph.view();
+            return triples.stream().allMatch(view::contains);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** The smallest different hash values of the triples, from small to large. */

@@ -204,6 +204,8 @@ A filter examines the size before the login and before all other code. There are
 | `/{dataset}/update`, `/{dataset}/version/revert`, `/{dataset}/projects/{id}/update` and `/{dataset}/rule-sets` | `access.max-update-size` | 64 MB |
 | Imports, graphs and patches | `nmm.max-import-size` | 4 GB |
 
+The limits for [several imports at the same time](model-exchange.md#read-files-at-the-same-time) are `nmm.import-memory` and `nmm.parallel-imports`.
+
 A path that the filter does not know has the smallest limit. Thus a new function cannot forget it. All requests with a larger limit need the right "Edit", "Configure" or "Rules".
 
 - The answer has the status 413 and the code `too_large`. The filter counts the bytes if the request does not tell its size.
