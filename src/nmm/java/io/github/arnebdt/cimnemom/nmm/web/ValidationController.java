@@ -33,10 +33,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
@@ -172,24 +175,40 @@ class ValidationController {
     }
 
     /** Replace all rule sets. */
-    // [impl->dsn~rule-sets~2]
-    @Needs(Right.CONFIGURE)
+    // [impl->dsn~rule-sets~3]
+    // [impl->dsn~rules-right~1]
+    @Needs(Right.RULES)
     @PutMapping("/{dataset}/rule-sets")
     ResponseEntity<Commit> rules(@PathVariable String dataset, @RequestBody RuleSets rules, HttpServletRequest request) {
-        return commit(dataset, Version.of(request).checkSaved(), "Set the rule sets", state -> {
+        var version = Version.of(request).checkSaved();
+        var time = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        return commit(dataset, version, "Set the rule sets", state -> {
+            var old = present(state);
+            // Somebody can delete a set of shapes that a rule set names. Then the other rule sets must not stop the change.
+            var known = old.rules().stream().flatMap(rule -> rule.shapes().stream()).collect(Collectors.toSet());
             for (var rule : rules.rules()) {
                 for (var name : rule.shapes()) {
-                    if (!state.contains(NodeFactory.createURI(ProfileCatalog.SHAPES + name))) {
-                        throw new VersionException(Code.INVALID, "The dataset has no set of shapes " + name + ".");
+                    if (!known.contains(name) && !state.contains(NodeFactory.createURI(ProfileCatalog.SHAPES + name))) {
+                        throw new VersionException(Code.INVALID, "The rule set " + rule.name() + " names the set of shapes " + name + ", but the dataset does not contain it.");
                     }
                 }
             }
-            return Changes.replace(state, RuleSets.GRAPH, rules.graph());
+            var signed = rules.signed(old, version.info().author(), time);
+            return Changes.replace(state, RuleSets.GRAPH, signed.graph());
         });
     }
 
+    /** The rule sets that the request replaces. If their graph has an error, the request repairs it, and all entries are new. */
+    private static RuleSets present(RemoteState state) {
+        try {
+            return RuleSets.of(state.graph(RuleSets.GRAPH));
+        } catch (VersionException e) {
+            return new RuleSets(List.of());
+        }
+    }
+
     // Validations
-    // [impl->dsn~validation-interface~1]
+    // [impl->dsn~validation-interface~2]
 
     /** Start a validation in the background. The parameters select the context. */
     @Needs(Right.READ)
@@ -202,9 +221,10 @@ class ValidationController {
         }
         var commit = store.resolve(dataset, version.selector());
         // The background knows no user. Thus examine here if the user can read data of this context.
-        contexts.resolve(dataset, context);
-        var report = validations.start(dataset, commit, version.selector().branch(), new ValidationScopes.Scope(context.authorities(), context.scenarioTime()),
-                validations.rules(dataset, commit).get(rules), Trigger.MANUAL, version.info().author());
+        // If the data has only one time, the report tells it.
+        var time = contexts.resolve(dataset, context).scenarioTime();
+        var report = validations.start(dataset, commit, version.selector().branch(), new ValidationScopes.Scope(context.authorities(), time),
+                validations.rules(dataset, commit).get(rules), commit, Trigger.MANUAL, version.info().author());
         return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/validations/" + report.id()))).body(report);
     }
 
@@ -217,17 +237,11 @@ class ValidationController {
         }
         store.head(dataset, io.github.arnebdt.cimnemom.version.Selector.MAIN);
         var access = users.forReading(dataset);
-        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(dataset, access, report)).map(report -> withoutSecrets(dataset, report)).toList();
+        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(dataset, access, report)).map(report -> withoutSecrets(dataset, report).withoutRules()).toList();
     }
 
-    /** The results contain names and values of the data. Thus the user needs the permission to read all of it. */
-    // [impl->dsn~permission-enforcement~1]
     private boolean isVisible(String dataset, Access access, Report report) {
-        if (report.data() == null || report.data().isEmpty()) {
-            // The report does not tell its data, for example before its start or after an error.
-            return users.canReadAll(dataset) || report.author().equals(users.current().name());
-        }
-        return report.data().stream().allMatch(access::canRead);
+        return users.canReadReport(dataset, access, report.data(), report.author());
     }
 
     /** The validation knows all data. Thus its message can name authorities and times that the user does not know. */
@@ -240,28 +254,35 @@ class ValidationController {
         return report.data() == null || report.data().isEmpty() ? report.withoutScope(message) : report.with(report.status(), message, report.finished());
     }
 
-    private Report find(String dataset, UUID id) {
+    /** @param rules the name of a rule set that applies to the stored results, or null */
+    private Report find(String dataset, UUID id, String rules, HttpServletRequest request) {
         var report = log.get(dataset, id).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no validation " + id + "."));
         if (!isVisible(dataset, users.forReading(dataset), report)) {
             throw new VersionException(Code.FORBIDDEN, "The report contains data that you do not have the permission for.");
         }
-        return withoutSecrets(dataset, report);
+        var complete = validations.complete(dataset, report);
+        if (rules != null) {
+            var commit = store.resolve(dataset, Version.of(request).selector());
+            complete = validations.judge(dataset, complete, validations.rules(dataset, commit).get(rules), commit);
+        }
+        return withoutSecrets(dataset, complete);
     }
 
+    /** One report. With the parameter "rules", the severities of a different rule set apply, and the usual parameters select its version. */
     @Needs(Right.READ)
     @GetMapping("/{dataset}/validations/{id}")
-    Report get(@PathVariable String dataset, @PathVariable UUID id) {
-        return find(dataset, id);
+    Report get(@PathVariable String dataset, @PathVariable UUID id, @RequestParam(required = false) String rules, HttpServletRequest request) {
+        return find(dataset, id, rules, request);
     }
 
     /** The results as a SHACL report. Each result also tells its set of shapes. */
     @Needs(Right.READ)
     @GetMapping("/{dataset}/validations/{id}/report")
-    ResponseEntity<byte[]> report(@PathVariable String dataset, @PathVariable UUID id) {
-        var report = find(dataset, id);
+    ResponseEntity<byte[]> report(@PathVariable String dataset, @PathVariable UUID id, @RequestParam(required = false) String rules, HttpServletRequest request) {
+        var report = find(dataset, id, rules, request);
         if (!report.status().isDone()) {
             throw new VersionException(Code.MODEL_CONFLICT, "The validation is not complete.");
         }
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/n-triples")).body(validations.text(dataset, id));
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/n-triples")).body(validations.text(dataset, report));
     }
 }

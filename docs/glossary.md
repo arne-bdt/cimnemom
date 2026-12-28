@@ -38,10 +38,11 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | project | A plan for a change of the grid, with a target date and a branch of its own | - |
 | profile | A selection of CIM classes and properties for one purpose | - |
 | protected branch | A branch that only a model manager can change | - |
+| quality gate | A rule set that tells if data is ready for one task, for example for a power flow | - |
 | register | The list that connects each exchanged model with its working data and its commit | - |
 | result | Working data that a calculation supplies, for example SV, and TP in a grid with connectivity nodes | - |
 | role | A set of rights for a type of user, for example a modeler | - |
-| rule set | Sets of shapes for one task, together with the actions that start their validation | - |
+| rule set | Sets of shapes for one task, together with the severities of their rules and the actions that start their validation | - |
 | scenario | A dataset with its own copy of the data for a period, for example for one study | - |
 | schema | One version of the vocabulary of a profile, as an RDFS file or in a dataset | - |
 | server | A program that supplies a service: the store or the NMM service | backend |

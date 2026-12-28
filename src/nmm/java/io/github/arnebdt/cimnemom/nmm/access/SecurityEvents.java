@@ -16,7 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Writes a maximum of one security event for each request, after the answer is known. The other parts of the service tell the action,
  * the reason and the user with attributes of the request.
  */
-// [impl->dsn~security-events~1]
+// [impl->dsn~security-events~2]
 public class SecurityEvents extends OncePerRequestFilter {
 
     static final String ACTION = SecurityEvents.class.getName() + ".action";

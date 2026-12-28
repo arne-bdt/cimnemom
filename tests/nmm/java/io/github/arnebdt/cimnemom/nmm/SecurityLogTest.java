@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** The events that the service writes for the operator. */
 class SecurityLogTest extends PermissionTestBase {
 
-    // [utest->dsn~security-events~1]
+    // [utest->dsn~security-events~2]
     // [utest->dsn~security-event-fields~1]
     @Test
     void theSecurityLogContainsTheImportantRequests() throws Exception {
@@ -40,7 +40,7 @@ class SecurityLogTest extends PermissionTestBase {
         assertThat(events(() -> as(READER, "GET", path + "/context", null))).containsExactly("access-denied failure rita " + path + "/context 404");
     }
 
-    // [utest->dsn~security-events~1]
+    // [utest->dsn~security-events~2]
     @Test
     void theSecurityLogContainsTheLoginOfABrowser() throws Exception {
         var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();

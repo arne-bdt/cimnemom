@@ -76,23 +76,55 @@ Covers:
 Needs: impl, utest
 
 ### Rights of the Roles
-`dsn~roles~1`
+`dsn~roles~2`
 
 Status: approved
 
 Each function of an interface names the right that it needs. If a function names none, the service rejects all requests to it, also without a login. Thus a test finds the error.
 
-| Role | Read | Edit | Approve | Configure | Grant |
-|---|---|---|---|---|---|
-| `model-user` | yes | | | | |
-| `modeler` | yes | yes | | | |
-| `model-manager` | yes | yes | yes | | |
-| `model-administrator` | yes | | | yes | yes |
+| Role | Read | Edit | Approve | Configure | Rules | Grant |
+|---|---|---|---|---|---|---|
+| `model-user` | yes | | | | | |
+| `modeler` | yes | yes | | | | |
+| `model-manager` | yes | yes | yes | | | |
+| `model-administrator` | yes | | | yes | yes | yes |
 
-"Configure" applies to schemas, time resolutions, shapes, rule sets and datasets. "Grant" applies to the permissions. An administrator who also changes models gets a second role.
+"Configure" applies to schemas, time resolutions, shapes and datasets. "Rules" applies to the [rule sets](#right-for-the-rules). "Grant" applies to the permissions. An administrator who also changes models gets a second role.
 
 Covers:
 - `req~roles~1`
+
+Needs: impl, utest
+
+### Right for the Rules
+`dsn~rules-right~1`
+
+Status: approved
+
+The right "Rules" is necessary for each change of the graph `cgmes:rule-sets`. This includes the [quality gates](validation.md#quality-gates) and all members of a rule set. The reason is that a changed selection of shapes or a deleted gate can hide an error in the same way as a changed severity.
+
+The rule is a part of the [permissions for graphs](#permissions-for-graphs). Thus the store examines the difference that each commit makes, and no interface can avoid it:
+
+| Way | Effect without the right |
+|---|---|
+| `PUT /{dataset}/rule-sets` | Status 403 before the service reads the request |
+| SPARQL Update, graph store, RDF Patch | Status 403 if the difference contains the graph |
+| Merge, approval of a change set, update of a project | Status 403 if the merge changes the graph in the target. Data from a protected branch can always go into a different branch. |
+| Revert | Status 403 if the commit or the result changes the graph |
+| New branch from an old commit | It is permitted, and it contains the old rule sets. A merge into another branch does not bring them back. |
+| New protected branch | Status 403 if its rule sets are different from those of the branch `main` |
+| New scenario | It is permitted. The scenario gets the rule sets of the selected version without a change, also with the authors and the reasons. |
+| Import and copy of a time | They cannot change the graph |
+| Modules for calculations | Their [keys](power-flow.md#keys-for-calculations) do not permit such a request |
+
+The operator can [restore](operation.md#restore) a backup, and this brings back its rule sets. This work uses the database and no right of cimnemom.
+
+"Configure" is still sufficient to add and delete sets of shapes, because this role installs new publications. The history shows this. If a rule set names a missing set, its validation gives an error, and a quality gate is not passed.
+
+**Update of an existing system:** the program contains the rights of the roles. The login server knows only the names of the roles, and the table `grant_version` contains only permissions for data. Thus each model administrator has the right after the update, and the operator changes nothing.
+
+Covers:
+- `req~rules-right~1`
 
 Needs: impl, utest
 

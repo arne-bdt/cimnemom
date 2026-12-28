@@ -194,3 +194,20 @@ Covers:
 - `feat~permissions~1`
 
 Needs: dsn
+
+### Right for Rules
+`req~rules-right~1`
+
+Status: approved
+
+A change of rule sets and quality gates, with their own severities, must need a separate right. The right to configure schemas and datasets is not sufficient. This applies to all interfaces. At first, only the role model administrator has the right.
+
+After an update of the server, each model administrator must have the right without more work.
+
+Rationale: A changed severity can hide an error in the data.
+
+Covers:
+- `feat~permissions~1`
+- `feat~validation~1`
+
+Needs: dsn

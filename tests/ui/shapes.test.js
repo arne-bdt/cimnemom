@@ -16,7 +16,7 @@ describe('the sets of shapes', () => {
   })
 })
 
-// [utest->dsn~ui-validation~2]
+// [utest->dsn~ui-validation~3]
 describe('the validation', () => {
   const result = (id, focus, severity, shape, message, more = '') => `_:${id} <${TYPE}> <${SH}ValidationResult> .
 _:${id} <${SH}focusNode> <${focus}> .
@@ -32,17 +32,24 @@ ${result('b1', 'urn:a', 'Warning', 'urn:s1', 'high', `_:b1 <${SH}resultPath> <ur
   const results = shapes.readReport(text)
   it('reads the results of a report', () => {
     expect(results).toHaveLength(3)
-    expect(results[0]).toMatchObject({ object: { value: 'urn:a' }, path: ['urn:p'], severity: 'Warning', message: 'high', shape: 'urn:s1' })
+    expect(results[0]).toMatchObject({ object: { value: 'urn:a' }, path: ['urn:p'], severity: 'WARNING', message: 'high', shape: 'urn:s1' })
     expect(results[1].path).toEqual(['^urn:q'])
   })
   it('puts violations first and marks the results that a change causes', () => {
     const groups = shapes.groupResults(shapes.markNew(results, results.slice(0, 2)))
-    expect(groups.map(({ severity, results, newCount }) => [severity, results.length, newCount])).toEqual([['Violation', 2, 1], ['Warning', 1, 0]])
+    expect(groups.map(({ severity, results, newCount }) => [severity, results.length, newCount])).toEqual([['VIOLATION', 2, 1], ['WARNING', 1, 0]])
+  })
+  it('uses the severities of the rule set and keeps the published ones', () => {
+    const rules = [{ shapes: 'Names', shape: 'urn:s2', published: 'VIOLATION', severity: 'INFO' }, { shapes: 'Other', shape: 'urn:s1', published: 'WARNING', severity: 'OFF' }]
+    const own = shapes.withOwnSeverities(results, rules)
+    expect(shapes.groupResults(own).map(({ shape, severity, published }) => [shape, severity, published])).toEqual([['urn:s1', 'WARNING', 'WARNING'], ['urn:s2', 'INFO', 'VIOLATION']])
+    expect(shapes.reportTable(own.slice(1, 2), new Map())).toContain('"Info","Violation"')
+    expect(shapes.withOwnSeverities(results)).toBe(results)
   })
   it('writes a table without formulas', () => {
     const [head, first] = shapes.reportTable(results, new Map([['urn:a', { name: 'A "1"', type: 'http://x#Line' }]]), (property) => property === 'urn:p' ? 'MW' : '').split('\r\n')
-    expect(head).toContain('"Severity","Name"')
-    expect(first).toBe('"Warning","A ""1""","Line","urn:a","urn:p","\'=1","MW","high","urn:s1","Names"')
+    expect(head).toContain('"Severity","Published severity","Name"')
+    expect(first).toBe('"Warning","Warning","A ""1""","Line","urn:a","urn:p","\'=1","MW","high","urn:s1","Names"')
   })
   it('continues with the other sets after an error', async () => {
     let now = 0

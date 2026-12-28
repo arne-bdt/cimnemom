@@ -25,7 +25,7 @@ class PermissionTest extends PermissionTestBase {
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping mappings;
 
-    // [utest->dsn~roles~1]
+    // [utest->dsn~roles~2]
     @Test
     void eachFunctionTellsWhichRightItNeeds() {
         var own = mappings.getHandlerMethods().values().stream().filter(method -> !method.getBeanType().getName().startsWith("org.springframework.")).toList();
@@ -114,6 +114,7 @@ class PermissionTest extends PermissionTestBase {
     @Test
     void noAnswerContainsSecretData() throws Exception {
         loadSecret();
+        json(as(ADMIN, "PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"profiles\",\"profiles\":true,\"gate\":true,\"needs\":[\"SSH\",\"SV\"]}]}", "Content-Type", JSON));
         var head = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
         assertThat(branch(BOSS, "work").statusCode()).isEqualTo(201);
         var changed = json(update(BOSS, "work", insert(SECRET, "2"))).get("id").asString();
@@ -157,6 +158,7 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/profiles", List.of());
         paths.put("/{dataset}/profiles/{name}", List.of());
         paths.put("/{dataset}/rule-sets", List.of("rule-sets"));
+        paths.put("/{dataset}/gates", List.of("gates", "gates?times=all", "gates?mas=" + encode(NORTH), "gates?branch=work"));
         paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
         // Other tests examine these paths.
         paths.put("/{dataset}/names/{system}", List.of());
@@ -333,7 +335,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~protected-branches~1]
-    // [utest->dsn~roles~1]
+    // [utest->dsn~roles~2]
     @Test
     void onlyAManagerChangesTheOfficialData() throws Exception {
         loadSecret();
@@ -416,7 +418,7 @@ class PermissionTest extends PermissionTestBase {
         assertDenied(load(zip(eq), "application/zip", "branch=anna"));
     }
 
-    // [utest->dsn~roles~1]
+    // [utest->dsn~roles~2]
     @Test
     void onlyAnAdministratorChangesTheSettings() throws Exception {
         var shapes = "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names");

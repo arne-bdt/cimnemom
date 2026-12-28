@@ -63,6 +63,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/schemas` | List the schemas of a version, or add RDFS files |
 | `/{dataset}/shacl` | Validate with SHACL |
 | `/{dataset}/profiles`, `/{dataset}/rule-sets`, `/{dataset}/validations` | Add SHACL files, select rules, and start a validation in the background ([validation](design/validation.md)) |
+| `/{dataset}/gates` | See which [quality gates](design/validation.md#interface-for-quality-gates) a version passes |
 | `/modules`, `/calculations`, `/{dataset}/calculations` | List the modules and your calculations. Start a power flow, examine outages (N-1) or the free capacity, read the result, or stop the calculation ([power flow](design/power-flow.md#http-interface-for-calculations)) |
 | `/session`, `/settings`, `/{dataset}/permissions` | The user, the [settings](design/settings.md) and the [permissions](design/login.md) |
 | `/{dataset}/change-sets` | Propose, comment, approve and reject the changes of a branch ([reviews](design/reviews.md)) |

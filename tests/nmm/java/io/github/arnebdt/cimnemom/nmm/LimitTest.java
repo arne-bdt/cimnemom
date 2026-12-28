@@ -33,7 +33,7 @@ class LimitTest extends ServerTestBase {
                 .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)))).build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    // [utest->dsn~request-limits~1]
+    // [utest->dsn~request-limits~2]
     @Test
     void aSmallRequestCannotHaveALargeBody() throws Exception {
         var json = "{\"name\":\"" + "x".repeat(1_500_000) + "\"}";
@@ -54,11 +54,10 @@ class LimitTest extends ServerTestBase {
             assertProblem(stream(URI.create("http://localhost:" + port + "/" + dataset + path), JSON, json), 413, "too_large");
         }
         assertProblem(send("PUT", "/settings/theme", json, "Content-Type", JSON), 413, "too_large");
-        assertProblem(send("PUT", "/" + dataset + "/rule-sets", json, "Content-Type", JSON), 413, "too_large");
         assertProblem(stream(URI.create("http://localhost:" + port + "/" + dataset + "/vocabulary-check"), QUERY, LARGE + "ASK {}"), 413, "too_large");
     }
 
-    // [utest->dsn~request-limits~1]
+    // [utest->dsn~request-limits~2]
     @Test
     void aLargeUpdateStaysPossible() throws Exception {
         assertThat(update(LARGE + "INSERT DATA { :a :p 1 }").statusCode()).isEqualTo(201);
@@ -67,7 +66,7 @@ class LimitTest extends ServerTestBase {
         assertThat(send("POST", "/" + dataset + "/sparql", LARGE.substring(0, 900_000) + "\nASK {}", "Content-Type", QUERY).statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~request-limits~1]
+    // [utest->dsn~request-limits~2]
     @Test
     void aGraphGoesToTheStoreAsAStream() throws Exception {
         var head = id(put(":a :p 1"));
@@ -124,7 +123,7 @@ class LimitTest extends ServerTestBase {
         }
     }
 
-    // [utest->dsn~request-limits~1]
+    // [utest->dsn~request-limits~2]
     @Test
     void aRequestWithoutABodyAlwaysGetsTheAnswerOfTheStore() throws Exception {
         var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);

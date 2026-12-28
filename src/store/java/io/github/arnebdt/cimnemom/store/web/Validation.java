@@ -80,7 +80,7 @@ final class Validation {
         }
     }
 
-    // [impl->dsn~disabled-shapes~1]
+    // [impl->dsn~disabled-shapes~2]
     private static Graph disable(Graph rules, List<String> disabled) {
         var result = GraphMemFactory.createDefaultGraphSameTerm();
         rules.find().forEach(result::add);

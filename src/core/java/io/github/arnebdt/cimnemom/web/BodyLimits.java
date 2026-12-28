@@ -23,7 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Limits the bodies that a service keeps in memory. A request that the service does not know as large always has the small limit. Thus a new
  * function cannot forget the limit.
  */
-// [impl->dsn~request-limits~1]
+// [impl->dsn~request-limits~2]
 public final class BodyLimits extends OncePerRequestFilter {
 
     /** The decoded path is not important: a different form of the same address only gets the small limit. */

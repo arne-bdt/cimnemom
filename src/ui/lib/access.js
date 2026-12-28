@@ -3,7 +3,7 @@ import { change, read } from './api.js'
 /** The user of the page, and the permissions of all users. */
 
 /** Without a login, the user has all rights. */
-const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'], grants: [], protectedBranches: [], internalProfiles: [], notice: null, content: null }
+const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'RULES', 'GRANT'], grants: [], protectedBranches: [], internalProfiles: [], notice: null, content: null }
 let session = LOCAL
 export const getSession = () => session
 export const setSession = (value) => { session = value ? { internalProfiles: [], ...value } : LOCAL }
@@ -47,7 +47,7 @@ export const whoChanges = (branch) => may('APPROVE') ? `A different model manage
 
 export const ROLES = [['model-user', 'Model user'], ['modeler', 'Modeler'], ['model-manager', 'Model manager'], ['model-administrator', 'Model administrator']]
 export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'Change'], ['DELETE', 'Delete']]
-export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, rules and datasets', GRANT: 'change permissions' }
+export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, shapes and datasets', RULES: 'change rule sets, quality gates and severities', GRANT: 'change permissions' }
 export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User']]
 
 // [impl->dsn~ui-permissions~5]

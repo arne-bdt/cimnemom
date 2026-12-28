@@ -155,4 +155,11 @@ abstract class ServerTestBase {
     HttpResponse<String> load(byte[] body, String type, String parameters) throws Exception {
         return client.send(request("POST", "/" + dataset + "/cimxml?" + parameters, body, "Content-Type", type), HttpResponse.BodyHandlers.ofString());
     }
+
+    /** Write the rule sets directly into the store, as a different program can do it. The service rejects incorrect rule sets. */
+    void storeRuleSets(String turtle) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort() + "/" + dataset + "/data?graph=" + encode("cgmes:rule-sets"))).header("Content-Type", TURTLE)
+                .PUT(HttpRequest.BodyPublishers.ofString(turtle)).build();
+        assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(201);
+    }
 }

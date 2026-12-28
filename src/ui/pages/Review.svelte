@@ -11,6 +11,7 @@
   import ChangeTable from '../parts/ChangeTable.svelte'
   import ChangeSet from '../parts/ChangeSet.svelte'
   import ChangeSets from '../parts/ChangeSets.svelte'
+  import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
@@ -92,6 +93,7 @@
       {#if isBusy}<InlineLoading description="Send …" />{/if}
       {#if !isNew}<ChangeSet set={content.set} commit={content.commit} {isBusy} run={(wanted, text) => step(content, wanted, text)} />{/if}
       <p>These are the changes of the branch <strong>{branch}</strong> that the branch {INTO} does not contain.</p>
+      <Gates {selection} {data} />
       <Reports {selection} {data} commit={content.commit} isShort />
       {#if isEmpty(content)}
         <p role="status">There are no changes.</p>

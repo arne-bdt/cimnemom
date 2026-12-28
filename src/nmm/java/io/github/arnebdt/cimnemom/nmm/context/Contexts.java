@@ -91,6 +91,14 @@ public class Contexts {
                 : new ContextRequest(request.selector(), request.authorities(), times.getLast(), request.start(), request.version(), request.models());
     }
 
+    /** The scenario times of an authority, from old to new. They contain only data that the user can read. */
+    // [impl->dsn~gate-interface~1]
+    public List<Instant> scenarioTimes(String dataset, UUID commit, String authority, Access access) {
+        var selector = new Selector(null, commit, null, null);
+        return new ContextResolution(sources, dataset, new ContextRequest(selector, List.of(authority), null, null, null, List.of()), commit, dependencies(dataset, selector), false,
+                access, NONE).scenarioTimes();
+    }
+
     /** The context with all data, for work in the background. */
     public Context resolveAll(String dataset, ContextRequest request) {
         return resolve(dataset, request, sources.store().resolve(dataset, request.selector()));

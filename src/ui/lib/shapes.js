@@ -1,5 +1,6 @@
 import { PREFIXES, localName } from '@cimnemom/cim'
 import { readTerms } from './patch.js'
+import { levelOf, severityText } from './severities.js'
 
 /** Sets of SHACL shapes and the reports of a validation. */
 
@@ -31,9 +32,7 @@ GROUP BY ?graph
 ORDER BY ?graph`
 export const readShapes = (rows) => rows.filter((row) => row.graph).map((row) => ({ graph: row.graph.value, name: shapesName(row.graph.value), title: row.title?.value ?? '', version: row.version?.value ?? '', count: Number(row.count.value) }))
 
-// [impl->dsn~ui-validation~2]
-const LEVELS = ['Violation', 'Warning', 'Info']
-
+// [impl->dsn~ui-validation~3]
 /** The results of a report in the format N-Triples. */
 export function readReport(text) {
   const nodes = new Map()
@@ -49,10 +48,16 @@ export function readReport(text) {
     : [...nodes.get(term.value) ?? []].flatMap(([property, values]) => values.flatMap((value) => pathOf(value, depth + 1).map((item) => property === `${SH}inversePath` ? `^${item}` : item)))
   return [...nodes.values()].filter((node) => node.get(TYPE)?.some((type) => type.value === `${SH}ValidationResult`)).map((node) => {
     const one = (name) => node.get(SH + name)?.[0]
-    const severity = localName(one('resultSeverity')?.value ?? 'Violation')
-    return { graph: node.get('https://arne-bdt.github.io/cimnemom/vocabulary#shapes')?.[0].value ?? '', object: one('focusNode'), path: pathOf(one('resultPath')), value: one('value'), severity, message: (node.get(`${SH}resultMessage`) ?? []).map(({ value }) => value).sort().join(' '),
+    const published = localName(one('resultSeverity')?.value ?? 'Violation').toUpperCase()
+    return { graph: node.get('https://arne-bdt.github.io/cimnemom/vocabulary#shapes')?.[0].value ?? '', object: one('focusNode'), path: pathOf(one('resultPath')), value: one('value'), published, severity: published, message: (node.get(`${SH}resultMessage`) ?? []).map(({ value }) => value).sort().join(' '),
       shape: one('sourceShape')?.type === 'uri' ? one('sourceShape').value : '' }
   })
+}
+
+/** The results with the severities of the rule set. The member "rules" of a report contains them for each rule. Without it, the published ones apply. */
+export function withOwnSeverities(results, rules = []) {
+  const own = new Map(rules.map((rule) => [JSON.stringify([rule.shapes, rule.shape, rule.published]), rule.severity]))
+  return own.size ? results.map((result) => ({ ...result, severity: own.get(JSON.stringify([shapesName(result.graph), result.shape || null, result.published])) ?? result.severity })) : results
 }
 
 const keyOf = (result) => JSON.stringify([result.graph, result.object?.value, result.path, result.value?.type === 'bnode' ? '' : result.value?.value, result.shape, result.message])
@@ -66,20 +71,19 @@ export function markNew(results, old) {
 export function groupResults(results) {
   const groups = new Map()
   for (const result of results) {
-    const key = JSON.stringify([result.graph, result.shape, result.severity, result.message])
-    if (!groups.has(key)) groups.set(key, { key, graph: result.graph, shape: result.shape, severity: result.severity, message: result.message, results: [], newCount: 0 })
+    const key = JSON.stringify([result.graph, result.shape, result.published, result.message])
+    if (!groups.has(key)) groups.set(key, { key, graph: result.graph, shape: result.shape, severity: result.severity, published: result.published, message: result.message, results: [], newCount: 0 })
     const group = groups.get(key)
     group.results.push(result)
     if (result.isNew) group.newCount++
   }
-  const level = ({ severity }) => LEVELS.includes(severity) ? LEVELS.indexOf(severity) : LEVELS.length
-  return [...groups.values()].sort((a, b) => level(a) - level(b) || b.results.length - a.results.length || (a.key < b.key ? -1 : 1))
+  return [...groups.values()].sort((a, b) => levelOf(a.severity) - levelOf(b.severity) || b.results.length - a.results.length || (a.key < b.key ? -1 : 1))
 }
 
 /** A table for other programs. A text that a spreadsheet can execute as a formula gets an apostrophe. */
 export function reportTable(results, names, unitOf = () => '') {
   const cell = (value = '') => `"${(/^[=+@\t\r]|^-(?![\d.])/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`
-  const rows = results.map((result) => [result.severity, names.get(result.object?.value)?.name, localName(names.get(result.object?.value)?.type ?? ''), result.object?.value, result.path.map(localName).join(' / '),
+  const rows = results.map((result) => [severityText(result.severity), severityText(result.published), names.get(result.object?.value)?.name, localName(names.get(result.object?.value)?.type ?? ''), result.object?.value, result.path.map(localName).join(' / '),
     result.value?.value, unitOf(result.path.at(-1)), result.message, result.shape, shapesName(result.graph)])
-  return `\ufeff${[['Severity', 'Name', 'Type', 'Identifier', 'Property', 'Value', 'Unit', 'Message', 'Shape', 'Set of shapes'], ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`
+  return `\ufeff${[['Severity', 'Published severity', 'Name', 'Type', 'Identifier', 'Property', 'Value', 'Unit', 'Message', 'Shape', 'Set of shapes'], ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`
 }

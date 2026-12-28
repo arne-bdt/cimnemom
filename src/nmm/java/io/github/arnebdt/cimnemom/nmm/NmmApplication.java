@@ -131,8 +131,8 @@ public class NmmApplication {
     /** It must operate before the login, because the login can read a form. */
     @Bean
     FilterRegistrationBean<BodyLimits> bodyLimits(AccessSettings settings) {
-        // Each of the large requests needs the right EDIT or CONFIGURE. The import limit applies to them.
-        var filter = new FilterRegistrationBean<>(new BodyLimits(settings, "/[^/]+/(update|version/revert|projects/[^/]+/update)",
+        // Each of the large requests needs the right EDIT, CONFIGURE or RULES. The import limit applies to them.
+        var filter = new FilterRegistrationBean<>(new BodyLimits(settings, "/[^/]+/(update|version/revert|projects/[^/]+/update|rule-sets)",
                 "/[^/]+/(cimxml|data|names/[^/]+|profiles|schemas|version/commits)"));
         filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 15);
         return filter;

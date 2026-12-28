@@ -91,7 +91,7 @@ class LoginConfiguration implements WebMvcConfigurer {
     }
 
     /** Spring Security sends this event only for the login of a browser, and not for a token in a request. */
-    // [impl->dsn~security-events~1]
+    // [impl->dsn~security-events~2]
     @EventListener
     void loggedIn(InteractiveAuthenticationSuccessEvent event) {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {

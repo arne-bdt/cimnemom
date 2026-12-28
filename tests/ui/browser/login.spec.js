@@ -138,6 +138,24 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(anna.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
     await expect(anna.getByRole('button', { name: 'Make a dataset' })).toHaveCount(0)
   })
+  // [utest->dsn~ui-gates~1]
+  // [utest->dsn~ui-rules~2]
+  await test.step('only an administrator can change a quality gate, and a modeler with hidden data does not see its result', async () => {
+    await admin.goto(`/?view=rules&mode=new&dataset=${dataset}`)
+    await admin.getByLabel('Title').fill('Ready for tests')
+    await admin.locator('form label').filter({ hasText: 'This rule set is a quality gate' }).click()
+    await admin.getByRole('button', { name: 'Save the rule set' }).click()
+    await expect(admin.getByRole('heading', { name: 'Ready for tests', level: 1 })).toBeVisible()
+    const gates = (page) => page.getByRole('region', { name: 'Quality gates', exact: true })
+    await max.goto(`/?view=validation&dataset=${dataset}`)
+    await expect(gates(max)).toContainText('Not examined')
+    await gates(max).getByRole('link', { name: 'Ready for tests' }).click()
+    await expect(max.getByText('You can see this rule set, but not change it.')).toBeVisible()
+    await expect(max.getByRole('button', { name: /^Save|^Delete/ })).toHaveCount(0)
+    await anna.goto(`/?view=validation&dataset=${dataset}`)
+    await expect(gates(anna)).toContainText('You cannot read all data of this gate')
+    await expect(gates(anna)).not.toContainText('Passed')
+  })
   await test.step('a modeler saves an edit into a new branch', async () => {
     await anna.goto(`/?view=objects&dataset=${dataset}`)
     await anna.getByRole('link', { name: 'Breaker', exact: true }).click()

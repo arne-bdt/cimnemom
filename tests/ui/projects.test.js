@@ -97,7 +97,7 @@ test('the browser remembers the names of the calculated grids', () => {
   expect([projects.gridName('temporary-1', storage), projects.gridName('x', storage)]).toEqual([{ name: 'grid of 2030', view: 'projects' }, null])
 })
 
-// [utest->dsn~ui-start~3]
+// [utest->dsn~ui-start~4]
 test('the start page shows the projects that need work', () => {
   const list = [view({ id: 'a', target: '2031-01-01' }, { checks: { counts: { PARENT: { CONFLICT: 1 } } } }), view({ id: 'b' }, { checks: { counts: { MODEL: { WARNING: 1 } } } }),
     view({ id: 'c' }, { checks: { counts: { PROJECTS: { INFO: 1 } } } }), view({ id: 'd', status: 'CANCELLED' }, { checks: { counts: { DATES: { WARNING: 1 } } } })]

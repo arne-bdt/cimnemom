@@ -223,14 +223,14 @@ public class ModelChanges {
     }
 
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
-    // [impl->dsn~validation-gate~1]
+    // [impl->dsn~validation-gate~2]
     private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access) {
         requireIndependent(dataset, head, changes);
         if (!options.isBeside()) {
             guard.beforeChange(dataset, branch);
         }
         var triggers = triggers(branch, options.isMerge());
-        var required = options.isBeside() ? List.<RuleSets.RuleSet>of() : validations.required(dataset, head, triggers);
+        var required = options.isBeside() ? List.<RuleSets.RuleSet>of() : validations.required(dataset, head, changes, triggers);
         Result result;
         try (var answer = store.commit(dataset, branch, head, info, changes, required.isEmpty() ? options : options.beside(), access)) {
             result = new Result(answer.commit(), answer.status() == 201 ? answer.json(Commit.class) : null);
@@ -320,7 +320,7 @@ public class ModelChanges {
         guard.beforeChange(dataset, branch);
         var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
         var triggers = triggers(branch, true);
-        var required = validations.required(dataset, head, triggers);
+        var required = validations.required(dataset, head, to, triggers);
         if (!required.isEmpty()) {
             validations.require(dataset, branch, head, to, required, triggers, author);
         }
@@ -394,7 +394,7 @@ public class ModelChanges {
     }
 
     /** Validate the start of a new branch, if a rule set needs this. The result is the exact start. */
-    // [impl->dsn~validation-gate~1]
+    // [impl->dsn~validation-gate~2]
     public byte[] prepareBranch(String dataset, byte[] body, String author) {
         NewBranch branch;
         try {
@@ -409,10 +409,10 @@ public class ModelChanges {
         if (Boolean.TRUE.equals(branch.temporary()) || branch.name() == null) {
             return JSON.writeValueAsBytes(branch);
         }
-        if (users.isProtected(branch.name())) {
-            users.requireNewProtected(dataset, branch.name());
-        }
         var from = store.find(dataset, branch.from());
+        if (users.isProtected(branch.name())) {
+            users.requireNewProtected(dataset, branch.name(), from);
+        }
         var triggers = List.of(Trigger.BRANCH);
         var required = validations.required(dataset, from, triggers);
         if (!required.isEmpty()) {

@@ -1,20 +1,26 @@
 package io.github.arnebdt.cimnemom.nmm.validation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Level;
+import io.github.arnebdt.cimnemom.nmm.model.RuleSets.RuleSet;
+import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Severity;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The permanent list of all validations and their reports. Each report belongs to one commit. */
-// [impl->dsn~validation-reports~1]
+// [impl->dsn~validation-reports~2]
 public interface ValidationLog {
 
     enum Status {
@@ -44,31 +50,118 @@ public interface ValidationLog {
      * @param results the number of results, or null if there is no report
      * @param message the reason if the set was not used or if it gave an error, or null
      */
-    record Step(String shapes, List<String> profiles, List<String> graphs, List<String> missing, Integer results, String message, boolean isError) {
+    record Step(String shapes, List<String> profiles, List<String> graphs, List<String> missing, Integer results, String message, boolean isError,
+                @JsonInclude(JsonInclude.Include.NON_NULL) Reason reason) {
+    }
+
+    /** The reason why a set of shapes did not operate. */
+    enum Reason { NO_DATA, DATA_IS_SOLVED, DATA_IS_NOT_SOLVED }
+
+    /**
+     * One rule with results.
+     *
+     * @param shapes    the name of the set of shapes
+     * @param shape     the IRI of the rule. It is null for all rules without an IRI together.
+     * @param published the severity in the shapes
+     * @param severity  the severity in the rule set
+     */
+    record Rule(String shapes, String shape, Severity published, Level severity, int results) {
     }
 
     /**
      * One validation.
      *
-     * @param data  the names of the stored graphs whose data the validation read
-     * @param steps the sets of shapes, after the end of the validation
+     * <p>The status and the numbers apply after the own severities. The stored results contain only the published severities.
+     *
+     * @param data        the names of the stored graphs whose data the validation read
+     * @param steps       the sets of shapes, after the end of the validation
+     * @param rulesCommit the commit with the rule set, or null in a report from an older version
+     * @param changed     the number of results whose own severity is different from the published one
+     * @param off         the number of rules in the used sets of shapes that were off. It is 0 in a report from an older version.
+     * @param rules       the rules with results. It is null in a list and in a report from an older version.
+     * @param needsValidation true if the results do not agree with the rule set of the request. Other answers do not contain it.
      */
     record Report(UUID id, UUID commit, String branch, String ruleSet, Trigger trigger, Status status, List<String> mas, Instant scenarioTime,
                   String author, Instant created, Instant finished, int violations, int warnings, int infos, String message,
-                  List<String> data, List<Step> steps) {
+                  List<String> data, List<Step> steps, UUID rulesCommit, Integer changed, Integer off, @JsonInclude(JsonInclude.Include.NON_NULL) List<Rule> rules,
+                  @JsonInclude(JsonInclude.Include.NON_NULL) Boolean needsValidation) {
+
+        public Report {
+            changed = changed == null ? 0 : changed;
+            off = off == null ? 0 : off;
+        }
 
         /** The report without the authorities and the scenario time. */
         public Report withoutScope(String message) {
-            return new Report(id, commit, branch, ruleSet, trigger, status, List.of(), null, author, created, finished, violations, warnings, infos, message, data, steps);
+            return new Report(id, commit, branch, ruleSet, trigger, status, List.of(), null, author, created, finished, violations, warnings, infos, message, data, steps, rulesCommit, changed, off, rules, needsValidation);
         }
 
         public Report with(Status status, String message, Instant finished) {
-            return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps);
+            return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps, rulesCommit, changed, off, rules, needsValidation);
+        }
+
+        /** The report for a list. */
+        public Report withoutRules() {
+            return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps,
+                    rulesCommit, changed, off, null, needsValidation);
+        }
+
+        public Report withRules(List<Rule> rules) {
+            return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps,
+                    rulesCommit, changed, off, rules, needsValidation);
+        }
+
+        Report with(UUID rulesCommit, Boolean needsValidation) {
+            return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps,
+                    rulesCommit, changed, off, rules, needsValidation);
+        }
+
+        /** Test if a set of shapes gave an error. The other sets can have results all the same. */
+        public boolean hasError() {
+            return steps.stream().anyMatch(Step::isError);
+        }
+
+        /** Apply a rule set to the rules with results. The status and the numbers change, but not the stored results. */
+        // [impl->dsn~own-severities~1]
+        Report judge(RuleSet ruleSet) {
+            var levels = ruleSet.levels();
+            var judged = rules.stream().map(rule -> new Rule(rule.shapes(), rule.shape(), rule.published(),
+                    rule.shape() == null ? Level.of(rule.published()) : levels.getOrDefault(rule.shape(), Level.of(rule.published())), rule.results())).toList();
+            var next = !status.isDone() || status == Status.FAILED || status == Status.REPLACED ? status
+                    : judged.stream().anyMatch(rule -> rule.severity().isAtLeast(ruleSet.severity())) ? Status.VIOLATIONS
+                    : hasError() ? Status.INCOMPLETE : steps.stream().allMatch(step -> step.results() == null) ? Status.NOTHING : Status.CONFORMS;
+            return new Report(id, commit, branch, this.ruleSet, trigger, next, mas, scenarioTime, author, created, finished, count(judged, Level.VIOLATION),
+                    count(judged, Level.WARNING), count(judged, Level.INFO), message, data, steps, rulesCommit,
+                    judged.stream().filter(rule -> rule.severity() != Level.of(rule.published())).mapToInt(Rule::results).sum(), off, judged, needsValidation);
+        }
+
+        private static int count(List<Rule> rules, Level level) {
+            return rules.stream().filter(rule -> rule.severity() == level).mapToInt(Rule::results).sum();
         }
     }
 
-    /** Add a validation, or replace it. The results are N-Triples, compressed with gzip, or null. */
-    void put(String dataset, Report report, byte[] results);
+    /** A validation that did not end, and the hash of its input. The hash is null until its start. */
+    record Open(Report report, String input) {
+    }
+
+    /** The same rule set, branch, authorities and time have the same value. It is null without a branch, because no newer version then exists. */
+    // [impl->dsn~quality-gates~1]
+    static String scope(String ruleSet, String branch, List<String> mas, Instant time) {
+        return branch == null ? null : ValidationInput.hash(Stream.concat(Stream.of(ruleSet, branch, String.valueOf(time)), mas.stream().sorted()).toList());
+    }
+
+    private static String scope(Report report) {
+        // Such a validation tells nothing about the data.
+        return report.status() == Status.REPLACED || report.status() == Status.FAILED ? null : scope(report.ruleSet(), report.branch(), report.mas(), report.scenarioTime());
+    }
+
+    /**
+     * Add a validation, or replace it.
+     *
+     * @param input   the hash of the input, or null if the service does not know it
+     * @param results N-Triples, compressed with gzip, or null
+     */
+    void put(String dataset, Report report, String input, byte[] results);
 
     Optional<Report> get(String dataset, UUID id);
 
@@ -80,6 +173,15 @@ public interface ValidationLog {
     /** The validations that did not end, by the name of the dataset. */
     Map<String, List<Report>> open();
 
+    /** The validations of a dataset that did not end. */
+    List<Open> open(String dataset);
+
+    /** For each input, the newest validation that ended. */
+    Map<String, Report> newestByInput(String dataset, Collection<String> inputs);
+
+    /** For each scope, the newest validation that ended. */
+    Map<String, Report> newestByScope(String dataset, Collection<String> scopes);
+
     void delete(String dataset);
 
     void delete(String dataset, Collection<UUID> commits);
@@ -87,7 +189,7 @@ public interface ValidationLog {
     /** A list for tests. The data is lost at the end of the process. */
     final class Memory implements ValidationLog {
 
-        private record Row(Report report, byte[] results) {
+        private record Row(Report report, String input, byte[] results) {
         }
 
         private final Map<String, Map<UUID, Row>> rows = new ConcurrentHashMap<>();
@@ -97,8 +199,8 @@ public interface ValidationLog {
         }
 
         @Override
-        public void put(String dataset, Report report, byte[] results) {
-            of(dataset).put(report.id(), new Row(report, results));
+        public void put(String dataset, Report report, String input, byte[] results) {
+            of(dataset).put(report.id(), new Row(report, input, results));
         }
 
         @Override
@@ -126,6 +228,28 @@ public interface ValidationLog {
         }
 
         @Override
+        public List<Open> open(String dataset) {
+            return of(dataset).values().stream().filter(row -> !row.report().status().isDone()).map(row -> new Open(row.report(), row.input())).toList();
+        }
+
+        @Override
+        public Map<String, Report> newestByInput(String dataset, Collection<String> inputs) {
+            return newest(dataset, inputs, Row::input);
+        }
+
+        @Override
+        public Map<String, Report> newestByScope(String dataset, Collection<String> scopes) {
+            return newest(dataset, scopes, row -> scope(row.report()));
+        }
+
+        private Map<String, Report> newest(String dataset, Collection<String> keys, Function<Row, String> key) {
+            var found = new HashMap<String, Report>();
+            of(dataset).values().stream().filter(row -> row.report().status().isDone() && key.apply(row) != null && keys.contains(key.apply(row)))
+                    .forEach(row -> found.merge(key.apply(row), row.report(), (a, b) -> a.id().toString().compareTo(b.id().toString()) > 0 ? a : b));
+            return found;
+        }
+
+        @Override
         public void delete(String dataset) {
             rows.remove(dataset.toLowerCase(java.util.Locale.ROOT));
         }
@@ -142,10 +266,11 @@ public interface ValidationLog {
         private static final JsonMapper JSON = JsonMapper.shared();
 
         @Override
-        public void put(String dataset, Report report, byte[] results) {
+        public void put(String dataset, Report report, String input, byte[] results) {
             database.write(connection -> {
-                try (var statement = connection.prepareStatement("INSERT INTO validation (id, dataset, commit, done, report, results) VALUES (?, lower(?), ?, ?, ?, ?) "
-                        + "ON CONFLICT (id) DO UPDATE SET done = excluded.done, report = excluded.report, results = excluded.results")) {
+                try (var statement = connection.prepareStatement("INSERT INTO validation (id, dataset, commit, done, report, results, input, scope) "
+                        + "VALUES (?, lower(?), ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET done = excluded.done, report = excluded.report, results = excluded.results, "
+                        + "input = excluded.input, scope = excluded.scope")) {
                     statement.setObject(1, report.id());
                     statement.setString(2, dataset);
                     statement.setObject(3, report.commit());
@@ -153,6 +278,8 @@ public interface ValidationLog {
                     // PostgreSQL cannot store the character with the code 0.
                     statement.setString(5, JSON.writeValueAsString(report).replace("\\u0000", ""));
                     statement.setBytes(6, results);
+                    statement.setString(7, input);
+                    statement.setString(8, scope(report));
                     return statement.executeUpdate();
                 }
             });
@@ -205,6 +332,52 @@ public interface ValidationLog {
                     var found = new java.util.TreeMap<String, List<Report>>();
                     while (rows.next()) {
                         found.computeIfAbsent(rows.getString(1), name -> new ArrayList<>()).add(JSON.readValue(rows.getString(2), Report.class));
+                    }
+                    return found;
+                }
+            });
+        }
+
+        @Override
+        public List<Open> open(String dataset) {
+            return database.read(connection -> {
+                try (var statement = connection.prepareStatement("SELECT report, input FROM validation WHERE NOT done AND dataset = lower(?)")) {
+                    statement.setString(1, dataset);
+                    var found = new ArrayList<Open>();
+                    try (var rows = statement.executeQuery()) {
+                        while (rows.next()) {
+                            found.add(new Open(JSON.readValue(rows.getString(1), Report.class), rows.getString(2)));
+                        }
+                    }
+                    return found;
+                }
+            });
+        }
+
+        @Override
+        public Map<String, Report> newestByInput(String dataset, Collection<String> inputs) {
+            return newest(dataset, "input", inputs);
+        }
+
+        @Override
+        public Map<String, Report> newestByScope(String dataset, Collection<String> scopes) {
+            return newest(dataset, "scope", scopes);
+        }
+
+        private Map<String, Report> newest(String dataset, String column, Collection<String> keys) {
+            if (keys.isEmpty()) {
+                return Map.of();
+            }
+            return database.read(connection -> {
+                try (var statement = connection.prepareStatement("SELECT DISTINCT ON (" + column + ") " + column + ", report FROM validation "
+                        + "WHERE done AND dataset = lower(?) AND " + column + " = ANY (?) ORDER BY " + column + ", id DESC")) {
+                    statement.setString(1, dataset);
+                    statement.setArray(2, connection.createArrayOf("text", keys.toArray()));
+                    var found = new HashMap<String, Report>();
+                    try (var rows = statement.executeQuery()) {
+                        while (rows.next()) {
+                            found.put(rows.getString(1), JSON.readValue(rows.getString(2), Report.class));
+                        }
                     }
                     return found;
                 }

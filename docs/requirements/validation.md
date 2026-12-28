@@ -231,3 +231,60 @@ Covers:
 - `feat~validation~1`
 
 Needs: dsn
+
+### Own Severity of a Rule
+`req~own-severities~1`
+
+Status: approved
+
+A user with the [necessary right](login.md) must be able to give a rule an own severity in a rule set: violation, warning, info, or off. The server must not change the published shapes. A report must show the published severity and the own severity.
+
+Rationale: Some published rules are too strict for some tasks.
+
+Covers:
+- `feat~validation~1`
+
+Needs: dsn
+
+### Reason for an Own Severity
+`req~severity-reason~1`
+
+Status: approved
+
+The server must keep the reason, the person and the time of each own severity.
+
+Rationale: Nobody can then hide a published rule without a trace.
+
+Covers:
+- `feat~validation~1`
+
+Needs: dsn
+
+### Quality Gates
+`req~quality-gates~1`
+
+Status: approved
+
+A client can mark a rule set as a quality gate. For each version of the data, the server must tell which quality gates it passes. The possible answers are: passed, not passed, out of date, not examined, and running.
+
+A gate is not passed if a result has the severity that stops an action, or a higher one, after the own severities. It is also not passed if a set of shapes gave an error. Results that the data had before also count.
+
+Rationale: A user then sees if the data is ready for a task, for example for a power flow.
+
+Covers:
+- `feat~validation~1`
+
+Needs: dsn
+
+### Quality Gates and Permissions
+`req~gate-permissions~1`
+
+Status: approved
+
+If a user cannot read all data that a quality gate examines, the server must not tell this user that the data passes. It must also not disclose a result about this data.
+
+Covers:
+- `feat~validation~1`
+- `feat~permissions~1`
+
+Needs: dsn

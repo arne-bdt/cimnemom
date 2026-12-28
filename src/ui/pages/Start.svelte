@@ -5,11 +5,13 @@
   import { readContext } from '../lib/find.js'
   import * as model from '../lib/model.js'
   import { readChangeSets } from '../lib/reviews.js'
-  import { countText, isDone, statusKind, statusSentence } from '../lib/rules.js'
+  import { ALL_RULE_SETS, readGates, resultsOf } from '../lib/gates.js'
+  import { countText, isDone, nameOfRule, statusKind, statusSentence } from '../lib/rules.js'
   import { readEdits } from '../lib/session.js'
   import { cellOf, readProjects } from '../lib/projects.js'
   import { usualTypes } from '../lib/objects.js'
   import { problemsOf, projectsOf, reviewsOf } from '../lib/start.js'
+  import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
   import Marks from '../parts/Marks.svelte'
   import SearchField from '../parts/SearchField.svelte'
@@ -23,8 +25,10 @@
   const load = $derived.by(() => {
     const { base, commit } = data
     return async (signal) => {
-      const [sets, projects, reports] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal)])
-      return { projects: projectsOf(projects), hasProjects: projects.length > 0, reviews: reviewsOf(sets, getSession(), mayMerge), report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
+      const [sets, projects, reports, overview] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal),
+        readGates(base, `commit=${commit}`, [ALL_RULE_SETS], signal)])
+      return { projects: projectsOf(projects), hasProjects: projects.length > 0, reviews: reviewsOf(sets, getSession(), mayMerge), results: resultsOf(overview), titles: new Map(overview.gates.map((gate) => [gate.name, nameOfRule(gate)])), hasGates: overview.gates.some(({ isGate }) => isGate),
+        report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
     }
   })
   const newer = $derived({ ...selection, ...model.NO_DETAILS, mas: [], scenarioTime: '', start: '', version: '' })
@@ -61,8 +65,9 @@
   </form>
   <Loader load={loadTypes} title="The usual types did not load">{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={newer} />{/if}{/snippet}</Loader>
   <div class="tiles">
+    <Gates {selection} {data} mode="tile" />
     <Loader {load} title="Your work did not load">
-      {#snippet children({ projects, hasProjects, reviews, report })}
+      {#snippet children({ projects, hasProjects, reviews, report, results, titles, hasGates })}
         <section class="tile">
           <h2>Your work</h2>
           {#if edits.length}<ul>{#each edits as edit (edit.branch)}<li><a href={link({ view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue your changes for {edit.into}</a></li>{/each}</ul>{/if}
@@ -82,7 +87,10 @@
         <section class="tile">
           <h2>Problems in the data</h2>
           {#if problems.length}<ul>{#each problems as { type, count, text } (type)}<li><Marks marks={[{ type }]} /> <a href={link({ view: 'overview' })}>{count} {count === 1 ? 'model' : 'models'}</a> {text}</li>{/each}</ul>{/if}
-          {#if report}<p><span class={statusKind(report)}>{statusSentence(report)}</span>: <a href={link({ view: 'validation', report: report.id })}>{countText(report)}</a>, <Time time={report.created} /></p>
+          {#if results.length}<ul>{#each results.slice(0, MOST) as { name, title, worst, count, all } (name)}{const shown = $derived({ status: worst.status === 'PASSED' ? 'CONFORMS' : worst.cause === 'ERROR' ? 'INCOMPLETE' : 'VIOLATIONS' })}
+            <li>{title || name}: <span class={statusKind(shown)}>{statusSentence(shown)}</span>, <a href={link({ view: 'validation', report: worst.report, group: name })}>{countText(worst)}</a>{#if all > 1}{' '}<span class="quiet">({count} of {all} grids)</span>{/if}, <Time time={worst.finished} /></li>{/each}</ul>
+          {:else if hasGates}<!-- The part "Quality gates" tells the results. -->
+          {:else if report}<p>{titles.get(report.ruleSet) ?? report.ruleSet}: <span class={statusKind(report)}>{statusSentence(report)}</span>, <a href={link({ view: 'validation', report: report.id })}>{countText(report)}</a>, <Time time={report.created} /></p>
           {:else}<p class="quiet">Nobody validated this version. <a href={link({ view: 'validation' })}>Validate the data</a></p>{/if}
           {#if !problems.length}<p class="quiet">All models are complete and up to date.</p>{/if}
         </section>

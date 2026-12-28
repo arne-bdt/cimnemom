@@ -32,9 +32,9 @@ public record Grants(List<Grant> grants) {
     private static final Pattern PROFILE = Pattern.compile("[A-Za-z0-9._-]+");
     private static final Set<Operation> EVERYTHING = EnumSet.allOf(Operation.class);
     private static final Set<Operation> ONLY_READ = EnumSet.of(Operation.READ);
-    /** The graphs with the settings of a dataset. */
+    /** The graphs with the settings of a dataset. The rule sets have their own right. */
     private static final List<String> SETTINGS = List.of(Schemas.START + "**", ProfileCatalog.SHAPES + "**", ProfileDescription.START + "**",
-            RuleSets.GRAPH.getURI(), TimeSlots.GRAPH.getURI());
+            TimeSlots.GRAPH.getURI());
     private static final List<String> FACTS = List.of("cgmes:scenario", Part.CONTEXT.getURI());
 
     /** These grants apply until an administrator changes them. The roles limit the operations also. */
@@ -131,6 +131,8 @@ public record Grants(List<Grant> grants) {
         var rules = new ArrayList<Rule>();
         var settings = user.has(Right.CONFIGURE) ? EVERYTHING : ONLY_READ;
         SETTINGS.forEach(name -> rules.add(new Rule(name, List.of(), settings)));
+        // [impl->dsn~rules-right~1]
+        rules.add(new Rule(RuleSets.GRAPH.getURI(), List.of(), user.has(Right.RULES) ? EVERYTHING : ONLY_READ));
         FACTS.forEach(name -> rules.add(new Rule(name, List.of(), ONLY_READ)));
         for (var grant : grants) {
             if (grant.appliesTo(user)) {

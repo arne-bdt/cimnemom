@@ -1,0 +1,16 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix : <http://example.org/shapes#> .
+
+<http://example.org/loads> a owl:Ontology ; dcterms:title "Rules for loads"@en ; owl:versionInfo "1.0" .
+
+:LoadPower a sh:NodeShape ;
+  sh:targetClass cim:EnergyConsumer ;
+  sh:property :PowerOfLoad .
+
+:PowerOfLoad a sh:PropertyShape ;
+  sh:path cim:EnergyConsumer.p ;
+  sh:maxInclusive 100000 ;
+  sh:message "The power is very high." .

@@ -125,6 +125,46 @@ On the page "Rules", a model administrator adds the shapes of ENTSO-E or other o
 
 A report without results does not mean that the grid is correct. It means that [these rules](./validity) found nothing.
 
+## Quality gates
+
+*The problem: "Is the grid good enough?" Good enough for what?*
+
+A grid without data for short circuits is useless for a protection study, and still perfect for a power flow. So one answer for all purposes is not enough. A **quality gate** answers the question for one purpose. It is a rule set with a mark, for example "Ready for power flow".
+
+The pages "Start", "Validation", "Your changes", "Review" and the page of a commit show each gate with one of these answers:
+
+| Status | What it tells you |
+|---|---|
+| ✔ Passed | The rules of this gate found nothing that stops you. The page also tells how many sets of shapes operated, and how many rules are off. |
+| ✖ Not passed | A rule found a problem, a rule gave an error, or necessary data is not there. That includes a boundary that your EQ refers to and that nobody imported. |
+| ▲ Out of date | There is a report, but the data or the rules changed after it. |
+| ○ Not examined | Nobody validated this data, or there are no rules for it. |
+| … Running | Wait a moment. |
+| – You cannot read all data of this gate | Some data is hidden from you. So nobody can promise you that all is well. |
+
+"Validate" examines all gates without a current answer. Does your dataset contain more than one grid? Then each grid has its own line. Does it have many times? On the page "Validation", open "All authorities and times" to see each of them.
+
+### Make a gate
+
+Only a model administrator can do this. Go to "Rules". Below the rule sets, there are two drafts: one for a power flow and one for a short circuit. A draft selects the shapes in your dataset by their profiles. It knows nothing about your work, and it does nothing before you save it. Examine it like a proposal of a new colleague.
+
+At first, a gate from a draft waits for you: it has a new answer only after somebody selects "Validate". Do you want to see the answer after each change? Open the settings of the gate, and set "Each commit on a branch" to "in the background". The server then does the work while you continue.
+
+If the dataset has no shapes for the necessary profiles, the page tells you which ones are missing. The few rules of the demo are an example of this. Add the shapes of ENTSO-E first.
+
+### When a rule is too strict
+
+Published rules are for everybody. Sometimes, one of them stops you for a reason that does not matter to you. Do not change the file. Give the rule an **own severity** in your gate:
+
+- For one rule, open a report. Next to each group of results, there is a field with the severity. Select a different one, write why, and save.
+- For many rules, open the rule set on the page "Rules". Filter the list, select the rules, and set the severity for all of them.
+
+"Warning" and "Info" keep the results visible, but they stop nothing if the gate looks only for violations. "Off" goes further: the server does not even look. Then a problem stays unknown. That is why the gate always tells how many rules are off, and the report names them.
+
+You must give a reason, and each report shows it next to the published severity, with your name. In two years, somebody will ask why this rule does not count. That person could be you.
+
+Do you need a stricter and a more relaxed variant? "Copy" makes a second gate with the same severities.
+
 ## Ask a second person
 
 *The problem: nobody finds their own mistakes.*

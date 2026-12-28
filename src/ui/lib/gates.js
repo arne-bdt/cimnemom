@@ -1,0 +1,93 @@
+import { read } from './api.js'
+import { versionParameters } from './model.js'
+import { counted } from './names.js'
+import { countText, freeName, newRule, scopeOf } from './rules.js'
+
+/** Quality gates: rule sets that tell if data is ready for one task. */
+
+// [impl->dsn~ui-gates~1]
+/** The texts, and a symbol for each status. Thus the color is never the only difference. */
+const STATUS = { PASSED: ['✔', 'Passed', 'good'], NOT_PASSED: ['✖', 'Not passed', 'missing'], OUT_OF_DATE: ['▲', 'Out of date', 'outdated'], NOT_EXAMINED: ['○', 'Not examined', 'quiet'], RUNNING: ['…', 'Running', 'edited'],
+  LIMITED: ['–', 'You cannot read all data of this gate', 'quiet'] }
+export const statusOf = (status) => { const [symbol, text, kind] = STATUS[status] ?? ['', status, 'quiet']; return { symbol, text, kind } }
+export const isRunning = (gate) => gate.status === 'RUNNING' || gate.scopes.some((scope) => scope.status === 'RUNNING')
+/** A validation can give this scope a status. */
+export const isOpen = (scope) => ['OUT_OF_DATE', 'NOT_EXAMINED'].includes(scope.status) && scope.cause !== 'NO_SHAPES'
+/** The last validation gave an error. The cause is possibly temporary, for example a restart of the store. */
+export const canRepeat = (scope) => scope.cause === 'ERROR' && Boolean(scope.report)
+/** A rule that is off has no results. Thus the numbers do not tell that it exists. */
+export const offText = (count) => count ? `${counted(count, 'rule')} ${count === 1 ? 'is' : 'are'} off` : ''
+export const offOf = (gate) => Math.max(0, ...gate.scopes.map((scope) => scope.status === 'OUT_OF_DATE' ? 0 : scope.off ?? 0))
+/** Without this text, two gates can have the same numbers and a different status. */
+const LIMITS = { WARNING: 'Warnings also stop this gate', INFO: 'Each result stops this gate' }
+
+/** Why the scope has this status. The user must see what "passed" means. */
+export function detailOf(scope, severity = 'VIOLATION') {
+  if (scope.cause === 'NO_DATA') return [scope.missing.length && `no data for ${scope.missing.join(', ')}`, scope.models?.length && `the dataset does not contain ${counted(scope.models.length, 'model')} that this data needs`].filter(Boolean).join(', and ')
+  if (scope.cause === 'NO_SHAPES') return scope.missing.length ? `no shapes examined the data of ${scope.missing.join(', ')}` : 'no shapes apply to this data'
+  if (scope.cause === 'ERROR') return scope.message ? `the validation gave an error: ${scope.message}` : 'the validation gave an error'
+  // The numbers of the old report would look like the numbers of this version.
+  if (scope.status === 'OUT_OF_DATE') return 'the data or the rules changed after the last validation'
+  if (scope.sets === null || scope.sets === undefined) return ''
+  return [`${countText(scope)} from ${counted(scope.sets, 'set')} of shapes${scope.skipped ? `, ${scope.skipped} not used` : ''}`, offText(scope.off), scope.changed && `An own severity applies to ${counted(scope.changed, 'result')}`, LIMITS[severity]].filter(Boolean).join('. ')
+}
+export const readGates = (base, at, parameters, signal) => read(`${base}/gates?${new URLSearchParams([...versionParameters(at), ...parameters])}`, signal)
+/** The status of each rule set, also if it is not a quality gate. */
+export const ALL_RULE_SETS = ['ruleSets', 'all']
+
+/**
+ * The gates for a page where the user can select a context. If the user selected no authority, the other pages show each authority.
+ * Thus this page does the same, and it adds a scope with all authorities together.
+ * @param context the authorities and the time that the user selected, or null
+ * @param entries the models of the version
+ */
+export async function readForContext(base, at, context, entries, signal) {
+  if (!context) return readGates(base, at, [], signal)
+  const scope = scopeOf(context, entries)
+  const authorities = new Set(entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))
+  if (scope.mas.length || authorities.size < 2) return readGates(base, at, contextOfGate(scope), signal)
+  const time = context.scenarioTime
+  const [each, together] = await Promise.all([readGates(base, at, time ? [['times', 'all'], ['from', time]] : [], signal), scope.scenarioTime ? readGates(base, at, contextOfGate(scope), signal).catch((error) => {
+    if (signal?.aborted) throw error
+    // The data of the authorities does not always agree. Then only the status of each authority exists.
+    return null
+  }) : null])
+  const isWanted = (item) => !time || Date.parse(item.scenarioTime) === Date.parse(time)
+  return { ...each, next: null, gates: each.gates.map((gate) => ({ ...gate, scopes: [...gate.scopes.filter(isWanted), ...together?.gates.find(({ name }) => name === gate.name)?.scopes ?? []] })) }
+}
+/** The rule sets that are no quality gate, with the scope that has the worst result. Rule sets without a result are not in the list. */
+export const resultsOf = (overview) => overview.gates.filter((gate) => !gate.isGate).flatMap((gate) => {
+  const scopes = gate.scopes.filter((scope) => scope.report && ['PASSED', 'NOT_PASSED'].includes(scope.status))
+  const worst = scopes.find(({ status }) => status === 'NOT_PASSED') ?? scopes[0]
+  return worst ? [{ ...gate, worst, count: scopes.filter(({ status }) => status === worst.status).length, all: gate.scopes.length }] : []
+})
+/** The parameters for one context. Without an authority and a time, the service tells the status of each authority. */
+export const contextOfGate = ({ mas, scenarioTime }) => [...mas.map((authority) => ['mas', authority]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []]
+
+/** One row for each authority and time, with the scope of each gate. */
+export function gateTable(gates) {
+  const rows = new Map()
+  gates.forEach((gate, i) => gate.scopes.forEach((scope) => {
+    const key = JSON.stringify([scope.scenarioTime, scope.mas])
+    if (!rows.has(key)) rows.set(key, { key, mas: scope.mas, scenarioTime: scope.scenarioTime, scopes: gates.map(() => null) })
+    rows.get(key).scopes[i] = scope
+  }))
+  return [...rows.values()]
+}
+export const openScopes = (gates) => gates.flatMap((gate) => gate.scopes.filter(isOpen).map((scope) => ({ gate, scope })))
+
+// [impl->dsn~ui-gate-drafts~1]
+/** The product contains no rules. A draft only selects sets of shapes by their profiles, and the dataset contains these sets. */
+const DRAFTS = [{ name: 'power-flow', title: 'Ready for power flow (draft)', profiles: ['EQ', 'EQBD', 'SSH', 'TP'], needs: ['EQ', 'SSH'] },
+  { name: 'short-circuit', title: 'Ready for short circuit (draft)', profiles: ['EQ', 'EQBD', 'SC', 'SSH', 'TP'], needs: ['EQ', 'SC'] }]
+/**
+ * @param sets the sets of shapes with their profiles. A set without a profile is for all data.
+ * @returns the drafts, each with its sets, the profiles without shapes, and the reason if it is not possible
+ */
+export const draftsOf = (sets, rules) => DRAFTS.map(({ name, title, profiles, needs }) => {
+  const used = sets.filter((set) => set.profiles.every((profile) => profiles.includes(profile)))
+  const without = profiles.filter((profile) => !used.some((set) => set.profiles.includes(profile)))
+  const missing = needs.filter((profile) => without.includes(profile))
+  return { name, title, needs, sets: used, without, problem: missing.length ? `This dataset has no shapes for ${missing.join(' and ')}.` : '',
+    rule: { ...newRule(rules), name: freeName(name, rules), title, gate: true, needs, profiles: false, shapes: used.map((set) => set.name), commit: 'OFF' } }
+})

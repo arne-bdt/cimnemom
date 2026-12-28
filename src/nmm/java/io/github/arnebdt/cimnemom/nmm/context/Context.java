@@ -77,7 +77,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         }
     }
 
-    record Missing(WorkingData user, String model) {
+    public record Missing(WorkingData user, String model) {
     }
 
     /** The context without the data that the user cannot read. */

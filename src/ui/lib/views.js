@@ -21,7 +21,7 @@ const BOOK = 'https://arne-bdt.github.io/cimnemom/'
  */
 // [impl->dsn~ui-pages~1]
 export const VIEWS = {
-  start: { page: 'Start', title: 'Start', help: 'Find an object, or continue your work. The page also shows the reviews that wait for you, and the problems in the data.', book: 'why-cim' },
+  start: { page: 'Start', title: 'Start', help: 'Find an object, or continue your work. The page also shows the reviews that wait for you, the problems in the data, and the quality gates that the newest data passes.', book: 'why-cim' },
   objects: { page: 'Objects', title: 'Data', context: () => true, reload: 'Types and search', help: 'Select a type to see its objects, or select "Grid structure" to go from a region to its substations and lines. A star replaces each text in a search, for example T1*. Move the pointer to a name with a dotted line to see its description, or select it.', book: 'objects' },
   structure: { page: 'Structure', title: 'Grid structure', context: () => true, area: 'objects', reload: 'Grid structure', key: ['dataset', 'at'], help: 'Open a region, a substation or a voltage level to see what it contains. This view needs data with the classes of CGMES 3.0.', book: 'topology' },
   object: { page: 'Object', title: 'Object', context: () => true, area: 'objects', reload: 'One object', key: ['object'], help: 'The first table shows the values from the profile that creates the object. The other tables show more values from other profiles. A keyword such as EQ or SSH names the profile of each value. Names with a dotted line have a description.', book: 'profiles' },
@@ -41,7 +41,7 @@ export const VIEWS = {
   compare: { page: 'Compare', title: 'Compare scenarios', area: 'differences', help: 'The page shows what is different between a scenario and its start, or between two scenarios.', book: 'work-with-cimnemom' },
   differences: { page: 'Differences', title: 'Compare', context: () => true, key: ['dataset'], help: 'Select a second state: a different time, version or authority, or the result of a calculation. The table shows what is different. Select a line to see its objects, with the largest difference first.', book: 'work-with-cimnemom' },
   overview: { page: 'Overview', title: 'Models', reload: 'Models', isAll: true, help: 'A row is one authority and one profile. A column is one scenario time. Each cell shows the last exchanged version. At the end, you can copy the data of one time to a different one.', book: 'model-header' },
-  validation: { page: 'Validation', title: 'Validation', context: ({ report }) => !report, key: ['dataset'], help: 'Select a rule set and start the validation. The report shows each object with a problem.', book: 'validate-the-breakers' },
+  validation: { page: 'Validation', title: 'Validation', context: ({ report }) => !report, key: ['dataset'], help: 'The first table shows which quality gates the data passes. Below it, you can select a rule set and start a validation. The report shows each object with a problem. A model administrator can change the severity of a rule there.', book: 'work-with-cimnemom#quality-gates' },
   review: { page: 'Review', title: 'Review', key: ['dataset', 'at'], help: 'A change set asks a model manager to approve the changes of a branch. A decision needs only this page.', book: 'work-with-cimnemom' },
   changes: { page: 'Changes', title: 'Your changes', help: 'These changes are only in your copy. Save them to give them to other users, or discard them.', book: 'work-with-cimnemom' },
   context: { page: 'Context', title: 'Context', context: () => true, reload: 'Context', help: 'The page tells which models belong together, which ones the service left out, and why.', book: 'model-header' },
@@ -49,7 +49,7 @@ export const VIEWS = {
   commit: { page: 'Commit', title: 'Commit', area: 'history', isFree: true, key: ['commit'], help: 'One version of the data, with the objects that it changed. An undo makes a new commit with the opposite changes.', book: 'model-header' },
   files: { page: 'Files', title: 'Import and export', isFree: true, isGlobal: true, help: 'Import the files of a grid, or export the models of a context. The page also has the names of the objects in other systems, and the last exchanges.', book: 'work-with-cimnemom' },
   datasets: { page: 'Datasets', title: 'Datasets and branches', isFree: true, isGlobal: true, rights: ['EDIT', 'CONFIGURE'], help: 'Load, unload and delete branches, add schemas, set the type of the data, or make a dataset.', book: 'work-with-cimnemom' },
-  rules: { page: 'Rules', title: 'Rules', rights: ['EDIT', 'CONFIGURE'], help: 'A rule set contains shapes (SHACL) for one task. You select which actions start its validation.', book: 'validate-the-breakers' },
+  rules: { page: 'Rules', title: 'Rules', rights: ['EDIT', 'CONFIGURE', 'RULES'], key: ['dataset'], help: 'A rule set contains shapes (SHACL) for one task. Select its name to see its settings and its rules. There, a model administrator can give a rule a different severity, or make the rule set a quality gate.', book: 'work-with-cimnemom#quality-gates' },
   permissions: { page: 'Permissions', title: 'Permissions', isFree: true, isGlobal: true, help: 'A permission lets a role, a group or a user do operations on the data of an authority and a profile.' },
   settings: { page: 'Settings', title: 'Settings', isFree: true, isGlobal: true, help: 'Your settings apply to all pages.' },
 }
@@ -63,7 +63,7 @@ export const PARTS = { objects: [['objects', 'All types'], ['structure', 'Grid s
 
 /** The menu. The groups are the types of work, because one user usually does only some of them. */
 export const MENU = [['Work', ['start', 'objects', 'series', 'diagrams', 'projects', 'calculation', 'scenarios', 'files']], ['Check', ['validation', 'review', 'differences', 'history', 'overview', 'context']], ['Manage', ['datasets', 'rules', 'permissions', 'settings']]]
-// [impl->dsn~ui-menu~3]
+// [impl->dsn~ui-menu~4]
 /**
  * The menu for the rights of a user and for the profiles of a dataset. The page that is open is always a part of it.
  * @param profiles the addresses of the profiles

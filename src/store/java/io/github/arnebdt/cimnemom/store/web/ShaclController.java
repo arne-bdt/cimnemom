@@ -38,7 +38,7 @@ class ShaclController {
      *
      * @param graphs the graphs to validate together
      * @param shapes the graph of the dataset that contains the shapes, or null if the request contains the shapes
-     * @param disable the IRIs of the shapes that the validator must ignore
+     * @param disable the IRIs of the shapes that the validator must ignore. With the parameter shapes, a client can send them as a form in the body.
      */
     @PostMapping("/{dataset}/shacl")
     void validate(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,

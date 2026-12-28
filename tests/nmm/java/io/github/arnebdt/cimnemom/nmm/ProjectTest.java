@@ -491,10 +491,9 @@ class ProjectTest extends GridTestBase {
     void incorrectRulesOfOneDatasetDoNotStopTheOthers() throws Exception {
         var good = new ArrayList<String>();
         project("bad", "2030-01-01", "");
-        var response = send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:rule-sets"), """
+        storeRuleSets("""
                 @prefix v: <https://arne-bdt.github.io/cimnemom/vocabulary#> . <cgmes:rule-set:a> a v:RuleSet ; v:onProject "wrong" .
-                """, "Content-Type", TURTLE);
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+                """);
         var bad = dataset;
         try {
             // The sequence of the datasets is not known. Thus one dataset is not sufficient.

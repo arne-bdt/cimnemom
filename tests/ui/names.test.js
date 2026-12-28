@@ -111,7 +111,7 @@ it('finds the object that contains an object', () => {
   expect(containerOf(facts.slice(1))).toBeNull()
 })
 
-// [utest->dsn~ui-findings~1]
+// [utest->dsn~ui-findings~2]
 it('connects the results of a validation with the fields of an object', () => {
   const result = (object, ...path) => ({ object: uri(object), path, message: 'x' })
   const found = findingsOf([result('urn:a', 'urn:p'), result('urn:b', 'urn:p'), result('urn:a')], 'urn:a', 'r1')
@@ -125,7 +125,7 @@ it('knows which fields of a form the user changed', () => {
   expect([isDifferent(field, '1.5'), isDifferent(field, '2'), isDifferent(field, ''), isDifferent({ kind: 'link', before: [uri('urn:a')] }, ['urn:a']), isDifferent({ kind: 'fixed', before: [] }, 'x')]).toEqual([false, true, true, false, false])
 })
 
-// [utest->dsn~ui-start~3]
+// [utest->dsn~ui-start~4]
 describe('the first page', () => {
   const set = (author, status, more = {}) => ({ author, status, into: 'main', closed: false, ...more })
   const sets = [set('anna', 'DRAFT'), set('anna', 'IN_REVIEW'), set('max', 'IN_REVIEW'), set('anna', 'APPROVED'), set('anna', 'REJECTED', { closed: true })]
@@ -156,7 +156,7 @@ describe('the table of the pages', () => {
       if (part) expect(titles, name).toContain(part)
     }
   })
-  // [utest->dsn~ui-menu~3]
+  // [utest->dsn~ui-menu~4]
   it('shows only the entries that a role can use, and the page that is open', () => {
     const names = (rights, view = 'start') => menuFor(rights, view, [SERIES_PROFILE]).flatMap(([, views]) => views)
     expect(names(['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'])).toEqual(MENU.flatMap(([, views]) => views))

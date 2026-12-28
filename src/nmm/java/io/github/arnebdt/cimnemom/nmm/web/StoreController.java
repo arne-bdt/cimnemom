@@ -212,7 +212,7 @@ class StoreController {
         var isPatch = request.getRequestURI().endsWith("/version/commits");
         var expected = request.getHeader(HttpHeaders.IF_MATCH);
         // With the expected commit, there is no second attempt. Then a large body does not need memory.
-        // [impl->dsn~request-limits~1]
+        // [impl->dsn~request-limits~2]
         boolean isStream = (isGraph || isPatch) && expected != null && !expected.strip().equals("*");
         var in = isStream ? stream(request) : null;
         var body = isStream ? null : body(request);

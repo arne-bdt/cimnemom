@@ -17,7 +17,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
 /** Examines the rights of the user before each request. */
-// [impl->dsn~roles~1]
+// [impl->dsn~roles~2]
 @Component
 class RightsInterceptor implements HandlerInterceptor {
 
@@ -42,7 +42,7 @@ class RightsInterceptor implements HandlerInterceptor {
             // This is also an error without a login. Then each test finds it.
             throw new IllegalStateException("The method " + method + " does not tell which right it needs.");
         }
-        // [impl->dsn~security-events~1]
+        // [impl->dsn~security-events~2]
         var action = !needs.action().isEmpty() ? needs.action() : needs.value().length > 0 && !Set.of("GET", "HEAD").contains(request.getMethod())
                 && Stream.of(needs.value()).noneMatch(right -> right == Right.READ || right == Right.EDIT) ? "configuration-change" : null;
         request.setAttribute(SecurityEvents.ACTION, action);

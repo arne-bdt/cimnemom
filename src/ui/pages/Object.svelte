@@ -49,7 +49,7 @@
         .sort((a, b) => localName(a.property).localeCompare(localName(b.property), 'en'))
       const iris = [...new Set([...factRows.filter((row) => row.value.type === 'uri').map((row) => row.value.value), ...linkRows.filter((row) => row.s.type === 'uri').map((row) => row.s.value)])]
       const isUsedBy = (name) => users.some((item) => localName(item.property) === name)
-      const [names, findings, places, links, external, profileNames, series] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
+      const [names, findings, places, links, external, profileNames, series] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, { mas: wanted.mas, scenarioTime: report.scenarioTime ?? '' }, wanted.object, signal),
         isUsedBy('DiagramObject.IdentifiedObject') ? Promise.all(sourcesOf(classes, graphs, 'DiagramObject').map((source) => ask(placesQuery(source, wanted.object)))) : [],
         isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject), readProfileNames(now, wanted), readSeriesOf(context, wanted.object)])
       const results = new Set(now.entries.filter((entry) => entry.result).map((entry) => entry.data.data))

@@ -405,3 +405,28 @@ details.selection > .filter { margin-top: .5rem; }
   .scroll .bx--data-table :is(tbody, thead) > tr > :is(td, th) { padding-left: .4rem; padding-right: .4rem; }
   .scroll tbody th[scope='row'] { min-width: 5.5rem; max-width: 40vw; }
 }
+/* The severities of the rules. */
+.severity-row { display: flex; align-items: flex-start; gap: .5rem 1rem; margin-bottom: .25rem; }
+.severity-row summary { line-height: 1.35; padding-top: .3rem; }
+.spaced[open] > summary { margin-bottom: .5rem; }
+.severity-row > details { flex: 1 1 auto; min-width: 0; }
+.severity-row > div { flex: 0 0 11rem; border-left: 3px solid transparent; padding-left: .25rem; }
+.severity-row > .drafted { border-left-color: var(--edited); }
+.settings > summary > h2 { display: inline; }
+.settings > :not(summary) { margin: .75rem 0 1.5rem; }
+.settings .fields + .bx--checkbox-wrapper { margin-top: 1rem; }
+.reason-line { display: block; font-size: .9em; }
+.rule-filters > .bx--search { flex: 1 1 18rem; max-width: 26rem; }
+.about-rule { font-weight: 400; margin-left: 1.65rem; line-height: 1.35; }
+.scroll th .bx--checkbox-wrapper { margin: 0; }
+.scroll th .bx--checkbox-label { font-weight: 600; min-height: 1.25rem; }
+.reasoned > .bx--form-item:has(.bx--text-input) { flex: 1 1 22rem; max-width: 40rem; }
+.choices.columns { max-height: 20rem; margin-top: .5rem; }
+/* The changes that are not saved stay visible while the user moves through a long list. */
+.save-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; padding: .75rem 1rem; background: var(--cds-layer-01); border: 1px solid var(--cds-border-strong-01); border-left: 4px solid var(--edited); box-shadow: 0 -2px 8px rgb(0 0 0 / 20%); }
+.save-bar > span { align-self: center; }
+.save-bar > .bx--form-item { flex: 1 1 18rem; max-width: 36rem; }
+@media (max-width: 42rem) {
+  .severity-row { flex-direction: column; margin-bottom: .75rem; }
+  .severity-row > div { flex: none; }
+}

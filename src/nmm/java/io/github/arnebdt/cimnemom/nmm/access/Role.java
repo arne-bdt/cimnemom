@@ -6,12 +6,12 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /** The roles of the login server. A user can have more than one role. */
-// [impl->dsn~roles~1]
+// [impl->dsn~roles~2]
 public enum Role {
     MODEL_USER("model-user", EnumSet.of(Right.READ)),
     MODELER("modeler", EnumSet.of(Right.READ, Right.EDIT)),
     MODEL_MANAGER("model-manager", EnumSet.of(Right.READ, Right.EDIT, Right.APPROVE)),
-    MODEL_ADMINISTRATOR("model-administrator", EnumSet.of(Right.READ, Right.CONFIGURE, Right.GRANT));
+    MODEL_ADMINISTRATOR("model-administrator", EnumSet.of(Right.READ, Right.CONFIGURE, Right.RULES, Right.GRANT));
 
     private final String id;
     private final Set<Right> rights;

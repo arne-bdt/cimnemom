@@ -73,7 +73,7 @@
       const enumerations = [...new Set(all.filter((field) => field.kind === 'choice').map((field) => field.range))]
       const [choiceRows, findings, names, users, profileNames] = await Promise.all([
         enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
-        wanted.object ? readFindings(now.base, context.report.commit, wanted.object, signal) : [],
+        wanted.object ? readFindings(now.base, context.report.commit, { mas: wanted.mas, scenarioTime: context.report.scenarioTime ?? '' }, wanted.object, signal) : [],
         readNames(context, [...new Set([...[...facts, ...series.targets.flatMap((target) => target.facts)].filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value), ...wanted.object ? [] : edit.readGiven(wanted.with).map(({ value }) => value)])]),
         wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : [], readProfileNames(now, wanted)])
       await terms.load([...new Set(all.map((field) => field.property))])

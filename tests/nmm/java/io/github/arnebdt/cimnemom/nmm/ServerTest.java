@@ -722,7 +722,7 @@ class ServerTest extends ServerTestBase {
     }
 
     // [utest->dsn~import-validation~3]
-    // [utest->dsn~disabled-shapes~1]
+    // [utest->dsn~disabled-shapes~2]
     @Test
     void anImportCanRequireCorrectData() throws Exception {
         shapes("sh:Violation");

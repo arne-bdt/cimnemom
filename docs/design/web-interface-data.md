@@ -3,7 +3,7 @@
 The requirements are in [web-interface-data.md](../requirements/web-interface-data.md). The general design is in [web-interface.md](web-interface.md).
 
 ### Start Page
-`dsn~ui-start~3`
+`dsn~ui-start~4`
 
 Status: approved
 
@@ -11,7 +11,8 @@ The page has these parts:
 
 - The [usual types](#usual-equipment) of the newest scenario time.
 - The changes that the user did not save, and the reviews that wait for this user.
-- The last validation of the version, and the models that are outdated or that need unknown models.
+- The [quality gates](web-interface-validation.md#overview-of-the-quality-gates).
+- The models that are outdated or that need unknown models, and the result of each rule set that is not a quality gate. Each result has the name of its rule set. If there is more than one authority, the worst result is visible.
 - The open [projects](projects.md) with a conflict, with an older model than their parent, or with a problem of their dates.
 - The authorities and the newest scenario time.
 - The five newest commits.

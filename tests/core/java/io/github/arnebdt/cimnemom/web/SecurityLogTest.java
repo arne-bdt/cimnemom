@@ -24,7 +24,7 @@ class SecurityLogTest {
     }
 
     // [utest->dsn~security-log-transport~1]
-    // [utest->dsn~security-events~1]
+    // [utest->dsn~security-events~2]
     // [utest->dsn~security-event-fields~1]
     @Test
     void sendsTheEventsToASyslogServer() throws Exception {

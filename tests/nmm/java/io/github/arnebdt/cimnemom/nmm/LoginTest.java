@@ -32,7 +32,7 @@ class LoginTest extends PermissionTestBase {
         assertThat(session.toString()).contains("role:modeler").doesNotContain("SSH");
     }
 
-    // [utest->dsn~roles~1]
+    // [utest->dsn~roles~2]
     @Test
     void aUserWithoutARoleCanDoNothing() throws Exception {
         var guest = LOGIN.token("guest", List.of("offline_access"));

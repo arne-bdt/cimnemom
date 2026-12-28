@@ -63,3 +63,63 @@ Covers:
 - `feat~validation~1`
 
 Needs: dsn
+
+### Severities in the Browser
+`req~ui-severities~1`
+
+Status: approved
+
+A user with the necessary right must be able to set the severity of a rule directly from a result in a report. The user must also be able to set it for many rules together.
+
+The web interface must show the published severity, the own severity, the reason and the person. It must name each own severity whose rule the shapes do not contain.
+
+Rationale: A new version of the published shapes can contain other rules.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn
+
+### Quality Gates in the Browser
+`req~ui-gates~1`
+
+Status: approved
+
+The web interface must show for the selected version which quality gates the data passes. For a dataset with more than one scenario time, it must also show this for each time.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn
+
+### Drafts for Quality Gates
+`req~ui-gate-drafts~1`
+
+Status: approved
+
+The web interface must supply a draft of a quality gate for a power flow and one for a short-circuit calculation. The user must see that they are drafts. A draft must have no effect before a user with the necessary right changes or accepts it and saves it.
+
+Rationale: The product contains no rules, and only an expert can tell which rules a task needs.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn
+
+### Keep Unsaved Changes of the Rules
+`req~ui-unsaved~1`
+
+Status: approved
+
+A user can change severities or settings of a rule set and not save them. The web interface must ask before it deletes these changes.
+
+Rationale: A user can change many rules together, and one incorrect click must not delete this work.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~validation~1`
+
+Needs: dsn

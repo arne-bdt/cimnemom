@@ -15,6 +15,7 @@
   import BrokenLinks from '../parts/BrokenLinks.svelte'
   import { rowsOf } from '../lib/changetable.js'
   import ChangeTable from '../parts/ChangeTable.svelte'
+  import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
@@ -175,6 +176,7 @@
         <p><a href={link({ view: 'validation' })}>Validate the data with your changes</a></p>
       {/if}
       {#if content.steps.length}<p>You made these changes in {counted(content.steps.length, 'step')}. <a href={link({ view: 'history' })}>See or undo the steps in the history</a></p>{/if}
+      <Gates {selection} {data} />
       <Reports {selection} {data} commit={content.commit} isShort />
       {#if content.others?.length}<p>You {content.result?.objects.length ? 'also ' : ''}changed: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
       {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{/if}

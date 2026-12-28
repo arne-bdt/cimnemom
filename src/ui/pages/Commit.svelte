@@ -8,6 +8,7 @@
   import { isEdit } from '../lib/session.js'
   import * as undo from '../lib/undo.js'
   import ChangeTable from '../parts/ChangeTable.svelte'
+  import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
   import Reports from '../parts/Reports.svelte'
   import Time from '../parts/Time.svelte'
@@ -74,6 +75,7 @@
         </div>
         {#if isStep}<p>This step is not saved. In the <a href={link({ view: 'history' })}>history</a>, you can also undo it without a new step.</p>{/if}
         {#if reason && !undoneBy}<p class="quiet">You cannot undo this commit. {reason}</p>{/if}
+        <Gates {selection} {data} at={`commit=${commit.id}`} />
         <Reports {selection} {data} commit={commit.id} isShort />
         <h2>Changed objects</h2>
         <Loader load={loadChanges(commit)} title="The changes did not load">

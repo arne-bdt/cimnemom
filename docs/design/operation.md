@@ -192,7 +192,7 @@ Covers:
 Needs: impl, utest
 
 ### Limits for Requests
-`dsn~request-limits~1`
+`dsn~request-limits~2`
 
 Status: approved
 
@@ -201,10 +201,10 @@ A filter examines the size before the login and before all other code. There are
 | Requests | Setting | Default |
 |---|---|---|
 | Queries, shapes, branches, tags, merges, settings and all other JSON | `access.max-body-size` | 1 MB |
-| `/{dataset}/update`, `/{dataset}/version/revert` and `/{dataset}/projects/{id}/update` | `access.max-update-size` | 64 MB |
+| `/{dataset}/update`, `/{dataset}/version/revert`, `/{dataset}/projects/{id}/update` and `/{dataset}/rule-sets` | `access.max-update-size` | 64 MB |
 | Imports, graphs and patches | `nmm.max-import-size` | 4 GB |
 
-A path that the filter does not know has the smallest limit. Thus a new function cannot forget it. All requests with a larger limit need the right "Edit" or "Configure".
+A path that the filter does not know has the smallest limit. Thus a new function cannot forget it. All requests with a larger limit need the right "Edit", "Configure" or "Rules".
 
 - The answer has the status 413 and the code `too_large`. The filter counts the bytes if the request does not tell its size.
 - A form without the header `Content-Length` gets the status 411, except for an update. The web server reads a form completely before the service sees it.

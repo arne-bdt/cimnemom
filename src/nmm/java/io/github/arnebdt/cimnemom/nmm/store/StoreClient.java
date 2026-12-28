@@ -102,12 +102,13 @@ public class StoreClient {
             return status;
         }
 
-        /** The description of the error for a person. */
+        /** The description of the error for a person. The web server itself can send a page in HTML, which helps nobody. */
         public String detail() {
+            var other = "The store returned the status " + status + ".";
             try {
-                return JSON.readTree(body).path("detail").asString(getMessage());
+                return JSON.readTree(body).path("detail").asString(other);
             } catch (tools.jackson.core.JacksonException e) {
-                return getMessage();
+                return other;
             }
         }
 
@@ -173,7 +174,7 @@ public class StoreClient {
     }
 
     /** Send a request, and do not keep its body in memory. */
-    // [impl->dsn~request-limits~1]
+    // [impl->dsn~request-limits~2]
     public Answer stream(HttpMethod method, String path, HttpHeaders headers, InputStream body) {
         var problem = new AtomicReference<VersionException>();
         try {

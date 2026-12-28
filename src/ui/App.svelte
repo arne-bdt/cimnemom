@@ -1,5 +1,5 @@
 <script>
-  import { Content, Header, HeaderUtilities, SkipToContent, Select, SelectItem, Loading } from 'carbon-components-svelte'
+  import { Content, Header, HeaderUtilities, SkipToContent, Select, SelectItem, Loading, Modal } from 'carbon-components-svelte'
   import { canRetry, query, read, readWithCommit } from './lib/api.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from '@cimnemom/cim'
@@ -20,6 +20,7 @@
   import { gridName, readProjects } from './lib/projects.js'
   import { readChangeSets } from './lib/reviews.js'
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
+  import { isUnsaved } from './lib/unsaved.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { FIRST, VIEWS, bookOf, hasContext, keyOf } from './lib/views.js'
 
@@ -80,15 +81,48 @@
     terms.close()
   }
 
+  // [impl->dsn~ui-unsaved~1]
+  /** The action that waits for the answer of the user, because it leaves a page with input that is not saved. */
+  let waiting = $state.raw(null)
+  let isAsking = $state(false)
+  let isLeaving = false
+  /** The fields for the dataset and the version show the old value again if the user stays. */
+  let answers = $state(0)
+  function leave(action) {
+    if (!isUnsaved()) { action(); return }
+    waiting = action
+    isAsking = true
+  }
+  function answer(isYes) {
+    const action = waiting
+    waiting = null
+    isAsking = false
+    answers++
+    if (isYes) action?.()
+  }
+  function onpopstate() {
+    if (isUnsaved() && !isLeaving) {
+      // The browser is at the other address already. Show the present one again, and ask.
+      history.pushState(null, '', address || location.pathname)
+      leave(() => { isLeaving = true; history.back() })
+      return
+    }
+    isLeaving = false
+    address = location.search
+    terms.close()
+  }
+
   /** Links inside the application do not load the page again. */
   function follow(event) {
     const anchor = event.target.closest?.('a[href^="?"]')
     if (!anchor || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    history.pushState(null, '', anchor.getAttribute('href'))
-    address = location.search
-    terms.close()
-    scrollTo(0, 0)
+    leave(() => {
+      history.pushState(null, '', anchor.getAttribute('href'))
+      address = location.search
+      terms.close()
+      scrollTo(0, 0)
+    })
   }
 
   // The data that all pages of one version use. It loads again only if the dataset or the version changes, or after a change.
@@ -220,9 +254,11 @@
   function find(event) {
     event.preventDefault()
     if (!searched.trim()) return
-    navigate({ ...model.NO_DETAILS, view: 'objects', search: searched.trim() })
-    searched = ''
-    searchField.blur()
+    leave(() => {
+      navigate({ ...model.NO_DETAILS, view: 'objects', search: searched.trim() })
+      searched = ''
+      searchField.blur()
+    })
   }
   /** The key "/" moves to the search, but not while the user writes. */
   function onkeydown(event) {
@@ -234,7 +270,7 @@
   }
 </script>
 
-<svelte:window onpopstate={() => { address = location.search; terms.close() }} {onkeydown} />
+<svelte:window {onpopstate} {onkeydown} />
 <svelte:document onclick={follow} />
 
 <Header platformName="cimnemom" href="?" expansionBreakpoint={0} uiShellAriaLabel="cimnemom">
@@ -242,7 +278,7 @@
   {#if !session?.notice}<button type="button" class="user opener" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}>Menu</button>{/if}
   {#if data?.datasets.length && !session?.notice}
     <form class="find" role="search" onsubmit={find}>
-      <SearchField id="find" selection={{ ...current, type: '' }} {data} {navigate} bind:field={searchField} bind:value={searched} label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find an object (key /)" />
+      <SearchField id="find" selection={{ ...current, type: '' }} {data} navigate={(change) => leave(() => navigate(change))} bind:field={searchField} bind:value={searched} label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find an object (key /)" />
     </form>
   {/if}
   <HeaderUtilities>
@@ -259,13 +295,15 @@
 <Content>
   <div class="bar">
     {#if data?.datasets.length}
-      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets'].includes(selection.view) ? selection.view : FIRST })}>
+      {#key answers}
+      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets'].includes(selection.view) ? selection.view : FIRST }))}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
-      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' })}>
+      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
+      {/key}
       {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} {navigate} />{/if}
     {/if}
     {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
@@ -312,4 +350,7 @@
   {/if}
 </Content>
 <Card />
+<Modal size="xs" bind:open={isAsking} modalHeading="Leave this page?" selectorPrimaryFocus=".bx--btn--secondary" primaryButtonText="Leave without saving" secondaryButtonText="Stay" on:click:button--secondary={() => answer(false)} on:submit={() => answer(true)} on:close={() => { if (waiting) answer(false) }}>
+  <p>This page has changes that are not saved. They are lost if you leave it.</p>
+</Modal>
 {/if}

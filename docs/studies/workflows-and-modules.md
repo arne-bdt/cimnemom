@@ -222,19 +222,7 @@ Parallel steps start with the same commit. Thus they must not need the results o
 
 ## Quality gates
 
-Some published rules are too strict for some purposes. A grid can be ready for a power flow and not for a short-circuit calculation. A **quality gate** answers one such question. It is a [rule set](../design/validation.md#rule-sets) with two additions:
-
-| Addition | Meaning |
-|---|---|
-| Own severities | For the IRI of a shape, the gate contains the severity `Violation`, `Warning` or `Info`. The published SHACL files do not change |
-| Mark as a gate | The page of a dataset or a scenario shows its last result: passed, not passed, out of date, or not examined |
-
-The member `severity` of the rule set already names the lowest severity that stops an action. A gate is passed if no result has this severity or a higher one, after the own severities. A shape that gives an error also means "not passed". For a gate, results that were in the data before also count.
-
-- The page of the rules shows the published severity and the own one, with the reason and the person.
-- The report contains both severities. Thus nobody can hide a published rule without a trace.
-- If a new version of the shapes does not contain an IRI, the page names this entry.
-- A new right, for example "Rules", is necessary for the change. At first, only the model administrator has it. "Configure" alone is then not sufficient for own severities.
+Some published rules are too strict for some purposes. A grid can be ready for a power flow and not for a short-circuit calculation. A quality gate answers one such question. The design is in [quality gates](../design/validation.md#quality-gates) and [own severities](../design/validation.md#own-severities), and its right is in [right for the rules](../design/login.md#right-for-the-rules).
 
 **Alternative:** a changed copy of each SHACL file. This needs no new function. But each new publication then needs a new copy, and nobody sees the difference.
 
@@ -536,6 +524,5 @@ These words are proposals. The project owner decides.
 | task | Work that the service or a module does for one step |
 | trigger | The reason for the start of a run |
 | template | A workflow in the master data for new scenarios |
-| quality gate | A rule set with its own severities that tells if data is ready for one purpose |
 
 The present design uses the word "run" also for the calculation of one scenario time. One of the two meanings needs a different word.

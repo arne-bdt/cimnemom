@@ -3,7 +3,7 @@
 The requirements are in [security-log.md](../requirements/security-log.md).
 
 ### Events of the Services
-`dsn~security-events~1`
+`dsn~security-events~2`
 
 Status: approved
 
@@ -16,7 +16,7 @@ The services write each event with the logger `security`. One request makes a ma
 | `authentication` | A program sends a token that is not valid. |
 | `access-denied` | A request gets the status 403, or it names a dataset that the user cannot see. |
 | `permission-change` | An administrator changes the permissions. |
-| `configuration-change` | A request needs the right "Configure" or "Approve" and changes something, for example a schema or a tag. |
+| `configuration-change` | A request needs the right "Configure", "Rules" or "Approve" and changes something, for example a schema, a rule set or a tag. |
 | `merge`, `review`, `project`, `deletion` | A merge, a step of a [review](reviews.md) or a [project](projects.md), or the deletion of a branch or a dataset |
 | `start`, `stop` | A service is ready, or it stops as planned. |
 

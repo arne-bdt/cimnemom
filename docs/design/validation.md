@@ -41,11 +41,11 @@ Covers:
 Needs: impl, utest
 
 ### Disabled Shapes
-`dsn~disabled-shapes~1`
+`dsn~disabled-shapes~2`
 
 Status: approved
 
-The parameter `disable` contains the IRI of a shape, and a client can repeat it. The server sets `sh:deactivated` in a copy of the shapes. If the IRI is not in the shapes, the server returns an error. A shape without an IRI cannot be disabled.
+The parameter `disable` contains the IRI of a shape, and a client can repeat it. If the parameter `shapes` selects the shapes, the client can also send `disable` as a form in the body, because an address has a limit. The server sets `sh:deactivated` in a copy of the shapes. If the IRI is not in the shapes, the server returns an error. A shape without an IRI cannot be disabled.
 
 Covers:
 - `req~disable-shape~1`
@@ -161,28 +161,157 @@ Covers:
 Needs: impl, utest
 
 ### Rule Sets
-`dsn~rule-sets~2`
+`dsn~rule-sets~3`
 
 Status: approved
 
-The graph `cgmes:rule-sets` contains the rule sets of a dataset. `GET` and `PUT /{dataset}/rule-sets` read and replace them as JSON. Each rule set has these members:
+The graph `cgmes:rule-sets` contains the rule sets of a dataset. `GET` and `PUT /{dataset}/rule-sets` read and replace them as JSON. `PUT` needs the [right "Rules"](login.md#right-for-the-rules). Each rule set has these members:
 
 | Member | Meaning |
 |---|---|
 | `name`, `title` | The names for a program and for a person |
 | `profiles` | Use all sets of shapes that apply to the profiles of the data |
 | `shapes` | The names of more sets of shapes |
-| `disabled` | The IRIs of shapes that the validation ignores |
+| `severities` | The [own severities](#own-severities) of single rules |
+| `gate` | The rule set is a [quality gate](#quality-gates). The default is `false`. |
+| `needs` | For a quality gate: the profiles whose data must exist, for example `SSH` |
 | `edit`, `commit`, `branch`, `merge` | `OFF`, `BACKGROUND` or `REQUIRED` |
 | `project` | `OFF` or `BACKGROUND`, for the [open projects](projects.md#rules-for-the-future-grids) |
 | `onlyNew` | Only new results stop an action. This is the default. |
-| `severity` | The lowest severity that stops an action |
+| `severity` | The lowest severity that stops an action: `VIOLATION`, `WARNING` or `INFO` |
 
 `edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit and the open projects in the background with all sets that apply. A scenario gets a copy. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
+
+**Deleted sets of shapes:** `PUT` rejects a name in `shapes` that the dataset does not contain. It accepts the name if one of the present rule sets already has it. Otherwise one deleted set would stop each change of all rule sets.
+
+**Incorrect graph:** a client can change the graph with SPARQL Update, or with a merge. The service examines the result before the commit, and rejects a graph that it cannot read. The reason is that nobody knows the applicable rules after such a commit, and that each later change of the data must stop. A program can write such a graph directly into the store. Then the service accepts only a change that corrects the graph, and the new rule sets apply to this change.
 
 Covers:
 - `req~rule-sets~1`
 - `req~rule-triggers~1`
+
+Needs: impl, utest
+
+### Own Severities
+`dsn~own-severities~1`
+
+Status: approved
+
+An entry of `severities` contains:
+
+| Member | Meaning |
+|---|---|
+| `shape` | The IRI of a node shape or a property shape |
+| `severity` | `VIOLATION`, `WARNING`, `INFO` or `OFF` |
+| `reason` | The reason, with a maximum of 200 characters |
+| `author`, `time` | The service writes them. It ignores the values of the client. |
+
+**Meaning:** the entry has the same effect as a changed `sh:severity` or `sh:deactivated` at this shape. It applies in all sets of the rule set.
+
+- A result names its rule in `sh:sourceShape`. The severity of a node shape has no effect on its property shapes. A property shape in a node shape needs its own entry.
+- `OFF` for a node shape also stops its property shapes. The service uses the parameter `disable` for `OFF`.
+- A result of a rule without an IRI refers to a blank node. Its name is different in each report, thus the rule always keeps its published severity. A user can only stop the node shape around it, or leave out the set.
+
+**Time of the calculation:** `OFF` applies before the validation. All other values apply when the service reads the stored report. Thus a changed severity needs no new validation. A change to or from `OFF` needs one. The reason is that a stopped rule has no results, and that a rule can be slow or give an error.
+
+**Storage:** each entry is one resource in the graph `cgmes:rule-sets`, and it refers to its rule set. Its name contains the name of the rule set and a hash of the IRI. Thus the entries have versions, and a merge finds different entries for the same rule as a conflict. One graph also needs only one [permission](login.md#right-for-the-rules).
+
+**Input:** the service rejects a new or changed entry without a reason, and two entries for the same IRI in one rule set. All rule sets of a dataset together can have 2,000 entries. The service sends the rules with `OFF` to the store in the body of a request, and this body has the [smallest limit](operation.md#limits-for-requests). An equal entry in the rule set with the same name keeps its author and time.
+
+An IRI that the shapes do not contain is no error, because new shapes can leave out a rule. The [web interface](web-interface-validation.md#severities-of-many-rules) names it.
+
+**Older data:** the service reads the property `disabledShape` of an older version as `OFF` without a reason. A client can also send the old member `disabled` with a list of IRIs. The answer never contains it. The next `PUT` writes the new form.
+
+A person with the right can write a different author with SPARQL Update. The [history](versions.md) always contains the correct login name.
+
+The own severities do not apply to `POST /{dataset}/shacl` and to the [validation of an import](#validation-of-an-import), because these requests use no rule set.
+
+Covers:
+- `req~own-severities~1`
+- `req~severity-reason~1`
+- `req~rule-sets~1`
+
+Needs: impl, utest
+
+### Quality Gates
+`dsn~quality-gates~1`
+
+Status: approved
+
+The service calculates the status of a gate for one or more authorities at one time. It uses the rule set in the selected version of the data. The first row that applies gives the status:
+
+| Status | Condition |
+|---|---|
+| `LIMITED` | The user cannot read all data of the context |
+| `NOT_PASSED` with the cause `NO_DATA` | The context has no data for a profile in `needs`, or this data depends on a model that the server does not know |
+| `RUNNING` | A validation of this input waits or operates |
+| `NOT_PASSED` with the cause `ERROR` | A set of shapes gave an error, the validation failed, or the service cannot make the context |
+| `NOT_PASSED` with the cause `RESULTS` | A result has the severity of the member `severity`, or a higher one |
+| `NOT_EXAMINED` with the cause `NO_SHAPES` | There is a report, but no set of shapes applies to the data. With the member `profiles`, also if no set operated for a profile in `needs`. |
+| `PASSED` | There is a report about this input |
+| `OUT_OF_DATE` | There is only a report about a different input, for the same rule set, branch, authorities and time, and the user can read it |
+| `NOT_EXAMINED` | There is no such report |
+
+**Necessary data:** only the member `needs` tells which data a gate cannot do without. If a set of shapes does not operate because its data is absent, the gate can pass. The reason is that a gate for a power flow can contain sets for TP, but a node-breaker model has no TP. The answer contains the number of these sets. An unknown model has an effect only if the data of a profile in `needs` depends on it. An example is an EQ without its boundary.
+
+**Necessary shapes:** with the member `profiles`, the service selects the sets. A person with the right "Configure" can delete a set, and nothing would name it. Thus each profile in `needs` must have a set that operated. If the gate names its sets in `shapes`, a deleted set gives an error. The author of the gate then decides which profiles they examine.
+
+The member `onlyNew` has no effect here. A validation that failed gives no `OUT_OF_DATE`. `OUT_OF_DATE` needs a branch without the parameter `asOf`. For all other versions, the status is then `NOT_EXAMINED`, because the last report about the branch can be newer than the version.
+
+**Input of a validation:** the service makes a hash of all facts that can change the results:
+
+- the authorities and the scenario time. If a request gives no time and the data has only one, the service uses this time.
+- the name, the revision and the exchanged header of each graph in the context
+- the last change of the schemas, the shapes and the descriptions of the profiles
+- the members `profiles` and `shapes`, and all rules with `OFF`
+- the setting `NMM_SOLUTION_PROFILE`
+
+The table `validation` contains this hash in a column with an index. A second column identifies the rule set, the branch, the authorities and the time. Thus the service finds all reports for an answer with three queries, and reads no results. A validation gets its hash when it starts. Before this, the service compares the commit, the authorities, the time and the rules. The member `rules` of the [report](#reports) is sufficient for the comparison with the severities.
+
+A report applies to each commit and each branch with the same input. Two gates with the same input also use the same report. The newest one has priority. A report from an older version of cimnemom has no hash, thus it never gives a status.
+
+**Permissions:** the scopes come only from data that the user can read. `LIMITED` does not tell if there is a report, its result or the names of the hidden data. It gives the same information as the value `limited` of a [context](contexts.md#report).
+
+A change of a rule set starts no validation. If a rule changes to or from `OFF`, the gate is out of date until the next validation.
+
+Covers:
+- `req~quality-gates~1`
+- `req~gate-permissions~1`
+
+Needs: impl, utest
+
+### Interface for Quality Gates
+`dsn~gate-interface~1`
+
+Status: approved
+
+`GET /{dataset}/gates` returns the status of all gates for a version. It needs the right "Read", and it starts no validation.
+
+| Parameter | Meaning |
+|---|---|
+| `branch`, `commit`, `tag`, `asOf` | The version |
+| `mas`, `scenarioTime` | One context, the same as for a validation. The answer then contains one scope. |
+| `times` | `newest` (the default) or `all`: each authority at its newest time, or at each of its times. Do not use it together with one context. |
+| `from` | With `times=all`: the first time in the answer |
+| `ruleSets` | `gates` (the default) or `all`: also the rule sets that are no quality gate. For them, `needs` has no effect. |
+
+```json
+{"commit": "0197...", "isLimited": false, "next": null, "gates": [
+  {"name": "power-flow", "title": "Ready for power flow", "isGate": true, "severity": "VIOLATION", "status": "NOT_PASSED", "scopes": [
+    {"mas": ["http://north.example/CGMES"], "scenarioTime": "2026-01-01T10:00:00Z", "status": "NOT_PASSED", "cause": "RESULTS",
+     "missing": [], "models": [], "report": "0197...", "finished": "2026-01-01T11:00:00Z", "message": null, "violations": 3, "warnings": 12, "infos": 0,
+     "changed": 9, "off": 2, "sets": 14, "skipped": 2}]}]}
+```
+
+`missing` contains the profiles of `needs` without data, or without shapes for the cause `NO_SHAPES`. `models` contains the unknown models that the necessary data depends on. `severity` is the lowest severity that stops the gate. `off` is the number of rules with `OFF` in the sets that operated. Such a rule has no results, thus the other numbers do not tell that it exists. `message` contains the reason for the cause `ERROR`, if the user can read all data. `sets` is the number of sets that operated, and `skipped` is the number of sets that did not. For `OUT_OF_DATE`, `report` is the old report. For `LIMITED`, all members after `status` are empty.
+
+The status of a gate is the first of these that one of its scopes has: `NOT_PASSED`, `RUNNING`, `OUT_OF_DATE`, `NOT_EXAMINED`, `LIMITED`, `PASSED`. If the user cannot see all authorities, `isLimited` is `true`, and no gate has the status `PASSED`. A gate without a scope is `NOT_EXAMINED`.
+
+With `times=all`, the answer contains a maximum of 200 scopes for each gate, but always one complete time. `next` is the time for the parameter `from` of the next request, or `null`. The status of a gate then applies only to the scopes in the answer.
+
+Covers:
+- `req~quality-gates~1`
+- `req~gate-permissions~1`
 
 Needs: impl, utest
 
@@ -202,13 +331,15 @@ Covers:
 Needs: impl, utest
 
 ### Validation before an Action
-`dsn~validation-gate~1`
+`dsn~validation-gate~2`
 
 Status: approved
 
 The service makes the new commit beside the branch and validates it. If the rules permit the change, it moves the branch to this commit. If a different client changed the branch, the service does all steps again. For a new branch, it validates the start of the branch.
 
-If the rules do not permit the action, the answer has the status 422 and the code `rules`. It contains the commit and the identifiers of the reports. If the commit saves a temporary branch, it exists only [as long as this branch](versions.md#temporary-branches). The action also stops if a set of shapes gave an error. It continues if no set applies to the data.
+If the rules do not permit the action, the answer has the status 422 and the code `rules`. It contains the commit and the identifiers of the reports. If the commit saves a temporary branch, it exists only [as long as this branch](versions.md#temporary-branches). The action also stops if a set of shapes gave an error, also if a different set has only old results. It continues if no set applies to the data.
+
+The [own severities](#own-severities) of the version before apply to the two sides of each comparison. The member `needs` of a quality gate has no effect on an action.
 
 With `onlyNew`, the service compares the results with the report about the version before. Two results are equal if they have the same object, path, value, shape and message.
 
@@ -219,11 +350,24 @@ Covers:
 Needs: impl, utest
 
 ### Reports
-`dsn~validation-reports~1`
+`dsn~validation-reports~2`
 
 Status: approved
 
 The table `validation` contains the reports with their commits. The results are N-Triples with gzip. Each result refers to its set of shapes. If a client deletes commits, the service deletes their reports. The statuses are `QUEUED`, `RUNNING`, `CONFORMS`, `VIOLATIONS`, `INCOMPLETE`, `FAILED`, `NOTHING` and `REPLACED`. `INCOMPLETE` means that a set of shapes gave an error. `NOTHING` means that no set applies.
+
+The results always contain the published severity. The status and the numbers `violations`, `warnings` and `infos` apply after the [own severities](#own-severities). A report also has these members:
+
+| Member | Meaning |
+|---|---|
+| `rulesCommit` | The commit whose rule sets applied. It also contains the reasons of the own severities. |
+| `changed` | The number of results whose own severity is different from the published one |
+| `off` | The number of rules with `OFF` in the sets that operated |
+| `rules` | One entry for each rule with results: `shapes`, `shape`, `published`, `severity` and `results` |
+
+`shapes` is the name of the set, and `shape` is the IRI of the rule. All rules of a set without an IRI and with the same published severity are one entry, and its `shape` is `null`. For a report from an older version of cimnemom, the service makes `rules` from the stored results, and `rulesCommit` is `null`.
+
+In `steps`, each set that did not operate has the member `reason`: `NO_DATA`, `DATA_IS_SOLVED` or `DATA_IS_NOT_SOLVED`.
 
 Covers:
 - `req~validation-reports~1`
@@ -231,11 +375,15 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Validations
-`dsn~validation-interface~1`
+`dsn~validation-interface~2`
 
 Status: approved
 
-`POST /{dataset}/validations?rules=NAME` starts a validation and immediately returns its identifier. The version parameters, `mas` and `scenarioTime` select the data. `GET /{dataset}/validations` lists the reports from new to old, and `commit` selects one commit. `GET /{dataset}/validations/{id}` returns one of them, and `/report` returns the results as RDF.
+`POST /{dataset}/validations?rules=NAME` starts a validation and immediately returns its identifier. The version parameters, `mas` and `scenarioTime` select the data. `GET /{dataset}/validations` lists the reports from new to old, and `commit` selects one commit. The list does not contain the member `rules`. `GET /{dataset}/validations/{id}` returns one of them, and `/report` returns the results as RDF.
+
+The last two requests accept the parameter `rules=NAME` together with a version. The service then applies this rule set of this version to the stored results. The status, the numbers and the own severities in the answer change, but the stored report does not. If the rule set needs a [new validation](#own-severities), the member `needsValidation` is `true`. This is always so for a report from an older version of cimnemom, because it does not tell which rules did not operate.
+
+At its end, the RDF report names each rule with results whose own severity is different from the published one. The statement has the IRI of the rule as its subject, and the property `ownSeverity` from the vocabulary of cimnemom. The value is the IRI of the severity in SHACL. For `OFF`, it is `Off` from the vocabulary of cimnemom.
 
 Covers:
 - `req~validation-reports~1`

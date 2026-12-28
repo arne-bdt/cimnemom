@@ -276,7 +276,7 @@ Covers:
 Needs: impl, utest
 
 ### Entries of the Menu
-`dsn~ui-menu~3`
+`dsn~ui-menu~4`
 
 Status: approved
 
@@ -285,7 +285,8 @@ The [list of the pages](#menu-help-and-search) contains the rights for which a p
 | Page | Rights |
 |---|---|
 | Calculations | Edit |
-| Datasets and branches, Rules | Edit or Configure |
+| Datasets and branches | Edit or Configure |
+| Rules | Edit, Configure or Rules |
 
 The page "Time series" is visible only if the dataset contains the [profile for the mapping](web-interface-series.md). All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
 

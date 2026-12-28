@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -12,6 +13,7 @@ import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -206,11 +208,21 @@ public class Users {
         }
     }
 
-    /** The user can make a protected branch only if no other person must approve its content. */
+    /**
+     * The user can make a protected branch only if no other person must approve its content.
+     *
+     * @param from the start of the branch
+     */
     // [impl->dsn~own-approval~2]
-    public void requireNewProtected(String dataset, String branch) {
+    // [impl->dsn~rules-right~1]
+    public void requireNewProtected(String dataset, String branch, UUID from) {
         require(Right.APPROVE, "make the protected branch " + branch);
         requireAllApproval(dataset, "make the protected branch " + branch);
+        if (!current().has(Right.RULES) && !store.graphOrEmpty(dataset, from, RuleSets.GRAPH)
+                .isIsomorphicWith(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), RuleSets.GRAPH))) {
+            // An old commit can contain rule sets that somebody replaced.
+            require(Right.RULES, "make a protected branch with rule sets that are different from those of the branch " + Selector.MAIN);
+        }
     }
 
     /** A client that merges itself can also leave out changes. No graph of the commit then shows this. */
@@ -279,6 +291,21 @@ public class Users {
         var profile = GRAPH.matcher(text).results().map(match -> NodeFactory.createURI(match.group())).filter(access::canRead).flatMap(graph -> Part.of(graph).stream())
                 .map(Part::profile).filter(internal::contains).findFirst().orElse(null);
         return profile == null ? text : text + " The profile " + profile + " is internal. Only a permission that names this profile permits a change of its data.";
+    }
+
+    /**
+     * Test if the user can read a report of a validation. The results contain names and values of the data. Thus the user needs the
+     * permission to read all of it.
+     *
+     * @param data the names of the graphs that the validation read
+     */
+    // [impl->dsn~permission-enforcement~1]
+    public boolean canReadReport(String dataset, Access access, List<String> data, String author) {
+        if (data == null || data.isEmpty()) {
+            // The report does not tell its data, for example before its start or after an error.
+            return canReadAll(dataset) || Objects.equals(author, current().name());
+        }
+        return data.stream().allMatch(access::canRead);
     }
 
     /** Remove the names of data that the user cannot read from an error message. */

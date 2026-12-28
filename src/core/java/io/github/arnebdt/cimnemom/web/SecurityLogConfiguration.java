@@ -55,7 +55,7 @@ public class SecurityLogConfiguration implements DisposableBean {
         return appender;
     }
 
-    // [impl->dsn~security-events~1]
+    // [impl->dsn~security-events~2]
     @EventListener
     void started(ApplicationReadyEvent event) {
         isReady = true;
