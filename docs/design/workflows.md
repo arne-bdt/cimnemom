@@ -362,7 +362,7 @@ Needs: impl, utest
 ### Random Stops
 `dsn~workflow-stops~1`
 
-Status: proposed
+Status: approved
 
 Two programs examine the [conditions](../adr/0032-operate-workflows-with-an-own-engine.md#conditions) of the decision:
 
@@ -380,8 +380,17 @@ Each program shows its start value for the random numbers, thus a person can rep
 - No temporary branch, open calculation, open lease or step that is not closed stays.
 - The database reports no deadlock.
 
+A step fails after its third interruption. If the stops are near to each other, this is correct behavior. The program counts these cases separately and continues the run.
+
+These are the results of the long tests on 2026-12-28. All conditions applied:
+
+| Start value | Duration | Longest pause between two stops | Stops | Runs | Continued runs |
+|---|---|---|---|---|---|
+| 20261228 | 20 minutes | 6 seconds | 176 | 16 | 6 |
+| 77 | 8 minutes | 25 seconds | 30 | 22 | 12 |
+
 Covers:
 - `req~workflow-recovery~1`
 - `req~workflow-data~1`
 
-Needs: impl, utest
+Needs: utest

@@ -53,6 +53,21 @@ jobs:
       - run: docker compose -f compose.demo.yaml up --build --detach --wait && sh tests/containers/demo-test.sh
       - if: failure()
         run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs; docker compose -f compose.demo.yaml logs
+  # The test stops the containers. Thus it has a job and a system of its own.
+  workflow-stops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILE: compose.yaml:tests/containers/workflow-stops.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
+      - run: docker compose up --build --detach --wait
+      - run: python3 tests/containers/workflow-stops.py --seconds 60
+      - if: failure()
+        run: docker compose logs
   # The optional module. It has a job of its own, because its build needs several minutes.
   sparlectra:
     runs-on: ubuntu-latest

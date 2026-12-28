@@ -22,3 +22,4 @@ These measurements exist:
 | Large results in files | [ADR 26](../adr/0026-read-large-graphs-from-files.md#result) |
 | Power flows and outages | [ADR 30](../adr/0030-calculate-with-sparlectra-in-a-second-module.md#comparison-of-the-speed) |
 | Many objects in one table | [CSV files](../design/web-interface-editing.md#csv-files) |
+| Random stops of the containers during workflows | [Random stops](../design/workflows.md#random-stops) |

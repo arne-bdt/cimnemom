@@ -91,6 +91,7 @@ class RandomStopsTest extends EngineTestBase {
         return report;
     }
 
+    // [utest->dsn~workflow-stops~1]
     @Test
     void theStateIsCorrectAfterRandomStops() throws Exception {
         long seed = Long.getLong("seed", System.nanoTime() % 1_000_000);

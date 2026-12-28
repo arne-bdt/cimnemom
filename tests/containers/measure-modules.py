@@ -16,17 +16,14 @@ each time, because PowSyBl returns its last result if no value changed. Other pr
 """
 
 import argparse
-import io
 import json
 import re
 import statistics
 import subprocess
 import threading
 import time
-import uuid
-import zipfile
 
-from modules import calculate, call, files, make_dataset, svedala
+from modules import add_times, calculate, call, files, make_dataset, svedala
 
 
 def main():
@@ -55,32 +52,6 @@ def main():
     print("|---|" + "---|" * len(rows))
     for name in rows[0]:
         print(f"| {name} |", " | ".join(row[name] for row in rows), "|")
-
-
-def add_times(dataset, contents, number):
-    """Copy each SSH model to more scenario times, 15 minutes apart. Each copy has loads of its own, because the store finds equal models.
-
-    The differences are small. With 91 % of the loads, PowSyBl has no solution for Svedala.
-    """
-    models = [model for _, content in contents for model in texts(content) if re.search(r"Model\.profile>[^<]*SteadyStateHypothesis", model)]
-    times = [f"2030-01-{1 + index // 96:02}T{index % 96 // 4:02}:{index % 4 * 15:02}:00Z" for index in range(number)]
-    for index, moment in enumerate(times):
-        output = io.BytesIO()
-        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-            for place, model in enumerate(models):
-                model = re.sub(r'(FullModel rdf:about=")[^"]*', rf"\g<1>urn:uuid:{uuid.uuid4()}", model)
-                model = re.sub(r"(<\w+:Model\.scenarioTime>)[^<]*", rf"\g<1>{moment}", model)
-                model = re.sub(r"(<\w+:EnergyConsumer\.[pq]>)([^<]*)", lambda match: f"{match[1]}{float(match[2]) * (0.95 + 0.05 * (index % 24) / 24):.6g}", model)
-                archive.writestr(f"{place}.xml", model)
-        call("POST", f"/{dataset}/cimxml", output.getvalue(), "application/zip")
-    return times
-
-
-def texts(content):
-    if not content.startswith(b"PK"):
-        return [content.decode()]
-    archive = zipfile.ZipFile(io.BytesIO(content))
-    return [archive.read(name).decode() for name in archive.namelist() if name.endswith(".xml")]
 
 
 def seconds(milliseconds):

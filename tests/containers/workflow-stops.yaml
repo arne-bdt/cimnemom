@@ -1,0 +1,6 @@
+# The settings for workflow-stops.py. A short lease makes the test faster.
+services:
+  nmm:
+    environment:
+      NMM_WORKFLOW_LEASE: 5s
+      NMM_MAX_WORKFLOW_RUNS: 1000
