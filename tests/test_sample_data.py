@@ -20,7 +20,7 @@ def load(name):
 
 book, demo = load("book_data"), load("demo_data")
 CIM, XSD, RDF = book.CIM, book.XSD, book.RDF
-VOCABULARY = f"""<rdf:RDF xmlns:rdf="{RDF}" xmlns:rdfs="{book.RDFS}" xmlns:cims="{book.CIMS}">
+VOCABULARY = f"""<rdf:RDF xml:base="http://iec.ch/TC57/CIM100" xmlns:rdf="{RDF}" xmlns:rdfs="{book.RDFS}" xmlns:cims="{book.CIMS}">
 <rdf:Description rdf:about="#Line.r"><rdfs:label xml:lang="en"> r </rdfs:label><cims:dataType rdf:resource="#Resistance"/></rdf:Description>
 <rdf:Description rdf:about="#Resistance.value"><cims:dataType rdf:resource="#Float"/></rdf:Description>
 <rdf:Description rdf:about="#Switch.open"><cims:dataType rdf:resource="#Boolean"/><rdfs:comment rdf:datatype="{XSD}string">text</rdfs:comment></rdf:Description>

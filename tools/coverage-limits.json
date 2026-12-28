@@ -1,18 +1,18 @@
 {
   "java": {
-    "src/core": {"lines": 93, "branches": 88},
-    "src/store": {"lines": 94, "branches": 86},
-    "src/nmm": {"lines": 92, "branches": 81},
-    "src/powsybl": {"lines": 91, "branches": 80}
+    "src/core": {"lines": 96, "branches": 92},
+    "src/store": {"lines": 97, "branches": 90},
+    "src/nmm": {"lines": 96, "branches": 86},
+    "src/powsybl": {"lines": 94, "branches": 85}
   },
   "javascript": {
-    "src/book": {"lines": 92, "branches": 82},
-    "src/ui/lib": {"lines": 88, "branches": 81},
-    "src/ui/packages": {"lines": 94, "branches": 76}
+    "src/book": {"lines": 97, "branches": 90},
+    "src/ui/lib": {"lines": 98, "branches": 88},
+    "src/ui/packages": {"lines": 96, "branches": 84}
   },
   "python": {
-    "tools": {"lines": 50, "branches": 51},
-    "src/security": {"lines": 0, "branches": 0}
+    "tools": {"lines": 88, "branches": 90},
+    "src/security": {"lines": 95, "branches": 82}
   },
   "julia": {
     "src/sparlectra": {"lines": 94}

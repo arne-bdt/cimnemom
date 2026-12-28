@@ -5,7 +5,7 @@
 - `python tools/docs.py check`: run all documentation checks. Run this command before each commit.
 - `python tools/docs.py show ID`: print one item and each place that refers to it.
 - `python tools/docs.py c4`: update the diagrams after you change the C4 model.
-- `python -m unittest discover tests`: run the tests of the documentation tool.
+- `python -m unittest discover tests`: run the tests of the Python programs.
 - `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
 - `npm test`: run the unit tests of the book and of the web interface.
 - `npm run book:dev`: show the book in a browser while you write.
