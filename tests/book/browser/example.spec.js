@@ -103,3 +103,27 @@ test('runs each example of the book', async ({ page }) => {
     }
   }
 })
+
+test('shows the colors exactly below the text, also after a change and in a narrow window', async ({ page }) => {
+  const editor = example(page).locator('textarea')
+  const layer = example(page).locator('.editor pre')
+  await expect(layer.locator('.keyword').first()).toHaveText('PREFIX')
+  await editor.fill(`SELECT ?name\n${'# a long line '.repeat(30)}\n${'\n'.repeat(40)}ASK`)
+  await expect(layer.locator('.keyword').last()).toHaveText('ASK')
+  await page.setViewportSize({ width: 400, height: 700 })
+  // At the end of the text, the scroll bars of the field have the largest effect.
+  const { layer: found, field } = await example(page).locator('.editor').evaluate(async (editor) => {
+    const [pre, text] = editor.children
+    text.scrollTo(text.scrollWidth, text.scrollHeight)
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const font = (node) => ['fontSize', 'lineHeight', 'fontFamily', 'letterSpacing', 'tabSize', 'whiteSpace'].map((name) => getComputedStyle(node)[name])
+    const [code, box] = [pre.firstElementChild, text].map((node) => node.getBoundingClientRect())
+    return {
+      layer: { left: Math.round(code.left), top: Math.round(code.top), font: font(pre.firstElementChild) },
+      field: { left: Math.round(box.left + 16 - text.scrollLeft), top: Math.round(box.top + 16 - text.scrollTop), font: font(text), moved: [text.scrollLeft, text.scrollTop] },
+    }
+  })
+  const { moved, ...expected } = field
+  expect(Math.min(...moved)).toBeGreaterThan(100)
+  expect(found).toEqual(expected)
+})

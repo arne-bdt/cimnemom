@@ -22,6 +22,20 @@ Covers:
 
 Needs: impl, utest
 
+### Colors of an Example
+`dsn~book-highlight~1`
+
+Status: approved
+
+A small function divides the text into keywords, functions, variables, names, IRIs, strings, numbers and comments. It is not a parser, thus it also operates with an incomplete text. An unknown word has no color. A query in a shape gets the colors of a query.
+The colors are in a layer behind the text field, and the text of the field is transparent. Thus the keyboard, screen readers and the undo function of the browser operate as before. If the reader uses the high contrast mode of the computer, the field shows its text without the layer.
+The colors are the ones of the other code in the book. This needs no library.
+
+Covers:
+- `req~book-highlight~1`
+
+Needs: impl, utest
+
 ### Example Worker
 `dsn~book-worker~2`
 

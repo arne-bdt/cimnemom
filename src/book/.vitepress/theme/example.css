@@ -1,6 +1,25 @@
 cim-example { display: block; margin: 24px 0; border: 1px solid var(--vp-c-divider); border-radius: 8px; overflow: hidden; }
-cim-example textarea { display: block; box-sizing: border-box; width: 100%; padding: 16px; resize: vertical; white-space: pre; overflow-x: auto;
-  font: 14px/1.6 var(--vp-font-family-mono); color: var(--vp-c-text-1); background: var(--vp-code-block-bg); }
+cim-example .editor { position: relative; background: var(--vp-code-block-bg); }
+cim-example .editor pre, cim-example textarea { box-sizing: border-box; margin: 0; padding: 16px; border: 0; white-space: pre; tab-size: 4; letter-spacing: normal;
+  font: 14px/1.6 var(--vp-font-family-mono); }
+cim-example .editor pre { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--vp-c-text-1); }
+cim-example .editor code { display: block; font: inherit; }
+cim-example textarea { position: relative; display: block; width: 100%; resize: vertical; overflow-x: auto; color: transparent; caret-color: var(--vp-c-text-1); background: none; }
+cim-example textarea::selection { color: transparent; background: color-mix(in srgb, var(--vp-c-brand-1) 30%, transparent); }
+/* The same colors as in the other code of the book, which uses the themes "github-light" and "github-dark". */
+cim-example .editor { --keyword: #d73a49; --name: #005cc5; --function: #6f42c1; --string: #032f62; --variable: #b04600; --comment: #5f6871; }
+.dark cim-example .editor { --keyword: #f97583; --name: #79b8ff; --function: #b392f0; --string: #9ecbff; --variable: #ffab70; --comment: #99a2ab; }
+cim-example .editor .keyword { color: var(--keyword); }
+cim-example .editor .name, cim-example .editor .number { color: var(--name); }
+cim-example .editor .function { color: var(--function); }
+cim-example .editor .string, cim-example .editor .iri { color: var(--string); }
+cim-example .editor .variable { color: var(--variable); }
+cim-example .editor .comment { color: var(--comment); }
+/* The computer of the reader selects the colors. Then the field shows its own text. */
+@media (forced-colors: active) {
+  cim-example .editor pre { display: none; }
+  cim-example textarea, cim-example textarea::selection { color: CanvasText; }
+}
 cim-example .bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--vp-c-divider); }
 cim-example button { padding: 4px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; background: var(--vp-button-alt-bg); color: var(--vp-button-alt-text); }
 cim-example button.run { background: var(--vp-button-brand-bg); color: var(--vp-button-brand-text); }

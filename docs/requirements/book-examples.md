@@ -359,3 +359,17 @@ Covers:
 - `feat~book-examples~1`
 
 Needs: dsn
+
+### Colors in an Example
+`req~book-highlight~1`
+
+Status: approved
+
+The book must show the parts of a query and of a shape in different colors, also while the reader changes the text.
+
+Rationale: The reader sees the structure faster, and finds typing errors.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn

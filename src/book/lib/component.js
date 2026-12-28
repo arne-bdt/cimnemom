@@ -2,6 +2,7 @@ import { endpointSetting } from './endpoint-setting.js'
 import { errorView } from './error-view.js'
 import { dataFile, isShacl, parseExample, words } from './example.js'
 import { element } from './element.js'
+import { highlighted } from './highlight.js'
 import { runInWorker } from './runner.js'
 
 const NAMESPACES = {
@@ -73,6 +74,7 @@ export class CimExample extends HTMLElement {
     const button = (text, onclick, className = '') => element('button', { type: 'button', className, onclick }, text)
     this.shacl = isShacl(src)
     this.editor = element('textarea', { spellcheck: false, ariaLabel: `Example ${src}`, disabled: true })
+    this.colors = highlighted(this.editor)
     this.runButton = button('Run', () => this.run(), 'run')
     this.resetButton = button('Reset', () => this.reset())
     this.graphs = element('input', { type: 'text', spellcheck: false, ariaLabel: 'Graphs to validate' })
@@ -88,7 +90,7 @@ export class CimExample extends HTMLElement {
       this.address, element('button', { type: 'submit' }, 'Use'), this.addressError)
     this.output = element('div', { className: 'output' })
     this.output.setAttribute('aria-live', 'polite')
-    this.append(this.editor, this.graphsRow, element('div', { className: 'bar' }, this.runButton, this.resetButton,
+    this.append(this.colors.field, this.graphsRow, element('div', { className: 'bar' }, this.runButton, this.resetButton,
       this.source, this.changeSource, this.sampleSource), this.form, this.output)
     this.busy = true
   }
@@ -121,6 +123,7 @@ export class CimExample extends HTMLElement {
 
   reset() {
     this.editor.value = this.initialText
+    this.colors.show()
     this.graphs.value = this.initialGraphs
     this.editor.rows = this.initialText.split('\n').length + 1
     this.output.replaceChildren()
