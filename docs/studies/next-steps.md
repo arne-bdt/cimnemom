@@ -19,6 +19,7 @@ These decisions are of 2026-12-28:
 - The profile TSM is available for other services.
 - The [targets](size-and-scenario-servers.md#targets-of-the-project-owner) for sizes, users and the time to build a scenario are known.
 - The order of the blocks B to F is correct. The archive and the converter are the exception.
+- Workflows use our [own engine](../adr/0032-operate-workflows-with-an-own-engine.md). They operate in master data and in scenarios.
 - cimnemom receives **and** sends CGMES 2.4.15.
 - The present deliveries are bus-branch grids, and the test grids come from the conformity tests.
 - Edge models get equivalent injections, with a method from the literature.
@@ -81,6 +82,7 @@ The blocks A to F are in their order, with one exception that the project owner 
 | TS10 | Make the missing hours from a template | S | – | One incomplete SSH becomes 24 hours |
 | WF1 | [Workflow engine](workflows-and-modules.md#steps), run list and cancel | L | QG | A new scenario starts its validation and power flow alone |
 | WF2 | Diagram of the progress, and events of all runs | M | WF1 | See the progress. Other systems react to a status |
+| WF6a, WF6b | [Proposal for a review](workflows-and-modules.md#sequence-of-wf6), decision of a person, and start with a submitted project | M | WF2 | A project gets its rules and its review without more work |
 | WF3 | Hours, series and SPARQL update as tasks | S | WF1, TS6, TS10 | 24 hours with schedules, without work by hand |
 | WF4 | Modules that ask for tasks, with accounts, a tutorial and a test kit | L | WF1, LR | Connect own systems, for example the planned outages |
 | TP | Generate TP from EQ and SSH | M | – | The last missing task of the example |
@@ -161,7 +163,7 @@ The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and
 | Subject | Steps |
 |---|---|
 | Large profile in smaller ones | F2 (joined official export, M), together with a migration package. Then F1 (move objects between authorities, M) |
-| Workflows | WF6 (times, commits, review), WF7 (webhooks), WF8 (`forEach`) |
+| Workflows | WF6c and WF6d (commits, times), WF7 (webhooks), WF8 (`forEach`) |
 | Migration | MI5 (modules), MI6 (old files), MI7 (large models, several servers), MI8 (drafts of packages) |
 | Archive | D6 (validation), D7 (registry) |
 | Converter | C6 (DC, Dynamics) |

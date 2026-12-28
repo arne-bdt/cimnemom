@@ -655,3 +655,36 @@ Covers:
 - `req~history~1`
 
 Needs: impl, utest
+
+### Named Operations
+`dsn~named-operations~1`
+
+Status: proposed
+
+A client can stop between a commit and its answer. It can also continue after a long pause, although a different client replaced it. A named operation solves the two problems. The store does not know the purpose of an operation.
+
+The table `operation` of the store contains one row for each dataset and name: the number of the newest attempt, and the commit or nothing.
+
+| Request | Effect |
+|---|---|
+| `PUT /{dataset}/version/operations/{name}` with `{"attempt": 3}` | Open the operation for this attempt. The answer contains the member `commit` if an earlier attempt made it. If the table contains a newer attempt, the status is 409 with the code `old_attempt`. |
+| `POST` for `commits`, `copies` or `merge` with the header `SPARQL-VC-Operation: NAME;attempt=3` | Make the commit, and write it into the row |
+| `PUT /datasets/{name}` with the same header | Make the dataset and the row in one transaction. If the dataset exists and contains this operation, the effect is that of the first request. |
+
+The transaction that writes the event also changes the row. It does this only if the row has the same attempt and no commit. If not, the transaction makes no change, and the status is 409. The database locks the row. Thus exactly one of these cases applies:
+
+- The commit comes first. The newer attempt then finds it when it opens the operation.
+- The newer attempt comes first. The store then rejects the commit of the older one.
+
+**Commits beside a branch:** a [mandatory rule set](validation.md#validation-before-an-action) needs a commit beside the branch before the branch moves. The commit beside the branch only examines the attempt. The move writes the row.
+
+**Temporary branches:** the header is an error for a change in a temporary branch, because this change is only in memory.
+
+**Permanent commits:** the store answers a request with an operation only after the database contains the commit. This must stay the same if the store saves other commits later in the background.
+
+If somebody deletes the commit or the dataset, the row also disappears. The NMM service sends the header to the store, but it rejects the header from other clients.
+
+Covers:
+- `req~named-operation~1`
+
+Needs: impl, utest

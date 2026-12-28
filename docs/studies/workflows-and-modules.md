@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This study describes how cimnemom can prepare a scenario automatically, and how an organization connects its own programs. An agent wrote it. It is not a specification, and nothing of it is in the code.
+This study describes how cimnemom can do work in a sequence automatically, in master data and in scenarios. It also describes how an organization connects its own programs. An agent wrote it. It is not a specification. The specification of the first step is in [Workflows](../design/workflows.md).
 
 - **Facts** about the present state name a file.
 - **Decisions of the project owner** are only in the [next table](#decisions-of-the-project-owner).
@@ -11,7 +11,7 @@ This study describes how cimnemom can prepare a scenario automatically, and how 
 ## Summary of the proposal
 
 1. A workflow is a list of steps without loops. Steps can operate in parallel. A dataset contains its workflows, thus they have versions and a scenario gets a copy.
-2. A small engine in the NMM service keeps each run in PostgreSQL. We do not add a BPMN engine or a rule engine.
+2. An own engine in the NMM service keeps each run in PostgreSQL. It has few functions, but it is [difficult code](#comparison). We do not add a BPMN engine or a rule engine.
 3. Each step writes into its own temporary branch. After a success, one merge puts the result into the target. After a failure, nothing of this step stays.
 4. The present modules stay as they are. New modules ask the service for their tasks. Thus they need no server and no open port.
 5. The parameter form of a calculation also applies to a step of a workflow.
@@ -24,7 +24,10 @@ These decisions are of 2026-12-28:
 
 | Topic | Decision |
 |---|---|
-| Use | Workflows for master data and for scenarios |
+| Use | Workflows operate in master data and in scenarios (later named studies) |
+| Engine | We continue with our own engine, after the [comparison](#comparison) |
+| Power flow | Only in scenarios. Master data has no times and no power flow |
+| Period | A scenario has a period of any length, from one time to a week. Each profile has its own times. The 24 hours in this study are only an example |
 | First example | A scenario passes a sequence of named statuses. Each status is an event |
 | Configuration | Users configure workflows as diagrams in the web interface |
 | Operation | An overview shows the workflows in progress, and a user can cancel them. A diagram shows the progress |
@@ -87,13 +90,34 @@ There are two ways to connect the tasks:
 | Each system listens for a status and sets the next one | The systems are independent | Nobody knows the complete sequence. Thus no diagram, no cancel and no time limit are possible |
 | **One workflow starts each step and publishes each status (recommended)** | One place shows and controls everything | The workflow must know all steps |
 
+## An example for master data
+
+A planner finished a project and wants to submit it:
+
+```mermaid
+flowchart LR
+  start([Project submitted]) --> rules[Rules for the equipment] & links[Rules for the references]
+  rules -- success --> review[Make a change set]
+  links -- success --> review
+  review --> person{A model manager decides}
+  person -- approved --> merged([In the master data])
+  person -- rejected --> back([Back to the planner])
+```
+
+- The two rule sets operate at the same time. After a failure, nobody must review the project.
+- The engine never merges into official data. The person who approves the [change set](../design/reviews.md) does this.
+- The first version (WF1) does only the rules, and a person starts it. The change set, the decision and the automatic start are in [WF6](#sequence-of-wf6).
+
+Two rules of the project owner make master data different from a scenario. It has no times, thus a step has no list of hours. It has no power flow, thus such a step is an error when somebody saves the definition.
+
 ## The definition of a workflow
 
 ### Parts of a definition
 
 | Part | Rule |
 |---|---|
-| Trigger | Manual (also through HTTP), a new scenario, a new commit, or a time with a time zone |
+| Type | The type of the datasets in which it operates: master data or scenario |
+| Trigger | Manual (also through HTTP), a new scenario, a submitted project, a new commit, or a time with a time zone |
 | Input | A value that the user selects at the start, for example the period. It has a name, a type and a default. A step refers to it |
 | Step | It has an identifier, a title, a task, parameters, a time limit and the names of its two statuses |
 | Task | A function of the service or of a module |
@@ -101,7 +125,6 @@ There are two ways to connect the tasks:
 | Parallel steps | Two steps after the same step start together. A step with more than one step before it waits for all of them |
 | Repetition | A number of attempts and a pause. It applies only to technical failures, for example no answer. A power flow without a solution is a result |
 | Time limit | For each step, and for the complete run |
-| Target | The branch that gets the results |
 
 A step whose path does not apply is skipped. The success or the failure of a quality gate selects the path, thus no other condition is necessary at first. Loops are not possible. A workflow has a maximum of 50 steps (assumption).
 
@@ -109,7 +132,7 @@ The functions of the service are: copy, hours, import of series, validation, SPA
 
 **Inputs of a run.** The page "New scenario" and the button "Start" show the inputs with the same form as the parameters of a module. The run stores the values. For a scheduled start, each input needs a default, for example "tomorrow".
 
-A failure without a path stops the run. The status for an incomplete result is a choice of the step: `"require": "all"` or `"require": "one"` tells how many scenario times must have a result.
+A failure without a path stops the run. The status for an incomplete result is a choice of the step: `"require": "ALL"` or `"require": "ONE"` tells how many scenario times must have a result.
 
 ### Technical status and free name
 
@@ -126,7 +149,7 @@ A step can also be complete with warnings. For example, it reports references th
 
 Each definition is one JSON text in this graph. SPARQL cannot query single steps. But a merge can never mix two versions of one workflow, because the text is one value.
 
-A run keeps the commit of its definition. Thus a later change has no effect on a run in progress. The scenario must get a copy of the graph. This is a change of the present copy. For a new scenario, the engine reads the definition from the source, because the first step makes the scenario.
+A run keeps a copy of its definition. Thus a later change has no effect on a run in progress. The scenario must get a copy of the graph. This is a change of the present copy. For a new scenario, the engine reads the definition from the source, because the first step makes the scenario.
 
 A **template** is a definition in the master data that applies to new scenarios. The user selects it on the page "Scenarios". The product supplies one example. "One workflow for each scenario" then means: a scenario can contain many definitions, but only one run changes a branch at a time. A second run waits.
 
@@ -138,12 +161,11 @@ A **template** is a definition in the master data that applies to new scenarios.
   "name": "scenario-initialization",
   "title": "Prepare a scenario for the power flow",
   "appliesTo": "SCENARIO",
-  "triggers": [{"type": "SCENARIO_CREATED"}, {"type": "MANUAL"}],
+  "triggers": [{"type": "NEW_SCENARIO"}, {"type": "MANUAL"}],
   "inputs": [
     {"name": "period", "title": "Period", "type": "PERIOD", "default": "TOMORROW"},
     {"name": "authorities", "title": "Authorities", "type": "AUTHORITIES", "default": "ALL"}
   ],
-  "target": {"branch": "main"},
   "timeLimit": "PT3H",
   "steps": [
     {"id": "copy", "title": "Copy master data", "task": "service/COPY",
@@ -171,7 +193,7 @@ A **template** is a definition in the master data that applies to new scenarios.
      "status": {"done": "SHACL for power flow successful", "failed": "SHACL for power flow failed"}},
     {"id": "powerflow", "title": "Power flow", "task": "powsybl/POWER_FLOW",
      "after": [{"step": "rules"}],
-     "parameters": {}, "require": "all", "timeLimit": "PT1H",
+     "parameters": {}, "require": "ALL", "timeLimit": "PT1H",
      "status": {"done": "Power flow calculated", "failed": "Power flow failed"}}
   ],
   "end": {"done": "Scenario initialization complete", "failed": "Scenario initialization failed"}
@@ -183,10 +205,10 @@ The modules `outage-planning` and `topology` do not exist. In the first version,
 ## How a step writes data
 
 1. The engine reads the newest commit of the target. This commit is the input of the step.
-2. It makes a temporary branch and a key, as for a calculation today.
+2. It opens the [operation](../design/versions.md#named-operations) of the step in the store. If an earlier attempt already made the commit, the step is complete. If not, the engine makes a temporary branch and a key, as for a calculation today.
 3. The task writes its result into the temporary branch.
-4. The engine merges the branch into the target with one commit. The message contains the run and the step.
-5. The engine stores the new status and sends the event.
+4. The engine merges the branch into the target with one commit. The store examines at this moment that no newer attempt exists. The message contains the run and the step.
+5. The engine waits until the store saved the commit permanently. Then it stores the new status and sends the event.
 
 | Alternative | Why we do not recommend it |
 |---|---|
@@ -207,18 +229,17 @@ The recommended way has two disadvantages. Users see a scenario between two step
 | The target is protected, for example `main` of official master data | The engine never merges into it. The workflow uses a separate branch, and its last step makes a change set for a review |
 | The target needs a migration to new profile versions | The step waits. The rules are in the study about [migration](schema-migration.md#activation-during-work) |
 
-Parallel steps start with the same commit. Thus they must not need the results of each other.
+Each step reads the newest commit at its start. A parallel step can make a commit before or after this moment. Thus parallel steps must not need the results of each other.
 
 ## Restart, repetition and cancel
 
-- **State.** One table contains the runs, and one contains the steps with all attempts. The engine writes each change before the next action.
-- **Restart.** Complete steps stay complete. The engine tells the module to stop the open task, deletes the old temporary branch, and starts the step again. After three such interruptions, the step fails. A long optimization starts from its beginning. This is the cost of the simple solution.
-- **No double commit.** The service can stop between the merge and the new status. Thus the engine first searches the new commits of the target for the run and the step.
+The design contains the [states of a run](../design/workflows.md#runs-and-their-states), the [leases](../design/workflows.md#leases-and-interruptions), the [cancel and the continuation](../design/workflows.md#cancel-and-continue). These rules also apply to all later steps of this study:
+
+- **Restart.** Complete steps stay complete. An open step starts again from its beginning. This is the cost of the simple solution, for example for a long optimization.
+- **No double commit.** The store knows the [name of each operation](../design/versions.md#named-operations). It accepts one commit for this name, and only from the newest attempt.
 - **No double effect in other systems.** A task contains a value that is the same for each attempt of a step. A module that changes a different system uses it to find a repetition.
-- **Cancel.** The run gets the status `STOPPED` immediately. Keys end, the temporary branches disappear, and the modules get the stop in the background. Calculations operate in the same way today.
-- **Continue.** After a failure, a user starts the run again from the failed step with the same definition or with the newest one.
 - **Triggers.** After a stop of the service, missed times start only one run. A commit of a workflow does not start the same workflow.
-- **More than one server.** A run belongs to one server for a limited period. A row lock with [`SKIP LOCKED`](https://www.postgresql.org/docs/18/sql-select.html) is sufficient for the selection. Temporary branches are in one store, thus this server also does the merges. If it stops, a different server takes the run as after a restart.
+- **More than one server.** Each server can do each step. A step belongs to one server for a limited period. Temporary branches are in one store, thus this server also does the merge.
 
 ## Quality gates
 
@@ -232,30 +253,54 @@ A step with the task `service/VALIDATE` examines one gate. For two gates, a work
 
 ### Is a rule engine the right tool?
 
-No, not for the sequence. A rule engine such as [Drools](https://docs.drools.org/latest/drools-docs/drools/introduction/index.html) draws conclusions from facts and rules. It answers "which rules apply to this data?". A workflow engine answers "what is the next step, and what occurs after a restart?". It needs a permanent state, timers, repetition and cancel.
+No, not for the sequence. The project owner does not need the rule engine ZEN. A rule engine such as [Drools](https://docs.drools.org/latest/drools-docs/drools/introduction/index.html) draws conclusions from facts and rules. It answers "which rules apply to this data?". A workflow engine answers "what is the next step, and what occurs after a restart?". It needs a permanent state, timers, repetition and cancel.
 
 cimnemom already has a tool for rules about data: SHACL. A step that examines a quality gate, with one path for success and one for failure, is sufficient for the examples. SHACL is an open standard that the users already need.
 
 ### Comparison
 
-We read the versions and the licenses at their sources on 2026-12-28. We tested none of the products with cimnemom. The project uses Java 25 and Spring Boot 4.2.1 (`pom.xml`).
+We tested prototypes on 2026-12-28 with Java 25, Spring Boot 4.2.1 and PostgreSQL 18. Each one did the first example with simulated steps and an external worker in Python. Other work used the computer, thus all times are approximate.
 
-| Product | Version and license | Suitable parts | Disadvantages for cimnemom |
+| Product | License | Additional containers | Stop with `kill -9` | Cancel | Definitions of users |
+|---|---|---|---|---|---|
+| **Own engine (selected)** | Part of cimnemom | 0 | Continues | Stops the step and the worker | Safe, only data |
+| [Operaton](https://github.com/operaton/operaton/releases) 2.2.3 | Apache 2.0 | 0 | Continues | Stops the step and the worker | Safe only if the service makes the BPMN |
+| [DBOS](https://github.com/dbos-inc/dbos-transact-java) 1.4.0 | MIT | 0 | Continues, but only on the same server | A step in progress runs to its end | Safe with our own interpreter |
+| [Flowable](https://github.com/flowable/flowable-engine/releases) 8.0.0 | Apache 2.0 | 0 | Continues only after a change of the settings | The worker learns it at its end | As Operaton |
+| [Temporal](https://github.com/temporalio/temporal) 1.33.0 | MIT | 1 | Continues, also on a different server | Stops the step and the worker | Safe with our own interpreter |
+| [Conductor](https://github.com/conductor-oss/conductor) 3.34.12 | Apache 2.0 | 1 | Continues | Stops the step and the worker | Not safe with the default settings: a script operated as `root` |
+
+We then tested the best three again with the same memory limit, the same stops and the same search for complete work:
+
+| Test | Own engine | Operaton | DBOS |
 |---|---|---|---|
-| [Flowable](https://github.com/flowable/flowable-engine/releases) | 8.0.0 of 2026-02-27, Apache 2.0 | BPMN in the same process. Uses Spring Boot 4 | No statement about Spring Boot 4.2 found. Has many functions that we do not need |
-| [Operaton](https://github.com/operaton/operaton/releases) | 2.2.3 of 2026-12-18, Apache 2.0 | Continues Camunda 7. Embeddable, frequent releases. [Supports Java 25](https://docs.operaton.org/docs/documentation/introduction/supported-environments/) | Builds with [Spring Boot 4.1.4](https://github.com/operaton/operaton/blob/v2.2.3/pom.xml). Its list contains PostgreSQL 14 to 16, but we use 18 |
-| [Camunda 8](https://github.com/camunda/camunda) | 8.10.16, Camunda License 1.0 for the engine | Large product with good tools | Production needs a [commercial license](https://docs.camunda.io/docs/self-managed/components/orchestration-cluster/core-settings/configuration/licensing/). Needs its own servers |
-| [Temporal](https://github.com/temporalio/temporal) | Server 1.33.0, MIT | Very good durability. Can use [PostgreSQL](https://docs.temporal.io/temporal-service/persistence) | A server of its own. Developers write workflows as code, thus users cannot draw them |
-| [Conductor](https://github.com/conductor-oss/conductor) | 3.34.12, Apache 2.0 | JSON definitions. Workers get their tasks. Can use PostgreSQL | A server with its own interface and its own permissions |
-| **Own small engine on PostgreSQL (recommended)** | Part of cimnemom | No new container. The state, the permissions and the commits are in one place | We must write and test timers, repetition and recovery ourselves |
+| 12 stops at random times | Complete | Complete | Complete |
+| Service and database stop together | Complete | Complete | Complete |
+| Three stops during one step | Run fails | Complete | Complete |
+| A step that always stops the service | Run fails after 3 | No end after 8 | No end after 8, limit 100 |
+| One of two servers disappears | Complete | Complete | Waits for this server |
+| Memory after three runs | 254 MB | 504 to 535 MB | 256 to 274 MB |
+| 840 values, 20 at the same time (8 s of work) | 13 to 15 s | 27 to 29 s | 22 to 27 s |
 
-Three products are not in the table. [CIB seven](https://github.com/cibseven/cibseven/releases) is similar to Operaton. [Spring Statemachine](https://github.com/spring-attic/spring-statemachine) is archived, and the community edition of Camunda 7 [ended in October 2025](https://forum.camunda.io/t/important-update-camunda-7-community-edition-end-of-life-announced/50921).
+**Result.** The engines are almost equal after a stop. No engine makes a commit exactly one time: without a search for the run and the step, all three saved the data two times. The store must also reject a late merge of an old attempt.
 
-**Why an own engine?** The difficult part is the connection between a step, a temporary branch, a key and a commit. Each product needs this code also. The remaining part is a sequence without loops.
+**Operaton is the best existing product.** It has timers, tasks for persons and history. It is suitable only if all steps are external tasks. Its disadvantages are:
 
-**The disadvantage.** Workflow engines have years of experience with rare errors, and engineers for business processes know BPMN. Thus we limit the functions. We test a stop of the service at each point of a step.
+- Its interface permits [programs on the server](https://docs.operaton.org/docs/documentation/user-guide/security/) in a definition. Thus users can never upload BPMN.
+- BPMN has no maximum for parallel work. The service must make parallel lanes.
+- Its [list of environments](https://docs.operaton.org/docs/documentation/introduction/supported-environments/) contains PostgreSQL 14 to 16. A new version of Spring Boot can need a wait for Operaton.
 
-**When we change the decision.** We select Operaton or Flowable if users need more functions. Examples are tasks for persons with deputies, workflows in workflows, automatic compensation, and the import of BPMN models. The second choice stays possible, because modules do not know the engine.
+**Why an own engine?** Each product leaves the same work to us: format, editor, temporary branch, key, permission, merge, events and accounts of modules. An existing engine replaces approximately 1200 lines of our code. But it adds a second model, tables and updates. The prototype already operates with two servers and contains a decision of a person.
+
+**The disadvantage.** These 1200 lines are difficult. The prototype had 14 errors, and tests found 8 of them. No community helps us with rare errors. Thus the [conditions of ADR 32](../adr/0032-operate-workflows-with-an-own-engine.md#conditions) apply.
+
+**When we change the decision.** We select Operaton if users need workflows in workflows, compensation, tasks for persons with deputies, or the exchange of BPMN models. We also change if the random test continues to find errors. The condition about definitions and modules keeps this change small. Temporal is better for many servers and steps of many hours.
+
+**Not tested:** operation for many days, updates of an engine, backup during a run, and real merges in the store.
+
+Camunda 8 needs a [commercial license](https://docs.camunda.io/docs/self-managed/components/orchestration-cluster/core-settings/configuration/licensing/). Restate does not keep its [state](https://docs.restate.dev/server/overview) in PostgreSQL. [CIB seven](https://github.com/cibseven/cibseven/releases) is similar to Operaton.
+
+The [decision](../adr/0032-operate-workflows-with-an-own-engine.md) of the project owner is for the own engine.
 
 ### BPMN or an own format
 
@@ -460,7 +505,7 @@ The user marks the cells in the [overview of the archive](delivery-archive.md#ov
 - The hourly import from the exchange platform is **not** a workflow. Its connector has its own schedule, and the archive shows its [delivery runs](delivery-archive.md#import-from-the-exchange-platform). A workflow would add nothing, because the import makes no commit and has only one step.
 - References without a target are warnings in the report of the step `master`.
 - The generation of DL and the optimization are modules.
-- One step for each of the 35 authorities is too much for a diagram. A step can later have the member `forEach` with authorities or times. The page then shows "31 of 35".
+- One step for each of the 35 authorities is too much for a diagram. A step can later have the member `forEach` with authorities or times. The page then shows "31 of 35". A week with quarter hours has 672 values.
 
 ## Steps
 
@@ -469,14 +514,33 @@ Each step is a release. The size is a rough estimate: S, M or L. Each step first
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|---|---|
 | QG | Quality gates with own severities, their right, and their results on the page of a scenario | See for which purpose the data is ready | M | – |
-| WF1 | Engine with runs in PostgreSQL. Inputs, rights, and the definition as a JSON file. Triggers: manual and new scenario. Tasks: copy, validation, and the present modules. List of runs with cancel | Get a new scenario with a complete validation and power flow, without more work | L | QG |
+| WF1 | Engine with runs in PostgreSQL. Inputs, rights, and the definition as a JSON file. Triggers: manual, and new scenario. Tasks: copy, validation, and the present modules. List of runs with cancel and continue. Master data: validation, started by a person | Get a new scenario with a complete validation and power flow, without more work. Examine a project with several rule sets in one action | L | QG |
 | WF2 | Diagram of a definition and of a run. Subscription for the events of all runs | See the progress, and let other systems react | M | WF1 |
 | WF3 | Tasks: hours, import of series, SPARQL update | Get a scenario of 24 hours with schedules | S | WF1, TS6 and TS10 of the [time series](time-series.md#steps) |
 | WF4 | Version 2 of the module interface, accounts, page for modules, limits for each role and module, tutorial, test kit | Connect an own system, for example for outages. Complete the first example, except for TP | L | WF1 |
 | WF5 | Editor with a diagram and a list. Parameter forms. Templates | Configure workflows without a file | M | WF2 |
-| WF6 | Triggers for times and commits, with approval. Proposal for a review | Automate the work in the master data | M | WF1 |
+| WF6 | Four [parts](#sequence-of-wf6): proposal for a review with a decision, and triggers for submitted projects, commits and times | Automate the work in the master data | M | WF1 |
 | WF7 | Webhooks | Connect systems that cannot keep a connection open | S | WF2 |
 | WF8 | `forEach` | Follow the work for 35 authorities | S | WF2 |
+
+### Sequence of WF6
+
+In WF1, master data has only the manual trigger. There are three reasons:
+
+- The [validation](../design/validation.md#queue-of-validations) already examines each commit without a workflow. The [rules for projects](../design/projects.md#rules-for-the-future-grids) already examine the open projects. Thus an automatic start adds little before a workflow can also propose a change.
+- An automatic start has no person who selected it. The rights for this case are the most difficult part of WF6.
+- WF1 must first show that the engine is reliable.
+
+We propose this sequence. Each part adds only one new problem:
+
+| Part | Content | New problem | Needs |
+|---|---|---|---|
+| WF6a | Task "make a change set", and a step in which a person decides | A run waits for days | WF1 |
+| WF6b | Trigger: a person submits a project or a change set | The rights are those of this person | WF6a |
+| WF6c | Trigger: a new commit, only for tasks that change no data | Many commits in a short time, and a commit of the workflow itself | WF6b |
+| WF6d | Triggers: a time, and a project near its target date. Tasks that change data, with an [approval](#registration-identity-and-rights) of the definition | Nobody is logged in | WF6c |
+
+We propose WF6a and WF6b directly after WF2, because the project owner needs workflows in the master data. WF6c and WF6d can wait for a user who needs them.
 
 The limit for a role can also come before WF4, because it does not need the engine. We do not plan SPARQL conditions, or a workflow that starts a different one, until a user needs them.
 
@@ -509,20 +573,21 @@ These points are only defaults:
 
 - Complete steps stay after a failure.
 - A power flow needs a solution for all hours.
-- No person confirms a step in the middle.
+- No person confirms a step in the middle, until WF6a.
 - There is no exchange of BPMN files.
 
 ## Proposed terms for the glossary
 
-These words are proposals. The project owner decides.
+These words are proposals. The project owner decides. WF1 needs the first six words. Its specification uses them with this meaning.
 
 | Term | Meaning |
 |---|---|
 | workflow | A definition of steps that the service does in a sequence or in parallel |
-| run | One execution of a workflow for one branch |
+| workflow run | One execution of a workflow for one branch |
 | step | One part of a workflow with one task |
 | task | Work that the service or a module does for one step |
-| trigger | The reason for the start of a run |
-| template | A workflow in the master data for new scenarios |
+| attempt | One try to do a step |
+| trigger | The reason for the start of a workflow run |
+| template | A workflow in the master data for new scenarios (WF5) |
 
-The present design uses the word "run" also for the calculation of one scenario time. One of the two meanings needs a different word.
+The present design uses the word "run" also for the calculation of one scenario time. Thus the glossary needs "workflow run" in full. A text about workflows can use "run" alone.

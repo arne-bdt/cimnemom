@@ -197,3 +197,12 @@ Status: approved
 An engineer can receive and send grid models in CGMES 2.4.15, and work with them in CGMES 3.0.
 
 Needs: req
+
+### Workflows
+`feat~workflows~1`
+
+Status: proposed
+
+An administrator can describe a sequence of tasks for master data or for a scenario. The server then does these tasks without more work of a person, also after a stop of one of its parts.
+
+Needs: req

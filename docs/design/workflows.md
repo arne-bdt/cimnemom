@@ -1,0 +1,368 @@
+# Design: Workflows
+
+The requirements are in [workflows.md](../requirements/workflows.md). The decision is in [ADR 32](../adr/0032-operate-workflows-with-an-own-engine.md). The pages are in [web-interface-workflows.md](web-interface-workflows.md).
+
+This is the first step, WF1, of the [study](../studies/workflows-and-modules.md#steps). Nothing of it is in the code now.
+
+### Definitions of Workflows
+`dsn~workflow-definitions~1`
+
+Status: proposed
+
+The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. The service always reads the definitions from the branch `main`. A new scenario gets a copy of the graph.
+
+```json
+{
+  "format": 1,
+  "name": "prepare-scenario",
+  "title": "Prepare a scenario for the power flow",
+  "appliesTo": "SCENARIO",
+  "triggers": [{"type": "MANUAL"}, {"type": "NEW_SCENARIO"}],
+  "inputs": [{"name": "tolerance", "title": "Tolerance", "type": "NUMBER", "default": 0.001}],
+  "timeLimit": "PT3H",
+  "steps": [
+    {"id": "copy", "title": "Copy the master data", "task": "service/COPY",
+     "status": {"done": "Master data copied"}},
+    {"id": "rules", "title": "Rules for the power flow", "task": "service/VALIDATE",
+     "after": [{"step": "copy"}], "parameters": {"ruleSet": "ready-for-power-flow"}},
+    {"id": "powerflow", "title": "Power flow", "task": "powsybl/POWER_FLOW",
+     "after": [{"step": "rules"}], "parameters": {"tolerance": {"input": "tolerance"}},
+     "require": "ALL", "attempts": 2, "pause": "PT1M", "timeLimit": "PT1H",
+     "status": {"done": "Power flow calculated", "failed": "Power flow failed"}}
+  ],
+  "end": {"done": "Scenario complete", "failed": "Scenario not complete"}
+}
+```
+
+| Member | Rule | Default |
+|---|---|---|
+| `inputs` | The type is `TEXT`, `NUMBER`, `BOOLEAN` or `AUTHORITIES` | None |
+| `after` | The steps before this one. The member `on` contains `done`, `failed` or both. All conditions must apply. If not, the step is skipped. | The start of the run. `on` is `done`. |
+| `parameters` | A constant, or `{"input": "NAME"}` | None |
+| `authorities`, `resultAuthority` | The authorities of the data, and the one of the result. They have the same form as a parameter. | All authorities. The result needs a value if there is more than one. |
+| `require` | Only for a module: `ALL` or `ONE` tells how many scenario times need a result | `ALL` |
+| `attempts`, `pause` | 1 to 10 attempts, and a maximum of 24 hours | 1 attempt, 10 seconds |
+| `timeLimit` | A maximum of 24 hours for a step and for a run | 1 hour for a step, 24 hours for a run |
+| `status`, `end` | Names for persons, for the success and for the failure | None |
+
+The service examines a definition when a person saves it. It reports all problems together, each one with its step. It rejects unknown members, thus a script or an address cannot be in a definition. A module must be in the configuration, but it does not need to answer at this moment. The module examines the names of its parameters when the step starts.
+
+A text in a definition is never code. The service only replaces a parameter that consists completely of `{"input": "NAME"}`.
+
+Covers:
+- `req~workflow-definition~1`
+
+Needs: impl, utest
+
+### Types of Datasets for Workflows
+`dsn~workflow-types~1`
+
+Status: proposed
+
+The member `appliesTo` is `MASTER_DATA` or `SCENARIO`. Each task tells the types in which it can operate:
+
+| Task | Master data | Scenario |
+|---|---|---|
+| `service/VALIDATE` | Yes | Yes |
+| `service/COPY` | No | Yes, only as the first step |
+| `MODULE/POWER_FLOW`, `MODULE/OUTAGES`, `MODULE/CAPACITY` | No | Yes |
+
+A definition with a task of the wrong type is an error when somebody saves it. The message for a calculation names a scenario as the solution.
+
+Only the class `DatasetType` knows the type of a dataset. At this time, a dataset with the graph `cgmes:scenario` is a scenario, and all others are master data. A later change can read a stored type there, without a change of the engine.
+
+The trigger `NEW_SCENARIO` is an error in a definition for master data. Master data has only the trigger `MANUAL`. The study tells the [reasons and the next steps](../studies/workflows-and-modules.md#sequence-of-wf6).
+
+Covers:
+- `req~workflow-types~1`
+
+Needs: impl, utest
+
+### Start of a Run
+`dsn~workflow-start~1`
+
+Status: proposed
+
+| Start | Behavior |
+|---|---|
+| `MANUAL` | `POST /{dataset}/runs` names the workflow, the branch and the inputs. In master data, the branch can be the one of a project. |
+| `NEW_SCENARIO` | `POST /{dataset}/scenarios` with the member `workflow` starts a run and returns the status 202. The definition comes from the source, and its first step is `COPY`. The other members of the request are the values for the copy. |
+
+Without the member `workflow`, the request makes a scenario as before. Thus present clients get the same answer. The page selects the workflow if the source has exactly one with this trigger. The service never starts a workflow that the request does not name.
+
+The run and its first status are in one transaction with the answer. Thus a stop of the service loses no start. A request can contain the member `key` with a text of the client. The same person, dataset and key give the same run again.
+
+Only one run at a time has the status `RUNNING` for each branch. An index of the database makes sure of this. A different run waits as `QUEUED`. A user can edit the branch during a run. A conflict with such a change is a failure of the step.
+
+Covers:
+- `req~workflow-start~1`
+
+Needs: impl, utest
+
+### Runs and Their States
+`dsn~workflow-runs~1`
+
+Status: proposed
+
+The engine keeps its state only in PostgreSQL. With the database address `memory:`, workflows are not available, and a start has the status 503.
+
+| Table | One row for each | Important columns |
+|---|---|---|
+| `workflow_run` | Run | Dataset, branch, copy of the definition, inputs, person, status, time limit |
+| `workflow_step` | Step of a run | Status, attempt, round, token and end of the lease, input commit, result commit, result, error |
+| `workflow_event` | Entry of the [history](#history-of-runs) | Number, run, step, type, text, time |
+
+```mermaid
+stateDiagram-v2
+  [*] --> WAITING
+  WAITING --> READY: all steps before it are complete
+  WAITING --> SKIPPED: its condition does not apply
+  READY --> RUNNING: a server takes it
+  RUNNING --> READY: next attempt
+  RUNNING --> DONE
+  RUNNING --> FAILED
+  READY --> STOPPED: cancel or end of the run
+  RUNNING --> STOPPED: cancel or end of the run
+  WAITING --> STOPPED: cancel or end of the run
+```
+
+A run has the status `QUEUED`, `RUNNING`, `DONE`, `FAILED` or `STOPPED`. If a step fails and no other step has a condition for this failure, the run fails. The engine then stops all open steps.
+
+The class `Progress` decides what follows after each change. It has no database, no clock and no thread. Thus a test can examine many random workflows quickly.
+
+These rules prevent errors with more than one thread or server:
+
+1. Each change of a run first locks its row in `workflow_run`. Thus two parallel steps cannot miss each other.
+2. If a transaction needs two runs of one branch, it locks the branch first.
+3. Only the database supplies the time.
+4. Each transaction writes the status and the entries of the history together.
+
+Covers:
+- `req~workflow-recovery~1`
+- `req~workflow-start~1`
+
+Needs: impl, utest
+
+### Leases and Interruptions
+`dsn~workflow-leases~1`
+
+Status: proposed
+
+Each server looks for `READY` steps one time each second, and immediately after its own changes. It selects them with `SKIP LOCKED`, and gives each attempt a new random token and a lease of 30 seconds (`nmm.workflow-lease`). It renews the lease each 7 seconds. The token permits the report of the result. After a new attempt, the old token has no effect.
+
+| End of an attempt | Effect |
+|---|---|
+| Success, or a result that is a failure | The step is `DONE` or `FAILED` |
+| Technical failure, or time limit of the step | It counts as an attempt. The next one starts after the pause. |
+| No sign of life until the end of the lease | It counts as an interruption. The step starts again immediately, and it fails after the third interruption. |
+| The database or the store does not answer | It does not count. The step starts again until its run reaches the time limit. |
+| Planned stop of the service | The server gives the step back, and it does not count |
+
+After an interruption of the database, all leases are too old at the same moment. Thus each server first renews its own leases, and waits for one lease before it ends the leases of others.
+
+If the work is complete but the database does not answer, the server keeps the result and tries again while its lease applies. If the database rejects the result itself, the step fails. It does not try again.
+
+The setting `nmm.workflow-threads` limits the steps of one server at the same time. The default is 8.
+
+Covers:
+- `req~workflow-recovery~1`
+- `req~workflow-limits~1`
+
+Needs: impl, utest
+
+### Sequence of a Step
+`dsn~workflow-step-sequence~1`
+
+Status: proposed
+
+Each task that changes data does these actions:
+
+1. Read the newest commit of the branch, and store it as the input of the step. All attempts of the same round use this commit.
+2. Wait until the input commit is [permanent](#wait-for-permanent-data).
+3. Open the [operation](versions.md#named-operations) of the step for this attempt. If its commit exists, go to action 7.
+4. Delete the temporary branch and stop the calculations of the attempt before this one. The row of the step contains their identifiers.
+5. Do the work in a new temporary branch. Before the first call of a module, store the identifiers in the row.
+6. Merge the branch with the operation. The store rejects the merge if there is a newer attempt.
+7. Do the actions of the NMM service that follow a commit, for example the entries in the register. Each of them can occur two times without a different result.
+8. Report the result with the token.
+
+The name of an operation is `workflow/RUN/STEP/ROUND`. The round changes only if a person does a complete step again. Without the round, the engine would find the old commit and do nothing.
+
+A conflict in the merge is a result that is a failure. The commit has the person as its author. Its message contains the workflow, the run and the step.
+
+The engine never merges into the branch of master data. The tasks for master data change no data.
+
+Covers:
+- `req~workflow-data~1`
+- `req~workflow-recovery~1`
+
+Needs: impl, utest
+
+### Wait for Permanent Data
+`dsn~workflow-saved~1`
+
+Status: proposed
+
+A step must not depend on a commit that can disappear. Thus the engine asks the class `SavedCommits` before the work of each step. The answer is one of these values:
+
+| Answer | Reaction |
+|---|---|
+| `SAVED` | The step continues |
+| `WAITING` | The step waits. Its page shows "The server saves the data". |
+| `LOST` | The step starts again with the newest commit. This does not count as an attempt. |
+
+At this time, the store answers a change only after the database contains it. Thus the class always returns `SAVED` for a commit that exists. If the store learns to save an import in the background, only this class changes.
+
+A commit of the engine is always permanent, because it has a [named operation](versions.md#named-operations). Thus the step after it does not wait.
+
+Covers:
+- `req~workflow-data~1`
+
+Needs: impl, utest
+
+### Tasks
+`dsn~workflow-tasks~1`
+
+Status: proposed
+
+| Task | Work | How it finds its complete work |
+|---|---|---|
+| `service/COPY` | The [copy of the data](scenarios.md#copy-of-the-data) into a new dataset | The operation in the new dataset. If the dataset exists without this operation, the name is in use, and the step fails. |
+| `service/VALIDATE` | A [validation](validation.md) of the input commit with one rule set, for all authorities and times of the step | The reports about the same commit and the same rules. The task waits for a report in progress and starts no second one. |
+| `MODULE/POWER_FLOW` | A [calculation](power-flow.md#calculations-in-the-nmm-service) of all scenario times, and a merge of its results | The operation in the scenario |
+| `MODULE/OUTAGES`, `MODULE/CAPACITY` | A calculation without a branch | None. A new attempt calculates again. |
+
+- **Scenario times:** a calculation has one run for each time at which an input of the [context](contexts.md#resolution-of-a-context) changes. Results do not add a time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A scenario with one time has one run. The maximum is 1000 times, thus a week with quarter hours (672) is possible.
+- **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. If a set of shapes gave an error, or if necessary data is missing, the step fails.
+- **Modules:** a step uses the same class as a calculation of a user. It needs all scenario times with a result, or one of them with `"require": "ONE"`. If this condition does not apply, the engine saves nothing.
+- **Technical failure:** the module does not answer, or it does not know the calculation after its restart. All other failures of a module are results.
+- **Result:** the row contains only numbers, for example the number of violations, of the times and the highest loading. The complete report about outages or the capacity stays in memory, as for each [calculation](power-flow.md#calculations-in-the-nmm-service).
+- **Limits:** the calculations of a run do not count for the limit of the user.
+
+A module cannot have the name `service` or `person`, because these names belong to the engine. The service does not start with such a name.
+
+Covers:
+- `req~workflow-tasks~1`
+- `req~workflow-data~1`
+
+Needs: impl, utest
+
+### Cancel and Continue
+`dsn~workflow-cancel~1`
+
+Status: proposed
+
+**Cancel.** One transaction sets the run and all open steps to `STOPPED` and increases the number of their attempts. The answer does not wait for anything else. Then the server does these actions in the background:
+
+1. It interrupts its own steps of the run. A different server finds the end when it renews its leases.
+2. It opens the operation with the new attempt. After this, no data can arrive. If the commit came first, the row of the step shows it.
+3. It ends the key, deletes the temporary branch, and stops the calculations in the module.
+
+If the server stops during these actions, the search for old leases repeats them. The next run of the branch starts immediately. A cancel after the end of the run has no effect.
+
+**Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. A step with the task `COPY` cannot get a new round, because its dataset exists.
+
+A run continues with its own copy of the definition. To use a newer definition, the user starts a new run.
+
+Covers:
+- `req~workflow-cancel~1`
+- `req~workflow-continue~1`
+
+Needs: impl, utest
+
+### Rights of a Run
+`dsn~workflow-rights~1`
+
+Status: proposed
+
+| Action | Right |
+|---|---|
+| Read the definitions | "Read" |
+| Change a definition | "Configure" |
+| Start or continue a run | "Edit" |
+| Cancel a run | "Edit" for an own run, and "Configure" for all runs of the dataset |
+
+The graph `cgmes:workflows` has the same [rule for graphs](login.md#permissions-for-graphs) as the other settings. Thus a SPARQL update cannot avoid the right "Configure".
+
+A step operates with the permissions of the person who started the run. If a different person continues it, the permissions of this person apply. The row of the run contains the name, the roles and the groups of the person. The service reads the table of the permissions again for each step. Thus a changed permission applies from the next step. But a changed role in the login server applies only to the next run. The time limit of a run is 24 hours at most, and an administrator can cancel it.
+
+If a person started the run without a login, and the service now has a login, the run fails.
+
+A module gets a [key](power-flow.md#keys-for-calculations) as for a calculation, and no rights of its own.
+
+A user sees a run if this user can see its dataset. Before the copy, the source decides. The inputs are visible only to the person and to users who can read all data. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). The numbers of a result are visible only to a user who can read all data of the step.
+
+Covers:
+- `req~workflow-rights~1`
+
+Needs: impl, utest
+
+### Interface for Workflows
+`dsn~workflow-interface~1`
+
+Status: proposed
+
+| Request | Right | Function |
+|---|---|---|
+| `GET /{dataset}/workflows` | Read | All definitions of the branch `main` |
+| `PUT /{dataset}/workflows/{name}` | Configure | Save one definition. The answer to an incorrect one has the status 400 and the list `problems`. |
+| `DELETE /{dataset}/workflows/{name}` | Configure | Delete the definition. Its runs stay. |
+| `POST /{dataset}/runs` | Edit | [Start a run](#start-of-a-run) with the members `workflow`, `branch`, `inputs` and `key` |
+| `GET /runs` | Read | The runs of all visible datasets, from new to old. The parameters `dataset`, `branch`, `status` and `limit` select them. |
+| `GET /runs/{id}?after=NUMBER` | Read | One run with its steps and its history. With `after`, the answer waits for a maximum of 20 seconds until there is a newer entry in the history. |
+| `POST /runs/{id}/stop` | Edit or Configure | [Cancel](#cancel-and-continue) |
+| `POST /runs/{id}/continue` | Edit | Continue, with the optional member `from` |
+
+The address of a run does not contain the dataset, because the dataset does not exist before the copy.
+
+A user can have 20 open runs (`nmm.max-workflow-runs`). The next start gets the status 429. An action that does not agree with the status of the run gets the status 409. The service deletes a run 90 days after its end (`nmm.workflow-retention`). If somebody deletes a dataset, the service cancels its open runs and deletes all of its runs.
+
+Covers:
+- `req~workflow-definition~1`
+- `req~workflow-start~1`
+- `req~workflow-limits~1`
+- `req~workflow-rights~1`
+
+Needs: impl, utest
+
+### History of Runs
+`dsn~workflow-history~1`
+
+Status: proposed
+
+Each entry has a number that increases. A transaction can get a small number and end late. A client that already has a larger number would then miss this entry. Thus each transaction that writes entries holds a common lock of the database. Before a reader selects the entries, it takes the lock alone for a moment. All smaller numbers are then complete.
+
+A long transaction of a different function, for example an import, does not have this lock. Thus it does not stop the readers.
+
+The entries contain the status names of the definition, failed attempts with their reasons, and the persons. They contain no data of the grid. The page of a run uses them now. Subscriptions for other systems [come later](../studies/workflows-and-modules.md#events-for-other-systems).
+
+Covers:
+- `req~workflow-history~1`
+
+Needs: impl, utest
+
+### Random Stops
+`dsn~workflow-stops~1`
+
+Status: proposed
+
+Two programs examine the [conditions](../adr/0032-operate-workflows-with-an-own-engine.md#conditions) of the decision:
+
+| Program | Content | Duration |
+|---|---|---|
+| Unit test | Two engines on one PostgreSQL. The test ends their connections, freezes them, and stops their steps at random points. | Approximately 10 seconds |
+| `tests/containers/workflow-stops.py` | The complete system. It stops the container of the NMM service, of the store, of the database or of a module with the signal `KILL`, at random times. | One minute of stops in each CI run, or a period that a person selects |
+
+Each program shows its start value for the random numbers, thus a person can repeat it. After the stops, these conditions must apply:
+
+- Each run ends without help, and with the expected status.
+- Each step that changes data has exactly one commit. No step is without its commit.
+- The data is equal to the data of a run without stops.
+- No temporary branch, open calculation or open lease stays.
+- The database reports no deadlock.
+
+Covers:
+- `req~workflow-recovery~1`
+- `req~workflow-data~1`
+
+Needs: impl, utest
