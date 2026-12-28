@@ -1648,7 +1648,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~8]
+// [utest->dsn~ui-calculation~9]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(150_000)
@@ -1879,7 +1879,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
 })
 
 // [utest->dsn~ui-calculation-overview~1]
-// [utest->dsn~ui-calculation~8]
+// [utest->dsn~ui-calculation~9]
 test('a user can stop and discard calculations in the overview', async ({ page }) => {
   const { problems, heading, table } = start(page, 'overview')
   const times = { all: 1000, waiting: 688, active: 0, done: 312, failed: 0, stopped: 0, first: '2026-01-01T00:30:00Z', last: '2026-02-11T15:30:00Z' }
@@ -1920,7 +1920,70 @@ test('a user can stop and discard calculations in the overview', async ({ page }
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-// [utest->dsn~ui-calculation~8]
+// [utest->dsn~ui-critical-times~1]
+test('a user can find the critical times of a calculation', async ({ page, browserName }) => {
+  // The calculations of all browsers wait for the same module.
+  test.setTimeout(180_000)
+  const { problems, dataset, table } = start(page, `critical-${browserName}`)
+  const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
+  const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
+  const result = page.getByRole('region', { name: 'Result', exact: true })
+  await test.step('load hours, quarter hours, a gap, and a time without a solution', async () => {
+    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+    for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
+    await send('POST', `/${dataset}/cimxml?kind=common`, zip('common'), 'application/zip')
+    await send('POST', `/${dataset}/cimxml`, zip('grids'), 'application/zip')
+    const state = unzip(zip('grids'), 'Svedala_SSH')
+    // The time in UTC, the factor for all loads, and the factor for the limits of the currents. One transformer has an overload with the usual limits.
+    const times = [['00:00', 1, 2], ['01:00', 1, 1], ['02:00', 1.02, 1], ['02:15', 1.01, 1], ['02:30', 1, 2], ['02:45', 9, 1], ['06:00', 1, 1], ['07:00', 1, 2]]
+    for (const [index, [clock, load, limit]] of times.entries()) {
+      await send('POST', `/${dataset}/cimxml`, state.replace(/(FullModel rdf:about=")[^"]*/, `$1urn:uuid:40000000-0000-4000-8000-0000000000${10 + index}`).replace(/(Model\.scenarioTime>)[^<]*/, `$12030-01-01T${clock}:00Z`)
+        .replace(/(<cim:EnergyConsumer\.[pq]>)([^<]*)/g, (_, tag, value) => `${tag}${Number(value) * load}`)
+        .replace(/(<cim:CurrentLimit\.value>)([^<]*)/g, (_, tag, value) => `${tag}${Number(value) * limit}`), 'application/xml')
+    }
+  })
+  await test.step('calculate the times of the day', async () => {
+    await page.goto(`/?dataset=${dataset}&view=calculation&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
+    await page.getByLabel('Times').selectOption({ label: 'The 8 times of 2030-01-01' })
+    await page.getByRole('button', { name: 'Calculate the power flow', exact: true }).click()
+    await expect(page.getByText('8 of 8 times complete, 1 without a result.')).toBeVisible({ timeout: 90_000 })
+  })
+  await test.step('see the worst time and the duration', async () => {
+    // 01:00 to 02:30 and one hour from 06:00. The solved times are 2.75 h and 2 h.
+    await expect(result.locator('.figures')).toContainText(/Highest loading \(%\)\s*1\d\d.*Duration of violated limits \(h\)\s*[\d.]+ of 4.75/)
+    await expect(result.getByText(/^No result: 03:45 to 04:00\./)).toBeVisible()
+    await expect(result.getByText(/^The calculation contains no times for: 04:00 to 07:00\./)).toBeVisible()
+    await expect(result.getByText(/^Worst time 2030-01-01 03:00: highest loading 1\d\d\.\d %/)).toBeVisible()
+    const objects = table('Objects with a violated limit')
+    const row = objects.getByRole('row').filter({ hasText: 'Overload' }).first()
+    await expect(row).toContainText('02:00 to 03:30')
+    await expect(row).toContainText('07:00 to 08:00')
+    await expect(row.getByRole('cell').nth(3)).toHaveText('2.5')
+    // The table begins with the worst time, and the time without a result is at the end.
+    const times = table('Results of the times').getByRole('rowheader')
+    await expect(times.first()).toHaveText('2030-01-01 03:00')
+    await expect(times.last()).toHaveText('2030-01-01 03:45')
+    await page.getByLabel('Sequence').selectOption({ label: 'By time' })
+    await expect(times.first()).toHaveText('2030-01-01 01:00')
+  })
+  await test.step('select a time with the keyboard', async () => {
+    const line = page.getByRole('slider', { name: 'Time in the diagram' })
+    await line.focus()
+    await page.keyboard.press('Home')
+    await expect(line).toHaveAttribute('aria-valuetext', /^2030-01-01 01:00: highest loading \d+\.\d %, /)
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+    await expect(line).toHaveAttribute('aria-valuetext', '2030-01-01 03:45: no result')
+    await expect(result.getByRole('button', { name: /^Open the result at/ })).toHaveCount(0)
+    await line.click({ position: { x: 3, y: 60 } })
+    await expect(result.getByText(/^Selected time 2030-01-01 01:00/)).toBeVisible()
+    await result.getByRole('button', { name: 'Open the result at 2030-01-01 01:00' }).click({ timeout: 30_000 })
+    await expect(page.getByText('You see the result of the power flow of')).toBeVisible()
+    expect(page.url()).toContain('scenarioTime=2030-01-01T00')
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-calculation~9]
 test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
   await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))
   await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))

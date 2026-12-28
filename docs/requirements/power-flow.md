@@ -291,6 +291,22 @@ Covers:
 
 Needs: dsn
 
+### Critical Times of a Study
+`req~critical-times~1`
+
+Status: approved
+
+After a power flow for many times, the user must see at which time the grid has the largest problem. The user must also see how long each limit is violated, with the start, the end and the worst value of each period.
+
+If the result does not contain a value for a time, the user must see this. The server must not replace such a value.
+
+Rationale: An overload for a quarter of an hour needs a different action than an overload for a complete day.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Overview of the Calculations
 `req~calculation-overview~1`
 

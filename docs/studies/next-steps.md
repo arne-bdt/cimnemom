@@ -147,7 +147,7 @@ The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and
 
 | Steps | Place | Reason |
 |---|---|---|
-| VT1 | At any time | It needs no new query and no types of datasets |
+| VT1 | Complete | It needed no new query and no types of datasets |
 | VT2, VT3 | After SZ7 | A study with 24 hours from files is then quick to make, and one form replaces 24 |
 | VT4 | Before SZ4 | The demonstration with 35 grids can then measure it |
 | VT5, VT6 | After VT3 and VT4 | They use the same table and the same list of changes |

@@ -271,7 +271,11 @@ The duration, the parameters and other numbers are below "Details".
 
 To examine the [failure of single elements](./power-flow#what-if-a-line-fails), select "Outages (N-1)" as the calculation. The result is a list with the most serious outages first. It changes no data. While the module works, a bar shows how many outages are complete.
 
-If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
+If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include some or all of them. One failure does not stop the other times.
+
+After a power flow for many times, a second question is: how long? A line shows the highest loading at each time. Below it, each object with a violated limit has bars from the start to the end of the problem, with the worst value. The table of the times begins with the worst one, not with midnight. Click on the line, or move with the arrow keys, and open the grid at this time.
+
+Two warnings. An object without a bar is not necessarily far from its limit: the result names only what is above it. And if a time has more than 50 problems, only the largest ones are in the list. The page then says that the bars are not complete.
 
 A whole day needs some time, and you do not have to wait on this page. The tab "Your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
 

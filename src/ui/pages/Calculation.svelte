@@ -4,6 +4,7 @@
   import { may, mayChange, whoChanges } from '../lib/access.js'
   import * as calculations from '../lib/calculations.js'
   import { merge } from '../lib/changes.js'
+  import { criticalTimes, figuresOfTimes } from '../lib/criticaltimes.js'
   import { writeOther } from '../lib/differences.js'
   import * as model from '../lib/model.js'
   import { rememberGrid } from '../lib/projects.js'
@@ -14,13 +15,13 @@
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import Capacities from '../parts/Capacities.svelte'
+  import CriticalTimes from '../parts/CriticalTimes.svelte'
   import Figures from '../parts/Figures.svelte'
   import Outages from '../parts/Outages.svelte'
   import Parameters from '../parts/Parameters.svelte'
   import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
-  import Table from '../parts/Table.svelte'
-  import Time from '../parts/Time.svelte'
+  import TimeResults from '../parts/TimeResults.svelte'
   import Violations from '../parts/Violations.svelte'
   let { selection, data, navigate, reload, settings } = $props()
   const setting = $derived(settingOf(settings.list, CALCULATION))
@@ -229,9 +230,13 @@
   {const values = $derived(calculations.valuesOfRuns(shown.runs))}
   {const outages = $derived(calculations.outagesOfRuns(shown.runs))}
   {const capacities = $derived(calculations.capacitiesOfRuns(shown.runs))}
-  {const figures = $derived(calculations.figuresOf(shown))}
+  <!-- The other functions examine something else: their reports have their own worst times. -->
+  {const critical = $derived(calculations.isReport(shown) ? null : criticalTimes(shown.runs))}
+  {const figures = $derived(critical ? figuresOfTimes(shown, critical) : calculations.figuresOf(shown))}
   {const part = $derived(calculations.isDone(shown) ? null : calculations.partOf(shown))}
   {const inputs = $derived((item) => link({ view: 'object', object: item.object, at: `commit=${shown.commit}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? run.scenarioTime ?? '' }))}
+  {const isStored = $derived(shown.status === 'DONE' && Boolean(shown.branch))}
+  {const linkOfResult = $derived((item) => calculations.isReport(shown) ? inputs(item) : isStored ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : '')}
   {const drawing = $derived((item) => link(drawingOf(shown, run, item)))}
   <section aria-label="Result">
     <h2>Result: {calculations.titleOf(shown.request.function, shown.created)}</h2>
@@ -282,16 +287,15 @@
     </details>
     {#if outages}<Outages runs={shown.runs} linkOf={inputs} {drawing} />{/if}
     {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} hasMore={calculations.hasMorePlaces(shown.runs)} linkOf={inputs} />{/if}
-    <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || shown.status === 'DONE' && shown.branch ? drawing : null} linkOf={(item) => calculations.isReport(shown) ? inputs(item) : shown.status === 'DONE' && shown.branch ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : ''} />
-    {#if progress.all > 1}
-      <h3>Times</h3>
-      <Table label="Results of the times" columns={['Time', 'Status', ...values.different.map(({ name, unit, isNumber }) => ({ text: unit ? `${name} (${unit})` : name, isNumber })), '']}>
-        {#each shown.runs as item, index (item.id)}
-          <tr><th scope="row"><Time time={item.scenarioTime} /></th><td><span class={calculations.statusKind(item)}>{calculations.statusText(item)}</span>{item.problem ? ` – ${item.problem}` : ''}</td>
-            {#each values.different as { name, isNumber } (name)}<td class={{ number: isNumber }}>{calculations.valueOfRun(item, name)}</td>{/each}
-            <td>{#if item.status === 'DONE' && shown.branch}<button type="button" class="plain" onclick={() => open(shown, item, 'objects')}>Open<span class="hidden"> the result of {model.showTime(item.scenarioTime)}</span></button>{:else if item.status === 'FAILED' && index}<button type="button" class="plain" onclick={() => compare(shown, item)}>Compare<span class="hidden"> {model.showTime(item.scenarioTime)}</span> with the time before</button>{/if}</td></tr>
-        {/each}
-      </Table>
+    {#if critical}
+      <CriticalTimes {critical} linkOf={linkOfResult} onopen={() => remember(shown)}>
+        {#snippet actions({ run: item, time })}{#if isStored && item.status === 'DONE'}
+          <Button size="small" kind="tertiary" on:click={() => open(shown, item, 'objects')}>Open the result<span class="hidden">{` at ${model.showTime(time)}`}</span></Button>
+          <Button size="small" kind="ghost" on:click={() => { remember(shown); navigate(drawingOf(shown, item)) }}>Show on a diagram</Button>
+        {/if}{/snippet}
+      </CriticalTimes>
     {/if}
+    <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || isStored ? drawing : null} linkOf={linkOfResult} hasPeriods={Boolean(critical)} />
+    {#if progress.all > 1}<TimeResults calculation={shown} {critical} columns={values.different} onopen={(item) => open(shown, item, 'objects')} oncompare={(item) => compare(shown, item)} />{/if}
   </section>
 {/if}

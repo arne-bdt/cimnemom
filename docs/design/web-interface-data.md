@@ -308,7 +308,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~8`
+`dsn~ui-calculation~9`
 
 Status: approved
 
@@ -334,15 +334,15 @@ The key figures are large and come first:
 | Outages | Outages with a problem, without a solution, with violated limits, and with lost load |
 | Capacity | Places without capacity, and places with the largest power |
 
-A module can also tell how many generators or tap changers do not reach their voltage. This number is a key figure too. For many times, a key figure shows its largest value and the time of this value. All other values are in closed details, together with the data, the module, the parameters and the duration of each step.
+A module can also tell how many generators or tap changers do not reach their voltage. This number is a key figure too. For many times, a key figure shows its largest value and the time of this value. A power flow for many times has [other key figures](#critical-times). All other values are in closed details, together with the data, the module, the parameters and the duration of each step.
 
 While a calculation operates, the page shows a bar if it knows two numbers. For many times, these are the complete times and all times. For one time, the numbers come from the message of the module, for example "63 of 182 outages". Without such a message, the page shows only the step.
 
 While the calculation operates, the user can stop it. The page then shows the values of the complete times. The user can discard a stopped calculation, but cannot open or adopt it.
 
-For many scenario times, the page offers one time, each day, and all times. It shows how many times are complete, and a table with one row for each time. A value that is the same for all times is above the table.
+For many scenario times, the page offers one time, each day, and all times. It shows how many times are complete, and a table with one row for each time. The first 25 rows are visible. A value that is the same for all times is above the table.
 
-The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time and the number of its times. The first 20 rows are visible. If the module did not examine the limits, there is no table. If all values have the same unit, the unit is in the header.
+The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time. The number of its times is only there if the page does not show the [periods](#critical-times). The first 20 rows are visible. If the module did not examine the limits, there is no table. If all values have the same unit, the unit is in the header.
 
 Each row has a link to a [drawing](web-interface-diagrams.md#drawing-of-an-object) of the object. The button "Show on a diagram" opens the drawing of the largest violation. The colors then show the loading, or the voltage if the problem is a voltage.
 
@@ -366,6 +366,48 @@ Covers:
 - `req~calculation-outages~1`
 - `req~calculation-capacity~1`
 - `req~calculation-times~1`
+
+Needs: impl, utest
+
+### Critical Times
+`dsn~ui-critical-times~1`
+
+Status: approved
+
+After a power flow for more than one time, the page "Calculations" shows when the limits are violated. It uses only the result that it already has. For outages and the capacity, this part is absent, because their reports examine something else.
+
+**Key figures:** the highest loading with its time, the number of objects with a violated limit, and the duration of violated limits in hours. The duration also shows the number of hours with a result.
+
+**Duration of a time:** the page has only the scenario times. These rules apply:
+
+1. A time counts until the next time, and for one hour at most.
+2. A distance is a gap if it is longer than one hour, or longer than the distances next to it. The time before a gap counts as long as the time before it. The same applies to the last time.
+3. If all times are more than one hour apart, no duration is known. The page then tells the number of times.
+
+The calculation uses UTC. Thus a day with a change of the clocks has 23 or 25 hours. The page names each gap. Without other information, one hour between quarter hours looks like three missing times. Then the duration is too short, and not too long.
+
+**Line:** each time of the result contains the highest loading of all equipment, also without a violated limit. The line has steps, because a value applies until the next time. It has no part for a time without a value. The diagram also shows the limit of 100 %. A click or the arrow keys select a time. The text below the diagram tells its values, and two buttons open the result at this time. At first, the worst time is selected.
+
+**Bars:** each violated limit has one row with its worst value, its worst time, its duration and one bar for each period. The start, the end and the worst value of each period are also there as text. A period ends at a gap and at a time without a result. The first 20 rows are visible.
+
+**What the result does not tell:**
+
+| Case | What the page shows |
+|---|---|
+| No result | An area with the sign "–", the period and the reason |
+| Not yet calculated, or stopped | An area with the sign "…" |
+| The module did not examine the limits | An area with the sign "?" |
+| The time has more violated limits than its [list](power-flow.md#interface-of-a-module) | An area with the sign "?" for each object that is not in the list. The numbers have the sign "≥", and a text tells that the bars are not complete |
+| No loading in the result | A text in place of the line |
+
+A text tells that no bar does not mean a low loading.
+
+**Table of the times:** after the end of the calculation, it starts with the worst time. Overloads come first, then the number of violated limits, then the loading. Times without a result are at the end. The user can select the sequence by time.
+
+The line and the bars have the same axis. A gap is a narrow space there, because the times of a study can be years apart.
+
+Covers:
+- `req~critical-times~1`
 
 Needs: impl, utest
 

@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This concept describes tables, diagrams and forms that show and change the values of a study at all its times. An agent wrote it. It is not a specification, and nothing of it is in the code. All content is a **proposal**, except the [idea of the project owner](#the-idea-of-the-project-owner).
+This concept describes tables, diagrams and forms that show and change the values of a study at all its times. An agent wrote it. It is not a specification. Step VT1 is [complete](../design/web-interface-data.md#critical-times), and nothing else is in the code. All other content is a **proposal**, except the [idea of the project owner](#the-idea-of-the-project-owner).
 
 "Study" is the new name of a scenario. See the concept for [master data and studies](master-data-and-scenarios.md).
 
@@ -33,6 +33,8 @@ The [rules for a study](master-data-and-scenarios.md#rules-of-the-project-owner)
 | Compare two versions of a study | Two selected times | **F. Compare over time**, on the page "Compare" |
 
 ### A. Critical times
+
+This view is available. Its [design](../design/web-interface-data.md#critical-times) contains the details and applies where it is different.
 
 - A line shows the highest loading at all times, with its limit. A gap in the line is a time without a solution.
 - Below it, each object with a violated limit has bars. A bar shows the start, the end and the worst value.
@@ -180,7 +182,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
-| VT1 | View A | Find the worst time and the duration of each problem | S | – |
+| VT1 (complete) | View A | Find the worst time and the duration of each problem | S | – |
 | VT2 | The table with times, the answer of the service for several times, view B | See one object at all times | M | – |
 | VT3 | Views C and D | Change one object for a period with one form | M | VT2 |
 | VT4 | View E for reading: numbers, colors, lines, sums and gaps | Find patterns and missing values | M | VT2 |
@@ -195,7 +197,7 @@ VT1 to VT3 have the largest benefit for their size. The absence of time controls
 
 | Number | Question | Recommendation |
 |---|---|---|
-| 1 | Is the sequence VT1 to VT8 correct for you? | Yes. Start with VT1, because it needs no new query |
+| 1 | Is the sequence VT1 to VT8 correct for you? | Yes. The project owner agreed to start with VT1, and it is complete |
 | 2 | Which view of many objects is the first one in a study: at one time, or over time? | At one time, as today. After that, the last choice of the user |
 | 3 | What does an hour show if the data has quarter hours? | The value at the full hour with the mark ▲. For results, the worst quarter hour. A mean is a number that is not in the data |
 | 4 | Is the default of the form "only this time"? | Yes. For a new object, all times, because an object without operating data is an error |

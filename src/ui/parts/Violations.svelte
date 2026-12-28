@@ -4,8 +4,8 @@
   import { showNumber } from '../lib/units.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. */
-  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits' } = $props()
+  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. If the page shows the periods above, the number of times is not necessary. */
+  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits', hasPeriods = false } = $props()
   const FIRST = 20
   const found = $derived(calculations.limitsOfRuns(runs))
   const isMany = $derived(runs.length > 1)
@@ -22,13 +22,13 @@
   {#if !found.length}<p class="good">The result agrees with all limits in the data.</p>
   {:else}
     <Table label={title} columns={['Object', ...drawing ? ['Diagram'] : [], 'Problem', withUnit('Value'), withUnit('Limit'), ...unit ? [] : ['Unit'], { text: 'Value / limit (%)', isNumber: true },
-      ...hasTime ? [{ text: 'Permitted for (min)', isNumber: true }] : [], ...isMany ? ['Worst time', { text: 'Number of times', isNumber: true }] : []]}>
+      ...hasTime ? [{ text: 'Permitted for (min)', isNumber: true }] : [], ...isMany ? ['Worst time'] : [], ...isMany && !hasPeriods ? [{ text: 'Number of times', isNumber: true }] : []]}>
       {#each rows as item (item.object + item.kind)}
         {const address = $derived(linkOf(item))}
         <tr><th scope="row">{#if address}<a href={address} onclick={onopen}>{item.name}</a>{:else}{item.name}{/if}</th>{#if drawing}<td><a href={drawing(item)} onclick={onopen}>Show<span class="hidden">{` ${item.name} on a diagram`}</span></a></td>{/if}<td>{calculations.problemText(item)}</td>
           <td class="number">{showNumber(String(item.value))}</td><td class="number">{showNumber(String(item.limit))}</td>{#if !unit}<td>{item.unit}</td>{/if}<td class="number">{item.percent.toFixed(1)}</td>
           {#if hasTime}<td class="number">{item.permittedSeconds === null ? '' : showNumber(String(item.permittedSeconds / 60))}</td>{/if}
-          {#if isMany}<td><Time time={item.time} /></td><td class="number">{item.times}</td>{/if}</tr>
+          {#if isMany}<td><Time time={item.time} /></td>{#if !hasPeriods}<td class="number">{item.times}</td>{/if}{/if}</tr>
       {/each}
     </Table>
     {#if found.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
