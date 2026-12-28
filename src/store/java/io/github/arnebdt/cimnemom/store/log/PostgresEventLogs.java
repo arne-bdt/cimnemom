@@ -189,7 +189,7 @@ public final class PostgresEventLogs implements EventLogs {
         });
     }
 
-    // [impl->dsn~delete-data~2]
+    // [impl->dsn~delete-data~3]
     @Override
     public boolean delete(String name) {
         return delete(connection -> {
@@ -241,7 +241,7 @@ public final class PostgresEventLogs implements EventLogs {
     }
 
     /** Delete the snapshots and the changes of commits. */
-    // [impl->dsn~delete-data~2]
+    // [impl->dsn~delete-data~3]
     private static void deleteCommits(Connection connection, String condition, Object... parameters) throws SQLException {
         deleteSnapshots(connection, condition, parameters);
         deleteContents(connection, delete(connection, "delta", condition, "additions, deletions", parameters));

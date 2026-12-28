@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
+import io.github.arnebdt.cimnemom.nmm.workflow.Workflows;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -40,8 +41,10 @@ class DatasetController {
     private final Validations queue;
     private final ChangeSets sets;
     private final Datasets datasets;
+    private final Workflows workflows;
 
-    DatasetController(StoreClient store, Register register, Users users, ChangeSets sets, Validations queue, Datasets datasets) {
+    DatasetController(StoreClient store, Register register, Users users, ChangeSets sets, Validations queue, Datasets datasets, Workflows workflows) {
+        this.workflows = workflows;
         this.datasets = datasets;
         this.queue = queue;
         this.sets = sets;
@@ -54,10 +57,13 @@ class DatasetController {
     @DeleteMapping("/datasets/{name}")
     ResponseEntity<Void> delete(@PathVariable String name, HttpServletRequest request) {
         var user = users.current();
-        if (!user.has(Right.CONFIGURE) && !Scenario.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Scenario.GRAPH), user.name())) {
+        if (!user.has(Right.CONFIGURE) && !Scenario.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Scenario.GRAPH), user.name()) && !workflows.madeEmpty(name)) {
             throw new VersionException(Code.FORBIDDEN, "You can delete only the scenarios that you made. A model administrator can delete each dataset.");
         }
+        // A step must not save data after the deletion.
+        workflows.cancelAll(name);
         datasets.delete(name, Requests.headers(request));
+        workflows.forget(name);
         return ResponseEntity.noContent().build();
     }
 

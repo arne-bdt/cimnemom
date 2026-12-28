@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
+import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
@@ -78,6 +79,12 @@ class NmmErrors extends Errors {
         var problem = problem(HttpStatus.BAD_REQUEST, "invalid", e.getMessage());
         problem.setProperty("problems", e.problems());
         return send(problem, response, e);
+    }
+
+    @ExceptionHandler
+    ResponseEntity<Object> database(DatabaseException e, HttpServletResponse response) {
+        LOG.error("Error in the database", e);
+        return send(problem(HttpStatus.SERVICE_UNAVAILABLE, "database", "The database is not available. After a change, read the history before you try again."), response, e);
     }
 
     @ExceptionHandler

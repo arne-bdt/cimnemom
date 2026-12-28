@@ -18,12 +18,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -43,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A calculation has one run for each scenario time. The module decides how many runs operate at the same time.
  */
-// [impl->dsn~calculations~6]
+// [impl->dsn~calculations~7]
 @Component
 public class Calculations implements DisposableBean {
 
@@ -152,7 +154,50 @@ public class Calculations implements DisposableBean {
         }
     }
 
+    /**
+     * What a different process needs to end a calculation.
+     *
+     * @param branch the temporary branch, or null
+     * @param runs   the identifiers for the module
+     */
+    public record Traces(UUID calculation, String module, String branch, List<UUID> runs) {
+    }
+
+    /** Keeps the identifiers before the module gets its first request. */
+    public interface Keeper {
+        void keep(Traces traces) throws InterruptedException;
+    }
+
+    /** What a failure tells about its cause. */
+    public enum Sign {
+        /** All programs operated. */
+        NONE,
+        /** The module, the store or this service stopped or gave an error during the calculation. A repetition can help. */
+        STOP,
+        /** The module does not answer. */
+        SILENCE
+    }
+
+    /** The end of a calculation for a workflow. */
+    public record End(Calculation calculation, Sign sign) {
+    }
+
     private record NewBranch(String from, boolean temporary) {
+    }
+
+    /** Collects the signs of the parallel runs of one calculation. */
+    private static final class Signs {
+        private final Duration patience;
+        private volatile Sign sign = Sign.NONE;
+
+        /** @param patience how long a module can give no answer, or null for some attempts */
+        private Signs(Duration patience) {
+            this.patience = patience;
+        }
+
+        private boolean isTooLong(int failures, Instant first) {
+            return patience == null ? failures >= ATTEMPTS : Instant.now().isAfter(first.plus(patience));
+        }
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(Calculations.class);
@@ -162,6 +207,9 @@ public class Calculations implements DisposableBean {
     private static final int MIN_ENTRIES = 100;
     /** A module can be busy for a moment. */
     private static final int ATTEMPTS = 3;
+    /** A workflow waits for the restart of a module. */
+    private static final Duration PATIENCE = Duration.ofMinutes(5);
+    private static final Duration PAUSE = Duration.ofSeconds(1);
     /** The requests that stop runs at the same time. */
     private static final int PARALLEL = 20;
     /** The service must end before the platform stops its process. */
@@ -176,6 +224,8 @@ public class Calculations implements DisposableBean {
     private final int maxCalculations;
     /** The keys of the open calculations. They are not in the status, because a client gets the status. */
     private final Map<UUID, String> openKeys = new ConcurrentHashMap<>();
+    /** The open calculations of workflows. The limit of the user does not apply to them. */
+    private final Set<UUID> ofWorkflows = ConcurrentHashMap.newKeySet();
     private final Tasks<Calculation> all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size, MAX_ENTRIES);
 
     Calculations(ModuleClient modules, StoreClient store, Users users, CalculationKeys keys, NmmSettings settings) {
@@ -189,12 +239,56 @@ public class Calculations implements DisposableBean {
 
     /** @param from the name of the branch, or null if the user selected a commit */
     public Calculation start(String dataset, String from, UUID commit, Request request) {
-        if (request.scenarioTimes().size() > MAX_TIMES) {
-            throw new VersionException(Code.INVALID, "A calculation can have " + MAX_TIMES + " times at most.");
-        }
         var module = modules.describe(request.module());
         if (!module.available()) {
             throw new VersionException(Code.NOT_LOADED, "The module " + module.name() + " does not answer.");
+        }
+        var calculation = prepare(dataset, from, commit, request, module, "");
+        if (!add(calculation)) {
+            deleteBranch(calculation);
+            throw new VersionException(Code.TOO_MANY, "You have " + maxCalculations + " open calculations. Wait for the end of one, or stop one.");
+        }
+        try {
+            send(calculation, makeKey(calculation), modules::start);
+        } catch (RuntimeException e) {
+            // After a stop, the user does not need this error.
+            if (isOpen(calculation.id())) {
+                remove(calculation);
+                throw e;
+            }
+        }
+        Thread.ofVirtual().name("calculation-" + calculation.id()).start(() -> follow(calculation, new Signs(null)));
+        var newest = all.get(calculation.id());
+        return newest == null ? calculation.stopped() : newest.withoutReports();
+    }
+
+    private interface Starter {
+        void start(String module, UUID id, ModuleClient.Request request);
+    }
+
+    /** Send all runs to the module. The user can stop the calculation during this. */
+    private void send(Calculation calculation, String key, Starter starter) {
+        var request = calculation.request();
+        for (var run : calculation.runs()) {
+            if (!isOpen(calculation.id())) {
+                break;
+            }
+            try {
+                starter.start(request.module(), run.id(), new ModuleClient.Request(calculation.dataset(), calculation.commit().toString(), calculation.branch(), request.authorities(),
+                        run.scenarioTime(), request.authority(), request.incomplete(), key, calculation.message(), request.parameters(), request.function()));
+            } finally {
+                // The module possibly got the stop before the start.
+                if (!isOpen(calculation.id())) {
+                    modules.stop(request.module(), run.id());
+                }
+            }
+        }
+    }
+
+    /** Make the identifiers and the branch. The module does not know the calculation now. */
+    private Calculation prepare(String dataset, String from, UUID commit, Request request, ModuleClient.Module module, String note) {
+        if (request.scenarioTimes().size() > MAX_TIMES) {
+            throw new VersionException(Code.INVALID, "A calculation can have " + MAX_TIMES + " times at most.");
         }
         if (!module.functions().contains(request.function())) {
             throw new VersionException(Code.INVALID, "The module " + module.name() + " does not have the function " + request.function() + ".");
@@ -204,50 +298,140 @@ public class Calculations implements DisposableBean {
         var branch = request.function() == Function.POWER_FLOW ? makeBranch(dataset, commit) : null;
         var runs = request.scenarioTimes().stream().map(time -> new Run(UUID.randomUUID(), time, Status.WAITING, null, null)).toList();
         var now = Instant.now();
-        var id = Uuid7.create(now);
-        var calculation = new Calculation(id, dataset, request, module.version(), user.name(), now, null, null, from == null ? commit.toString() : from,
-                commit, branch, message(module, commit, request), Status.WAITING, 0, runs);
-        if (!add(calculation)) {
-            deleteBranch(calculation);
-            throw new VersionException(Code.TOO_MANY, "You have " + maxCalculations + " open calculations. Wait for the end of one, or stop one.");
-        }
-        var key = keys.create(user, dataset, commit.toString(), branch);
-        openKeys.put(id, key);
-        if (!isOpen(id)) {
+        return new Calculation(Uuid7.create(now), dataset, request, module.version(), user.name(), now, null, null, from == null ? commit.toString() : from,
+                commit, branch, note + message(module, commit, request), Status.WAITING, 0, runs);
+    }
+
+    private String makeKey(Calculation calculation) {
+        var key = keys.create(users.current(), calculation.dataset(), calculation.commit().toString(), calculation.branch());
+        openKeys.put(calculation.id(), key);
+        if (!isOpen(calculation.id())) {
             // The user stopped the calculation at this moment.
-            endKey(id);
+            endKey(calculation.id());
         }
+        return key;
+    }
+
+    // Calculations of workflows
+
+    /**
+     * Calculate for a workflow, and wait for the end. A short stop of the module is no error. The temporary branch stays if one of the
+     * times has a result.
+     *
+     * @param note   the start of the message for the commits
+     * @param keeper gets the identifiers before the module knows the calculation
+     */
+    // [impl->dsn~calculations~7]
+    // [impl->dsn~workflow-tasks~1]
+    public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper) throws InterruptedException {
+        var module = await(request.module());
+        var calculation = prepare(dataset, from, commit, request, module, note);
+        var isStarted = false;
         try {
-            for (var run : runs) {
-                if (!isOpen(id)) {
-                    break;
-                }
-                try {
-                    modules.start(module.name(), run.id(), new ModuleClient.Request(dataset, commit.toString(), branch, request.authorities(), run.scenarioTime(), request.authority(),
-                            request.incomplete(), key, calculation.message(), request.parameters(), request.function()));
-                } finally {
-                    // The module possibly got the stop before the start.
-                    if (!isOpen(id)) {
-                        modules.stop(module.name(), run.id());
-                    }
-                }
+            keeper.keep(new Traces(calculation.id(), request.module(), calculation.branch(), calculation.runs().stream().map(Run::id).toList()));
+            ofWorkflows.add(calculation.id());
+            all.add(calculation.id(), calculation);
+            var signs = new Signs(PATIENCE);
+            var key = makeKey(calculation);
+            send(calculation, key, (name, id, content) -> startPatiently(name, id, content, calculation.id()));
+            follow(calculation, signs);
+            if (Thread.interrupted()) {
+                throw new InterruptedException();
             }
-        } catch (RuntimeException e) {
-            // After a stop, the user does not need this error.
-            if (isOpen(id)) {
-                remove(calculation);
-                throw e;
+            isStarted = true;
+            var last = all.get(calculation.id());
+            // Without an entry, a user deleted it.
+            return new End(last == null ? calculation.stopped() : last, signs.sign);
+        } finally {
+            ofWorkflows.remove(calculation.id());
+            if (!isStarted) {
+                discard(calculation);
             }
         }
-        Thread.ofVirtual().name("calculation-" + id).start(() -> follow(calculation));
-        var newest = all.get(id);
-        return newest == null ? calculation.stopped() : newest.withoutReports();
+    }
+
+    /** Stop everything, also in a thread that somebody interrupted. The HTTP client does not send a request in such a thread. */
+    private void discard(Calculation calculation) {
+        Thread.ofVirtual().name("discard-" + calculation.id()).start(() -> {
+            if (all.get(calculation.id()) == null) {
+                deleteBranch(calculation);
+            } else {
+                remove(calculation);
+            }
+        });
+    }
+
+    private ModuleClient.Module await(String name) throws InterruptedException {
+        var end = Instant.now().plus(PATIENCE);
+        while (true) {
+            var module = modules.describe(name);
+            if (module.available()) {
+                return module;
+            }
+            if (Instant.now().isAfter(end)) {
+                throw new VersionException(Code.NOT_LOADED, "The module " + name + " does not answer.");
+            }
+            Thread.sleep(PAUSE);
+        }
+    }
+
+    private void startPatiently(String module, UUID run, ModuleClient.Request request, UUID calculation) {
+        var end = Instant.now().plus(PATIENCE);
+        while (true) {
+            try {
+                modules.start(module, run, request);
+                return;
+            } catch (VersionException e) {
+                if (e.code() != Code.NOT_LOADED || Instant.now().isAfter(end) || !isOpen(calculation)) {
+                    throw e;
+                }
+            }
+            LockSupport.parkNanos(PAUSE.toNanos());
+            if (Thread.currentThread().isInterrupted()) {
+                throw new VersionException(Code.NOT_LOADED, "The calculation stopped before its start.");
+            }
+            if (modules.knows(module, run)) {
+                // The module got the request, but its answer got lost.
+                return;
+            }
+        }
+    }
+
+    /** Nobody needs the temporary branch now. The entry stays, because its reports are only here. */
+    public void deleteBranch(UUID id) {
+        var before = all.get(id);
+        if (before != null) {
+            all.change(id, Calculation::withoutBranch);
+            deleteBranch(before);
+        }
+    }
+
+    /**
+     * Stop a calculation of a different process, or of an attempt that ended. It has one try, and an error has no effect.
+     *
+     * @param traces the identifiers from the start
+     */
+    // [impl->dsn~workflow-cancel~1]
+    public void clean(String dataset, Traces traces) {
+        endKey(traces.calculation());
+        var known = all.get(traces.calculation());
+        if (known != null && known.status().isDone()) {
+            // The module knows no open run. The entry with the reports stays.
+            deleteBranch(known.id());
+            return;
+        }
+        if (known != null) {
+            stop(known);
+            return;
+        }
+        deleteBranch(dataset, traces.branch());
+        inParallel(traces.runs().stream().map(run -> () -> modules.stop(traces.module(), run)));
     }
 
     /** The start of many runs needs some time. The user can stop the calculation before its end. */
-    // [impl->dsn~calculations~6]
+    // [impl->dsn~calculations~7]
     private synchronized boolean add(Calculation calculation) {
-        long open = all.list().stream().filter(item -> !item.status().isDone() && Objects.equals(item.author(), calculation.author())).count();
+        long open = all.list().stream().filter(item -> !item.status().isDone() && !ofWorkflows.contains(item.id()) && Objects.equals(item.author(), calculation.author())).count();
         return open < maxCalculations && all.add(calculation.id(), calculation);
     }
 
@@ -275,13 +459,30 @@ public class Calculations implements DisposableBean {
 
     /** If this is not possible, the store deletes the branch after some hours without use. */
     private void deleteBranch(Calculation calculation) {
-        if (calculation.branch() == null) {
+        deleteBranch(calculation.dataset(), calculation.branch());
+    }
+
+    private void deleteBranch(String dataset, String branch) {
+        if (branch == null) {
             return;
         }
         try {
-            store.send(HttpMethod.DELETE, StoreClient.path(calculation.dataset(), "/version/branches/" + StoreClient.encode(calculation.branch())), new HttpHeaders(), null).close();
+            store.send(HttpMethod.DELETE, StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(branch)), new HttpHeaders(), null).close();
         } catch (RuntimeException e) {
-            LOG.info("The branch {} stays: {}", calculation.branch(), e.getMessage());
+            LOG.info("The branch {} stays: {}", branch, e.getMessage());
+        }
+    }
+
+    /** The store stopped if a temporary branch disappeared. If the store gives no answer, this is also a sign. */
+    private boolean isBranchLost(Calculation calculation) {
+        if (calculation.branch() == null) {
+            return false;
+        }
+        try {
+            store.head(calculation.dataset(), calculation.branch());
+            return false;
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 
@@ -308,29 +509,37 @@ public class Calculations implements DisposableBean {
     }
 
     /** Read the status of all runs until the end. The key of the module is then not valid. */
-    private void follow(Calculation calculation) {
+    private void follow(Calculation calculation, Signs signs) {
         try {
-            var threads = calculation.runs().stream().map(run -> Thread.ofVirtual().name("run-" + run.id()).start(() -> follow(calculation, run))).toList();
+            var threads = calculation.runs().stream().map(run -> Thread.ofVirtual().name("run-" + run.id()).start(() -> follow(calculation, run, signs))).toList();
             for (var thread : threads) {
                 thread.join();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
+            var key = openKeys.get(calculation.id());
+            if (key != null && keys.hasError(key)) {
+                signs.sign = Sign.STOP;
+            }
             endKey(calculation.id());
         }
         var last = all.get(calculation.id());
+        if (last != null && signs.patience != null && last.runs().stream().anyMatch(run -> run.status() == Status.FAILED) && isBranchLost(last)) {
+            signs.sign = Sign.STOP;
+        }
         if (last != null && last.status() == Status.FAILED) {
             deleteBranch(calculation);
             all.change(calculation.id(), Calculation::withoutBranch);
         }
     }
 
-    private void follow(Calculation calculation, Run first) {
+    private void follow(Calculation calculation, Run first, Signs signs) {
         var module = calculation.request().module();
         var run = first;
         Instant end = null;
         int failures = 0;
+        Instant firstFailure = null;
         try {
             while (!run.status().isDone() && isOpen(calculation.id())) {
                 if (end == null && run.status() != Status.WAITING) {
@@ -345,13 +554,16 @@ public class Calculations implements DisposableBean {
                         state = modules.get(module, run.id(), run.status());
                         failures = 0;
                     } catch (HttpClientErrorException.NotFound e) {
+                        signs.sign = Sign.STOP;
                         state = new State(run.id(), Status.FAILED, "The module " + module + " does not know this calculation. Possibly it started again.", run.result());
                     } catch (RestClientException e) {
                         LOG.warn("The module {} does not answer", module, e);
-                        if (++failures < ATTEMPTS) {
-                            Thread.sleep(Duration.ofSeconds(1));
+                        firstFailure = failures++ == 0 ? Instant.now() : firstFailure;
+                        if (!signs.isTooLong(failures, firstFailure)) {
+                            Thread.sleep(PAUSE);
                             continue;
                         }
+                        signs.sign = signs.sign == Sign.NONE ? Sign.SILENCE : signs.sign;
                         state = new State(run.id(), Status.FAILED, "The module " + module + " does not answer.", run.result());
                     }
                 }

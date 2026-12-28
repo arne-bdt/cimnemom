@@ -8,6 +8,8 @@ import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
+import io.github.arnebdt.cimnemom.version.Operation;
+import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import org.springframework.http.HttpHeaders;
@@ -18,6 +20,9 @@ import org.springframework.stereotype.Component;
 // [impl->dsn~delete-models~1]
 @Component
 public class Datasets {
+
+    /** The address of the runs of workflows starts with this name. */
+    private static final String RESERVED = "runs";
 
     private final DatasetSources sources;
     private final OfficialDatasets official;
@@ -46,14 +51,43 @@ public class Datasets {
      * @param source the dataset that the permissions come from, or null for the dataset itself
      */
     public void create(String name, String source) {
-        // Such a name changes the address. Then the request does not come to the function of the store that examines the names.
-        if (name.isBlank() || name.matches("\\.+|(?s).*[/\\\\].*")) {
-            throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
-        }
-        store.send(HttpMethod.PUT, path(name), new HttpHeaders(), new byte[0]).close();
+        create(name, source, null);
+    }
+
+    /** @param operation the name of this change, or null. With the same one, a second call has no effect. */
+    void create(String name, String source, Operation operation) {
+        checkName(name);
+        var headers = new HttpHeaders();
+        StoreClient.name(headers, operation);
+        store.send(HttpMethod.PUT, path(name), headers, new byte[0]).close();
         // An earlier dataset can have the same name. If its deletion was not complete, this completes it.
         forget(name);
         sources.put(name, source == null ? name : source);
+    }
+
+    private static void checkName(String name) {
+        // The store examines all other rules. But a name with a slash changes the address, and the request does not come to this function of the store.
+        if (RESERVED.equalsIgnoreCase(name) || name.isBlank() || name.matches("\\.+|(?s).*[/\\\\].*")) {
+            throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
+        }
+    }
+
+    /** Give an error if nobody can make a dataset with this name now. The store examines the name again when it makes the dataset. */
+    // [impl->dsn~workflow-start~1]
+    public void requireFree(String name) {
+        checkName(name);
+        if (!Selector.isName(name)) {
+            throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
+        }
+        try {
+            store.branches(name);
+        } catch (StoreClient.StoreException e) {
+            if (e.status() == 404) {
+                return;
+            }
+            throw e;
+        }
+        throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
     }
 
     public void delete(String name, HttpHeaders headers) {

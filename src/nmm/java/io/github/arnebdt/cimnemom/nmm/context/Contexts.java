@@ -14,13 +14,18 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
@@ -158,6 +163,43 @@ public class Contexts {
             throw new VersionException(Code.NOT_FOUND, "The dataset has no grid data from " + start + " to " + end + ".");
         }
         return selection;
+    }
+
+    /**
+     * The times of a period for which a calculation can give different results. At each of them, a different set of inputs applies. A
+     * profile can have its own steps, thus this does not assume a day, an hour or equal steps.
+     *
+     * @param end the first time after the period
+     */
+    // [impl->dsn~workflow-tasks~1]
+    public List<Instant> inputTimes(String dataset, UUID commit, List<String> authorities, Instant start, Instant end) {
+        var access = internal.hide(users.forReading(dataset), List.of());
+        var slots = sources.cache().slots(dataset, commit);
+        var inputs = sources.cache().of(dataset, commit).values().stream().filter(data -> data.part().kind() == Kind.GRID && (authorities.isEmpty() || authorities.contains(data.authority()))
+                && access.canRead(data.part().model()) && !sources.roles().isResult(dataset, commit, data)).toList();
+        // The equipment alone does not make a time. For example, a calculation is not possible in a gap of the hourly data.
+        var operation = inputs.stream().filter(data -> !slots.isStructure(data)).toList();
+        // Equipment without a resolution and without a period applies because of the links of the other data, and not because of its time.
+        var selected = inputs.stream().filter(data -> !slots.isStructure(data) || data.hasPeriod() || slots.of(data) != null).toList();
+        var starts = operation.stream().map(WorkingData::start).filter(Objects::nonNull).collect(Collectors.toSet());
+        var changes = Stream.concat(Stream.of(start), selected.stream().flatMap(slots::changes)).filter(time -> !time.isBefore(start) && time.isBefore(end)).distinct().sorted().toList();
+        var result = new ArrayList<Instant>();
+        Set<Node> before = Set.of();
+        for (var time : changes) {
+            var now = selected.stream().filter(data -> slots.covers(data, time)).map(data -> data.part().model()).collect(Collectors.toSet());
+            if (operation.stream().noneMatch(data -> now.contains(data.part().model()))) {
+                before = Set.of();
+                continue;
+            }
+            if (!now.equals(before)) {
+                result.add(time);
+            } else if (starts.contains(time) && !starts.contains(result.getLast())) {
+                // The same inputs apply from the start of the slot. But the files have their time in the middle of the hour.
+                result.set(result.size() - 1, time);
+            }
+            before = now;
+        }
+        return result;
     }
 
     /** All data of a period as one context. It can contain the same data for more than one time. */

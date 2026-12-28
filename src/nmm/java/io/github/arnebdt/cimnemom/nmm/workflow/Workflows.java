@@ -1,0 +1,243 @@
+package io.github.arnebdt.cimnemom.nmm.workflow;
+
+import io.github.arnebdt.cimnemom.nmm.access.Right;
+import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
+import io.github.arnebdt.cimnemom.nmm.scenario.ScenarioCopy;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Trigger;
+import io.github.arnebdt.cimnemom.nmm.workflow.RunLog.Run;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.web.Access;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** What the user of a request can do with runs. */
+// [impl->dsn~workflow-interface~1]
+// [impl->dsn~workflow-rights~1]
+@Component
+public class Workflows {
+
+    private static final Set<String> STATUSES = Set.of("QUEUED", "RUNNING", "DONE", "FAILED", "STOPPED");
+    private static final int MAX_RUNS = 500;
+    private static final int MAX_KEY = 200;
+    private static final Duration MAX_WAIT = Duration.ofSeconds(20);
+    private static final Duration LOOK = Duration.ofMillis(500);
+
+    /**
+     * @param branch null for "main"
+     * @param key    a text of the client. The same key gives the same run. Null for no key.
+     */
+    public record Start(String workflow, String branch, Map<String, JsonNode> inputs, String key) {
+
+        public Start {
+            if (key != null && (key.isBlank() || key.length() > MAX_KEY || key.indexOf('\0') >= 0)) {
+                throw new VersionException(Code.INVALID, "The member key contains a maximum of " + MAX_KEY + " characters.");
+            }
+        }
+    }
+
+    private final Runs runs;
+    private final RunLog log;
+    private final Definitions definitions;
+    private final Users users;
+    private final StoreClient store;
+    private final Datasets datasets;
+    private final ScenarioCopy copy;
+    private final int maximum;
+
+    Workflows(Runs runs, RunLog log, Definitions definitions, Users users, StoreClient store, Datasets datasets, ScenarioCopy copy, NmmSettings settings) {
+        this.runs = runs;
+        this.log = log;
+        this.definitions = definitions;
+        this.users = users;
+        this.store = store;
+        this.datasets = datasets;
+        this.copy = copy;
+        this.maximum = settings.maxWorkflowRuns();
+    }
+
+    private Person person() {
+        return Person.of(users.current());
+    }
+
+    // Start
+
+    /** A request without an answer can come again. Then the server examines nothing, because for example the name of the scenario is in use now. */
+    private Optional<Run> known(String source, String key) {
+        return runs.find(source, person(), key).map(id -> get(id, null));
+    }
+
+    private Definition definition(String source, UUID commit, String name, Trigger trigger) {
+        var definition = definitions.get(source, commit, name);
+        if (!definition.triggers().contains(trigger)) {
+            throw new VersionException(Code.INVALID, trigger == Trigger.MANUAL ? "The workflow " + name + " starts only together with a new scenario."
+                    : "The workflow " + name + " does not start with a new scenario. It needs the trigger " + trigger + ".");
+        }
+        return definition;
+    }
+
+    // [impl->dsn~workflow-start~1]
+    public Run start(String dataset, Start request) {
+        runs.database();
+        var known = known(dataset, request.key());
+        if (known.isPresent()) {
+            return known.get();
+        }
+        var commit = store.head(dataset, Selector.MAIN);
+        var definition = definition(dataset, commit, request.workflow(), Trigger.MANUAL);
+        var type = DatasetType.of(store, dataset);
+        if (definition.appliesTo() != type) {
+            throw new VersionException(Code.INVALID, "The workflow " + definition.name() + " applies to " + definition.appliesTo().text() + ", but the dataset " + dataset + " is "
+                    + type.text() + "." + (type == DatasetType.MASTER_DATA ? " Make a scenario first." : ""));
+        }
+        var branch = request.branch() == null ? Selector.MAIN : request.branch();
+        if (new Selector(branch, null, null, null).isTemporary()) {
+            throw new VersionException(Code.INVALID, "The branch is temporary. Merge it into a different branch first.");
+        }
+        store.head(dataset, branch);
+        return get(runs.start(new Runs.Start(dataset, branch, dataset, definition, commit, request.key(), person(), definition.values(request.inputs()), null), maximum), null);
+    }
+
+    /**
+     * Start a run whose first step makes a scenario.
+     *
+     * @param selector the version of the source
+     * @param message  the message for the commit, or an empty text
+     */
+    // [impl->dsn~workflow-start~1]
+    // [impl->dsn~scenario-copy~5]
+    public Run startWithScenario(String source, Start request, ScenarioCopy.Request scenario, Selector selector, Commit.Info info) {
+        runs.database();
+        var known = known(source, request.key());
+        if (known.isPresent()) {
+            return known.get();
+        }
+        var main = store.head(source, Selector.MAIN);
+        var definition = definition(source, main, request.workflow(), Trigger.NEW_SCENARIO);
+        var inputs = definition.values(request.inputs());
+        var commit = store.resolve(source, selector);
+        // This gives all errors that the request has without a workflow.
+        var prepared = copy.prepare(source, selector, commit, scenario, info.author());
+        var name = prepared.scenario().name();
+        datasets.requireFree(name);
+        if (runs.isPlanned(name)) {
+            throw new VersionException(Code.EXISTS, "A workflow makes the dataset " + name + " now.");
+        }
+        var values = new CopyTask.Values(scenario, commit, selector.asOf(), info.author(), info.message().isEmpty() ? ScenarioCopy.message(source, commit) : info.message());
+        return get(runs.start(new Runs.Start(name, Selector.MAIN, source, definition, main, request.key(), person(), inputs, JsonMapper.shared().valueToTree(values)), maximum), null);
+    }
+
+    // Read
+
+    /** The permissions of the user for the runs of one answer. */
+    private final class Reader {
+        private final Map<String, Boolean> visible = new HashMap<>();
+        private final Map<String, Boolean> complete = new HashMap<>();
+        private final Map<String, Access> access = new HashMap<>();
+
+        /** Before the copy, only the source decides. After it, the dataset of the run exists. */
+        private boolean canSee(Run run) {
+            boolean hasDataset = run.dataset().equalsIgnoreCase(run.source()) || run.steps().stream().noneMatch(step -> step.task().equals(Definition.COPY) && step.commit() == null);
+            return canSee(run.source()) && (!hasDataset || canSee(run.dataset()));
+        }
+
+        private boolean canSee(String dataset) {
+            return visible.computeIfAbsent(dataset, users::canSee);
+        }
+
+        private boolean isOwn(Run run) {
+            return Objects.equals(run.person(), users.current().name());
+        }
+
+        private Run show(Run run) {
+            boolean canReadAll = complete.computeIfAbsent(run.source(), users::canReadAll);
+            var limits = access.computeIfAbsent(run.source(), users::forReading);
+            return run.with(text -> text == null || users.current().isLocal() ? text : Users.visible(limits, text), canReadAll, canReadAll || isOwn(run), isOwn(run));
+        }
+    }
+
+    public List<Run> list(String dataset, String branch, String status, int limit) {
+        if (status != null && !STATUSES.contains(status)) {
+            throw new VersionException(Code.INVALID, "This is not the status of a run: " + status + ".");
+        }
+        var reader = new Reader();
+        return log.list(dataset, branch, status, Math.clamp(limit, 1, MAX_RUNS), reader::canSee).stream().map(reader::show).toList();
+    }
+
+    /** A run that the user cannot see gives the same answer as a run that does not exist. */
+    private Run visible(UUID id, long after) {
+        var run = log.get(id, after);
+        if (!new Reader().canSee(run)) {
+            throw Runs.notFound(id);
+        }
+        return run;
+    }
+
+    /** @param after the last entry of the history that the client knows, or null. The answer waits some seconds for a newer one. */
+    public Run get(UUID id, Long after) {
+        var run = visible(id, after == null ? 0 : after);
+        if (after != null && run.isOpen() && run.history().isEmpty()) {
+            var end = System.nanoTime() + MAX_WAIT.toNanos();
+            try {
+                while (System.nanoTime() < end && !log.hasNewer(id, after)) {
+                    Thread.sleep(LOOK);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            run = visible(id, after);
+        }
+        return new Reader().show(run);
+    }
+
+    // Change
+
+    public Run cancel(UUID id) {
+        var run = visible(id, 0);
+        if (!Objects.equals(run.person(), users.current().name())) {
+            users.require(Right.CONFIGURE, "cancel the run of a different person");
+        }
+        runs.cancel(id, users.current().name());
+        return get(id, null);
+    }
+
+    public Run resume(UUID id, String from) {
+        visible(id, 0);
+        runs.resume(id, from, person());
+        return get(id, null);
+    }
+
+    // Deletion of datasets
+
+    /** Without this, a step could make data in a dataset that a different person deletes. */
+    public void cancelAll(String dataset) {
+        if (runs.isAvailable()) {
+            runs.cancelAll(dataset, users.current().name());
+        }
+    }
+
+    public void forget(String dataset) {
+        if (runs.isAvailable()) {
+            runs.forget(dataset);
+        }
+    }
+
+    /** If the copy ends before its commit, the empty dataset does not know who made it. */
+    public boolean madeEmpty(String dataset) {
+        return runs.isAvailable() && DatasetType.of(store, dataset) == DatasetType.MASTER_DATA && runs.isMaker(dataset, users.current().name());
+    }
+}

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /** The person whose permissions a run uses. The run keeps the roles, because only the login server knows them. */
+// [impl->dsn~workflow-rights~1]
 record Person(String name, String displayName, List<String> roles, List<String> groups, boolean isLocal) {
 
     static Person of(User user) {

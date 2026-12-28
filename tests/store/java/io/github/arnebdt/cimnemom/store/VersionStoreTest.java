@@ -473,7 +473,7 @@ class VersionStoreTest {
         assertThat(store.state(before.id()).graph(name).isIsomorphicWith(graph(":a :p 691 . :b :p 6"))).isTrue();
     }
 
-    // [utest->dsn~delete-data~2]
+    // [utest->dsn~delete-data~3]
     @Test
     void deletesABranchWithItsData() {
         var first = put(MAIN, ":a :p 1").orElseThrow();
@@ -1101,7 +1101,7 @@ class VersionStoreTest {
         return changes;
     }
 
-    // [utest->dsn~delete-data~2]
+    // [utest->dsn~delete-data~3]
     @Test
     void theDeletionOfABranchKeepsUnsavedWork() {
         put(MAIN, ":a :p 1");
@@ -1126,7 +1126,7 @@ class VersionStoreTest {
         assertContent(branch(other), ":a :p 4");
     }
 
-    // [utest->dsn~delete-data~2]
+    // [utest->dsn~delete-data~3]
     @Test
     void forgottenWorkDoesNotStopADeletionForEver() {
         put(MAIN, ":a :p 1");

@@ -20,6 +20,7 @@ import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -93,7 +94,8 @@ public class ScenarioCopy {
         return prepare(dataset, selector, commit, request, author, Uuid7.create(Instant.now()));
     }
 
-    private Prepared prepare(String dataset, Selector selector, UUID commit, Request request, String author, UUID id) {
+    /** @param id the identifier of the first commit. With the same one, a second call gives the same copy. */
+    public Prepared prepare(String dataset, Selector selector, UUID commit, Request request, String author, UUID id) {
         if (request.name() == null || request.start() == null || request.end() == null) {
             throw new VersionException(Code.INVALID, "The members name, start and end are mandatory.");
         }
@@ -132,12 +134,21 @@ public class ScenarioCopy {
         }
     }
 
-    /** Make the dataset with its data. */
-    public void make(Prepared prepared, Commit.Info info) {
+    /**
+     * Make the dataset with its data.
+     *
+     * @param operation the name of this change, if the store must save it only one time, or null
+     */
+    public void make(Prepared prepared, Commit.Info info, Operation operation) {
         var name = prepared.scenario().name();
-        datasets.create(name, prepared.source());
-        store.copy(name, Selector.MAIN, store.head(name, Selector.MAIN), prepared.id(), info, prepared.content());
-        register.add(name, prepared.models());
+        datasets.create(name, prepared.source(), operation);
+        store.copy(name, Selector.MAIN, store.head(name, Selector.MAIN), prepared.id(), info, prepared.content(), operation);
+        complete(prepared);
+    }
+
+    /** Do the actions that follow the commit in the store. This can occur two times. */
+    public void complete(Prepared prepared) {
+        register.add(prepared.scenario().name(), prepared.models());
     }
 
     /** The message of the commit, if the user gives none. */

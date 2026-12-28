@@ -110,11 +110,11 @@ Covers:
 Needs: impl, utest
 
 ### Delete Data
-`dsn~delete-data~2`
+`dsn~delete-data~3`
 
 Status: approved
 
-`DELETE /datasets/{name}` deletes a dataset with all its versions from the database. `DELETE /{dataset}/version/branches/{name}` deletes only the name of a branch. With the parameter `data=true`, it also deletes the changes and the snapshots of all commits that no other branch and no tag contains. The answer lists these commits. A content that a graph of a different dataset uses stays in the database. An event records the deletion of a branch. The event and the deletion are one transaction.
+`DELETE /datasets/{name}` deletes a dataset with all its versions from the database. Before this, the NMM service cancels the open [runs of workflows](workflows.md#interface-for-workflows) of the dataset. `DELETE /{dataset}/version/branches/{name}` deletes only the name of a branch. With the parameter `data=true`, it also deletes the changes and the snapshots of all commits that no other branch and no tag contains. The answer lists these commits. A content that a graph of a different dataset uses stays in the database. An event records the deletion of a branch. The event and the deletion are one transaction.
 
 If a commit without a name follows a deleted commit, the server deletes it also. A client cannot delete the branch `main` alone.
 

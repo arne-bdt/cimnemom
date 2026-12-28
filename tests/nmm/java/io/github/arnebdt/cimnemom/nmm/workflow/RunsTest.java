@@ -257,6 +257,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** Error 10 of the prototype. */
+    // [utest->dsn~workflow-step-sequence~1]
     @Test
     void aCompleteStepAgainMakesANewCommit() throws Exception {
         new Engine(4).start();
@@ -271,6 +272,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** The commit exists, but the report does not. */
+    // [utest->dsn~workflow-step-sequence~1]
     @Test
     void anInterruptedStepMakesNoSecondCommit() throws Exception {
         tasks.put("a", call -> {
@@ -361,6 +363,7 @@ class RunsTest extends EngineTestBase {
 
     /** The old attempt continues after the end of its step. */
     // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-step-sequence~1]
     @Test
     void anEndedStepIsClosed() throws Exception {
         for (var status : List.of("READY", "RUNNING", "FAILED")) {
@@ -479,6 +482,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** The server freezes between its last examination and the merge. A second server completes the step. */
+    // [utest->dsn~workflow-step-sequence~1]
     @Test
     void aFrozenAttemptSavesNothing() throws Exception {
         var frozen = new CountDownLatch(1);

@@ -19,6 +19,7 @@ import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.BodyLimits;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
+import io.github.arnebdt.cimnemom.nmm.workflow.Runs;
 import java.io.IOException;
 import java.util.Optional;
 import org.slf4j.LoggerFactory;
@@ -112,6 +113,11 @@ public class NmmApplication {
     @Bean
     ProjectLog projectLog(Storage storage) {
         return storage.database().<ProjectLog>map(ProjectLog.Postgres::new).orElseGet(ProjectLog.Memory::new);
+    }
+
+    @Bean
+    Runs workflowRuns(Storage storage) {
+        return new Runs(storage.database().orElse(null));
     }
 
     /** The schemas for new datasets. */

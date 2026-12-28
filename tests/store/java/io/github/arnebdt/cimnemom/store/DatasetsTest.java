@@ -160,7 +160,7 @@ class DatasetsTest {
         assertThat(restarted.get("grid").loaded()).containsExactly("main");
     }
 
-    // [utest->dsn~delete-data~2]
+    // [utest->dsn~delete-data~3]
     @Test
     void aDeletedDatasetDisappearsOnAllServers() {
         var one = server(logs);

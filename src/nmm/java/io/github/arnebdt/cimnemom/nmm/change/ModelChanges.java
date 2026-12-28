@@ -21,6 +21,7 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.RevertChoice;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -242,7 +243,7 @@ public class ModelChanges {
         if (!required.isEmpty()) {
             validations.require(dataset, branch, head, id, required, triggers, info.author());
             // The store examined the permissions for this commit before.
-            move(dataset, branch, head, id, info.author(), Access.ALL);
+            move(dataset, branch, head, id, info.author(), Access.ALL, options.operation());
             result = new Result(id, result.commit());
         }
         validations.changed(dataset, branch, head, id, triggers, info.author());
@@ -259,8 +260,9 @@ public class ModelChanges {
     }
 
     /** Move a branch to a later commit. If the branch has a new commit now, the store returns an error. */
-    private Merged move(String dataset, String branch, UUID head, UUID commit, String author, Access access) {
+    private Merged move(String dataset, String branch, UUID head, UUID commit, String author, Access access, Operation operation) {
         var headers = new HttpHeaders();
+        StoreClient.name(headers, operation);
         StoreClient.limit(headers, access);
         headers.setIfMatch("\"" + head + "\"");
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -275,12 +277,17 @@ public class ModelChanges {
         return merge(dataset, request, null, headers);
     }
 
+    Merged merge(String dataset, MergeRequest request, UUID commit, HttpHeaders headers) {
+        return merge(dataset, request, commit, headers, null);
+    }
+
     /**
      * Merge a version into a branch.
      *
-     * @param commit the only commit of the version that the merge can use, or null for the newest one
+     * @param commit    the only commit of the version that the merge can use, or null for the newest one
+     * @param operation the name of this change, if the store must save it only one time, or null
      */
-    Merged merge(String dataset, MergeRequest request, UUID commit, HttpHeaders headers) {
+    public Merged merge(String dataset, MergeRequest request, UUID commit, HttpHeaders headers, Operation operation) {
         if (request.ours() != null) {
             throw new VersionException(Code.INVALID, "This service sets the member ours.");
         }
@@ -303,12 +310,12 @@ public class ModelChanges {
                 if (!result.equals("NEW_COMMIT")) {
                     // The branch only moves. Use the exact commit, because its branch can have a new commit now.
                     var from = UUID.fromString(trial.header(VersionHeaders.FROM));
-                    var moved = advance(dataset, request.into(), trial.commit(), from, headers, access);
+                    var moved = advance(dataset, request.into(), trial.commit(), from, headers, access, operation);
                     return new Merged(moved.result(), users.forReading(dataset).visible(moved.commit()));
                 }
                 var changes = StoreClient.changes(trial);
                 var unchanged = mergeInfos(dataset, trial, changes);
-                var merged = complete(dataset, trial, headers, changes, unchanged, CommitOptions.NONE.withMerged(trial.header(VersionHeaders.FROM)), access);
+                var merged = complete(dataset, trial, headers, changes, unchanged, CommitOptions.NONE.withMerged(trial.header(VersionHeaders.FROM)).withOperation(operation), access);
                 merges.add(merged.commit().id());
                 return new Merged(result, users.forReading(dataset).visible(merged.commit()));
             }
@@ -316,7 +323,7 @@ public class ModelChanges {
     }
 
     /** Move a branch to a later commit after the validations that this branch needs. */
-    private Merged advance(String dataset, String branch, UUID head, UUID to, HttpHeaders headers, Access access) {
+    private Merged advance(String dataset, String branch, UUID head, UUID to, HttpHeaders headers, Access access, Operation operation) {
         guard.beforeChange(dataset, branch);
         var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
         var triggers = triggers(branch, true);
@@ -324,9 +331,24 @@ public class ModelChanges {
         if (!required.isEmpty()) {
             validations.require(dataset, branch, head, to, required, triggers, author);
         }
-        var moved = move(dataset, branch, head, to, author, access);
+        var moved = move(dataset, branch, head, to, author, access, operation);
         validations.changed(dataset, branch, head, to, triggers, author);
         return moved;
+    }
+
+    /**
+     * Do all actions that follow a merge into the store. The caller finds a commit, but it does not know if an earlier attempt came to
+     * its end. Each action can occur two times.
+     *
+     * @param before the commit of the branch before the merge
+     */
+    // [impl->dsn~workflow-step-sequence~1]
+    public void completeMerge(String dataset, String branch, UUID before, UUID commit, String author) {
+        var parents = store.commit(dataset, commit).parents();
+        if (parents.size() > 1) {
+            merges.add(commit);
+        }
+        validations.changed(dataset, branch, parents.size() > 1 ? parents.getFirst() : before, commit, triggers(branch, true), author);
     }
 
     /**
@@ -356,13 +378,13 @@ public class ModelChanges {
             merges.add(id);
         }
         // The other branch can contain data that the user cannot change. Somebody else put it there.
-        advance(dataset, branch, head, id, headers, Access.ALL);
+        advance(dataset, branch, head, id, headers, Access.ALL, null);
         return id;
     }
 
     /** Move a branch without changes of its own to the newest commit of a different branch. */
     public void follow(String dataset, String branch, UUID head, UUID to, HttpHeaders headers) {
-        advance(dataset, branch, head, to, headers, Access.ALL);
+        advance(dataset, branch, head, to, headers, Access.ALL, null);
     }
 
     /** Add the changes of a different commit to a temporary branch that this service calculates. The permissions apply when a user reads it. */

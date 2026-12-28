@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.Operation;
+import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Clock;
@@ -109,7 +110,7 @@ public class Datasets {
         if (clock.instant().isBefore(damaged.getOrDefault(name, Instant.MIN))) {
             throw new IllegalStateException("The server could not read the dataset " + name + " and tries again later.");
         }
-        var log = VersionStore.isName(name) ? logs.open(name) : null;
+        var log = Selector.isName(name) ? logs.open(name) : null;
         if (log == null) {
             throw new VersionException(Code.NOT_FOUND, "There is no dataset " + name);
         }
@@ -211,7 +212,7 @@ public class Datasets {
     }
 
     private static void checkName(String name) {
-        if (!VersionStore.isName(name) || RESERVED.matcher(name).matches()) {
+        if (!Selector.isName(name) || RESERVED.matcher(name).matches()) {
             throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
         }
     }
@@ -265,7 +266,7 @@ public class Datasets {
     }
 
     /** Delete a dataset with all its versions. Nobody can read them again. */
-    // [impl->dsn~delete-data~2]
+    // [impl->dsn~delete-data~3]
     public void delete(String name) {
         alone(name, () -> {
             if (!logs.delete(name)) {

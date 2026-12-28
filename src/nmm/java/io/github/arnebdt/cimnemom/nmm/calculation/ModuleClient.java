@@ -216,6 +216,16 @@ public class ModuleClient {
         }
     }
 
+    /** Test if the module has a run. Without an answer, it is not known. */
+    boolean knows(String name, UUID id) {
+        try {
+            quick.get().uri(address(name, "/calculations/" + id)).retrieve().toBodilessEntity();
+            return true;
+        } catch (RestClientException e) {
+            return false;
+        }
+    }
+
     /** Wait some seconds for a new status. */
     State get(String name, UUID id, Status after) {
         return patient.get().uri(address(name, "/calculations/" + id + "?after=" + after)).retrieve().body(State.class);

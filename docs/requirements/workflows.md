@@ -51,7 +51,7 @@ Needs: dsn
 ### Tasks of a Workflow
 `req~workflow-tasks~1`
 
-Status: proposed
+Status: approved
 
 These tasks must be available:
 
@@ -73,7 +73,7 @@ Needs: dsn
 ### Data of a Step
 `req~workflow-data~1`
 
-Status: proposed
+Status: approved
 
 A step that changes data must save all of its changes in one commit, or nothing. This must also apply after a stop of the service, the store, the database or a module at each moment. The commit must name the workflow, the run, the step and the person.
 
@@ -142,7 +142,7 @@ Needs: dsn
 ### Rights of a Workflow
 `req~workflow-rights~1`
 
-Status: proposed
+Status: approved
 
 Only a user with the right "Configure" can change a definition. Only a user with the right "Edit" can start a run.
 

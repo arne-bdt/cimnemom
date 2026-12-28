@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Selects one commit. Without values, it selects the newest commit of the branch "main". */
 public record Selector(String branch, UUID commit, String tag, Instant asOf) {
@@ -17,6 +18,7 @@ public record Selector(String branch, UUID commit, String tag, Instant asOf) {
         return branch != null && branch.startsWith(TEMPORARY);
     }
 
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,254}");
     public static final String MAIN = "main";
     public static final Selector DEFAULT = new Selector(MAIN, null, null, null);
 
@@ -33,6 +35,11 @@ public record Selector(String branch, UUID commit, String tag, Instant asOf) {
             return new Selector(null, null, tag, null);
         }
         return new Selector(branch == null ? MAIN : branch, null, null, asOf == null ? null : parseTime(asOf));
+    }
+
+    /** Test if a text can be the name of a dataset, a branch or a tag. */
+    public static boolean isName(String text) {
+        return text != null && NAME.matcher(text).matches() && !text.endsWith(".");
     }
 
     /** Test if a text has the form of a commit identifier. */

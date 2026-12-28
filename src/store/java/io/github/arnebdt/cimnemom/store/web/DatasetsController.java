@@ -29,7 +29,7 @@ class DatasetsController {
     }
 
     /** Delete a dataset with all its versions from the database. */
-    // [impl->dsn~delete-data~2]
+    // [impl->dsn~delete-data~3]
     @DeleteMapping("/datasets/{name}")
     ResponseEntity<Void> delete(@PathVariable String name) {
         datasets.delete(name);

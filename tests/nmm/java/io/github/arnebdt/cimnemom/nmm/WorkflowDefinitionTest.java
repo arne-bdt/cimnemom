@@ -51,6 +51,7 @@ class WorkflowDefinitionTest extends PermissionTestBase {
     }
 
     /** The graph is a setting. Thus a SPARQL update cannot avoid the right. */
+    // [utest->dsn~workflow-rights~1]
     @Test
     void anUpdateCannotAvoidTheRight() throws Exception {
         branch(ANNA, "work");

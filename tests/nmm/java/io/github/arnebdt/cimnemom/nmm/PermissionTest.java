@@ -171,6 +171,9 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/scenario/cimxml", List.of());
         paths.put("/datasets", List.of());
         paths.put("/modules", List.of());
+        // WorkflowPermissionTest examines these paths, because they need a database.
+        paths.put("/runs", List.of());
+        paths.put("/runs/{id}", List.of());
         paths.put("/calculations", List.of());
         paths.put("/{dataset}/calculations", List.of());
         paths.put("/{dataset}/calculations/{id}", List.of());

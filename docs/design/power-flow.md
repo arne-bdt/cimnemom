@@ -280,7 +280,7 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~6`
+`dsn~calculations~7`
 
 Status: approved
 
@@ -302,6 +302,8 @@ The calculation is in the list before the module gets the first run. Thus the us
 The list is only in memory, thus a restart of the service deletes it. This is not a loss for a power flow with a stored result. Each user can read its loadings, violated limits and voltages [from the data](web-interface-data.md#loadings-and-voltages). Only the reports about outages and the capacity need a new calculation. At a planned end, the service stops all open calculations. It tells the modules in parallel, and waits 5 seconds at most. Then it deletes the temporary branches of these calculations, with a limit of 3 seconds. The branches of complete calculations stay until the store [deletes them](versions.md#temporary-branches). After a crash of the service, a module continues its open runs.
 
 If somebody deletes a dataset, the service also deletes its calculations.
+
+The step of a [workflow](workflows.md#tasks) uses the same class. It waits up to 5 minutes for a module without an answer, and it has no limit for the number of open calculations. After its merge, the service deletes the temporary branch, and the entry of the calculation stays.
 
 A user can have 50 open calculations (`nmm.max-calculations`). The next start gets the status 429 and the code `too_many`. Each module also has a limit for the runs at the same time, and the other runs wait.
 
@@ -353,6 +355,8 @@ The module does not get the login of the user. It gets a random key with 256 bit
 - `GET /{dataset}/context` and `GET /{dataset}/version/changes` with the commit of the inputs
 - `POST /{dataset}/sparql` with a query and the commit of the inputs
 - `POST /{dataset}/cimxml` with the temporary branch of the calculation
+
+The service remembers if it answered a request with this key with a status of 500 or higher. A [workflow](workflows.md#tasks) needs this information.
 
 The service rejects all other requests with the status 403, and the [security log](security-log.md) contains them. After the end of the calculation, the key is not valid, and the status is 401.
 

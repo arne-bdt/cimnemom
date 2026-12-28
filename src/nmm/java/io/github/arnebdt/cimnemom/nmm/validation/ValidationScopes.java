@@ -56,7 +56,8 @@ public class ValidationScopes {
                 .filter(data -> old.get(data.part().model()) == null || !Objects.equals(old.get(data.part().model()).revision(), data.revision())).toList());
     }
 
-    List<Scope> all(String dataset, UUID commit) {
+    /** The authorities and the times of all data. */
+    public List<Scope> all(String dataset, UUID commit) {
         var all = workingData.of(dataset, commit);
         return scopes(all, all.values());
     }

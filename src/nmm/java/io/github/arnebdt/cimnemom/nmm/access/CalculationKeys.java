@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.stereotype.Component;
@@ -28,7 +29,8 @@ public class CalculationKeys {
     private static final List<String> SELECTORS = List.of("branch", "commit", "tag", "asOf");
     static final String HEADER = "Cimnemom-Calculation";
 
-    private record Key(User user, String dataset, String commit, String branch) {
+    /** @param hasError true after a request of the module got an answer with an error of this service or of the store */
+    private record Key(User user, String dataset, String commit, String branch, AtomicBoolean hasError) {
 
         /** Only these requests. A comparison of the complete path leaves no other form of the same address. */
         private boolean permits(HttpServletRequest request) {
@@ -61,8 +63,18 @@ public class CalculationKeys {
         var bytes = new byte[32];
         random.nextBytes(bytes);
         var key = HexFormat.of().formatHex(bytes);
-        keys.put(key, new Key(user, dataset, commit, branch));
+        keys.put(key, new Key(user, dataset, commit, branch, new AtomicBoolean()));
         return key;
+    }
+
+    /**
+     * Test if a request of the module failed because of this service or the store. The text of the module does not tell this. Thus a
+     * workflow knows that a repetition can help.
+     */
+    // [impl->dsn~workflow-tasks~1]
+    public boolean hasError(String key) {
+        var found = keys.get(key);
+        return found != null && found.hasError().get();
     }
 
     public void end(String key) {
@@ -87,7 +99,16 @@ public class CalculationKeys {
                     return;
                 }
                 SecurityContextHolder.setContext(new SecurityContextImpl(new User.Token(key.user().asModule(), null)));
-                chain.doFilter(request, response);
+                var isComplete = false;
+                try {
+                    chain.doFilter(request, response);
+                    isComplete = response.getStatus() < HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+                } finally {
+                    // An exception can break an answer after its start.
+                    if (!isComplete) {
+                        key.hasError().set(true);
+                    }
+                }
             }
         };
     }

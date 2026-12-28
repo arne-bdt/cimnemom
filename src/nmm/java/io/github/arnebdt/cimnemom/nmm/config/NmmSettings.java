@@ -30,6 +30,10 @@ import org.springframework.util.unit.DataSize;
  * @param calculationTimeout the time limit for one calculation
  * @param maxCalculations   the number of open calculations of one user
  * @param maxQueries        the number of queries and validations of one user at the same time
+ * @param workflowThreads   the number of steps of workflows that this server does at the same time
+ * @param workflowLease     after this time without a sign of life, a different server or the next process does the step
+ * @param workflowRetention how long the service keeps a run of a workflow after its end
+ * @param maxWorkflowRuns   the number of open runs of workflows of one user
  * @param storeSecret       the secret that the store knows also, or null
  */
 @ConfigurationProperties("nmm")
@@ -51,10 +55,21 @@ public record NmmSettings(
         @DefaultValue("30m") Duration calculationTimeout,
         @DefaultValue("50") int maxCalculations,
         @DefaultValue("16") int maxQueries,
+        @DefaultValue("8") int workflowThreads,
+        @DefaultValue("30s") Duration workflowLease,
+        @DefaultValue("90d") Duration workflowRetention,
+        @DefaultValue("20") int maxWorkflowRuns,
         String storeSecret) {
 
     // [impl->dsn~internal-profiles~1]
     public NmmSettings {
+        if (workflowThreads < 1 || maxWorkflowRuns < 1 || workflowLease.compareTo(Duration.ofSeconds(1)) < 0) {
+            throw new IllegalArgumentException("The settings nmm.workflow-threads and nmm.max-workflow-runs must be 1 or more, and nmm.workflow-lease must be 1 second or more.");
+        }
+        // The store forgets the names of the changes after one year. A run must not search for them later.
+        if (workflowRetention.isNegative() || workflowRetention.compareTo(Duration.ofDays(330)) > 0) {
+            throw new IllegalArgumentException("The setting nmm.workflow-retention must be 330 days or less.");
+        }
         internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
         for (var name : internalProfiles) {
             // A star or an address would protect nothing, and nobody would see it.

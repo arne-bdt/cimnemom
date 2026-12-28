@@ -17,12 +17,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -75,6 +77,23 @@ public class Users {
     /** All rights of the user. */
     public Set<Right> rights() {
         return Stream.of(Right.values()).filter(this::has).collect(Collectors.toCollection(() -> EnumSet.noneOf(Right.class)));
+    }
+
+    /** Do an action in the background with the permissions of a user, and with no others. A new thread of the action does not have them. */
+    // [impl->dsn~workflow-rights~1]
+    public static <T> T callAs(User user, Callable<T> action) throws Exception {
+        var before = SecurityContextHolder.getContext();
+        try {
+            SecurityContextHolder.setContext(new SecurityContextImpl(new User.Token(user, null)));
+            return action.call();
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    /** The user has a login name that the login server examined. */
+    public boolean hasLogin() {
+        return settings.isEnabled();
     }
 
     /** The permissions of the user for one dataset. */

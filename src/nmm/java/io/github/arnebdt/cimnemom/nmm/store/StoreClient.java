@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -440,6 +441,7 @@ public class StoreClient {
     public Answer commit(String dataset, String branch, UUID expected, Commit.Info info, Changes changes, CommitOptions options, Access access) {
         var headers = headers(VersionHeaders.CHANGES, expected, info);
         limit(headers, access);
+        name(headers, options.operation());
         var patch = new ByteArrayOutputStream();
         Blobs.writeChanges(changes, patch);
         return send(HttpMethod.POST, path(dataset, "/version/commits?branch=" + encode(branch) + options.parameters()), headers, patch.toByteArray());
@@ -455,11 +457,40 @@ public class StoreClient {
     }
 
     /** Make a commit with graphs of a different dataset. The store does not send the graphs, and does not write them again. */
-    public void copy(String dataset, String branch, UUID expected, UUID id, Commit.Info info, GraphCopies copies) {
+    public void copy(String dataset, String branch, UUID expected, UUID id, Commit.Info info, GraphCopies copies, Operation operation) {
         var body = new ByteArrayOutputStream();
         copies.write(body);
-        send(HttpMethod.POST, path(dataset, "/version/copies?branch=" + encode(branch) + "&id=" + id),
-                headers(VersionHeaders.COPIES, expected, info), body.toByteArray()).close();
+        var headers = headers(VersionHeaders.COPIES, expected, info);
+        name(headers, operation);
+        send(HttpMethod.POST, path(dataset, "/version/copies?branch=" + encode(branch) + "&id=" + id), headers, body.toByteArray()).close();
+    }
+
+    /** Give a change a name. The store saves only one change with this name. */
+    // [impl->dsn~named-operations~1]
+    public static void name(HttpHeaders headers, Operation operation) {
+        if (operation != null) {
+            headers.set(VersionHeaders.OPERATION, operation.header());
+        }
+    }
+
+    private record Attempt(int attempt) {
+    }
+
+    private record Saved(UUID commit) {
+    }
+
+    /**
+     * Open an operation for an attempt. After this, no older attempt can save. The dataset does not need to exist.
+     *
+     * @return the commit of the operation, or empty
+     */
+    // [impl->dsn~named-operations~1]
+    public Optional<UUID> open(String dataset, Operation operation) {
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        try (var answer = send(HttpMethod.PUT, path(dataset, "/version/operations/" + operation.name()), headers, JSON.writeValueAsBytes(new Attempt(operation.attempt())))) {
+            return Optional.ofNullable(answer.json(Saved.class).commit());
+        }
     }
 
     public static String graphParameters(List<Node> graphs) {

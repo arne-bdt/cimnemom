@@ -162,6 +162,7 @@ Each server looks for `READY` steps one time each second, and immediately after 
 | Technical failure, or time limit of the step | It counts as an attempt. The next one starts after the pause. |
 | No sign of life until the end of the lease | It counts as an interruption. The step starts again immediately, and it fails after the third interruption. |
 | A module lost the calculation, or a module or a validation [did not get its data](#tasks) | It also counts as an interruption. The next attempt starts after 10 seconds. |
+| The store gives an error with the status 500 | It also counts as an interruption. For example, the store cannot read a dataset immediately after a stop of the database. |
 | The database or the store does not answer the engine | It does not count. The step starts again after a pause of 1 to 30 seconds, until its run reaches the time limit. |
 | Planned stop of the service | The server gives the step back, and it does not count |
 
@@ -180,7 +181,7 @@ Needs: impl, utest
 ### Sequence of a Step
 `dsn~workflow-step-sequence~1`
 
-Status: proposed
+Status: approved
 
 Each task that changes data does these actions:
 
@@ -193,7 +194,7 @@ Each task that changes data does these actions:
 7. Do the actions of the NMM service that follow a commit, for example the entries in the register. Each of them can occur two times without a different result.
 8. Report the result with the token.
 
-After action 6, only the operation tells if there is a commit. If the merge gets no answer, the same attempt opens the operation again. Without a commit, it sends the merge again, because its temporary branch still contains the result. Thus a long import on the same dataset delays the step, but the calculation does not start again. If the temporary branch does not exist now, the store stopped, and the step starts again.
+After action 6, only the operation tells if there is a commit. If the merge gets no answer, the same attempt opens the operation again. Without a commit, it sends the merge again, because its temporary branch still contains the result. It tries again until the time limit of the step. Thus a long import on the same dataset delays the step, but the calculation does not start again. If the temporary branch does not exist now, the store stopped, and the step starts again.
 
 A merge without a change is successful. The step then has no commit.
 
@@ -212,7 +213,7 @@ Needs: impl, utest
 ### Wait for Permanent Data
 `dsn~workflow-saved~1`
 
-Status: proposed
+Status: approved
 
 A step must not depend on a commit that can disappear. Thus the engine asks the class `SavedCommits` before the work of each step. The answer is one of these values:
 
@@ -232,7 +233,7 @@ Needs: impl, utest
 ### Tasks
 `dsn~workflow-tasks~1`
 
-Status: proposed
+Status: approved
 
 | Task | Work | How it finds its complete work |
 |---|---|---|
@@ -241,8 +242,8 @@ Status: proposed
 | `MODULE/POWER_FLOW` | A [calculation](power-flow.md#calculations-in-the-nmm-service) of all scenario times, and a merge of its results | The operation in the scenario |
 | `MODULE/OUTAGES`, `MODULE/CAPACITY` | A calculation without a branch | None. A new attempt calculates again. |
 
-- **Scenario times:** a calculation has one run for each time at which an input of the [context](contexts.md#resolution-of-a-context) changes. Results do not add a time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A scenario with one time has one run. The maximum is 1000 times, thus a week with quarter hours (672) is possible.
-- **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. If necessary data is missing, the step fails. A report with an error is never a complete report, because the reason can be a stop of the store or of the database. It counts as an [interruption](#leases-and-interruptions).
+- **Scenario times:** a calculation has one run for each different set of inputs in the period of the scenario. Thus each time at which an input of the [context](contexts.md#resolution-of-a-context) changes is a scenario time. Results do not add a time. A time at which only the equipment applies, for example in a gap of the hourly data, has no run. If the files of an hour have their time in the middle of the hour, the run has this time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A scenario with one time has one run. The maximum is 1000 times, thus a week with quarter hours (672) is possible.
+- **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. The step fails if data that a quality gate needs is missing, or if no set of shapes applies to the data. Without this rule, a validation that examined nothing would look like a success. A report with an error is never a complete report, because the reason can be a stop of the store or of the database. It counts as an [interruption](#leases-and-interruptions).
 - **Modules:** a step uses the same class as a calculation of a user. It needs all scenario times with a result, or one of them with `"require": "ONE"`. If this condition does not apply, the engine saves nothing.
 - **Module without an answer:** the step waits for a maximum of 5 minutes, for example during a restart of the module. Then it has a technical failure.
 - **Failure of a module:** the text of the module does not tell its reason. Thus the engine looks for signs of a stop. All other failures of a module are results. These signs make the failure an interruption:
@@ -250,7 +251,7 @@ Status: proposed
   - The temporary branch disappeared.
   - The service answered a request of this calculation with a status of 500 or higher.
 - **Result:** the row contains only numbers, for example the number of violations, of the times and the highest loading. The complete report about outages or the capacity stays in memory, as for each [calculation](power-flow.md#calculations-in-the-nmm-service).
-- **Limits:** the calculations of a run do not count for the limit of the user.
+- **Limits:** the calculations of a run do not count for the limit of the user. But the person sees them in the list of the calculations.
 
 A module cannot have the name `service` or `person`, because these names belong to the engine. The service does not start with such a name.
 
@@ -288,7 +289,7 @@ Needs: impl, utest
 ### Rights of a Run
 `dsn~workflow-rights~1`
 
-Status: proposed
+Status: approved
 
 | Action | Right |
 |---|---|
@@ -305,7 +306,7 @@ If a person started the run without a login, and the service now has a login, th
 
 A module gets a [key](power-flow.md#keys-for-calculations) as for a calculation, and no rights of its own.
 
-A user sees a run if this user can see its dataset. Before the copy, the source decides. The inputs are visible only to the person and to users who can read all data. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). The numbers of a result are visible only to a user who can read all data of the step.
+A user sees a run if this user can see its dataset. Before the copy, the source decides. The inputs are visible only to the person and to users who can read all data. The identifiers of the calculation are visible only to the person. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). The numbers of a result are visible only to a user who can read all data of the step.
 
 Covers:
 - `req~workflow-rights~1`
@@ -315,7 +316,7 @@ Needs: impl, utest
 ### Interface for Workflows
 `dsn~workflow-interface~1`
 
-Status: proposed
+Status: approved
 
 | Request | Right | Function |
 |---|---|---|
@@ -328,7 +329,7 @@ Status: proposed
 | `POST /runs/{id}/stop` | Edit or Configure | [Cancel](#cancel-and-continue) |
 | `POST /runs/{id}/continue` | Edit | Continue, with the optional member `from` |
 
-The address of a run does not contain the dataset, because the dataset does not exist before the copy.
+The address of a run does not contain the dataset, because the dataset does not exist before the copy. Thus no dataset can have the name `runs`.
 
 A user can have 20 open runs (`nmm.max-workflow-runs`). The next start gets the status 429. An action that does not agree with the status of the run gets the status 409. The service deletes a run 90 days after its end (`nmm.workflow-retention`). If somebody deletes a dataset, the service first cancels its open runs. After the deletion, it deletes all runs that are closed. A step on a deleted branch fails.
 

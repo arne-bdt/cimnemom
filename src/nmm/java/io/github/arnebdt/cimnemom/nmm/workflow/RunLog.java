@@ -4,6 +4,7 @@ import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.json;
 import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.query;
 import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.time;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Outcome;
 import io.github.arnebdt.cimnemom.nmm.workflow.Progress.Status;
@@ -14,11 +15,16 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads the runs for the pages. It locks nothing. */
 // [impl->dsn~workflow-history~1]
+@Component
 public class RunLog {
 
     /**
@@ -38,12 +44,28 @@ public class RunLog {
     public record Run(UUID id, String workflow, String title, String dataset, String branch, String source, String status, String reason, String person, Instant created, Instant started,
                       Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history) {
 
+        @JsonIgnore
         public boolean isOpen() {
             return status.equals("QUEUED") || status.equals("RUNNING");
         }
 
         private Run withoutDetails() {
             return new Run(id, workflow, title, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null);
+        }
+
+        /**
+         * The run for a user.
+         *
+         * @param text       replaces the names of hidden data
+         * @param hasResults true if the user can see the numbers of the results
+         * @param hasInputs  true if the user can see the inputs
+         * @param hasWork    true if the user can see the identifiers of the calculation
+         */
+        // [impl->dsn~workflow-rights~1]
+        Run with(UnaryOperator<String> text, boolean hasResults, boolean hasInputs, boolean hasWork) {
+            return new Run(id, workflow, title, dataset, branch, source, status, text.apply(reason), person, created, started, ended, deadline, done, total, current, hasInputs ? inputs : null,
+                    hasInputs ? scenario : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
+                    history == null ? null : history.stream().map(entry -> entry.with(text.apply(entry.message()))).toList());
         }
     }
 
@@ -59,10 +81,19 @@ public class RunLog {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Step(String id, String title, String task, List<String> after, String status, String statusName, String progress, String error, int attempt, int failures,
                        int interruptions, int round, Instant due, Instant started, Instant ended, UUID input, UUID commit, JsonNode result, JsonNode work) {
+
+        private Step with(UnaryOperator<String> text, boolean hasResults, boolean hasWork) {
+            return new Step(id, title, task, after, status, statusName, text.apply(progress), text.apply(error), attempt, failures, interruptions, round, due, started, ended, input, commit,
+                    hasResults ? result : null, hasWork ? work : null);
+        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Entry(long number, String step, Integer attempt, String type, String statusName, String person, String message, Instant at) {
+
+        private Entry with(String text) {
+            return new Entry(number, step, attempt, type, statusName, person, text, at);
+        }
     }
 
     private static final String RUN = "SELECT id, public_id, name, dataset, branch, source, status, reason, person ->> 'name' AS person, created_at, started_at, ended_at, deadline, "
@@ -76,14 +107,28 @@ public class RunLog {
 
     /** The runs from new to old. A parameter with the value null selects nothing. */
     public List<Run> list(String dataset, String branch, String status, int limit) {
-        return runs.database().read(connection -> {
-            var result = new ArrayList<Run>();
-            for (var found : query(connection, RUN + "WHERE (?::text IS NULL OR lower(dataset) = lower(?)) AND (?::text IS NULL OR branch = ?) AND (?::text IS NULL OR status = ?) ORDER BY id DESC LIMIT ?",
-                    RunLog::found, dataset, dataset, branch, branch, status, status, limit)) {
-                result.add(found.run(steps(connection, found), null).withoutDetails());
+        return list(dataset, branch, status, limit, run -> true);
+    }
+
+    /** @param isVisible gets the complete run */
+    List<Run> list(String dataset, String branch, String status, int limit, Predicate<Run> isVisible) {
+        var result = new ArrayList<Run>();
+        for (var before = new AtomicLong(Long.MAX_VALUE); ; ) {
+            // The test of a run can ask the store. Thus it must not have a connection to the database.
+            var page = runs.database().read(connection -> {
+                var all = new ArrayList<Run>();
+                for (var found : query(connection, RUN + "WHERE id < ? AND (?::text IS NULL OR lower(dataset) = lower(?)) AND (?::text IS NULL OR branch = ?) AND (?::text IS NULL OR status = ?) "
+                        + "ORDER BY id DESC LIMIT ?", RunLog::found, before.get(), dataset, dataset, branch, branch, status, status, limit)) {
+                    all.add(found.run(steps(connection, found), null));
+                    before.set(found.number);
+                }
+                return all;
+            });
+            page.stream().filter(isVisible).limit(limit - result.size()).map(Run::withoutDetails).forEach(result::add);
+            if (page.size() < limit || result.size() >= limit) {
+                return result;
             }
-            return result;
-        });
+        }
     }
 
     /** @param after only the entries of the history after this number */

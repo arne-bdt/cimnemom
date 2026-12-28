@@ -40,10 +40,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
@@ -57,6 +59,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -118,6 +121,12 @@ public class Validations implements DisposableBean {
     private final ExecutorService requests;
     private final Map<UUID, Job> waiting = new ConcurrentHashMap<>();
 
+    /** A validation of this server that did not end. The report in the log can stay open if the database stops. Thus nobody must wait for the log. */
+    private record Active(String dataset, Report report, RuleSet rules, CompletableFuture<Report> end) {
+    }
+
+    private final Map<UUID, Active> active = new ConcurrentHashMap<>();
+
     public Validations(StoreClient store, Contexts contexts, ValidationScopes scopes, ProfileCache profiles, ValidationLog log, NmmSettings settings) {
         this.store = store;
         this.contexts = contexts;
@@ -136,6 +145,8 @@ public class Validations implements DisposableBean {
     }
 
     /** A restart can stop validations. Start them again. */
+    // A workflow must find these validations.
+    @Order(0)
     @EventListener(ApplicationReadyEvent.class)
     void continueOpen() {
         log.open().forEach((dataset, reports) -> reports.forEach(report -> {
@@ -191,15 +202,84 @@ public class Validations implements DisposableBean {
                 null, List.of(), List.of(), rulesCommit, 0, 0, List.of(), null);
     }
 
-    private void enqueue(String dataset, Report report, RuleSet rules) {
+    /** @return the end of the validation. The report is not complete if the database stopped or if the data disappeared. */
+    private CompletableFuture<Report> enqueue(String dataset, Report report, RuleSet rules) {
         log.put(dataset, report, null, null);
         waiting.put(report.id(), new Job(dataset, report, rules));
+        var end = new CompletableFuture<Report>();
+        active.put(report.id(), new Active(dataset, report, rules, end));
         workers.execute(() -> {
-            var job = waiting.remove(report.id());
-            if (job != null) {
-                run(job.dataset(), job.report(), job.rules());
+            var last = report;
+            try {
+                var job = waiting.remove(report.id());
+                if (job != null) {
+                    last = run(job.dataset(), job.report(), job.rules());
+                }
+            } finally {
+                end(last);
             }
         });
+        return end;
+    }
+
+    private void end(Report report) {
+        var ended = active.remove(report.id());
+        if (ended != null) {
+            ended.end().complete(report);
+        }
+    }
+
+    /**
+     * Validate a commit for a workflow. This uses a complete report about the same data and the same rules, and a validation that operates
+     * now. It never uses a report with an error again.
+     *
+     * @param started gets the identifiers of the new validations
+     * @return the reports. A report that is not complete tells only that the validation came to its end. The rules of this set give its status.
+     */
+    // [impl->dsn~workflow-tasks~1]
+    public List<CompletableFuture<Report>> complete(String dataset, UUID commit, String branch, List<Scope> parts, RuleSet rules, String author, Consumer<UUID> started) {
+        return parts.stream().map(scope -> {
+            var done = known(dataset, commit, scope, rules);
+            if (done != null && !done.hasError()) {
+                return CompletableFuture.completedFuture(judged(dataset, done, rules));
+            }
+            var now = active.values().stream().filter(item -> item.dataset().equalsIgnoreCase(dataset) && item.report().commit().equals(commit)
+                    && Objects.equals(item.report().scenarioTime(), scope.time()) && Set.copyOf(item.report().mas()).equals(Set.copyOf(scope.mas()))
+                    && item.rules().hasSameInput(rules)).findFirst();
+            if (now.isPresent()) {
+                return now.get().end().thenApply(report -> judged(dataset, report, rules));
+            }
+            var report = create(commit, branch, scope, rules, commit, Trigger.MANUAL, author);
+            started.accept(report.id());
+            return enqueue(dataset, report, rules);
+        }).toList();
+    }
+
+    /** The sets of shapes that a rule set names and that the dataset does not have. */
+    // [impl->dsn~workflow-tasks~1]
+    public List<String> unknownShapes(String dataset, UUID commit, RuleSet rules) {
+        return unknownShapes(profiles.of(new RemoteState(store, dataset, commit)), rules);
+    }
+
+    private static List<String> unknownShapes(ProfileCatalog catalog, RuleSet rules) {
+        return rules.shapes().stream().filter(name -> catalog.sets().stream().noneMatch(set -> set.name().equals(name))).toList();
+    }
+
+    /** The other rule set can have different severities. */
+    private Report judged(String dataset, Report report, RuleSet rules) {
+        return report.status() == Status.CONFORMS || report.status() == Status.VIOLATIONS ? complete(dataset, report).judge(rules) : report;
+    }
+
+    /** Nobody needs these validations now. If one operates, it comes to its end. */
+    public void withdraw(String dataset, Collection<UUID> reports) {
+        for (var id : reports) {
+            var job = waiting.remove(id);
+            if (job != null) {
+                var last = job.report().with(Status.REPLACED, "The workflow that needed this validation ended before the start.", now());
+                end(last);
+                log.put(dataset, last, null, null);
+            }
+        }
     }
 
     /** In an edit, only the newest data is important. */
@@ -438,7 +518,7 @@ public class Validations implements DisposableBean {
         var state = data.state();
         var context = data.context();
         var catalog = profiles.of(state);
-        var unknown = rules.shapes().stream().filter(name -> catalog.sets().stream().noneMatch(set -> set.name().equals(name))).toList();
+        var unknown = unknownShapes(catalog, rules);
         var plan = catalog.plan(scopes.graphs(context, state), rules::contains);
         var used = plan.runs().stream().flatMap(run -> run.schemas().stream()).distinct().toList();
         var more = DatasetGraphFactory.create();

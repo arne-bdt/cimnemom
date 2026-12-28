@@ -45,7 +45,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
@@ -63,7 +62,6 @@ import org.slf4j.LoggerFactory;
 public final class VersionStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(VersionStore.class);
-    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,254}");
     private static final int MAX_ATTEMPTS = 20;
     /** The database has an index of the graph names. */
     private static final int MAX_GRAPH_NAME = 600;
@@ -467,12 +465,8 @@ public final class VersionStore {
         return target(branches, "branch", name);
     }
 
-    public static boolean isName(String name) {
-        return NAME.matcher(name).matches() && !name.endsWith(".");
-    }
-
     private static void checkName(String name) {
-        if (name == null || !isName(name)) {
+        if (!Selector.isName(name)) {
             throw new VersionException(Code.INVALID,
                     "A name must start with a letter or a digit, and contain only letters, digits, '.', '_' and '-': " + name);
         }
@@ -1063,7 +1057,7 @@ public final class VersionStore {
     }
 
     /** The commits that a server can delete together with a branch, because no other branch and no tag contains them. */
-    // [impl->dsn~delete-data~2]
+    // [impl->dsn~delete-data~3]
     private Set<UUID> commitsOnlyIn(String branch) {
         var kept = new HashSet<UUID>();
         Stream.concat(branches.entrySet().stream().filter(entry -> !entry.getKey().equals(branch)), tags.entrySet().stream())
@@ -1121,7 +1115,7 @@ public final class VersionStore {
     }
 
     /** @param withUnsaved if true, also delete the unsaved work that needs the deleted commits. If not, such work stops the deletion. */
-    // [impl->dsn~delete-data~2]
+    // [impl->dsn~delete-data~3]
     public Set<UUID> deleteBranch(String name, boolean withData, boolean withUnsaved, String author) {
         return write(() -> {
             if (temporary.containsKey(name)) {
@@ -1145,7 +1139,7 @@ public final class VersionStore {
     }
 
     /** A branch without unsaved commits contains no work. Thus it does not stop the deletion. */
-    // [impl->dsn~delete-data~2]
+    // [impl->dsn~delete-data~3]
     private void requireNoUnsavedWork(String name, Set<UUID> deleted) {
         var edits = temporary.values().stream().filter(edit -> unsaved.containsKey(edit.head) && deleted.contains(edit.head)).toList();
         if (!edits.isEmpty()) {

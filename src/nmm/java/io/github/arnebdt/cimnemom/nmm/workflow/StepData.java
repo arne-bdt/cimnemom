@@ -1,0 +1,129 @@
+package io.github.arnebdt.cimnemom.nmm.workflow;
+
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.workflow.Work.Attempt;
+import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
+import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.Operation;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
+
+/** Reads the input of a step, and saves its result one time only. */
+// [impl->dsn~workflow-step-sequence~1]
+@Component
+class StepData {
+
+    private static final Duration PAUSE = Duration.ofSeconds(1);
+    private static final int MAX_PAUSE_SECONDS = 10;
+
+    /**
+     * @param commit     the commit of the step, or null if nothing changed
+     * @param isComplete false if the actions after the commit are possibly missing
+     */
+    record Saved(UUID commit, boolean isComplete) {
+    }
+
+    private final StoreClient store;
+    private final SavedCommits saved;
+
+    StepData(StoreClient store, SavedCommits saved) {
+        this.store = store;
+        this.saved = saved;
+    }
+
+    /** After this, no older attempt can save. */
+    Optional<UUID> open(Attempt attempt) {
+        return open(attempt.dataset(), attempt.operation(), attempt.number());
+    }
+
+    Optional<UUID> open(String dataset, String operation, int attempt) {
+        return store.open(dataset, new Operation(operation, attempt));
+    }
+
+    static Operation operation(Attempt attempt) {
+        return new Operation(attempt.operation(), attempt.number());
+    }
+
+    /** The newest commit of the branch. The step can depend on it, because it cannot disappear. */
+    // [impl->dsn~workflow-saved~1]
+    UUID newest(Call call) throws InterruptedException {
+        var attempt = call.attempt();
+        while (true) {
+            var commit = store.head(attempt.dataset(), attempt.branch());
+            if (waitFor(call, attempt.dataset(), commit)) {
+                call.save(commit, null);
+                return commit;
+            }
+        }
+    }
+
+    /** @return false if the commit does not exist */
+    // [impl->dsn~workflow-saved~1]
+    boolean waitFor(Call call, String dataset, UUID commit) throws InterruptedException {
+        for (boolean isFirst = true; ; isFirst = false) {
+            switch (saved.state(dataset, commit)) {
+                case SAVED -> {
+                    return true;
+                }
+                case LOST -> {
+                    return false;
+                }
+                case WAITING -> {
+                    if (isFirst) {
+                        call.progress("The server saves the data.");
+                    }
+                    Thread.sleep(PAUSE);
+                    call.check();
+                }
+            }
+        }
+    }
+
+    /**
+     * Do a change with the operation of the step. If the store gives no answer, only the operation tells if there is a commit. Then the
+     * same attempt sends the change again, because its result still exists. Thus a calculation does not start again.
+     *
+     * @param change makes the change. The result is null if nothing changed.
+     */
+    Saved save(Call call, Supplier<UUID> change) throws InterruptedException {
+        boolean isUnknown = false;
+        for (int failures = 0; ; ) {
+            call.check();
+            try {
+                if (isUnknown) {
+                    var found = open(call.attempt());
+                    if (found.isPresent()) {
+                        return new Saved(found.get(), false);
+                    }
+                }
+                var commit = change.get();
+                if (commit != null || !isUnknown) {
+                    return new Saved(commit, true);
+                }
+                // The first request was only slow, and thus the second one had nothing to do.
+                return open(call.attempt()).map(found -> new Saved(found, false)).orElse(new Saved(null, true));
+            } catch (RuntimeException e) {
+                // The attempt can have an end during a request.
+                call.check();
+                if (!Failures.isWithoutAnswer(e) && !(isUnknown && Failures.isOldAttempt(e))) {
+                    throw e;
+                }
+            }
+            isUnknown = true;
+            call.progress("The store does not answer. The server searches for the commit and tries again.");
+            Thread.sleep(Math.min(MAX_PAUSE_SECONDS, 1L << Math.min(10, failures++)) * 1000);
+        }
+    }
+
+    /** The commit has the person as its author, and it names the step. */
+    static Commit.Info info(Attempt attempt, String text) {
+        return new Commit.Info(attempt.person().name(), text + " (" + origin(attempt) + ")");
+    }
+
+    static String origin(Attempt attempt) {
+        return "workflow " + attempt.workflow() + ", run " + attempt.runId() + ", step " + attempt.step().id();
+    }
+}

@@ -376,7 +376,7 @@ class VersionController {
     // [impl->dsn~named-operations~1]
     @PutMapping("/operations/{*name}")
     Opened openOperation(@PathVariable String dataset, @PathVariable String name, @RequestBody Attempt body) {
-        if (!VersionStore.isName(dataset)) {
+        if (!Selector.isName(dataset)) {
             throw new VersionException(Code.INVALID, "This is not the name of a dataset: " + dataset);
         }
         return new Opened(datasets.openOperation(dataset, new Operation(name.substring(1), body.attempt() == null ? 0 : body.attempt())).orElse(null));

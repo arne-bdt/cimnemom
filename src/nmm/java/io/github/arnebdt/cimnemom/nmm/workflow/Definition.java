@@ -166,6 +166,12 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
         return name == null ? parameter : inputs.get(name);
     }
 
+    /** The authorities of a step. A step without them gives an empty list. */
+    static List<String> texts(JsonNode parameter, Map<String, JsonNode> inputs) {
+        var value = parameter == null ? null : value(parameter, inputs);
+        return value == null || value.isNull() ? List.of() : value.isArray() ? value.valueStream().map(JsonNode::asString).toList() : List.of(value.asString());
+    }
+
     private static String reference(JsonNode value) {
         return value instanceof ObjectNode object && object.size() == 1 && object.path("input").isString() ? object.get("input").asString() : null;
     }

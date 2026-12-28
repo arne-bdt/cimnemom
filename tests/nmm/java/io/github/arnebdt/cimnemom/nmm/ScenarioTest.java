@@ -182,7 +182,7 @@ class ScenarioTest extends GridTestBase {
     }
 
     // [utest->dsn~delete-models~1]
-    // [utest->dsn~delete-data~2]
+    // [utest->dsn~delete-data~3]
     // [utest->dsn~loaded-branches~2]
     @Test
     void deletesAScenarioAndABranchWithTheirData() throws Exception {

@@ -11,8 +11,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -41,6 +44,14 @@ abstract class ServerTestBase {
     /** The access token of the user, or null. */
     String token;
 
+    /** The settings of a test class that are different from the ones below. */
+    private static final Map<String, Supplier<Object>> OWN = new LinkedHashMap<>();
+
+    /** A test class uses this in its own method for settings. Spring calls that method before the one of this class. */
+    static void set(String name, Supplier<Object> value) {
+        OWN.put(name, value);
+    }
+
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) {
         // All test classes use the same store. It stops together with the process.
@@ -50,6 +61,8 @@ abstract class ServerTestBase {
         registry.add("nmm.max-import-size", () -> "4MB");
         registry.add("nmm.event-interval", () -> "100ms");
         registry.add("nmm.project-interval", () -> "500ms");
+        OWN.forEach(registry::add);
+        OWN.clear();
     }
 
     static ConfigurableApplicationContext startStore(String... settings) {

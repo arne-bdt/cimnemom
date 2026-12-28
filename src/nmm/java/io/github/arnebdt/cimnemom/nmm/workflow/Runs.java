@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 // [impl->dsn~workflow-runs~1]
 // [impl->dsn~workflow-leases~1]
-class Runs {
+public class Runs {
 
     static final String QUEUED = "QUEUED";
     /** A program that stops during a step again and again possibly stops because of this step. */
@@ -83,7 +83,7 @@ class Runs {
     private volatile List<Listener> listeners = List.of();
 
     /** @param database null if the service has no database. Then there are no workflows. */
-    Runs(Database database) {
+    public Runs(Database database) {
         this.database = database;
     }
 
@@ -441,6 +441,22 @@ class Runs {
     void cleaned(Closing closing) {
         write((connection, after) -> update(connection, "UPDATE workflow_step SET closing = 0 WHERE run = ? AND position = ? AND attempt = ? AND closing = 1",
                 closing.run(), closing.position(), closing.attempt()));
+    }
+
+    /** Test if an open run makes this dataset. */
+    // [impl->dsn~workflow-start~1]
+    boolean isPlanned(String dataset) {
+        return exists("scenario IS NOT NULL AND status IN ('QUEUED', 'RUNNING') AND lower(dataset) = lower(?)", dataset);
+    }
+
+    /** Test if a run of this person made the dataset. */
+    // [impl->dsn~workflow-interface~1]
+    boolean isMaker(String dataset, String person) {
+        return exists("scenario IS NOT NULL AND lower(dataset) = lower(?) AND person ->> 'name' IS NOT DISTINCT FROM ?", dataset, person);
+    }
+
+    private boolean exists(String condition, Object... values) {
+        return database().read(connection -> query(connection, "SELECT EXISTS (SELECT FROM workflow_run WHERE " + condition + ")", row -> row.getBoolean(1), values)).getFirst();
     }
 
     // Deletion

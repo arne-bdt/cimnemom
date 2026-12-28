@@ -120,6 +120,26 @@ public class Gates {
         this.log = log;
     }
 
+    /**
+     * The profiles that a quality gate needs and whose data does not exist, for each scope with this problem.
+     *
+     * @return a text for each scope
+     */
+    // [impl->dsn~workflow-tasks~1]
+    public List<String> missing(String dataset, UUID commit, List<Scope> parts, RuleSet gate) {
+        if (!gate.gate() || gate.needs().isEmpty()) {
+            return List.of();
+        }
+        var state = new RemoteState(store, dataset, commit);
+        var reader = new Reader(Access.ALL, true, report -> true, true);
+        return parts.stream().flatMap(scope -> {
+            var facts = facts(dataset, state, scope, reader);
+            // The validation itself finds the reason if there is no context.
+            var missing = facts.context() == null ? List.<String>of() : gate.needs().stream().filter(profile -> !facts.profiles().contains(profile)).toList();
+            return missing.isEmpty() ? Stream.<String>empty() : Stream.of(String.join(", ", missing) + " of " + String.join(", ", scope.mas()) + (scope.time() == null ? "" : " at " + scope.time()));
+        }).toList();
+    }
+
     /** The status for the newest data of each authority. */
     public Overview newest(String dataset, Selector selector, Reader reader) {
         var commit = store.resolve(dataset, selector);
