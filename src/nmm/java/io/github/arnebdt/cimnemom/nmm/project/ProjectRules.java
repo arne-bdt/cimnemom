@@ -185,6 +185,9 @@ class ProjectRules {
                     examine(dataset);
                 } catch (StoreException e) {
                     LOG.debug("The service cannot apply the rules to the projects of {}", dataset, e);
+                } catch (RuntimeException e) {
+                    // For example, a rule set has an incorrect value. The other datasets do not depend on it.
+                    LOG.warn("The service cannot apply the rules to the projects of {}", dataset, e);
                 }
             }
             var names = datasets.stream().map(name -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());

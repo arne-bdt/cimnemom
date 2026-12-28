@@ -65,7 +65,7 @@ If one side deleted an object that the other side changed, the complete object i
 
 If a project deletes an object, the service searches for references to it in all inputs of the parent. An [input topology](contexts.md#role-of-a-topology) is one of them.
 
-The service reads only the changed objects and not the complete graphs. The identifiers of the objects must stay the same in the newer model.
+The service reads only the changed objects and not the complete graphs. If one of these objects refers to a blank node or is a blank node, it reads the complete graph. The identifiers of the objects must stay the same in the newer model.
 
 Covers:
 - `req~project-update~1`
@@ -155,7 +155,7 @@ Status: approved
 
 An imported complete model usually has a later scenario time, thus it is a new graph in the project. The service compares it with the newest graph of the same series at the start of the project. The differences become changes of this older graph. The [transfer](#transfer-of-changes), the comparison of projects and the future grid use only these changes. After an update, the project contains the changes and not the complete model. Links to the complete model then refer to the model of the parent.
 
-Two numbers with the same value are equal, also in a different form. If there are more than 100,000 differences, the service does not use them. The finding `DIFFERENT_MODEL` tells this. A usual cause is new identifiers.
+Two numbers with the same value are equal, also in a different form. Two blank nodes with the same content are also equal. If there are more than 100,000 differences, the service does not use them. The finding `DIFFERENT_MODEL` tells this. A usual cause is new identifiers.
 
 If the parent changed its model, a merge gets the status 412, and the user first updates the project. This applies only to the [structure](#rules-for-the-future-grids) of the grid. Operating data applies to one time, thus it stays as it is.
 

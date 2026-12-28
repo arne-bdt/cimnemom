@@ -442,4 +442,93 @@ class ProjectTest extends GridTestBase {
         assertThat(rules(bad).get("rules").get("status").asString()).isEqualTo("OFF");
         assertProblem(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"a\",\"project\":\"REQUIRED\"}]}", "Content-Type", "application/json"), 400, "invalid");
     }
+
+    /** An address is a blank node, because it has no identifier in the file. */
+    private static final String POSTAL_CODES = "SELECT ?c { GRAPH <" + OLD + "> { <" + STATION + "> <" + CIM + "Test.address> ?a . ?a <" + CIM + "Test.code> ?c } } ORDER BY ?c";
+
+    // [utest->dsn~project-transfer~2]
+    @Test
+    void theUpdateReplacesAValueOfABlankNode() throws Exception {
+        update("main", insert(OLD, "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] ."));
+        var id = project("address", "2030-01-01", "");
+        update("address", "DELETE { GRAPH <" + OLD + "> { ?a cim:Test.code 'old' } } INSERT { GRAPH <" + OLD + "> { ?a cim:Test.code 'new' } } WHERE { GRAPH <" + OLD
+                + "> { ?a cim:Test.code 'old' } }");
+        assertThat(query(POSTAL_CODES, "&branch=address")).isEqualTo("c\nnew\n");
+        // The parent changes a different object of the same model.
+        update("main", set(OLD, OTHER_STATION, "IdentifiedObject.name", "other"));
+        json(post("/projects/" + id + "/update", "{}"));
+        assertThat(query(POSTAL_CODES, "&branch=address")).isEqualTo("c\nnew\n");
+    }
+
+    // [utest->dsn~project-transfer~2]
+    @Test
+    void theUpdateDeletesABlankNode() throws Exception {
+        update("main", insert(OLD, "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] ."));
+        var id = project("address", "2030-01-01", "");
+        update("address", "DELETE WHERE { GRAPH <" + OLD + "> { <" + STATION + "> cim:Test.address ?a . ?a ?p ?o } }");
+        update("main", set(OLD, OTHER_STATION, "IdentifiedObject.name", "other"));
+        json(post("/projects/" + id + "/update", "{}"));
+        assertThat(query("SELECT ?p { GRAPH <" + OLD + "> { ?a <" + CIM + "Test.code> ?p } }", "&branch=address")).isEqualTo("p\n");
+        assertThat(query(POSTAL_CODES, "&branch=address")).isEqualTo("c\n");
+    }
+
+    // [utest->dsn~project-complete-models~2]
+    @Test
+    void aCompleteModelKeepsTheBlankNodes() throws Exception {
+        var address = "<%s> cim:Test.address [ a cim:StreetAddress ; cim:Test.code '%s' ] . ";
+        update("main", insert(OLD, address.formatted(STATION, "old") + address.formatted(OTHER_STATION, "same")));
+        var id = project("a", "2030-01-01", "");
+        importModel("a", id('8'), "2027-01-01T00:30:00Z", station(STATION, "Station A") + station(OTHER_STATION, "Station B") + address.formatted(STATION, "new")
+                + address.formatted(OTHER_STATION, "same"));
+        update("main", set(OLD, STATION, "IdentifiedObject.description", "changed"));
+        json(post("/projects/" + id + "/update", "{}"));
+        assertThat(query("SELECT ?c { GRAPH <" + OLD + "> { ?s <" + CIM + "Test.address> ?a OPTIONAL { ?a <" + CIM + "Test.code> ?c } } } ORDER BY ?c", "&branch=a"))
+                .isEqualTo("c\nnew\nsame\n");
+    }
+
+    // [utest->dsn~project-rules~2]
+    @Test
+    void incorrectRulesOfOneDatasetDoNotStopTheOthers() throws Exception {
+        var good = new ArrayList<String>();
+        project("bad", "2030-01-01", "");
+        var response = send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:rule-sets"), """
+                @prefix v: <https://arne-bdt.github.io/cimnemom/vocabulary#> . <cgmes:rule-set:a> a v:RuleSet ; v:onProject "wrong" .
+                """, "Content-Type", TURTLE);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        var bad = dataset;
+        try {
+            // The sequence of the datasets is not known. Thus one dataset is not sufficient.
+            for (int i = 0; i < 12; i++) {
+                createDataset();
+                loadGrid();
+                good.add(dataset + " " + project("good", "2030-01-01", ""));
+            }
+            for (var item : good) {
+                dataset = item.split(" ")[0];
+                assertThat(rules(item.split(" ")[1]).get("rules").get("status").asString()).isEqualTo("OFF");
+            }
+        } finally {
+            send("DELETE", "/datasets/" + bad, null);
+        }
+    }
+
+    // [utest->dsn~project-transfer~2]
+    @Test
+    void aBlankNodeInANewerModelIsAConflict() throws Exception {
+        var address = "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] .";
+        update("main", insert(OLD, address));
+        var id = project("address", "2030-01-01", "");
+        update("address", "DELETE { GRAPH <" + OLD + "> { ?a cim:Test.code 'old' } } INSERT { GRAPH <" + OLD + "> { ?a cim:Test.code 'new' } } WHERE { GRAPH <" + OLD
+                + "> { ?a cim:Test.code 'old' } }");
+        loadNewerModel();
+        update("main", insert(NEW, address));
+        // The newer model has a different blank node. Without a conflict, the change of the project would be lost.
+        assertThat(kinds(get(id))).containsExactly("DELETED_IN_PARENT", "NEWER_MODEL");
+        var problem = post("/projects/" + id + "/update", "{}");
+        assertProblem(problem, 409, "merge_conflict");
+        var subject = JsonMapper.shared().readTree(problem.body()).get("conflicts").get(0).get("subject").asString();
+        json(post("/projects/" + id + "/update", "{'choices':[{'graph':'" + NEW + "','subject':'" + subject
+                + "','predicate':'http://www.w3.org/1999/02/22-rdf-syntax-ns#type','use':'PARENT'}]}"));
+        assertThat(query("SELECT ?c { GRAPH <" + NEW + "> { ?a <" + CIM + "Test.code> ?c } }", "&branch=address")).isEqualTo("c\nold\n");
+    }
 }

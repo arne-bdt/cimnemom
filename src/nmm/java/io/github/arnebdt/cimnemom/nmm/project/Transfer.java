@@ -146,8 +146,19 @@ public class Transfer {
             return found;
         }
 
+        /**
+         * The statements about some objects. The result of a query gives new names to blank nodes, and a query cannot contain each identifier.
+         * In these cases, the service reads the complete graph. Otherwise, a value that the project deleted would stay.
+         */
         List<Triple> objects(Node graph, Collection<Node> subjects) {
-            return construct(subjects, "CONSTRUCT { ?s ?p ?o } { GRAPH <" + graph.getURI() + "> { VALUES ?s { %s } ?s ?p ?o } }");
+            if (subjects.stream().allMatch(Transfer::isSafe)) {
+                var found = construct(subjects, "CONSTRUCT { ?s ?p ?o } { GRAPH <" + graph.getURI() + "> { VALUES ?s { %s } ?s ?p ?o } }");
+                if (found.stream().noneMatch(t -> t.getObject().isBlank())) {
+                    return found;
+                }
+            }
+            var wanted = Set.copyOf(subjects);
+            return store.graphOrEmpty(dataset, commit, graph).find().filterKeep(t -> wanted.contains(t.getSubject())).toList();
         }
     }
 

@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Since;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -18,8 +19,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.sparql.graph.GraphFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -115,23 +119,55 @@ class CompleteModels {
             own.additions().forEach(t -> subjects.add(t.getSubject()));
             own.deletions().forEach(t -> subjects.add(t.getSubject()));
         }
-        subjects.removeIf(node -> !Transfer.isSafe(node));
+        // A blank node belongs to the object that refers to it.
+        subjects.removeIf(Node::isBlank);
         var before = objects(new Transfer.Reader(store, dataset, project.base()).objects(old, subjects));
         var after = objects(project.changes().graphs().get(now).additions().stream().filter(t -> subjects.contains(t.getSubject())).toList());
+        boolean hasBlank = List.of(before, after).stream().flatMap(map -> map.values().stream()).flatMap(Set::stream).anyMatch(Node::isBlank);
+        var oldGraph = hasBlank ? store.graphOrEmpty(dataset, project.base(), old) : GraphMemFactory.empty();
+        var newGraph = GraphFactory.createDefaultGraph();
+        if (hasBlank) {
+            project.changes().graphs().get(now).additions().forEach(newGraph::add);
+        }
         var change = new GraphChange();
-        after.forEach((key, values) -> values.stream().filter(value -> !hasEqual(before.getOrDefault(key, Set.of()), value))
-                .forEach(value -> change.add(Triple.create(key.get(0), key.get(1), value))));
-        before.forEach((key, values) -> values.stream().filter(value -> !hasEqual(after.getOrDefault(key, Set.of()), value))
-                .forEach(value -> change.delete(Triple.create(key.get(0), key.get(1), value))));
+        after.forEach((key, values) -> values.stream().filter(value -> !hasEqual(oldGraph, before.getOrDefault(key, Set.of()), newGraph, value)).forEach(value -> {
+            change.add(Triple.create(key.get(0), key.get(1), value));
+            content(newGraph, value).find().forEach(change::add);
+        }));
+        before.forEach((key, values) -> values.stream().filter(value -> !hasEqual(newGraph, after.getOrDefault(key, Set.of()), oldGraph, value)).forEach(value -> {
+            change.delete(Triple.create(key.get(0), key.get(1), value));
+            content(oldGraph, value).find().forEach(change::delete);
+        }));
         return change;
+    }
+
+    /** The statements about a blank node and about the blank nodes in it, for example an address. For other nodes, the result is empty. */
+    private static Graph content(Graph graph, Node node) {
+        var result = GraphFactory.createDefaultGraph();
+        var open = new ArrayDeque<>(List.of(node));
+        var done = new HashSet<Node>();
+        while (!open.isEmpty()) {
+            var next = open.pop();
+            if (next.isBlank() && done.add(next)) {
+                graph.find(next, Node.ANY, Node.ANY).forEach(t -> {
+                    result.add(t);
+                    open.push(t.getObject());
+                });
+            }
+        }
+        return result;
     }
 
     private static Map<List<Node>, Set<Node>> objects(Collection<Triple> triples) {
         return triples.stream().collect(Collectors.groupingBy(t -> List.of(t.getSubject(), t.getPredicate()), Collectors.mapping(Triple::getObject, Collectors.toSet())));
     }
 
-    /** Many programs write a number in a different form, for example 10.0 and not 10. */
-    private static boolean hasEqual(Set<Node> values, Node value) {
+    /** Many programs write a number in a different form, for example 10.0 and not 10. Blank nodes are equal if their content is equal. */
+    private static boolean hasEqual(Graph other, Set<Node> values, Graph own, Node value) {
+        if (value.isBlank()) {
+            var content = content(own, value);
+            return values.stream().filter(Node::isBlank).anyMatch(node -> content.isIsomorphicWith(content(other, node)));
+        }
         return values.contains(value) || value.isLiteral() && values.stream().anyMatch(value::sameValueAs);
     }
 
