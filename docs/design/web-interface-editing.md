@@ -56,7 +56,7 @@ The page calculates the statements to delete and to add, and sends them as one S
 
 A changed value goes to the graph that shows the property in the form. If a different graph of the context repeats the old value, this graph also gets the new value. If it contains a different value, it stays, because the page shows this contradiction to the user.
 
-If the user deletes an object, the page deletes its values in all graphs of the context. Graphs for other scenario times stay.
+If the user deletes an object, the page deletes its values in all graphs of the context. Graphs for other scenario times stay. The [series in the form](web-interface-series.md#series-in-the-form-of-an-object) contain the rule for targets of time series.
 
 Covers:
 - `req~ui-edit~1`

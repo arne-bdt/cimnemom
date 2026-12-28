@@ -266,7 +266,7 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 /* A field of the form, with its description in the corner. */
 .field { position: relative; padding-left: .5rem; border-left: 3px solid transparent; }
 .field > .about { position: absolute; top: -.2rem; right: 0; z-index: 1; }
-.field .bx--label { padding-right: 1.5rem; }
+.field .bx--label, .field > .about + p { padding-right: 1.5rem; }
 /* The form has one group for each profile. Its heading stays visible while the user moves through a long group. */
 .groups { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: .75rem 0; }
 .group { border: 1px solid var(--cds-border-strong-01); margin-bottom: 1.25rem; scroll-margin-top: 3.25rem; }
@@ -278,6 +278,12 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .group > summary code { margin-left: auto; }
 .group > .fields { padding: 1rem; }
 .group > .locked { margin: 0; padding: 1rem 1rem 0; }
+.group > .target { padding: 1rem; border-bottom: 1px solid var(--cds-border-subtle-01); }
+.group > .target:last-child { border-bottom: 0; }
+.target h3 { margin: 0; font-size: 1rem; }
+.target > .title-line { margin-bottom: .5rem; }
+.group > .note { margin: 0; padding: 1rem 1rem 0; }
+.group > .row.note { padding-bottom: 1rem; }
 .count { color: var(--edited); font-weight: 600; font-size: .85rem; }
 .field.changed { border-left-color: var(--edited); }
 .before, .field .quiet, .finding { font-size: .85rem; margin: .25rem 0 0; }

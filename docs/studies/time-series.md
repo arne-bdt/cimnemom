@@ -176,7 +176,7 @@ A later step adds a mark with a reason for objects that intentionally have no se
 
 ## Edit the mapping
 
-**With the master data.** You add a machine and its series, and you save them together. Other users see the two at the same time. A project for a future grid also contains the two. The merge and the history also include them.
+**With the master data.** The [form of an object](../design/web-interface-series.md#series-in-the-form-of-an-object) also contains its targets. You add a machine and connect it with its series, and you save them together. Other users see the two at the same time. A project for a future grid also contains the two. The merge and the history also include them.
 
 With a login, a user needs a permission that names the profile `TSM`. The usual permission `*` is not sufficient, because a mapping can show secret values. See [Permissions](#permissions).
 
@@ -768,7 +768,7 @@ Each step is a release of its own. Steps 1 to 5 need no database and no examples
 | 1 (complete) | [CSV files](../design/web-interface-editing.md#csv-files) that add, change and delete objects | Exchange each type of data with a spreadsheet | `req~ui-csv~2` |
 | 2 (complete) | [Setting for internal profiles](../design/login.md#internal-profiles) | Keep internal data out of exports, calculations and copies of objects | `req~internal-profiles~1`, `req~export-internal~1`, `req~calculation-internal~1`, `req~ui-copy~2` |
 | 3 (complete) | The [profile and its rule set](../design/schemas.md#supplied-profiles), the [first mapping of an authority](../design/web-interface-editing.md#first-data-of-an-independent-profile), [selection of a property](../design/web-interface-editing.md#input-for-a-property), [readable names](../design/web-interface-names.md#labels-for-objects-without-a-name) in "Your changes" | Edit, exchange and examine a mapping | `req~supplied-profiles~1`, `req~independent-profiles~1`, `req~ui-first-data~1`, `req~ui-property-input~1`, `req~ui-names~2` |
-| 4 | Section on the page and in the form of an object. Today, each form makes its own commit in a [temporary branch](../design/web-interface-editing.md#temporary-branch-for-changes) | See the series of a machine, and change them with it in one commit | Series of an object. One commit for the two |
+| 4 (complete) | Section on the [page](../design/web-interface-series.md#values-from-series-on-the-page-of-an-object) and in the [form](../design/web-interface-series.md#series-in-the-form-of-an-object) of an object | See the series of a machine, and change them with it in one commit | `req~ui-series-object~1`, `req~ui-series-form~1` |
 | 5 (complete) | Page with [problems](../design/web-interface-series.md#problems-of-the-mapping), [coverage](../design/web-interface-series.md#coverage-of-a-group) and [gaps](../design/web-interface-series.md#gaps-of-a-type). [Series on the page of an object](../design/web-interface-series.md#values-from-series-on-the-page-of-an-object) | Find forgotten objects | `req~ui-series-problems~1`, `req~ui-series-coverage~1`, `req~ui-series-gaps~1`, `req~ui-series-object~1` |
 | 6 | Interface of a provider, provider for TimescaleDB, common test, permitted series | Search for a series by its name | Interface and its test. Permitted series. Search |
 | 7 | Import of the latest values, with all checks, preview and report | Import values into the times of a scenario | Import of a group. Average and last value. Gaps. Complete answers. Report and its permission |

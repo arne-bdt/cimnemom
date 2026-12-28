@@ -61,3 +61,21 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Change an Object with Its Series
+`req~ui-series-form~1`
+
+Status: approved
+
+In the form of an object, a user must be able to add, change and delete the targets of this object. The changes of the object and of its targets must be one commit. This must also be possible for a new object.
+
+If a user deletes an object that has targets, the web interface must offer to delete them in the same commit.
+
+A user without the permission to change the mapping must see the targets and the reason.
+
+Rationale: With two commits, other users can see a machine without its series, or a target without its object.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

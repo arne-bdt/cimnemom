@@ -1,6 +1,6 @@
 import { PREFIXES, iri, localName, profileOf, rank, text } from '@cimnemom/cim'
 import { mayChangeProfile } from './access.js'
-import { markFields } from './references.js'
+import { markFields, optionsFor } from './references.js'
 
 /** Functions for the forms: the fields from the schema, the test of the values, and the changes for the store. */
 
@@ -217,6 +217,37 @@ export const givenInputs = (given, home) => home ? given.flatMap(({ property, va
   const field = home.fields.find((item) => item.property === property)
   return field ? [[`${home.graph} ${property}`, field.kind === 'link' ? [value] : value]] : []
 }) : []
+
+// [impl->dsn~ui-form~2]
+/**
+ * What the user entered for one object. The page uses it for the object of the form and for each target of a time series.
+ * @param list    the sections of the object
+ * @param entered a map from the graph and the property to the input
+ * @param given   the inputs that a new object already has, as pairs of a key and an input
+ * @param typeOf  the type of an object, or undefined if the context does not contain it
+ * @returns { object, list, keyOf, inputOf, problems, missing, changes }
+ */
+export function objectForm({ object, isNew, list, entered, given = [], facts, classes, typeOf }) {
+  const keyOf = (section, field) => `${section.graph} ${field.property}`
+  const values = new Map([...given, ...entered])
+  const inputOf = (section, field) => values.get(keyOf(section, field)) ?? (field.kind === 'link' ? field.before.map((value) => value.value) : field.before[0]?.value ?? '')
+  const problems = new Map(list.flatMap((section) => section.fields.filter((field) => field.kind === 'value' && entered.has(keyOf(section, field)))
+    .map((field) => [keyOf(section, field), termsOf(field, inputOf(section, field)).filter((value) => !field.before.includes(value)).map((value) => problemOf(value.value, field.datatype)).find(Boolean) ?? ''])
+    .filter(([, message]) => message)))
+  // The rules for the data do not know the classes of the objects. Thus only this page can find an incorrect property.
+  for (const section of list) for (const field of section.fields) {
+    const [value, owner] = [inputOf(section, field), section.fields.find(({ property }) => property === field.of)]
+    if (field.kind !== 'property' || !value || !entered.has(keyOf(section, field)) && !(owner && entered.has(keyOf(section, owner)))) continue
+    const type = typeOf([owner ? inputOf(section, owner) : ''].flat()[0])
+    if (type && !optionsFor(field.options, classes, type).some(({ property }) => property === value)) problems.set(keyOf(section, field), 'Select a different property.')
+  }
+  const missing = list.filter((section) => section.isHome || !section.type).flatMap((section) => section.fields.filter((field) => field.isRequired && field.kind !== 'fixed' && !inputOf(section, field).length))
+  const changes = formChanges(object, list, values, facts)
+  if (isNew) changes.push(...identityOf(object, list))
+  return { object, list, keyOf, inputOf, problems, missing, changes }
+}
+/** Without the permission, an empty property has no use. */
+export const withoutEmpty = (list) => list.map((section) => section.isLocked ? { ...section, fields: section.fields.filter((field) => field.before.length) } : section)
 
 export const inverse = (changes) => changes.map((change) => ({ ...change, isAdded: !change.isAdded }))
 

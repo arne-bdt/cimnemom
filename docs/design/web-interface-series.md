@@ -65,7 +65,7 @@ The second table contains the objects without a series, with the largest absolut
 
 - The region comes from the links of the container of an object. The package `@cimnemom/hierarchy` knows these links. If no object has a region, the first table is absent.
 - The property `Equipment.inService` tells if an object is out of service. If the schemas do not contain it, the filter is absent.
-- A query cannot leave out the connected objects without a long list of them. Thus it reads more objects, by the number of the connected ones. The browser then removes these.
+- A query cannot leave out the connected objects without a long list of them. Thus it reads more objects, by the number of the connected ones. The browser then leaves these out.
 
 Covers:
 - `req~ui-series-gaps~1`
@@ -97,5 +97,27 @@ One query finds the targets, and one query adds the shares. Without the profile 
 
 Covers:
 - `req~ui-series-object~1`
+
+Needs: impl, utest
+
+### Series in the Form of an Object
+`dsn~ui-series-form~1`
+
+Status: approved
+
+The [form](web-interface-editing.md#form) of an object has the section "Values from series" below the groups of the profiles. It contains one block for each target of this object. The fields and the rules for the values are the same as in the form of a target. The object itself is not a field, because the page already knows it.
+
+- **Visible:** the type must have a number, or a value with true or false, that a user can enter. The section is also visible if a target exists. If the selected data leaves out the mapping of the authority, the section is absent for an object without targets.
+- **New target:** it goes to the mapping of the authority of the object. The user selects one of the series in the same mapping.
+- **First mapping:** if the authority has no mapping, the page makes the [first data](web-interface-editing.md#first-data-of-an-independent-profile) with the first target. A new mapping contains no series, thus the user can select the series only later. The page tells this.
+- **Delete a target:** it stays visible until the user adds the changes, and "Keep" brings it back.
+- **Permission:** without a permission for the [internal profile](login.md#internal-profiles), the section shows only the values and the reason.
+
+The page sends the changes of the object and of its targets as one SPARQL update. The service makes one commit for each update, thus it needs no change. An incorrect value of a target also stops the changes of the object.
+
+If the user deletes the object, an option also deletes its targets in the same update. It is initially selected. Without the permission, the option is absent, and the page tells that the targets stay.
+
+Covers:
+- `req~ui-series-form~1`
 
 Needs: impl, utest
