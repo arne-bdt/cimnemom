@@ -10,6 +10,7 @@ import org.apache.jena.riot.RiotException;
 import org.apache.jena.update.UpdateException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -74,17 +75,17 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ResponseEntity<Object> other(Exception e, HttpServletRequest request, HttpServletResponse response) {
         if (hasNoClient(e)) {
-            LOG.info("The client ended {} {} before the answer was complete.", request.getMethod(), request.getRequestURI());
+            LOG.info("The client ended {} {} before it got the complete answer.", request.getMethod(), request.getRequestURI());
         } else {
             LOG.error("Error in {} {}", request.getMethod(), request.getRequestURI(), e);
         }
         return send(problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal", "The server has an internal error. See its log."), response, e);
     }
 
-    /** For example, a user left the page. Spring uses this exception only for the connection to the client, and not for other services. */
+    /** For example, a user left the page. Spring and Tomcat use these exceptions only for the connection to the client, and not for other services. */
     private static boolean hasNoClient(Throwable e) {
         for (var cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof AsyncRequestNotUsableException) {
+            if (cause instanceof AsyncRequestNotUsableException || cause instanceof ClientAbortException) {
                 return true;
             }
         }

@@ -2,7 +2,9 @@ package io.github.arnebdt.cimnemom.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.EOFException;
 import java.io.IOException;
+import org.apache.catalina.connector.ClientAbortException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -21,6 +23,13 @@ class ErrorsTest {
         var gone = new Errors.IncompleteResponseException(new AsyncRequestNotUsableException("The page is closed", new IOException("Broken pipe")));
         errors.other(gone, new MockHttpServletRequest("GET", "/a"), new MockHttpServletResponse());
         assertThat(output.getAll()).contains("The client ended GET /a").doesNotContain("ERROR", "Broken pipe");
+    }
+
+    // [utest->dsn~health~1]
+    @Test
+    void aClientThatDoesNotSendItsCompleteRequestIsNotAnError(CapturedOutput output) {
+        errors.other(new ClientAbortException(new EOFException("Unexpected end")), new MockHttpServletRequest("POST", "/c"), new MockHttpServletResponse());
+        assertThat(output.getAll()).contains("The client ended POST /c").doesNotContain("ERROR", "Unexpected end");
     }
 
     // [utest->dsn~health~1]
