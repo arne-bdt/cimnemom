@@ -16,6 +16,7 @@ import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -62,6 +63,12 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
     @ExceptionHandler({QueryException.class, RiotException.class, PatchException.class, UpdateException.class})
     ResponseEntity<Object> syntax(RuntimeException e, HttpServletResponse response) {
         return send(problem(HttpStatus.BAD_REQUEST, "invalid", e.getMessage()), response, e);
+    }
+
+    /** The header Content-Type of the request is not correct. */
+    @ExceptionHandler
+    ResponseEntity<Object> mediaType(InvalidMediaTypeException e, HttpServletResponse response) {
+        return send(problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "invalid", e.getMessage()), response, e);
     }
 
     /** For example, the request has more parameters than the limit. */

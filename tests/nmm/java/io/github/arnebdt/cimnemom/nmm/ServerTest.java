@@ -356,6 +356,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("DELETE", "/" + dataset + G, null), 404, "not_found");
         assertProblem(put("not turtle"), 400, "invalid");
         assertThat(send("PUT", "/" + dataset + G, "x", "Content-Type", "text/plain2").statusCode()).isEqualTo(415);
+        assertProblem(send("PUT", "/" + dataset + G, "x", "Content-Type", "turtle"), 415, "invalid");
         assertProblem(send("PUT", "/" + dataset + "/data?graph=x", "", "Content-Type", TURTLE), 400, "invalid");
         assertProblem(send("PUT", "/" + dataset + "/data", "", "Content-Type", TURTLE), 400, "invalid");
     }

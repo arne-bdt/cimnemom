@@ -27,7 +27,6 @@ import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphMapLink;
 import org.apache.jena.sparql.core.Quad;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -133,16 +132,9 @@ class DataController {
         return isDefault ? Quad.defaultGraphIRI : VersionStore.graphName(graph);
     }
 
-    private static MediaType type(String text) throws HttpMediaTypeNotSupportedException {
-        try {
-            return text == null ? null : MediaType.parseMediaType(text);
-        } catch (InvalidMediaTypeException e) {
-            throw new HttpMediaTypeNotSupportedException(e.getMessage());
-        }
-    }
-
     static Graph read(HttpServletRequest request) throws IOException, HttpMediaTypeNotSupportedException {
-        var format = Formats.input(type(request.getContentType()));
+        var type = request.getContentType();
+        var format = Formats.input(type == null ? null : MediaType.parseMediaType(type));
         var graph = GraphMemFactory.createDefaultGraphSameTerm();
         // Without a base, a relative IRI would contain the path of a directory of the server.
         RDFParser.source(request.getInputStream()).forceLang(format).base(request.getRequestURL().toString())
