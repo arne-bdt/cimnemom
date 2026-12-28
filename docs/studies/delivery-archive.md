@@ -136,6 +136,21 @@ The interface starts and ends a run, tells which identifiers exist, receives fil
 | The file is not readable | Keep the bytes with the status `UNREADABLE` |
 | The platform does not answer | The run fails. The next run asks for the full period again |
 
+### Chains of differences
+
+In exchanged data, a difference model often starts from the hour before. Hour 10 then needs all differences from the full model to hour 9.
+
+| Case | What the archive does |
+|---|---|
+| All files are present | It calculates the state of each hour one time, in the sequence of the chain. Then it stores the difference from one full model. A scenario thus never reads a chain |
+| One hour is missing | All later hours of the chain are `INCOMPLETE`. The overview names the one file that is the cause. After it arrives, all these hours become complete |
+| A new version of one hour arrives | The later hours still name the old version in `Model.DependentOn`. They stay valid, and the archive keeps the old version for them |
+| Two files need each other, or the chain has no full model | The archive reports an error and calculates nothing |
+
+The header tells the base of each difference. The archive never guesses it from the time.
+
+The files of one chain need a sequence, but different authorities and profiles do not. Thus 35 authorities still use all processors.
+
 ENTSO-E gives a corrected file [a new identifier and a higher version](https://eepublicdownloads.entsoe.eu/clean-documents/CIM_documents/Grid_Model_CIM/CGM%20BUILDING%20PROCESS%20IMPLEMENTATION%20GUIDE_v2.0.pdf) (section 6.4). The highest version applies, and the assembly follows the dependencies from SV (section 6.5). The archive uses the same rule. An hour is complete if this path finds all files. Without SV, the path starts from SSH and TP. The boundary can come from the archive or from the master data.
 
 ### Validation
@@ -229,6 +244,7 @@ Our conclusions:
 
 - **Less than 2 minutes from files is probable** with SZ7, but it is close to the limit on this computer. A server with more cores is probably quicker. Nobody measured this.
 - **30 seconds need prepared data.** The prototype opened the last hour after 1.1 s to 4.5 s and all 1,715 graphs after 4 s to 6.5 s. It has no HTTP, no SPARQL and no permissions, thus the product will be slower.
+- **The differences of this test start from the full model.** Usual deliveries are [chains](#chains-of-differences). The prototype did not measure them.
 - The present time has one main cause. The import makes a complete graph from each difference model, and the store calculates the difference again. For one grid and one thread, this costs 15.4 s, and the direct way costs 0.5 s.
 - `COPY` of PostgreSQL gave no clear gain over `INSERT`.
 

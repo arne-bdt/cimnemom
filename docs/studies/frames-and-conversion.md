@@ -303,6 +303,8 @@ A test with changed data can fail, and it did not: 40 machines got a new power, 
 
 The daily case has bus-branch grids with EQ, SSH and TP. Own changes, for example the result of a redispatch, go out as 2.4.15.
 
+**Authority.** A changed model goes out with the same authority as before. One server can have users of several organizations. The [permissions](../design/login.md#permissions) for each authority already limit the changes of a user to the data of the own organization.
+
 ### Bus-branch grids get no connectivity nodes
 
 | Option | Advantage | Disadvantage |
@@ -314,7 +316,7 @@ The RDFS of 3.0 permits a terminal without a node (0..1). But the [implementatio
 
 Thus three conditions apply:
 
-1. Each export as 3.0 to others makes the nodes.
+1. Each export as 3.0 to others makes the nodes. The project owner decided this.
 2. C1 runs all official 3.0 rules on a converted RealGrid. A list names the rules that do not apply to these grids.
 3. **The first task of C1 is a test:** MicroGrid 2.4.15 with its boundary, without nodes, in the PowSyBl module and in the Sparlectra module. Two grids must join at one boundary. If this fails, we make the nodes.
 

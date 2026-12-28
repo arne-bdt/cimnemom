@@ -60,7 +60,7 @@ The conformity tests and ReliCapGrid contain **no large node-breaker grid**. The
 - **New problem:** PowSyBl needed 137 s to read RealGrid with bays, and 8 s for RealGrid.
 - **Topology:** in one day of the real grid, all 24 hours were different. Usually, 14 to 194 voltage levels changed in an hour.
 
-**License.** The [web page of ENTSO-E](https://www.entsoe.eu/data/cim/cim-conformity-and-interoperability/) tells CC BY-SA 4.0 for the test configurations. But the files in the package 3.0.3 tell CC BY-NC-SA 4.0, thus no commercial use. Until ENTSO-E explains this, we do not publish RealGrid or a grid from it. A script can make the grid on the computer of the tester. The open data has the license CDLA-Permissive-2.0. Its link is an [open question](next-steps.md#open-questions-for-the-project-owner).
+**License.** The [web page of ENTSO-E](https://www.entsoe.eu/data/cim/cim-conformity-and-interoperability/) tells CC BY-SA 4.0 for the test configurations. But the files in the package 3.0.3 tell CC BY-NC-SA 4.0, thus no commercial use. The project does not publish RealGrid or a grid from it. For public examples, it uses ReliCapGrid with Svedala. A script can make the grid on the computer of the tester. The open data has the license CDLA-Permissive-2.0. Its link is an [open question](next-steps.md#open-questions-for-the-project-owner).
 
 ### Many grids in one dataset
 
@@ -328,7 +328,7 @@ Today, the import makes a complete graph from each difference model, and the sto
 1. The service sends and stores a difference model as a difference. It tests that the deleted statements exist and that the added statements do not.
 2. It reads several files at the same time, with a limit for the memory.
 3. It saves the last hour first. After a commit, the store loads only the new contents.
-4. In a chain, each difference starts from the hour before. The service first combines the chain into one difference from the full model, because a base never has a base itself.
+4. In a [chain](delivery-archive.md#chains-of-differences), each difference starts from the hour before. This is the usual form in exchanged data. The service first combines the chain into one difference from the full model, because a base never has a base itself.
 5. The list of the models becomes quicker. In the test, it came 20 s after all other answers.
 
 **A decision is necessary at the start.** The store reads each encoded content again and compares it. This protects the data, but it costs approximately 30 s to 45 s for 35 grids. We propose to keep this second reading and to look for a cheaper method. If this is not sufficient, SZ10 comes earlier.

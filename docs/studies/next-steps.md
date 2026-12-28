@@ -21,6 +21,10 @@ These decisions are of 2026-12-28:
 - cimnemom receives **and** sends CGMES 2.4.15.
 - The present deliveries are bus-branch grids, and the test grids come from the conformity tests.
 - Edge models get equivalent injections, with a method from the literature.
+- In exchanged data, a difference model often starts from the hour before. A scenario has a different structure: one full model and differences from it. See [Chains of differences](delivery-archive.md#chains-of-differences).
+- A changed model keeps its authority. A user can change only the data of the own organization.
+- An export as CGMES 3.0 contains connectivity nodes, also for bus-branch grids. The working data does not need them.
+- We publish nothing that is made from RealGrid.
 
 The steps in each block, their content and their sequence are a proposal.
 
@@ -166,11 +170,8 @@ The numbers stay the same. A missing number has an answer, and [Decisions](#what
 | 15 | Is the cut of the large profile by class and property, or by region and team? | By class and property. Then F2 is sufficient |
 | 16 | Must unsaved work survive the failure of a server? | Not at first. Decide again after SZ6 |
 | 18 | Can the [proposed terms](#proposed-terms) go into the glossary? | Yes, when the first step of a subject starts |
-| 19 | Do the files arrive as 24 full models or as difference models? If they are differences: do they start from the full model or from the hour before? How many values change in an hour? | We support all forms. The answer decides the size of SZ7 and D8 |
+| 19 | How many values change in an hour? | We assume 16,244 values in the SSH of each grid. The answer decides the size of SZ7 and D8 |
 | 20 | Will users calculate outages with [edge models](network-equivalents.md)? Which error is acceptable? | Build F4a and F4b first. Use 5 % of the permitted load and 0.01 p.u. until grid engineers agree to other values |
-| 21 | Under which authority do changes to a grid of a different organization go out? | Your own authority. A changed SSH of the other grid only if the process with this partner permits it |
-| 22 | A converted bus-branch grid has [no connectivity nodes](frames-and-conversion.md#bus-branch-grids-get-no-connectivity-nodes). ENTSO-E demands them in 3.0. Do you agree? | Yes, because TP changes each hour. Each export as 3.0 to others makes the nodes |
-| 23 | Can you ask ENTSO-E which [license](size-and-scenario-servers.md#test-grids) applies to the test configurations? | Yes. Until then, we publish no grid made from RealGrid |
 | 24 | Can a document link to the open data of the real node-breaker grid? The address contains the name of a grid operator | Yes, because a license needs its source |
 
 ## Proposed terms
