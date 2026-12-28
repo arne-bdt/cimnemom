@@ -126,14 +126,14 @@ These values are from 2026-12-28. The dataset had 100 models with 2.27 million s
 
 | Step | Median | 95 % are faster than |
 |---|---|---|
-| Open a page | 6 ms | 16 ms |
-| List of 50 objects | 11 ms | 24 ms |
-| All facts of an object | 10 ms | 22 ms |
-| Count the equipment of each substation | 22 ms | 46 ms |
-| Change a value | 33 ms | 75 ms |
-| Save into the branch | 326 ms | 1.7 s |
+| Open a page | 6 ms | 13 ms |
+| List of 50 objects | 11 ms | 20 ms |
+| All facts of an object | 10 ms | 19 ms |
+| Count the equipment of each substation | 21 ms | 37 ms |
+| Change a value | 40 ms | 70 ms |
+| Save into the branch | 42 ms | 73 ms |
 
-All 9739 requests were successful. The store used a maximum of 446 MiB for its data, and `nmm` used 431 MiB. All users saved into the same branch, one after the other. Thus some users waited for a maximum of 5 seconds.
+All 9886 requests were successful. The store used a maximum of 461 MiB for its data, and `nmm` used 147 MiB. The slowest answer was a change after 1.5 seconds. All users saved into the same branch.
 
 ## Grids without connectivity nodes
 
