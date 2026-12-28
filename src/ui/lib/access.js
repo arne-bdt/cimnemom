@@ -3,10 +3,10 @@ import { change, read } from './api.js'
 /** The user of the page, and the permissions of all users. */
 
 /** Without a login, the user has all rights. */
-const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'], grants: [], protectedBranches: [], notice: null, content: null }
+const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'], grants: [], protectedBranches: [], internalProfiles: [], notice: null, content: null }
 let session = LOCAL
 export const getSession = () => session
-export const setSession = (value) => { session = value ?? LOCAL }
+export const setSession = (value) => { session = value ? { internalProfiles: [], ...value } : LOCAL }
 
 // [impl->dsn~ui-session~1]
 export const readSession = (dataset, signal) => read(`/session${dataset ? `?${new URLSearchParams({ dataset })}` : ''}`, signal)
@@ -35,6 +35,13 @@ export const isProtected = (branch) => session.protectedBranches.includes(branch
 export const mayMerge = (branch) => may('EDIT') && (may('APPROVE') || !isProtected(branch))
 /** A change that goes directly into a protected branch has no second person. */
 export const mayChange = (branch) => mayMerge(branch) && (!isProtected(branch) || session.grants.some((grant) => grant.approveOwn))
+// [impl->dsn~internal-profiles~1]
+export const isInternal = (profile) => session.internalProfiles.includes(profile)
+/** The internal profiles in a list, each one time. */
+export const internalOf = (profiles) => session.internalProfiles.filter((name) => profiles.includes(name))
+/** Only a permission that names an internal profile permits changes of its data. */
+export const mayChangeProfile = (profile) => !session.login || !isInternal(profile) || session.grants.some((grant) => grant.profile === profile && grant.operations.length > 1)
+export const whoChangesProfile = (names) => `${names.join(', ')} ${names.length === 1 ? 'is an internal profile' : 'are internal profiles'}. To change this data, you need a permission that names the profile. A model administrator can give it to you.`
 /** Tell why the user cannot change a branch directly. */
 export const whoChanges = (branch) => may('APPROVE') ? `A different model manager must approve your changes of the branch ${branch}.` : `Only a model manager can change the branch ${branch}.`
 
@@ -43,7 +50,7 @@ export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'C
 export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, rules and datasets', GRANT: 'change permissions' }
 export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User']]
 
-// [impl->dsn~ui-permissions~4]
+// [impl->dsn~ui-permissions~5]
 export function subjectText(subject) {
   const [type, ...rest] = subject.split(':')
   const name = rest.join(':')
@@ -82,6 +89,11 @@ export const unknownNames = (form, { datasets, authorities, profiles }) => [
   [form.mas, authorities, (name) => `The open dataset contains no data of the authority "${name}".`],
   [form.profile, profiles, (name) => `The open dataset contains no data of the profile "${name}".`],
 ].filter(([name, known]) => name.trim() && name.trim() !== '*' && !known.some((other) => other.toLowerCase() === name.trim().toLowerCase())).map(([name, , text]) => text(name.trim()))
+
+/** The internal profiles that nobody can change, because no entry names them. */
+export const unchangeable = (grants) => session.internalProfiles.filter((name) => !grants.some((grant) => grant.profile === name && grant.operations.length > 1))
+/** An entry for all profiles contains only the reading of internal profiles. */
+export const isLimited = (grant) => grant.profile === '*' && grant.operations.length > 1 && session.internalProfiles.length > 0
 
 /** The differences between two versions of the permissions. */
 export function differencesOf(grants, before) {

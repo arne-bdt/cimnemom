@@ -12,6 +12,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.Quad;
@@ -80,6 +81,20 @@ public record Access(List<Rule> rules) {
         return n == name.length();
     }
 
+    /**
+     * The same permissions without some graphs.
+     *
+     * @param patterns the names of the graphs that then do not exist for the user
+     */
+    // [impl->dsn~internal-profiles~1]
+    public Access without(List<String> patterns) {
+        if (patterns.isEmpty()) {
+            return this;
+        }
+        var all = isAll() ? List.of(new Rule("**", List.of(), EnumSet.allOf(Operation.class))) : rules;
+        return new Access(all.stream().map(rule -> new Rule(rule.graph(), Stream.concat(rule.except().stream(), patterns.stream()).toList(), rule.operations())).toList());
+    }
+
     @JsonIgnore
     public boolean isAll() {
         return rules == null;
@@ -114,7 +129,8 @@ public record Access(List<Rule> rules) {
         int segments = start.split(":", -1).length;
         return rules.stream().filter(rule -> rule.operations().contains(Operation.READ)).anyMatch(rule -> {
             var pattern = rule.graph().split(":", -1);
-            return pattern.length > segments && matches(String.join(":", List.of(pattern).subList(0, segments)), start)
+            boolean agrees = rule.graph().equals("**") || pattern.length > segments && matches(String.join(":", List.of(pattern).subList(0, segments)), start);
+            return agrees
                     && rule.except().stream().noneMatch(except -> matches(except, start + ":"));
         });
     }

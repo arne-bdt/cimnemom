@@ -1,6 +1,6 @@
 <script>
   import { Button, Checkbox, Select, SelectItem, TextInput } from 'carbon-components-svelte'
-  import { may, mayChange, whoChanges } from '../lib/access.js'
+  import { internalOf, may, mayChange, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
   import { describeFile, exportPath, FORMATS, importPath, loadPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
@@ -12,6 +12,7 @@
   import ExternalNames from '../parts/ExternalNames.svelte'
   import FilePicker from '../parts/FilePicker.svelte'
   import Gaps from '../parts/Gaps.svelte'
+  import InternalChoice from '../parts/InternalChoice.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   import StepResults from '../parts/StepResults.svelte'
@@ -77,10 +78,15 @@
     }).catch(() => { if (!request.signal.aborted) { starts = []; receivers = []; start = ''; hasNoStarts = true } })
     return () => request.abort()
   })
+  const internalProfiles = $derived(internalOf(data.entries.map((entry) => entry.data.profile)))
+  /** The choice applies only to one dataset. A file with internal data must not be the result of a forgotten selection. */
+  let choice = $state.raw({ dataset: '', names: [] })
+  const internal = $derived(choice.dataset === data.dataset ? choice.names.filter((name) => internalProfiles.includes(name)) : [])
   const exportFiles = () => run([['Export', async () => {
-    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times, start, receiver) : viewPath(data.base, parameters, format))
+    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times, start, receiver, internal) : viewPath(data.base, parameters, format, internal))
     if (!file) return 'There is no difference. The receiver has all data.'
     save(file.name, file.content)
+    choice = { dataset: '', names: [] }
     return describeFile(file)
   }]])
   /** The list is null while the page does not know it. The section with the schemas then waits, because its place depends on the list. */
@@ -181,6 +187,7 @@
         {#if isDifference}<Select size="sm" labelText="The receiver has" helperText={hasNoStarts ? 'The list of the last exchanges is not available now.' : 'Data without an earlier version is complete in the file.'} bind:selected={start}>
           <SelectItem value="" text={receiver.trim() ? 'all that it got before' : 'the last exchanged version'} />{#each starts as { id, text } (id)}<SelectItem value={`${id}`} {text} />{/each}
         </Select>{/if}{/if}
+      <InternalChoice profiles={internalProfiles} bind:chosen={() => internal, (names) => { choice = { dataset: data.dataset, names } }} />
       {#if !times?.times.length}<Loader load={loadReport} title="The page cannot examine if the context is complete">{#snippet children(report)}<Gaps {report} {selection} />{/snippet}</Loader>{/if}
       <Button size="small" disabled={Boolean(steps.text)} on:click={exportFiles}>Export models</Button>
     </section>

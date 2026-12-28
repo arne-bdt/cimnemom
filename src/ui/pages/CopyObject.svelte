@@ -1,6 +1,7 @@
 <script>
   import { Button, Checkbox, TextInput } from 'carbon-components-svelte'
   import { homes, localName, profileOf, withSubclasses } from '@cimnemom/cim'
+  import { internalOf } from '../lib/access.js'
   import { query } from '../lib/api.js'
   import { sendChanges } from '../lib/changes.js'
   import * as model from '../lib/model.js'
@@ -43,9 +44,11 @@
       const iris = found.map((part) => part.iri)
       const ownerIris = [...new Set(owners.map((item) => item.object))]
       const [statements, others, names] = await Promise.all([read(iris, graphs), read(iris, parts.otherTimesOf(now.entries, stored, first.graph)), readNames(context, [...iris, ...ownerIris])])
+      const hidden = parts.internalInputsOf(now.entries, first.graph)
+      const internal = hidden.length ? internalOf([...await read(iris, hidden), ...(await ask(parts.usersQuery(iris, hidden))).map((row) => ({ graph: row.graph.value }))].map(({ graph }) => profileOf(graph))) : []
       const nameProperty = `${first.type.slice(0, first.type.indexOf('#') + 1)}IdentifiedObject.name`
       const nameIn = withSubclasses(classes, nameProperty.replace('.name', '')).includes(first.type) ? { graph: first.graph, property: nameProperty } : null
-      return { commit, found, owners: ownerIris.map((iri) => names.get(iri)).filter(Boolean), statements, others, names, nameIn, type: first.type, name: names.get(wanted.object)?.name ?? '' }
+      return { commit, found, internal, owners: ownerIris.map((iri) => names.get(iri)).filter(Boolean), statements, others, names, nameIn, type: first.type, name: names.get(wanted.object)?.name ?? '' }
     }
   })
   const omitted = (found) => found.slice(1).filter((part) => !(chosen[part.iri] ?? !part.isShared)).map((part) => part.iri)
@@ -86,6 +89,9 @@
         <ProjectHint {selection} {data} />
         {#if result.owners.length}
           <p class="problem">This object is a part of {#each result.owners as owner, i (owner.iri)}{i ? ' and ' : ''}<a href={model.writeSelection({ ...selection, object: owner.iri })}>{owner.name || owner.label || localName(owner.iri)}</a> ({titleOf(owner.type)}){/each}. The copy becomes a part of the same objects.</p>
+        {/if}
+        {#if result.internal.length}
+          <p class="problem">Internal data ({result.internal.join(', ')}) refers to this object or to its parts. The copy does not get this data.</p>
         {/if}
         {#if parts.openTerminals(result.statements).length}
           <p class="problem">{counted(parts.openTerminals(result.statements).length, 'terminal')} of this object have no node in this context. Thus the copy also has no connection there. Possibly the topology (TP) applies to a different scenario time, you have no permission to read it, or nobody imported it.</p>

@@ -50,7 +50,7 @@ class NamesTest extends PermissionTestBase {
     }
 
     // [utest->dsn~external-names-interface~2]
-    // [utest->dsn~grants~4]
+    // [utest->dsn~grants~5]
     @Test
     void aSystemNeedsAPermissionLikeAProfile() throws Exception {
         loadSecret();

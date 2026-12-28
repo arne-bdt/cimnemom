@@ -24,7 +24,7 @@ class PackagesTest {
             Map.entry("settings", List.of()),
             Map.entry("store", List.of("config")),
             Map.entry("register", List.of("model")),
-            Map.entry("access", List.of("model", "store")),
+            Map.entry("access", List.of("config", "model", "store")),
             Map.entry("cache", List.of("model", "store")),
             Map.entry("calculation", List.of("access", "config", "store")),
             Map.entry("context", List.of("access", "cache", "config", "model", "register", "store")),

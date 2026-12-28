@@ -344,7 +344,7 @@ Covers:
 Needs: impl, utest
 
 ### Keys for Calculations
-`dsn~calculation-keys~2`
+`dsn~calculation-keys~3`
 
 Status: approved
 
@@ -356,8 +356,11 @@ The module does not get the login of the user. It gets a random key with 256 bit
 
 The service rejects all other requests with the status 403, and the [security log](security-log.md) contains them. After the end of the calculation, the key is not valid, and the status is 401.
 
+A module never gets the data of an [internal profile](login.md#internal-profiles), also if the user can read it and also without a login. The service resolves the context as if this data does not exist. Thus the list of models and the versions of the inputs stay the same after a change of internal data. A model with internal data from a module gets the status 403.
+
 Covers:
 - `req~calculation-rights~1`
+- `req~calculation-internal~1`
 
 Needs: impl, utest
 

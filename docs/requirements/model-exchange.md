@@ -346,6 +346,20 @@ Covers:
 
 Needs: dsn
 
+### Internal Data in an Export
+`req~export-internal~1`
+
+Status: approved
+
+An export must contain the data of an [internal profile](login.md#internal-profiles) only if the user selects this profile. This applies to models, to the archive of a scenario and to a view for other databases.
+
+The server must tell which internal profiles an export leaves out. A user must not get an internal profile that this user cannot read.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### Export of a View for Other Databases
 `req~export-view~1`
 

@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  *
  * @param grants each entry adds a permission. Without an entry, there is no permission.
  */
-// [impl->dsn~grants~4]
+// [impl->dsn~grants~5]
 public record Grants(List<Grant> grants) {
 
     static final String ANY = "*";
@@ -114,9 +114,10 @@ public record Grants(List<Grant> grants) {
      * Calculate the permissions for the names of the graphs. A name contains the profile and the authority. Thus the result is
      * correct for each version of each dataset.
      *
-     * @param changes the entries that also permit changes, for a user who is permitted to change data at all
+     * @param changes  the entries that also permit changes, for a user who is permitted to change data at all
+     * @param internal the internal profiles. Only an entry with the name of such a profile permits a change of its data.
      */
-    Access access(User user, Predicate<Grant> changes) {
+    Access access(User user, Predicate<Grant> changes, List<String> internal) {
         if (user.isLocal()) {
             return Access.ALL;
         }
@@ -137,10 +138,10 @@ public record Grants(List<Grant> grants) {
                 // The service itself writes the information about the data after each change.
                 var infos = operations.size() > 1 ? EVERYTHING : ONLY_READ;
                 for (var start : Part.STARTS) {
-                    add(rules, start, grant, Part.INFOS.contains(start) ? infos : operations);
+                    add(rules, start, grant, Part.INFOS.contains(start) ? infos : operations, internal);
                 }
                 // The name of a different system has the position of the profile.
-                add(rules, ExternalNames.START, grant, operations);
+                add(rules, ExternalNames.START, grant, operations, List.of());
                 if (grant.mas().equals(ANY) && grant.profile().equals(ANY)) {
                     // Graphs without a profile and without an authority.
                     rules.add(new Rule("**", List.of("cgmes:**"), operations));
@@ -150,9 +151,15 @@ public record Grants(List<Grant> grants) {
         return new Access(rules);
     }
 
-    private static void add(List<Rule> rules, String start, Grant grant, Set<Operation> operations) {
+    private static void add(List<Rule> rules, String start, Grant grant, Set<Operation> operations, List<String> internal) {
         var name = start + grant.profile() + ":" + (grant.mas().equals(ANY) ? ANY : Part.owner(grant.mas()));
-        rules.add(new Rule(name, List.of(), operations));
-        rules.add(new Rule(name + ":*", List.of(), operations));
+        boolean isLimited = grant.profile().equals(ANY) && operations.size() > 1 && !internal.isEmpty();
+        var except = isLimited ? internal.stream().map(profile -> InternalProfiles.graphs(start, profile)).toList() : List.<String>of();
+        rules.add(new Rule(name, except, operations));
+        rules.add(new Rule(name + ":*", except, operations));
+        if (isLimited) {
+            rules.add(new Rule(name, List.of(), ONLY_READ));
+            rules.add(new Rule(name + ":*", List.of(), ONLY_READ));
+        }
     }
 }

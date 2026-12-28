@@ -111,5 +111,6 @@ export async function download(path) {
   if (response.status === 204) return null
   const name = /filename="?([^";]+)/.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
   return { content: await response.blob(), name, type: response.headers.get('Content-Type') ?? '',
-    leftOut: Number(response.headers.get('Cimnemom-Left-Out') ?? 0) }
+    leftOut: Number(response.headers.get('Cimnemom-Left-Out') ?? 0),
+    internal: (response.headers.get('Cimnemom-Left-Out-Internal') ?? '').split(',').filter(Boolean) }
 }

@@ -243,6 +243,8 @@ The history keeps the module, its version, the parameters that you changed, and 
 
 Go to "Import and export" and look at "Export". Select the authorities and the time, and then "Export models". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
 
+Some data is only for your own colleagues, for example the names of internal systems. The operator can mark such profiles as internal. An export then leaves them out, and the page names them. Can the receiver have this data? Then select it for this file. The next export leaves it out again.
+
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 
 With "Only the differences from an earlier version", you get [difference models](./differences). Do you send data to more than one place? Enter the name of the receiver for each export. The server then remembers who has what, and a file contains exactly what this receiver does not have. Did a file get lost on the way? Then select the last export that arrived. One file brings the receiver to the newest version, and all that you send later fits again. If you prefer a different RDF database, select JSON-LD or Jelly as the format.

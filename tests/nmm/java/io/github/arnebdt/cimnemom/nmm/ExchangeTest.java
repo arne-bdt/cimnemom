@@ -223,7 +223,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The register knows the model of a temporary branch, but its commit exists only in the memory of the store. */
-    // [utest->dsn~model-export~3]
+    // [utest->dsn~model-export~4]
     @Test
     void anExportDoesNotSupersedeAModelThatDisappeared() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
@@ -280,7 +280,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(context("").get("models")).hasSize(1);
     }
 
-    // [utest->dsn~exact-dependencies~1]
+    // [utest->dsn~exact-dependencies~2]
     @Test
     void anExportedModelKeepsTheDependenciesOfItsHeader() throws Exception {
         loadNorth();
@@ -308,7 +308,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     // [utest->dsn~revision-update~2]
-    // [utest->dsn~exact-dependencies~1]
+    // [utest->dsn~exact-dependencies~2]
     @Test
     void aChangeOfAResultUsesTheNewestVersionsOfAllItsInputs() throws Exception {
         loadNorth();
@@ -321,7 +321,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&start=TP").body()).contains("new eq");
     }
 
-    // [utest->dsn~model-export~3]
+    // [utest->dsn~model-export~4]
     @Test
     void anExportContainsEachNewModelThatItNeeds() throws Exception {
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
@@ -336,7 +336,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("SSH")).isEqualTo(ssh);
     }
 
-    // [utest->dsn~model-export~3]
+    // [utest->dsn~model-export~4]
     @Test
     void anExportNeverUsesAVersionTwoTimes() throws Exception {
         var version = "<md:Model.version>1</md:Model.version>";

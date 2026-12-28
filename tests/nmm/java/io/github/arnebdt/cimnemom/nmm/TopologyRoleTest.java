@@ -169,7 +169,7 @@ class TopologyRoleTest extends GridTestBase {
         assertThat(versions(context("").get("models"))).contains("SV 1", "EQ 2").hasSize(4);
     }
 
-    // [utest->dsn~time-copy~2]
+    // [utest->dsn~time-copy~3]
     @Test
     void aCopyToADifferentTimeContainsTheInputTopology() throws Exception {
         loadBoth();

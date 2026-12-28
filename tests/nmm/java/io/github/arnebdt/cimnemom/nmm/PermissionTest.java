@@ -99,7 +99,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Reading
 
-    // [utest->dsn~grants~4]
+    // [utest->dsn~grants~5]
     @Test
     void onlyAnEntryForTheProfileOrForAllProfilesShowsIt() throws Exception {
         loadSecret();
@@ -248,7 +248,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~permission-enforcement~1]
-    // [utest->dsn~scenario-export~1]
+    // [utest->dsn~scenario-export~2]
     @Test
     void theArchiveOfAScenarioContainsOnlyReadableData() throws Exception {
         loadSecret();
@@ -309,7 +309,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Changes
 
-    // [utest->dsn~grants~4]
+    // [utest->dsn~grants~5]
     @Test
     void aGrantIsForOneAuthority() throws Exception {
         loadSecret();
@@ -452,7 +452,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~grant-history~2]
-    // [utest->dsn~grants~4]
+    // [utest->dsn~grants~5]
     @Test
     void eachChangeOfThePermissionsHasAVersion() throws Exception {
         for (var user : List.of(BOSS, ANNA, READER)) {
@@ -664,7 +664,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Approval
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     @Test
     void anotherPersonApprovesTheChange() throws Exception {
         loadSecret();
@@ -694,7 +694,7 @@ class PermissionTest extends PermissionTestBase {
         json(merge(MANAGER, "more", "main"));
     }
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     // [utest->dsn~commits-since~1]
     @Test
     void anUpdateOfABranchIsNoOwnChange() throws Exception {
@@ -712,7 +712,7 @@ class PermissionTest extends PermissionTestBase {
         json(merge(MANAGER, "work", "main"));
     }
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     @Test
     void aNewProtectedBranchNeedsTheApprovalToo() throws Exception {
         loadSecret();
@@ -724,7 +724,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", body, "Content-Type", JSON).statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~grants~4]
+    // [utest->dsn~grants~5]
     @Test
     void anEntryWithoutADatasetAppliesToAll() throws Exception {
         var grants = json(as(ADMIN, "GET", "/permissions", null)).get("grants").get("grants");
@@ -744,7 +744,7 @@ class PermissionTest extends PermissionTestBase {
         return as(user, "POST", "/" + dataset + "/version/commits?branch=" + branch + "&merged=" + merged, "TX .\nTC .\n", "Content-Type", PATCH);
     }
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     // [utest->dsn~commits-since~1]
     @Test
     void aMergeCannotLeaveOutTheChangesOfOthers() throws Exception {
@@ -762,7 +762,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(BOSS, "GET", "/" + dataset + "/data?graph=" + encode(OPEN), null).body()).contains("urn:uuid:3");
     }
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     @Test
     void aBranchCannotHaveTheNameOfACommit() throws Exception {
         loadSecret();
@@ -771,7 +771,7 @@ class PermissionTest extends PermissionTestBase {
         assertProblem(as(BOSS, "POST", "/" + dataset + "/version/tags", "{\"name\":\"" + commit + "\"}", "Content-Type", JSON), 400, "invalid");
     }
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     @Test
     void theApprovalNeedsAllOperations() throws Exception {
         loadSecret();
@@ -837,7 +837,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ANNA, "GET", "/" + dataset + "/context", null).statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     // [utest->dsn~commits-since~1]
     @Test
     void mergesInTwoDirectionsAreNoOwnChange() throws Exception {

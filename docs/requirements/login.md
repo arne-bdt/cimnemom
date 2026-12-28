@@ -139,6 +139,22 @@ Covers:
 
 Needs: dsn
 
+### Internal Profiles
+`req~internal-profiles~1`
+
+Status: approved
+
+The operator must be able to select profiles whose data must not leave the system without a decision of a user. The code must not contain the name of such a profile.
+
+A permission for all profiles must permit only the reading of this data. A change of the data must need a permission that names the profile. The web interface must tell a user who does not have this permission.
+
+Rationale: Internal data can contain the names of systems and series of an organization. Without this rule, each usual export sends them to partners.
+
+Covers:
+- `feat~permissions~1`
+
+Needs: dsn
+
 ### Permissions in the Context
 `req~context-permissions~1`
 

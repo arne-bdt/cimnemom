@@ -199,6 +199,20 @@ Covers:
 
 Needs: dsn
 
+### Internal Data and Calculations
+`req~calculation-internal~1`
+
+Status: approved
+
+A module must not get data of an [internal profile](login.md#internal-profiles), also if the user of the calculation can read it. A change of this data must not make a result old, and must not make a new network necessary.
+
+Rationale: The modules come from different sources. Internal data does not describe the grid.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Quick Repetition of a Calculation
 `req~calculation-speed~1`
 

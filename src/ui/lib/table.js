@@ -24,7 +24,7 @@ const rowOf = (object, type, list, facts) => ({ object, type, facts, sections: l
  * @param homes  the stored graphs whose profile creates objects of this type
  * @param fields the result of readFields for each type
  */
-export function readRows(rows, { objects, types, homes, models, fields, classes }) {
+export function readRows(rows, { objects, types, homes, models, fields, classes, isEditing }) {
   const facts = new Map(objects.map((object) => [object, []]))
   for (const row of rows) facts.get(row.object.value)?.push({ graph: row.graph.value, property: row.property.value, value: row.value })
   return objects.flatMap((object) => {
@@ -32,11 +32,11 @@ export function readRows(rows, { objects, types, homes, models, fields, classes 
     const place = own.find((fact) => fact.property === TYPE && types.includes(fact.value.value) && homes.includes(fact.graph))
     if (!place) return []
     const [home, type] = [place.graph, place.value.value]
-    return [rowOf(object, type, sections({ type, home, models, facts: own, fields: fields.get(type), classes }), own)]
+    return [rowOf(object, type, sections({ type, home, models, facts: own, fields: fields.get(type), classes, isEditing }), own)]
   })
 }
 /** The row of an object that does not exist yet. The same row is the pattern for all new objects of this type in this graph. */
-export const newRow = (type, home, { models, fields, classes }) => ({ ...rowOf('', type, sections({ type, home, models, facts: [], fields: fields.get(type), classes }), []), isNew: true, home })
+export const newRow = (type, home, { models, fields, classes, isEditing }) => ({ ...rowOf('', type, sections({ type, home, models, facts: [], fields: fields.get(type), classes, isEditing }), []), isNew: true, home })
 
 /** All columns: the name first, and then the columns that have the most values. */
 export function columnsOf(rows) {
@@ -97,7 +97,7 @@ export function tableChanges(rows, texts, choices) {
   return { changes, problems }
 }
 
-// [impl->dsn~ui-csv~3]
+// [impl->dsn~ui-csv~4]
 /**
  * The lines of a CSV file or of cells from a spreadsheet. The separator is the one of the characters comma, semicolon and tab that the first line contains.
  * A line has the same number as in a spreadsheet, thus an empty line also counts.

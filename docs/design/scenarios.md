@@ -128,11 +128,13 @@ Covers:
 Needs: impl, utest
 
 ### Archive of a Scenario
-`dsn~scenario-export~1`
+`dsn~scenario-export~2`
 
 Status: approved
 
 `GET /{dataset}/scenario/cimxml` returns an archive with the models of all [contexts](contexts.md#resolution-of-a-context) in the period of the scenario. Thus results that do not agree with their inputs are not in it. The response header `Cimnemom-Left-Out` and the exchange log contain the number of the other models in the dataset that the user can read.
+
+For [internal profiles](login.md#internal-profiles), the parameter `internal` and the header `Cimnemom-Left-Out-Internal` operate as in the [export of models](model-exchange.md#cimxml-interface).
 
 Without a parameter, the identifiers follow the [usual rules](model-exchange.md#identifiers-of-an-export). With `difference=true`, the models with the same purpose, profile and authority are a series in the sequence of their times:
 
@@ -144,5 +146,6 @@ The receiver finds the base of a difference only through the superseded model. T
 
 Covers:
 - `req~export-scenario~1`
+- `req~export-internal~1`
 
 Needs: impl, utest

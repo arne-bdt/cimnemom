@@ -253,7 +253,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     expect((await download).suggestedFilename()).toMatch(/\.cimxml\.zip$/)
     await done('Export')
   })
-  // [utest->dsn~ui-export~4]
+  // [utest->dsn~ui-export~5]
   await test.step('export the view for a different database', async () => {
     for (const format of ['jelly', 'jsonld']) {
       await page.getByLabel('Format').selectOption(format)
@@ -779,7 +779,7 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
   })
-  // [utest->dsn~ui-export~4]
+  // [utest->dsn~ui-export~5]
   await test.step('export a scenario', async () => {
     await button(`Export ${one}`).click()
     await page.getByText('Only the first time as full models').click()
@@ -870,7 +870,7 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-csv~3]
+// [utest->dsn~ui-csv~4]
 test('a user can add, change and delete objects with a CSV file', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, files } = start(page, `csv-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
@@ -1562,7 +1562,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(row).toContainText(/Ω [\d.]+ pu/)
     await expect(row.getByTitle(/^Per unit, with the base power 100 MVA and the base voltage \d+ kV$/)).toBeVisible()
   })
-  // [utest->dsn~ui-copy~2]
+  // [utest->dsn~ui-copy~3]
   await test.step('copy a transformer with its parts', async () => {
     const search = `/?dataset=${dataset}&view=objects&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#PowerTransformer')}&search=CT112_T401&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`
     await page.goto(search)
@@ -1731,7 +1731,7 @@ test('a user can copy and extend a line of a bus-branch grid', async ({ page, br
     await send('POST', `/${dataset}/cimxml`, equipment.replace('</rdf:RDF>', terminals.map(([terminal, name]) => named('Terminal', `rdf:ID="_${uuid(terminal)}"`, `Line 1 ${name}`, link('Terminal.ConductingEquipment', '5'))).join('') + '</rdf:RDF>'), 'application/rdf+xml')
     await send('POST', `/${dataset}/cimxml`, topology, 'application/rdf+xml')
   })
-  // [utest->dsn~ui-copy~2]
+  // [utest->dsn~ui-copy~3]
   await test.step('the copy of a line has the same topological nodes', async () => {
     await page.goto(`/?dataset=${dataset}&view=object&object=${encodeURIComponent(`urn:uuid:${uuid('5')}`)}`)
     await page.getByRole('button', { name: 'Make a copy' }).click()

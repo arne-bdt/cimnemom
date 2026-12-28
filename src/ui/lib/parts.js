@@ -1,4 +1,5 @@
 import { PREFIXES, inGraphs, iri, localName, profileOf, withSubclasses } from '@cimnemom/cim'
+import { isInternal } from './access.js'
 import { creatable } from './edit.js'
 
 /**
@@ -34,7 +35,7 @@ export const statementsQuery = (objects, graphs) => `SELECT ?graph ?object ?prop
   ${inGraphs(graphs, '?object ?property ?value')}
 }`
 
-// [impl->dsn~ui-copy~2]
+// [impl->dsn~ui-copy~3]
 /**
  * The parts of an object, and the parts of its parts.
  *
@@ -120,7 +121,12 @@ export function possibleParts(links, models, classes, type) {
  * The stored graphs that a copy reads: the inputs of the authority of the object. A calculation makes the results again.
  * In a grid without connectivity nodes, the topology (TP) is an input. The service finds this.
  */
-export function inputsOf(entries, stored, home) {
+export const inputsOf = (entries, stored, home) => allInputsOf(entries, stored, home).filter((graph) => !isLeftOut(graph, home))
+/** Only an object of an internal profile brings internal data with it. */
+const isLeftOut = (graph, home) => isInternal(profileOf(graph)) && !isInternal(profileOf(home))
+/** The stored graphs with internal data, of all scenario times. The page tells if they contain data of the object. */
+export const internalInputsOf = (entries, home) => allInputsOf(entries, entries.map((entry) => entry.data.data), home).filter((graph) => isLeftOut(graph, home))
+function allInputsOf(entries, stored, home) {
   const known = new Map(entries.map((entry) => [entry.data.data, entry]))
   return stored.filter((graph) => graph === home || known.get(graph)?.kind === 'grid' && !known.get(graph).result && known.get(graph).data.mas === known.get(home)?.data.mas)
 }

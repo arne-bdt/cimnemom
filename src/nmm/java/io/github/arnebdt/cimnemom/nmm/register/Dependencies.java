@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.register;
 
+import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData.Link;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import java.util.ArrayDeque;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 
@@ -23,7 +25,7 @@ import org.apache.jena.graph.NodeFactory;
  * data then refers to the old commit, and the header of the exchanged model refers to the new one. The header is correct for each
  * user of the exchanged model. This class calls such commits "exact". They are more important than a link at a deeper level.
  */
-// [impl->dsn~exact-dependencies~1]
+// [impl->dsn~exact-dependencies~2]
 public final class Dependencies {
 
     /** The other data that some data uses, and the information if a different version of it is current. */
@@ -31,11 +33,14 @@ public final class Dependencies {
     }
 
     private final Function<Collection<String>, Map<String, Register.Entry>> register;
+    private final Predicate<String> isInternal;
     /** The results of the register. The value is null if the register does not contain the identifier. */
     private final Map<String, Register.Entry> known = new HashMap<>();
 
-    public Dependencies(Function<Collection<String>, Map<String, Register.Entry>> register) {
+    /** @param isInternal tells if a profile is internal */
+    public Dependencies(Function<Collection<String>, Map<String, Register.Entry>> register, Predicate<String> isInternal) {
         this.register = register;
+        this.isInternal = isInternal;
     }
 
     /** Find exchanged models. The result has the sequence of the identifiers. */
@@ -69,7 +74,28 @@ public final class Dependencies {
     public List<Link> links(WorkingData data) {
         var links = new ArrayList<>(data.links());
         models(data.missing()).values().forEach(entry -> links.add(link(entry)));
+        // A change of internal data must not make a usual result old, and an exported header must not name internal data.
+        // [impl->dsn~internal-profiles~1]
+        if (!isInternal.test(data.part().profile())) {
+            links.removeIf(this::isInternal);
+        }
         return links;
+    }
+
+    /** Test if the header of some usual data can contain links to internal data. */
+    public boolean hidesLinks(WorkingData data) {
+        return !isInternal.test(data.part().profile()) && (data.links().stream().anyMatch(this::isInternal) || data.missing().stream().anyMatch(id -> isHidden(data, id)));
+    }
+
+    /** Test if some data that is not internal needs an internal model. */
+    // [impl->dsn~internal-profiles~1]
+    public boolean isHidden(WorkingData data, String model) {
+        var entry = model(model);
+        return entry != null && !isInternal.test(data.part().profile()) && isInternal(link(entry));
+    }
+
+    private boolean isInternal(Link link) {
+        return Part.of(link.graph()).filter(part -> isInternal.test(part.profile())).isPresent();
     }
 
     public List<String> unknown(WorkingData data) {

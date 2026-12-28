@@ -3,7 +3,7 @@ import { copyTime, keepGrid, problemOfCopy } from '../../src/ui/lib/copies.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-time-copy~1]
+// [utest->dsn~ui-time-copy~2]
 it('copies the data of one time to a free time', async () => {
   const times = ['2026-01-01T00:30:00Z']
   expect([problemOfCopy({ to: '', times }) !== '', problemOfCopy({ to: '2026-01-01T00:30:00.000Z', times }) !== '', problemOfCopy({ to: '2033-01-01T00:00:00Z', times })]).toEqual([true, true, ''])

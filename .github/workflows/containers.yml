@@ -7,6 +7,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # The test of the web interface makes models with this profile. The other tests do not use it.
+      NMM_INTERNAL_PROFILES: SC
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

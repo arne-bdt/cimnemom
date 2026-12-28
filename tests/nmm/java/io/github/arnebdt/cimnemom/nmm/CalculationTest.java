@@ -204,7 +204,7 @@ class CalculationTest extends PermissionTestBase {
 
     // [utest->dsn~calculations~6]
     // [utest->dsn~calculation-interface~5]
-    // [utest->dsn~calculation-keys~2]
+    // [utest->dsn~calculation-keys~3]
     @Test
     void aStoppedCalculationStaysInTheList() throws Exception {
         var calculation = startTimes(2);
@@ -326,7 +326,7 @@ class CalculationTest extends PermissionTestBase {
     }
 
     // [utest->dsn~calculations~6]
-    // [utest->dsn~calculation-keys~2]
+    // [utest->dsn~calculation-keys~3]
     @Test
     void outagesHaveNoBranch() throws Exception {
         var body = "{\"module\":\"test\",\"function\":\"OUTAGES\"}";
@@ -374,7 +374,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(json(as(BOSS, "GET", path, null))).isEmpty();
     }
 
-    // [utest->dsn~calculation-keys~2]
+    // [utest->dsn~calculation-keys~3]
     @Test
     void aKeyPermitsOnlyOneCalculation() throws Exception {
         var calculation = start(ANNA);

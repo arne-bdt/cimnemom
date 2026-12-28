@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Remembers the merges that this service calculated completely. A user cannot make such an entry. For all other merges, the author
  * can have changed or left out data. If an entry is missing, the service is only more strict.
  */
-// [impl->dsn~own-approval~1]
+// [impl->dsn~own-approval~2]
 public interface AutomaticMerges {
 
     void add(UUID commit);

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.exchange;
 
+import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
@@ -17,11 +18,13 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -29,7 +32,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Copies the inputs of a context to a different scenario time, for example for a grid of the future or for the next day. */
-// [impl->dsn~time-copy~2]
+// [impl->dsn~time-copy~3]
 @Component
 public class TimeCopy {
 
@@ -39,8 +42,10 @@ public class TimeCopy {
     private final Roles roles;
     private final WorkingDataCache workingData;
     private final ModelChanges changes;
+    private final InternalProfiles internal;
 
-    TimeCopy(Users users, StoreClient store, Contexts contexts, Roles roles, WorkingDataCache workingData, ModelChanges changes) {
+    TimeCopy(Users users, StoreClient store, Contexts contexts, Roles roles, WorkingDataCache workingData, ModelChanges changes, InternalProfiles internal) {
+        this.internal = internal;
         this.users = users;
         this.store = store;
         this.contexts = contexts;
@@ -49,13 +54,18 @@ public class TimeCopy {
         this.changes = changes;
     }
 
+    /** @param leftOut the internal profiles that the user can read but not copy */
+    public record Copied(ModelChanges.Result result, List<String> leftOut) {
+    }
+
     /** @param to the scenario time of the copy */
-    public ModelChanges.Result copy(String dataset, Version version, ContextRequest request, Instant to) {
+    public Copied copy(String dataset, Version version, ContextRequest request, Instant to) {
         if (request.start() != null || request.version() != null || !request.models().isEmpty()) {
             throw new VersionException(Code.INVALID, "A copy operates only with the newest data. Do not use the parameters start, version and model.");
         }
         var branch = version.branch();
-        return ModelChanges.repeat(dataset, version.expected() != null, () -> {
+        var leftOut = new TreeSet<String>();
+        var commit = ModelChanges.repeat(dataset, version.expected() != null, () -> {
             var state = version.start(store, dataset);
             var head = state.commit();
             var known = workingData.of(dataset, head);
@@ -67,7 +77,13 @@ public class TimeCopy {
                 throw new VersionException(Code.NOT_FOUND, "The context contains no grid data.");
             }
             // Some data already applies at the new time, for example an EQ that applies to all times.
-            var copied = inputs.stream().filter(data -> !slots.covers(data, to)).toList();
+            var missing = inputs.stream().filter(data -> !slots.covers(data, to)).toList();
+            // Without a permission that names an internal profile, the user can still copy the other data.
+            var access = users.forChange(dataset, branch);
+            var copied = missing.stream().filter(data -> !internal.contains(data.part().profile())
+                    || access.operations(data.part().at(to).model().getURI()).contains(Access.Operation.CREATE)).toList();
+            leftOut.clear();
+            missing.stream().filter(data -> !copied.contains(data)).forEach(data -> leftOut.add(data.part().profile()));
             var names = new LinkedHashMap<Node, Part>();
             copied.forEach(data -> names.put(data.part().model(), data.part().at(to)));
             for (var data : copied) {
@@ -90,6 +106,7 @@ public class TimeCopy {
             var text = copied.stream().map(data -> data.part().profile()).distinct().sorted().collect(Collectors.joining(", "));
             return changes.commit(dataset, branch, head, version.info("Copy the data to " + to + ": " + text), result, CommitOptions.NONE.withId(id));
         });
+        return new Copied(commit, List.copyOf(leftOut));
     }
 
     /** The copy is new data. It has no exchanged version, and it uses the other copies. */

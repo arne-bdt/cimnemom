@@ -97,13 +97,13 @@ Covers:
 Needs: impl, utest
 
 ### Permissions
-`dsn~grants~4`
+`dsn~grants~5`
 
 Status: approved
 
 A permission has a subject (`role:modeler`, `group:/Planning` or `user:anna`), a dataset, an authority, a profile and operations. The member `approveOwn` permits the [approval of own changes](#approval-of-own-changes). The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something.
 
-A secret profile needs no special setting. A user without a permission for it cannot see it. An entry with the profile `*` also includes secret and future profiles. Thus an administrator who has secret data gives each role only the profiles that it needs.
+A secret profile needs no special setting. A user without a permission for it cannot see it. An entry with the profile `*` also includes secret and future profiles. But for an [internal profile](#internal-profiles), it permits only the reading. Thus an administrator who has secret data gives each role only the profiles that it needs.
 
 For the [names in other systems](external-names.md), the name of the system has the position of the profile. For example, an entry with the profile `GIS` permits the list `GIS` of its authority.
 
@@ -111,9 +111,39 @@ A permission without a dataset applies to all datasets. Before the first change,
 
 A client reads the permissions with `GET /permissions`, and replaces them with `PUT /permissions` and the header `If-Match`.
 
+A user who can read an internal profile possibly cannot change it. Then the message of the status 403 names the profile and the necessary permission.
+
 Covers:
 - `req~data-permissions~2`
 - `req~secret-profiles~2`
+- `req~internal-profiles~1`
+
+Needs: impl, utest
+
+### Internal Profiles
+`dsn~internal-profiles~1`
+
+Status: approved
+
+The setting `nmm.internal-profiles` contains the short names of profiles, for example `TSM`. It is empty by default. The service distinguishes upper and lower case, and it does not start with an incorrect name.
+
+Inside the system, this data is usual data. SPARQL, the graph store, the comparison, the history, the messages about changes and a new scenario contain it. The [permissions](#permissions) for reading apply. The [backup](operation.md#backup) is complete.
+
+| Function | Effect of the setting |
+|---|---|
+| Export of [models](model-exchange.md#cimxml-interface), of a [scenario](scenarios.md#archive-of-a-scenario) and of a [view](model-exchange.md#file-for-other-databases) | Contains internal data only after an explicit selection |
+| [Calculation](power-flow.md#keys-for-calculations) | The module gets no internal data |
+| [Change of data](#permissions) and [own approval](#approval-of-own-changes) | Need a permission that names the profile |
+| [Copy of an object](web-interface-editing.md#copy-of-an-object-with-its-parts) | Leaves internal data out |
+
+The header of a usual model never names an internal model. If a client makes such a link, the service ignores it for the versions of usual data and for exports. The headers in a view for export or for a module also do not contain the link. The service cannot find a link to a model that it never received. Thus a change of internal data does not change a usual model.
+
+An administrator can always give the necessary permission. The right "Grant" comes from the [role](#rights-of-the-roles) in the login server, and not from a permission for data.
+
+Covers:
+- `req~internal-profiles~1`
+- `req~export-internal~1`
+- `req~calculation-internal~1`
 
 Needs: impl, utest
 
@@ -192,7 +222,7 @@ Covers:
 Needs: impl, utest
 
 ### Approval of Own Changes
-`dsn~own-approval~1`
+`dsn~own-approval~2`
 
 Status: approved
 
@@ -202,7 +232,7 @@ Before a merge into a protected branch, the service reads the [new commits](vers
 
 A direct commit, an import or a revert in a protected branch is also an own change. A merge that the service calculates is not an own change. The table `automatic_merge` contains these merges. The commits on the two sides stay in the history, and the service examines each of them.
 
-A new protected branch needs `approveOwn` for all data. The same applies if a client merges itself, and this merge comes into a protected branch. Such a client can leave out changes, and no graph shows this. An administrator can still change schemas and rules directly.
+A new protected branch needs `approveOwn` for all data. This includes a permission for each [internal profile](#internal-profiles). The same applies if a client merges itself, and this merge comes into a protected branch. Such a client can leave out changes, and no graph shows this. An administrator can still change schemas and rules directly.
 
 One person with two accounts is two users for the service.
 
@@ -225,14 +255,15 @@ Covers:
 Needs: impl, utest
 
 ### Data about the Session
-`dsn~session-interface~1`
+`dsn~session-interface~2`
 
 Status: approved
 
-`GET /session` returns the user, the roles, the rights, the permissions and the protected branches of a dataset. The web interface uses them to hide functions. The service always examines the permissions itself.
+`GET /session` returns the user, the roles, the rights, the permissions, the protected branches of a dataset and the [internal profiles](#internal-profiles). The web interface uses them to hide functions. The service always examines the permissions itself.
 
 Covers:
 - `req~roles~1`
 - `req~context-permissions~1`
+- `req~internal-profiles~1`
 
-Needs: impl
+Needs: impl, utest

@@ -1,8 +1,13 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipInputStream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +40,23 @@ abstract class GridTestBase extends ServerTestBase {
         }
         return CimXmlTest.full(id, name, false).replace("http://example.org/TestEquipment/1.0", "http://iec.ch/TC57/ns/CIM/" + profile + "-EU/3.0")
                 .replace(NORTH, authority).replace("</md:FullModel>", header + "</md:FullModel>");
+    }
+
+    /** All files of an answer as one text. */
+    static String textOf(byte[] body) throws IOException {
+        if (body[0] == 0x1f) {
+            return new String(new GZIPInputStream(new ByteArrayInputStream(body)).readAllBytes(), StandardCharsets.UTF_8);
+        }
+        if (body[0] != 'P') {
+            return new String(body, StandardCharsets.UTF_8);
+        }
+        var text = new StringBuilder();
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(body))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                text.append(entry.getName()).append(new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        return text.toString();
     }
 
     HttpResponse<String> load(String... documents) throws Exception {

@@ -48,7 +48,7 @@
   const link = (change) => model.writeSelection({ ...selection, ...change })
 
   const load = $derived.by(() => {
-    const [now, wanted, pageNow] = [data, selection, page]
+    const [now, wanted, pageNow, isEditing] = [data, selection, page, canEdit]
     return async (signal) => {
       const shared = await readContext(now, wanted)
       const ask = (sparql) => query(now.base, shared.key, sparql, signal)
@@ -60,15 +60,16 @@
       const { types } = membersOf(known ?? { type: wanted.type, graphs: [], parts: [] })
       const targets = [...new Set(types.flatMap((type) => edit.targetsFor(models, classes, type)))]
       const homes = targets.map((item) => item.data)
+      const targetsOfUser = edit.changeable(models)
       /** The types of the objects that a user can make here */
-      const kinds = withSubclasses(classes, wanted.type).filter((type) => edit.targetsFor(models, classes, type).length)
+      const kinds = withSubclasses(classes, wanted.type).filter((type) => edit.targetsFor(targetsOfUser, classes, type).length)
       if (!homes.length && !kinds.length) return { context, isEmpty: true }
       const version = new URLSearchParams(model.versionParameters(wanted.at))
       const all = !known?.total || !homes.length ? [] : wanted.search ? readSearch(await ask(searchQuery(wanted.search, graphs, classes, types)), classes).objects.map((object) => object.iri)
         : (await ask(allObjectsQuery(types, [...new Set(targets.map((item) => item.graph))], classes, table.MAX_ROWS + 1))).filter((row) => row.object).map((row) => row.object.value)
       const objects = all.slice(0, table.MAX_ROWS)
       const fields = new Map()
-      const settings = { types, homes, models, fields, classes }
+      const settings = { types, homes, models, fields, classes, isEditing }
       const readFields = async (list) => {
         const open = list.filter((type) => !fields.has(type))
         if (!open.length) return
@@ -83,7 +84,7 @@
       const patternOf = (type, home) => patterns.get(`${type} ${home}`) ?? patterns.set(`${type} ${home}`, table.newRow(type, home, settings)).get(`${type} ${home}`)
       const readPatterns = async () => {
         await readFields(kinds)
-        return new Map(kinds.map((type) => [type, edit.targetsFor(models, classes, type).map(({ data }) => patternOf(type, data))]))
+        return new Map(kinds.map((type) => [type, edit.targetsFor(targetsOfUser, classes, type).map(({ data }) => patternOf(type, data))]))
       }
       if (objects.length) await readFields(types)
       const stored = [...new Set(models.map((item) => item.data))]

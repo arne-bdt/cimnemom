@@ -389,7 +389,7 @@ class ModelHeadersTest {
         assertThat(data("other", PART).form()).isEqualTo(CimHeaderForm.DATASET);
     }
 
-    // [utest->dsn~model-export~3]
+    // [utest->dsn~model-export~4]
     @Test
     void countsAndComparesVersions() {
         assertThat(List.of("1", "007", "1.0.9", "x")).extracting(ModelHeaders::nextVersion).containsExactly("2", "008", "1.0.10", "x.1");

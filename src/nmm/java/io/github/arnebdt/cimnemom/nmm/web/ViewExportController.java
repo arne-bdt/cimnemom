@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.JsonLd;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -14,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.zip.GZIPOutputStream;
@@ -28,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Writes all graphs of a context into one file for a different RDF database. */
-// [impl->dsn~view-export~1]
+// [impl->dsn~view-export~2]
 @RestController
 class ViewExportController {
 
@@ -36,22 +38,34 @@ class ViewExportController {
 
     private final Contexts contexts;
     private final StoreClient store;
+    private final InternalData internalData;
 
-    ViewExportController(Contexts contexts, StoreClient store) {
+    ViewExportController(Contexts contexts, StoreClient store, InternalData internalData) {
+        this.internalData = internalData;
         this.contexts = contexts;
         this.store = store;
     }
 
-    /** @param format jsonld or jelly */
+    /**
+     * @param format   jsonld or jelly
+     * @param internal the internal profiles that the file contains also, or null
+     */
     @Needs(Right.READ)
     @GetMapping("/{dataset}/context/data")
-    void export(@PathVariable String dataset, @RequestParam String format, HttpServletRequest request, HttpServletResponse response) throws IOException {
+    void export(@PathVariable String dataset, @RequestParam String format, @RequestParam(required = false) List<String> internal, HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!format.equals("jsonld") && !format.equals("jelly")) {
             throw new VersionException(Code.INVALID, "The format must be jsonld or jelly, and not " + format);
         }
-        var context = contexts.resolve(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())));
-        if (context.chosen().isEmpty()) {
+        var selected = internal == null ? List.<String>of() : internal;
+        internalData.access(dataset, selected);
+        var all = contexts.resolve(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())));
+        if (all.chosen().isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "The context contains no models.");
+        }
+        var exported = internalData.of(dataset, all, selected);
+        var context = exported.context();
+        if (!exported.leftOut().isEmpty()) {
+            response.setHeader(InternalData.HEADER, String.join(",", exported.leftOut()));
         }
         response.setBufferSize(BYTES_BEFORE_SENDING);
         response.setHeader(HttpHeaders.ETAG, "\"" + context.commit() + "\"");

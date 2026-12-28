@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -27,6 +28,8 @@ import org.springframework.web.servlet.HandlerMapping;
 @Component
 public class Users {
 
+    /** This text replaces the name of data that the user cannot read. */
+    public static final String HIDDEN = "(data without permission)";
     private static final Pattern GRAPH = Pattern.compile("cgmes:[A-Za-z0-9._:-]*[A-Za-z0-9_-]");
 
     private final LoginSettings settings;
@@ -34,8 +37,10 @@ public class Users {
     private final StoreClient store;
     private final DatasetSources sources;
     private final AutomaticMerges merges;
+    private final InternalProfiles internal;
 
-    public Users(LoginSettings settings, GrantLog grants, StoreClient store, DatasetSources sources, AutomaticMerges merges) {
+    public Users(LoginSettings settings, GrantLog grants, StoreClient store, DatasetSources sources, AutomaticMerges merges, InternalProfiles internal) {
+        this.internal = internal;
         this.merges = merges;
         this.sources = sources;
         this.settings = settings;
@@ -44,10 +49,10 @@ public class Users {
     }
 
     public User current() {
-        if (!settings.isEnabled()) {
-            return User.LOCAL;
-        }
         var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!settings.isEnabled()) {
+            return authentication != null && authentication.getPrincipal() instanceof User user && user.isModule() ? user : User.LOCAL;
+        }
         if (authentication != null && authentication.getPrincipal() instanceof User user) {
             return user;
         }
@@ -113,11 +118,17 @@ public class Users {
 
     /** The same for a user without a request in this thread. */
     public Access forReading(User user, String dataset) {
-        return user.isLocal() ? Access.ALL : grants(user, dataset).access(user, grant -> false);
+        return limited(user, user.isLocal() ? Access.ALL : grants(user, dataset).access(user, grant -> false, internal.names()));
+    }
+
+    /** A module never gets internal data, also if its user can read it. */
+    // [impl->dsn~calculation-keys~3]
+    private Access limited(User user, Access access) {
+        return user.isModule() ? internal.hide(access, List.of()) : access;
     }
 
     /** What the user can change in a branch. A change that goes directly into a protected branch is also an approval of this change. */
-    // [impl->dsn~own-approval~1]
+    // [impl->dsn~own-approval~2]
     public Access forChange(String dataset, String branch) {
         return forChange(dataset, isProtected(dataset, branch), true);
     }
@@ -129,8 +140,8 @@ public class Users {
 
     private Access forChange(String dataset, boolean isProtected, boolean isOwn) {
         var user = current();
-        return user.isLocal() ? Access.ALL : grants(dataset).access(user, grant ->
-                user.has(Right.EDIT) && (!isProtected || user.has(Right.APPROVE) && (!isOwn || grant.approveOwn())));
+        return limited(user, user.isLocal() ? Access.ALL : grants(dataset).access(user, grant ->
+                user.has(Right.EDIT) && (!isProtected || user.has(Right.APPROVE) && (!isOwn || grant.approveOwn())), internal.names()));
     }
 
     /** What the user can change in a branch without protection. A preview changes nothing, thus it needs no approval. */
@@ -172,7 +183,7 @@ public class Users {
      * @param into the newest commit of the branch
      * @param from the commit that the merge adds to it
      */
-    // [impl->dsn~own-approval~1]
+    // [impl->dsn~own-approval~2]
     public void requireApproval(String dataset, String branch, UUID into, UUID from) {
         var user = current();
         if (user.isLocal() || !isProtected(dataset, branch)) {
@@ -196,14 +207,14 @@ public class Users {
     }
 
     /** The user can make a protected branch only if no other person must approve its content. */
-    // [impl->dsn~own-approval~1]
+    // [impl->dsn~own-approval~2]
     public void requireNewProtected(String dataset, String branch) {
         require(Right.APPROVE, "make the protected branch " + branch);
         requireAllApproval(dataset, "make the protected branch " + branch);
     }
 
     /** A client that merges itself can also leave out changes. No graph of the commit then shows this. */
-    // [impl->dsn~own-approval~1]
+    // [impl->dsn~own-approval~2]
     public void requireOwnMerge(String dataset, String branch) {
         if (isProtected(dataset, branch)) {
             requireAllApproval(dataset, "merge your own result into the protected branch " + branch);
@@ -212,8 +223,11 @@ public class Users {
 
     private void requireAllApproval(String dataset, String action) {
         var access = forChange(dataset, true, true);
-        if (!current().isLocal() && !Part.STARTS.stream().allMatch(start -> access.operations(start + "?:?").size() == Operation.values().length)) {
-            throw new VersionException(Code.FORBIDDEN, "To " + action + ", you need the permission to approve your own changes of all data.");
+        // No permission for a single profile agrees with the first name. A permission for all profiles does not agree with the others.
+        var profiles = Stream.concat(Stream.of("?"), internal.names().stream()).toList();
+        if (!current().isLocal() && !Part.STARTS.stream().allMatch(start -> profiles.stream().allMatch(profile -> access.operations(start + profile + ":?").size() == Operation.values().length))) {
+            throw new VersionException(Code.FORBIDDEN, "To " + action + ", you need the permission to approve your own changes of all data."
+                    + (internal.names().isEmpty() ? "" : " This includes a permission for each internal profile: " + String.join(", ", internal.names()) + "."));
         }
     }
 
@@ -254,6 +268,19 @@ public class Users {
         }
     }
 
+    /** If a permission for all profiles is not sufficient, the usual message does not tell the reason. */
+    // [impl->dsn~grants~5]
+    public String withReason(String text) {
+        if (text == null || current().isLocal() || internal.names().isEmpty()) {
+            return text;
+        }
+        // Without the right to read, the usual message is correct.
+        var access = forReading(requested());
+        var profile = GRAPH.matcher(text).results().map(match -> NodeFactory.createURI(match.group())).filter(access::canRead).flatMap(graph -> Part.of(graph).stream())
+                .map(Part::profile).filter(internal::contains).findFirst().orElse(null);
+        return profile == null ? text : text + " The profile " + profile + " is internal. Only a permission that names this profile permits a change of its data.";
+    }
+
     /** Remove the names of data that the user cannot read from an error message. */
     public String visible(String text) {
         return text == null || current().isLocal() ? text : visible(forReading(requested()), text);
@@ -267,7 +294,7 @@ public class Users {
     }
 
     public static String visible(Access access, String text) {
-        return GRAPH.matcher(text).replaceAll(match -> Matcher.quoteReplacement(isVisible(access, match.group()) ? match.group() : "(data without permission)"));
+        return GRAPH.matcher(text).replaceAll(match -> Matcher.quoteReplacement(isVisible(access, match.group()) ? match.group() : HIDDEN));
     }
 
     private static boolean isVisible(Access access, String name) {

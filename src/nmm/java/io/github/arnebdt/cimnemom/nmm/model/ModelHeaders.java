@@ -119,7 +119,7 @@ public final class ModelHeaders {
      * A person who changes data sees the newest versions of all other data. The links of the other data can refer to older versions.
      * Find these cases.
      */
-    // [impl->dsn~exact-dependencies~1]
+    // [impl->dsn~exact-dependencies~2]
     private static List<WorkingData.Link> indirect(State state, List<Part> used, Function<Part, Optional<UUID>> revisions, Set<Part> changed) {
         var result = new ArrayList<WorkingData.Link>();
         var done = new HashSet<Part>();

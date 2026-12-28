@@ -124,7 +124,7 @@ class PermissionTablesTest {
         assertThat(log.of("nobody")).isEmpty();
     }
 
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     @Test
     void keepsTheAutomaticMerges() {
         var id = UUID.randomUUID();

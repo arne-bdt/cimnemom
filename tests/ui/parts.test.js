@@ -11,7 +11,7 @@ const data = [
 const row = (values) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value }]))
 const ask = async (sparql) => data.filter(([, , target]) => sparql.includes(`<${target}>`)).map(([part, property, target]) => row({ graph: 'eq', part, property: CIM + property, target }))
 
-// [utest->dsn~ui-copy~2]
+// [utest->dsn~ui-copy~3]
 test('a part needs the object, and a shared part is known', async () => {
   const parts = await findParts(ask, 'machine', LINKS, ['eq'], 'eq')
   expect(parts).toEqual([{ iri: 'machine', needs: [], isShared: false }, { iri: 't1', needs: ['machine'], isShared: false }, { iri: 'rc', needs: ['t1'], isShared: true }])

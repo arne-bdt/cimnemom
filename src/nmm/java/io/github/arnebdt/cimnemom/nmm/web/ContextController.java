@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
@@ -10,6 +11,7 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.context.Differences;
 import io.github.arnebdt.cimnemom.nmm.context.Roles;
+import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.TimeCopy;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
@@ -30,6 +32,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,8 +56,10 @@ class ContextController {
     private final Register register;
     private final TimeCopy copies;
     private final Differences differences;
+    private final InternalProfiles internal;
 
-    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences) {
+    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences, InternalProfiles internal) {
+        this.internal = internal;
         this.differences = differences;
         this.users = users;
         this.copies = copies;
@@ -108,7 +113,12 @@ class ContextController {
         if (copy.scenarioTime() == null) {
             throw new VersionException(Code.INVALID, "The member scenarioTime is missing.");
         }
-        return Requests.response(dataset, copies.copy(dataset, Version.of(request), ContextRequest.of(ContextRequest.parameters(request.getQueryString())), Part.parseTime(copy.scenarioTime())));
+        var copied = copies.copy(dataset, Version.of(request), ContextRequest.of(ContextRequest.parameters(request.getQueryString())), Part.parseTime(copy.scenarioTime()));
+        var headers = new HttpHeaders();
+        if (!copied.leftOut().isEmpty()) {
+            headers.set(InternalData.HEADER, String.join(",", copied.leftOut()));
+        }
+        return Requests.response(dataset, copied.result(), headers);
     }
 
     /** One exchanged model in the list. */
@@ -144,7 +154,7 @@ class ContextController {
             var found = register.models(dataset, ids);
             found.values().removeIf(entry -> asOf != null && entry.time().isAfter(asOf));
             return found;
-        });
+        }, internal::contains);
         dependencies.models(Stream.concat(all.values().stream().flatMap(data -> data.missing().stream()),
                 entries.values().stream().map(List::getFirst).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
                         .flatMap(entry -> entry.values(form -> form.dependency()).stream())).toList());

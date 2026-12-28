@@ -10,10 +10,15 @@ import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.ResourceAccessException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 
 /** The errors that only the NMM service has. */
 // [impl->dsn~error-responses~1]
@@ -32,8 +37,28 @@ class NmmErrors extends Errors {
     @ExceptionHandler
     ResponseEntity<byte[]> store(StoreException e, HttpServletResponse response) {
         reset(response, e);
-        var body = e.status() == HttpStatus.FORBIDDEN.value() ? e.body() : users.visible(new String(e.body(), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        var body = e.status() == HttpStatus.FORBIDDEN.value() ? withReason(e.body()) : users.visible(new String(e.body(), StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.status(e.status()).contentType(e.type()).body(body);
+    }
+
+    /** The store does not know the internal profiles. */
+    private byte[] withReason(byte[] body) {
+        try {
+            if (JsonMapper.shared().readTree(body) instanceof ObjectNode problem && problem.get("detail") instanceof StringNode detail) {
+                return JsonMapper.shared().writeValueAsBytes(problem.put("detail", users.withReason(detail.asString())));
+            }
+        } catch (JacksonException e) {
+            // The client gets the answer without a change.
+        }
+        return body;
+    }
+
+    @Override
+    protected ResponseEntity<Object> send(ProblemDetail problem, HttpServletResponse response, Exception cause) {
+        if (problem.getStatus() == HttpStatus.FORBIDDEN.value()) {
+            problem.setDetail(users.withReason(problem.getDetail()));
+        }
+        return super.send(problem, response, cause);
     }
 
     /** The commit exists beside the branch. Thus the user can read the data together with the reports. */

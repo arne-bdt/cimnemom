@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.exchange;
 
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
+import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
@@ -37,7 +38,7 @@ import org.apache.jena.graph.Triple;
 import org.springframework.stereotype.Component;
 
 /** Gives identifiers and headers to the working data of a context. */
-// [impl->dsn~model-export~3]
+// [impl->dsn~model-export~4]
 @Component
 class Exporter {
 
@@ -55,8 +56,10 @@ class Exporter {
 
     private final Register register;
     private final StoreClient store;
+    private final InternalProfiles internal;
 
-    Exporter(Register register, StoreClient store) {
+    Exporter(Register register, StoreClient store, InternalProfiles internal) {
+        this.internal = internal;
         this.register = register;
         this.store = store;
     }
@@ -98,7 +101,7 @@ class Exporter {
         var inSeries = inSeries(dataset, history);
         var last = new HashMap<String, Exported>();
         var models = new LinkedHashMap<Node, Exported>();
-        var register = new Dependencies(ids -> this.register.models(dataset, ids));
+        var register = new Dependencies(ids -> this.register.models(dataset, ids), internal::contains);
         for (var item : context.chosen()) {
             var data = item.data();
             var graph = data.part().model();
@@ -107,7 +110,7 @@ class Exporter {
             // A model that was missing during the import is possibly a part of the context now.
             register.links(data).stream().map(WorkingData.Link::graph).filter(models::containsKey).forEach(uses::add);
             uses.forEach(other -> dependencies.add(models.get(other).entry().model()));
-            data.missing().stream().filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph()))
+            data.missing().stream().filter(id -> !register.isHidden(data, id)).filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph()))
                     .forEach(dependencies::add);
             var old = history.getOrDefault(graph.getURI(), List.of());
             var before = !isSeries ? null : last.get(data.part().series());
@@ -124,7 +127,7 @@ class Exporter {
     }
 
     /** The exported models that supersede a model for a different time. Only a series of differences can use them again. */
-    // [impl->dsn~scenario-export~1]
+    // [impl->dsn~scenario-export~2]
     private Set<String> inSeries(String dataset, Map<String, List<Register.Entry>> history) {
         var previous = new HashMap<Register.Entry, List<String>>();
         history.values().stream().flatMap(List::stream).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)

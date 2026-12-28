@@ -2,7 +2,7 @@
 
 Date: 2026-12-27
 
-This study describes how values from a time series database can enter a scenario. An agent wrote it. It is not a specification, and nothing of it exists in the code.
+This study describes how values from a time series database can enter a scenario. An agent wrote it. It is not a specification. The table [Steps](#steps) tells which parts are complete.
 
 The project owner agreed to the concept on 2026-12-27, with changes. The table [Decisions of the project owner](#decisions-of-the-project-owner) contains them. [ADR 31](../adr/0031-read-time-series-through-providers.md) contains the choice of the interfaces and of the data structure.
 
@@ -357,14 +357,14 @@ A branch can also delete a load while the other branch connects it with a series
 
 ### Exports and calculations
 
-Four functions treat the mapping as usual grid data, and this is not correct. The tests showed:
+Step 2 is complete. The design of the [internal profiles](../design/login.md#internal-profiles) describes the result. Before it, four functions treated the mapping as usual grid data. The tests showed:
 
-- A full export and the archive of a scenario contain the mapping. Thus the names of the series would go to partners.
-- PowSyBl reads the mapping. The mapping changes only two lines of metadata in the network, but each change of the mapping makes a new network. If the mapping has a different form of the header than the grid, the calculation fails.
-- A permission with `*` includes the change of the mapping. See [Permissions](#permissions).
-- ["Copy an object"](../design/web-interface-editing.md#copy-of-an-object-with-its-parts) also copies the targets. After a copy of HÄLLAN_G1, the shares of its series have a sum of 133 %.
+- A full export and the archive of a scenario contained the mapping. Thus the names of the series would go to partners.
+- PowSyBl read the mapping. The mapping changed only two lines of metadata in the network, but each change of the mapping made a new network. If the mapping had a different form of the header than the grid, the calculation failed.
+- A permission with `*` included the change of the mapping. See [Permissions](#permissions).
+- ["Copy an object"](../design/web-interface-editing.md#copy-of-an-object-with-its-parts) also copied the targets. After a copy of HÄLLAN_G1, the shares of its series had a sum of 133 %.
 
-A setting such as `nmm.internal-profiles=TSM` changes this. An **internal profile** is in an export only if the user selects it, and the page tells which profiles it leaves out. Calculation modules do not get it. A copy of an object leaves it out, and the page tells this. The setting contains only keywords, thus the code stays free of names of profiles. The [backup](../design/operation.md#backup) copies the complete database and does not depend on this setting.
+The setting `nmm.internal-profiles=TSM` changes this. An **internal profile** is in an export only if the user selects it, and the page tells which profiles it leaves out. Calculation modules do not get it. A copy of an object leaves it out, and the page tells this. The setting contains only keywords, thus the code stays free of names of profiles. The [backup](../design/operation.md#backup) copies the complete database and does not depend on this setting.
 
 ### Average or last value
 
@@ -501,7 +501,7 @@ Without a time zone in the [settings of the dataset](../design/scenarios.md#inte
 
 A person who can change a mapping can connect a secret series with a load, and then read its values in the preview. Thus two protections are necessary:
 
-- **An explicit permission.** To change a mapping, a person needs a [permission](../design/login.md#permissions) that names the profile `TSM`. A permission with `*` includes the reading of an [internal profile](#exports-and-calculations), but not its change. Today, `*` also includes the change. A modeler who edits the master data and the mapping needs a permission for the two.
+- **An explicit permission.** To change a mapping, a person needs a [permission](../design/login.md#permissions) that names the profile `TSM`. A permission with `*` includes the reading of an [internal profile](#exports-and-calculations), but not its change. A modeler who edits the master data and the mapping needs a permission for the two.
 - **Permitted series.** The configuration of a provider tells for each authority the name patterns of the series that its mapping can use, for example `LF.*`. Without an entry, an authority can use no series. Only the operator changes this configuration.
 
 Without a [login](../design/login.md#login-with-openid-connect), each user has all rights. Then only the configuration of the provider protects the series.
@@ -766,7 +766,7 @@ Each step is a release of its own. Steps 1 to 5 need no database and no examples
 | Step | Content | After it, the user can | Necessary requirements |
 |---|---|---|---|
 | 1 (complete) | [CSV files](../design/web-interface-editing.md#csv-files) that add, change and delete objects | Exchange each type of data with a spreadsheet | `req~ui-csv~2` |
-| 2 | Setting for internal profiles | Keep internal data out of exports, calculations and copies of objects | Internal profiles in exports, in modules, in copies of objects, and with the permission `*` |
+| 2 (complete) | [Setting for internal profiles](../design/login.md#internal-profiles) | Keep internal data out of exports, calculations and copies of objects | `req~internal-profiles~1`, `req~export-internal~1`, `req~calculation-internal~1`, `req~ui-copy~2` |
 | 3 | The profile and its rule set, the first mapping of an authority, selection of a property, readable names in "Your changes" | Edit, exchange and examine a mapping | Supplied profile. One mapping for each authority, without a time and a link. Input for a property. Correct sums |
 | 4 | Section on the page and in the form of an object. Today, each form makes its own commit in a [temporary branch](../design/web-interface-editing.md#temporary-branch-for-changes) | See the series of a machine, and change them with it in one commit | Series of an object. One commit for the two |
 | 5 | Page with problems, coverage and gaps | Find forgotten objects | Problems of a mapping. Coverage. Similar objects without a series |

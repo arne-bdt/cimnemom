@@ -1,5 +1,6 @@
 <script>
   import { may } from '../lib/access.js'
+  import { changeable } from '../lib/edit.js'
   import * as model from '../lib/model.js'
   import { namesOfObjectQuery, readNamesOfObject } from '../lib/externalnames.js'
   import { ofProperty, readFindings } from '../lib/findings.js'
@@ -53,7 +54,7 @@
       await terms.load([...new Set(factRows.map((row) => row.property.value))])
       const voltage = factRows.some((row) => needsVoltage(terms.get(row.property.value)?.unit)) ? await findBaseVoltage(factRows, ask, graphs) : null
       title = object.name || names.get(wanted.object)?.label || localName(wanted.object)
-      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, report.models.filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage, profileNames,
+      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, changeable(report.models).filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage, profileNames,
         diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })

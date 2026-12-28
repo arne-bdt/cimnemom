@@ -131,7 +131,7 @@ Covers:
 Needs: impl, utest
 
 ### Permissions Page
-`dsn~ui-permissions~4`
+`dsn~ui-permissions~5`
 
 Status: approved
 
@@ -143,12 +143,14 @@ Each change sends the complete list with the version that the user read. If a di
 
 The form warns about an unknown name, because a wrong letter gives an entry without an effect. The datasets are complete. The authorities and the profiles come from the open dataset. An unknown name is permitted, because the data can come later.
 
+For an entry with all profiles, the table and the form tell that it permits only the reading of [internal profiles](login.md#internal-profiles). If no entry permits the change of an internal profile, the page shows a warning.
+
 "Delete" needs a confirmation. The history shows the differences between two versions. "Restore" sends the entries of an old version as a new version, after the page showed the differences.
 
 An administrator cannot lose the right "Grant" on this page. The right comes from the [role](login.md) in the login server, and not from an entry.
 
 Covers:
-- `req~ui-permissions~3`
+- `req~ui-permissions~4`
 
 Needs: impl, utest
 

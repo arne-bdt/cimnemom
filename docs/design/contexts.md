@@ -44,7 +44,7 @@ Covers:
 Needs: impl, utest
 
 ### Exact Dependencies
-`dsn~exact-dependencies~1`
+`dsn~exact-dependencies~2`
 
 Status: approved
 
@@ -53,6 +53,8 @@ An export can give a new model to data that did not change, because the used dat
 If the server imports a model that uses this exported SSH, it also records the commit of the new EQ as `usesIndirectly`. The commits in a header of an exported model apply in the same way if a client selects this model.
 
 If a client changes data, the server records the newest commit of each indirect dependency whose link is older. The client saw the newest versions.
+
+A link from usual data to an [internal profile](login.md#internal-profiles) does not count. Thus a change of internal data does not make a result old.
 
 An exact commit is more important than the links below it. If more than one level gives an exact commit, the highest level applies.
 
@@ -287,7 +289,7 @@ Covers:
 Needs: impl, utest
 
 ### Copy to a Different Time
-`dsn~time-copy~2`
+`dsn~time-copy~3`
 
 Status: approved
 
@@ -299,6 +301,7 @@ Status: approved
 | Data that already applies at the new time, for example an EQ for all times | No. The other copies use this data. |
 | Boundaries and common data | No |
 | Results, for example SV | No. A calculation makes them again. |
+| Data of an [internal profile](login.md#internal-profiles) that the user can read but not change | No. The header `Cimnemom-Left-Out-Internal` names these profiles. |
 
 A link to other copied data goes to its copy. A copy has no exchanged version. Thus the first export gives it a new identifier and the version 1.
 

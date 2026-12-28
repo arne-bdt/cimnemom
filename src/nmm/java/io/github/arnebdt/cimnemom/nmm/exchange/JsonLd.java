@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * Writes named graphs as expanded JSON-LD, one object after the other. The writer of Jena makes the complete document in memory first,
  * and this is too large for a grid.
  */
-// [impl->dsn~view-export~1]
+// [impl->dsn~view-export~2]
 public final class JsonLd implements AutoCloseable {
 
     private final JsonGenerator json;

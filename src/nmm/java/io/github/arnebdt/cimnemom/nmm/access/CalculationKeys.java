@@ -21,7 +21,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * A key permits one module to do one calculation. The module gets the permissions of the user, but it can only read the data of one
  * dataset and write its result into one branch. The module does not get the access token of the user.
  */
-// [impl->dsn~calculation-keys~2]
+// [impl->dsn~calculation-keys~3]
 @Component
 public class CalculationKeys {
 
@@ -86,9 +86,7 @@ public class CalculationKeys {
                             key == null ? "The calculation ended." : "A calculation can only read its inputs and write its result.");
                     return;
                 }
-                if (!key.user().isLocal()) {
-                    SecurityContextHolder.setContext(new SecurityContextImpl(new User.Token(key.user(), null)));
-                }
+                SecurityContextHolder.setContext(new SecurityContextImpl(new User.Token(key.user().asModule(), null)));
                 chain.doFilter(request, response);
             }
         };

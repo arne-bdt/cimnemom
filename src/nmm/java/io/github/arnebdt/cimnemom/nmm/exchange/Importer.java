@@ -139,7 +139,7 @@ public final class Importer {
         this.reader = reader;
         this.target = target;
         this.now = now;
-        this.register = new Dependencies(reader::models);
+        this.register = new Dependencies(reader::models, profile -> false);
     }
 
     /** Test if a dependency is the name of working data, for example cgmes:model:SSH:north:20260101T000000Z#COMMIT. */

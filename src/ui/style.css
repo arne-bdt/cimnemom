@@ -277,6 +277,7 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .group > summary .profile { font-size: .85rem; line-height: 1.4rem; padding: 0 .6rem; background: var(--cds-layer-01); }
 .group > summary code { margin-left: auto; }
 .group > .fields { padding: 1rem; }
+.group > .locked { margin: 0; padding: 1rem 1rem 0; }
 .count { color: var(--edited); font-weight: 600; font-size: .85rem; }
 .field.changed { border-left-color: var(--edited); }
 .before, .field .quiet, .finding { font-size: .85rem; margin: .25rem 0 0; }

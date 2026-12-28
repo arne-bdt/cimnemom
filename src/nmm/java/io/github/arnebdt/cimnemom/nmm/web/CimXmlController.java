@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
+import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelExport;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelImport;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
@@ -30,6 +31,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.springframework.http.HttpHeaders;
@@ -42,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~11]
+// [impl->dsn~cimxml-interface~12]
 @RestController
 class CimXmlController {
 
@@ -156,12 +158,14 @@ class CimXmlController {
      * @param exchange   the number of the last exchange after which the receiver had the same data
      * @param receiver   the system or the organization that gets the export. The exchange log contains it.
      * @param until      the last scenario time of an export with more than one time, or null
+     * @param internal   the internal profiles that the export contains also, or null
      */
     @Needs(Right.READ)
     @GetMapping("/{dataset}/cimxml")
     void export(@PathVariable String dataset, @RequestParam(name = "graph", required = false) List<String> graphs,
                 @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) List<String> base,
-                @RequestParam(required = false) Long exchange, @RequestParam(required = false) String receiver, @RequestParam(required = false) String until, HttpServletRequest request, HttpServletResponse response)
+                @RequestParam(required = false) Long exchange, @RequestParam(required = false) String receiver, @RequestParam(required = false) String until,
+                @RequestParam(required = false) List<String> internal, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         var version = Version.of(request).checkSaved();
         var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
@@ -172,7 +176,7 @@ class CimXmlController {
         if (name != null && name.length() > MAX_NAME) {
             throw new VersionException(Code.INVALID, "The name of the receiver must not have more than " + MAX_NAME + " characters.");
         }
-        var content = new ModelExport.Content(difference, base == null ? List.of() : base, name, exchange == null ? null : exchange(dataset, exchange));
+        var content = new ModelExport.Content(difference, base == null ? List.of() : base, name, exchange == null ? null : exchange(dataset, exchange), internal == null ? Set.of() : Set.copyOf(internal));
         if (until != null && graphs != null) {
             throw new VersionException(Code.INVALID, "Use only one of the parameters until and graph.");
         }
@@ -180,12 +184,12 @@ class CimXmlController {
             record.setReceiver(name);
             if (until != null) {
                 var prepared = exports.period(dataset, context, Part.parseTime(until), content, record);
-                response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));
+                tellLeftOut(prepared, response);
                 writeArchive(prepared, response);
                 return null;
             }
             var prepared = exports.context(dataset, context, graphs, content, record);
-            response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));
+            tellLeftOut(prepared, response);
             if (graphs != null && prepared.files().size() == 1) {
                 writeDocument(prepared, response);
             } else {
@@ -199,19 +203,27 @@ class CimXmlController {
      * Export all models of the period of a scenario.
      *
      * @param difference if true, the archive contains a full model for the first time, and difference models from each time to the next one
+     * @param internal   the internal profiles that the archive contains also, or null
      */
-    // [impl->dsn~scenario-export~1]
+    // [impl->dsn~scenario-export~2]
     @Needs(Right.READ)
     @GetMapping("/{dataset}/scenario/cimxml")
-    void exportScenario(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference,
+    void exportScenario(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) List<String> internal,
                         HttpServletRequest request, HttpServletResponse response) throws IOException {
         var version = Version.of(request).checkSaved();
         exchanges.record(dataset, Type.EXPORT, version.info().author(), record -> {
-            var prepared = exports.scenario(dataset, version.selector(), difference, record);
-            response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));
+            var prepared = exports.scenario(dataset, version.selector(), difference, internal == null ? Set.of() : Set.copyOf(internal), record);
+            tellLeftOut(prepared, response);
             writeArchive(prepared, response);
             return null;
         });
+    }
+
+    private static void tellLeftOut(ModelExport.Prepared prepared, HttpServletResponse response) {
+        response.setHeader(LEFT_OUT, String.valueOf(prepared.leftOut()));
+        if (!prepared.internal().isEmpty()) {
+            response.setHeader(InternalData.HEADER, String.join(",", prepared.internal()));
+        }
     }
 
     /** Write the document first. Then an error message is still possible. */

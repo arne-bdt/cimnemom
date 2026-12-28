@@ -40,7 +40,7 @@ Covers:
 Needs: impl, utest
 
 ### Form for a Copy
-`dsn~ui-time-copy~1`
+`dsn~ui-time-copy~2`
 
 Status: approved
 
@@ -48,6 +48,8 @@ The form [copies the inputs](contexts.md#copy-to-a-different-time) of one scenar
 
 - **Models:** the copy goes into the selected branch, if the user can change it.
 - **Projects:** a calculated grid first gets a new branch, because the server deletes it after some time. The usual time is the start of the selected date. If the copy is not possible, the page deletes the new branch again.
+
+Before the copy, the form names the [internal profiles](login.md#internal-profiles) that the user cannot copy.
 
 Covers:
 - `req~time-copy~1`
@@ -271,14 +273,16 @@ Covers:
 Needs: impl, utest
 
 ### Exports in the Web Interface
-`dsn~ui-export~4`
+`dsn~ui-export~5`
 
 Status: approved
 
 On the page "Import and export", the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the [number of this exchange](model-exchange.md#receivers-of-exports). If the receiver has all data, the page tells it, and this is not an error. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains. Before the export, the page warns if data of the context is left out or missing, with a link to the reasons. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
 
+The page and the dialog name the [internal profiles](login.md#internal-profiles) that the file does not contain. The user can include each of them. After an export, no internal profile is selected. The dialog for a scenario shows all internal profiles, because it does not know the data of the scenario. After the export, the page tells which internal profiles the server left out.
+
 Covers:
-- `req~ui-export~1`
+- `req~ui-export~2`
 
 Needs: impl, utest
 

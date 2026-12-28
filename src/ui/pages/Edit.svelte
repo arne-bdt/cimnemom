@@ -1,5 +1,6 @@
 <script>
   import { Button, InlineNotification, Search, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { whoChangesProfile } from '../lib/access.js'
   import { query } from '../lib/api.js'
   import { sendChanges } from '../lib/changes.js'
   import * as edit from '../lib/edit.js'
@@ -43,14 +44,14 @@
     return async (signal) => {
       const context = await openContext(now, wanted, signal)
       const { report: { models }, classes, graphs, ask } = context
-      if (!wanted.object && !wanted.type) return { choice: edit.creatable(models, classes) }
+      if (!wanted.object && !wanted.type) return { choice: edit.creatable(edit.changeable(models), classes) }
       const stored = [...new Set(models.map((item) => item.data))]
       const rows = wanted.object && stored.length ? await query(now.base, version, factsQuery(wanted.object, stored), signal) : []
       const facts = rows.map((row) => ({ graph: row.graph.value, property: row.property.value, value: row.value }))
       const types = facts.filter(({ property }) => property === TYPE).map(({ graph, value }) => ({ graph, type: value.value }))
       const first = types.length ? homes(classes, types)[0] : null
       const type = wanted.object ? first?.type : wanted.type
-      const targets = wanted.object ? models.filter((item) => item.data === first?.graph) : edit.targetsFor(models, classes, type)
+      const targets = wanted.object ? models.filter((item) => item.data === first?.graph) : edit.targetsFor(edit.changeable(models), classes, type)
       if (!type || !targets.length) return { isEmpty: true, type }
       const fields = edit.readFields(await query(now.base, version, edit.fieldsQuery(edit.classesOf(classes, type)), signal))
       const all = [...fields.values()].flatMap((profile) => [...profile.values()])
@@ -78,7 +79,9 @@
   const formOf = (result) => {
     const place = result.targets.find((item) => item.data === home)?.data ?? edit.defaultTarget(result.targets)
     const object = isNew ? newObject : selection.object
-    const list = edit.sections({ ...result, home: place })
+    const all = edit.sections({ ...result, home: place, isEditing: true })
+    // Without the permission, an empty property has no use.
+    const list = all.map((section) => section.isLocked ? { ...section, fields: section.fields.filter((field) => field.before.length) } : section)
     const keyOf = (section, field) => `${section.graph} ${field.property}`
     const values = new Map([...isNew && linkTarget && list[0]?.fields.some((field) => field.property === linkProperty) ? [[`${place} ${linkProperty}`, [linkTarget]]] : [], ...entered])
     const inputOf = (section, field) => values.get(keyOf(section, field)) ?? (field.kind === 'link' ? field.before.map((value) => value.value) : field.before[0]?.value ?? '')
@@ -152,6 +155,7 @@
         {#each form.list as section, i (section.graph)}
           <details class="group" open id={`profile-${i}`}>
             <summary><h2>{result.profileNames.get(section.profile) ?? 'Values from the profile'}{' '}<Profile of={section.profile} /></h2>{#if changedIn(section)}<span class="count">{changedIn(section)} changed</span>{/if}<code class="quiet">{section.graph}</code></summary>
+            {#if section.isLocked}<p class="locked" role="status">{whoChangesProfile([section.profile])}</p>{/if}
             <div class="fields">
               {#each section.fields as field (field.property)}
                 {const key = $derived(form.keyOf(section, field))}
@@ -173,6 +177,8 @@
                     <TextInput size="sm" labelText={label} value={form.inputOf(section, field)} invalid={form.problems.has(key)} invalidText={form.problems.get(key) ?? ''} on:input={(event) => enter(key, `${event.detail ?? ''}`)} />
                     {const same = $derived(otherUnit(form.inputOf(section, field), term?.unit))}
                     {#if same}<p class="quiet">This is {same}.</p>{/if}
+                  {:else if section.isLocked}
+                    <p>{labels.get(field.property)}: <Values values={field.before} property={field.property} names={result.names} /></p>
                   {:else}
                     <TextInput size="sm" readonly labelText={labels.get(field.property)} value={isNew && field.name === 'IdentifiedObject.mRID' ? form.object.slice(9) : field.before.map((value) => value.value).join(', ')} />
                   {/if}
@@ -189,8 +195,9 @@
         <div class="row">
           <Button disabled={isBusy || form.problems.size > 0 || !form.changes.length} on:click={() => send(result, form.changes, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Add to your changes'}</Button>
           <Button kind="secondary" disabled={isBusy} on:click={() => { entered = new Map(); navigate(isNew ? { ...model.NO_DETAILS, view: 'objects', type: selection.type } : { view: 'object' }) }}>Cancel</Button>
-          {#if !isNew && !isDeleting}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { isDeleting = true }}>Delete the object …</Button>{/if}
+          {#if !isNew && !isDeleting && !form.list.some((section) => section.isLocked)}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { isDeleting = true }}>Delete the object …</Button>{/if}
           {#if reason}<p class="reason" role="status">{reason}</p>{/if}
+          {#if !isNew && form.list.some((section) => section.isLocked)}<p class="reason">You cannot delete the object, because internal data also contains it.</p>{/if}
         </div>
         {#if isDeleting}
           <InlineNotification kind="warning" lowContrast hideCloseButton title={`Delete ${result.name || 'this object'}?`}

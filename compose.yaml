@@ -55,6 +55,8 @@ services:
       NMM_DATABASE_URL: jdbc:postgresql://database/cimnemom
       NMM_DATABASE_USER: cimnemom
       NMM_MAP_DIRECTORY: /map
+      # Profiles whose data stays in the system if a user does not select it for an export, for example TSM,OR
+      NMM_INTERNAL_PROFILES: ${NMM_INTERNAL_PROFILES:-}
       # Each module for calculations has a name and an address. More than one module can operate at the same time.
       NMM_MODULES_POWSYBL: http://powsybl:8082
       # The modules use the first name.

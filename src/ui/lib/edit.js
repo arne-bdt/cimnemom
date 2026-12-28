@@ -1,4 +1,5 @@
 import { PREFIXES, iri, localName, profileOf, rank, text } from '@cimnemom/cim'
+import { mayChangeProfile } from './access.js'
 
 /** Functions for the forms: the fields from the schema, the test of the values, and the changes for the store. */
 
@@ -39,7 +40,7 @@ const DATATYPES = { Boolean: 'boolean', Integer: 'integer', Int: 'int', Long: 'l
 /** The datatype of the import. An unknown datatype is a string. */
 const datatypeOf = (name) => XSD + (DATATYPES[name] ?? 'string')
 
-// [impl->dsn~ui-form~1]
+// [impl->dsn~ui-form~2]
 /** The fields for each profile. An association that the profile does not use in this direction has no field. */
 export function readFields(rows) {
   const profiles = new Map()
@@ -106,6 +107,8 @@ export const classesOf = (classes, type) => {
   return [...new Set([type, ...[...profiles].map((profile) => classIn(classes, type, profile)).filter(Boolean)])]
 }
 
+/** The working data that the user can possibly change. An internal profile needs a permission with its name. */
+export const changeable = (models) => models.filter((item) => mayChangeProfile(profileOf(item.graph)))
 /** The stored graphs in which the user can make an object of the class. */
 export const targetsFor = (models, classes, type) => models.filter((item) => rank(classes, type, item.graph) === 0)
 /** The graph for a new object, or an empty text if the user must select it. Boundaries and common data are never the first proposal. */
@@ -126,8 +129,9 @@ const profileWith = (fields, classes, type, graph) => fields.has(profileOf(graph
  *
  * @param models the working data of the context, with the member "data" for the name of the stored graph
  * @param facts  the statements of the object in the form { graph, property, value }, with stored graphs
+ * @param isEditing the user changes the data. Internal data without a permission is then only for reading.
  */
-export function sections({ type, home, models, facts, fields, classes }) {
+export function sections({ type, home, models, facts, fields, classes, isEditing = false }) {
   const authority = models.find((item) => item.data === home)?.mas
   const holds = (graph) => facts.some((fact) => fact.graph === graph)
   const others = models.filter((item) => item.data !== home && (holds(item.data)
@@ -139,14 +143,15 @@ export function sections({ type, home, models, facts, fields, classes }) {
     const names = [...known.keys(), ...own.map((fact) => fact.property)]
     const list = [...new Set(names)].filter((property) => !used.has(property))
     list.forEach((property) => used.add(property))
-    return { graph: item.data, profile: profileOf(item.graph), isHome: item.data === home, type: holds(item.data) ? '' : item.data === home ? type : classIn(classes, type, profileOf(item.graph)),
+    const isLocked = isEditing && !mayChangeProfile(profileOf(item.graph))
+    return { graph: item.data, profile: profileOf(item.graph), isLocked, isHome: item.data === home, type: holds(item.data) ? '' : item.data === home ? type : classIn(classes, type, profileOf(item.graph)),
       fields: list.map((property) => {
         const before = own.filter((fact) => fact.property === property).map((fact) => fact.value)
         const field = known.get(property) ?? { property, name: localName(property), kind: 'fixed', datatype: '', range: '', isRequired: false, isMany: false }
         // The form shows one text for one value. It does not change more values than it shows.
-        return { ...field, before, kind: field.kind !== 'link' && before.length > 1 ? 'fixed' : field.kind }
+        return { ...field, before, kind: isLocked || field.kind !== 'link' && before.length > 1 ? 'fixed' : field.kind }
       }).sort((a, b) => a.name.localeCompare(b.name, 'en')) }
-  }).filter((section) => section.isHome || section.fields.length)
+  }).filter((section) => section.isHome || (section.isLocked ? holds(section.graph) : section.fields.length))
 }
 
 const same = (a, b) => a.type === b.type && a.value === b.value && (a.datatype ?? '') === (b.datatype ?? '') && (a['xml:lang'] ?? '') === (b['xml:lang'] ?? '')
@@ -173,6 +178,7 @@ export const isDifferent = (field, input) => field.kind !== 'fixed' && JSON.stri
  */
 export function formChanges(object, sectionList, entered, facts) {
   const changes = []
+  const locked = new Set(sectionList.filter(({ isLocked }) => isLocked).map(({ graph }) => graph))
   for (const { graph, type, isHome, fields } of sectionList) {
     const own = []
     for (const field of fields) {
@@ -180,7 +186,7 @@ export function formChanges(object, sectionList, entered, facts) {
       if (input === undefined) continue
       const after = termsOf(field, input)
       const [removed, added] = [without(field.before, after), without(after, field.before)]
-      for (const place of new Set([graph, ...facts.filter((fact) => fact.property === field.property && removed.some((value) => same(value, fact.value))).map((fact) => fact.graph)])) {
+      for (const place of new Set([graph, ...facts.filter((fact) => !locked.has(fact.graph) && fact.property === field.property && removed.some((value) => same(value, fact.value))).map((fact) => fact.graph)])) {
         const there = facts.filter((fact) => fact.graph === place && fact.property === field.property).map((fact) => fact.value)
         const statement = (isAdded) => (value) => ({ isAdded, graph: place, subject: object, property: field.property, value })
         own.push(...removed.map(statement(false)), ...without(added, place === graph ? [] : there).map(statement(true)))

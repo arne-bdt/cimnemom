@@ -4,7 +4,7 @@ import { createBranch, deleteBranch, problemOfBranch } from './session.js'
 
 /** Copy the inputs of one scenario time to a different one, for example for a grid of the future or for the next day. */
 
-// [impl->dsn~ui-time-copy~1]
+// [impl->dsn~ui-time-copy~2]
 export function problemOfCopy({ to, times }) {
   if (!to) return 'Enter the new scenario time.'
   return times.some((time) => Date.parse(time) === Date.parse(to)) ? `There is already data for ${showTime(to)}.` : ''

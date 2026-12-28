@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -55,6 +56,15 @@ public interface Register {
             var graph = GraphMemFactory.createDefaultGraphSameTerm();
             RDFParser.fromString(header, Lang.NTRIPLES).parse(graph);
             return graph;
+        }
+
+        /** The same entry for a client that must not see links to these models. */
+        public Entry withoutLinks(Predicate<String> isHidden) {
+            var graph = headerGraph();
+            graph.find().filterKeep(t -> t.getObject().isURI() && isHidden.test(t.getObject().getURI())).toList().forEach(graph::delete);
+            var out = new ByteArrayOutputStream();
+            RDFWriter.source(graph).lang(Lang.NTRIPLES).output(out);
+            return new Entry(model, this.graph, revision, version, time, type, out.toString(StandardCharsets.UTF_8));
         }
 
         public Node node() {

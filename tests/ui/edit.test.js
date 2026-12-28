@@ -33,7 +33,7 @@ const facts = [fact(EQ, TYPE, uri(`${CIM}Breaker`)), fact(EQ, 'IdentifiedObject.
 const form = (more = {}) => edit.sections({ type: `${CIM}Breaker`, home: EQ, models, facts, fields, classes, ...more })
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.property.split('#')[1]} ${c.value.value.replace(CIM, '')}`)
 
-// [utest->dsn~ui-form~1]
+// [utest->dsn~ui-form~2]
 describe('the form', () => {
   it('has the fields of the schema', () => {
     const all = Object.fromEntries([...fields.get('EQ').values()].map((item) => [item.name, item]))

@@ -164,7 +164,7 @@ class ChangeSetTest extends GridTestBase {
     }
 
     // [utest->dsn~change-set-approval~2]
-    // [utest->dsn~own-approval~1]
+    // [utest->dsn~own-approval~2]
     @Test
     void aChangeSetDoesNotHideWhoMadeTheChanges() throws Exception {
         branch(MAX, "max");

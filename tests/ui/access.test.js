@@ -34,7 +34,7 @@ test('the name of a new branch is free and simple', () => {
   expect(problemOfBranch('work-1', refs)).toBe('')
 })
 
-// [utest->dsn~ui-permissions~4]
+// [utest->dsn~ui-permissions~5]
 test('a permission always contains the operation Read', () => {
   const form = { type: 'group', name: ' /Planning ', dataset: '', mas: '', profile: 'SSH', operations: ['DELETE'], approveOwn: false }
   expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', dataset: '*', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'], approveOwn: false })

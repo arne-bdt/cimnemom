@@ -46,7 +46,7 @@ export async function readNames(context, iris) {
   return found
 }
 
-// [impl->dsn~ui-csv~3]
+// [impl->dsn~ui-csv~4]
 /** All objects that have one of these names: a map from the name to a list of objects. */
 export async function readNamed(context, names) {
   const objects = readObjects(await inBlocks(context, names, namedQuery), context.classes)

@@ -8,7 +8,7 @@ The quality requirements are items in `docs/requirements/`. This table is only a
 | Repeatable results | `req~read-version~1`, `req~keep-versions~1` |
 | Speed | `req~query-time~1`, `req~book-time-limit~3`, `req~book-shacl-time-limit~2` |
 | Easy operation | `req~container-images~1`, `req~health~1`, `req~backup~1`, `req~restore~1` |
-| Easy use | `req~ui-pages~1`, `req~ui-problems~1`, `req~ui-permissions~3` |
+| Easy use | `req~ui-pages~1`, `req~ui-problems~1`, `req~ui-permissions~4` |
 | Size | `req~memory~2`, `req~large-results~1` |
 | Security | `req~web-pages~1`, `req~no-remote~1`, `req~book-private-data~1` |
 

@@ -1,5 +1,6 @@
 <script>
   import { Button, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { internalOf, mayChangeProfile, whoChangesProfile } from '../lib/access.js'
   import { copyTime, keepGrid, problemOfBranch, problemOfCopy } from '../lib/copies.js'
   import * as model from '../lib/model.js'
   import { toLocal, toUtc } from '../lib/scenarios.js'
@@ -24,6 +25,8 @@
   const from = $derived(times.includes(source) ? source : times.at(-1) ?? '')
   const nameProblem = $derived(grid ? problemOfBranch(newName, data.refs) : '')
   const problem = $derived(problemOfCopy({ to, times }))
+  /** The server does not copy this data. */
+  const leftOut = $derived(internalOf(data.entries.filter((entry) => !mas.length || mas.includes(entry.data.mas)).map((entry) => entry.data.profile)).filter((name) => !mayChangeProfile(name)))
   const copy = (event) => {
     event.preventDefault()
     if (problem || nameProblem) return
@@ -46,5 +49,6 @@
     <input class="bx--text-input bx--text-input--sm" {id} type="datetime-local" required value={toLocal(to)} onchange={(event) => { entered = toUtc(event.currentTarget.value) }} /></div>
   <Button type="submit" size="small" disabled={Boolean(task.text || problem || nameProblem)}>{grid ? 'Make the branch' : 'Copy the data'}</Button>
 </form>
+{#if leftOut.length}<p role="status">The copy does not contain the internal data ({leftOut.join(', ')}). {whoChangesProfile(leftOut)}</p>{/if}
 {#if problem}<p class={to ? 'missing' : 'reason'} role="status">{problem}</p>{/if}
 {#if task.problem}<Problem error={task.problem} />{/if}

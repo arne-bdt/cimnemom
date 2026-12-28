@@ -173,7 +173,7 @@ Covers:
 Needs: impl, utest
 
 ### Identifiers of an Export
-`dsn~model-export~3`
+`dsn~model-export~4`
 
 Status: approved
 
@@ -182,7 +182,7 @@ If the register contains a model with the same commit and the same dependencies,
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
 - The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.
 - The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared.
-- The dependencies are the models of the used data in this context.
+- The dependencies are the models of the used data in this context. A model never names an internal model, unless it is internal itself.
 - All other properties come from the information about the working data.
 
 If the client selects only one graph and its new model depends on other new models, the export also contains them. The receiver does not know them.
@@ -265,7 +265,7 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~11`
+`dsn~cimxml-interface~12`
 
 Status: approved
 
@@ -275,6 +275,15 @@ Status: approved
 
 The response header `Cimnemom-Left-Out` contains the number of the models that the context leaves out, for example results that do not agree with newer data. An export with the parameter `graph` does not count them. If the receiver has all models, the status is 204 without a file.
 
+An export does not contain the data of an [internal profile](login.md#internal-profiles). These rules apply:
+
+- The parameter `internal` selects an internal profile, for example `internal=TSM`. A client can repeat it. A name that is not internal gets the status 400.
+- The parameter `graph` with the name of an internal graph is also a selection.
+- The user needs the permission to read the profile. Otherwise, the status is 403.
+- The response header `Cimnemom-Left-Out-Internal` names the internal profiles that are not in the file. A comma separates them. It contains only names of data that the user can read.
+- An export with the parameter `graph` does not have this header. The header `Cimnemom-Left-Out` does not count internal models.
+- If there is only internal data, the status is 404, and the message names the parameter.
+
 An export can add rows to the register. A repeated request gives the same models. The size limit applies to the data after decompression, and to all files of an archive together.
 
 Covers:
@@ -282,6 +291,7 @@ Covers:
 - `req~import-limit~1`
 - `req~export-full~2`
 - `req~export-difference~2`
+- `req~export-internal~1`
 - `req~context~1`
 
 Needs: impl, utest
@@ -353,7 +363,7 @@ Covers:
 Needs: impl, utest
 
 ### File for Other Databases
-`dsn~view-export~1`
+`dsn~view-export~2`
 
 Status: approved
 
@@ -370,7 +380,10 @@ The service writes one graph after the other. Our own JSON-LD writer writes one 
 
 This is not an exchange of models. The service makes no identifiers and no row in the register or in the exchange log. Thus it also accepts a temporary branch.
 
+For [internal profiles](login.md#internal-profiles), the parameter `internal` and the header `Cimnemom-Left-Out-Internal` operate as in the [export of models](#cimxml-interface).
+
 Covers:
 - `req~export-view~1`
+- `req~export-internal~1`
 
 Needs: impl, utest

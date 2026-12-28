@@ -20,6 +20,7 @@ import org.springframework.util.unit.DataSize;
  * @param mapDirectory      the directory with the file map.pmtiles for the background of the map, or null
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
  * @param inputIf           for a profile of the results: the condition for data that is an input
+ * @param internalProfiles  the short names of the profiles whose data must not leave the system without a decision of a user
  * @param solutionProfile   the short name of the profile that contains the result of a power flow
  * @param validationThreads the number of validations at the same time
  * @param maxImportSize     the size limit for the content of one import, of one graph or of one patch, after decompression
@@ -40,6 +41,7 @@ public record NmmSettings(
         Path mapDirectory,
         @DefaultValue List<String> resultProfiles,
         @DefaultValue Map<String, InputIf> inputIf,
+        @DefaultValue List<String> internalProfiles,
         @DefaultValue("SV") String solutionProfile,
         @DefaultValue("2") int validationThreads,
         @DefaultValue("4GB") DataSize maxImportSize,
@@ -50,6 +52,17 @@ public record NmmSettings(
         @DefaultValue("50") int maxCalculations,
         @DefaultValue("16") int maxQueries,
         String storeSecret) {
+
+    // [impl->dsn~internal-profiles~1]
+    public NmmSettings {
+        internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
+        for (var name : internalProfiles) {
+            // A star or an address would protect nothing, and nobody would see it.
+            if (!name.matches("[A-Za-z0-9._-]+")) {
+                throw new IllegalArgumentException("The setting nmm.internal-profiles must contain short names of profiles, and not " + name);
+            }
+        }
+    }
 
     /**
      * Data of a result profile is an input if it contains a property for an object without a different property. All names are without

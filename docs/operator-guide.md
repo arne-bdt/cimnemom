@@ -26,6 +26,7 @@ Set these environment variables for the services in `compose.yaml`.
 | `NMM_SCHEMAS_DIRECTORY` | NMM service | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
 | `NMM_MAP_DIRECTORY` | NMM service | A directory with the file `map.pmtiles` for the [background of the map](#add-a-background-for-the-map) | no background |
 | `NMM_RESULT_PROFILES` | NMM service | The short names of the profiles that contain results of calculations. The service finds [if a TP is an input](#grids-without-connectivity-nodes). | `TP,SV` |
+| `NMM_INTERNAL_PROFILES` | NMM service | The short names of the [internal profiles](#keep-internal-data-in-the-system), with a comma between them | none |
 | `NMM_SOLUTION_PROFILE` | NMM service | The short name of the profile with the result of a power flow | `SV` |
 | `NMM_VALIDATION_THREADS` | NMM service | The number of validations at the same time | `2` |
 | `NMM_MODULES_NAME` | NMM service | The address of a [module for calculations](design/power-flow.md#interface-of-a-module). Replace `NAME` with the name of the module. | none, but `compose.yaml` adds PowSyBl |
@@ -122,6 +123,20 @@ If a calculation tells that the topology of a node-breaker grid is an input, som
 Usually, one topology of a bus-branch grid applies to all times. Then set the time resolution of the profile TP to `global` on the page "Datasets and branches". Without a time resolution, a topology applies only to exactly its scenario time, and [projects](design/projects.md) do not examine its changes.
 
 This resolution applies to all authorities of the dataset. If the dataset also contains node-breaker grids of CGMES 2.4.15, give a topology for each hour, or delete the old ones. Such a topology does not name SSH. Thus with `global`, the context of a later time can contain it, although the switches changed.
+
+## Keep internal data in the system
+
+Some data must not go to partners, for example names of internal systems. Give the profiles of this data to the setting `NMM_INTERNAL_PROFILES`, before the start:
+
+```sh
+NMM_INTERNAL_PROFILES=TSM,OR docker compose up --detach --wait
+```
+
+You can also write the setting into the file `.env`. After this, [these rules](design/login.md#internal-profiles) apply. The names must agree with the keywords of the schemas, also in upper and lower case. The service accepts a name that no schema contains, because the schema can come later. Look for the names on the page "Permissions".
+
+With a login, no usual entry permits changes of this data. A model administrator must add an entry on the page "Permissions" that names the profile. An administrator can always do this, because this right comes from the role in the login server.
+
+The setting also applies to data that exists. It does not change files that a user exported before. The [backup](#save-and-restore-the-data) contains all data, thus protect its files.
 
 ## Add the module for Sparlectra
 

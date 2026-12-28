@@ -2,7 +2,7 @@
   import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem } from 'carbon-components-svelte'
   import { readResults, download } from '../lib/api.js'
   import { save } from '../lib/files.js'
-  import { may } from '../lib/access.js'
+  import { internalOf, may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import * as rules from '../lib/rules.js'
   import { localName } from '@cimnemom/cim'
@@ -122,6 +122,7 @@
           <Button size="small" kind="tertiary" on:click={() => saveReport(report)}>Save the SHACL report</Button>
           {#if content.hasOld}<Checkbox labelText="Only the results of your changes" bind:checked={isOnlyNew} />{/if}
         </div>
+        {#if internalOf(data.entries.map((entry) => entry.data.profile)).length}<p class="quiet">This dataset contains internal data ({internalOf(data.entries.map((entry) => entry.data.profile)).join(', ')}). The report can contain its values, also as a file.</p>{/if}
         {#each content.groups.filter((group) => visible(group).length) as group (group.key)}
           {const list = $derived(visible(group))}
           <details class="result" open={content.groups.length <= 3}>

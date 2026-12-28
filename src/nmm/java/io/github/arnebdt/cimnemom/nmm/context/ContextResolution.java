@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
@@ -73,12 +74,18 @@ final class ContextResolution {
     private final Set<Node> open = new HashSet<>();
     private Instant time;
 
-    ContextResolution(Sources sources, String dataset, ContextRequest request, UUID commit, Dependencies dependencies, boolean isPart, Access access) {
+    /** @param isHidden tells if data with this profile does not exist for the request */
+    ContextResolution(Sources sources, String dataset, ContextRequest request, UUID commit, Dependencies dependencies, boolean isPart, Access access, Predicate<String> isHidden) {
         this.sources = sources;
         this.dataset = dataset;
         this.request = request;
         this.commit = commit;
-        this.newest = sources.cache().of(dataset, commit);
+        var newest = sources.cache().of(dataset, commit);
+        if (newest.values().stream().anyMatch(data -> isHidden.test(data.part().profile()))) {
+            newest = new LinkedHashMap<>(newest);
+            newest.values().removeIf(data -> isHidden.test(data.part().profile()));
+        }
+        this.newest = newest;
         this.slots = sources.cache().slots(dataset, commit);
         this.dependencies = dependencies;
         this.isPart = isPart;

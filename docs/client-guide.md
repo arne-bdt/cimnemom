@@ -133,6 +133,23 @@ The parameter `scenarioTime` selects one time. Without it, the messages follow t
 
 In a browser, use `new EventSource(address)`. The [design](design/contexts.md#messages-about-changes) explains the messages.
 
+## Export internal data
+
+The operator can select [internal profiles](design/login.md#internal-profiles), for example `TSM`. An export then does not contain their data. The header of the answer names them:
+
+```text
+curl -OJ -D - http://localhost:8080/grid/cimxml
+Cimnemom-Left-Out-Internal: TSM
+```
+
+If the receiver can have this data, select the profile with the parameter `internal`. You can repeat the parameter:
+
+```text
+curl -OJ "http://localhost:8080/grid/cimxml?internal=TSM"
+```
+
+This applies also to `/scenario/cimxml` and to `/context/data`. `GET /session` returns the internal profiles in `internalProfiles`. A calculation module never gets this data.
+
 ## Use the data in a different database
 
 On the page "Import and export", select the format JSON-LD or Jelly and export the context. With `curl`:

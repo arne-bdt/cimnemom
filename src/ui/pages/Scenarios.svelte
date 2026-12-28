@@ -1,6 +1,6 @@
 <script>
   import { Button, Checkbox, InlineLoading, InlineNotification, Modal, TextInput } from 'carbon-components-svelte'
-  import { may } from '../lib/access.js'
+  import { getSession, may } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { describeFile, runSteps, save, scenarioPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
@@ -8,6 +8,7 @@
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/tasks.js'
   import { versionName } from '../lib/versions.js'
+  import InternalChoice from '../parts/InternalChoice.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
@@ -61,11 +62,14 @@
     if (await run([[`Delete ${dataset}`, async () => { await change(`/datasets/${encodeURIComponent(dataset)}`, { method: 'DELETE', author: readAuthor() }); return 'The dataset and all of its versions do not exist now.' }]])
       && dataset === data.dataset) navigate(open('', { view: 'scenarios' }))
   }
+  /** The page does not know the profiles of the scenario. Thus it shows all internal profiles that the operator selected. */
+  let internal = $state.raw([])
   const exportScenario = (dataset) => {
+    const chosen = internal
     exported = ''
     const version = dataset === data.dataset ? model.versionParameters(selection.at) : {}
     return run([[`Export ${dataset}`, async () => {
-      const file = await download(scenarioPath(dataset, version, isDifference))
+      const file = await download(scenarioPath(dataset, version, isDifference, chosen))
       save(file.name, file.content)
       return describeFile(file)
     }]])
@@ -91,7 +95,7 @@
           <td>{#if scenario}<Time time={scenario.start} /> to <Time time={scenario.end} />{/if}</td>
           <td class="text">{scenario ? scenario.mas.map(model.showAuthority).join(', ') || 'all' : ''}</td>
           <td>{#if scenario}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>
-              <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { exported = dataset }}>Export …</Button>{/if}
+              <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { internal = []; exported = dataset }}>Export …</Button>{/if}
             {#if may('CONFIGURE') || scenario && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
       {/each}
     </Table>
@@ -103,6 +107,7 @@
   <p>The archive contains the CIMXML models of all times{exported === data.dataset ? `, from the version "${versionName(selection.at || 'branch=main', titles)}"` : ', from the branch main'}. Results that do not agree with their inputs are not in it.</p>
   <Checkbox labelText="Only the first time as full models, then the difference from each time to the next one" bind:checked={isDifference} />
   {#if isDifference}<p>The receiver must import the complete archive. The models of the later times get new identifiers.</p>{/if}
+  <InternalChoice profiles={getSession().internalProfiles} bind:chosen={internal} />
 </Modal>
 
 <Modal danger size="sm" open={Boolean(deleted)} modalHeading={`Delete ${deleted}?`} primaryButtonText="Delete the dataset" secondaryButtonText="Keep it" primaryButtonDisabled={typed !== deleted}

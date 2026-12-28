@@ -89,7 +89,7 @@ class CalculationController {
         // The result of an earlier calculation can add the grids of other authorities to the context.
         var authority = body.authority() == null && context.authorities().size() == 1 ? context.authorities().getFirst() : body.authority();
         // An error in the selection is then an error of this request.
-        contexts.resolve(dataset, new ContextRequest(context.selector(), context.authorities(), times.getFirst(), null, null, List.of()));
+        contexts.resolveForModule(dataset, new ContextRequest(context.selector(), context.authorities(), times.getFirst(), null, null, List.of()));
         var calculation = calculations.start(dataset, selector.commit() == null && selector.tag() == null && selector.asOf() == null ? selector.branch() : null, commit,
                 new Calculations.Request(body.module(), body.function() == null ? ModuleClient.Function.POWER_FLOW : body.function(), context.authorities(), times, authority, Boolean.TRUE.equals(body.incomplete()),
                         body.parameters() == null ? Map.of() : body.parameters()));

@@ -19,11 +19,13 @@ Covers:
 Needs: dsn
 
 ### Copy Equipment with Its Parts
-`req~ui-copy~1`
+`req~ui-copy~2`
 
 Status: approved
 
 A user must be able to copy an object together with its parts, for example a transformer with its terminals, ends and limits. The user must see the parts before the copy, and must have a selection.
+
+The copy must not contain data of an [internal profile](login.md#internal-profiles), unless this profile contains the object itself. The web interface must tell the user about this data.
 
 The copy must have new identifiers. If other scenario times contain values for the object, the copy must also be possible for them.
 

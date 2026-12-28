@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -35,7 +36,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Writes the models of a context as CIMXML for other systems. */
-// [impl->dsn~cimxml-interface~11]
+// [impl->dsn~cimxml-interface~12]
 @Component
 public class ModelExport {
 
@@ -46,8 +47,10 @@ public class ModelExport {
     private final Contexts contexts;
     private final Exporter exporter;
     private final ExchangeLog log;
+    private final InternalData internal;
 
-    public ModelExport(StoreClient store, SchemaCache schemas, WorkingDataCache workingData, Contexts contexts, Exporter exporter, ExchangeLog log, Users users) {
+    public ModelExport(StoreClient store, SchemaCache schemas, WorkingDataCache workingData, Contexts contexts, Exporter exporter, ExchangeLog log, Users users, InternalData internal) {
+        this.internal = internal;
         this.log = log;
         this.users = users;
         this.store = store;
@@ -84,27 +87,30 @@ public class ModelExport {
      * @param receiver     the name of the receiver, or null. Without bases, a difference starts from the models that this receiver got before. Without a
      *                     receiver, it starts from the last exchanged model.
      * @param exchange     the last import or export after which the receiver had the same data, or null
+     * @param internal     the internal profiles that the user selected
      */
-    public record Content(boolean isDifference, List<String> bases, String receiver, ExchangeLog.Entry exchange) {
+    public record Content(boolean isDifference, List<String> bases, String receiver, ExchangeLog.Entry exchange, Set<String> internal) {
     }
 
     /**
      * The files that an export can write.
      *
      * @param files   the files. The list is empty if the receiver has all data.
-     * @param leftOut the number of models of the dataset that the export does not contain
+     * @param leftOut the number of models of the dataset that the export does not contain. It does not include internal data.
+     * @param internal the internal profiles that the export does not contain
      */
-    public record Prepared(String dataset, Context context, CimXml cimXml, List<File> files, long leftOut) {
+    public record Prepared(String dataset, Context context, CimXml cimXml, List<File> files, long leftOut, List<String> internal) {
     }
 
     /** Prepare all models of the period of a scenario. */
-    // [impl->dsn~scenario-export~1]
-    public Prepared scenario(String dataset, Selector selector, boolean difference, Exchange record) {
+    // [impl->dsn~scenario-export~2]
+    public Prepared scenario(String dataset, Selector selector, boolean difference, Set<String> selected, Exchange record) {
+        var access = internal.access(dataset, selected);
         var commit = store.resolve(dataset, selector);
         record.commit = commit;
         var scenario = Scenario.of(dataset, store.graphOrEmpty(dataset, commit, Scenario.GRAPH));
-        var context = contexts.period(dataset, selector, commit, List.of(), scenario.start(), scenario.end());
-        var access = users.forReading(dataset);
+        var exported = internal.of(dataset, contexts.period(dataset, selector, commit, List.of(), scenario.start(), scenario.end()), selected);
+        var context = exported.context();
         long others = workingData.of(dataset, commit).keySet().stream().filter(access::canRead).count() - context.chosen().size();
         if (others > 0) {
             record.detail = "The archive does not contain " + others + " models of the dataset. They are outside the period, or they do not agree with the other data.";
@@ -114,7 +120,7 @@ public class ModelExport {
                 .map(model -> new File(model, model.before() == null ? null : model.before().entry(),
                         model.before() == null ? null : model.before().item().source(commit))).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
-        return new Prepared(dataset, context, cimXml, files, others);
+        return new Prepared(dataset, context, cimXml, files, others, exported.leftOut());
     }
 
     /**
@@ -130,9 +136,10 @@ public class ModelExport {
         }
         var commit = store.resolve(dataset, request.selector());
         record.commit = commit;
-        var context = contexts.period(dataset, request.selector(), commit, request.authorities(), request.scenarioTime(), until.plusMillis(1));
+        var access = internal.access(dataset, content.internal());
+        var exported = internal.of(dataset, contexts.period(dataset, request.selector(), commit, request.authorities(), request.scenarioTime(), until.plusMillis(1)), content.internal());
+        var context = exported.context();
         var names = context.chosen().stream().map(item -> item.data().part().model()).collect(Collectors.toSet());
-        var access = users.forReading(dataset);
         // A result that does not agree with its inputs is the usual reason.
         long others = workingData.of(dataset, commit).values().stream().filter(data -> data.part().kind() == Part.Kind.GRID && access.canRead(data.part().model())
                 && !names.contains(data.part().model()) && (request.authorities().isEmpty() || request.authorities().contains(data.authority()))
@@ -140,7 +147,7 @@ public class ModelExport {
         if (others > 0) {
             record.detail = "The archive does not contain " + others + " models of the period, because they do not agree with the other data.";
         }
-        return prepare(dataset, context, null, content, record, others);
+        return prepare(dataset, exported, null, content, record, others);
     }
 
     /**
@@ -150,11 +157,17 @@ public class ModelExport {
      * @param content    which models are complete, and which ones are differences
      */
     public Prepared context(String dataset, ContextRequest request, List<String> graphs, Content content, Exchange record) {
-        var context = contexts.resolve(dataset, request);
-        record.commit = context.commit();
-        if (context.chosen().isEmpty()) {
+        internal.access(dataset, content.internal());
+        var all = contexts.resolve(dataset, request);
+        record.commit = all.commit();
+        if (all.chosen().isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "The context contains no models.");
         }
+        // The name of a graph is also a selection. But another selected graph must not bring internal data with it.
+        var selected = new HashSet<>(content.internal());
+        all.chosen().stream().map(item -> item.data().part()).filter(part -> graphs != null && graphs.contains(part.modelInContext().getURI())).forEach(part -> selected.add(part.profile()));
+        var exported = internal.of(dataset, all, selected);
+        var context = exported.context();
         if (graphs != null) {
             context.requireComplete(graphs);
             for (var graph : graphs) {
@@ -167,7 +180,7 @@ public class ModelExport {
         if (others > 0) {
             record.detail = "The archive does not contain " + others + " models of the context, because they do not agree with the other data.";
         }
-        return prepare(dataset, context, graphs, content, record, others);
+        return prepare(dataset, graphs == null ? exported : new InternalData.Exported(context, List.of()), graphs, content, record, others);
     }
 
     /** The models of the receiver, with the names of their graphs. The user must be able to read them. */
@@ -206,7 +219,8 @@ public class ModelExport {
         return exporter.models(dataset, last.values().stream().map(Register.Entry::model).toList()).values().stream().collect(Collectors.toMap(Register.Entry::graph, Function.identity()));
     }
 
-    private Prepared prepare(String dataset, Context context, List<String> graphs, Content content, Exchange record, long others) {
+    private Prepared prepare(String dataset, InternalData.Exported exported, List<String> graphs, Content content, Exchange record, long others) {
+        var context = exported.context();
         var bases = bases(dataset, content.bases());
         boolean isFromLog = content.isDifference() && bases.isEmpty() && (content.receiver() != null || content.exchange() != null);
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
@@ -225,7 +239,7 @@ public class ModelExport {
             record.result = ExchangeLog.Result.NO_CHANGE;
         }
         files.forEach(file -> record.models.add(file.model().entry().model()));
-        return new Prepared(dataset, context, cimXml, files, others);
+        return new Prepared(dataset, context, cimXml, files, others, exported.leftOut());
     }
 
     private void check(String dataset, Context context, Exporter.Exported model) {

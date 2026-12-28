@@ -1,10 +1,10 @@
 <script>
   import { tick } from 'svelte'
   import { Button, Checkbox, Select, SelectItem } from 'carbon-components-svelte'
-  import { may } from '../lib/access.js'
+  import { internalOf, may } from '../lib/access.js'
   import { MAX_STATEMENTS, describeChanges, possibleGaps } from '../lib/changes.js'
   import * as csv from '../lib/csv.js'
-  import { defaultTarget, targetsFor } from '../lib/edit.js'
+  import { changeable, defaultTarget, targetsFor } from '../lib/edit.js'
   import { save } from '../lib/files.js'
   import { NO_FILTER } from '../lib/model.js'
   import { counted, namesOfProperties, readable } from '../lib/names.js'
@@ -46,6 +46,9 @@
     if (hasUnits) await terms.load(list.map((column) => column.property))
     return { hasComma, unitOf: hasUnits ? ({ property }) => terms.get(property)?.unit?.text ?? '' : null }
   }
+  /** The user selects one type for this file, and sees its columns. Thus the file can contain internal data, but the page tells it. */
+  // [impl->dsn~ui-csv~4]
+  const internal = $derived(internalOf(result.rows.flatMap((row) => row.sections.filter((section) => section.fields.some((field) => field.before.length)).map((section) => section.profile))))
   const exportFile = () => run('Export', async () => {
     const source = result
     const report = progress('Export')
@@ -82,7 +85,7 @@
       const report = progress('Read the objects')
       const [patterns, rows] = [await source.readPatterns(), await source.readRows(objects, (ready) => report(ready, objects.length))]
       const all = columnsOf([...[...patterns.values()].flat(), ...rows])
-      const { models } = source.context.report
+      const models = changeable(source.context.report.models)
       // Until the user selects the data, the row with the most properties applies. Each data has possibly different profiles.
       const first = new Map([...patterns].map(([type, list]) => [type, list.find(({ home }) => home === defaultTarget(targetsFor(models, source.context.classes, type))) ?? list.toSorted((a, b) => b.cells.size - a.cells.size)[0]]))
       const { entries, problems } = csv.readEntries(content, { rows, patterns: first, type: selection.type, columns: all, newIdentifier })
@@ -109,7 +112,8 @@
 
   /** One question for all types that the same data can create. Without a choice, there is no question. */
   function questionsFor(source, types) {
-    const { report: { models }, classes } = source.context
+    const { report, classes } = source.context
+    const models = changeable(report.models)
     const groups = Map.groupBy(types, (type) => targetsFor(models, classes, type).map(({ data }) => data).join(' '))
     return [...groups].map(([key, list]) => {
       const targets = targetsFor(models, classes, list[0])
@@ -159,6 +163,7 @@
     <Checkbox labelText="Decimal comma" checked={hasComma} on:check={(event) => { hasComma = event.detail; csv.writeComma(hasComma) }} />
     <Checkbox labelText="Line with the units" bind:checked={hasUnits} />
     </div>
+    {#if internal.length}<p role="status">This table contains internal data ({internal.join(', ')}). The CSV file can also contain it.</p>{/if}
     {#if !canEdit && may('EDIT')}<p class="reason">To import a file, first select "Edit the table".</p>{/if}
   </fieldset>
   {#if notes.length}<section class="problem" role="alert"><h2>The file was not imported</h2><ul>{#each notes as note}<li>{note}</li>{/each}</ul></section>{/if}

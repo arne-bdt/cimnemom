@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.web;
 
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
+import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
@@ -34,9 +35,10 @@ class AccessController {
      * @param login             false if the service has no login
      * @param grants            the permissions of this user
      * @param protectedBranches the branches of the dataset that need the right APPROVE
+     * @param internalProfiles  the profiles whose data must not leave the system without a decision of a user
      */
     record Session(boolean login, String user, String name, List<String> roles, Set<Right> rights, List<Grants.Grant> grants,
-                   List<String> protectedBranches, String notice, Content content) {
+                   List<String> protectedBranches, List<String> internalProfiles, String notice, Content content) {
     }
 
     /** A scenario is a copy for a study. Thus it never contains official data. */
@@ -53,28 +55,30 @@ class AccessController {
     private final GrantLog log;
     private final SettingsStore settings;
     private final OfficialDatasets official;
+    private final InternalProfiles internal;
 
-    AccessController(Users users, GrantLog log, SettingsStore settings, OfficialDatasets official) {
+    AccessController(Users users, GrantLog log, SettingsStore settings, OfficialDatasets official, InternalProfiles internal) {
+        this.internal = internal;
         this.settings = settings;
         this.official = official;
         this.users = users;
         this.log = log;
     }
 
-    // [impl->dsn~session-interface~1]
+    // [impl->dsn~session-interface~2]
     @Needs({})
     @GetMapping("/session")
     Session session(@RequestParam(required = false) String dataset, HttpServletRequest request) {
         var user = users.current();
         if (user.isLocal()) {
-            return new Session(false, null, null, List.of(), user.rights(), List.of(), List.of(), null, dataset == null ? null : content(dataset));
+            return new Session(false, null, null, List.of(), user.rights(), List.of(), List.of(), internal.names(), null, dataset == null ? null : content(dataset));
         }
         var isVisible = dataset != null && users.canSee(dataset);
         // Without a dataset, the answer contains the permissions for all datasets.
         var grants = isVisible ? users.grants(dataset) : log.newest().grants();
         return new Session(true, user.name(), user.displayName(), user.roles().stream().map(Role::id).sorted().toList(), user.rights(),
                 grants.grants().stream().filter(grant -> grant.appliesTo(user)).toList(), users.protectedBranches(isVisible ? dataset : null),
-                openNotice(request), isVisible ? content(dataset) : null);
+                internal.names(), openNotice(request), isVisible ? content(dataset) : null);
     }
 
     // [impl->dsn~official-data~1]

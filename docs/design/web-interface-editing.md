@@ -20,7 +20,7 @@ Covers:
 Needs: impl, utest
 
 ### Form
-`dsn~ui-form~1`
+`dsn~ui-form~2`
 
 Status: approved
 
@@ -36,6 +36,8 @@ A query reads all properties of the class and of its parents from the schemas of
 A new object gets a random UUID as its identifier and as its mRID. If the context contains the data of more than one grid for this profile, the user selects one. The page never proposes a boundary or common data before the data of a grid.
 
 Some profiles have no class for an object, but only a more general class. If the user enters a value for such a profile, the object gets this general class there.
+
+A change of an [internal profile](login.md#internal-profiles) needs a permission that names it. Without it, the group of this profile shows only the values and the reason. The page then also does not propose this data for a new object, and it does not delete the object.
 
 Necessary values that are absent do not stop the user. The [validation](validation.md) finds them later.
 
@@ -116,7 +118,7 @@ Covers:
 Needs: impl, utest
 
 ### Copy of an Object with Its Parts
-`dsn~ui-copy~2`
+`dsn~ui-copy~3`
 
 Status: approved
 
@@ -130,6 +132,7 @@ A part is an object that must have a link to a different object. The schemas tel
 - **Parts that need a part:** without a part, the copy also does not contain the objects that need it.
 - **Name:** if the original has no name, the copy gets the entered one.
 - **Other times:** the copy also gets the values from the other scenario times, for example the SSH of each hour. The user can prevent this.
+- **Internal data:** the copy contains no data of an [internal profile](login.md#internal-profiles), unless this profile creates the object. If internal data refers to the object or to its parts, the page names the profiles.
 - **Limit:** the page shows an error for more than 500 parts. For example, all voltage levels need their base voltage.
 
 If the object is a part itself, the page names the objects to which it belongs.
@@ -137,7 +140,7 @@ If the object is a part itself, the page names the objects to which it belongs.
 While a user edits, the page of an object contains the list "Add a part". It shows the types that need a link to this object. The form then already contains the link.
 
 Covers:
-- `req~ui-copy~1`
+- `req~ui-copy~2`
 
 Needs: impl, utest
 
@@ -190,7 +193,7 @@ Covers:
 Needs: impl, utest
 
 ### CSV Files
-`dsn~ui-csv~3`
+`dsn~ui-csv~4`
 
 Status: approved
 
@@ -207,6 +210,8 @@ The buttons and the options for CSV files are together in one group above the ta
 **Type:** a new object needs a value in `Type` only if no profile creates objects of the type of the table. The type of an object that exists cannot change.
 
 **Export:** the file contains the columns that the user selected, or all columns with values. It contains the mRID only if one is different from its identifier. With an option, the second line contains the units, and the import ignores it. The empty file has the columns of all types that the table can contain. The necessary properties are first.
+
+**Internal data:** the user selects the type and sees the columns, thus the file can contain data of an [internal profile](login.md#internal-profiles). The page names these profiles beside the button.
 
 **Not in the file:** a missing line, a missing column and a missing cell change nothing. An empty line has no effect.
 

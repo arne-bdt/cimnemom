@@ -50,6 +50,7 @@
   const ownText = (grant) => grant.approveOwn ? 'yes' : 'no'
   const authority = (grant) => grant.mas === '*' ? 'all' : model.showAuthority(grant.mas)
   const profile = (grant) => grant.profile === '*' ? 'all' : grant.profile
+  const internal = $derived(session.internalProfiles)
   /** The name of an entry for the buttons. */
   const nameOf = (grant) => `permission of ${access.subjectText(grant.subject)} for ${profile(grant)}${grant.dataset === '*' ? '' : ` in ${grant.dataset}`}`
   const shortText = (grant) => `${access.subjectText(grant.subject)} (${[grant.dataset === '*' ? 'all datasets' : grant.dataset, grant.mas === '*' ? 'all authorities' : authority(grant), grant.profile === '*' ? 'all profiles' : grant.profile].join(', ')})`
@@ -68,7 +69,7 @@
       <dt>Protected branches</dt><dd>{session.protectedBranches.join(', ') || 'none in this dataset'}</dd>
     </dl>
     <Table label="Your permissions" columns={['Dataset', 'Authority', 'Profile', 'Operations', { text: 'Own approval', title: 'You can approve your own changes' }]}>
-      {#each session.grants as grant}<tr><td class="text">{dataset(grant)}</td><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td><td>{ownText(grant)}</td></tr>{/each}
+      {#each session.grants as grant}<tr><td class="text">{dataset(grant)}</td><td class="text">{authority(grant)}</td>{@render profileCell(grant)}<td>{operations(grant)}</td><td>{ownText(grant)}</td></tr>{/each}
     </Table>
   </section>
 {:else}
@@ -85,9 +86,13 @@
         <h2>Permissions of all users</h2>
         <p>Without an entry, a user cannot see the data. An entry for a dataset also applies to its scenarios. A user also needs a role from the login server, and the role limits what the user can do.</p>
         <p>If a profile contains secret data, use no entry for all profiles. Give each role only the profiles that it needs. An entry for all profiles also includes the secret ones.</p>
+        {#if internal.length}
+          <p>The operator selected these internal profiles: {internal.join(', ')}. An entry for all profiles permits only the reading of their data. To permit changes, add an entry that names the profile.</p>
+          {#if access.unchangeable(grants).length}<p class="outdated" role="status"><span aria-hidden="true">▲</span> No entry permits changes of {access.unchangeable(grants).join(', ')}.</p>{/if}
+        {/if}
         <Table label="Permissions of all users" columns={['Who', 'Dataset', 'Authority', 'Profile', 'Operations', { text: 'Own approval', title: 'This user can approve the own changes' }, 'Action']}>
           {#each grants as grant}
-            <tr class={{ chosen: changed === grant }}><th scope="row">{access.subjectText(grant.subject)}</th><td>{dataset(grant)}</td><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td class="text">{operations(grant)}</td><td>{ownText(grant)}</td>
+            <tr class={{ chosen: changed === grant }}><th scope="row">{access.subjectText(grant.subject)}</th><td>{dataset(grant)}</td><td class="text">{authority(grant)}</td>{@render profileCell(grant)}<td class="text">{operations(grant)}</td><td>{ownText(grant)}</td>
               <td><span class="actions"><Button kind="ghost" size="small" disabled={isBusy} aria-label={`Change the ${nameOf(grant)}`} on:click={() => edit(grant)}>Change</Button>
                 <Button kind="danger-ghost" size="small" disabled={isBusy} aria-label={`Delete the ${nameOf(grant)}`} on:click={() => { question = { version, grant } }}>Delete</Button></span></td></tr>
           {/each}
@@ -107,8 +112,8 @@
           </div>
           <datalist id="datasets">{#each data.datasets as name (name)}<option value={name}></option>{/each}</datalist>
           <datalist id="authorities">{#each authorities as name (name)}<option value={name}></option>{/each}</datalist>
-          <datalist id="profiles">{#each profiles as name (name)}<option value={name}></option>{/each}</datalist>
-          <p class="quiet">An empty field includes all datasets, all authorities, or all profiles, also future ones.</p>
+          <datalist id="profiles">{#each [...new Set([...profiles, ...internal])] as name (name)}<option value={name}></option>{/each}</datalist>
+          <p class="quiet">An empty field includes all datasets, all authorities, or all profiles, also future ones.{#if access.isLimited(access.grantOf(form))} But this entry permits no changes of the internal profiles.{/if}</p>
           <div class="row">
             {#each access.OPERATIONS as [id, text] (id)}
               <Checkbox labelText={text} checked={id === 'READ' || form.operations.includes(id)} disabled={id === 'READ'} on:check={(event) => { if (id !== 'READ' && event.detail !== form.operations.includes(id)) form = { ...form, operations: event.detail ? [...form.operations, id] : form.operations.filter((other) => other !== id) } }} />
@@ -117,7 +122,7 @@
           <Checkbox labelText="Approve own changes" helperText="Without this permission, a different model manager must approve the changes of this user." bind:checked={form.approveOwn} />
           <div role="status">
             {#if isTouched && formProblem}<p class="problem">{formProblem}</p>{/if}
-            {#each access.unknownNames(form, { datasets: data.datasets, authorities, profiles }) as text (text)}<p class="outdated"><span aria-hidden="true">▲</span> {text} Examine the letters.</p>{/each}
+            {#each access.unknownNames(form, { datasets: data.datasets, authorities, profiles: [...profiles, ...internal] }) as text (text)}<p class="outdated"><span aria-hidden="true">▲</span> {text} Examine the letters.</p>{/each}
           </div>
           <div class="row send"><Button type="submit" size="small" disabled={isBusy || !isTouched || Boolean(formProblem)}>{changed ? 'Save the change' : 'Add the permission'}</Button>
             {#if changed}<Button kind="ghost" size="small" on:click={() => edit(null)}>Cancel</Button>{:else if !isTouched}<span class="quiet">Select who gets the permission, and for which data.</span>{/if}</div>
@@ -138,6 +143,8 @@
     {/if}
   {/snippet}
 </Loader>
+
+{#snippet profileCell(grant)}<td class="text">{profile(grant)}{#if access.isLimited(grant)}{' '}<span class="quiet">({internal.join(', ')}: only read)</span>{/if}</td>{/snippet}
 
 {#snippet differences({ added, removed, changed: others })}
   {#each [['New', added], ['Deleted', removed], ['Changed', others]].filter(([, list]) => list.length) as [text, list] (text)}

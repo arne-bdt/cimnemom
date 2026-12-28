@@ -35,7 +35,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
 }
 
 // [utest->dsn~ui-session~1]
-// [utest->dsn~ui-permissions~4]
+// [utest->dsn~ui-permissions~5]
 // [utest->dsn~ui-review~2]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
@@ -73,6 +73,8 @@ test('users with different roles work on the same data', async ({ browser, baseU
     const all = admin.getByRole('region', { name: 'Permissions of all users' })
     const general = admin.getByRole('button', { name: 'Delete the permission of role Modeler for all', exact: true })
     await expect(all).toContainText('role Model manager')
+    const { internalProfiles } = await (await admin.request.get('/session')).json()
+    if (internalProfiles.length) await expect(all).toContainText(`(${internalProfiles.join(', ')}: only read)`)
     await expect(async () => {
       if (await general.count()) {
         await general.click({ timeout: 1000 })

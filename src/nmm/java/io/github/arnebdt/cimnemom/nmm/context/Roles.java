@@ -93,7 +93,7 @@ public class Roles {
     /** The inputs that some data uses, directly or through other inputs, in the content of the commit. */
     private List<WorkingData> inputs(String dataset, UUID commit, WorkingData data) {
         var all = workingData.of(dataset, commit);
-        var dependencies = new Dependencies(ids -> register.models(dataset, ids));
+        var dependencies = new Dependencies(ids -> register.models(dataset, ids), settings.internalProfiles()::contains);
         var found = new ArrayList<WorkingData>();
         var done = new HashSet<Node>();
         var next = new ArrayDeque<>(List.of(data));

@@ -14,11 +14,12 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
  * @param name        the login name. The commits contain it.
  * @param displayName the name for the web interface
  * @param isLocal     true if the service has no login. Then the user has all rights.
+ * @param isModule    true if a module for calculations works for the user. It never gets internal data.
  */
 // [impl->dsn~login~1]
-public record User(String name, String displayName, Set<Role> roles, List<String> groups, boolean isLocal) {
+public record User(String name, String displayName, Set<Role> roles, List<String> groups, boolean isLocal, boolean isModule) {
 
-    static final User LOCAL = new User(null, null, Set.of(), List.of(), true);
+    static final User LOCAL = new User(null, null, Set.of(), List.of(), true, false);
 
     /** Read the claims of an access token. */
     static User of(Map<String, Object> claims) {
@@ -28,7 +29,12 @@ public record User(String name, String displayName, Set<Role> roles, List<String
         if (claims.get("realm_access") instanceof Map<?, ?> realm) {
             texts(realm.get("roles")).forEach(role -> Role.of(role).ifPresent(roles::add));
         }
-        return new User(name, text(claims, "name", name), roles, texts(claims.get("groups")), false);
+        return new User(name, text(claims, "name", name), roles, texts(claims.get("groups")), false, false);
+    }
+
+    /** The same user for a module that calculates. */
+    User asModule() {
+        return new User(name, displayName, roles, groups, isLocal, true);
     }
 
     private static String text(Map<String, Object> claims, String name, String other) {

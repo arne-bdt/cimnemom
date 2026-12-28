@@ -26,8 +26,9 @@ export const receiversOf = (log) => [...new Set(log.map(({ receiver }) => receiv
  * @param times the times of a day or of all data. With an empty list, the export contains the selected time.
  * @param exchange the number of the exchange from which the differences start. Without it, they start from the models that the receiver got before.
  * @param receiver the name of the receiver for the list of exchanges. Without it, the differences start from the last exchanged version.
+ * @param internal the internal profiles that the user selected
  */
-export function exportPath(base, context, isDifference, times = [], exchange = '', receiver = '') {
+export function exportPath(base, context, isDifference, times = [], exchange = '', receiver = '', internal = []) {
   const parameters = new URLSearchParams(context)
   if (times.length) {
     parameters.set('scenarioTime', times[0])
@@ -38,28 +39,32 @@ export function exportPath(base, context, isDifference, times = [], exchange = '
   if (isDifference) parameters.set('difference', 'true')
   if (isDifference && exchange) parameters.set('exchange', exchange)
   if (receiver.trim()) parameters.set('receiver', receiver.trim())
+  for (const name of internal) parameters.append('internal', name)
   return `${base}/cimxml?${parameters}`
 }
 
-// [impl->dsn~ui-export~4]
+// [impl->dsn~ui-export~5]
 export const FORMATS = [['cimxml', 'CIMXML models (.cimxml.zip)'], ['jsonld', 'JSON-LD for other RDF databases (.jsonld.gz)'], ['jelly', 'Jelly for other RDF databases (.jelly.gz)']]
 
-export function viewPath(base, context, format) {
+export function viewPath(base, context, format, internal = []) {
   const parameters = new URLSearchParams(context)
   parameters.set('format', format)
+  for (const name of internal) parameters.append('internal', name)
   return `${base}/context/data?${parameters}`
 }
 
-export function scenarioPath(dataset, version, isDifference) {
+export function scenarioPath(dataset, version, isDifference, internal = []) {
   const parameters = new URLSearchParams(version)
   if (isDifference) parameters.set('difference', 'true')
+  for (const name of internal) parameters.append('internal', name)
   return `/${encodeURIComponent(dataset)}/scenario/cimxml?${parameters}`
 }
 
 /** Describe a downloaded file for the user. */
-export function describeFile({ name, content, leftOut = 0 }) {
-  const size = `${name}, ${Math.ceil(content.size / 1024).toLocaleString('en')} kB`
-  return leftOut ? `${size}. ${leftOut} ${leftOut === 1 ? 'model is' : 'models are'} not in the file: outside the period, or not in agreement with the other data.` : size
+export function describeFile({ name, content, leftOut = 0, internal = [] }) {
+  const notes = [leftOut ? `${leftOut} ${leftOut === 1 ? 'model is' : 'models are'} not in the file: outside the period, or not in agreement with the other data.` : '',
+    internal.length ? `The file does not contain the internal ${internal.length === 1 ? 'profile' : 'profiles'} ${internal.join(', ')}.` : ''].filter(Boolean)
+  return [`${name}, ${Math.ceil(content.size / 1024).toLocaleString('en')} kB${notes.length ? '.' : ''}`, ...notes].join(' ')
 }
 
 // [impl->dsn~ui-load-branches~2]

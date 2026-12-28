@@ -67,7 +67,7 @@
           objects: [...[...more.values()].filter((object) => !wanted.type || (type ? membersOf(type).types : [wanted.type]).includes(object.type)), ...result.objects] }
       }
       if (wanted.type) {
-        if (!type?.total) return { report, mode: 'type', type, canAdd: withSubclasses(classes, wanted.type).some((name) => edit.targetsFor(report.models, classes, name).length) }
+        if (!type?.total) return { report, mode: 'type', type, canAdd: withSubclasses(classes, wanted.type).some((name) => edit.targetsFor(edit.changeable(report.models), classes, name).length) }
         const members = membersOf(type)
         const [sort, isDown] = [wanted.sort.replace(/^-/, ''), wanted.sort.startsWith('-')]
         const [found, fieldRows] = await Promise.all([ask(objectsQuery(members, classes, pageNow, { sort, isDown, all: graphs })),

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.context;
 
+import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
@@ -13,11 +14,13 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
@@ -26,10 +29,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class Contexts {
 
+    /** Internal data is a part of the context for users. */
+    private static final Predicate<String> NONE = profile -> false;
+
     private final Users users;
+    private final InternalProfiles internal;
     private final ContextResolution.Sources sources;
 
-    public Contexts(StoreClient store, WorkingDataCache cache, Register register, Roles roles, Users users) {
+    public Contexts(StoreClient store, WorkingDataCache cache, Register register, Roles roles, Users users, InternalProfiles internal) {
+        this.internal = internal;
         this.users = users;
         this.sources = new ContextResolution.Sources(store, cache, register, roles);
     }
@@ -37,15 +45,36 @@ public class Contexts {
     /** The context for the user of the request. It contains only data that the user can read. */
     // [impl->dsn~permission-enforcement~1]
     public Context resolve(String dataset, ContextRequest request) {
-        var access = users.forReading(dataset);
+        return users.current().isModule() ? resolveForModule(dataset, request)
+                : resolve(dataset, request, sources.store().resolve(dataset, request.selector()), users.forReading(dataset));
+    }
+
+    /** The context for a calculation. Internal data has no effect on it, also not on the selection of the other data. */
+    // [impl->dsn~calculation-keys~3]
+    public Context resolveForModule(String dataset, ContextRequest request) {
+        var access = internal.hide(users.forReading(dataset), List.of());
         var commit = sources.store().resolve(dataset, request.selector());
-        return new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, access).resolve().visible(access);
+        return new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, access, internal::contains).resolve().visible(access).withoutLinks(dependencies(dataset, request.selector()));
+    }
+
+    /**
+     * The data of a context for an export.
+     *
+     * @param shown the internal profiles that the export contains
+     */
+    // [impl->dsn~internal-profiles~1]
+    public Context withoutInternal(String dataset, Context context, Collection<String> shown) {
+        if (internal.names().isEmpty()) {
+            return context;
+        }
+        var dependencies = new Dependencies(ids -> sources.register().models(dataset, ids), profile -> internal.contains(profile) && !shown.contains(profile));
+        return context.visible(internal.hide(Access.ALL, shown)).withoutLinks(dependencies);
     }
 
     /** The context at a commit of the selected branch, for a user with these permissions. */
     // [impl->dsn~permission-enforcement~1]
     public Context resolve(String dataset, ContextRequest request, UUID commit, Access access) {
-        return new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, access).resolve().visible(access);
+        return new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, access, NONE).resolve().visible(access);
     }
 
     /**
@@ -57,7 +86,7 @@ public class Contexts {
         if (request.scenarioTime() != null || !request.models().isEmpty()) {
             return request;
         }
-        var times = new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, access).scenarioTimes();
+        var times = new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, access, NONE).scenarioTimes();
         return times.size() < 2 ? request
                 : new ContextRequest(request.selector(), request.authorities(), times.getLast(), request.start(), request.version(), request.models());
     }
@@ -68,7 +97,7 @@ public class Contexts {
     }
 
     public Context resolve(String dataset, ContextRequest request, UUID commit) {
-        return new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, Access.ALL).resolve();
+        return new ContextResolution(sources, dataset, request, commit, dependencies(dataset, request.selector()), false, Access.ALL, NONE).resolve();
     }
 
     /**
@@ -102,7 +131,7 @@ public class Contexts {
         var selection = new Selection(new LinkedHashMap<>(), newest, dependencies(dataset, selector));
         for (var time : times) {
             var request = new ContextRequest(selector, authorities, time, null, null, List.of());
-            for (var data : new ContextResolution(sources, dataset, request, commit, selection.dependencies(), true, access).select()) {
+            for (var data : new ContextResolution(sources, dataset, request, commit, selection.dependencies(), true, access, NONE).select()) {
                 var other = selection.data().putIfAbsent(data.part().model(), data);
                 if (other != null && !other.revision().equals(data.revision())) {
                     throw new VersionException(Code.MODEL_CONFLICT, "The scenario needs two versions of the same data: " + data.part().model()
@@ -124,7 +153,7 @@ public class Contexts {
     }
 
     /** All data of a period as one context. It can contain the same data for more than one time. */
-    // [impl->dsn~scenario-export~1]
+    // [impl->dsn~scenario-export~2]
     public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         var selection = between(dataset, selector, commit, authorities, start, end);
         return new Context(commit, null, selection.data().values().stream()
@@ -137,6 +166,6 @@ public class Contexts {
             var found = sources.register().models(dataset, ids);
             found.values().removeIf(entry -> !ContextResolution.isKnown(entry, selector));
             return found;
-        });
+        }, internal::contains);
     }
 }

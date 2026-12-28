@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -86,7 +87,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
             return this;
         }
         var readable = chosen.stream().filter(item -> access.canRead(item.data().part().model()))
-                .map(item -> new Chosen(item.data(), item.isNewest(), item.isResult(), Users.visible(access, item.reason()), item.model(), item.links().visible(access))).toList();
+                .map(item -> new Chosen(item.data(), item.isNewest(), item.isResult(), Users.visible(access, item.reason()), item.model(), item.links() == null ? null : item.links().visible(access))).toList();
         // The answer must be the same for a hidden grid and for a grid that does not exist.
         var known = missing.stream().filter(item -> !item.model().startsWith("cgmes:") || access.canRead(item.model())).toList();
         return new Context(commit, scenarioTime, readable,
@@ -94,6 +95,20 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
                         .map(item -> new LeftOut(item.data(), Users.visible(access, item.reason()), item.isResult(), item.model(), item.links().visible(access))).toList(),
                 known.stream().filter(item -> access.canRead(item.user().part().model())).toList(),
                 readable.size() < chosen.size() || known.size() < missing.size());
+    }
+
+    /** The context without the names of internal data. A usual model contains them only if a client made a link to internal data. */
+    // [impl->dsn~internal-profiles~1]
+    Context withoutLinks(Dependencies dependencies) {
+        return new Context(commit, scenarioTime, chosen.stream().map(item -> {
+            var model = item.model() == null || !dependencies.hidesLinks(item.data()) ? item.model() : item.model().withoutLinks(id -> dependencies.isHidden(item.data(), id));
+            return new Chosen(item.data(), item.isNewest(), item.isResult(), item.reason().replace(Users.HIDDEN, "(internal data)"), model, item.links());
+        }).toList(), leftOut, missing.stream().filter(item -> !dependencies.isHidden(item.user(), item.model())).toList(), isLimited);
+    }
+
+    /** The short names of the profiles of all data that the context found. */
+    public List<String> profiles() {
+        return Stream.concat(chosen.stream().map(Chosen::data), leftOut.stream().map(LeftOut::data)).map(data -> data.part().profile()).distinct().sorted().toList();
     }
 
     /** The names for the store. */
