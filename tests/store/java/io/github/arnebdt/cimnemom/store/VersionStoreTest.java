@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.arnebdt.cimnemom.data.GraphCopies;
+import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
@@ -936,7 +937,7 @@ class VersionStoreTest {
         return new GraphCopies(source, graphs, changes);
     }
 
-    private static Datasets datasets(EventLogs logs) {
+    static Datasets datasets(EventLogs logs) {
         return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
     }
 
@@ -994,6 +995,10 @@ class VersionStoreTest {
         var name = store.createTemporaryBranch(Selector.DEFAULT);
         var unsaved = put(name, ":a :p 2").orElseThrow().id();
         assertCode(() -> datasets.copy("copy", MAIN, null, null, INFO, copyOf("grid", unsaved, G)), Code.INVALID);
+        var target = datasets.get("copy").createTemporaryBranch(Selector.DEFAULT);
+        assertCode(() -> datasets.copy("copy", target, null, null, INFO, copyOf("grid", commit, G)), Code.INVALID);
+        var known = datasets.get("copy").branches().get(MAIN);
+        assertCode(() -> datasets.copy("copy", MAIN, null, known, INFO, copyOf("grid", commit, G)), Code.EXISTS);
         assertThat(datasets.get("copy").state(Selector.DEFAULT).names()).isEmpty();
 
         var request = copyOf("grid", commit, G);
@@ -1155,5 +1160,72 @@ class VersionStoreTest {
         end.countDown();
         change.join();
         own.refresh();
+    }
+
+    /** The temporary branch has no commits of its own. Thus it only moves, and the database gets no event. */
+    // [utest->dsn~temporary-branches~1]
+    @Test
+    void aTemporaryBranchGetsNewDataOfItsBranch() {
+        var start = put(MAIN, ":a :p 1").orElseThrow();
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        var next = put(MAIN, ":a :p 2").orElseThrow();
+        long events = events();
+        assertThat(store.merge(name, Selector.DEFAULT, null, INFO)).isEqualTo(new VersionStore.Merged(MergeResult.MOVED_BRANCH, next));
+        assertThat(events()).isEqualTo(events);
+        assertContent(branch(name), ":a :p 2");
+        var edit = put(name, ":a :p 3").orElseThrow();
+        assertThat(store.resolve(new Selector(name, null, null, start.time()))).isEqualTo(start);
+        assertThat(store.resolve(new Selector(name, null, null, edit.time()))).isEqualTo(edit);
+        assertCode(() -> store.resolve(new Selector(name, null, null, Instant.EPOCH)), Code.NOT_FOUND);
+        // Only the edit disappears together with the branch.
+        assertThat(store.deleteBranch(name, false, "Ada")).containsExactly(edit.id());
+        assertContent(Selector.DEFAULT, ":a :p 2");
+    }
+
+    /** A different server is always faster. The change must stop, and it must not leave a commit that is not in the database. */
+    // [utest->dsn~more-servers~2]
+    // [utest->dsn~atomic-commits~2]
+    @Test
+    void aChangeThatNeverWinsHasNoEffect() {
+        var before = put(MAIN, ":a :p 1").orElseThrow();
+        var log = logs.open("grid");
+        var other = new VersionStore(log, Clock.systemUTC());
+        var isSlow = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        store = new VersionStore((EventLog) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLog.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("append") && isSlow.get()) {
+                other.createTag("t" + attempts.incrementAndGet(), Selector.DEFAULT, "Bob");
+            }
+            try {
+                return method.invoke(log, arguments);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause();
+            }
+        }), clock);
+        var id = Uuid7.create(Instant.now());
+        var options = new VersionStore.NewCommit(id, null, false);
+        assertThatThrownBy(() -> store.commit(MAIN, null, options, INFO, state -> Changes.replace(state, G, graph(":a :p 2")))).isInstanceOf(EventLog.OutdatedException.class);
+        assertThat(attempts.get()).isGreaterThan(1);
+        assertThat(store.branches()).containsEntry(MAIN, before.id());
+        assertCode(() -> store.state(id), Code.NOT_FOUND);
+        assertContent(Selector.DEFAULT, ":a :p 1");
+        isSlow.set(false);
+        assertThat(store.commit(MAIN, before.id(), options, INFO, state -> Changes.replace(state, G, graph(":a :p 3")))).isPresent();
+        assertThat(store.tags()).hasSize(attempts.get());
+        reopen();
+        assertContent(Selector.DEFAULT, ":a :p 3");
+    }
+
+    // [utest->dsn~database-setting~2]
+    @Test
+    void aStopOfTheServerEndsTheWait() {
+        Thread.currentThread().interrupt();
+        try {
+            assertCode(store::refresh, Code.BUSY);
+        } finally {
+            // The caller must see the interruption also.
+            assertThat(Thread.interrupted()).isTrue();
+        }
+        store.refresh();
     }
 }

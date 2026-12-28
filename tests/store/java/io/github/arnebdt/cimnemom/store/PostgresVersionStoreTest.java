@@ -4,13 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.GraphCopies;
@@ -40,6 +46,8 @@ class PostgresVersionStoreTest extends VersionStoreTest {
 
     private static final Node NAME = NodeFactory.createURI("http://example.org/g");
     private static final Triple OLD = Triple.create(NAME, NAME, NAME);
+
+    private static final Commit.Info INFO = new Commit.Info("Ada", "");
 
     Database database;
 
@@ -182,6 +190,113 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         }
     }
 
+    private static Changes one(int number) {
+        var changes = new Changes();
+        changes.in(NAME).add(Triple.create(NAME, NAME, NodeFactory.createLiteralString("" + number)));
+        return changes;
+    }
+
+    private long count(String condition) {
+        return database.read(connection -> {
+            try (var rows = connection.createStatement().executeQuery("SELECT count(*) FROM " + condition)) {
+                rows.next();
+                return rows.getLong(1);
+            }
+        });
+    }
+
+    /** With a part of the history, the server would show incorrect data. */
+    // [utest->dsn~event-log~2]
+    // [utest->dsn~datasets~5]
+    @Test
+    void anIncompleteHistoryIsNotReadable() {
+        var datasets = datasets(newLogs());
+        datasets.create("one");
+        datasets.create("two");
+        for (int i = 0; i < 3; i++) {
+            int number = i;
+            datasets.get("one").commit("main", null, INFO, state -> one(number));
+        }
+        database.write(connection -> connection.createStatement().executeUpdate("DELETE FROM event WHERE number = 3"));
+        var other = datasets(newLogs());
+        assertThatThrownBy(() -> other.get("one")).hasMessageContaining("dataset one").hasRootCauseMessage("The event 3 is missing.");
+        other.refresh();
+        assertThat(other.get("two").branches()).containsKey("main");
+        assertThat(count("event WHERE number = 4")).isEqualTo(1);
+    }
+
+    /** A different server uses a content at the same moment in which this server deletes it. */
+    // [utest->dsn~graph-copies~1]
+    // [utest->dsn~delete-data~2]
+    @Test
+    void aDeletionKeepsAContentThatADifferentTransactionStartsToUse() throws Exception {
+        var datasets = datasets(newLogs());
+        datasets.create("one");
+        datasets.create("two");
+        datasets.get("one").commit("main", null, INFO, state -> one(1));
+        assertThat(contents(1)).isEqualTo(1);
+        try (var connection = DriverManager.getConnection(url(), user(), password()); var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.executeUpdate("INSERT INTO store.delta (dataset, commit, graph, additions) SELECT (SELECT id FROM store.dataset WHERE name = 'two'), commit, graph, additions FROM store.delta");
+            var deletion = CompletableFuture.runAsync(() -> datasets.delete("one"));
+            for (int i = 0; i < 500 && count("pg_locks WHERE NOT granted") == 0; i++) {
+                Thread.sleep(10);
+            }
+            assertThat(count("pg_locks WHERE NOT granted")).isPositive();
+            assertThat(deletion).isNotDone();
+            connection.commit();
+            deletion.get(20, TimeUnit.SECONDS);
+        }
+        assertThat(datasets.names()).containsExactly("Grid", "two");
+        assertThat(contents(1)).isEqualTo(1);
+        assertThat(count("delta d JOIN content c ON c.id = d.additions")).isEqualTo(1);
+        // Without its last user, the content disappears.
+        datasets.delete("two");
+        assertThat(contents(0)).isZero();
+    }
+
+    /** A cleanup deletes the snapshot of the source after the store selected it for the copy. */
+    // [utest->dsn~graph-copies~1]
+    @Test
+    void aCopyTriesAgainIfItsSourceDisappears() {
+        var failures = new AtomicInteger();
+        var original = newLogs();
+        var datasets = datasets((EventLogs) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLogs.class}, (proxy, method, arguments) -> {
+            var result = method.invoke(original, arguments);
+            return result instanceof EventLog log && arguments[0].equals("two") ? disturbed(log, failures) : result;
+        }));
+        datasets.create("one");
+        datasets.create("two");
+        datasets.get("one").commit("main", null, INFO, state -> one(1));
+        var source = datasets.get("one").commit("main", null, INFO, state -> one(2)).orElseThrow();
+        var start = datasets.get("two").branches().get("main");
+        var request = new GraphCopies("one", Map.of(NAME, source.id()), new Changes());
+
+        failures.set(100);
+        assertThatThrownBy(() -> datasets.copy("two", "main", null, null, INFO, request)).isInstanceOf(EventLog.MissingCopyException.class);
+        assertThat(datasets.get("two").branches()).containsEntry("main", start);
+        assertThat(datasets.get("two").state(Selector.DEFAULT).names()).isEmpty();
+
+        failures.set(1);
+        assertThat(datasets.copy("two", "main", start, null, INFO, request).additions()).isEqualTo(2);
+        assertThat(failures).hasValue(0);
+        assertThat(datasets(newLogs()).get("two").state(Selector.DEFAULT).size(NAME)).isEqualTo(2);
+    }
+
+    /** Deletes all snapshots before some of the next events. */
+    private EventLog disturbed(EventLog log, AtomicInteger failures) {
+        return (EventLog) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLog.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("append") && failures.getAndUpdate(number -> Math.max(0, number - 1)) > 0) {
+                database.write(connection -> connection.createStatement().executeUpdate("DELETE FROM snapshot"));
+            }
+            try {
+                return method.invoke(log, arguments);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        });
+    }
+
     // [utest->dsn~database-setting~2]
     @Test
     void aStatementHasATimeLimit() {
@@ -192,6 +307,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
             }
         });
         assertThat(limit).isEqualTo("5min");
+        assertThatThrownBy(() -> Database.open(new Database.Settings(url(), user(), password(), 1, Duration.ZERO), "store")).hasMessageContaining("longer than zero");
         try (var fast = Database.open(new Database.Settings(url(), user(), password(), 1, java.time.Duration.ofMillis(300)), "store").orElseThrow()) {
             assertThatThrownBy(() -> fast.read(connection -> connection.createStatement().execute("SELECT pg_sleep(20)"))).hasMessageContaining("timeout");
             // The connection stays usable.

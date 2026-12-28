@@ -220,4 +220,36 @@ class SharedResultsTest {
         }
         assertThat(new SparqlQuery("SELECT (COUNT(*) AS ?uuid) { ?s ?p ?now }", "http://example.org/", List.of(), List.of(), Parameters.NONE).isRepeatable()).isTrue();
     }
+
+    /** For example, the server has no memory for the result. */
+    @Test
+    void aSeriousErrorDoesNotLeaveTheOthersWaiting() throws Exception {
+        SharedResults.Calculation failure = out -> {
+            calculations.incrementAndGet();
+            started.countDown();
+            await(finish);
+            throw new OutOfMemoryError("test");
+        };
+        var first = request("a", failure);
+        await(started);
+        var second = request("a", failure);
+        Thread.sleep(200);
+        finish.countDown();
+        assertThatThrownBy(() -> first.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(OutOfMemoryError.class);
+        assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS)).hasRootCauseInstanceOf(OutOfMemoryError.class);
+        assertThat(calculations).hasValue(1);
+        assertThat(request("a", out -> out.write('x')).get()).containsExactly('x');
+    }
+
+    @Test
+    void aStopOfTheServerEndsTheWait() throws Exception {
+        request("a", slow(1));
+        await(started);
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> results.write("a", LONG, new ByteArrayOutputStream(), slow(1))).isInstanceOf(QueryCancelledException.class);
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+    }
 }

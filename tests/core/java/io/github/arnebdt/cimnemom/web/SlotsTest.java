@@ -86,4 +86,21 @@ class SlotsTest {
         }
         assertThat(slots.size()).isZero();
     }
+
+    // [utest->dsn~concurrent-queries~1]
+    @Test
+    void aStopOfTheServerEndsTheWait() throws Exception {
+        assertThatThrownBy(() -> new Slots(0, Duration.ZERO)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("must be 1 or more");
+        var slots = new Slots(1, Duration.ofMinutes(1));
+        slots.run("ada", () -> {
+            Thread.currentThread().interrupt();
+            assertThatThrownBy(() -> slots.run("ada", () -> {
+                throw new IOException("There is no free slot.");
+            })).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.BUSY));
+            // The caller must see the interruption also.
+            assertThat(Thread.interrupted()).isTrue();
+        });
+        assertThat(slots.size()).isZero();
+        slots.run("ada", () -> { });
+    }
 }

@@ -1,6 +1,5 @@
 package io.github.arnebdt.cimnemom.version;
 
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -9,11 +8,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.apache.jena.graph.Graph;
-import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphMapLink;
-import org.apache.jena.sparql.core.GraphView;
 import org.apache.jena.sparql.core.Quad;
 
 /** All graphs of a dataset at one commit. It never changes. A graph without triples does not exist. */
@@ -62,11 +59,6 @@ public final class DatasetState implements State {
         public DatasetState build() {
             return new DatasetState(new HashMap<>(graphs));
         }
-    }
-
-    /** Graphs with the same series are often similar. Their names are different only in the time at the end. */
-    public static String series(Node name) {
-        return BaseGraphs.series(name);
     }
 
     /** Forget information about graphs that are not in memory now. */
@@ -188,15 +180,5 @@ public final class DatasetState implements State {
         var dataset = new DatasetGraphMapLink(graph(Quad.defaultGraphIRI));
         graphNames().forEach(name -> dataset.addGraph(name, graph(name)));
         return new ReadOnlyDataset(dataset);
-    }
-
-    /** One graph with the triples of the selected graphs. */
-    public Graph union(Collection<Node> names) {
-        if (names.size() == 1) {
-            return graph(names.iterator().next());
-        }
-        var selected = new DatasetGraphMapLink(GraphMemFactory.empty());
-        names.forEach(name -> selected.addGraph(Quad.isDefaultGraph(name) ? Quad.defaultGraphNodeGenerated : name, graph(name)));
-        return GraphView.createUnionGraph(selected);
     }
 }

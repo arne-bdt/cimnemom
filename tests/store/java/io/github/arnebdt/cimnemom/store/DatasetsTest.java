@@ -10,13 +10,19 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
+import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.junit.jupiter.api.Test;
@@ -227,5 +233,85 @@ class DatasetsTest {
         end.countDown();
         slow.join();
         assertThat(datasets.get("SLOW")).isSameAs(datasets.get("slow"));
+    }
+
+    private static final class TestClock extends Clock {
+        private Instant now = Instant.now();
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    private static Datasets server(EventLogs logs, Clock clock) {
+        return new Datasets(logs, clock, new StoreSettings(null, null, null, Duration.ofHours(2), Duration.ofHours(1), "", null, 32, null));
+    }
+
+    /** The server reads the complete history for each try. Thus the requests of the users must not start one each time. */
+    // [utest->dsn~datasets~5]
+    @Test
+    void triesToReadADamagedDatasetAgainLater() {
+        server(logs).create("bad");
+        var tries = new AtomicInteger();
+        var isDamaged = new AtomicBoolean(true);
+        var clock = new TestClock();
+        var log = (EventLog) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLog.class}, (proxy, method, arguments) -> {
+            if (method.getName().equals("read") && isDamaged.get()) {
+                tries.incrementAndGet();
+                throw new IllegalStateException("The event 1 is missing.");
+            }
+            return method.invoke(logs.open("bad"), arguments);
+        });
+        var datasets = server((EventLogs) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLogs.class},
+                (proxy, method, arguments) -> method.getName().equals("open") ? log : method.invoke(logs, arguments)), clock);
+        assertThatThrownBy(() -> datasets.get("bad")).hasMessageContaining("dataset bad").hasRootCauseMessage("The event 1 is missing.");
+        isDamaged.set(false);
+        clock.now = clock.now.plusSeconds(29);
+        assertThatThrownBy(() -> datasets.get("BAD")).hasMessageContaining("tries again later");
+        datasets.refresh();
+        assertThat(tries).hasValue(1);
+        clock.now = clock.now.plusSeconds(1);
+        assertThat(datasets.get("bad").branches()).containsKey("main");
+    }
+
+    // [utest->dsn~snapshots~3]
+    @Test
+    void theCleanupKeepsNewSnapshotsAndTheLastOne() {
+        var clock = new TestClock();
+        var datasets = server(logs, clock);
+        datasets.create("grid");
+        var store = datasets.get("grid");
+        var log = logs.open("grid");
+        var name = change().graphs().keySet().iterator().next();
+        var commits = new ArrayList<Commit>();
+        for (int i = 0; i < 3; i++) {
+            var changes = new Changes();
+            changes.in(name).add(Triple.create(name, name, NodeFactory.createLiteralString("" + i)));
+            clock.now = clock.now.plusMillis(1);
+            commits.add(store.commit(Selector.MAIN, null, new Commit.Info("Ada", ""), state -> changes).orElseThrow());
+            log.writeSnapshot(commits.getLast().id(), name, store.state(commits.getLast().id()).state(name));
+        }
+        // The setting keeps the snapshots for two hours.
+        clock.now = clock.now.plus(Duration.ofMinutes(119));
+        datasets.deleteOldSnapshots();
+        assertThat(log.snapshots()).hasSize(3);
+        clock.now = clock.now.plus(Duration.ofMinutes(2));
+        datasets.deleteOldSnapshots();
+        assertThat(log.snapshots()).containsOnlyKeys(commits.getLast().id());
+        var restarted = server(logs).get("grid");
+        for (int i = 0; i < 3; i++) {
+            assertThat(restarted.state(commits.get(i).id()).size(name)).isEqualTo(i + 1);
+        }
     }
 }

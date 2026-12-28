@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.store.web;
 
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.store.Datasets;
+import io.github.arnebdt.cimnemom.store.log.EventLog.MissingCopyException;
 import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
 import io.github.arnebdt.cimnemom.version.MissingGraphException;
 import io.github.arnebdt.cimnemom.web.Errors;
@@ -34,8 +35,8 @@ class StoreErrors extends Errors {
         return send(problem, response, e);
     }
 
-    @ExceptionHandler
-    ResponseEntity<Object> busy(OutdatedException e, HttpServletResponse response) {
+    @ExceptionHandler({OutdatedException.class, MissingCopyException.class})
+    ResponseEntity<Object> busy(RuntimeException e, HttpServletResponse response) {
         return send(problem(HttpStatus.SERVICE_UNAVAILABLE, "busy", "Too many clients change the dataset. The change has no effect. Try again."),
                 response, e);
     }

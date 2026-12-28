@@ -282,4 +282,40 @@ class GraphFilesTest {
             IntStream.range(0, 400).parallel().forEach(i -> assertThat(graphs.get(i % 12).stream().parallel().collect(Collectors.toSet())).isEqualTo(triples(i % 12)));
         }
     }
+
+    @Test
+    void aGraphThatTheFormatDoesNotSupportStaysInMemory() {
+        try (var files = new GraphFiles(directory, NO_LIMIT, NAMES)) {
+            var name = NodeFactory.createURI("urn:p");
+            var triples = triples(1);
+            triples.add(Triple.create(name, name, NodeFactory.createTripleTerm(name, name, name)));
+            var graph = files.open("k1", () -> Blobs.write(triples.stream()));
+            assertThat(new HashSet<>(graph.find().toList())).isEqualTo(triples);
+            assertThat(files.sizes()).isEmpty();
+        }
+    }
+
+    /** For example, Windows does not delete a file that a different process reads. */
+    @Test
+    void aFileThatTheServerCannotDeleteStaysInTheList() throws IOException {
+        var blocked = Files.createDirectory(directory.resolve("k1.graph"));
+        Files.write(blocked.resolve("content"), new byte[9]);
+        try (var files = new GraphFiles(directory, 1_000_000, NAMES)) {
+            // The server must count the size one time only. Otherwise, there is no space for other files.
+            for (int i = 0; i < 50; i++) {
+                assertContent(open(files, 1), 1);
+            }
+            assertThat(files.sizes()).containsOnlyKeys("k1");
+            open(files, 2);
+            assertThat(files.sizes()).containsOnlyKeys("k1", "k2");
+            files.clean(keys -> Set.of());
+            assertThat(files.sizes()).containsOnlyKeys("k1");
+            // Later, the deletion is possible. Then the server uses a file again.
+            Files.delete(blocked.resolve("content"));
+            files.clean(keys -> Set.of());
+            assertThat(files.sizes()).isEmpty();
+            assertContent(open(files, 1), 1);
+            assertThat(blocked).isRegularFile();
+        }
+    }
 }

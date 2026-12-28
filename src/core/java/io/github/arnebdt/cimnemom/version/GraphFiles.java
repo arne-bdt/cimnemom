@@ -199,8 +199,9 @@ public final class GraphFiles implements AutoCloseable {
             // Other threads must not use the same space.
             var reserved = new Entry(bytes.limit());
             reserved.isReserved = true;
-            entries.put(key, reserved);
-            total += bytes.limit();
+            // The server possibly could not delete the old file. The new file replaces it.
+            var old = entries.put(key, reserved);
+            total += bytes.limit() - (old == null ? 0 : old.size);
         }
         var temporary = directory.resolve(key + TEMPORARY);
         try {

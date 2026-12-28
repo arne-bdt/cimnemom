@@ -44,7 +44,11 @@ final class HeaderText {
             if (bytes.length > MAX_CONTENT) {
                 throw new VersionException(Code.INVALID, "The header " + name + " is too large.");
             }
-            return JSON.readValue(bytes, type);
+            var content = JSON.readValue(bytes, type);
+            if (content == null) {
+                throw new VersionException(Code.INVALID, "The header " + name + " is not correct: It has no content.");
+            }
+            return content;
         } catch (IOException | IllegalArgumentException | JacksonException e) {
             throw new VersionException(Code.INVALID, "The header " + name + " is not correct: " + e.getMessage());
         }

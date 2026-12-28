@@ -31,6 +31,7 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
@@ -253,7 +254,13 @@ public final class Blobs {
             // Jena uses this form for the label of a blank node.
             return !node.getURI().startsWith("_:") && hasOnlyIriCharacters(node.getURI());
         }
-        return !node.isLiteral() || node.getLiteralLanguage().isEmpty()
-                || node.getLiteralLanguage().matches("[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*");
+        if (node.isTripleTerm()) {
+            return isCorrect(node.getTriple());
+        }
+        if (!node.isLiteral() || node.getLiteralDatatype() == XSDDatatype.XSDstring) {
+            return true;
+        }
+        return hasOnlyIriCharacters(node.getLiteralDatatypeURI())
+                && (node.getLiteralLanguage().isEmpty() || node.getLiteralLanguage().matches("[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*"));
     }
 }

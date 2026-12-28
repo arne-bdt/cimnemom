@@ -1,0 +1,286 @@
+package io.github.arnebdt.cimnemom.store;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
+import io.github.arnebdt.cimnemom.store.log.EventLog;
+import io.github.arnebdt.cimnemom.store.log.EventLogs;
+import io.github.arnebdt.cimnemom.version.MissingGraphException;
+import io.github.arnebdt.cimnemom.web.Access;
+import io.github.arnebdt.cimnemom.web.Access.Operation;
+import io.github.arnebdt.cimnemom.web.Access.Rule;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Sends requests to the store as a different service does, without the NMM service and without a database. */
+class StoreServiceTest {
+
+    private static final String JSON = "application/json";
+    private static final String UPDATE = "application/sparql-update";
+    private static final String OPEN = "urn:open";
+    private static final String SECRET = "urn:secret";
+
+    private static ConfigurableApplicationContext service;
+    /** The error of the next changes in the database, or null. */
+    private static volatile RuntimeException failure;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private String dataset;
+    /** The permissions of the user, or null if the other service does not limit the request. */
+    private String access;
+
+    @BeforeAll
+    static void start() {
+        // The logs in this test are not the original objects. Thus the service must not compare them in its refresh.
+        service = StoreApplication.application().initializers(context -> context.getBeanFactory().addBeanPostProcessor(new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String name) {
+                return bean instanceof EventLogs ? failing(EventLogs.class, bean) : bean;
+            }
+        })).run("--server.port=0", "--store.database.url=memory:", "--store.refresh-interval=1h");
+    }
+
+    private static <T> T failing(Class<T> type, Object target) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, arguments) -> {
+            if (method.getName().equals("append") && failure != null) {
+                throw failure;
+            }
+            try {
+                var result = method.invoke(target, arguments);
+                return result instanceof EventLog ? failing(EventLog.class, result) : result;
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        }));
+    }
+
+    @AfterAll
+    static void stop() {
+        service.close();
+    }
+
+    @BeforeEach
+    void createDataset() throws Exception {
+        dataset = "d" + UUID.randomUUID();
+        assertThat(send("PUT", "/datasets/" + dataset, null, null).statusCode()).isEqualTo(201);
+    }
+
+    @AfterEach
+    void repair() {
+        failure = null;
+    }
+
+    private HttpResponse<String> send(String method, String path, String type, String body, String... headers) throws Exception {
+        int port = ((WebServerApplicationContext) service).getWebServer().getPort();
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        if (type != null) {
+            request.header("Content-Type", type);
+        }
+        if (access != null) {
+            request.header(Access.HEADER, access);
+        }
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> version(String method, String path, String body) throws Exception {
+        return send(method, "/" + dataset + "/version/" + path, body == null ? null : JSON, body);
+    }
+
+    private static JsonNode json(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
+        return JsonMapper.shared().readTree(response.body());
+    }
+
+    private static void assertProblem(HttpResponse<String> response, int status, String code, String... parts) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type")).contains("application/problem+json");
+        assertThat(JsonMapper.shared().readTree(response.body()).get("code").asString()).isEqualTo(code);
+        for (var part : parts) {
+            assertThat(response.body()).contains(part);
+        }
+    }
+
+    private String update(String branch, String update) throws Exception {
+        return json(send("POST", "/" + dataset + "/update?branch=" + branch, UPDATE, update)).get("id").asString();
+    }
+
+    private static String insert(String graph, int value) {
+        return "INSERT DATA { GRAPH <" + graph + "> { <urn:s" + value + "> <urn:p> " + value + " } }";
+    }
+
+    private String head(String branch) throws Exception {
+        return json(version("GET", "branches/" + branch, null)).get("commit").asString();
+    }
+
+    private String select(String query, String... headers) throws Exception {
+        var response = send("GET", "/" + dataset + "/sparql?query=" + URLEncoder.encode(query, StandardCharsets.UTF_8), null, null,
+                Stream.concat(Stream.of("Accept", "text/csv"), Stream.of(headers)).toArray(String[]::new));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return response.body().replace("\r\n", " ").strip();
+    }
+
+    private String values() throws Exception {
+        return select("SELECT ?g ?o { GRAPH ?g { ?s ?p ?o } } ORDER BY ?g ?o");
+    }
+
+    private static String permission(String... graphs) {
+        return new Access(Stream.of(graphs).map(graph -> new Rule(graph, List.of(), Set.of(Operation.values()))).toList()).encode();
+    }
+
+    // [utest->dsn~revert-link~1]
+    // [utest->dsn~graph-permissions~1]
+    @Test
+    void aRevertNeedsThePermissionForAllItsData() throws Exception {
+        update("main", insert(OPEN, 1));
+        var both = update("main", insert(OPEN, 2) + " ; " + insert(SECRET, 3));
+        var own = update("main", insert(OPEN, 4));
+
+        access = permission(OPEN);
+        var denied = version("POST", "revert", "{\"commit\":\"" + both + "\"}");
+        assertProblem(denied, 403, "forbidden");
+        assertThat(denied.body()).doesNotContain(SECRET);
+        assertThat(head("main")).isEqualTo(own);
+
+        // Without the member branch, the commit goes to the branch main.
+        var reverted = json(version("POST", "revert", "{\"commit\":\"" + own + "\"}"));
+        assertThat(reverted.get("reverts").asString()).isEqualTo(own);
+        assertThat(head("main")).isEqualTo(reverted.get("id").asString());
+        var again = version("POST", "revert", "{\"commit\":\"" + own + "\",\"branch\":\"main\"}");
+        assertThat(again.statusCode()).isEqualTo(204);
+        assertThat(again.headers().firstValue("ETag")).contains("\"" + head("main") + "\"");
+
+        access = null;
+        assertThat(values()).isEqualTo("g,o urn:open,1 urn:open,2 urn:secret,3");
+        assertThat(json(version("POST", "revert", "{\"commit\":\"" + both + "\"}")).get("reverts").asString()).isEqualTo(both);
+        assertThat(values()).isEqualTo("g,o urn:open,1");
+    }
+
+    /** The branch has no commits of its own. Thus the merge only moves it, but the data in it changes also. */
+    // [utest->dsn~graph-permissions~1]
+    @Test
+    void aMergeThatOnlyMovesTheBranchNeedsThePermission() throws Exception {
+        update("main", insert(OPEN, 1));
+        json(version("POST", "branches", "{\"name\":\"work\",\"from\":\"main\"}"));
+        update("work", insert(OPEN, 2));
+        var before = head("main");
+        var merge = "{\"into\":\"main\",\"from\":\"work\"}";
+        access = permission(SECRET);
+        assertProblem(version("POST", "merge", merge), 403, "forbidden");
+        assertThat(head("main")).isEqualTo(before);
+        access = permission(OPEN);
+        assertThat(json(version("POST", "merge", merge)).get("result").asString()).isEqualTo("MOVED_BRANCH");
+        assertThat(head("main")).isEqualTo(head("work")).isNotEqualTo(before);
+        assertThat(json(version("POST", "merge", merge)).get("result").asString()).isEqualTo("NOTHING_TO_DO");
+    }
+
+    // [utest->dsn~error-responses~1]
+    @Test
+    void refusesIncorrectRequests() throws Exception {
+        var commit = update("main", insert(OPEN, 1));
+        for (var body : List.of("{\"into\":\"main\"}", "{\"from\":\"main\"}")) {
+            assertProblem(version("POST", "merge", body), 400, "invalid", "into and from");
+        }
+        assertProblem(version("POST", "merge", "{\"into\":\"main\",\"from\":\"main\",\"ours\":[]}"), 400, "invalid", "trial");
+        assertProblem(version("POST", "revert", "{\"branch\":\"main\"}"), 400, "invalid", "commit");
+        assertProblem(version("POST", "revert", "{\"commit\":\"" + commit + "\",\"ours\":[]}"), 400, "invalid", "trial");
+        assertProblem(version("POST", "branches", "{\"name\":\"a\",\"temporary\":true}"), 400, "invalid", "selects the name");
+        assertProblem(version("POST", "branches", "{\"name\":\"a\",\"into\":\"main\"}"), 400, "invalid", "temporary");
+        assertProblem(version("POST", "tags", "{}"), 400, "invalid", "name");
+        assertProblem(send("POST", "/" + dataset + "/version/commits?branch=main&disable=urn:x", "text/rdf-patch", "TX . TC ."), 400, "invalid", "shapes");
+        assertProblem(send("POST", "/" + dataset + "/version/commits?branch=main", "application/vnd.cimnemom.changes", "no changes"), 400, "invalid", "binary format");
+        assertProblem(send("POST", "/" + dataset + "/version/copies?branch=main", "application/vnd.cimnemom.copies", "no copies"), 400, "invalid", "binary format");
+        assertProblem(send("POST", "/" + dataset + "/update?branch=main&asOf=2026-01-01T00:00:00Z", UPDATE, insert(OPEN, 2)), 400, "invalid", "change only a branch");
+        assertProblem(send("POST", "/" + dataset + "/update", "application/x-www-form-urlencoded", "trial=true&update=" + URLEncoder.encode(insert(OPEN, 2), StandardCharsets.UTF_8)),
+                400, "invalid", "in the address");
+        assertProblem(send("POST", "/" + dataset + "/sparql", "application/sparql-query", " "), 400, "invalid", "no body");
+        assertProblem(send("GET", "/" + dataset + "/data?default&prefix=urn:", null, null), 400, "invalid", "prefix");
+        assertThat(head("main")).isEqualTo(commit);
+        assertThat(values()).isEqualTo("g,o urn:open,1");
+    }
+
+    // [utest->dsn~error-responses~1]
+    @Test
+    void refusesUnknownFormats() throws Exception {
+        for (var type : List.of("application/ld+json", "turtle")) {
+            assertProblem(send("PUT", "/" + dataset + "/data?default", type, ""), 415, "invalid");
+        }
+        update("main", insert(OPEN, 1));
+        for (var accept : List.of("text/html", "csv", "text/csv;q=0")) {
+            var response = send("GET", "/" + dataset + "/sparql?query=ASK%7B%7D", null, null, "Accept", accept);
+            assertThat(response.statusCode()).as(accept + response.body()).isEqualTo(406);
+        }
+    }
+
+    // [utest->dsn~version-parameters~2]
+    @Test
+    void aNameCanBeABranchATagOrACommit() throws Exception {
+        var first = update("main", insert(OPEN, 1));
+        assertThat(json(version("POST", "tags", "{\"name\":\"v1\"}")).get("commit").asString()).isEqualTo(first);
+        update("main", insert(OPEN, 2));
+        assertThat(json(version("GET", "tags/v1", null)).get("commit").asString()).isEqualTo(first);
+        assertProblem(version("GET", "tags/main", null), 404, "not_found");
+        for (var from : List.of("v1", first)) {
+            var name = "b" + UUID.randomUUID();
+            assertThat(json(version("POST", "branches", "{\"name\":\"" + name + "\",\"from\":\"" + from + "\"}")).get("commit").asString()).isEqualTo(first);
+        }
+        assertProblem(version("POST", "branches", "{\"name\":\"other\",\"from\":\"absent\"}"), 404, "not_found", "no branch, no tag and no commit absent");
+        assertProblem(version("POST", "branches", "{\"name\":\"other\",\"from\":\"" + UUID.randomUUID() + "\"}"), 404, "not_found");
+        assertProblem(version("GET", "branches/other", null), 404, "not_found");
+    }
+
+    private static <T extends RuntimeException> T create(Class<T> type, Class<?>[] parameters, Object... values) throws Exception {
+        var constructor = type.getDeclaredConstructor(parameters);
+        constructor.setAccessible(true);
+        return constructor.newInstance(values);
+    }
+
+    /** The user must know if a second attempt is useful, and if the change possibly had an effect. */
+    // [utest->dsn~error-responses~1]
+    // [utest->dsn~graph-files~1]
+    @Test
+    void anErrorOfTheDatabaseChangesNothing() throws Exception {
+        var before = update("main", insert(OPEN, 1));
+        var failures = Map.of(
+                create(EventLog.OutdatedException.class, new Class<?>[] {Throwable.class}, (Object) null), "busy",
+                create(EventLog.MissingCopyException.class, new Class<?>[0]), "busy",
+                new MissingGraphException("A graph is missing."), "busy",
+                new DatabaseException(new SQLException("password of the database")), "database");
+        for (var entry : failures.entrySet()) {
+            failure = entry.getKey();
+            var response = send("POST", "/" + dataset + "/update", UPDATE, insert(OPEN, 2));
+            assertProblem(response, 503, entry.getValue());
+            assertThat(response.body()).doesNotContain("password");
+            assertThat(head("main")).isEqualTo(before);
+            assertThat(values()).isEqualTo("g,o urn:open,1");
+        }
+        failure = null;
+        update("main", insert(OPEN, 3));
+        assertThat(values()).isEqualTo("g,o urn:open,1 urn:open,3");
+    }
+}

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.resultset.ResultSetLang;
@@ -150,5 +151,45 @@ class ViewTest {
             assertThatThrownBy(() -> View.of(header, Access.ALL, id -> old)).isInstanceOf(VersionException.class);
         }
         assertThat(View.of(null, Access.ALL, id -> old)).isSameAs(View.NONE);
+    }
+
+    /** The interface for complete graphs uses the same names as a query. */
+    // [utest->dsn~graph-store-interface~3]
+    @Test
+    void aNameReplacesOrDeletesTheGraphsThatItShows() {
+        var empty = GraphMemFactory.empty();
+        var tp = NodeFactory.createURI("urn:b:TP");
+        var eq = NodeFactory.createURI("urn:b:EQ");
+        assertThat(view.replace(state, tp, empty).graphs().keySet()).extracting(Object::toString).containsExactly("urn:b:TP:1");
+        assertThat(state.with(view.delete(state, eq)).graphNames()).extracting(Object::toString).containsExactlyInAnyOrder("urn:b:TP:1", "urn:g");
+        for (var name : List.of("urn:b:EQ", "urn:b:OLD", "urn:context")) {
+            assertThatThrownBy(() -> view.replace(state, NodeFactory.createURI(name), empty)).isInstanceOf(VersionException.class).hasMessageContaining(name);
+        }
+        for (var name : List.of("urn:b:OLD", "urn:context")) {
+            assertThatThrownBy(() -> view.delete(state, NodeFactory.createURI(name))).isInstanceOf(VersionException.class).hasMessageContaining(name);
+        }
+    }
+
+    /** Jena loses the graphs of an update when it replaces a variable. The update would then change a different graph. */
+    // [utest->dsn~sparql-parameters~1]
+    @Test
+    void aParameterDoesNotChangeTheGraphsOfAnUpdate() {
+        var update = "WITH <urn:g> DELETE { ?s ?p ?o } INSERT { ?s ?p $new } USING <urn:b:TP:1> USING NAMED <urn:b:EQ:2> WHERE { ?s ?p ?o FILTER (?o = 4) GRAPH ?g { ?s ?p 3 } }";
+        var parameters = Parameters.of(Map.of("$new", new String[] {"44"}));
+        var next = state.with(new SparqlUpdate(update, "urn:base:", List.of(), List.of(), parameters).changes(state, View.NONE, LIMIT));
+        assertThat(next.graph(NodeFactory.createURI("urn:g")).stream().map(triple -> triple.getObject().getLiteralLexicalForm())).containsExactlyInAnyOrder("5", "44");
+        assertThat(next.size(NodeFactory.createURI("urn:b:TP:1"))).isEqualTo(1);
+        assertThat(next.size(Quad.defaultGraphIRI)).isEqualTo(1);
+    }
+
+    // [utest->dsn~sparql-parameters~1]
+    @Test
+    void aBlockAtTheEndOfAQueryGetsItsValues() throws IOException {
+        var text = "SELECT ?o { GRAPH ?g { ?s ?p ?o } FILTER (?o != $not) } ORDER BY ?o VALUES ?o { }";
+        for (var entry : Map.of("o 1 4", Map.of("$o", new String[] {"1", "4", "5"}, "$not", new String[] {"5"}), "o", Map.of("$not", new String[] {"5"})).entrySet()) {
+            var out = new ByteArrayOutputStream();
+            new SparqlQuery(text, "urn:base:", List.of(), List.of(), Parameters.of(entry.getValue())).execute(state.asDataset(), ResultSetLang.RS_CSV, LIMIT, out);
+            assertThat(out.toString(StandardCharsets.UTF_8).replace("\r\n", " ").strip()).isEqualTo(entry.getKey());
+        }
     }
 }
