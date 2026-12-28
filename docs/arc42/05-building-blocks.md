@@ -19,6 +19,7 @@ The module `nmm` has one package for each task. The file `package-info.java` in 
 | HTTP | `web` |
 | Files of other systems | `exchange` |
 | Projects and the future grid | `project` |
+| Datasets and copies for scenarios | `scenario` |
 | Changes and reviews | `change` |
 | Validation | `validation` |
 | Calculations in external modules | `calculation` |

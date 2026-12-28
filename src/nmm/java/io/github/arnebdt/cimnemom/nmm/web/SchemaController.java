@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
+import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -49,10 +50,10 @@ class SchemaController {
     private final Schemas newSchemas;
     private final long maxBytes;
     private final String solution;
-    private final DatasetController datasets;
+    private final Datasets datasets;
 
     SchemaController(StoreClient store, ModelChanges changes, SchemaCache cache, Schemas newSchemas, NmmSettings settings,
-                     DatasetController datasets) {
+                     Datasets datasets) {
         this.datasets = datasets;
         this.store = store;
         this.changes = changes;
