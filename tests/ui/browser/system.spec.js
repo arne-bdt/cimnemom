@@ -837,6 +837,8 @@ test('an administrator can make a quality gate from a draft and change its sever
     await expect(page.getByText('do not contain these rules')).toBeVisible()
     await button('Delete this entry').click()
     await button('Save the rule set').click()
+    // Before the end of this, the application asks if the user wants to leave the page without saving.
+    await done('Ready for power flow')
     await expect(page.getByText('do not contain these rules')).toHaveCount(0)
   })
   await test.step('a different version of the rules needs a new validation', async () => {
