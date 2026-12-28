@@ -279,6 +279,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R541 | 2026-12-28 | A request that the client ends too early is a normal message in the log, and not an error. | Each closed page made an entry with the level `ERROR`, thus real errors were difficult to see. | `dsn~health~1` |
 | R505 | 2026-12-28 | While newer data loads, the page of an object keeps the line with the way to the object. A new browser test sets the sequence of the requests. | The line disappeared for a moment, and the page moved below the pointer. Firefox then ignored the click. | `dsn~ui-path~1` |
 | R506 | 2026-12-28 | A service does not start if a newer version of cimnemom changed its tables. The agent wrote and approved the two items. | A test of the update showed that an old version starts and only writes a warning. The operator guide already tells operators to restore a backup. | `req~newer-tables~1`, `dsn~newer-tables~1` |
+| R507 | 2026-12-28 | A SPARQL update now uses its list of differences for each stored graph. Before, it compared all graphs that the store keeps as differences. | A test with 100 models showed it. One change needed 0.7 seconds, and the time increased with each hour in the dataset. | `dsn~sparql-update~1` |
 
 ## Questions
 

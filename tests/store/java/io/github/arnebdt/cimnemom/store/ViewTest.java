@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.store.query.Parameters;
 import io.github.arnebdt.cimnemom.store.query.SparqlQuery;
 import io.github.arnebdt.cimnemom.store.query.SparqlUpdate;
 import io.github.arnebdt.cimnemom.store.query.View;
+import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -19,6 +20,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.resultset.ResultSetLang;
 import org.apache.jena.sparql.core.Quad;
 import org.junit.jupiter.api.Test;
@@ -48,6 +52,39 @@ class ViewTest {
         var out = new ByteArrayOutputStream();
         new SparqlQuery(query, "urn:base:", List.of(defaultGraphs), List.of(), Parameters.NONE).execute(view.dataset(state), ResultSetLang.RS_CSV, LIMIT, out);
         return out.toString(StandardCharsets.UTF_8).replace("\r\n", " ").strip();
+    }
+
+    /** The store keeps similar graphs as differences from one graph. An update must not compare all of them, because a grid has many hours. */
+    // [utest->dsn~sparql-update~1]
+    @Test
+    void aSmallUpdateDoesNotReadTheOtherGraphs() {
+        var hours = IntStream.range(0, 30).mapToObj("cgmes:model:SSH:north:20300101T%02d3000Z"::formatted).toList();
+        var similar = DatasetState.EMPTY;
+        for (var hour : hours) {
+            var changes = new Changes();
+            IntStream.range(0, 20_000).forEach(i -> changes.in(NodeFactory.createURI(hour)).add(Triple.create(NodeFactory.createURI("urn:s" + i), NodeFactory.createURI("urn:p"),
+                    NodeFactory.createLiteralString(i == 0 ? hour : "same"))));
+            similar = similar.with(changes);
+        }
+        var before = similar;
+        // Different objects for the same graph show that the store keeps it as a difference.
+        var last = NodeFactory.createURI(hours.getLast());
+        assertThat(before.graph(last)).isNotSameAs(before.graph(last));
+        var update = "INSERT DATA { GRAPH <%s> { <urn:s1> <urn:p> 'new' } }".formatted(last.getURI());
+        change(before, View.NONE, update);
+        var start = System.nanoTime();
+        for (int i = 0; i < 40; i++) {
+            assertThat(change(before, View.NONE, update).size(last)).isEqualTo(20_001);
+        }
+        // With a comparison of all graphs, this needs many seconds.
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+
+        // These operations exchange complete graphs.
+        var moved = change(before, View.NONE, "MOVE <%s> TO <%s>".formatted(hours.get(3), last.getURI()));
+        assertThat(moved.contains(NodeFactory.createURI(hours.get(3)))).isFalse();
+        assertThat(moved.graph(last).isIsomorphicWith(before.graph(NodeFactory.createURI(hours.get(3))))).isTrue();
+        var again = change(before, View.NONE, "DROP GRAPH <%1$s> ; INSERT DATA { GRAPH <%1$s> { <urn:s1> <urn:p> 'same' } }".formatted(last.getURI()));
+        assertThat(again.size(last)).isEqualTo(1);
     }
 
     @Test

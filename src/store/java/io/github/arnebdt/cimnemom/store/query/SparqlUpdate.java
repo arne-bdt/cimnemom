@@ -8,7 +8,9 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
@@ -40,13 +42,17 @@ public final class SparqlUpdate {
 
     public Changes changes(DatasetState state, View view, Duration timeout) {
         var after = ViewDataset.of(view, state, FastDeltaGraph::new);
+        // An operation such as MOVE can put a different graph below a name. Only an original graph knows its changes.
+        var originals = new HashMap<Node, Graph>();
+        after.storedNames().forEach(name -> originals.put(name, after.storedGraph(name)));
+        originals.put(Quad.defaultGraphIRI, after.getDefaultGraph());
         UpdateExec.dataset(after).update(request).timeout(timeout.toMillis(), TimeUnit.MILLISECONDS).execute();
         var changes = new Changes();
         if (view.canRead(Quad.defaultGraphIRI)) {
-            collect(state, Quad.defaultGraphIRI, after.getDefaultGraph(), changes);
+            collect(state, Quad.defaultGraphIRI, after.getDefaultGraph(), originals, changes);
         }
         var names = after.storedNames();
-        names.forEach(name -> collect(state, name, after.storedGraph(name), changes));
+        names.forEach(name -> collect(state, name, after.storedGraph(name), originals, changes));
         for (var name : state.graphNames()) {
             // The dataset does not contain the graphs that the user cannot read.
             if (!names.contains(name) && view.canRead(name)) {
@@ -56,9 +62,9 @@ public final class SparqlUpdate {
         return changes;
     }
 
-    private static void collect(DatasetState state, Node name, Graph graph, Changes changes) {
+    private static void collect(DatasetState state, Node name, Graph graph, Map<Node, Graph> originals, Changes changes) {
         var change = changes.in(name);
-        if (graph instanceof FastDeltaGraph delta && delta.getBase() == state.graph(name)) {
+        if (graph instanceof FastDeltaGraph delta && delta == originals.get(name)) {
             delta.getAdditions().forEachRemaining(change::add);
             delta.getDeletions().forEachRemaining(change::delete);
         } else {
