@@ -1,6 +1,7 @@
 import { PREFIXES, localName } from '@cimnemom/cim'
 import { readTerms } from './patch.js'
 import { levelOf, severityText } from './severities.js'
+import { writeCell } from './table.js'
 
 /** Sets of SHACL shapes and the reports of a validation. */
 
@@ -80,10 +81,9 @@ export function groupResults(results) {
   return [...groups.values()].sort((a, b) => levelOf(a.severity) - levelOf(b.severity) || b.results.length - a.results.length || (a.key < b.key ? -1 : 1))
 }
 
-/** A table for other programs. A text that a spreadsheet can execute as a formula gets an apostrophe. */
+/** A table for other programs. */
 export function reportTable(results, names, unitOf = () => '') {
-  const cell = (value = '') => `"${(/^[=+@\t\r]|^-(?![\d.])/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`
   const rows = results.map((result) => [severityText(result.severity), severityText(result.published), names.get(result.object?.value)?.name, localName(names.get(result.object?.value)?.type ?? ''), result.object?.value, result.path.map(localName).join(' / '),
     result.value?.value, unitOf(result.path.at(-1)), result.message, result.shape, shapesName(result.graph)])
-  return `\ufeff${[['Severity', 'Published severity', 'Name', 'Type', 'Identifier', 'Property', 'Value', 'Unit', 'Message', 'Shape', 'Set of shapes'], ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`
+  return `\ufeff${[['Severity', 'Published severity', 'Name', 'Type', 'Identifier', 'Property', 'Value', 'Unit', 'Message', 'Shape', 'Set of shapes'], ...rows].map((row) => row.map((value = '') => writeCell(value)).join(',')).join('\r\n')}\r\n`
 }

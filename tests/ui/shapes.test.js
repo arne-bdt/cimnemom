@@ -51,6 +51,11 @@ ${result('b1', 'urn:a', 'Warning', 'urn:s1', 'high', `_:b1 <${SH}resultPath> <ur
     expect(head).toContain('"Severity","Published severity","Name"')
     expect(first).toBe('"Warning","Warning","A ""1""","Line","urn:a","urn:p","\'=1","MW","high","urn:s1","Names"')
   })
+  it('puts an apostrophe before a formula that starts with a negative number', () => {
+    const values = ["-2+cmd|' /C calc'!A0", '-1.5', '-1e-3'].map((value) => ({ severity: 'Info', path: [], value: { type: 'literal', value }, message: '', shape: '', graph: 'cgmes:shapes:a' }))
+    const cells = shapes.reportTable(values, new Map()).split('\r\n').slice(1, 4).map((line) => line.split(',')[6])
+    expect(cells).toEqual([`"'-2+cmd|' /C calc'!A0"`, '"-1.5"', '"-1e-3"'])
+  })
   it('continues with the other sets after an error', async () => {
     let now = 0
     let most = 0
