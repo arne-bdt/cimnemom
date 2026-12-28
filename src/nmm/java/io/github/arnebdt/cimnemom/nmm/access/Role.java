@@ -30,6 +30,10 @@ public enum Role {
         return rights;
     }
 
+    boolean has(Right right) {
+        return rights.contains(right);
+    }
+
     static Optional<Role> of(String id) {
         return Stream.of(values()).filter(role -> role.id.equals(id)).findFirst();
     }

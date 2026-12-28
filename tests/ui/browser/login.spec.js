@@ -35,7 +35,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
 }
 
 // [utest->dsn~ui-session~1]
-// [utest->dsn~ui-permissions~5]
+// [utest->dsn~ui-permissions~6]
 // [utest->dsn~ui-review~2]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
@@ -228,6 +228,109 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(guest.locator('#username')).toBeVisible()
   })
   expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-permissions~6]
+// [utest->dsn~rules-right~2]
+test('an administrator gives the right for the rules to a role, and takes it away again', async ({ browser, baseURL, browserName }) => {
+  // The right applies to all users of a role. The other tests expect that a modeler and a manager do not have it, thus this test uses model users.
+  test.skip(browserName !== 'chromium', 'One browser is sufficient.')
+  test.setTimeout(90_000)
+  const id = `${browserName}-${Date.now()}`
+  const [adminName, ritaName, dataset, title] = [`rules-admin-${id}`, `rules-rita-${id}`, `rules-${id}`, `Ready for ${id}`]
+  await Promise.all([makeUser(adminName, 'model-administrator'), makeUser(ritaName, 'model-user')])
+  const open = async (name, address) => {
+    const page = await (await browser.newContext({ baseURL })).newPage()
+    await page.goto(address)
+    await page.locator('#username').fill(name)
+    await page.locator('#password').fill(PASSWORD)
+    await page.locator('#kc-login').click()
+    await expect(page.getByRole('link', { name: 'cimnemom', exact: true })).toBeVisible()
+    return page
+  }
+  const admin = await open(adminName, '/?view=datasets')
+  await admin.getByLabel('Name of the new dataset').fill(dataset)
+  await admin.getByRole('button', { name: 'Make a dataset' }).click()
+  await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+  const address = `/?view=rules&dataset=${dataset}`
+  const rita = await open(ritaName, address)
+  await expect(rita.getByText('You can see the rules, but not change them.')).toBeVisible()
+
+  const rules = admin.getByRole('region', { name: 'Right for the rules' })
+  const role = rules.getByLabel('Model user')
+  const save = rules.getByRole('button', { name: 'Save the roles' })
+  const history = admin.getByRole('region', { name: 'History of the permissions' })
+  /** The other tests change the permissions at the same time. The server then rejects one change, and the page keeps the selection. */
+  const give = async (isGiven) => {
+    await admin.goto('/?view=permissions')
+    await expect(rules.getByLabel('Model administrator (always)')).toBeChecked()
+    await expect(rules.getByLabel('Model administrator (always)')).toBeDisabled()
+    await expect(async () => {
+      if (await role.isChecked() !== isGiven) await rules.locator('label').filter({ hasText: /^Model user$/ }).click({ timeout: 1000 })
+      if (await save.isEnabled()) await save.click({ timeout: 1000 })
+      await expect(save).toBeDisabled({ timeout: 2000 })
+      // The session of the other user started before the change.
+      expect((await (await rita.request.get('/session')).json()).rights.includes('RULES')).toBe(isGiven)
+    }).toPass()
+    await expect(role).toBeChecked({ checked: isGiven })
+    await expect(rules.getByText('The login server can give the role "Model user" to each new user')).toHaveCount(isGiven ? 1 : 0)
+  }
+  try {
+    await give(true)
+    await expect(history).toContainText('Right "Rules" given to: Model user')
+    await rita.reload()
+    await expect(rita.getByRole('link', { name: 'Add a rule set' })).toBeVisible()
+    // It is not the right for the shapes or for other data.
+    await expect(rita.getByText('Only a model administrator can add or delete shapes.')).toBeVisible()
+    await expect(rita.locator('#shapes')).toHaveCount(0)
+    await rita.getByRole('link', { name: 'Add a rule set' }).click()
+    await rita.getByLabel('Title').fill(title)
+    await rita.getByRole('button', { name: 'Save the rule set' }).click()
+    await expect(rita.getByRole('heading', { name: title, level: 1 })).toBeVisible()
+    await rita.goto('/?view=permissions')
+    await expect(rita.locator('dl')).toContainText('change rule sets, quality gates and severities')
+    await expect(rita.getByRole('region', { name: 'Right for the rules' })).toHaveCount(0)
+  } finally {
+    await give(false)
+  }
+  await expect(history).toContainText('Right "Rules" taken from: Model user')
+  // The answers of the service are fixed here, because the other tests change the real permissions at the same time.
+  const both = await admin.context().newPage()
+  let grants = { grants: [{ subject: 'user:x', dataset: '*', mas: '*', profile: 'EQ', operations: ['READ', 'UPDATE'], approveOwn: false }], rulesRoles: ['modeler'] }
+  let number = 1
+  const sent = []
+  await both.route(/\/permissions(\/history.*)?$/, async (route) => {
+    const request = route.request()
+    if (request.method() !== 'PUT') return route.fulfill({ json: request.url().includes('history') ? [{ number, grants }] : { number, grants } })
+    if (request.headers()['if-match'] !== `"${number}"`) return route.fulfill({ status: 412, contentType: 'application/problem+json', json: { code: 'precondition_failed', detail: 'changed' } })
+    grants = request.postDataJSON()
+    sent.push(grants)
+    return route.fulfill({ json: { number: ++number, grants } })
+  })
+  await both.goto('/?view=permissions')
+  const section = both.getByRole('region', { name: 'Right for the rules' })
+  await both.getByRole('button', { name: 'Change the permission of user x for EQ' }).click()
+  await both.locator('form label').filter({ hasText: /^Change$/ }).click()
+  // A different administrator takes the right from the modeler. The choice for the manager must not bring it back.
+  grants = { ...grants, rulesRoles: [] }
+  number++
+  await section.locator('label').filter({ hasText: /^Model manager$/ }).click()
+  await section.getByRole('button', { name: 'Save the roles' }).click()
+  await expect(both.getByText('Another administrator changed the permissions.')).toBeVisible()
+  await expect(section.getByLabel('Modeler')).not.toBeChecked()
+  await expect(section.getByLabel('Model manager')).toBeChecked()
+  await section.getByRole('button', { name: 'Save the roles' }).click()
+  await expect.poll(() => sent.map((item) => item.rulesRoles)).toEqual([['model-manager']])
+  await expect(section.getByRole('button', { name: 'Save the roles' })).toBeDisabled()
+  // The form still changes the entry, and does not add a second one.
+  await both.getByRole('button', { name: 'Save the change' }).click()
+  await expect.poll(() => sent.length).toBe(2)
+  expect(sent[1].rulesRoles).toEqual(['model-manager'])
+  expect(sent[1].grants.map((grant) => grant.operations)).toEqual([['READ']])
+  await both.close()
+  await rita.goto(address)
+  await rita.getByRole('link', { name: title }).click()
+  await expect(rita.getByText('You can see this rule set, but not change it.')).toBeVisible()
 })
 
 // [utest->dsn~login~1]

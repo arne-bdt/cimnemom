@@ -151,7 +151,7 @@ describe('the status of a quality gate', () => {
   })
 })
 
-// [utest->dsn~ui-gate-drafts~1]
+// [utest->dsn~ui-gate-drafts~2]
 describe('the drafts', () => {
   const sets = [['eq', 'EQ'], ['cross', 'EQ', 'SSH'], ['ssh', 'SSH'], ['sv', 'SV'], ['mixed', 'SSH', 'SV'], ['all']].map(([name, ...profiles]) => ({ name, profiles }))
   it('select the sets by their profiles, and guess no severity', () => {
@@ -159,6 +159,9 @@ describe('the drafts', () => {
     expect(flow.rule).toMatchObject({ name: 'power-flow-2', title: 'Ready for power flow (draft)', gate: true, needs: ['EQ', 'SSH'], profiles: false, shapes: ['eq', 'cross', 'ssh', 'all'], severities: [], commit: 'OFF', merge: 'OFF', severity: 'VIOLATION' })
     expect([flow.problem, flow.without]).toEqual(['', ['EQBD', 'TP']])
     expect(circuit.problem).toBe('This dataset has no shapes for SC.')
+    expect(circuit.rule.needs).toEqual(['EQ', 'SC', 'SSH'])
+    // The switch states are in SSH.
+    expect(gates.draftsOf([{ name: 'eq', profiles: ['EQ'] }, { name: 'sc', profiles: ['SC'] }], [])[1].problem).toBe('This dataset has no shapes for SSH.')
   })
 })
 

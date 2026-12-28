@@ -78,7 +78,7 @@ class UsersTest {
         try {
             var grants = new GrantLog.Memory();
             // The service must ask the store for the source of the dataset, because the entry is only for one dataset.
-            grants.add(0, "admin", new Grants(List.of(new Grant("user:anna", "grid", "*", "*", ALL, false))));
+            grants.add(0, "admin", new Grants(List.of(new Grant("user:anna", "grid", "*", "*", ALL, false)), List.of()));
             var users = users(LOGIN, grants, "http://localhost:" + server.getAddress().getPort());
             login(user("anna", List.of("modeler")));
             assertThatThrownBy(() -> users.canSee("study")).isInstanceOf(StoreClient.StoreException.class);
@@ -127,7 +127,7 @@ class UsersTest {
     }
 
     private static io.github.arnebdt.cimnemom.web.Access access(String subject, User user) {
-        return new Grants(List.of(new Grant(subject, "*", "*", "*", ALL, false))).access(user, grant -> true, List.of());
+        return new Grants(List.of(new Grant(subject, "*", "*", "*", ALL, false)), List.of()).access(user, grant -> true, List.of());
     }
 
     // [utest->dsn~grants~5]

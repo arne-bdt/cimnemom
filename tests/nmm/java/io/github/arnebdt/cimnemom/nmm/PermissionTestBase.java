@@ -12,6 +12,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -162,6 +164,11 @@ abstract class PermissionTestBase extends GridTestBase {
     static String entry(String subject, String dataset, String profile, String operations, boolean approveOwn) {
         return "{\"subject\":\"" + subject + "\",\"dataset\":\"" + dataset + "\",\"mas\":\"*\",\"profile\":\"" + profile + "\",\"operations\":" + operations
                 + ",\"approveOwn\":" + approveOwn + "}";
+    }
+
+    /** The same permissions, and the roles that also get the right for the rules. */
+    static String withRulesRoles(String grants, String... roles) {
+        return grants.substring(0, grants.lastIndexOf('}')) + ",\"rulesRoles\":[" + Stream.of(roles).map(role -> '"' + role + '"').collect(Collectors.joining(",")) + "]}";
     }
 
     static String entries(String... entries) {

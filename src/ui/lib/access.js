@@ -50,7 +50,7 @@ export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'C
 export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, shapes and datasets', RULES: 'change rule sets, quality gates and severities', GRANT: 'change permissions' }
 export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User']]
 
-// [impl->dsn~ui-permissions~5]
+// [impl->dsn~ui-permissions~6]
 export function subjectText(subject) {
   const [type, ...rest] = subject.split(':')
   const name = rest.join(':')
@@ -72,6 +72,9 @@ export const grantOf = (form) => ({ subject: `${form.type}:${form.name.trim()}`,
 const KEYS = ['subject', 'dataset', 'mas', 'profile']
 const keyOf = (grant) => JSON.stringify(KEYS.map((key) => grant[key]))
 const isSame = (one, other) => keyOf(one) === keyOf(other) && [...one.operations].sort().join() === [...other.operations].sort().join() && Boolean(one.approveOwn) === Boolean(other.approveOwn)
+
+/** The entry in the newest list, or null if somebody changed or deleted it. The objects of each list are new. */
+export const sameEntry = (grants, wanted) => wanted && grants.find((grant) => isSame(grant, wanted)) || null
 
 /** @param changed the entry that the form changes, or null for a new one */
 export function problemOfGrant(form, grants, changed = null) {
@@ -95,15 +98,30 @@ export const unchangeable = (grants) => session.internalProfiles.filter((name) =
 /** An entry for all profiles contains only the reading of internal profiles. */
 export const isLimited = (grant) => grant.profile === '*' && grant.operations.length > 1 && session.internalProfiles.length > 0
 
-/** The differences between two versions of the permissions. */
-export function differencesOf(grants, before) {
+// [impl->dsn~ui-permissions~6]
+/** The model administrator always has the right "Rules". The service does not store this. */
+export const ALWAYS_RULES = 'model-administrator'
+/**
+ * The roles with the right "Rules" after the changes, in the sequence of the service.
+ * @param choices only the roles that the user changed. Thus a change of a different administrator stays.
+ */
+export const rolesAfter = (roles, choices) => ROLES.map(([id]) => id).filter((id) => id !== ALWAYS_RULES && (choices[id] ?? roles.includes(id))).sort()
+export const roleNames = (roles) => ROLES.filter(([id]) => roles.includes(id)).map(([, text]) => text).join(', ')
+
+/**
+ * The differences between two versions of the permissions.
+ * @param now the entries (grants) and the roles with the right "Rules" (rulesRoles)
+ */
+export function differencesOf({ grants, rulesRoles }, { grants: before, rulesRoles: rolesBefore }) {
   const [old, now] = [before, grants].map((list) => new Map(list.map((grant) => [keyOf(grant), grant])))
-  return { added: grants.filter((grant) => !old.has(keyOf(grant))), removed: before.filter((grant) => !now.has(keyOf(grant))), changed: grants.filter((grant) => old.has(keyOf(grant)) && !isSame(grant, old.get(keyOf(grant)))) }
+  return { added: grants.filter((grant) => !old.has(keyOf(grant))), removed: before.filter((grant) => !now.has(keyOf(grant))), changed: grants.filter((grant) => old.has(keyOf(grant)) && !isSame(grant, old.get(keyOf(grant)))),
+    given: rulesRoles.filter((role) => !rolesBefore.includes(role)), taken: rolesBefore.filter((role) => !rulesRoles.includes(role)) }
 }
 
 export async function readPermissions(signal) {
   const [version, history] = await Promise.all([read('/permissions', signal), read('/permissions/history?limit=20', signal)])
   return { ...version, history }
 }
-export const writePermissions = (version, grants) =>
-  change('/permissions', { method: 'PUT', type: 'application/json', expected: String(version.number), body: JSON.stringify({ grants }) })
+/** @param permissions the complete new permissions, with the entries and the roles with the right "Rules" */
+export const writePermissions = (version, { grants, rulesRoles }) =>
+  change('/permissions', { method: 'PUT', type: 'application/json', expected: String(version.number), body: JSON.stringify({ grants, rulesRoles }) })

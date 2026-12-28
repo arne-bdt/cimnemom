@@ -111,7 +111,7 @@ const TEXTS = {
 export const textOf = (finding) => finding.kind === 'RULE' ? `${finding.message ?? 'The data does not conform to a rule.'} (${finding.rules})` : TEXTS[finding.kind] ?? finding.kind
 /** Why there are no findings of the rule sets, or for which grid they are. */
 export function rulesText(rules) {
-  if (!rules || rules.status === 'OFF') return 'No rule set applies to open projects. A model administrator can change this on the page "Rules".'
+  if (!rules || rules.status === 'OFF') return 'No rule set applies to open projects. A user with the right "Rules" can change this on the page "Rules".'
   if (rules.status === 'WAITING') return 'The service did not yet apply the rules to the grid with this project.'
   if (rules.status === 'LEFT_OUT') return 'The future grid does not contain this project, because it has a conflict or because a necessary project is not in the grid.'
   return [`This applies to the grid of ${rules.date}, with all open projects up to this date.`, rules.status === 'INCOMPLETE' && 'Some rules gave no result.',

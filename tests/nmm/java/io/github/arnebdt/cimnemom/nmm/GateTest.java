@@ -501,7 +501,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~rule-sets~3]
-    // [utest->dsn~rules-right~1]
+    // [utest->dsn~rules-right~2]
     @Test
     void aDeletedSetOfShapesStopsNoOtherRuleSet() throws Exception {
         putShapes("mixed", MIXED);

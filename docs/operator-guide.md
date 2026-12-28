@@ -203,7 +203,7 @@ docker compose -f compose.yaml -f compose.login.yaml up --build --detach --wait
 Open `http://localhost:8180/admin/` and log in as `admin` with the password from `login-admin-password`. Select the realm `cimnemom`. The next steps give a person access:
 
 1. In "Users", make a user. In "Credentials", set a password. In "Role mapping", assign one or more of the [roles](design/login.md) `model-user`, `modeler`, `model-manager` and `model-administrator`.
-2. Log in at `http://localhost:8080` as a model administrator. The page with your name shows the permissions for each authority and each profile.
+2. Log in at `http://localhost:8080` as a model administrator. The page with your name shows the permissions for each authority and each profile. There you can also give the [right for the rules](design/login.md#right-for-the-rules) to more roles.
 3. At the start, each role has access to all profiles. If a profile contains secret data, delete these entries. Then give each role only the profiles that it needs.
 4. At the start, a model manager can approve own changes. If a second person must approve them, delete the entry and add it again without "Approve own changes".
 

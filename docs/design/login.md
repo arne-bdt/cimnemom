@@ -89,7 +89,7 @@ Each function of an interface names the right that it needs. If a function names
 | `model-manager` | yes | yes | yes | | | |
 | `model-administrator` | yes | | | yes | yes | yes |
 
-"Configure" applies to schemas, time resolutions, shapes and datasets. "Rules" applies to the [rule sets](#right-for-the-rules). "Grant" applies to the permissions. An administrator who also changes models gets a second role.
+"Configure" applies to schemas, time resolutions, shapes and datasets. "Rules" applies to the [rule sets](#right-for-the-rules), and an administrator can also give it to other roles. "Grant" applies to the permissions. An administrator who also changes models gets a second role.
 
 Covers:
 - `req~roles~1`
@@ -97,7 +97,7 @@ Covers:
 Needs: impl, utest
 
 ### Right for the Rules
-`dsn~rules-right~1`
+`dsn~rules-right~2`
 
 Status: approved
 
@@ -121,10 +121,21 @@ The operator can [restore](operation.md#restore) a backup, and this brings back 
 
 "Configure" is still sufficient to add and delete sets of shapes, because this role installs new publications. The history shows this. If a rule set names a missing set, its validation gives an error, and a quality gate is not passed.
 
-**Update of an existing system:** the program contains the rights of the roles. The login server knows only the names of the roles, and the table `grant_version` contains only permissions for data. Thus each model administrator has the right after the update, and the operator changes nothing.
+**More roles with the right:** a user with the right "Grant" can give the right "Rules" to the roles model user, modeler and model manager. No other right has this function.
+
+- The member `rulesRoles` of the [permissions](#permissions) contains these roles, for example `["modeler"]`. `PUT /permissions` replaces it together with the entries. Without the member, only the model administrator has the right.
+- Each change makes a [version of the permissions](#versions-of-the-permissions) and an event `permission-change` in the [security log](security-log.md). If an administrator restores an old version, its roles apply again.
+- The service reads the newest version for each request. Thus a change applies immediately, also in open sessions and for old tokens. `GET /session` shows the right to the user.
+- The program contains the right of the model administrator. The service leaves this role out of the list, and nobody can take its right away.
+- The right does not include "Edit", "Approve" or "Configure". A user with it can change the rule sets directly in a protected branch, as an administrator can. No approval is necessary. All other data of this branch stays protected, and a merge into it still needs the right "Approve".
+- A user still needs a permission for the dataset. The right does not make a hidden dataset or hidden data visible.
+- Without a login, all users have all rights. The service stores the roles, but they apply only after the operator adds the login.
+- The [backup](operation.md#backup) contains the table with the versions, and thus also these roles.
+
+**Update of an existing system:** the program contains the first rights of the roles, and the old versions of the permissions contain no `rulesRoles`. Thus only each model administrator has the right after the update, and the operator changes nothing.
 
 Covers:
-- `req~rules-right~1`
+- `req~rules-right~2`
 
 Needs: impl, utest
 

@@ -23,10 +23,11 @@ import java.util.regex.Pattern;
 /**
  * The permissions for the data of datasets, authorities and profiles.
  *
- * @param grants each entry adds a permission. Without an entry, there is no permission.
+ * @param grants     each entry adds a permission. Without an entry, there is no permission.
+ * @param rulesRoles the roles that also have the right RULES. The model administrator always has it, thus it is not in the list.
  */
 // [impl->dsn~grants~5]
-public record Grants(List<Grant> grants) {
+public record Grants(List<Grant> grants, List<String> rulesRoles) {
 
     static final String ANY = "*";
     private static final Pattern PROFILE = Pattern.compile("[A-Za-z0-9._-]+");
@@ -41,7 +42,7 @@ public record Grants(List<Grant> grants) {
     static final Grants DEFAULT = new Grants(List.of(new Grant("role:" + Role.MODEL_USER.id(), ANY, ANY, ANY, ONLY_READ, false),
             new Grant("role:" + Role.MODELER.id(), ANY, ANY, ANY, EVERYTHING, false),
             new Grant("role:" + Role.MODEL_MANAGER.id(), ANY, ANY, ANY, EVERYTHING, true),
-            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ANY, ONLY_READ, false)));
+            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ANY, ONLY_READ, false)), List.of());
 
     /**
      * One permission.
@@ -58,8 +59,8 @@ public record Grants(List<Grant> grants) {
             if (subject == null || !subject.matches("(?s)(role|group|user):.+") || subject.length() > 300) {
                 throw invalid("The subject must have the form role:NAME, group:PATH or user:NAME, and not " + subject);
             }
-            if (subject.startsWith("role:") && Role.of(subject.substring(5)).isEmpty()) {
-                throw invalid("There is no role " + subject.substring(5));
+            if (subject.startsWith("role:")) {
+                role(subject.substring(5));
             }
             // A version from before the permissions for datasets has no value.
             dataset = dataset == null ? ANY : dataset.strip();
@@ -95,6 +96,19 @@ public record Grants(List<Grant> grants) {
 
     public Grants {
         grants = grants == null ? List.of() : List.copyOf(grants);
+        // A version from before this function has no value. Only the model administrator had the right then.
+        // [impl->dsn~rules-right~2]
+        rulesRoles = rulesRoles == null ? List.of() : rulesRoles.stream().map(Grants::role).filter(role -> !role.has(Right.RULES)).map(Role::id).distinct().sorted().toList();
+    }
+
+    private static Role role(String id) {
+        return Role.of(id).orElseThrow(() -> invalid("There is no role " + id));
+    }
+
+    /** The right for the rule sets is the only right that an administrator can give to a role. */
+    // [impl->dsn~rules-right~2]
+    boolean permitsRules(User user) {
+        return user.has(Right.RULES) || user.roles().stream().anyMatch(role -> rulesRoles.contains(role.id()));
     }
 
     private static VersionException invalid(String message) {
@@ -107,7 +121,7 @@ public record Grants(List<Grant> grants) {
         var own = grants.stream().filter(grant -> grant.appliesTo(user)).toList();
         // The search for the source of a scenario needs a request to the store. Most users do not need it.
         var name = own.stream().allMatch(grant -> grant.dataset().equals(ANY)) ? null : dataset.get();
-        return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equalsIgnoreCase(name)).toList());
+        return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equalsIgnoreCase(name)).toList(), rulesRoles);
     }
 
     /**
@@ -131,8 +145,8 @@ public record Grants(List<Grant> grants) {
         var rules = new ArrayList<Rule>();
         var settings = user.has(Right.CONFIGURE) ? EVERYTHING : ONLY_READ;
         SETTINGS.forEach(name -> rules.add(new Rule(name, List.of(), settings)));
-        // [impl->dsn~rules-right~1]
-        rules.add(new Rule(RuleSets.GRAPH.getURI(), List.of(), user.has(Right.RULES) ? EVERYTHING : ONLY_READ));
+        // [impl->dsn~rules-right~2]
+        rules.add(new Rule(RuleSets.GRAPH.getURI(), List.of(), permitsRules(user) ? EVERYTHING : ONLY_READ));
         FACTS.forEach(name -> rules.add(new Rule(name, List.of(), ONLY_READ)));
         for (var grant : grants) {
             if (grant.appliesTo(user)) {

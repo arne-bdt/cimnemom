@@ -146,7 +146,7 @@ The pages "Start", "Validation", "Your changes", "Review" and the page of a comm
 
 ### Make a gate
 
-Only a model administrator can do this. Go to "Rules". Below the rule sets, there are two drafts: one for a power flow and one for a short circuit. A draft selects the shapes in your dataset by their profiles. It knows nothing about your work, and it does nothing before you save it. Examine it like a proposal of a new colleague.
+You need the right "Rules" for this. A model administrator always has it, and can give it to your role on the page "Permissions". Go to "Rules". Below the rule sets, there are two drafts: one for a power flow and one for a short circuit. A draft selects the shapes in your dataset by their profiles. It knows nothing about your work, and it does nothing before you save it. Examine it like a proposal of a new colleague.
 
 At first, a gate from a draft waits for you: it has a new answer only after somebody selects "Validate". Do you want to see the answer after each change? Open the settings of the gate, and set "Each commit on a branch" to "in the background". The server then does the work while you continue.
 

@@ -7,7 +7,7 @@
   const drafts = $derived(draftsOf(sets, rules))
 </script>
 
-<!-- [impl->dsn~ui-gate-drafts~1] -->
+<!-- [impl->dsn~ui-gate-drafts~2] -->
 <h3>Drafts of quality gates</h3>
 <p>These are drafts. Nobody examined if these rules are sufficient for the task. A draft has no effect before you examine it and save it. All its actions are off: to see its status after each change, set "Each commit on a branch" to "in the background".</p>
 <div class="tiles">

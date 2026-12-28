@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Role;
 import io.github.arnebdt.cimnemom.nmm.access.TestRights;
+import java.net.CookieManager;
+import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
@@ -43,7 +45,7 @@ class GatePermissionTest extends PermissionTestBase {
         return json(as(BOSS, "GET", path("/version/branches/" + branch), null)).get("commit").asString();
     }
 
-    // [utest->dsn~rules-right~1]
+    // [utest->dsn~rules-right~2]
     // [utest->dsn~roles~2]
     @Test
     void configureIsNotSufficientForTheRules() throws Exception {
@@ -123,7 +125,7 @@ class GatePermissionTest extends PermissionTestBase {
         assertThat(title("work")).isEqualTo("changed");
     }
 
-    // [utest->dsn~rules-right~1]
+    // [utest->dsn~rules-right~2]
     @Test
     void anAdministratorHasTheRightAfterTheUpdate() throws Exception {
         // The stored permissions of an old version contain no rights.
@@ -136,6 +138,107 @@ class GatePermissionTest extends PermissionTestBase {
         assertThat(events(() -> assertDenied(setRules(BOSS, "main", "y")))).singleElement().asString().startsWith("access-denied failure boss");
         json(as(ADMIN, "PUT", path("/rule-sets"), "{\"rules\":[{\"name\":\"g\",\"severities\":[{\"shape\":\"urn:name\",\"severity\":\"INFO\",\"reason\":\"why\",\"author\":\"eve\"}]}]}", "Content-Type", JSON));
         assertThat(as(READER, "GET", path("/rule-sets"), null).body()).contains("\"author\":\"admin\"", "\"reason\":\"why\"");
+    }
+
+    // [utest->dsn~rules-right~2]
+    @Test
+    void anAdministratorGivesTheRightToARole() throws Exception {
+        loadSecret();
+        putShapes(ADMIN);
+        json(setRules(ADMIN, "main", "old"));
+        assertThat(branch(BOSS, "work").statusCode()).isEqualTo(201);
+        assertDenied(setRules(ANNA, "main", "early"));
+        // The session of a browser starts before the change.
+        var browser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        LOGIN.user = "anna";
+        LOGIN.roles = List.of("modeler");
+        LOGIN.isClosed = false;
+        login(browser);
+        assertThat(get(browser, "/session").body()).contains("\"EDIT\"").doesNotContain("\"RULES\"");
+
+        // Only the right GRANT permits this, also after the change.
+        var given = withRulesRoles(GRANTS, "modeler");
+        assertThat(events(() -> grant(given))).filteredOn(event -> event.startsWith("permission-change")).singleElement().asString().startsWith("permission-change success admin /permissions 200");
+        for (var user : List.of(ANNA, BOSS, READER)) {
+            assertDenied(as(user, "GET", "/permissions", null));
+            assertDenied(as(user, "PUT", "/permissions", given, "Content-Type", JSON, "If-Match", "\"1\""));
+        }
+
+        // The old token has the new right, and no other one.
+        assertThat(rights(ANNA)).isEqualTo("[\"READ\",\"EDIT\",\"RULES\"]");
+        assertThat(rights(BOSS)).isEqualTo("[\"READ\",\"EDIT\",\"APPROVE\"]");
+        assertThat(rights(READER)).isEqualTo("[\"READ\"]");
+        json(setRules(ANNA, "main", "by anna"));
+        assertThat(title("main")).isEqualTo("by anna");
+        json(update(ANNA, "main", CHANGE.replace("INSERT DATA", "DELETE DATA").replace("changed", "by anna") + " ; " + CHANGE));
+        assertThat(title("main")).isEqualTo("changed");
+        assertThat(get(browser, "/session").body()).contains("\"RULES\"");
+        assertDenied(setRules(BOSS, "main", "bad"));
+        assertDenied(setRules(READER, "main", "bad"));
+
+        // The branch main stays protected for all other data and for a merge.
+        assertDenied(update(ANNA, "main", insert(OPEN, "7")));
+        assertDenied(update(ANNA, "main", insert(OPEN, "7") + " ; " + CHANGE.replace("changed", "again")));
+        assertThat(branch(ANNA, "next").statusCode()).isEqualTo(201);
+        json(setRules(ANNA, "next", "merged"));
+        assertDenied(merge(ANNA, "next", "main"));
+        assertDenied(merge(BOSS, "next", "main"));
+        assertDenied(as(ANNA, "POST", path("/version/branches"), "{\"name\":\"release\"}", "Content-Type", JSON));
+        // A merge that the client calculated, and the revert of other data, also need the right APPROVE.
+        assertDenied(as(ANNA, "POST", path("/version/commits?branch=main&merged=" + head("next")), "TX .\nA <urn:a> <urn:b> <urn:c> <" + RULES + "> .\nTC .\n", "Content-Type", PATCH, "If-Match", "\"" + head("main") + "\""));
+        json(update(BOSS, "main", insert(OPEN, "7")));
+        assertDenied(as(ANNA, "POST", path("/version/revert"), "{\"branch\":\"main\",\"commit\":\"" + head("main") + "\"}", "Content-Type", JSON));
+        // Settings of a dataset need the right CONFIGURE.
+        for (var graph : List.of("cgmes:shapes:names", "cgmes:schema:x", "cgmes:profile:x", "cgmes:time-resolutions")) {
+            assertDenied(as(ANNA, "PUT", path("/data?branch=work&graph=") + encode(graph), "<urn:a> <urn:b> 1 .", "Content-Type", TURTLE));
+        }
+        assertDenied(as(ANNA, "PUT", "/notice", "{\"text\":\"x\"}", "Content-Type", JSON));
+        assertDenied(as(ANNA, "PUT", "/datasets/" + dataset + "/content", "\"OFFICIAL\"", "Content-Type", JSON));
+        assertThat(as(ANNA, "GET", path("/data"), null).body()).contains(OPEN).doesNotContain(SECRET, "top secret");
+
+        // A manager with the two rights can merge the rules.
+        grant(withRulesRoles(GRANTS, "modeler", "model-manager"));
+        json(merge(BOSS, "next", "main"));
+        assertThat(title("main")).isEqualTo("merged");
+
+        // Without the right, the next request fails. The administrator always keeps it.
+        grant(withRulesRoles(GRANTS));
+        assertDenied(setRules(ANNA, "main", "late"));
+        assertDenied(update(ANNA, "main", CHANGE));
+        assertThat(rights(ANNA)).doesNotContain("RULES");
+        assertThat(get(browser, "/session").body()).doesNotContain("\"RULES\"");
+        json(setRules(ADMIN, "main", "end"));
+    }
+
+    private String rights(String user) throws Exception {
+        return json(as(user, "GET", "/session", null)).get("rights").toString();
+    }
+
+    // [utest->dsn~rules-right~2]
+    @Test
+    void theRolesWithTheRightHaveVersions() throws Exception {
+        grant(withRulesRoles(GRANTS, "modeler", "model-administrator", "model-user", "modeler"));
+        var version = json(as(ADMIN, "GET", "/permissions", null));
+        // The administrator needs no entry, and nobody can take the right away.
+        assertThat(version.get("grants").get("rulesRoles").toString()).isEqualTo("[\"model-user\",\"modeler\"]");
+        assertThat(rights(READER)).isEqualTo("[\"READ\",\"RULES\"]");
+        assertProblem(as(ADMIN, "PUT", "/permissions", withRulesRoles(GRANTS, "king"), "Content-Type", JSON, "If-Match", "\"" + version.get("number").asString() + "\""), 400, "invalid");
+        for (var bad : List.of("[\"MODELER\"]", "[\"role:modeler\"]", "[\"\"]", "[null]", "{}")) {
+            assertThat(as(ADMIN, "PUT", "/permissions", withRulesRoles(GRANTS).replace("\"rulesRoles\":[]", "\"rulesRoles\":" + bad), "Content-Type", JSON, "If-Match", "\"" + version.get("number").asString() + "\"").statusCode()).as(bad).isEqualTo(400);
+        }
+        assertThat(json(as(ADMIN, "GET", "/permissions", null))).isEqualTo(version);
+        // A client that does not know the member takes the right away. The history shows this.
+        grant(GRANTS);
+        assertThat(rights(READER)).isEqualTo("[\"READ\"]");
+        assertThat(rights(ADMIN)).contains("RULES");
+        var history = json(as(ADMIN, "GET", "/permissions/history?limit=2", null));
+        assertThat(history.get(0).get("grants").get("rulesRoles")).isEmpty();
+        assertThat(history.get(1).get("grants").get("rulesRoles")).hasSize(2);
+        assertThat(history.get(1).get("author").asString()).isEqualTo("admin");
+        // The right makes no hidden dataset visible.
+        grant(withRulesRoles(entries(entry("role:model-manager", "*", "*", ALL, true)), "model-user"));
+        assertProblem(as(READER, "GET", path("/rule-sets"), null), 404, "not_found");
+        assertProblem(setRules(READER, "main", "bad"), 404, "not_found");
     }
 
     private JsonNode validate(String mas) throws Exception {

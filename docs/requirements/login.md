@@ -196,11 +196,13 @@ Covers:
 Needs: dsn
 
 ### Right for Rules
-`req~rules-right~1`
+`req~rules-right~2`
 
 Status: approved
 
 A change of rule sets and quality gates, with their own severities, must need a separate right. The right to configure schemas and datasets is not sufficient. This applies to all interfaces. At first, only the role model administrator has the right.
+
+An administrator must be able to give this right to other roles, and to take it away again. The change must apply without a new login. A role must get no other right with it. The role model administrator must always keep the right.
 
 After an update of the server, each model administrator must have the right without more work.
 

@@ -11,12 +11,15 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
 import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -59,6 +62,19 @@ public class Users {
             return user;
         }
         throw new VersionException(Code.FORBIDDEN, "The request has no user.");
+    }
+
+    /** Test a right of the user. The newest version of the permissions applies, thus a change needs no new login. */
+    // [impl->dsn~rules-right~2]
+    public boolean has(Right right) {
+        var user = current();
+        // Only this right can come from the permissions. All other tests need no request to the database.
+        return user.has(right) || right == Right.RULES && grants.newest().grants().permitsRules(user);
+    }
+
+    /** All rights of the user. */
+    public Set<Right> rights() {
+        return Stream.of(Right.values()).filter(this::has).collect(Collectors.toCollection(() -> EnumSet.noneOf(Right.class)));
     }
 
     /** The permissions of the user for one dataset. */
@@ -214,11 +230,11 @@ public class Users {
      * @param from the start of the branch
      */
     // [impl->dsn~own-approval~2]
-    // [impl->dsn~rules-right~1]
+    // [impl->dsn~rules-right~2]
     public void requireNewProtected(String dataset, String branch, UUID from) {
         require(Right.APPROVE, "make the protected branch " + branch);
         requireAllApproval(dataset, "make the protected branch " + branch);
-        if (!current().has(Right.RULES) && !store.graphOrEmpty(dataset, from, RuleSets.GRAPH)
+        if (!has(Right.RULES) && !store.graphOrEmpty(dataset, from, RuleSets.GRAPH)
                 .isIsomorphicWith(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), RuleSets.GRAPH))) {
             // An old commit can contain rule sets that somebody replaced.
             require(Right.RULES, "make a protected branch with rule sets that are different from those of the branch " + Selector.MAIN);
@@ -251,7 +267,7 @@ public class Users {
     }
 
     public void require(Right right, String action) {
-        if (!current().has(right)) {
+        if (!has(right)) {
             throw new VersionException(Code.FORBIDDEN, "You do not have the right " + right + ", which is necessary to " + action + ".");
         }
     }

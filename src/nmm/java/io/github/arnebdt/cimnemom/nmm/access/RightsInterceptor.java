@@ -46,9 +46,9 @@ class RightsInterceptor implements HandlerInterceptor {
         var action = !needs.action().isEmpty() ? needs.action() : needs.value().length > 0 && !Set.of("GET", "HEAD").contains(request.getMethod())
                 && Stream.of(needs.value()).noneMatch(right -> right == Right.READ || right == Right.EDIT) ? "configuration-change" : null;
         request.setAttribute(SecurityEvents.ACTION, action);
-        var rights = users.current().rights();
-        if (needs.value().length > 0 && Stream.of(needs.value()).noneMatch(rights::contains)) {
-            throw new VersionException(Code.FORBIDDEN, rights.isEmpty()
+        var user = users.current();
+        if (needs.value().length > 0 && Stream.of(needs.value()).noneMatch(users::has)) {
+            throw new VersionException(Code.FORBIDDEN, user.rights().isEmpty()
                     ? "You have no role in cimnemom. An administrator of the login server must give you one."
                     : "You do not have the necessary right. The request needs " + Arrays.stream(needs.value()).map(Enum::name).collect(Collectors.joining(" or ")) + ".");
         }

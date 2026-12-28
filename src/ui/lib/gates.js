@@ -76,10 +76,10 @@ export function gateTable(gates) {
 }
 export const openScopes = (gates) => gates.flatMap((gate) => gate.scopes.filter(isOpen).map((scope) => ({ gate, scope })))
 
-// [impl->dsn~ui-gate-drafts~1]
+// [impl->dsn~ui-gate-drafts~2]
 /** The product contains no rules. A draft only selects sets of shapes by their profiles, and the dataset contains these sets. */
 const DRAFTS = [{ name: 'power-flow', title: 'Ready for power flow (draft)', profiles: ['EQ', 'EQBD', 'SSH', 'TP'], needs: ['EQ', 'SSH'] },
-  { name: 'short-circuit', title: 'Ready for short circuit (draft)', profiles: ['EQ', 'EQBD', 'SC', 'SSH', 'TP'], needs: ['EQ', 'SC'] }]
+  { name: 'short-circuit', title: 'Ready for short circuit (draft)', profiles: ['EQ', 'EQBD', 'SC', 'SSH', 'TP'], needs: ['EQ', 'SC', 'SSH'] }]
 /**
  * @param sets the sets of shapes with their profiles. A set without a profile is for all data.
  * @returns the drafts, each with its sets, the profiles without shapes, and the reason if it is not possible

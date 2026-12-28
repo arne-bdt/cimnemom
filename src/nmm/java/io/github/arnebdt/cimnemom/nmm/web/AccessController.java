@@ -74,12 +74,12 @@ class AccessController {
     Session session(@RequestParam(required = false) String dataset, HttpServletRequest request) {
         var user = users.current();
         if (user.isLocal()) {
-            return new Session(false, null, null, List.of(), user.rights(), List.of(), List.of(), internal.names(), null, dataset == null ? null : content(dataset));
+            return new Session(false, null, null, List.of(), users.rights(), List.of(), List.of(), internal.names(), null, dataset == null ? null : content(dataset));
         }
         var isVisible = dataset != null && users.canSee(dataset);
         // Without a dataset, the answer contains the permissions for all datasets.
         var grants = isVisible ? users.grants(dataset) : log.newest().grants();
-        return new Session(true, user.name(), user.displayName(), user.roles().stream().map(Role::id).sorted().toList(), user.rights(),
+        return new Session(true, user.name(), user.displayName(), user.roles().stream().map(Role::id).sorted().toList(), users.rights(),
                 grants.grants().stream().filter(grant -> grant.appliesTo(user)).toList(), users.protectedBranches(isVisible ? dataset : null),
                 internal.names(), openNotice(request), isVisible ? content(dataset) : null);
     }

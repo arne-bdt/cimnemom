@@ -103,7 +103,7 @@
       <p><a href={link({})}>All rules</a></p>
       {#if opened}
         <h1>{opened.title}{#if opened.old?.gate}{' '}<span class="mark quiet">Quality gate</span>{/if}</h1>
-        {@render notes('You can see this rule set, but not change it. The right "Rules" is necessary, and the role model administrator has it.', may('RULES'))}
+        {@render notes('You can see this rule set, but not change it. The right "Rules" is necessary. A model administrator can give it to your role.', may('RULES'))}
         {#if opened.isDraft}<p class="problem" role="status">This is a draft. Nobody examined if these rules are sufficient for this task. Examine the sets and the severities, then delete the word "draft" from the title and save the rule set.</p>{/if}
         {@render results()}
         {#if opened.old && place === placeOf(selection) && steps.length && steps.every(({ isDone }) => isDone)}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation' })}>{opened.old.gate ? 'See the status of the quality gate and validate the data' : 'Validate the data'}</a></p>{/if}
@@ -118,7 +118,7 @@
 {:else}
 <h1>Rules</h1>
 <p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation' })}>Back to the validation</a></p>
-{@render notes('Only a model administrator can change the rules.', may('CONFIGURE') || may('RULES'))}
+{@render notes('You can see the rules, but not change them. The right "Rules" is necessary for a rule set. Only a model administrator can add shapes.', may('CONFIGURE') || may('RULES'))}
 {@render results()}
 <Loader {load} title="The rules did not load">
   {#snippet children({ list, profiles, sets })}
@@ -153,6 +153,7 @@
       {:else}
         <p>This dataset has no shapes. ENTSO-E publishes the shapes for CGMES in the <a href="https://github.com/entsoe/CGMES-AP" rel="noreferrer">Application Profiles Library</a>. You can also write your own.</p>
       {/if}
+      {#if ruleBranch && !may('CONFIGURE')}<p class="quiet">Only a model administrator can add or delete shapes.</p>{/if}
       {#if branch}
         <p><label class="bx--btn bx--btn--{sets.length ? 'tertiary' : 'primary'} bx--btn--sm picker" for="shapes" aria-disabled={Boolean(task)}>Add shapes</label>
           <input class="hidden" id="shapes" type="file" multiple accept=".ttl,.rdf" disabled={Boolean(task)} onchange={addShapes} /></p>

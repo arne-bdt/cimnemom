@@ -132,7 +132,7 @@ Covers:
 Needs: impl, utest
 
 ### Permissions Page
-`dsn~ui-permissions~5`
+`dsn~ui-permissions~6`
 
 Status: approved
 
@@ -148,10 +148,12 @@ For an entry with all profiles, the table and the form tell that it permits only
 
 "Delete" needs a confirmation. The history shows the differences between two versions. "Restore" sends the entries of an old version as a new version, after the page showed the differences.
 
+The section "Right for the rules" has a checkbox for each role that can get the [right "Rules"](login.md#right-for-the-rules). The checkbox of the model administrator is always on. A text warns if the user selects the role model user, because a [login server can give this role to each new user](login.md). "Save the roles" sends them with the present entries. If a different administrator changed the permissions, the page keeps only the roles that the user changed, and does not undo the other change. A form for an entry stays open while the user saves the roles. The history names the roles that got or lost the right, and "Restore" also restores them.
+
 An administrator cannot lose the right "Grant" on this page. The right comes from the [role](login.md) in the login server, and not from an entry.
 
 Covers:
-- `req~ui-permissions~4`
+- `req~ui-permissions~5`
 
 Needs: impl, utest
 

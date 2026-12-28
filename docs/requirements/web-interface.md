@@ -83,11 +83,11 @@ Covers:
 Needs: dsn
 
 ### Permissions in the Browser
-`req~ui-permissions~4`
+`req~ui-permissions~5`
 
 Status: approved
 
-An administrator must see and change the permissions in the web interface, and see their history. The administrator must be able to restore an old version from the history.
+An administrator must see and change the permissions in the web interface, and see their history. This includes the roles with the [right for rules](login.md#right-for-rules). The administrator must be able to restore an old version from the history.
 
 The web interface must ask before it deletes a permission. It must warn if a name in a permission is unknown. It must tell which permissions do not include changes of [internal profiles](login.md#internal-profiles).
 

@@ -45,7 +45,8 @@ public record User(String name, String displayName, Set<Role> roles, List<String
         return claim instanceof Collection<?> items ? items.stream().map(String::valueOf).toList() : List.of();
     }
 
-    public Set<Right> rights() {
+    /** The rights of the roles. An administrator can add the right RULES to a role, and only the class Users knows this. */
+    Set<Right> rights() {
         if (isLocal) {
             return EnumSet.allOf(Right.class);
         }

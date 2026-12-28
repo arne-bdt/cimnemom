@@ -144,7 +144,7 @@ Covers:
 Needs: impl, utest
 
 ### Drafts of Quality Gates
-`dsn~ui-gate-drafts~1`
+`dsn~ui-gate-drafts~2`
 
 Status: approved
 
@@ -153,7 +153,9 @@ The page "Rules" makes the drafts from the [sets of shapes](validation.md#interf
 | Draft | Sets of these profiles | Profiles whose data must exist |
 |---|---|---|
 | Ready for power flow (draft) | EQ, EQBD, SSH, TP | EQ, SSH |
-| Ready for short circuit (draft) | EQ, EQBD, SC, SSH, TP | EQ, SC |
+| Ready for short circuit (draft) | EQ, EQBD, SC, SSH, TP | EQ, SC, SSH |
+
+SSH is necessary for a short circuit, because it contains the states of the switches.
 
 A draft contains a set if all its profiles are in the list, or if the set is for all data. It has no own severities. All its actions are off, and only violations stop. A text tells which action to set, so that each commit gives the gate a new status. The severity of a rule is a decision of an expert, thus the draft does not guess it.
 

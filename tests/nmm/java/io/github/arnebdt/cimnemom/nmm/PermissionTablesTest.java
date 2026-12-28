@@ -95,6 +95,39 @@ class PermissionTablesTest {
         official.set("Old", false);
     }
 
+    // [utest->dsn~grant-history~2]
+    // [utest->dsn~rules-right~2]
+    @Test
+    void keepsTheRolesWithTheRightForTheRules() {
+        try (var database = open()) {
+            var log = new GrantLog.Postgres(database);
+            deletePermissions(database);
+            // The old program wrote no roles.
+            database.write(connection -> {
+                try (var statement = connection.createStatement()) {
+                    return statement.executeUpdate("INSERT INTO grant_version (number, time, author, grants) VALUES (1, now(), 'admin', '{\"grants\":[]}')");
+                }
+            });
+            assertThat(log.newest().grants().rulesRoles()).isEmpty();
+            log.add(1, "admin", new Grants(List.of(), List.of("modeler")));
+        }
+        try (var database = open()) {
+            var log = new GrantLog.Postgres(database);
+            assertThat(log.newest().grants()).isEqualTo(new Grants(List.of(), List.of("modeler")));
+            assertThat(log.history(10)).hasSize(2);
+            deletePermissions(database);
+        }
+    }
+
+    /** All tests of this class use one database, and the number of the first version is always 1. */
+    private static void deletePermissions(Database database) {
+        database.write(connection -> {
+            try (var statement = connection.createStatement()) {
+                return statement.executeUpdate("DELETE FROM grant_version");
+            }
+        });
+    }
+
     // [utest->dsn~user-settings~4]
     @Test
     void keepsTheSettings() {
@@ -261,7 +294,7 @@ class PermissionTablesTest {
 
     private static Grants grants(String subject) {
         return new Grants(List.of(new Grants.Grant(subject, "Grid", "http://example.org/north", "EQ", EnumSet.allOf(Operation.class), true),
-                new Grants.Grant(subject, "*", "*", "*", EnumSet.of(Operation.READ), false)));
+                new Grants.Grant(subject, "*", "*", "*", EnumSet.of(Operation.READ), false)), List.of());
     }
 
     // [utest->dsn~grant-history~2]
@@ -269,6 +302,7 @@ class PermissionTablesTest {
     void keepsAllVersionsOfThePermissions() throws Exception {
         permissions(new GrantLog.Memory());
         try (var database = open()) {
+            deletePermissions(database);
             permissions(new GrantLog.Postgres(database));
         }
         try (var database = open()) {

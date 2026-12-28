@@ -34,7 +34,7 @@ test('the name of a new branch is free and simple', () => {
   expect(problemOfBranch('work-1', refs)).toBe('')
 })
 
-// [utest->dsn~ui-permissions~5]
+// [utest->dsn~ui-permissions~6]
 test('a permission always contains the operation Read', () => {
   const form = { type: 'group', name: ' /Planning ', dataset: '', mas: '', profile: 'SSH', operations: ['DELETE'], approveOwn: false }
   expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', dataset: '*', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'], approveOwn: false })
@@ -63,7 +63,16 @@ test('the history shows what changed', () => {
   const grant = (subject, ...operations) => ({ subject, dataset: '*', mas: '*', profile: '*', operations, approveOwn: false })
   const before = [grant('role:modeler', 'READ', 'UPDATE'), grant('user:a', 'READ'), grant('user:b', 'READ', 'CREATE')]
   const now = [grant('user:c', 'READ'), grant('user:b', 'CREATE', 'READ'), grant('role:modeler', 'READ')]
-  expect(access.differencesOf(now, before)).toEqual({ added: [now[0]], removed: [before[1]], changed: [now[2]] })
+  expect(access.differencesOf({ grants: now, rulesRoles: ['modeler'] }, { grants: before, rulesRoles: ['model-user'] })).toEqual({ added: [now[0]], removed: [before[1]], changed: [now[2]], given: ['modeler'], taken: ['model-user'] })
+})
+
+test('a form finds its entry in the newest list', () => {
+  const grant = (operations) => ({ subject: 'user:a', dataset: '*', mas: '*', profile: '*', operations, approveOwn: false })
+  const list = [grant(['READ', 'UPDATE'])]
+  expect(access.sameEntry(list, grant(['UPDATE', 'READ']))).toBe(list[0])
+  // Somebody changed the entry. The form must not replace the change without a message.
+  expect(access.sameEntry(list, grant(['READ']))).toBe(null)
+  expect(access.sameEntry(list, null)).toBe(null)
 })
 
 test('the names of the users', () => {
@@ -74,10 +83,21 @@ test('the names of the users', () => {
 test('the change contains the version that the user read', async () => {
   const fetch = vi.fn(async () => new Response('{"number":4}', { headers: { 'Content-Type': 'application/json' } }))
   vi.stubGlobal('fetch', fetch)
-  await access.writePermissions({ number: 3 }, [])
+  await access.writePermissions({ number: 3 }, { grants: [], rulesRoles: ['modeler'] })
   const [, options] = fetch.mock.calls[0]
   expect(new Headers(options.headers).get('If-Match')).toBe('"3"')
-  expect(JSON.parse(options.body)).toEqual({ grants: [] })
+  expect(JSON.parse(options.body)).toEqual({ grants: [], rulesRoles: ['modeler'] })
+})
+
+test('a role gets the right for the rules, and loses it', () => {
+  const both = access.rolesAfter(['modeler'], { 'model-manager': true })
+  // The service sorts the roles in the same way. Otherwise the page would show a change that does not exist.
+  expect(both).toEqual(['model-manager', 'modeler'])
+  expect(access.rolesAfter(both, { 'model-manager': true })).toEqual(both)
+  expect(access.rolesAfter(both, { modeler: false })).toEqual(['model-manager'])
+  // A different administrator took the right from the modeler in the meantime. The change for the manager does not bring it back.
+  expect(access.rolesAfter([], { 'model-manager': true })).toEqual(['model-manager'])
+  expect(access.roleNames(both)).toBe('Modeler, Model manager')
 })
 
 test('a manager needs a permission to approve the own changes', () => {

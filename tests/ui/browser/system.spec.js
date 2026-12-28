@@ -759,7 +759,7 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
 })
 
 // [utest->dsn~ui-gates~1]
-// [utest->dsn~ui-gate-drafts~1]
+// [utest->dsn~ui-gate-drafts~2]
 // [utest->dsn~ui-severities~1]
 // [utest->dsn~ui-rule-list~1]
 test('an administrator can make a quality gate from a draft and change its severities', async ({ page, browserName }) => {
@@ -773,6 +773,8 @@ test('an administrator can make a quality gate from a draft and change its sever
     await done('Names_SHACL.ttl')
     // The shapes are only for EQ. Thus no draft is possible.
     await expect(page.getByText('This dataset has no shapes for SSH. Thus the draft is not possible.')).toBeVisible()
+    // The states of the switches are in SSH, thus also a short circuit needs it.
+    await expect(page.getByText('This dataset has no shapes for SC and SSH. Thus the draft is not possible.')).toBeVisible()
     await page.locator('#shapes').setInputFiles(data('Loads_SHACL.ttl'))
     await done('Loads_SHACL.ttl')
     await page.getByRole('link', { name: 'Use this draft: Ready for power flow (draft)' }).click()

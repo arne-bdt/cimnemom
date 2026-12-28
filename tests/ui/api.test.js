@@ -95,12 +95,12 @@ describe('the user', () => {
     expect(fetch.mock.calls[0]).toMatchObject(['/logout', { method: 'POST' }])
     expect(assign).toHaveBeenCalledWith('https://login/end')
   })
-  // [utest->dsn~ui-permissions~5]
+  // [utest->dsn~ui-permissions~6]
   it('saves permissions only on top of the version that the page shows', async () => {
     serve(answer({ number: 7, grants: [] }), answer([{ number: 7 }, { number: 6 }]), answer({ code: 'precondition_failed', detail: 'old' }, 412))
     const version = await readPermissions()
     expect(version).toEqual({ number: 7, grants: [], history: [{ number: 7 }, { number: 6 }] })
-    await expect(writePermissions(version, [])).rejects.toMatchObject({ code: 'precondition_failed', status: 412 })
+    await expect(writePermissions(version, { grants: [], rulesRoles: [] })).rejects.toMatchObject({ code: 'precondition_failed', status: 412 })
     expect(fetch.mock.calls[2][1].headers['If-Match']).toBe('"7"')
   })
 })
