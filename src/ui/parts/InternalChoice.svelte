@@ -9,7 +9,7 @@
   const left = $derived(profiles.filter((name) => !chosen.includes(name)))
 </script>
 
-<!-- [impl->dsn~ui-export~5] -->
+<!-- [impl->dsn~ui-export~6] -->
 {#if profiles.length}
   <fieldset class="internal"><legend class="bx--label">Internal data</legend>
     <p role="status">{#if left.length}The file does not contain the internal {left.length === 1 ? 'profile' : 'profiles'} {left.join(', ')}.{/if}

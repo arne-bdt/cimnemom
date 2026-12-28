@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
-import { exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
+import { exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, SCENARIO_FORMS, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
 import { findTypes } from '../../src/ui/lib/find.js'
 import * as objects from '../../src/ui/lib/objects.js'
 import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
@@ -206,16 +206,17 @@ describe('the files', () => {
     expect(receiversOf([{ receiver: 'B' }, { receiver: null }, { receiver: 'A' }, { receiver: 'B' }])).toEqual(['A', 'B'])
     expect(exportPath('/g', new URLSearchParams({ mas: 'a', scenarioTime: 'x', start: 'SV' }), false, ['1', '2', '3'])).toBe('/g/cimxml?mas=a&scenarioTime=1&until=3')
   })
-  // [utest->dsn~ui-export~5]
+  // [utest->dsn~ui-export~6]
   it('can start from an earlier exchange', () => {
     const entry = (type, result, number) => ({ id: number, time: '2026-01-01T00:00:00Z', type, result, models: Array.from({ length: number }, (_, index) => `m${index}`) })
     const starts = startsOf([entry('EXPORT', 'DONE', 1), entry('EXPORT', 'FAILED', 1), entry('IMPORT', 'DONE', 2), entry('EXPORT', 'DONE', 101), entry('IMPORT', 'NO_CHANGE', 0)])
     expect(starts.map(({ id, text }) => [id, text.replace(/of .* \(/, 'of … (')])).toEqual([[1, 'the export 1 of … (1 model)'], [2, 'the import 2 of … (2 models)'], [101, 'the export 101 of … (101 models)']])
   })
-  // [utest->dsn~ui-export~5]
+  // [utest->dsn~ui-export~6]
   it('have an address for each type of export', () => {
     expect(viewPath('/g', new URLSearchParams({ mas: 'a' }), 'jelly')).toBe('/g/context/data?mas=a&format=jelly')
-    expect(scenarioPath('a b', { branch: 'x' }, true)).toBe('/a%20b/scenario/cimxml?branch=x&difference=true')
+    expect(SCENARIO_FORMS.map(([form]) => scenarioPath('a b', { branch: 'x' }, form)))
+      .toEqual(['', '&difference=true&from=first', '&difference=true'].map((parameters) => `/a%20b/scenario/cimxml?branch=x${parameters}`))
     expect(describeFile({ name: 'a.zip', content: { size: 1500 } })).toBe('a.zip, 2 kB')
     expect(describeFile({ name: 'a.zip', content: { size: 1 }, leftOut: 1 })).toContain('1 model is not in the file')
   })

@@ -116,7 +116,7 @@ class InternalExportTest extends GridTestBase {
         assertThat(export("/context/data?format=jelly").text()).contains("eq").doesNotContain("top secret", "cgmes:model:OP", OP);
     }
 
-    // [utest->dsn~scenario-export~2]
+    // [utest->dsn~scenario-export~3]
     @Test
     void anArchiveLeavesInternalDataOut() throws Exception {
         var name = "scenario-" + UUID.randomUUID();
@@ -127,6 +127,8 @@ class InternalExportTest extends GridTestBase {
         assertThat(select("OP", mas(NORTH)).body()).contains("top secret");
         assertWithout(export("/scenario/cimxml"));
         assertWithout(export("/scenario/cimxml?difference=true"));
+        assertWithout(export("/scenario/cimxml?difference=true&from=first"));
+        assertWith(export("/scenario/cimxml?difference=true&from=first&internal=OP"));
         assertWith(export("/scenario/cimxml?internal=OP"));
         assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?internal=x", null), 400, "invalid");
     }

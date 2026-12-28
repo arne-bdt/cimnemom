@@ -49,7 +49,7 @@ class Exporter {
      *
      * @param uses  the graphs of the other models in the context that this model depends on
      * @param isNew true if the register does not contain the model
-     * @param before the model for the time before, or null. Only a series of differences has it.
+     * @param before the model for an earlier time from which the difference starts, or null. Only a series of differences has it.
      */
     record Exported(Chosen item, Register.Entry entry, Set<Node> uses, boolean isNew, Exported before) {
     }
@@ -69,12 +69,12 @@ class Exporter {
      *
      * @param schemas the schemas of the dataset. They supply the datatype of the version.
      * @param graphs  the names of the graphs in the context that the client wants, or null for all
-     * @param isSeries if true, each model supersedes the model for the time before
+     * @param differences which model for an earlier time each model supersedes
      * @param check   examines each model. If it fails, the register does not change.
      */
-    List<Exported> export(String dataset, Context context, Schemas schemas, Set<String> graphs, boolean isSeries, Consumer<Exported> check) {
+    List<Exported> export(String dataset, Context context, Schemas schemas, Set<String> graphs, Differences differences, Consumer<Exported> check) {
         for (int attempt = 1; ; attempt++) {
-            var models = prepare(dataset, context, schemas, isSeries);
+            var models = prepare(dataset, context, schemas, differences);
             var selected = select(models, graphs);
             selected.forEach(check);
             var entries = selected.stream().filter(Exported::isNew).map(Exported::entry).toList();
@@ -93,13 +93,13 @@ class Exporter {
     }
 
     /** The context contains the data that others use first. Thus the identifiers of the dependencies are always known. */
-    private Map<Node, Exported> prepare(String dataset, Context context, Schemas schemas, boolean isSeries) {
+    private Map<Node, Exported> prepare(String dataset, Context context, Schemas schemas, Differences differences) {
         var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         var history = new HashMap<String, List<Register.Entry>>();
         register.graphs(dataset, context.chosen().stream().map(item -> item.data().part().model().getURI()).toList())
                 .forEach(entry -> history.computeIfAbsent(entry.graph(), graph -> new ArrayList<>()).add(entry));
         var inSeries = inSeries(dataset, history);
-        var last = new HashMap<String, Exported>();
+        var starts = new HashMap<String, Exported>();
         var models = new LinkedHashMap<Node, Exported>();
         var register = new Dependencies(ids -> this.register.models(dataset, ids), internal::contains);
         for (var item : context.chosen()) {
@@ -113,7 +113,10 @@ class Exporter {
             data.missing().stream().filter(id -> !register.isHidden(data, id)).filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph()))
                     .forEach(dependencies::add);
             var old = history.getOrDefault(graph.getURI(), List.of());
-            var before = !isSeries ? null : last.get(data.part().series());
+            boolean isFromFirst = differences == Differences.FROM_FIRST;
+            // A difference cannot change the form of the header. Thus each form has its own first model.
+            var series = isFromFirst ? data.part().series() + " " + data.form() : data.part().series();
+            var before = differences == Differences.NONE ? null : starts.get(series);
             var base = before == null || before.item().data().form() != data.form() ? null : before;
             var same = old.stream().filter(entry -> entry.revision().equals(data.revision()))
                     .filter(entry -> base == null ? !inSeries.contains(entry.model())
@@ -121,13 +124,15 @@ class Exporter {
                     .filter(entry -> new HashSet<>(entry.values(form -> form.dependency())).equals(dependencies)).findFirst();
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
                     .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, base, entry -> exists(dataset, entry), now), uses, true, base)));
-            last.put(data.part().series(), models.get(graph));
+            if (!isFromFirst || before == null) {
+                starts.put(series, models.get(graph));
+            }
         }
         return models;
     }
 
     /** The exported models that supersede a model for a different time. Only a series of differences can use them again. */
-    // [impl->dsn~scenario-export~2]
+    // [impl->dsn~scenario-export~3]
     private Set<String> inSeries(String dataset, Map<String, List<Register.Entry>> history) {
         var previous = new HashMap<Register.Entry, List<String>>();
         history.values().stream().flatMap(List::stream).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)

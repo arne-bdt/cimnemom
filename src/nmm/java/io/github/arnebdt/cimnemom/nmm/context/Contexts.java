@@ -161,7 +161,7 @@ public class Contexts {
     }
 
     /** All data of a period as one context. It can contain the same data for more than one time. */
-    // [impl->dsn~scenario-export~2]
+    // [impl->dsn~scenario-export~3]
     public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         var selection = between(dataset, selector, commit, authorities, start, end);
         return new Context(commit, null, selection.data().values().stream()

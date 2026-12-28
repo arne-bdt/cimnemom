@@ -43,7 +43,7 @@ export function exportPath(base, context, isDifference, times = [], exchange = '
   return `${base}/cimxml?${parameters}`
 }
 
-// [impl->dsn~ui-export~5]
+// [impl->dsn~ui-export~6]
 export const FORMATS = [['cimxml', 'CIMXML models (.cimxml.zip)'], ['jsonld', 'JSON-LD for other RDF databases (.jsonld.gz)'], ['jelly', 'Jelly for other RDF databases (.jelly.gz)']]
 
 export function viewPath(base, context, format, internal = []) {
@@ -53,9 +53,17 @@ export function viewPath(base, context, format, internal = []) {
   return `${base}/context/data?${parameters}`
 }
 
-export function scenarioPath(dataset, version, isDifference, internal = []) {
+/** The forms of the archive of a scenario: the key, the name, and what the user must know for the choice. */
+export const SCENARIO_FORMS = [
+  ['full', 'Only full models', 'The largest file. If an hour gets lost, all other hours are still complete.'],
+  ['first', 'Differences from the first time', 'A small file. If an hour gets lost, the others still operate, but all of them need the first time.'],
+  ['previous', 'Differences from the time before', 'Usually the smallest file. If an hour gets lost, the receiver cannot use the hours after it.']]
+
+/** @param form a key of SCENARIO_FORMS */
+export function scenarioPath(dataset, version, form, internal = []) {
   const parameters = new URLSearchParams(version)
-  if (isDifference) parameters.set('difference', 'true')
+  if (form !== 'full') parameters.set('difference', 'true')
+  if (form === 'first') parameters.set('from', 'first')
   for (const name of internal) parameters.append('internal', name)
   return `/${encodeURIComponent(dataset)}/scenario/cimxml?${parameters}`
 }

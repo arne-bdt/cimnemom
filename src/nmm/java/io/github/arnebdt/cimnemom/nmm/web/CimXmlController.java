@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
+import io.github.arnebdt.cimnemom.nmm.exchange.Differences;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
 import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelExport;
@@ -202,17 +203,19 @@ class CimXmlController {
     /**
      * Export all models of the period of a scenario.
      *
-     * @param difference if true, the archive contains a full model for the first time, and difference models from each time to the next one
+     * @param difference if true, the archive contains a full model for the first time, and difference models for the later times
+     * @param from       previous or first: the time from which each difference starts. Without it, this is the time before.
      * @param internal   the internal profiles that the archive contains also, or null
      */
-    // [impl->dsn~scenario-export~2]
+    // [impl->dsn~scenario-export~3]
     @Needs(Right.READ)
     @GetMapping("/{dataset}/scenario/cimxml")
-    void exportScenario(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) List<String> internal,
-                        HttpServletRequest request, HttpServletResponse response) throws IOException {
+    void exportScenario(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) String from,
+                        @RequestParam(required = false) List<String> internal, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var version = Version.of(request).checkSaved();
+        var differences = Differences.parse(difference, from);
         exchanges.record(dataset, Type.EXPORT, version.info().author(), record -> {
-            var prepared = exports.scenario(dataset, version.selector(), difference, internal == null ? Set.of() : Set.copyOf(internal), record);
+            var prepared = exports.scenario(dataset, version.selector(), differences, internal == null ? Set.of() : Set.copyOf(internal), record);
             tellLeftOut(prepared, response);
             writeArchive(prepared, response);
             return null;

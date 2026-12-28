@@ -103,8 +103,8 @@ public class ModelExport {
     }
 
     /** Prepare all models of the period of a scenario. */
-    // [impl->dsn~scenario-export~2]
-    public Prepared scenario(String dataset, Selector selector, boolean difference, Set<String> selected, Exchange record) {
+    // [impl->dsn~scenario-export~3]
+    public Prepared scenario(String dataset, Selector selector, Differences differences, Set<String> selected, Exchange record) {
         var access = internal.access(dataset, selected);
         var commit = store.resolve(dataset, selector);
         record.commit = commit;
@@ -116,7 +116,7 @@ public class ModelExport {
             record.detail = "The archive does not contain " + others + " models of the dataset. They are outside the period, or they do not agree with the other data.";
         }
         var cimXml = schemas.of(new RemoteState(store, dataset, commit));
-        var files = exporter.export(dataset, context, cimXml.schemas(), null, difference, model -> check(dataset, context, model)).stream()
+        var files = exporter.export(dataset, context, cimXml.schemas(), null, differences, model -> check(dataset, context, model)).stream()
                 .map(model -> new File(model, model.before() == null ? null : model.before().entry(),
                         model.before() == null ? null : model.before().item().source(commit))).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
@@ -226,7 +226,7 @@ public class ModelExport {
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
         // Find a problem before the register changes and before the client gets the first model.
         var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
-                false, model -> check(dataset, context, model));
+                Differences.NONE, model -> check(dataset, context, model));
         if (isFromLog) {
             bases.putAll(received(dataset, content, models.stream().map(model -> model.entry().graph()).toList()));
         }

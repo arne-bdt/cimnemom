@@ -251,21 +251,18 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~permission-enforcement~1]
-    // [utest->dsn~scenario-export~2]
+    // [utest->dsn~scenario-export~3]
     @Test
     void theArchiveOfAScenarioContainsOnlyReadableData() throws Exception {
         loadSecret();
         var name = dataset + "-export";
         json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON));
-        for (var user : List.of(BOSS, ANNA)) {
-            var text = new StringBuilder();
-            try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes(user, "/" + name + "/scenario/cimxml?difference=true")))) {
-                while (zip.getNextEntry() != null) {
-                    text.append(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-                }
+        for (var form : List.of("", "?difference=true", "?difference=true&from=first")) {
+            for (var user : List.of(BOSS, ANNA)) {
+                var text = GridTestBase.textOf(bytes(user, "/" + name + "/scenario/cimxml" + form));
+                assertThat(text).contains(">eq<");
+                assertThat(text.contains("top secret")).isEqualTo(user.equals(BOSS));
             }
-            assertThat(text.toString()).contains(">eq<");
-            assertThat(text.toString().contains("top secret")).isEqualTo(user.equals(BOSS));
         }
         assertThat(as(ANNA, "GET", "/" + name + "/cimxml/log", null).body()).doesNotContain("does not contain", SSH1);
     }

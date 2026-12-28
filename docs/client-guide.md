@@ -54,7 +54,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
 | `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
 | `/{dataset}/scenarios` | Make a scenario. `GET /{dataset}/scenario` shows the origin of a scenario. |
-| `/{dataset}/scenario/cimxml` | Export all models of a scenario. With `difference=true`, only the first time has full models |
+| `/{dataset}/scenario/cimxml` | Export all models of a scenario. With `difference=true`, only the first time has full models. The parameter `from` selects the [start of the differences](design/scenarios.md#archive-of-a-scenario): `previous` or `first` |
 | `/{dataset}/models` | List all working data with its exchanged models |
 | `/{dataset}/context/differences` | [Compare](design/contexts.md#differences-between-two-contexts) two contexts |
 | `/{dataset}/context/copy` | Copy the inputs of a context to a different scenario time |

@@ -102,18 +102,19 @@ Covers:
 Needs: dsn
 
 ### Export of a Scenario
-`req~export-scenario~1`
+`req~export-scenario~2`
 
 Status: approved
 
-The server must export the models of all times in a scenario as one CIMXML archive. The client selects one of two forms:
+The server must export the models of all times in a scenario as one CIMXML archive. The client selects one of three forms:
 
 - All models are full models.
 - The models of the first time are full models. Each later model is the difference from the model of the time before.
+- The models of the first time are full models. Each later model is the difference from the model of the first time.
 
 If a client imports the archive into an empty dataset, the data must be the same.
 
-Rationale: From hour to hour, only a part of the data changes.
+Rationale: From hour to hour, only a part of the data changes. With differences from the first time, a lost hour has no effect on the hours after it.
 
 Covers:
 - `feat~scenarios~1`

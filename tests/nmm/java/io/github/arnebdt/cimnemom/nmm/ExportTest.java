@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipInputStream;
+import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
@@ -87,12 +88,7 @@ class ExportTest extends GridTestBase {
     private void scenario() throws Exception {
         loadNorth();
         load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh hour 2", EQ), model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "ssh hour 3", EQ));
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
-                "Content-Type", "application/json").statusCode()).isEqualTo(201);
-        var name = "scenario-" + UUID.randomUUID();
-        var created = send("POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\"," + DAY + "}", "Content-Type", "application/json");
-        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
-        dataset = name;
+        makeScenario();
     }
 
     private HttpResponse<byte[]> archive(String parameters) throws Exception {
@@ -127,7 +123,7 @@ class ExportTest extends GridTestBase {
         assertThat(hour(T3)).contains("ssh hour 3").doesNotContain("ssh hour 2");
     }
 
-    // [utest->dsn~scenario-export~2]
+    // [utest->dsn~scenario-export~3]
     @Test
     void aScenarioBecomesAnArchiveOfFullModels() throws Exception {
         assertProblem(send("GET", "/" + dataset + "/scenario/cimxml", null), 404, "not_found");
@@ -142,7 +138,7 @@ class ExportTest extends GridTestBase {
         loadIntoNewDataset(archive.body());
     }
 
-    // [utest->dsn~scenario-export~2]
+    // [utest->dsn~scenario-export~3]
     @Test
     void theHoursOfAScenarioBecomeDifferenceModels() throws Exception {
         scenario();
@@ -165,7 +161,7 @@ class ExportTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&scenarioTime=" + T2 + mas(NORTH), null).body()).contains("urn:uuid:" + second.getKey());
     }
 
-    // [utest->dsn~scenario-export~2]
+    // [utest->dsn~scenario-export~3]
     @Test
     void aBlankNodeNeedsAFullModel() throws Exception {
         scenario();
@@ -175,7 +171,153 @@ class ExportTest extends GridTestBase {
         assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
         var files = files(archive("?difference=true"));
         assertThat(files.values()).noneMatch(file -> file.contains("dm:DifferenceModel"));
-        loadIntoNewDataset(archive("?difference=true").body());
+        // Only the second time has the blank node. Thus the third time is still a difference from the first one.
+        files = files(archive(FIRST));
+        assertThat(files.values().stream().filter(file -> file.contains("dm:DifferenceModel"))).hasSize(1);
+        fileWith(files, "dm:DifferenceModel", ">ssh hour 3<", ">ssh 1<", supersedes(SSH1));
+        assertSameAfterImport("SSH:example.org_north:20260101T003000Z", "SSH:example.org_north:20260101T013000Z", "SSH:example.org_north:20260101T023000Z");
+    }
+
+    private static final String CHAIN = "?difference=true";
+    private static final String FIRST = "?difference=true&from=first";
+
+    private static String fileWith(Map<String, String> files, String... parts) {
+        var found = files.entrySet().stream().filter(file -> List.of(parts).stream().allMatch(file.getValue()::contains)).map(Map.Entry::getKey).toList();
+        assertThat(found).as(String.join(", ", parts)).hasSize(1);
+        return found.getFirst();
+    }
+
+    private static String supersedes(String id) {
+        return "Supersedes rdf:resource=\"urn:uuid:" + id + "\"";
+    }
+
+    /** The content of each stored graph of the scenario. */
+    private Map<String, Graph> content(String... keys) throws Exception {
+        var result = new LinkedHashMap<String, Graph>();
+        for (var key : keys) {
+            var response = send("GET", "/" + dataset + "/data?graph=" + encode("cgmes:model:" + key), null, "Accept", "application/n-triples");
+            assertThat(response.statusCode()).as(key + response.body()).isEqualTo(200);
+            result.put(key, RDFParser.fromString(response.body(), Lang.NTRIPLES).toGraph());
+            assertThat(result.get(key).isEmpty()).as(key).isFalse();
+        }
+        return result;
+    }
+
+    /** Import each form of the scenario into an empty dataset, and compare the data. */
+    private void assertSameAfterImport(String... keys) throws Exception {
+        var scenario = dataset;
+        var expected = content(keys);
+        for (var form : List.of("", CHAIN, FIRST)) {
+            dataset = scenario;
+            var archive = archive(form).body();
+            dataset = "copy-" + UUID.randomUUID();
+            assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+            var loaded = load(archive, "application/zip");
+            assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
+            content(keys).forEach((key, graph) -> assertThat(graph.isIsomorphicWith(expected.get(key))).as(form + " " + key).isTrue());
+        }
+        dataset = scenario;
+    }
+
+    private void makeScenario() throws Exception {
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
+                "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        var name = "scenario-" + UUID.randomUUID();
+        var created = send("POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\"," + DAY + "}", "Content-Type", "application/json");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        dataset = name;
+    }
+
+    // [utest->dsn~scenario-export~3]
+    @Test
+    void eachDifferenceCanStartFromTheFirstTime() throws Exception {
+        scenario();
+        var files = files(archive(FIRST));
+        assertThat(files).hasSize(7).containsKeys(EQ, id('b'), SSH1, TP, SV).doesNotContainKeys(SSH2, SSH3);
+        assertThat(files.values().stream().filter(file -> file.contains("dm:DifferenceModel"))).hasSize(2);
+        var second = fileWith(files, "dm:DifferenceModel", ">ssh hour 2<", ">ssh 1<", supersedes(SSH1), T2);
+        var third = fileWith(files, "dm:DifferenceModel", ">ssh hour 3<", ">ssh 1<", supersedes(SSH1), T3);
+
+        // The second time is the same model in the two forms with differences. The third time is not.
+        var chain = files(archive(CHAIN));
+        assertThat(chain.get(second)).isEqualTo(files.get(second));
+        var inChain = fileWith(chain, "dm:DifferenceModel", ">ssh hour 3<", ">ssh hour 2<", supersedes(second), T3);
+        assertThat(inChain).isNotEqualTo(third);
+        assertThat(files(archive(CHAIN + "&from=previous"))).isEqualTo(chain);
+        // Each form gives its own models again, also after an export of the other forms.
+        assertThat(files(archive("")).keySet()).containsExactlyInAnyOrder(EQ, id('b'), SSH1, SSH2, SSH3, TP, SV);
+        assertThat(files(archive(FIRST))).isEqualTo(files);
+        assertThat(files(archive(CHAIN))).isEqualTo(chain);
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&scenarioTime=" + T3 + mas(NORTH), null).body()).contains("FullModel rdf:about=\"urn:uuid:" + SSH3);
+        assertSameAfterImport("EQ:example.org_north:20260101T003000Z", "SSH:example.org_north:20260101T003000Z", "SSH:example.org_north:20260101T013000Z",
+                "SSH:example.org_north:20260101T023000Z", "TP:example.org_north:20260101T003000Z", "SV:example.org_north:20260101T003000Z");
+
+        // One lost hour has no effect on the hours after it.
+        var archive = archive(FIRST).body();
+        files.remove(second);
+        chain.remove(second);
+        dataset = "lost-" + UUID.randomUUID();
+        assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+        assertThat(load(zip(chain.values().toArray(String[]::new)), "application/zip").statusCode()).isBetween(400, 499);
+        load(files.values().toArray(String[]::new));
+        assertThat(hour(T3)).contains("ssh hour 3");
+        loadIntoNewDataset(archive);
+        // An export of the copy keeps the identifiers of the difference models, and the chain in the copy gets its own model.
+        assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&scenarioTime=" + T3 + mas(NORTH), null).body()).contains("urn:uuid:" + third);
+        makeScenario();
+        assertThat(files(archive(FIRST)).keySet()).contains(SSH1, second, third);
+        assertThat(files(archive(CHAIN)).keySet()).contains(SSH1, second).doesNotContain(third, inChain);
+    }
+
+    // [utest->dsn~scenario-export~3]
+    @Test
+    void theStartOfADifferenceMustBeCorrect() throws Exception {
+        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?from=first", null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?difference=false&from=previous", null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?difference=true&from=last", null), 400, "invalid");
+    }
+
+    // [utest->dsn~scenario-export~3]
+    @Test
+    void anAuthorityCanStartLaterAndMissHours() throws Exception {
+        var t4 = "2026-01-01T03:30:00Z";
+        loadNorth();
+        // The first authority has no data for the second hour, and the second authority has none for the first hour.
+        load(model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "north 3", EQ), model(id('6'), "SteadyStateHypothesis", NORTH, t4, 1, "north 4", EQ),
+                model(id('a'), "CoreEquipment", SOUTH, T2, 1, "south eq"), model(id('7'), "SteadyStateHypothesis", SOUTH, T2, 1, "south 2", id('a')),
+                model(id('8'), "SteadyStateHypothesis", SOUTH, T3, 1, "south 3", id('a')), model(id('9'), "SteadyStateHypothesis", SOUTH, t4, 1, "south 4", id('a')));
+        makeScenario();
+        var files = files(archive(FIRST));
+        assertThat(files).containsKeys(SSH1, id('7'));
+        assertThat(files.get(id('7'))).contains("md:FullModel");
+        assertThat(files.values().stream().filter(file -> file.contains("dm:DifferenceModel"))).hasSize(4);
+        fileWith(files, ">north 3<", ">ssh 1<", supersedes(SSH1));
+        fileWith(files, ">north 4<", ">ssh 1<", supersedes(SSH1));
+        fileWith(files, ">south 3<", ">south 2<", supersedes(id('7')));
+        fileWith(files, ">south 4<", ">south 2<", supersedes(id('7')));
+        assertSameAfterImport("SSH:example.org_north:20260101T003000Z", "SSH:example.org_north:20260101T023000Z", "SSH:example.org_north:20260101T033000Z",
+                "SSH:example.org_south:20260101T013000Z", "SSH:example.org_south:20260101T023000Z", "SSH:example.org_south:20260101T033000Z");
+    }
+
+    /** A model with the header of the newer specification. */
+    private static String dataset(String id, String time, String name) {
+        return CimXmlTest.dataset(id, "SSH", name).replace("http://example.org/border", NORTH).replace("2026-01-01T00:00:00Z", time);
+    }
+
+    // [utest->dsn~scenario-export~3]
+    @Test
+    void eachFormOfTheHeaderHasItsOwnFirstModel() throws Exception {
+        var t4 = "2026-01-01T03:30:00Z";
+        loadNorth();
+        load(dataset(SSH2, T2, "ssh hour 2"), model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "ssh hour 3", EQ), dataset(id('6'), t4, "ssh hour 4"));
+        makeScenario();
+        var files = files(archive(FIRST));
+        fileWith(files, "dm:DifferenceModel", ">ssh hour 3<", ">ssh 1<", supersedes(SSH1));
+        fileWith(files, "dcatcim:DifferenceSet", ">ssh hour 4<", ">ssh hour 2<", "previousVersion rdf:resource=\"urn:uuid:" + SSH2);
+        // In the chain, each model has a different form than the model before it.
+        assertThat(files(archive(CHAIN)).values()).noneMatch(file -> file.contains("dm:DifferenceModel") || file.contains("dcatcim:DifferenceSet"));
+        assertSameAfterImport("SSH:example.org_north:20260101T003000Z", "SSH:example.org_north:20260101T013000Z", "SSH:example.org_north:20260101T023000Z",
+                "SSH:example.org_north:20260101T033000Z");
     }
 
     // [utest->dsn~period-export~1]
@@ -241,7 +383,7 @@ class ExportTest extends GridTestBase {
         assertThat(profiles("2034-01-01T00:30:00Z")).containsExactlyInAnyOrder("EQ", "SSH");
     }
 
-    // [utest->dsn~scenario-export~2]
+    // [utest->dsn~scenario-export~3]
     @Test
     void oldResultsAreNotInTheArchive() throws Exception {
         scenario();

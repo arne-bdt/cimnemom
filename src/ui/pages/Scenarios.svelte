@@ -1,8 +1,8 @@
 <script>
-  import { Button, Checkbox, InlineLoading, InlineNotification, Modal, TextInput } from 'carbon-components-svelte'
+  import { Button, Checkbox, InlineLoading, InlineNotification, Modal, RadioButton, RadioButtonGroup, TextInput } from 'carbon-components-svelte'
   import { getSession, may } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
-  import { describeFile, runSteps, save, scenarioPath } from '../lib/files.js'
+  import { describeFile, runSteps, save, SCENARIO_FORMS, scenarioPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { defaultPeriod, problemOf, requestOf, toLocal, toUtc } from '../lib/scenarios.js'
   import { isEdit, readAuthor } from '../lib/session.js'
@@ -24,7 +24,7 @@
   let deleted = $state('')
   let typed = $state('')
   let exported = $state('')
-  let isDifference = $state(false)
+  let form = $state('full')
   const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.mas).filter(Boolean))].sort())
   const profiles = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.profile))].sort())
   const times = $derived(period ?? defaultPeriod(model.scenarioTimes(data.entries)))
@@ -69,7 +69,7 @@
     exported = ''
     const version = dataset === data.dataset ? model.versionParameters(selection.at) : {}
     return run([[`Export ${dataset}`, async () => {
-      const file = await download(scenarioPath(dataset, version, isDifference, chosen))
+      const file = await download(scenarioPath(dataset, version, form, chosen))
       save(file.name, file.content)
       return describeFile(file)
     }]])
@@ -105,8 +105,12 @@
 <Modal size="sm" open={Boolean(exported)} modalHeading={`Export ${exported}`} primaryButtonText="Export the scenario" secondaryButtonText="Cancel"
   on:click:button--secondary={() => { exported = '' }} on:close={() => { exported = '' }} on:submit={() => exported && exportScenario(exported)}>
   <p>The archive contains the CIMXML models of all times{exported === data.dataset ? `, from the version "${versionName(selection.at || 'branch=main', titles)}"` : ', from the branch main'}. Results that do not agree with their inputs are not in it.</p>
-  <Checkbox labelText="Only the first time as full models, then the difference from each time to the next one" bind:checked={isDifference} />
-  {#if isDifference}<p>The receiver must import the complete archive. The models of the later times get new identifiers.</p>{/if}
+  <RadioButtonGroup class="explained" orientation="vertical" legendText="Form of the models" bind:selected={form}>
+    {#each SCENARIO_FORMS as [key, name, text] (key)}
+      <RadioButton value={key}><svelte:fragment slot="labelChildren">{name} <span class="bx--form__helper-text">{text}</span></svelte:fragment></RadioButton>
+    {/each}
+  </RadioButtonGroup>
+  {#if form !== 'full'}<p>The models of the later times get new identifiers.</p>{/if}
   <InternalChoice profiles={getSession().internalProfiles} bind:chosen={internal} />
 </Modal>
 

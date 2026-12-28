@@ -253,7 +253,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     expect((await download).suggestedFilename()).toMatch(/\.cimxml\.zip$/)
     await done('Export')
   })
-  // [utest->dsn~ui-export~5]
+  // [utest->dsn~ui-export~6]
   await test.step('export the view for a different database', async () => {
     for (const format of ['jelly', 'jsonld']) {
       await page.getByLabel('Format').selectOption(format)
@@ -958,14 +958,23 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
   })
-  // [utest->dsn~ui-export~5]
+  // [utest->dsn~ui-export~6]
   await test.step('export a scenario', async () => {
+    const dialog = page.getByRole('dialog', { name: `Export ${one}` })
     await button(`Export ${one}`).click()
-    await page.getByText('Only the first time as full models').click()
-    const download = page.waitForEvent('download')
-    await button('Export the scenario').click()
-    expect((await download).suggestedFilename()).toBe(`${one}.cimxml.zip`)
-    await done(`Export ${one}`)
+    await expect(dialog.getByRole('radio')).toHaveCount(3)
+    await expect(dialog.getByRole('radio', { name: 'Only full models' })).toBeChecked()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    for (const [form, parameters] of [['Only full models', {}], ['Differences from the first time', { difference: 'true', from: 'first' }], ['Differences from the time before', { difference: 'true' }]]) {
+      await button(`Export ${one}`).click()
+      await dialog.getByText(form).click()
+      const [download, request] = await Promise.all([page.waitForEvent('download'), page.waitForRequest(/\/scenario\/cimxml/), button('Export the scenario').click()])
+      expect(download.suggestedFilename()).toBe(`${one}.cimxml.zip`)
+      const sent = Object.fromEntries(new URL(request.url()).searchParams)
+      expect([sent.difference, sent.from]).toEqual([parameters.difference, parameters.from])
+      await done(`Export ${one}`)
+      await expect(dialog).toBeHidden()
+    }
   })
   await test.step('compare them after a change', async () => {
     const context = { 'Content-Type': 'application/sparql-update' }

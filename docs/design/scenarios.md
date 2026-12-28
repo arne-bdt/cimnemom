@@ -128,7 +128,7 @@ Covers:
 Needs: impl, utest
 
 ### Archive of a Scenario
-`dsn~scenario-export~2`
+`dsn~scenario-export~3`
 
 Status: approved
 
@@ -139,13 +139,16 @@ For [internal profiles](login.md#internal-profiles), the parameter `internal` an
 Without a parameter, the identifiers follow the [usual rules](model-exchange.md#identifiers-of-an-export). With `difference=true`, the models with the same purpose, profile and authority are a series in the sequence of their times:
 
 - The first model is a full model.
-- Each later model is a difference model. It supersedes the model of the time before.
-- If a model of the series contains a blank node, the archive contains a full model, because a difference model cannot contain it.
+- Each later model is a difference model. The parameter `from` selects the model that it supersedes: with `previous`, the model of the time before, and with `first`, the first model. Without this parameter, the server uses `previous`.
+- A difference model cannot contain a blank node. If a model or the model that it supersedes contains one, the archive contains a full model.
+- A difference cannot change the [form of the header](model-exchange.md#two-forms-of-the-header). With `previous`, a model whose form is different from the form of the time before is a full model. With `first`, each form has its own first model.
 
-The receiver finds the base of a difference only through the superseded model. Thus a later model needs a new identifier if its header has a different predecessor. Models that depend on it then also get new identifiers. A repeated request gives the same models. Only this export uses them again. All other exports keep the usual identifiers.
+A series can start later than the scenario, and it can have no data for some times. Its first model is then the first one that exists.
+
+The receiver finds the base of a difference only through the superseded model. Thus a later model needs a new identifier if its header has a different predecessor. Models that depend on it then also get new identifiers. A repeated request gives the same models, also after an export with the other value of `from`. The model for the second time is the same with the two values, because it supersedes the same model. Only this export uses these models again. All other exports keep the usual identifiers.
 
 Covers:
-- `req~export-scenario~1`
+- `req~export-scenario~2`
 - `req~export-internal~1`
 
 Needs: impl, utest

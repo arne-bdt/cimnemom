@@ -29,12 +29,12 @@ test('without a login or without internal profiles, nothing is different', () =>
   expect([access.isInternal('OP'), access.internalOf(['OP']), access.isLimited(grant('*'))]).toEqual([false, [], false])
 })
 
-// [utest->dsn~ui-export~5]
+// [utest->dsn~ui-export~6]
 test('an export contains internal profiles only after a selection', () => {
   const context = new URLSearchParams({ mas: 'a' })
   expect(exportPath('/g', context, false, [], '', '', ['OP', 'TS'])).toBe('/g/cimxml?mas=a&internal=OP&internal=TS')
   expect(viewPath('/g', context, 'jelly', ['OP'])).toBe('/g/context/data?mas=a&format=jelly&internal=OP')
-  expect(scenarioPath('s', {}, false, ['OP'])).toBe('/s/scenario/cimxml?internal=OP')
+  expect(scenarioPath('s', {}, 'full', ['OP'])).toBe('/s/scenario/cimxml?internal=OP')
   expect(describeFile({ name: 'a.zip', content: { size: 1 }, leftOut: 2, internal: ['OP'] })).toBe('a.zip, 1 kB. 2 models are not in the file: outside the period, or not in agreement with the other data. The file does not contain the internal profile OP.')
 })
 
