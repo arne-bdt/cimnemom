@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "check-master-data",
+  "title": "Examine the master data",
+  "appliesTo": "MASTER_DATA",
+  "triggers": [{"type": "MANUAL"}],
+  "steps": [
+    {"id": "rules", "title": "Rules of the profiles", "task": "service/VALIDATE", "parameters": {"ruleSet": "profiles"},
+     "status": {"done": "Master data correct", "failed": "The master data has errors"}}
+  ]
+}

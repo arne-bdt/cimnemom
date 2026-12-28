@@ -74,7 +74,7 @@ class ScenarioTest extends GridTestBase {
         assertProblem(setResolutions("{}"), 400, "invalid");
     }
 
-    // [utest->dsn~scenario-copy~4]
+    // [utest->dsn~scenario-copy~5]
     @Test
     void copiesAModelThatHasOnlyAHeader() throws Exception {
         loadNorth();
@@ -84,7 +84,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(send("GET", "/" + name + "/models", null).body()).contains(SOUTH);
     }
 
-    // [utest->dsn~scenario-copy~4]
+    // [utest->dsn~scenario-copy~5]
     @Test
     void copiesTheDataOfThePeriod() throws Exception {
         loadHours();
@@ -119,7 +119,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(select("EQ", mas(NORTH) + "&scenarioTime=" + T2).body()).contains("eq").doesNotContain("only here");
     }
 
-    // [utest->dsn~scenario-copy~4]
+    // [utest->dsn~scenario-copy~5]
     @Test
     void copiesTheExternalNamesOfTheSelectedAuthorities() throws Exception {
         loadNorth();
@@ -138,7 +138,7 @@ class ScenarioTest extends GridTestBase {
         assertProblem(send("GET", "/" + north + "/names/GIS?mas=" + encode(SOUTH), null), 404, "not_found");
     }
 
-    // [utest->dsn~scenario-copy~4]
+    // [utest->dsn~scenario-copy~5]
     @Test
     void leavesOutProfilesAndOldResults() throws Exception {
         loadNorth();
@@ -153,7 +153,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(context("").get("missing").toString()).contains("cgmes:model:EQ");
     }
 
-    // [utest->dsn~scenario-copy~4]
+    // [utest->dsn~scenario-copy~5]
     @Test
     void usesAnEarlierVersion() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -165,7 +165,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(select("SSH", "").body()).isEqualTo("n\r\nssh 1\r\n");
     }
 
-    // [utest->dsn~scenario-copy~4]
+    // [utest->dsn~scenario-copy~5]
     @Test
     void rejectsIncorrectScenarios() throws Exception {
         loadNorth();

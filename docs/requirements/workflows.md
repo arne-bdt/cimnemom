@@ -5,7 +5,7 @@ The reasons and the later steps are in the study about [workflows](../studies/wo
 ### Definition of a Workflow
 `req~workflow-definition~1`
 
-Status: proposed
+Status: approved
 
 A workflow must be a list of a maximum of 50 steps. Each step must have one task. A step can name the steps before it, and tell if it needs their success or their failure. Steps without a connection must be able to operate at the same time.
 
@@ -21,7 +21,7 @@ Needs: dsn
 ### Workflows for Master Data and Scenarios
 `req~workflow-types~1`
 
-Status: proposed
+Status: approved
 
 A definition must tell if it is for master data or for scenarios. The server must reject the start in a dataset of the other type.
 

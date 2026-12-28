@@ -201,7 +201,7 @@ Needs: req
 ### Workflows
 `feat~workflows~1`
 
-Status: proposed
+Status: approved
 
 An administrator can describe a sequence of tasks for master data or for a scenario. The server then does these tasks without more work of a person, also after a stop of one of its parts.
 

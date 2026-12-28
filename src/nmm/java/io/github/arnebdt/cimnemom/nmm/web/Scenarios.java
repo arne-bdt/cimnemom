@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Makes scenarios. A scenario is a new dataset with a copy of the data for a period. */
-// [impl->dsn~scenario-copy~4]
+// [impl->dsn~scenario-copy~5]
 @RestController
 class Scenarios {
 

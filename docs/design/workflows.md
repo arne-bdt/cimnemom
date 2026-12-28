@@ -7,7 +7,7 @@ This is the first step, WF1, of the [study](../studies/workflows-and-modules.md#
 ### Definitions of Workflows
 `dsn~workflow-definitions~1`
 
-Status: proposed
+Status: approved
 
 The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. The service always reads the definitions from the branch `main`. A new scenario gets a copy of the graph.
 
@@ -59,7 +59,7 @@ Needs: impl, utest
 ### Types of Datasets for Workflows
 `dsn~workflow-types~1`
 
-Status: proposed
+Status: approved
 
 The member `appliesTo` is `MASTER_DATA` or `SCENARIO`. Each task tells the types in which it can operate:
 

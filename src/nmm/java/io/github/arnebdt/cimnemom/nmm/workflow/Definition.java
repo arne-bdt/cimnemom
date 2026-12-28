@@ -1,0 +1,486 @@
+package io.github.arnebdt.cimnemom.nmm.workflow;
+
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * One workflow. It contains only data: no script, no expression, no class name and no address.
+ *
+ * @param end  the names for persons, for the success and for the failure of a run
+ * @param json the text that a person saved
+ */
+// [impl->dsn~workflow-definitions~1]
+public record Definition(String name, String title, DatasetType appliesTo, Set<Trigger> triggers, List<Input> inputs, Duration timeLimit, List<Step> steps,
+                         Map<Outcome, String> end, JsonNode json) {
+
+    static final int MAX_STEPS = 50;
+    static final int MAX_SIZE = 256 * 1024;
+    static final Duration MAX_TIME = Duration.ofHours(24);
+    static final String COPY = "service/COPY";
+    static final String VALIDATE = "service/VALIDATE";
+    /** The names of modules that belong to the engine. */
+    static final Set<String> RESERVED = Set.of("service", "person");
+    private static final Set<String> FUNCTIONS = Set.of("POWER_FLOW", "OUTAGES", "CAPACITY");
+    private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
+    private static final Pattern INPUT = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,39}");
+
+    enum Trigger { MANUAL, NEW_SCENARIO }
+
+    enum InputType { TEXT, NUMBER, BOOLEAN, AUTHORITIES }
+
+    /** The end of a step that other steps can use as their condition. */
+    enum Outcome {
+        DONE, FAILED;
+
+        String text() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** A value that the user gives at the start. */
+    record Input(String name, String title, InputType type, JsonNode value) {
+    }
+
+    record After(String step, Set<Outcome> on) {
+    }
+
+    /**
+     * @param all      if true, a module must have a result for each scenario time
+     * @param attempts the number of attempts after technical failures
+     * @param status   the names for persons and for the history
+     */
+    record Step(String id, String title, String task, List<After> after, Map<String, JsonNode> parameters, JsonNode authorities, JsonNode resultAuthority, boolean all,
+                int attempts, Duration pause, Duration timeLimit, Map<Outcome, String> status) {
+
+        /** The module, or "service". */
+        String module() {
+            return task.substring(0, task.indexOf('/'));
+        }
+
+        String function() {
+            return task.substring(task.indexOf('/') + 1);
+        }
+    }
+
+    /** @param step the identifier of the step, or null */
+    public record Problem(String step, String text) {
+    }
+
+    /** The definition is not correct. */
+    public static final class ProblemsException extends VersionException {
+        private final transient List<Problem> problems;
+
+        ProblemsException(List<Problem> problems) {
+            super(Code.INVALID, problems.stream().limit(5).map(problem -> (problem.step() == null ? "" : "Step " + problem.step() + ": ") + problem.text())
+                    .collect(Collectors.joining(" ")));
+            this.problems = problems;
+        }
+
+        public List<Problem> problems() {
+            return problems;
+        }
+    }
+
+    int position(String id) {
+        for (int i = 0; i < steps.size(); i++) {
+            if (steps.get(i).id().equals(id)) {
+                return i;
+            }
+        }
+        throw new VersionException(Code.INVALID, "The workflow has no step " + id + ".");
+    }
+
+    /** Test if other work follows a failure of this step. */
+    boolean hasWorkAfterFailure(int position) {
+        var id = steps.get(position).id();
+        return steps.stream().flatMap(step -> step.after().stream()).anyMatch(after -> after.step().equals(id) && after.on().contains(Outcome.FAILED));
+    }
+
+    /** Read a definition that the service examined before. */
+    static Definition of(JsonNode json) {
+        return new Reader(null).read(json);
+    }
+
+    static Definition of(String text) {
+        return of(JsonMapper.shared().readTree(text));
+    }
+
+    /**
+     * Read a new definition.
+     *
+     * @param modules the names of the modules in the configuration
+     * @throws ProblemsException with all problems
+     */
+    static Definition of(JsonNode json, Set<String> modules) {
+        return new Reader(modules).read(json);
+    }
+
+    static boolean isName(String name) {
+        return name != null && NAME.matcher(name).matches();
+    }
+
+    /** The values of a run: the inputs of the user, and the constants of the definition for all others. */
+    Map<String, JsonNode> values(Map<String, JsonNode> given) {
+        var result = new LinkedHashMap<String, JsonNode>();
+        var all = given == null ? Map.<String, JsonNode>of() : given;
+        for (var name : all.keySet()) {
+            if (inputs.stream().noneMatch(input -> input.name().equals(name))) {
+                throw new VersionException(Code.INVALID, "The workflow " + this.name + " has no input " + name + ".");
+            }
+        }
+        for (var input : inputs) {
+            var value = all.get(input.name());
+            if (value == null || value.isNull()) {
+                value = input.value();
+            }
+            if (value == null) {
+                throw new VersionException(Code.INVALID, "The input " + input.name() + " is missing.");
+            }
+            if (!isType(value, input.type())) {
+                throw new VersionException(Code.INVALID, "The input " + input.name() + " must have the type " + input.type() + ".");
+            }
+            result.put(input.name(), value);
+        }
+        return result;
+    }
+
+    /** Replace a parameter that consists of {"input": "NAME"}. All other values stay. */
+    static JsonNode value(JsonNode parameter, Map<String, JsonNode> inputs) {
+        var name = reference(parameter);
+        return name == null ? parameter : inputs.get(name);
+    }
+
+    private static String reference(JsonNode value) {
+        return value instanceof ObjectNode object && object.size() == 1 && object.path("input").isString() ? object.get("input").asString() : null;
+    }
+
+    private static boolean isType(JsonNode value, InputType type) {
+        return isStorable(value) && switch (type) {
+            case TEXT -> value.isString();
+            case NUMBER -> value.isNumber();
+            case BOOLEAN -> value.isBoolean();
+            case AUTHORITIES -> value.isArray() && !value.isEmpty() && value.valueStream().allMatch(item -> item.isString() && !item.asString().isBlank());
+        };
+    }
+
+    /** PostgreSQL has no zero character, and JSON has no infinite number. */
+    private static boolean isStorable(JsonNode value) {
+        if (value.isContainer()) {
+            return value.propertyStream().allMatch(entry -> entry.getKey().indexOf('\0') < 0) && value.valueStream().allMatch(Definition::isStorable);
+        }
+        return value.isString() ? value.asString().indexOf('\0') < 0 : !value.isFloatingPointNumber() || Double.isFinite(value.asDouble());
+    }
+
+    /** Reads the JSON and collects all problems. After a problem, each value has a correct type, thus the examination continues. */
+    private static final class Reader {
+
+        /** Null if the service examined the definition before. */
+        private final Set<String> modules;
+        private final List<Problem> problems = new ArrayList<>();
+        private String step;
+
+        private Reader(Set<String> modules) {
+            this.modules = modules;
+        }
+
+        private void problem(String text) {
+            problems.add(new Problem(step, text));
+        }
+
+        private Definition read(JsonNode json) {
+            if (!(json instanceof ObjectNode root)) {
+                throw new ProblemsException(List.of(new Problem(null, "The definition must be a JSON object.")));
+            }
+            if (!isStorable(root) || root.toString().length() > MAX_SIZE) {
+                throw new ProblemsException(List.of(new Problem(null, "The definition contains a character or a number that the database cannot store, or it is larger than 256 kB.")));
+            }
+            members(root, "format", "name", "title", "appliesTo", "triggers", "inputs", "timeLimit", "steps", "end");
+            if (!root.path("format").isIntegralNumber() || !root.path("format").asString().equals("1")) {
+                problem("The member format must be 1.");
+            }
+            var name = text(root, "name", true);
+            if (!isName(name)) {
+                problem("The name must start with a small letter. It has a maximum of 40 small letters, digits and hyphens.");
+            }
+            var type = value(DatasetType.class, root.get("appliesTo"), "appliesTo");
+            var triggers = new HashSet<Trigger>();
+            for (var item : list(root, "triggers")) {
+                if (object(item, "Each trigger", "type") instanceof ObjectNode trigger) {
+                    var found = value(Trigger.class, trigger.get("type"), "type of a trigger");
+                    if (found != null && !triggers.add(found)) {
+                        problem("The trigger " + found + " occurs two times.");
+                    }
+                }
+            }
+            if (triggers.isEmpty()) {
+                problem("A workflow needs a trigger.");
+            }
+            var inputs = inputs(root);
+            var steps = steps(root, type, inputs.stream().collect(Collectors.toMap(Input::name, Input::type, (a, b) -> a)));
+            step = null;
+            if (steps.stream().anyMatch(item -> item.task().equals(COPY)) != triggers.contains(Trigger.NEW_SCENARIO)) {
+                problem("The step " + COPY + " and the trigger NEW_SCENARIO belong together. Use both or none.");
+            }
+            if (type == DatasetType.MASTER_DATA && triggers.contains(Trigger.NEW_SCENARIO)) {
+                problem("A workflow for master data has only the trigger MANUAL.");
+            }
+            var result = new Definition(name, text(root, "title", true), type, triggers, inputs, duration(root, "timeLimit", MAX_TIME, 1), steps, names(root, "end"), root);
+            if (!problems.isEmpty()) {
+                throw new ProblemsException(problems);
+            }
+            return result;
+        }
+
+        private List<Input> inputs(ObjectNode root) {
+            var result = new ArrayList<Input>();
+            for (var item : list(root, "inputs")) {
+                if (!(object(item, "Each input", "name", "title", "type", "default") instanceof ObjectNode input)) {
+                    continue;
+                }
+                var name = text(input, "name", true);
+                if (!INPUT.matcher(name).matches() || result.stream().anyMatch(other -> other.name().equals(name))) {
+                    problem("The name of the input \"" + name + "\" is not correct, or it occurs two times.");
+                }
+                var type = value(InputType.class, input.get("type"), "type of the input " + name);
+                var value = input.get("default");
+                if (value != null && type != null && !isType(value, type)) {
+                    problem("The default of the input " + name + " does not have the type " + type + ".");
+                }
+                result.add(new Input(name, input.has("title") ? text(input, "title", false) : name, type, value));
+            }
+            return result;
+        }
+
+        private List<Step> steps(ObjectNode root, DatasetType type, Map<String, InputType> inputs) {
+            var result = new ArrayList<Step>();
+            var items = list(root, "steps");
+            if (items.isEmpty() || items.size() > MAX_STEPS) {
+                problem("A workflow has 1 to " + MAX_STEPS + " steps.");
+                return result;
+            }
+            var ids = new HashMap<String, Integer>();
+            for (int i = 0; i < items.size(); i++) {
+                step = items.get(i).path("id").isString() && !items.get(i).get("id").asString().isEmpty() ? items.get(i).get("id").asString() : "number " + (i + 1);
+                if (object(items.get(i), "Each step", "id", "title", "task", "after", "parameters", "authorities", "resultAuthority", "require", "attempts", "pause", "timeLimit",
+                        "status") instanceof ObjectNode item) {
+                    var id = item.path("id").isString() ? item.get("id").asString() : "";
+                    if (!isName(id)) {
+                        problem("The identifier must start with a small letter. It has a maximum of 40 small letters, digits and hyphens.");
+                    } else if (ids.put(id, i) != null) {
+                        problem("The identifier occurs two times.");
+                    }
+                    result.add(step(item, id, type, inputs));
+                }
+            }
+            for (var item : result) {
+                step = item.id();
+                var before = new HashSet<String>();
+                for (var after : item.after()) {
+                    if (!ids.containsKey(after.step()) || !before.add(after.step())) {
+                        problem("The step before it, \"" + after.step() + "\", does not exist or occurs two times.");
+                    } else if (after.on().contains(Outcome.FAILED) && result.stream().anyMatch(other -> other.id().equals(after.step()) && other.task().equals(COPY))) {
+                        problem("No step can follow a failure of the copy, because there is no data.");
+                    }
+                }
+                if (item.task().equals(COPY) ? item != result.getFirst() || !item.after().isEmpty() : item.after().isEmpty() && result.getFirst().task().equals(COPY)) {
+                    problem("The step with the task " + COPY + " must be the first one, and all others must follow it.");
+                }
+            }
+            if (problems.isEmpty()) {
+                checkLoops(result);
+            }
+            return result;
+        }
+
+        private Step step(ObjectNode item, String id, DatasetType type, Map<String, InputType> inputs) {
+            var task = text(item, "task", true);
+            checkTask(task, type);
+            var after = new ArrayList<After>();
+            for (var entry : list(item, "after")) {
+                if (object(entry, "Each entry of after", "step", "on") instanceof ObjectNode condition) {
+                    var on = new HashSet<Outcome>();
+                    for (var value : list(condition, "on")) {
+                        if (value.isString() && List.of("done", "failed").contains(value.asString())) {
+                            on.add(value.asString().equals("done") ? Outcome.DONE : Outcome.FAILED);
+                        } else {
+                            problem("The member on contains only \"done\" and \"failed\".");
+                        }
+                    }
+                    if (condition.has("on") && on.isEmpty()) {
+                        problem("The member on needs a value.");
+                    }
+                    after.add(new After(text(condition, "step", true), on.isEmpty() ? Set.of(Outcome.DONE) : on));
+                }
+            }
+            var parameters = new LinkedHashMap<String, JsonNode>();
+            if (item.get("parameters") instanceof ObjectNode values) {
+                values.propertyStream().forEach(entry -> parameters.put(entry.getKey(), entry.getValue()));
+            } else if (item.has("parameters")) {
+                problem("The member parameters must be an object.");
+            }
+            parameters.forEach((name, value) -> checkParameter(name, value, inputs));
+            if (task.equals(COPY) && !parameters.isEmpty() || task.equals(VALIDATE) && !parameters.keySet().equals(Set.of("ruleSet"))) {
+                problem(task.equals(COPY) ? "This task has no parameters." : "This task needs exactly the parameter ruleSet.");
+            } else if (task.equals(VALIDATE) && !isType(parameters.get("ruleSet"), InputType.TEXT) && inputs.get(reference(parameters.get("ruleSet"))) != InputType.TEXT) {
+                problem("The parameter ruleSet must be a text.");
+            }
+            boolean isModule = !task.startsWith("service/");
+            var authorities = authority(item, "authorities", InputType.AUTHORITIES, inputs, !task.equals(COPY));
+            var result = authority(item, "resultAuthority", InputType.TEXT, inputs, isModule);
+            var require = item.get("require");
+            if (require != null && (!isModule || !require.isString() || !List.of("ALL", "ONE").contains(require.asString()))) {
+                problem("The member require is ALL or ONE. Only a module can have it.");
+            }
+            int attempts = 1;
+            if (item.has("attempts")) {
+                var value = item.get("attempts");
+                if (value.isIntegralNumber() && value.canConvertToInt() && value.asInt() >= 1 && value.asInt() <= 10) {
+                    attempts = value.asInt();
+                } else {
+                    problem("The member attempts must be a number from 1 to 10.");
+                }
+            }
+            var pause = item.has("pause") ? duration(item, "pause", MAX_TIME, 0) : Duration.ofSeconds(10);
+            var limit = item.has("timeLimit") ? duration(item, "timeLimit", MAX_TIME, 1) : Duration.ofHours(1);
+            return new Step(id, text(item, "title", true), task, after, parameters, authorities, result, require == null || !require.asString("").equals("ONE"), attempts, pause, limit,
+                    names(item, "status"));
+        }
+
+        // [impl->dsn~workflow-types~1]
+        private void checkTask(String task, DatasetType type) {
+            if (task.equals(VALIDATE)) {
+                return;
+            }
+            var parts = task.split("/", -1);
+            boolean isModule = parts.length == 2 && !RESERVED.contains(parts[0]) && FUNCTIONS.contains(parts[1]) && (modules == null || modules.contains(parts[0]));
+            if (!isModule && !task.equals(COPY)) {
+                problem("The task \"" + task + "\" does not exist, or its module is not in the configuration.");
+            } else if (type == DatasetType.MASTER_DATA) {
+                problem(isModule ? "A calculation needs data with times, and master data has none. Make a scenario, and calculate there."
+                        : "The task " + COPY + " is only for a scenario.");
+            }
+        }
+
+        private void checkParameter(String name, JsonNode value, Map<String, InputType> inputs) {
+            if (value.isNull()) {
+                problem("The parameter " + name + " has no value.");
+            } else if (value.isContainer()) {
+                var input = reference(value);
+                if (input == null) {
+                    problem("The parameter " + name + " must be a constant or {\"input\": \"NAME\"}.");
+                } else if (!inputs.containsKey(input)) {
+                    problem("The input " + input + " does not exist.");
+                }
+            }
+        }
+
+        private JsonNode authority(ObjectNode item, String name, InputType type, Map<String, InputType> inputs, boolean isPermitted) {
+            var value = item.get(name);
+            if (value == null) {
+                return null;
+            }
+            if (!isPermitted) {
+                problem("The task does not use the member " + name + ".");
+            } else if (!isType(value, type) && (reference(value) == null || inputs.get(reference(value)) != type)) {
+                problem("The member " + name + " must have the type " + type + ", or name an input of this type.");
+            }
+            return value;
+        }
+
+        private void checkLoops(List<Step> steps) {
+            var done = new HashSet<String>();
+            for (int before = -1; before != done.size(); ) {
+                before = done.size();
+                steps.stream().filter(item -> item.after().stream().allMatch(after -> done.contains(after.step()))).forEach(item -> done.add(item.id()));
+            }
+            steps.stream().filter(item -> !done.contains(item.id())).forEach(item -> problems.add(new Problem(item.id(), "The step is in a loop, or after a loop.")));
+        }
+
+        private void members(ObjectNode node, String... names) {
+            var known = Set.of(names);
+            node.propertyStream().map(Map.Entry::getKey).filter(name -> !known.contains(name)).forEach(name -> problem("The member \"" + name + "\" is not known."));
+        }
+
+        private ObjectNode object(JsonNode node, String what, String... names) {
+            if (node instanceof ObjectNode object) {
+                members(object, names);
+                return object;
+            }
+            problem(what + " must be an object.");
+            return null;
+        }
+
+        private List<JsonNode> list(ObjectNode node, String name) {
+            if (node.get(name) instanceof ArrayNode array) {
+                return array.valueStream().toList();
+            }
+            if (node.has(name)) {
+                problem("The member " + name + " must be a list.");
+            }
+            return List.of();
+        }
+
+        private String text(ObjectNode node, String name, boolean isNecessary) {
+            var value = node.get(name);
+            if (value == null ? isNecessary : !value.isString() || value.asString().isBlank() || value.asString().length() > 1000) {
+                problem("The member " + name + " must be a text with a maximum of 1000 characters.");
+                return "";
+            }
+            return value == null ? "" : value.asString().strip();
+        }
+
+        private Map<Outcome, String> names(ObjectNode node, String name) {
+            var result = new HashMap<Outcome, String>();
+            if (node.has(name) && object(node.get(name), "The member " + name, "done", "failed") instanceof ObjectNode names) {
+                for (var outcome : Outcome.values()) {
+                    if (names.has(outcome.text())) {
+                        result.put(outcome, text(names, outcome.text(), true));
+                    }
+                }
+            }
+            return result;
+        }
+
+        private <E extends Enum<E>> E value(Class<E> type, JsonNode value, String what) {
+            for (var constant : type.getEnumConstants()) {
+                if (value != null && value.isString() && value.asString().equals(constant.name())) {
+                    return constant;
+                }
+            }
+            problem("The " + what + " must be one of " + List.of(type.getEnumConstants()).stream().map(Enum::name).collect(Collectors.joining(", ")) + ".");
+            return null;
+        }
+
+        private Duration duration(ObjectNode node, String name, Duration maximum, long minimum) {
+            if (!node.has(name)) {
+                return maximum;
+            }
+            try {
+                var value = node.get(name).isString() ? Duration.parse(node.get(name).asString()) : null;
+                if (value != null && value.compareTo(Duration.ofSeconds(minimum)) >= 0 && value.compareTo(maximum) <= 0) {
+                    return value;
+                }
+            } catch (DateTimeException | ArithmeticException e) {
+                // The message below is sufficient.
+            }
+            problem("The member " + name + " must be a duration such as PT30M, with a maximum of 24 hours.");
+            return maximum;
+        }
+    }
+}

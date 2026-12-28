@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
+import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
@@ -36,7 +37,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.springframework.stereotype.Component;
 
 /** Copies the data of a period into a new dataset. It uses the permissions of the present user. */
-// [impl->dsn~scenario-copy~4]
+// [impl->dsn~scenario-copy~5]
 // [impl->dsn~scenario-permissions~1]
 @Component
 public class ScenarioCopy {
@@ -62,8 +63,8 @@ public class ScenarioCopy {
     public record Prepared(Scenario scenario, UUID id, String source, GraphCopies content, List<Register.Entry> models) {
     }
 
-    /** The shapes and their settings. */
-    private static final List<String> COPIED = List.of(ProfileCatalog.SHAPES, ProfileDescription.START, RuleSets.GRAPH.getURI());
+    /** The shapes and their settings, and the workflows. */
+    private static final List<String> COPIED = List.of(ProfileCatalog.SHAPES, ProfileDescription.START, RuleSets.GRAPH.getURI(), WorkflowTexts.GRAPH.getURI());
 
     private final Users users;
     private final StoreClient store;
@@ -145,7 +146,7 @@ public class ScenarioCopy {
     }
 
     /** The store copies the data. This service makes only the information about the data. */
-    // [impl->dsn~scenario-copy~4]
+    // [impl->dsn~scenario-copy~5]
     private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();

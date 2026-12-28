@@ -1,0 +1,78 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The definitions of workflows, with a login. */
+// [utest->dsn~workflow-definitions~1]
+@TestPropertySource(properties = "nmm.modules.powsybl=http://localhost:1")
+class WorkflowDefinitionTest extends PermissionTestBase {
+
+    private HttpResponse<String> save(String user, String name, String text) throws Exception {
+        return as(user, "PUT", "/" + dataset + "/workflows/" + name, text, "Content-Type", JSON);
+    }
+
+    private static String example(String name) throws Exception {
+        return Files.readString(Path.of("src/demo/workflows", name + ".json"));
+    }
+
+    @Test
+    void anAdministratorSavesADefinition() throws Exception {
+        assertThat(json(as(READER, "GET", "/" + dataset + "/workflows", null)).get("workflows")).isEmpty();
+        assertDenied(save(ANNA, "check-master-data", example("check-master-data")));
+        assertThat(save(ADMIN, "check-master-data", example("check-master-data")).statusCode()).isEqualTo(201);
+        assertThat(save(ADMIN, "check-master-data", example("check-master-data")).statusCode()).isEqualTo(204);
+        assertThat(save(ADMIN, "prepare-scenario", example("prepare-scenario")).statusCode()).isEqualTo(201);
+        var found = json(as(READER, "GET", "/" + dataset + "/workflows", null));
+        assertThat(found.get("type").asString()).isEqualTo("MASTER_DATA");
+        assertThat(found.get("workflows")).hasSize(2);
+        assertThat(found.get("workflows").get(0).get("definition")).isEqualTo(json2(example("check-master-data")));
+        assertThat(found.get("workflows").get(0).has("problems")).isFalse();
+
+        assertProblem(save(ADMIN, "other", example("check-master-data")), 400, "invalid");
+        var wrong = save(ADMIN, "prepare-scenario", example("prepare-scenario").replace("\"SCENARIO\"", "\"MASTER_DATA\""));
+        assertProblem(wrong, 400, "invalid");
+        assertThat(json2(wrong.body()).get("problems").toString()).contains("\"step\":\"powerflow\"", "Make a scenario");
+        assertProblem(as(ADMIN, "PUT", "/" + dataset + "/workflows/x?branch=work", example("check-master-data"), "Content-Type", JSON), 400, "invalid");
+
+        assertDenied(as(ANNA, "DELETE", "/" + dataset + "/workflows/check-master-data", null));
+        assertThat(as(ADMIN, "DELETE", "/" + dataset + "/workflows/check-master-data", null).statusCode()).isEqualTo(201);
+        assertProblem(as(ADMIN, "DELETE", "/" + dataset + "/workflows/check-master-data", null), 404, "not_found");
+    }
+
+    private static tools.jackson.databind.JsonNode json2(String text) {
+        return tools.jackson.databind.json.JsonMapper.shared().readTree(text);
+    }
+
+    /** The graph is a setting. Thus a SPARQL update cannot avoid the right. */
+    @Test
+    void anUpdateCannotAvoidTheRight() throws Exception {
+        branch(ANNA, "work");
+        var update = "INSERT DATA { GRAPH <cgmes:workflows> { <cgmes:workflow:x> <https://arne-bdt.github.io/cimnemom/vocabulary#definition> \"%s\" } }";
+        assertDenied(update(ANNA, "work", update.formatted("{}")));
+        // An administrator can write an incorrect text. The page must show it.
+        assertThat(update(ADMIN, "main", update.formatted("{")).statusCode()).isEqualTo(201);
+        var found = json(as(READER, "GET", "/" + dataset + "/workflows", null)).get("workflows").get(0);
+        assertThat(found.get("definition").asString()).isEqualTo("{");
+        assertThat(found.get("problems")).hasSize(1);
+    }
+
+    /** A scenario gets the workflows of its source. */
+    // [utest->dsn~scenario-copy~5]
+    @Test
+    void aScenarioContainsTheWorkflows() throws Exception {
+        loadSecret();
+        save(ADMIN, "prepare-scenario", example("prepare-scenario"));
+        var name = "scenario-" + UUID.randomUUID();
+        json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\"}", "Content-Type", JSON));
+        var found = json(as(BOSS, "GET", "/" + name + "/workflows", null));
+        assertThat(found.get("type").asString()).isEqualTo("SCENARIO");
+        assertThat(found.get("workflows").get(0).get("name").asString()).isEqualTo("prepare-scenario");
+    }
+}

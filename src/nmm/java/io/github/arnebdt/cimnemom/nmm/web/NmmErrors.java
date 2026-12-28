@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
+import io.github.arnebdt.cimnemom.nmm.workflow.Definition;
 import io.github.arnebdt.cimnemom.web.Errors;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
@@ -67,6 +68,15 @@ class NmmErrors extends Errors {
         var problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, "rules", e.getMessage());
         problem.setProperty("commit", e.commit());
         problem.setProperty("validations", e.reports().stream().map(ValidationLog.Report::id).toList());
+        return send(problem, response, e);
+    }
+
+    /** Each problem of a workflow has its step, thus a page can show all of them. */
+    // [impl->dsn~workflow-definitions~1]
+    @ExceptionHandler
+    ResponseEntity<Object> workflow(Definition.ProblemsException e, HttpServletResponse response) {
+        var problem = problem(HttpStatus.BAD_REQUEST, "invalid", e.getMessage());
+        problem.setProperty("problems", e.problems());
         return send(problem, response, e);
     }
 

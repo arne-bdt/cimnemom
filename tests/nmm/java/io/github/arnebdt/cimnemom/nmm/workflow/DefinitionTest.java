@@ -1,0 +1,160 @@
+package io.github.arnebdt.cimnemom.nmm.workflow;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Problem;
+import io.github.arnebdt.cimnemom.nmm.workflow.Definition.ProblemsException;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+// [utest->dsn~workflow-definitions~1]
+class DefinitionTest {
+
+    private static final Set<String> MODULES = Set.of("powsybl");
+    private static final String CORRECT = """
+            {"format":1,"name":"w","title":"T","appliesTo":"SCENARIO","triggers":[{"type":"MANUAL"}],"inputs":[{"name":"set","title":"Set","type":"TEXT"}],
+             "steps":[{"id":"a","title":"A","task":"service/VALIDATE","parameters":{"ruleSet":"x"}},
+                      {"id":"b","title":"B","task":"powsybl/POWER_FLOW","after":[{"step":"a","on":["done"]}],"attempts":2,"pause":"PT0S"}],"end":{"done":"D"}}""";
+
+    static JsonNode json(String text) {
+        return JsonMapper.shared().readTree(text);
+    }
+
+    static List<Problem> problems(String text) {
+        try {
+            Definition.of(json(text), MODULES);
+            return List.of();
+        } catch (ProblemsException e) {
+            return e.problems();
+        }
+    }
+
+    /** Error 6 of the prototype: a new rule rejected all definitions. */
+    @Test
+    void theExamplesAreCorrect() throws IOException {
+        for (var name : List.of("prepare-scenario", "check-master-data")) {
+            assertThat(problems(Files.readString(Path.of("src/demo/workflows", name + ".json")))).as(name).isEmpty();
+        }
+        var design = Files.readString(Path.of("docs/design/workflows.md"));
+        int start = design.indexOf("```json") + 7;
+        assertThat(problems(design.substring(start, design.indexOf("```", start)))).isEmpty();
+        assertThat(problems(CORRECT)).isEmpty();
+        var read = Definition.of(CORRECT);
+        assertThat(read.steps().get(1).pause()).isZero();
+        assertThat(read.steps().get(0).timeLimit()).isEqualTo(Duration.ofHours(1));
+        assertThat(read.timeLimit()).isEqualTo(Duration.ofHours(24));
+        assertThat(Definition.of(read.json().toString())).isEqualTo(read);
+    }
+
+    /** Errors 5 and 7 of the prototype. The columns are: a part of the correct text, its replacement, the step, and a part of the message. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '\'', nullValues = "-", value = {
+            "\"format\":1 | \"format\":2 | - | format",
+            "\"format\":1 | \"format\":1.0 | - | format",
+            "\"format\":1, | \"format\":1,\"script\":\"x\", | - | script",
+            "\"name\":\"w\" | \"name\":\"W x\" | - | name",
+            "\"title\":\"T\" | \"title\":null | - | title",
+            "\"title\":\"T\" | \"title\":\"a\\u0000b\" | - | cannot store",
+            "\"SCENARIO\" | \"scenario\" | - | appliesTo",
+            "\"SCENARIO\" | null | - | appliesTo",
+            "[{\"type\":\"MANUAL\"}] | [] | - | trigger",
+            "[{\"type\":\"MANUAL\"}] | [null] | - | trigger",
+            "[{\"type\":\"MANUAL\"}] | [{\"type\":\"MANUAL\"},{\"type\":\"NEW_SCENARIO\"}] | - | belong together",
+            "\"type\":\"TEXT\" | \"type\":\"TEXT\",\"default\":5 | - | default",
+            "\"name\":\"set\" | \"name\":\"\" | - | input",
+            "\"title\":\"A\", | '' | a | title",
+            "\"title\":\"A\" | \"title\":\"A\",\"url\":\"http://x\" | a | url",
+            "\"id\":\"b\" | \"id\":\"a\" | a | two times",
+            "\"id\":\"b\" | \"id\":5 | number 2 | identifier",
+            "service/VALIDATE | service/EXECUTE | a | does not exist",
+            "service/VALIDATE | service/COPY | a | parameters",
+            "powsybl/POWER_FLOW | sparlectra/POWER_FLOW | b | configuration",
+            "powsybl/POWER_FLOW | powsybl/POWER_FLOW/x | b | does not exist",
+            "powsybl/POWER_FLOW | person/POWER_FLOW | b | does not exist",
+            "{\"ruleSet\":\"x\"} | {} | a | ruleSet",
+            "{\"ruleSet\":\"x\"} | {\"ruleSet\":null} | a | value",
+            "{\"ruleSet\":\"x\"} | {\"ruleSet\":{\"input\":\"none\"}} | a | none",
+            "{\"ruleSet\":\"x\"} | {\"ruleSet\":{\"input\":\"set\",\"or\":1}} | a | constant",
+            "{\"ruleSet\":\"x\"} | [] | a | object",
+            "\"step\":\"a\" | \"step\":\"c\" | b | \"c\"",
+            "\"step\":\"a\" | \"step\":\"b\" | b | loop",
+            "[\"done\"] | [] | b | value",
+            "[\"done\"] | [\"other\"] | b | done",
+            "[{\"step\":\"a\",\"on\":[\"done\"]}] | [null] | b | object",
+            "\"attempts\":2 | \"attempts\":0 | b | attempts",
+            "\"attempts\":2 | \"attempts\":99999999999999999999 | b | attempts",
+            "\"attempts\":2 | \"attempts\":1e999 | - | cannot store",
+            "\"attempts\":2 | \"attempts\":2,\"require\":\"SOME\" | b | require",
+            "\"attempts\":2 | \"attempts\":2,\"authorities\":[] | b | authorities",
+            "\"attempts\":2 | \"attempts\":2,\"resultAuthority\":[\"a\"] | b | resultAuthority",
+            "\"PT0S\" | \"PT-1S\" | b | pause",
+            "\"PT0S\" | \"PT999999999999H\" | b | pause",
+            "\"PT0S\" | \"PT99999999999999999999H\" | b | pause",
+            "\"PT0S\" | 5 | b | pause",
+            "\"pause\":\"PT0S\" | \"timeLimit\":\"PT0S\" | b | timeLimit",
+            "\"pause\":\"PT0S\" | \"timeLimit\":\"P2D\" | b | timeLimit",
+            "{\"done\":\"D\"} | {\"ended\":\"D\"} | - | ended",
+            "{\"done\":\"D\"} | {\"done\":null} | - | done"})
+    void eachIncorrectDefinitionHasAProblemWithItsStep(String part, String replacement, String step, String message) {
+        assertThat(CORRECT).contains(part);
+        assertThat(problems(CORRECT.replace(part, replacement))).anySatisfy(problem -> {
+            assertThat(problem.step()).isEqualTo(step);
+            assertThat(problem.text()).contains(message);
+        });
+    }
+
+    @Test
+    void theProblemsAreTogether() {
+        assertThat(problems(CORRECT.replace("\"title\":\"T\"", "\"title\":1").replace("\"title\":\"A\"", "\"title\":1").replace("\"attempts\":2", "\"attempts\":11"))).hasSize(3);
+        assertThat(problems("[]")).hasSize(1);
+        assertThat(problems("null")).hasSize(1);
+        assertThat(problems("{}")).hasSizeGreaterThan(3);
+        assertThat(problems(CORRECT.replace("\"T\"", "\"" + "x".repeat(300_000) + "\""))).hasSize(1);
+        assertThat(problems(CORRECT.replaceAll("(?s)\\[\\{\"id\".*}],\"end\"", "[" + "null,".repeat(50) + "null],\"end\""))).anyMatch(problem -> problem.text().contains("50 steps"));
+    }
+
+    // [utest->dsn~workflow-types~1]
+    @Test
+    void aCalculationNeedsAScenario() {
+        assertThat(problems(CORRECT.replace("SCENARIO", "MASTER_DATA"))).singleElement().satisfies(problem -> {
+            assertThat(problem.step()).isEqualTo("b");
+            assertThat(problem.text()).contains("Make a scenario");
+        });
+        var copy = """
+                {"format":1,"name":"w","title":"T","appliesTo":"%s","triggers":[%s],"steps":[%s]}""";
+        var first = "{\"id\":\"c\",\"title\":\"C\",\"task\":\"service/COPY\"}";
+        var rules = "{\"id\":\"a\",\"title\":\"A\",\"task\":\"service/VALIDATE\",\"parameters\":{\"ruleSet\":\"x\"}%s}";
+        var trigger = "{\"type\":\"NEW_SCENARIO\"}";
+        assertThat(problems(copy.formatted("SCENARIO", trigger, first))).isEmpty();
+        assertThat(problems(copy.formatted("MASTER_DATA", trigger, first))).extracting(Problem::step).containsExactlyInAnyOrder("c", null);
+        assertThat(problems(copy.formatted("SCENARIO", "{\"type\":\"MANUAL\"}", first))).hasSize(1);
+        assertThat(problems(copy.formatted("SCENARIO", trigger, first + "," + rules.formatted("")))).extracting(Problem::step).containsExactly("a");
+        assertThat(problems(copy.formatted("SCENARIO", trigger, first + "," + rules.formatted(",\"after\":[{\"step\":\"c\",\"on\":[\"failed\"]}]")))).extracting(Problem::step).containsExactly("a");
+        assertThat(problems(copy.formatted("SCENARIO", trigger, rules.formatted("") + "," + first))).extracting(Problem::step).contains("c");
+    }
+
+    @Test
+    void examinesTheInputs() {
+        var definition = Definition.of(json(CORRECT.replace("\"type\":\"TEXT\"}", "\"type\":\"TEXT\"},{\"name\":\"n\",\"type\":\"NUMBER\",\"default\":2},{\"name\":\"mas\",\"type\":\"AUTHORITIES\",\"default\":[\"x\"]}")), MODULES);
+        assertThat(definition.values(Map.of("set", json("\"s\""))).toString()).isEqualTo("{set=\"s\", n=2, mas=[\"x\"]}");
+        for (var wrong : List.of("{}", "{\"set\":5}", "{\"set\":\"a\\u0000\"}", "{\"set\":\"a\",\"n\":\"2\"}", "{\"set\":\"a\",\"other\":1}", "{\"set\":\"a\",\"mas\":[]}", "{\"set\":\"a\",\"mas\":[1]}")) {
+            var values = json(wrong).propertyStream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+            assertThatThrownBy(() -> definition.values(values)).as(wrong).isInstanceOf(VersionException.class);
+        }
+        // A text that looks like code stays a text.
+        assertThat(Definition.value(json("\"${input.set}\""), Map.of()).asString()).isEqualTo("${input.set}");
+        assertThat(Definition.value(json("{\"input\":\"set\"}"), Map.of("set", json("7"))).asInt()).isEqualTo(7);
+    }
+}

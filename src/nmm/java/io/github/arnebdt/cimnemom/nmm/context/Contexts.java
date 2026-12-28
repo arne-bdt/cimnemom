@@ -129,7 +129,7 @@ public class Contexts {
      *
      * @param end the first time after the period
      */
-    // [impl->dsn~scenario-copy~4]
+    // [impl->dsn~scenario-copy~5]
     public Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         var access = users.forReading(dataset);
         var newest = sources.cache().of(dataset, commit);

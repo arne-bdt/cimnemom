@@ -58,6 +58,7 @@ The key of working data contains the short name of the [schema](schemas.md), the
 | `cgmes:shapes:NAME` | A [set of shapes](web-interface-validation.md#sets-of-shapes-on-the-rules-page) |
 | `cgmes:names:GIS:belgovia.bo_CGMES` | The [names in a different system](external-names.md) |
 | `cgmes:time-resolutions`, `cgmes:scenario` | The settings and the origin of a [scenario](scenarios.md) |
+| `cgmes:workflows` | The definitions of the [workflows](workflows.md#definitions-of-workflows) |
 
 A boundary has the starts `cgmes:boundary:` and `cgmes:boundary-info:`. Common data has the starts `cgmes:common:` and `cgmes:common-info:`. In a [context](contexts.md), the short names apply:
 
