@@ -1,0 +1,10 @@
+# data: profiles
+PREFIX dcat: <http://www.w3.org/ns/dcat#>
+PREFIX prof: <http://www.w3.org/ns/dx/prof/>
+
+SELECT ?profile ?needs
+WHERE {
+  GRAPH ?description { ?p dcat:keyword ?profile ; prof:isProfileOf ?other }
+  GRAPH ?otherDescription { ?other dcat:keyword ?needs }
+}
+ORDER BY ?profile ?needs

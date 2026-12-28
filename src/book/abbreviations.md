@@ -47,6 +47,7 @@ The short words of this book and of the ENTSO-E documents, with the page that ex
 | NC | Network code | A European regulation. The network code profiles are [not in this book](./not-covered). |
 | RDF | Resource Description Framework | [Facts as triples](./what-is-rdf) |
 | RDFS | RDF Schema | The language of the [dictionaries](./dictionary) |
+| DX-PROF | Profiles Vocabulary of the W3C, from its group for the exchange of datasets (DX) | [What does "valid" mean?](./validity#who-tells-you-which-graphs) |
 | SHACL | Shapes Constraint Language | [Rules for data](./validate-the-breakers) |
 | SPARQL | SPARQL Protocol and RDF Query Language | [Questions to data](./find-the-breakers). The first letter really stands for the word itself. |
 | UUID | Universally unique identifier | The long random number in an mRID |

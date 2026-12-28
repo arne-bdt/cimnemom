@@ -1,0 +1,706 @@
+# ENTSO-E Application Profiles Library, https://github.com/entsoe/CGMES-AP, licence Apache 2.0. See LICENSE.txt.
+# Source: commit e96dd4e323b1e2236e141dd03bf9adea81672e00. tools/book_data.py changed the format from RDF/XML to TriG.
+@prefix cgmes: <cgmes:> .
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix cims: <http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#> .
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix eu: <http://iec.ch/TC57/CIM100-European#> .
+@prefix md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> .
+@prefix nc: <https://cim4.eu/ns/nc#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix uml: <http://iec.ch/TC57/NonStandard/UML#> .
+@prefix uuid: <urn:uuid:> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+cgmes:profile:EQ {
+<http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Core Equipment Vocabulary" ;
+  dcterms:description "This vocabulary is describing the core equipment profile from IEC 61970-600-2." ;
+  dcat:keyword "EQ" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "EQ" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "b30f9e9a-7305-454b-a509-d28e5651d662" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-301/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-452/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-452/3.0>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-600-1/3.0>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-600-2/3.0>, <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/Constraints/3.0>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/Constraints/3.0>, <http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-600/notSolved/3.0> .
+<http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Equipment-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Core Equipment Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-301/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_Equipment-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 Equipment-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_Equipment-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 Equipment-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_EquipmentBoundary-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 EquipmentBoundary-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_EquipmentBoundary-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 EquipmentBoundary-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-452/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-452_Equipment-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-452 Equipment-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-452/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-452_Equipment-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-452 Equipment-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-600-1/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-1_Equipment-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-1 Equipment-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Equipment-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Equipment-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-600-2/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Equipment-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Equipment-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Equipment-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Equipment-AP-Con-Simple-SHACL" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_EquipmentBoundary-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 EquipmentBoundary-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_EquipmentBoundary-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 EquipmentBoundary-AP-Con-Simple-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Equipment-EU/constraints/IEC61970-600/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600_Equipment-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600 Equipment-AP-Con-Complex-NotSolvedMAS-SHACL" .
+}
+
+cgmes:profile:EQBD {
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Equipment Boundary Vocabulary" ;
+  dcterms:description "This vocabulary is describing the equipment boundary profile from IEC 61970-600-2." ;
+  dcat:keyword "EQBD" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "EQBD" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "c651d71d-6d11-4ac3-87d4-bc4489118f5c" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_EquipmentBoundary-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Equipment Boundary Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_EquipmentBoundary-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 EquipmentBoundary-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_EquipmentBoundary-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 EquipmentBoundary-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_EquipmentBoundary-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 EquipmentBoundary-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_EquipmentBoundary-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 EquipmentBoundary-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:SSH {
+<http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Steady State Hypothesis Vocabulary" ;
+  dcterms:description "This vocabulary is describing the steady state hypothesis profile from IEC 61970-600-2." ;
+  dcat:keyword "SSH" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "SSH" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "8faa57aa-fc7b-4970-8ab0-ec77ecbb3430" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-301/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-456/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-456/3.0>, <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_SteadyStateHypothesis-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Steady State Hypothesis Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-301/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_SteadyStateHypothesis-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 SteadyStateHypothesis-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_SteadyStateHypothesis-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 SteadyStateHypothesis-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-456/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_SteadyStateHypothesis-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 SteadyStateHypothesis-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/constraints/IEC61970-456/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_SteadyStateHypothesis-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 SteadyStateHypothesis-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_SteadyStateHypothesis-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 SteadyStateHypothesis-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:TP {
+<http://iec.ch/TC57/ns/CIM/Topology-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Topology Vocabulary" ;
+  dcterms:description "This vocabulary is describing the topology profile from IEC 61970-600-2." ;
+  dcat:keyword "TP" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "TP" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "ed27df78-26d3-460c-a5e8-3a1bc432bc8c" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/Topology-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/Topology-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-301/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/TP-CrossProfileExplicit/constraints/IEC61970-456/3.0>, <http://iec.ch/TC57/ns/CIM/TP-CrossProfileImplicit/constraints/IEC61970-456/3.0>, <http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-456/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-456/3.0>, <http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/Topology-EU/Constraints/3.0>, <http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-600/notSolved/3.0> .
+<http://iec.ch/TC57/ns/CIM/Topology-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Topology-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Topology Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-301/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_Topology-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 Topology-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/TP-CrossProfileExplicit/constraints/IEC61970-456/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_Topology-AP-Con-Complex-Explicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 Topology-AP-Con-Complex-Explicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/TP-CrossProfileImplicit/constraints/IEC61970-456/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_Topology-AP-Con-Complex-Implicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 Topology-AP-Con-Complex-Implicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-456/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_Topology-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 Topology-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-456/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_Topology-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 Topology-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Topology-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Topology-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Topology-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Topology-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Topology-AP-Con-Simple-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Topology-EU/constraints/IEC61970-600/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600_Topology-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600 Topology-AP-Con-Complex-NotSolvedMAS-SHACL" .
+}
+
+cgmes:profile:SV {
+<http://iec.ch/TC57/ns/CIM/StateVariables-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "State Variables Vocabulary" ;
+  dcterms:description "This vocabulary is describing the state variables profile from IEC 61970-600-2." ;
+  dcat:keyword "SV" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "SV" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "1aab9552-4f50-4fce-997d-cc7505206761" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/StateVariables-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology>, <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU#Ontology>, <http://iec.ch/TC57/ns/CIM/Topology-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/StateVariables-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/StateVariables-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/IEC61970-301/solved/3.0>, <http://iec.ch/TC57/ns/CIM/SV-CrossProfileExplicit/constraints/IEC61970-456/3.0>, <http://iec.ch/TC57/ns/CIM/SV-CrossProfileImplicit/constraints/IEC61970-456/3.0>, <http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/IEC61970-456/3.0>, <http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/IEC61970-456/solved/3.0>, <http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/StateVariables-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/StateVariables-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_StateVariables-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "State Variables Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/StateVariables-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_StateVariables-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 StateVariables-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/IEC61970-301/solved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_StateVariables-AP-Con-Complex-SolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 StateVariables-AP-Con-Complex-SolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/SV-CrossProfileExplicit/constraints/IEC61970-456/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_StateVariables-AP-Con-Complex-Explicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 StateVariables-AP-Con-Complex-Explicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/SV-CrossProfileImplicit/constraints/IEC61970-456/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_StateVariables-AP-Con-Complex-Implicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 StateVariables-AP-Con-Complex-Implicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/IEC61970-456/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_StateVariables-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 StateVariables-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/IEC61970-456/solved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-456_StateVariables-AP-Con-Complex-SolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-456 StateVariables-AP-Con-Complex-SolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/StateVariable-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_StateVariables-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 StateVariables-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/StateVariables-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_StateVariables-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 StateVariables-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:OP {
+<http://iec.ch/TC57/ns/CIM/Operation-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Operation Vocabulary" ;
+  dcterms:description "This vocabulary is describing the operation profile from IEC 61970-600-2." ;
+  dcat:keyword "OP" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "OP" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "59b998f8-de06-4b51-bba5-663e7ea5e6a6" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/Operation-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/Operation-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/IEC61970-452/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/IEC61970-452/3.0>, <http://iec.ch/TC57/ns/CIM/OP-CrossProfileExplicit/constraints/IEC61970-452/3.0>, <http://iec.ch/TC57/ns/CIM/OP-CrossProfileImplicit/constraints/IEC61970-452/3.0>, <http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/Operation-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/Operation-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Operation-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Operation Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_Operation-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 Operation-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/IEC61970-452/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-452_Operation-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-452 Operation-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/IEC61970-452/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-452_Operation-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-452 Operation-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/OP-CrossProfileExplicit/constraints/IEC61970-452/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Operation-AP-Con-Complex-Explicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Operation-AP-Con-Complex-Explicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/OP-CrossProfileImplicit/constraints/IEC61970-452/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Operation-AP-Con-Complex-Implicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Operation-AP-Con-Complex-Implicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Operation-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Operation-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Operation-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Operation-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Operation-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Operation-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:SC {
+<http://iec.ch/TC57/ns/CIM/ShortCircuit-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Short Circuit Vocabulary" ;
+  dcterms:description "This vocabulary is describing the short circuit profile from IEC 61970-600-2." ;
+  dcat:keyword "SC" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "SC" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "99a006a8-065c-403a-a5e8-478518882507" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-301/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/SC-CrossProfile/constraints/IEC61970-452/3.0>, <http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-452/3.0>, <http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-600-2/3.0>, <http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_ShortCircuit-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Short Circuit Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-301/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_ShortCircuit-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 ShortCircuit-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_ShortCircuit-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 ShortCircuit-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/SC-CrossProfile/constraints/IEC61970-452/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-452_ShortCircuit-AP-Con-Complex-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-452 ShortCircuit-AP-Con-Complex-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-452/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-452_ShortCircuit-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-452 ShortCircuit-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/constraints/IEC61970-600-2/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_ShortCircuit-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 ShortCircuit-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/ShortCircuit-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_ShortCircuit-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 ShortCircuit-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:DL {
+<http://iec.ch/TC57/ns/CIM/DiagramLayout-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Diagram Layout Vocabulary" ;
+  dcterms:description "This vocabulary is describing the diagram layout profile from IEC 61970-453." ;
+  dcat:keyword "DL" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "DL" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "5c35281c-faaa-4b32-b513-bda9e5b393a4" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology>, <http://iec.ch/TC57/ns/CIM/Topology-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/IEC61970-301/notSolved/3.0>, <http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/IEC61970-301/3.0>, <http://iec.ch/TC57/ns/CIM/DL-CrossProfileExplicit/constraints/IEC61970-453/3.0>, <http://iec.ch/TC57/ns/CIM/DL-CrossProfileImplicit/constraints/IEC61970-453/3.0>, <http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/IEC61970-453/3.0>, <http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_DiagramLayout-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Diagram Layout Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/IEC61970-301/notSolved/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_DiagramLayout-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 DiagramLayout-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/IEC61970-301/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-301_DiagramLayout-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-301 DiagramLayout-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DL-CrossProfileExplicit/constraints/IEC61970-453/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-453_DiagramLayout-AP-Con-Complex-Explicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-453 DiagramLayout-AP-Con-Complex-Explicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DL-CrossProfileImplicit/constraints/IEC61970-453/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-453_DiagramLayout-AP-Con-Complex-Implicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-453 DiagramLayout-AP-Con-Complex-Implicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/IEC61970-453/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-453_DiagramLayout-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-453 DiagramLayout-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_DiagramLayout-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 DiagramLayout-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DiagramLayout-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_DiagramLayout-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 DiagramLayout-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:GL {
+<http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Geographical Location Vocabulary" ;
+  dcterms:description "This vocabulary is describing the geographical location profile from IEC 61970-600-2." ;
+  dcat:keyword "GL" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "GL" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "9c39d5ca-111c-4fdf-811d-77a07e3b8fce" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/3.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/3.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/constraints/IEC61968-13/3.0>, <http://iec.ch/TC57/ns/CIM/GL-CrossProfileExplicit/constraints/IEC61968-13/3.0>, <http://iec.ch/TC57/ns/CIM/GL-CrossProfileImplicit/constraints/IEC61968-13/3.0>, <http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/constraints/inverseAssociations/3.0>, <http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/constraints/IEC61970-600-2/3.0>, <http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/3.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_GeographicalLocation-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Geographical Location Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/constraints/IEC61968-13/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61968-13_GeographicalLocation-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61968-13 GeographicalLocation-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/GL-CrossProfileExplicit/constraints/IEC61968-13/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_GeographicalLocation-AP-Con-Complex-Explicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 GeographicalLocation-AP-Con-Complex-Explicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/GL-CrossProfileImplicit/constraints/IEC61968-13/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_GeographicalLocation-AP-Con-Complex-Implicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 GeographicalLocation-AP-Con-Complex-Implicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/constraints/inverseAssociations/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_GeographicalLocation-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 GeographicalLocation-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/constraints/IEC61970-600-2/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_GeographicalLocation-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 GeographicalLocation-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/GeographicalLocation-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_GeographicalLocation-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 GeographicalLocation-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:DY {
+<http://iec.ch/TC57/ns/CIM/Dynamics-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "Dynamics Vocabulary" ;
+  dcterms:description "This vocabulary is describing the dynamics profile from IEC 61970-600-2." ;
+  dcat:keyword "DY" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "DY" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "f16c8167-ad8a-4886-9a86-76d89fcbdb64" ;
+  owl:versionIRI <http://iec.ch/TC57/ns/CIM/Dynamics-EU/1.0> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/isProfileOf> <http://iec.ch/TC57/ns/CIM/CoreEquipment-EU#Ontology>, <http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU#Ontology>, <http://iec.ch/TC57/ns/CIM/StateVariables-EU#Ontology>, <http://iec.ch/TC57/ns/CIM/Topology-EU#Ontology> ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/ns/CIM/Dynamics-EU/1.0/vocabulary>, <http://iec.ch/TC57/ns/CIM/Dynamics/constraints/IEC61970-302/1.0>, <http://iec.ch/TC57/ns/CIM/DY-CrossProfileExplicit/constraints/IEC61970-457/3.0>, <http://iec.ch/TC57/ns/CIM/DY-CrossProfileImplicit/constraints/IEC61970-457/3.0>, <http://iec.ch/TC57/ns/CIM/Dynamics/constraints/IEC61970-457/notSolved/1.0>, <http://iec.ch/TC57/ns/CIM/Dynamics/constraints/IEC61970-457/1.0>, <http://iec.ch/TC57/ns/CIM/Dynamics/constraints/inverseAssociations/1.0>, <http://iec.ch/TC57/ns/CIM/Dynamics-EU/Constraints/3.0> .
+<http://iec.ch/TC57/ns/CIM/Dynamics-EU/1.0/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Dynamics-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "Dynamics Vocabulary" .
+<http://iec.ch/TC57/ns/CIM/Dynamics/constraints/IEC61970-302/1.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-302_Dynamics-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-302 Dynamics-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DY-CrossProfileExplicit/constraints/IEC61970-457/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-457_Dynamics-AP-Con-Complex-Explicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-457 Dynamics-AP-Con-Complex-Explicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/DY-CrossProfileImplicit/constraints/IEC61970-457/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-457_Dynamics-AP-Con-Complex-Implicit-CrossProfile-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-457 Dynamics-AP-Con-Complex-Implicit-CrossProfile-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Dynamics/constraints/IEC61970-457/notSolved/1.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-457_Dynamics-AP-Con-Complex-NotSolvedMAS-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-457 Dynamics-AP-Con-Complex-NotSolvedMAS-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Dynamics/constraints/IEC61970-457/1.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-457_Dynamics-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-457 Dynamics-AP-Con-Complex-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Dynamics/constraints/inverseAssociations/1.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/validation> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Dynamics-AP-Con-Complex-InverseAssociation-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Dynamics-AP-Con-Complex-InverseAssociation-SHACL" .
+<http://iec.ch/TC57/ns/CIM/Dynamics-EU/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Dynamics-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-2 Dynamics-AP-Con-Simple-SHACL" .
+}
+
+cgmes:profile:FH {
+<http://iec.ch/TC57/ns/CIM/FileHeader-EU#Ontology> a <http://www.w3.org/ns/dx/prof/Profile> ;
+  dcterms:title "File Header Vocabulary" ;
+  dcterms:description "This vocabulary is describing the file header profile from IEC 61970-600-2." ;
+  dcat:keyword "FH" ;
+  <http://www.w3.org/ns/dx/prof/hasToken> "FH" ;
+  dcterms:creator "ENTSO-E" ;
+  dcterms:publisher "ENTSO-E" ;
+  dcterms:rightsHolder "ENTSO-E" ;
+  dcterms:license "https://www.apache.org/licenses/LICENSE-2.0" ;
+  dcterms:language "en-GB" ;
+  dcterms:identifier "34e165a5-ff1c-4bb8-9607-813a22077fc1" ;
+  owl:versionIRI <http://iec.ch/TC57/61970-552/ModelDescription/1> ;
+  owl:versionInfo "3.0.0" ;
+  <http://www.w3.org/ns/dx/prof/hasResource> <http://iec.ch/TC57/61970-552/ModelDescription/1/vocabulary>, <http://iec.ch/TC57/61970-552/ModelDescription/Constraints/3.0>, <http://iec.ch/TC57/ns/CIM/prof10/constraints/IEC61970-600-1/3.0> .
+<http://iec.ch/TC57/61970-552/ModelDescription/1/vocabulary> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/vocabulary> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-2_Header-AP-Voc-RDFS2020.rdf> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/application/rdf+xml> ;
+  dcterms:title "File Header Vocabulary" .
+<http://iec.ch/TC57/61970-552/ModelDescription/Constraints/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-552-Header-AP-Con-Simple-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-552-Header-AP-Con-Simple-SHACL" .
+<http://iec.ch/TC57/ns/CIM/prof10/constraints/IEC61970-600-1/3.0> a <http://www.w3.org/ns/dx/prof/ResourceDescriptor> ;
+  <http://www.w3.org/ns/dx/prof/hasRole> <http://www.w3.org/ns/dx/prof/role/constraints> ;
+  <http://www.w3.org/ns/dx/prof/hasArtifact> <http://www.w3.org/ns/dx/61970-600-1_Prof10-Header-AP-Con-Complex-SHACL.ttl> ;
+  dcterms:format <https://www.iana.org/assignments/media-types/text/turtle> ;
+  dcterms:conformsTo "http://www.w3.org/ns/shacl" ;
+  rdfs:label "61970-600-1 Prof10-Header-AP-Con-Complex-SHACL" .
+}

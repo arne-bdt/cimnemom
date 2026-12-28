@@ -22,7 +22,7 @@ ENTSO-E did not check this book and does not endorse it.
 
 ## The dictionaries
 
-The data `schema` contains the vocabularies of CGMES 3.0. They come from the [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP), copyright 2025 The Apache Software Foundation, licence [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). We only changed the format.
+The data `schema` contains the vocabularies of CGMES 3.0. The data `profiles` contains the [descriptions of its profiles](./validity#who-tells-you-which-graphs). Both come from the [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP), copyright 2025 The Apache Software Foundation, licence [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). We only changed the format.
 
 ## Do it yourself
 

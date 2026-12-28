@@ -1,0 +1,15 @@
+# data: profiles
+PREFIX cgmes: <cgmes:>
+PREFIX prof: <http://www.w3.org/ns/dx/prof/>
+
+SELECT ?role ?file
+WHERE {
+  GRAPH cgmes:profile:SSH {
+    ?profile prof:hasResource ?part .
+    ?part prof:hasRole ?r ;
+      prof:hasArtifact ?address .
+    BIND (STRAFTER(STR(?r), "role/") AS ?role)
+    BIND (REPLACE(STR(?address), "^.*/", "") AS ?file)
+  }
+}
+ORDER BY DESC(?role) ?file

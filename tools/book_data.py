@@ -6,7 +6,7 @@ Usage: python tools/book_data.py [DIRECTORY]
 DIRECTORY contains clones of https://github.com/entsoe/ReliCapGrid and https://github.com/entsoe/CGMES-AP.
 The default is resources/external_repositories. The script only changes src/book/public/data.
 
-svedala, belgovia, jotunheim, storfors and schema contain the original statements. The other files show problems.
+svedala, belgovia, jotunheim, storfors, schema and profiles contain the original statements. The other files show problems.
 They contain one substation of Svedala with the changes in this script. ENTSO-E did not make these changes.
 """
 
@@ -14,6 +14,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.parse import urljoin
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "src/book/public/data"
@@ -24,7 +25,7 @@ RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 RDFS = "http://www.w3.org/2000/01/rdf-schema#"
 XSD = "http://www.w3.org/2001/XMLSchema#"
 CIMS = "http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#"
-BASE = "http://iec.ch/TC57/CIM100"
+XML_BASE = "{http://www.w3.org/XML/1998/namespace}base"
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 PREFIXES = {
     "cgmes": "cgmes:",
@@ -58,6 +59,7 @@ VOCABULARIES = {
     "EQ": "Equipment", "EQBD": "EquipmentBoundary", "SSH": "SteadyStateHypothesis", "TP": "Topology", "SV": "StateVariables",
     "OP": "Operation", "SC": "ShortCircuit",
 }
+PROFILES = [*VOCABULARIES, "DL", "GL", "DY", "FH"]
 HEADERS = {f"{{{MD}}}FullModel", f"{{{PREFIXES['dcat']}}}Dataset"}
 
 
@@ -66,9 +68,7 @@ def tag(element):
 
 
 def iri(text, base):
-    if text.startswith("#"):
-        text = base + text
-    return ("iri", text)
+    return ("iri", urljoin(base, text))
 
 
 def model_iri(text):
@@ -120,14 +120,16 @@ class Vocabulary:
 
     @staticmethod
     def read(file):
-        for resource in ET.parse(file).getroot():
-            subject = iri(resource.get(f"{{{RDF}}}about"), BASE)[1]
+        root = ET.parse(file).getroot()
+        base = root.get(XML_BASE)
+        for resource in root:
+            subject = iri(resource.get(f"{{{RDF}}}about"), base)[1]
             for child in resource:
                 reference = child.get(f"{{{RDF}}}resource")
                 datatype = child.get(f"{{{RDF}}}datatype")
                 if datatype == XSD + "string":
                     datatype = None
-                value = iri(reference, BASE) if reference else ("literal", (child.text or "").strip(), datatype, child.get(XML_LANG))
+                value = iri(reference, base) if reference else ("literal", (child.text or "").strip(), datatype, child.get(XML_LANG))
                 yield subject, tag(child), value
 
     def datatype(self, prop):
@@ -295,10 +297,12 @@ def main():
     ])
     write_problems(notice, svedala["cgmes:model:EQ"], svedala["cgmes:model:SSH"], [
         t for t in svedala["cgmes:common:EQ"] if (t[0], RDF + "type", ("iri", CIM + "BaseVoltage")) in svedala["cgmes:common:EQ"]])
-    write("schema", [
+    notice = [
         "ENTSO-E Application Profiles Library, https://github.com/entsoe/CGMES-AP, licence Apache 2.0. See LICENSE.txt.",
         f"Source: commit {commit(source / 'CGMES-AP')}. tools/book_data.py changed the format from RDF/XML to TriG.",
-    ], [(f"cgmes:schema:{short}", triples) for short, triples in vocabulary.triples.items()])
+    ]
+    write("schema", notice, [(f"cgmes:schema:{short}", triples) for short, triples in vocabulary.triples.items()])
+    write("profiles", notice, [(f"cgmes:profile:{short}", list(Vocabulary.read(source / f"CGMES-AP/CGMES/PROF/CGMES-{short}-PROF.rdf"))) for short in PROFILES])
 
 
 if __name__ == "__main__":

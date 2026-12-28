@@ -314,6 +314,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R583 | 2026-12-28 | An absent necessary value of a target does not stop the user. An incorrect value stops the complete form. | This is the same rule as in the form of a target. The page "Time series" shows an incomplete target as a problem. | `dsn~ui-series-form~1` |
 | R595 | 2026-12-28 | The manual explains the mapping of time series, and tells that the import of values does not exist yet. | A user finds the new page in the menu and needs its purpose. | [Manual](../src/book/work-with-cimnemom.md) |
 | R596 | 2026-12-28 | The examples of the book have colors from a layer behind the text field, without a library. | The project owner asked for colors. An editor library is larger, and the text field keeps all functions of the browser. | `dsn~book-highlight~1` |
+| R597 | 2026-12-28 | The book explains the descriptions of profiles (DX-PROF) with the files of ENTSO-E for CGMES 3.0. It also tells what they do not contain. | The project owner asked for it. The files exist already, thus the reader can query them. They name no boundary, and the ones for the Network Codes name no other profile. | `dsn~book-sample-data~1` |
 
 ## Questions
 

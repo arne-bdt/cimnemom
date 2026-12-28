@@ -16,7 +16,7 @@ No results. All 439 breakers of Svedala follow the rule.
 - `sh:datatype xsd:boolean`: it must be true or false.
 - `sh:message`: say this when it goes wrong.
 
-Below the shape is a list of graphs. The rule can only see the data in these graphs, and it sees them as one. We need two of them: EQ and SSH.
+Below the shape is a list of graphs. The rule can only see the data in these graphs, and it sees them as one. We need two of them: EQ and SSH. Here, we knew that. [Later](./validity#who-tells-you-which-graphs), you see how a program can find out.
 
 ## Break it
 

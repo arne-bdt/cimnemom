@@ -103,7 +103,7 @@ Needs: impl, utest
 
 Status: approved
 
-The script `tools/book_data.py` makes the sample data from ReliCapGrid and from the CGMES vocabularies of ENTSO-E. It adds the datatypes and puts each model into the graphs with the logical names.
+The script `tools/book_data.py` makes the sample data from ReliCapGrid, and from the CGMES vocabularies and descriptions of profiles of ENTSO-E. It adds the datatypes and puts each model into the graphs with the logical names.
 The examples use the full Svedala grid. Thus they give the same results as a server that imported the original files.
 One data file contains only one substation, because a property path on the full grid needs more than 5 seconds in the browser.
 Data files with errors or with invented changes say this in their first lines and on the page "About the data". The file `LICENSE.txt` contains the licences and the attribution.

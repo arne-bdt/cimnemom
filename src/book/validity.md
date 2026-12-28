@@ -88,12 +88,36 @@ Add ` cgmes:schema:EQ` to the list of graphs. Now the rule knows the tree, and i
 
 Not all tools do this in the same way. The shapes that ENTSO-E publishes for CGMES 3.0 avoid the question and name each class: `sh:targetClass cim:Breaker, cim:Disconnector, …`. The list is longer, and it works everywhere. But somebody must keep it complete.
 
+## Who tells you which graphs?
+
+Three times now, a check needed more data than you first thought: the state of the breakers, the boundary, and the class tree. Each time, somebody had to know it. A program cannot guess it, and a missing graph often gives no error. So the profile itself needs a label that says: "to understand me, you also need these".
+
+There is a vocabulary for such labels. The W3C published it in 2019, and its short name is DX-PROF. ENTSO-E already supplies one small file in this form for each profile of CGMES 3.0. It is RDF, so you can ask it:
+
+<cim-example src="profile-needs.rq"></cim-example>
+
+SSH builds on EQ. Power flow results build on three profiles. The equipment stands alone.
+
+The same file also lists what belongs to a profile, and gives each part a role. `vocabulary` is the dictionary, with the class tree that we just missed. `constraints` and `validation` are files with SHACL rules.
+
+<cim-example src="profile-files.rq"></cim-example>
+
+With this, a program can do the work alone. You say "check this SSH". It finds the rules, sees that it also needs EQ, and loads the two dictionaries.
+
+::: warning Not everything is there yet
+- **The boundary is missing.** The description of EQ names no other profile. So nobody warns you about the lost node from step 2.
+- **The Network Code profiles have descriptions too**, for example for contingencies and remedial actions. But as of December 2026, none of them says which other profiles it needs. A contingency without its grid is only half of the story.
+- **A label is about profiles, not about files.** It says "EQ". It does not say whose EQ, or for which hour. For that, you still need the [model header](./model-header).
+:::
+
+This is the direction for the future. ENTSO-E's specification for metadata expects that the header of a dataset names the description of its profile. The receiver then knows all the rules that apply, without a list in an e-mail. Until each description is complete, treat it as a good start, and still ask: is all the data here?
+
 ## What no rule can find
 
 If the state says that a breaker is closed, and the breaker outside is open, the model is valid on all eight levels. It is just wrong. Valid means "follows these rules". It never means "true".
 
 And when a check reports no problems, ask one more question: did it check anything?
 
-*Sources: ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, for the levels; ENTSO-E Application Profiles, version 3.0.2, for the constraints.*
+*Sources: ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, for the levels; ENTSO-E Application Profiles, version 3.0.2, for the constraints and the descriptions of the profiles; ENTSO-E Network Code Application Profile Library; ENTSO-E Metadata and Dataset Distribution Specification, version 2.4.0; W3C, [The Profiles Vocabulary](https://www.w3.org/TR/dx-prof/), a Working Group Note of 2019.*
 
 Next: [The SPARQL cookbook](./cookbook)
