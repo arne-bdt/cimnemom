@@ -261,6 +261,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R538 | 2026-12-28 | The list of risks has a new part for the project itself. | Before, it contained only technical risks. The largest risk is that no engineer of a grid operator used the system. | [Risks](arc42/11-risks.md#risks-of-the-project) |
 | R539 | 2026-12-28 | The quality goals contain the size. There is no target value. | Two approved items already require this. A number is a decision of the project owner. | [Quality goals](arc42/01-introduction-and-goals.md#quality-goals), Q44 |
 | R540 | 2026-12-28 | The roadmap names more open parts of M1 to M5 and M7. Its order stays the same. | A comparison with the requirements list found parts that were neither complete nor named. | [Roadmap](roadmap.md) |
+| R541 | 2026-12-28 | A request that the client ends too early is a normal message in the log, and not an error. | Each closed page made an entry with the level `ERROR`, thus real errors were difficult to see. | `dsn~health~1` |
 
 ## Questions
 

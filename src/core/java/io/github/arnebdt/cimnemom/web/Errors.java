@@ -20,6 +20,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /** Makes a problem document (RFC 9457) for each error. Each service adds its own errors. */
@@ -72,8 +73,22 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler
     ResponseEntity<Object> other(Exception e, HttpServletRequest request, HttpServletResponse response) {
-        LOG.error("Error in {} {}", request.getMethod(), request.getRequestURI(), e);
+        if (hasNoClient(e)) {
+            LOG.info("The client ended {} {} before the answer was complete.", request.getMethod(), request.getRequestURI());
+        } else {
+            LOG.error("Error in {} {}", request.getMethod(), request.getRequestURI(), e);
+        }
         return send(problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal", "The server has an internal error. See its log."), response, e);
+    }
+
+    /** For example, a user left the page. Spring uses this exception only for the connection to the client, and not for other services. */
+    private static boolean hasNoClient(Throwable e) {
+        for (var cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected static ProblemDetail problem(HttpStatusCode status, String code, String detail) {

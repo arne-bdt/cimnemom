@@ -30,6 +30,8 @@ Status: approved
 
 The paths `/actuator/health/liveness`, `/actuator/health/readiness` and `/actuator/prometheus` supply the health and the measurements. A service is ready only if it can use its database. In a container, the log is JSON on the standard output. OpenTelemetry sends traces if the operator sets an address for them.
 
+If a client ends a request too early, for example because a user leaves a page, this is not an error. The log then contains a line with the level `INFO`. A lost connection between two services stays an error.
+
 Covers:
 - `req~health~1`
 

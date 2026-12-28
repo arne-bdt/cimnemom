@@ -4,5 +4,7 @@
   </appender>
   <!-- The tests read incorrect documents. The messages about them are not useful. -->
   <logger name="org.apache.jena.riot" level="OFF"/>
+  <!-- A test examines the level of these messages. -->
+  <logger name="io.github.arnebdt.cimnemom.web.Errors" level="INFO"/>
   <root level="WARN"><appender-ref ref="CONSOLE"/></root>
 </configuration>
