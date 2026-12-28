@@ -366,9 +366,4 @@ class ContextEvents {
             all.remove(this);
         }
     }
-
-    /** The number of clients that wait for messages. */
-    int size() {
-        return all.size();
-    }
 }
