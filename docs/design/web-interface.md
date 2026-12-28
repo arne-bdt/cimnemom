@@ -82,8 +82,22 @@ Covers:
 
 Needs: impl, utest
 
+### Wide Tables
+`dsn~ui-wide-tables~1`
+
+Status: approved
+
+If a table is wider than the page, the user can move it. The first column stays visible, because it contains the name of the row. A shadow at the edge shows that there are more columns. A long name in the first column uses a second line before the table becomes wider than the page.
+
+All tables with links use the same component, thus this applies to all pages.
+
+Covers:
+- `req~ui-pages~1`
+
+Needs: impl, utest
+
 ### Permissions Page
-`dsn~ui-permissions~3`
+`dsn~ui-permissions~4`
 
 Status: approved
 
@@ -91,8 +105,16 @@ Each user sees the own roles and permissions, with the dataset and the permissio
 
 Each change sends the complete list with the version that the user read. If a different administrator made a change before, the page shows the newest version and keeps the input.
 
+"Change" in a row puts the entry into the form. An empty field in the form is a star in the entry. A problem is visible only after the user changed the form.
+
+The form warns about an unknown name, because a wrong letter gives an entry without an effect. The datasets are complete. The authorities and the profiles come from the open dataset. An unknown name is permitted, because the data can come later.
+
+"Delete" needs a confirmation. The history shows the differences between two versions. "Restore" sends the entries of an old version as a new version, after the page showed the differences.
+
+An administrator cannot lose the right "Grant" on this page. The right comes from the [role](login.md) in the login server, and not from an entry.
+
 Covers:
-- `req~ui-permissions~2`
+- `req~ui-permissions~3`
 
 Needs: impl, utest
 
@@ -134,7 +156,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Settings" shows each setting of the user and tells if it is the default. With one button, the default applies again. A model administrator also sees the defaults for all users.
+The page "Settings" shows each setting of the user. The mark "Changed" tells that it is different from the default. With one button, the default applies again. A model administrator also sees the defaults for all users.
 
 The controls on the other pages change the same settings: the switch for the automatic reload and the selection of the columns. If an administrator does not permit a change, the controls are not active, and the page tells the reason.
 

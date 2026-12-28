@@ -1,5 +1,5 @@
 <script>
-  import { Button, Checkbox, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { Button, Checkbox, Modal, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import * as access from '../lib/access.js'
   import * as model from '../lib/model.js'
   import Loader from '../parts/Loader.svelte'
@@ -13,6 +13,13 @@
   let problem = $state.raw(null)
   let isBusy = $state(false)
   let form = $state(access.newGrant())
+  /** The entry that the form changes, or null for a new one. */
+  let changed = $state.raw(null)
+  /** The open question before "Delete" and "Restore". */
+  let question = $state.raw(null)
+  // An untouched form has no problem that the user must read.
+  const isTouched = $derived(JSON.stringify(form) !== JSON.stringify(changed ? access.formOfGrant(changed) : access.newGrant()))
+  const edit = (grant) => { changed = grant; form = grant ? access.formOfGrant(grant) : access.newGrant() }
   const authorities = $derived([...new Set(data.entries.map((entry) => entry.data.mas).filter(Boolean))].sort())
   const profiles = $derived([...new Set(data.entries.map((entry) => entry.data.profile))].sort())
   const load = $derived.by(() => {
@@ -24,18 +31,28 @@
     problem = null
     try {
       await access.writePermissions(version, grants)
-      form = access.newGrant()
+      edit(null)
     } catch (error) {
       problem = error.code === 'precondition_failed' ? new Error('Another administrator changed the permissions. The page shows the newest version now. Send your change again.') : error
+      // The list has new entries now, thus the form cannot replace the old one. It keeps its values.
+      if (error.code === 'precondition_failed') changed = null
     }
     isBusy = false
     changes++
+  }
+  function answer() {
+    const { version, item, grant } = question
+    question = null
+    return write(version, item ? item.grants.grants : version.grants.grants.filter((other) => other !== grant))
   }
   const operations = (grant) => access.OPERATIONS.filter(([id]) => grant.operations.includes(id)).map(([, text]) => text.toLowerCase()).join(', ')
   const dataset = (grant) => grant.dataset === '*' ? 'all' : grant.dataset
   const ownText = (grant) => grant.approveOwn ? 'yes' : 'no'
   const authority = (grant) => grant.mas === '*' ? 'all' : model.showAuthority(grant.mas)
   const profile = (grant) => grant.profile === '*' ? 'all' : grant.profile
+  /** The name of an entry for the buttons. */
+  const nameOf = (grant) => `permission of ${access.subjectText(grant.subject)} for ${profile(grant)}${grant.dataset === '*' ? '' : ` in ${grant.dataset}`}`
+  const shortText = (grant) => `${access.subjectText(grant.subject)} (${[grant.dataset === '*' ? 'all datasets' : grant.dataset, grant.mas === '*' ? 'all authorities' : authority(grant), grant.profile === '*' ? 'all profiles' : grant.profile].join(', ')})`
 </script>
 
 <svelte:head><title>Permissions – cimnemom</title></svelte:head>
@@ -50,7 +67,7 @@
       <dt>Rights</dt><dd>{session.rights.map((right) => access.RIGHTS[right]).join(', ') || 'none'}</dd>
       <dt>Protected branches</dt><dd>{session.protectedBranches.join(', ') || 'none in this dataset'}</dd>
     </dl>
-    <Table label="Your permissions" columns={['Dataset', 'Authority', 'Profile', 'Operations', 'Approve own changes']}>
+    <Table label="Your permissions" columns={['Dataset', 'Authority', 'Profile', 'Operations', { text: 'Own approval', title: 'You can approve your own changes' }]}>
       {#each session.grants as grant}<tr><td class="text">{dataset(grant)}</td><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td><td>{ownText(grant)}</td></tr>{/each}
     </Table>
   </section>
@@ -63,19 +80,20 @@
   {#snippet children(version)}
     {#if version}
       {const { grants } = $derived(version.grants)}
-      {const formProblem = $derived(access.problemOfGrant(form, grants))}
+      {const formProblem = $derived(access.problemOfGrant(form, grants, changed))}
       <section>
         <h2>Permissions of all users</h2>
         <p>Without an entry, a user cannot see the data. An entry for a dataset also applies to its scenarios. A user also needs a role from the login server, and the role limits what the user can do.</p>
         <p>If a profile contains secret data, use no entry for all profiles. Give each role only the profiles that it needs. An entry for all profiles also includes the secret ones.</p>
-        <Table label="Permissions of all users" columns={['Who', 'Dataset', 'Authority', 'Profile', 'Operations', 'Approve own changes', 'Action']}>
+        <Table label="Permissions of all users" columns={['Who', 'Dataset', 'Authority', 'Profile', 'Operations', { text: 'Own approval', title: 'This user can approve the own changes' }, 'Action']}>
           {#each grants as grant}
-            <tr><th scope="row">{access.subjectText(grant.subject)}</th><td class="text">{dataset(grant)}</td><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td>{operations(grant)}</td><td>{ownText(grant)}</td>
-              <td><Button kind="ghost" size="small" disabled={isBusy} aria-label={`Delete the permission of ${access.subjectText(grant.subject)} for ${profile(grant)}${grant.dataset === '*' ? '' : ` in ${grant.dataset}`}`} on:click={() => write(version, grants.filter((other) => other !== grant))}>Delete</Button></td></tr>
+            <tr class={{ chosen: changed === grant }}><th scope="row">{access.subjectText(grant.subject)}</th><td>{dataset(grant)}</td><td class="text">{authority(grant)}</td><td>{profile(grant)}</td><td class="text">{operations(grant)}</td><td>{ownText(grant)}</td>
+              <td><span class="actions"><Button kind="ghost" size="small" disabled={isBusy} aria-label={`Change the ${nameOf(grant)}`} on:click={() => edit(grant)}>Change</Button>
+                <Button kind="danger-ghost" size="small" disabled={isBusy} aria-label={`Delete the ${nameOf(grant)}`} on:click={() => { question = { version, grant } }}>Delete</Button></span></td></tr>
           {/each}
         </Table>
-        <form class="editing" onsubmit={(event) => { event.preventDefault(); if (!formProblem) write(version, [...grants, access.grantOf(form)]) }}>
-          <h3>New permission</h3>
+        <form class="editing" onsubmit={(event) => { event.preventDefault(); if (!formProblem) write(version, changed ? grants.map((grant) => grant === changed ? access.grantOf(form) : grant) : [...grants, access.grantOf(form)]) }}>
+          {#key changed}<h3 tabindex="-1" {@attach (node) => { if (changed) node.focus() }}>{changed ? `Change the ${nameOf(changed)}` : 'New permission'}</h3>{/key}
           <div class="fields">
             <Select size="sm" labelText="Type" selected={form.type} on:update={(event) => { if (event.detail !== form.type) form = { ...form, type: event.detail, name: event.detail === 'role' ? 'modeler' : '' } }}>{#each access.SUBJECTS as [value, text] (value)}<SelectItem {value} {text} />{/each}</Select>
             {#if form.type === 'role'}
@@ -83,32 +101,60 @@
             {:else}
               <TextInput size="sm" labelText={form.type === 'group' ? 'Group' : 'Login name'} placeholder={form.type === 'group' ? '/Planning' : ''} bind:value={form.name} />
             {/if}
-            <TextInput size="sm" labelText="Dataset" list="datasets" bind:value={form.dataset} />
-            <TextInput size="sm" labelText="Authority (MAS)" list="authorities" bind:value={form.mas} />
-            <TextInput size="sm" labelText="Profile" list="profiles" bind:value={form.profile} />
+            <TextInput size="sm" labelText="Applies to the dataset" placeholder="All datasets" list="datasets" bind:value={form.dataset} />
+            <TextInput size="sm" labelText="Authority (MAS)" placeholder="All authorities" list="authorities" bind:value={form.mas} />
+            <TextInput size="sm" labelText="Profile" placeholder="All profiles" list="profiles" bind:value={form.profile} />
           </div>
-          <datalist id="datasets"><option value="*">all</option>{#each data.datasets as name (name)}<option value={name}></option>{/each}</datalist>
-          <datalist id="authorities"><option value="*">all</option>{#each authorities as name (name)}<option value={name}></option>{/each}</datalist>
-          <datalist id="profiles"><option value="*">all</option>{#each profiles as name (name)}<option value={name}></option>{/each}</datalist>
-          <p class="quiet">A star selects all datasets, all authorities, or all profiles.</p>
+          <datalist id="datasets">{#each data.datasets as name (name)}<option value={name}></option>{/each}</datalist>
+          <datalist id="authorities">{#each authorities as name (name)}<option value={name}></option>{/each}</datalist>
+          <datalist id="profiles">{#each profiles as name (name)}<option value={name}></option>{/each}</datalist>
+          <p class="quiet">An empty field includes all datasets, all authorities, or all profiles, also future ones.</p>
           <div class="row">
             {#each access.OPERATIONS as [id, text] (id)}
               <Checkbox labelText={text} checked={id === 'READ' || form.operations.includes(id)} disabled={id === 'READ'} on:check={(event) => { if (id !== 'READ' && event.detail !== form.operations.includes(id)) form = { ...form, operations: event.detail ? [...form.operations, id] : form.operations.filter((other) => other !== id) } }} />
             {/each}
           </div>
           <Checkbox labelText="Approve own changes" helperText="Without this permission, a different model manager must approve the changes of this user." bind:checked={form.approveOwn} />
-          {#if formProblem}<p class="problem" role="status">{formProblem}</p>{/if}
-          <Button type="submit" size="small" disabled={isBusy || Boolean(formProblem)}>Add the permission</Button>
+          <div role="status">
+            {#if isTouched && formProblem}<p class="problem">{formProblem}</p>{/if}
+            {#each access.unknownNames(form, { datasets: data.datasets, authorities, profiles }) as text (text)}<p class="outdated"><span aria-hidden="true">▲</span> {text} Examine the letters.</p>{/each}
+          </div>
+          <div class="row send"><Button type="submit" size="small" disabled={isBusy || !isTouched || Boolean(formProblem)}>{changed ? 'Save the change' : 'Add the permission'}</Button>
+            {#if changed}<Button kind="ghost" size="small" on:click={() => edit(null)}>Cancel</Button>{:else if !isTouched}<span class="quiet">Select who gets the permission, and for which data.</span>{/if}</div>
         </form>
       </section>
       <section>
         <h2>History</h2>
-        {#if version.history.length}
-          <Table label="History of the permissions" columns={['Version', 'Time', 'Author', 'Entries']}>
-            {#each version.history as item (item.number)}<tr><td class="number">{item.number}</td><td><Time time={item.time} /></td><td>{item.author}</td><td class="number">{item.grants.grants.length}</td></tr>{/each}
+        {#if version.number}
+          <Table label="History of the permissions" columns={['Version', 'Time', 'Author', 'Changes', 'Entries', 'Action']}>
+            {#each version.history as item, i (item.number)}
+              {const before = $derived(version.history[i + 1])}
+              <tr><th scope="row">{item.number}</th><td>{#if item.time}<Time time={item.time} />{/if}</td><td>{item.author ?? ''}</td><td class="text">{#if before}{@render differences(access.differencesOf(item.grants.grants, before.grants.grants))}{:else}<span class="quiet">{item.number ? 'The oldest version of this list' : 'The initial permissions'}</span>{/if}</td><td class="number">{item.grants.grants.length}</td>
+                <td>{#if item.number === version.number}<span class="quiet">applies now</span>{:else}<Button kind="ghost" size="small" disabled={isBusy} aria-label={`Restore version ${item.number}`} on:click={() => { question = { version, item } }}>Restore</Button>{/if}</td></tr>
+            {/each}
           </Table>
         {:else}<p>Nobody changed the permissions. The initial permissions give each role the operations of its name.</p>{/if}
       </section>
     {/if}
   {/snippet}
 </Loader>
+
+{#snippet differences({ added, removed, changed: others })}
+  {#each [['New', added], ['Deleted', removed], ['Changed', others]].filter(([, list]) => list.length) as [text, list] (text)}
+    <div>{text}: {list.slice(0, 5).map(shortText).join('; ')}{list.length > 5 ? ` and ${list.length - 5} more` : ''}</div>
+  {:else}<span class="quiet">No difference</span>{/each}
+{/snippet}
+
+<Modal danger={Boolean(question?.grant)} size="sm" open={question !== null} modalHeading={question?.item ? `Restore version ${question.item.number} of the permissions?` : 'Delete this permission?'}
+  primaryButtonText={question?.item ? 'Restore it' : 'Delete the permission'} secondaryButtonText="Cancel" primaryButtonDisabled={isBusy}
+  on:click:button--secondary={() => { question = null }} on:close={() => { question = null }} on:submit={answer}>
+  {#if question?.grant}
+    <p><strong>{shortText(question.grant)}</strong></p>
+    <p>Operations: {operations(question.grant)}. After this, only other entries can permit them.</p>
+    <p>You can restore the old version from the history. Your right to change permissions stays, because it comes from your role in the login server.</p>
+  {:else if question?.item}
+    <p>The permissions then change as follows:</p>
+    {@render differences(access.differencesOf(question.item.grants.grants, question.version.grants.grants))}
+    <p>This makes a new version. The history keeps all versions.</p>
+  {/if}
+</Modal>

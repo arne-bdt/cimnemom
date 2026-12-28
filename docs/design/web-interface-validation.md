@@ -21,7 +21,7 @@ Status: approved
 
 A table shows the [rule sets](validation.md#rule-sets) with the time of each validation. A form changes one of them and sends all rule sets together. The page reports incorrect input before the user can save it.
 
-A second table shows the profiles, their [descriptions](validation.md#descriptions-of-profiles) and the findings. For a profile without a description, the user can put the generated one into the dataset or save it as a file. A user can change the rules only in a branch, and not in an edit.
+A second table is closed at first, because most users do not need it. Its title tells the number of the profiles with findings. It shows the profiles, their [descriptions](validation.md#descriptions-of-profiles) and the findings. For a profile without a description, the user can put the generated one into the dataset or save it as a file. A user can change the rules only in a branch, and not in an edit.
 
 Covers:
 - `req~ui-rules~1`

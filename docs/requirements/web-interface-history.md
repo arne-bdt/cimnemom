@@ -50,6 +50,22 @@ Covers:
 
 Needs: dsn
 
+### Readable History
+`req~ui-history-titles~1`
+
+Status: approved
+
+The history must give each import a title that tells which data came in, or from which file. A user must not need the identifier of a model.
+
+The history must first show only the commits that change grid data. It must tell how many other commits it hides, and the user must be able to show them.
+
+Rationale: The start of a dataset needs many commits for schemas and settings. They hide the changes of the grid.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Undo a Saved Commit
 `req~ui-undo~1`
 

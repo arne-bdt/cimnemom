@@ -166,6 +166,13 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await area('Models')
     await expect(table('Data by scenario time')).toContainText('outdated')
     await area('History')
+    // [utest->dsn~ui-history-titles~1]
+    await expect(page.locator('.timeline li.commit .message').first()).toHaveText('Import the file eq-new-name.xml')
+    await expect(page.locator('.timeline')).not.toContainText('SteadyStateHypothesis')
+    await page.getByRole('link', { name: 'Show all', exact: true }).click()
+    await expect(page.locator('.timeline')).toContainText(/SteadyStateHypothesis.*no grid data/)
+    await page.getByRole('link', { name: 'Show only grid data' }).click()
+    await expect(page.locator('.timeline')).not.toContainText('no grid data')
     await page.locator('.timeline li.commit a').first().click()
     await expect(table('Changes').getByRole('row').filter({ hasText: 'Breaker <b>1</b>' })).toHaveText(/^Breaker North\s*Breaker\s*Name\s*EQ\s*Breaker <b>1<\/b>\s*Breaker North/)
     await page.locator('dd a').click()
@@ -713,6 +720,7 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
       await page.getByLabel('Name of the scenario').fill(name)
       await button('Make the scenario').click()
       await done(name)
+      await expect(page.getByRole('link', { name: `Open the scenario ${name}` })).toHaveAttribute('href', new RegExp(`dataset=${name}(&|$)`))
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
   })
@@ -902,8 +910,8 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
     await page.getByRole('link', { name: 'Show the map' }).click()
     await expect(drawing).toContainText('50.0° N')
     await page.getByRole('searchbox', { name: 'Find an object here' }).fill('line')
-    await page.getByRole('button', { name: 'Line 1 (ACLineSegment)' }).click()
-    await expect(page.getByText('ACLineSegment', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Line 1 (AC line segment)' }).click()
+    await expect(page.getByText('AC line segment', { exact: true })).toBeVisible()
     await expect(drawing.locator('.chosen path.ring')).toHaveCount(1)
   })
   await test.step('see a background that comes from the service', async () => {
@@ -1125,7 +1133,7 @@ test('a user sees that the data changed, and can let the view reload automatical
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-projects~2]
+// [utest->dsn~ui-projects~3]
 test('a planner can see and solve the conflicts of projects', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, area, files } = start(page, browserName)
   const STATION = 'urn:uuid:10000000-0000-4000-8000-000000000001'
@@ -1166,6 +1174,13 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     await rename('new-name', 'New Station')
     await page.reload()
     await expect(table('Values of Wind Station')).toContainText(/Name\s*Wind Station\s*New Station/)
+    // The page tells what the two users can do, and proposes the earlier project as the parent.
+    const solution = page.getByRole('region', { name: 'Solve the conflict with New name' })
+    await expect(solution).toContainText('Without a decision, the future grid contains only “New name”.')
+    await expect(page.getByRole('link', { name: 'New name', exact: true }).last()).toHaveAttribute('href', /at=branch%3Dnew-name/)
+    await button('Use it as the parent …').click()
+    await expect(page.getByLabel('Parent (it gets the changes)')).toHaveValue('new-name')
+    await button('Cancel').click()
     await page.getByRole('link', { name: 'All projects' }).click()
     const row = table('Projects').getByRole('row').filter({ hasText: 'Wind park' })
     await expect(row).toContainText('1 conflict')
@@ -1219,12 +1234,27 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     const models = await (await page.request.get(`/${dataset}/context?branch=grid-2051-01-01&scenarioTime=2051-01-01T00:00:00Z`)).json()
     expect(models.models.map(({ profile }) => profile).sort()).toEqual(['EQ', 'SSH'])
   })
+  await test.step('solve a conflict between two projects with one as the parent', async () => {
+    await send('projects', { title: 'Second name', branch: 'second-name', target: '2049-06-01' })
+    await rename('second-name', 'Second Station')
+    await page.goto(`/?dataset=${dataset}&view=projects`)
+    await table('Projects').getByRole('link', { name: 'Second name' }).click()
+    await page.getByRole('region', { name: 'Solve the conflict with New name' }).getByRole('button', { name: 'Use it as the parent …' }).click()
+    await button('Save').click()
+    await expect(page.getByText('1 conflict must have a decision')).toBeVisible()
+    await table(/Values of (New|Second) Station/).getByText('Project', { exact: true }).click()
+    await button('Use the newest data of the parent').click()
+    await expect(page.getByRole('heading', { name: 'The parent has newer data' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Solve the conflict with New name' })).toHaveCount(0)
+  })
   expect(problems).toEqual([])
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~7]
+// [utest->dsn~ui-calculation~8]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
+  // The calculations of all browsers wait for the same module.
+  test.setTimeout(150_000)
   const { problems, dataset, heading, table, area } = start(page, `flow-${browserName}`)
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
   const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
@@ -1239,6 +1269,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await page.goto(`/?dataset=${dataset}&view=calculation`)
     await expect(heading('Calculations')).toBeVisible()
     await expect(button('Calculate the power flow')).toBeDisabled()
+    await expect(page.getByText('Select the authority of the result.')).toBeVisible()
     await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
     await page.getByText('Parameters: usual values').click()
     await page.getByText('Voltage control of transformers', { exact: true }).click()
@@ -1253,8 +1284,24 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText('transformerVoltageControlOn = true')
     const limits = page.getByRole('region', { name: 'Violated limits' })
     await expect(limits.getByRole('row').nth(1)).toContainText('Overload')
+    await expect(page.getByRole('region', { name: 'Result', exact: true }).locator('.figures')).toContainText(/Violated limits\s*\d+.*Highest loading \(%\)\s*1\d\d/)
+    // The next calculation proposes the same authority.
+    await expect(page.getByLabel('Authority of the result')).toHaveValue('http://svedala.sd/CGMES')
     await limits.getByRole('link').first().click({ timeout: 30_000 })
     await expect(page.getByText(/^You see the result of the power flow of/)).toBeVisible()
+    await page.goBack()
+  })
+  // [utest->dsn~ui-find-drawing~1]
+  await test.step('see an overload on a drawing', async () => {
+    const limits = page.getByRole('region', { name: 'Violated limits' })
+    const name = await limits.getByRole('rowheader').first().textContent()
+    await limits.getByRole('link', { name: `Show ${name} on a diagram` }).click()
+    // The data contains no diagram, thus the page draws the substation.
+    await expect(page.getByText('No diagram of the data shows this object.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByLabel('Colors', { exact: true })).toHaveValue('loading')
+    await expect(page.locator('section[aria-live]').getByRole('heading', { name })).toBeVisible()
+    await expect(page.locator('.drawing .chosen .ring').first()).toBeVisible()
+    await expect(page.locator('.drawing text.chosen')).toContainText(/1\d\d %$/)
     await page.goBack()
   })
   await test.step('open and adopt the result', async () => {
@@ -1344,6 +1391,16 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(outages.getByRole('cell', { name: 'Generator', exact: true })).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText('outageKinds = LINE,TRANSFORMER')
     await expect(button('Open the result')).toHaveCount(0)
+    // [utest->dsn~ui-wide-tables~1]
+    await page.setViewportSize({ width: 390, height: 844 })
+    const frame = page.locator('.table-frame').filter({ has: outages })
+    await expect(frame).toHaveClass(/more-right/)
+    const left = async () => (await outages.getByRole('rowheader').first().boundingBox()).x
+    const before = await left()
+    await outages.evaluate((node) => { node.scrollLeft = 200 })
+    await expect(frame).toHaveClass(/more-left/)
+    expect(Math.abs(await left() - before)).toBeLessThan(2)
+    await page.setViewportSize({ width: 1280, height: 720 })
     await outages.getByRole('row').nth(1).getByRole('link').first().click()
     await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Calculations')
     expect(page.url()).toContain('commit')
@@ -1374,8 +1431,8 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await page.getByLabel('Status', { exact: true }).selectOption('')
     await row.getByRole('link').click()
     await expect(page.getByRole('region', { name: 'Free capacity' })).toBeVisible()
-    // The form is for the next calculation. Thus the result tells which calculation it is.
-    await expect(page.getByLabel('Calculation', { exact: true })).toHaveValue('POWER_FLOW')
+    // The form agrees with the result.
+    await expect(page.getByLabel('Calculation', { exact: true })).toHaveValue('CAPACITY')
     await expect(page.getByRole('heading', { name: /^Result: Capacity for connections of \d{4}-/ })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText(/Module\s*powsybl/)
   })
@@ -1383,19 +1440,23 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     // The calculation is complete. Here, the service tells that it still operates.
     const [newest] = await (await page.request.get(`/${dataset}/calculations`)).json()
     const open = { ...newest, status: 'CALCULATING', runs: newest.runs.map((run) => ({ ...run, status: 'CALCULATING', result: null })) }
-    await page.route(`**/${dataset}/calculations`, (route) => route.fulfill({ json: [open] }))
+    let message = null
+    await page.route(`**/${dataset}/calculations`, (route) => route.fulfill({ json: [{ ...open, runs: open.runs.map((run) => ({ ...run, problem: message })) }] }))
     await page.route(`**/${dataset}/calculations/*`, () => {})
     await page.reload()
     const middle = async (text) => { const { y, height } = await page.getByText(text, { exact: true }).boundingBox(); return y + height / 2 }
-    await expect(page.getByText('The module calculates', { exact: true })).toBeVisible()
-    expect(Math.abs(await middle('The module calculates') - await middle('The calculation is not complete.'))).toBeLessThan(3)
+    await expect(page.getByText('The module calculates.', { exact: true })).toBeVisible()
+    expect(Math.abs(await middle('The module calculates.') - await middle('Running'))).toBeLessThan(3)
+    message = '63 of 182 places'
+    await page.reload()
+    await expect(page.getByRole('progressbar', { name: '63 of 182 places' })).toBeVisible()
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
   expect(problems).toEqual([])
 })
 
 // [utest->dsn~ui-calculation-overview~1]
-// [utest->dsn~ui-calculation~7]
+// [utest->dsn~ui-calculation~8]
 test('a user can stop and discard calculations in the overview', async ({ page }) => {
   const { problems, heading, table } = start(page, 'overview')
   const times = { all: 1000, waiting: 688, active: 0, done: 312, failed: 0, stopped: 0, first: '2026-01-01T00:30:00Z', last: '2026-02-11T15:30:00Z' }
@@ -1436,7 +1497,7 @@ test('a user can stop and discard calculations in the overview', async ({ page }
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-// [utest->dsn~ui-calculation~7]
+// [utest->dsn~ui-calculation~8]
 test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
   await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))
   await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))

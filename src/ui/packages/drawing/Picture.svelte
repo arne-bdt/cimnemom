@@ -7,9 +7,10 @@
    * @type {{ items: object[], arrows?: object[], image?: object | null, wanted?: Set<string>, top?: object[], topTitle?: string, start?: string }}
    * "wanted" contains the colors that the user selected in the legend. "top" is a list of objects below the search.
    * "start" is the object that the drawing shows first. "linesOf" gives the lines for the degrees in the visible area.
+   * "typeName" gives the name of a type for the user.
    * The snippets: "background" is below the drawing, "source" names the source of this background, and "link" makes a link to an object.
    */
-  let { items, arrows = [], image = null, wanted = new Set(), top = [], topTitle = '', label, start = '', linesOf = null, background = null, source = null, link = null } = $props()
+  let { items, arrows = [], image = null, wanted = new Set(), top = [], topTitle = '', label, start = '', linesOf = null, background = null, source = null, link = null, typeName = localName } = $props()
   let isReady = $state(false)
   const MAX_ARROWS = 1500
   /** An arrow on a shorter line would hide the line. The value is in points of the screen. */
@@ -34,7 +35,7 @@
   /** The visible area is larger than the wanted area if the element has a different shape. */
   const seen = $derived({ x: view.x + (view.width - width * unit) / 2, y: view.y + (view.height - height * unit) / 2, width: width * unit, height: height * unit })
   const visible = $derived(items.filter((item) => isVisible(item, seen)))
-  const labels = $derived(labelsOf(visible, unit, size))
+  const labels = $derived(labelsOf(visible, unit, size, seen))
   const lines = $derived(linesOf?.(seen) ?? null)
   const current = $derived(items.find((item) => item.object && item.object === chosen))
   const found = $derived(search.trim() ? items.filter((item) => item.object && item.name.toLowerCase().includes(search.trim().toLowerCase()))
@@ -118,19 +119,19 @@
         </g>
       {/each}
       {#if shownArrows.length <= MAX_ARROWS}{#each shownArrows as arrow (arrow.id)}<path class="arrow" d="M-.6-.55L.7 0L-.6 .55L-.25 0Z" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle}) scale(${8 * unit})`} />{/each}{/if}
-      {#each labels as label (label.id)}<text class={['name', label.isTitle && 'title']} x={label.x} y={label.y} font-size={11 * unit}>{label.text}</text>{/each}
+      {#each labels as label (label.id)}<text class={['name', label.isTitle && 'title', label.object && label.object === chosen && 'chosen']} x={label.x} y={label.y} font-size={11 * unit}>{label.name}{#if label.value}{label.name ? ' · ' : ''}<tspan class="value">{label.value}</tspan>{/if}</text>{/each}
     </svg>
     {#if isReady}{@render source?.()}{/if}
     {#if tip?.item.name || tip?.item.lines.length}<div class="tip" style:left={tip.isRight ? 'auto' : `${tip.x + 14}px`} style:right={tip.isRight ? `${width - tip.x + 14}px` : 'auto'} style:top={tip.isLow ? 'auto' : `${tip.y + 14}px`} style:bottom={tip.isLow ? `${height - tip.y + 14}px` : 'auto'}>
-      <p><strong>{tip.item.name || 'No name'}</strong> {tip.item.type ? localName(tip.item.type) : ''}</p>{#each tip.item.lines as line}<p>{line}</p>{/each}</div>{/if}
+      <p><strong>{tip.item.name || 'No name'}</strong> {tip.item.type ? typeName(tip.item.type) : ''}</p>{#each tip.item.lines as line}<p>{line}</p>{/each}</div>{/if}
     </div>
   </div>
   <div>
     <Search size="sm" bind:value={search} labelText="Find an object here" placeholder="Find an object here" />
-    {#if search.trim()}<ul class="plain">{#each found as item (item.id)}<li><Button size="small" kind="ghost" on:click={() => show(item)}>{item.name} ({localName(item.type)})</Button></li>{:else}<li>No object was found.</li>{/each}</ul>{/if}
+    {#if search.trim()}<ul class="plain">{#each found as item (item.id)}<li><Button size="small" kind="ghost" on:click={() => show(item)}>{item.name} ({typeName(item.type)})</Button></li>{:else}<li>No object was found.</li>{/each}</ul>{/if}
     <section aria-live="polite">
       {#if current}<h2>{current.name || 'Object without a name'}</h2>
-        <p>{current.type ? localName(current.type) : 'This context does not contain the object.'}</p>
+        <p>{current.type ? typeName(current.type) : 'This context does not contain the object.'}</p>
         {#each current.lines as line}<p>{line}</p>{/each}
         {#if current.type && link}<p>{@render link(current.object)}</p>{/if}
       {:else if chosen}<p>The object is not here.</p>

@@ -4,7 +4,7 @@
   import { merge, namesAt } from '../lib/changes.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
-  import { CHECKS, STATUSES, again, cellOf, changeProject, choicesOf, decisionsOf, deleteProject, entryText, isEditable, isIncomplete, isOpen, keyOf, readProject, readProjects, rulesText, stepsOf, updateProject } from '../lib/projects.js'
+  import { CHECKS, STATUSES, again, cellOf, changeProject, choicesOf, decisionsOf, deleteProject, entryText, isEditable, isIncomplete, isOpen, keyOf, readProject, readProjects, rulesText, solutionOf, stepsOf, updateProject } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { useTerms } from '../lib/terms.svelte.js'
@@ -18,6 +18,8 @@
   let title = $state('Project')
   let comment = $state('')
   let isEditing = $state(false)
+  /** The form proposes this branch as the new parent. */
+  let newParent = $state(null)
   let isDeleting = $state(false)
   let answers = $state({})
   const MAX_SHOWN = 200
@@ -55,6 +57,7 @@
     isEditing = false
     reload()
   })
+  const edit = (parent = null) => { newParent = parent; isEditing = true }
   const update = (view, decisions) => task.run('Use the newest data of the parent', async () => {
     await updateProject(data.base, view.project.id, choicesOf(decisions, answers), options())
     answers = {}
@@ -89,7 +92,8 @@
     {#if project.closed}<p class="problem">Somebody deleted the branch of this project. Nobody can change it now.</p>{/if}
     {#if isChangedAfterAgreement}<p class="problem">The branch changed after the agreement. The future grid contains the version with the agreement.</p>{/if}
     {#if isEditing}
-      <ProjectForm {project} {others} {branches} isBusy={Boolean(task.text)} text="Save" send={save(view)} cancel={() => { isEditing = false }} />
+      {#if newParent}<p tabindex="-1" {@attach (node) => { node.focus(); window.scrollTo(0, 0) }}>The form proposes the branch {newParent} as the parent. Select “Save” to use it.</p>{/if}
+      <ProjectForm {project} parent={newParent} {others} {branches} isBusy={Boolean(task.text)} text="Save" send={save(view)} cancel={() => { isEditing = false }} />
     {:else}
       {#if project.description}<p class="comment">{project.description}</p>{/if}
       <dl class="facts">
@@ -106,7 +110,7 @@
       {#if project.merged}<li><a href={link({ view: 'commit', commit: project.merged, at: '', into: '' })}>Commit in {project.parent}</a></li>{/if}
     </ul>
     {#if may('EDIT') && isEditable(project) && !isEditing}
-      <p><Button size="small" kind="tertiary" on:click={() => { isEditing = true }}>Change the description</Button>
+      <p><Button size="small" kind="tertiary" on:click={() => edit()}>Change the description</Button>
         {#if isOpen(project) && !hasNewParent}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => update(view, [])}>Use the newest data of the parent</Button>{/if}
         <Button size="small" kind="ghost" on:click={() => { isDeleting = true }}>Delete …</Button></p>
     {/if}
@@ -131,8 +135,24 @@
             <summary><strong>{text}</strong> <span class={cell.style}><span aria-hidden="true">{cell.sign}</span> {cell.text}</span> <span class="quiet">{meaning}</span></summary>
             {#if name === 'RULES'}<p class="quiet">{rulesText(checks?.rules)}</p>{/if}
             {#each Object.entries(Object.groupBy(own.slice(0, MAX_SHOWN), (finding) => finding.with ?? '')) as [id, list] (id)}
+              {const partner = $derived(name === 'PROJECTS' ? others.find((item) => item.id === id) : null)}
               {#if id && name === 'PROJECTS'}<h3>Project <a href={linkTo(id)}>{titleOf(id)}</a></h3>{:else if id}<p><a href={linkTo(id)}>{titleOf(id)}</a></p>{/if}
-              <ProjectFindings findings={list} {names} link={(iri) => link({ view: 'object', object: iri, at: `branch=${project.branch}`, into: '' })} other={() => id ? titleOf(id) : `Branch ${project.parent}`} />
+              <ProjectFindings findings={list} {names} link={(iri) => link({ view: 'object', object: iri, at: `branch=${project.branch}`, into: '' })} linkOther={partner && !partner.closed ? (iri) => link({ view: 'object', object: iri, at: `branch=${partner.branch}`, into: '' }) : null}
+                other={() => id ? titleOf(id) : `Branch ${project.parent}`} />
+              {const solution = $derived(list.some(({ severity }) => severity === 'CONFLICT') ? solutionOf(project, partner) : null)}
+              {#if solution}
+                <section class="solution" aria-label={`Solve the conflict with ${partner.title}`}>
+                  <h4>How to solve this conflict</h4>
+                  <p>The two projects must agree{#if solution.owners.length}{': '}<strong>{solution.owners.join(' and ')}</strong>{/if}. The service does not select a side.</p>
+                  <ul class="list">
+                    <li>Change the data of one project, until both contain the same.</li>
+                    {#if solution.isPossible}<li>Or use “{partner.title}” as the parent of this project. This project then starts with the data of the other one, and you select the correct side for each conflict here.
+                      {#if may('EDIT') && isEditable(project) && !isEditing}<br /><Button size="small" kind="tertiary" on:click={() => edit(partner.branch)}>Use it as the parent …</Button>{/if}</li>
+                    {:else if solutionOf(partner, project).isPossible}<li>Or use this project as the parent of “{partner.title}”. You find this function on <a href={linkTo(id)}>its page</a>.</li>{/if}
+                  </ul>
+                  <p class="quiet">Without a decision, the future grid contains only “{solution.first.title}”.</p>
+                </section>
+              {/if}
             {/each}
             {#if own.length > MAX_SHOWN}<p>These are the first {MAX_SHOWN} of {own.length} findings.</p>{/if}
           </details>

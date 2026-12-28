@@ -132,11 +132,11 @@ Covers:
 Needs: impl, utest
 
 ### Versions of the Permissions
-`dsn~grant-history~1`
+`dsn~grant-history~2`
 
 Status: approved
 
-Each change adds a row to the table `grant_version`. The service never changes a row. `GET /permissions/history` returns the newest versions.
+Each change adds a row to the table `grant_version`. The service never changes a row. `GET /permissions/history` returns the newest versions. The last entry has the number 0 and contains the initial permissions, thus an administrator can restore them.
 
 Covers:
 - `req~permission-history~1`

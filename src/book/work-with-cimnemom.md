@@ -116,7 +116,7 @@ If `mona` changes her branch in the meantime, the page says so. Nobody approves 
 A **project** is a plan with a target date and a branch of its own. Go to "Projects" and look at the time line of the demo. The table compares each project with the other data. Two of its columns:
 
 - "Parent": did somebody change the same data in `main`?
-- "Other projects": do two plans change the same objects? In the demo, two projects give the substation Alfavik different names.
+- "Other projects": do two plans change the same objects? In the demo, two projects give the substation Alfavik different names. Open one of them: the page tells who must agree, and how you can solve the conflict.
 
 Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. "Open the data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Use the newest data of the parent". A model manager selects "Agree to the project", and merges it later, when the plan becomes real.
 
@@ -160,7 +160,9 @@ Do you want to see the old result with its old inputs? Select "Start from the ne
 
 Go to "Calculations". Select one grid and a time, and look at the parameters. The usual values are a good start. Then select "Calculate the power flow". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations. An operator can add a second module for [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Then you can calculate the same grid with both and compare the results.
 
-If the calculation [converged](./power-flow#did-it-converge), you read: "The power flow has a solution." The table "Violated limits" then answers the next question: which lines carry too much, and where is the voltage outside of its limits?
+If the calculation [converged](./power-flow#did-it-converge), you read: "The power flow has a solution." The large numbers below it answer the next question: is the grid safe? The table "Violated limits" then names each line that carries too much, and each voltage outside of its limits.
+
+Select "Show" in a row, and you see the object on a diagram, with colors for the loading. Your data has no diagram of this substation? Then the page draws one from the data.
 
 At first, only you see the result.
 
@@ -168,7 +170,9 @@ At first, only you see the result.
 - "Adopt it into …" brings it into your changes, your branch or a new branch.
 - "Discard" forgets it.
 
-To examine the [failure of single elements](./power-flow#what-if-a-line-fails), select "Outages (N-1)" as the calculation. The result is a list with the most serious outages first. It changes no data.
+The duration, the parameters and other numbers are below "Details".
+
+To examine the [failure of single elements](./power-flow#what-if-a-line-fails), select "Outages (N-1)" as the calculation. The result is a list with the most serious outages first. It changes no data. While the module works, a bar shows how many outages are complete.
 
 If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
 

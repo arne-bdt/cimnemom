@@ -197,7 +197,7 @@ Covers:
 Needs: impl, utest
 
 ### Pages of the Projects
-`dsn~ui-projects~2`
+`dsn~ui-projects~3`
 
 Status: approved
 
@@ -210,9 +210,16 @@ The time line shows a shape and a color for the most important finding, and the 
 
 If the parent has newer data, the page of the project shows each conflict with a selection of the correct side. The button "Use the newest data of the parent" sends the decisions. A merge into `main` uses the [review page](web-interface-editing.md#review-page).
 
+If two projects are in conflict, the service does not select a side. The page names the responsible persons of the two projects, and shows these solutions:
+
+- Links open the object in both projects. A user changes one of them, until the values are equal.
+- The project with the later date uses the other one as its parent. A button opens the form with this parent. After that, the conflict is a conflict with the parent, and the user selects the correct side for each value.
+
+The page also tells which of the two projects the future grid contains without a decision. The relation "Needs" alone gives a sequence, but it does not solve the conflict.
+
 The page and the form of an object show the open projects that change this object. While a user reads a calculated grid, each page tells this. Nobody can edit the calculated grid.
 
 Covers:
-- `req~ui-projects~1`
+- `req~ui-projects~2`
 
 Needs: impl, utest

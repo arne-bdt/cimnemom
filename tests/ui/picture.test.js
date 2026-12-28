@@ -13,7 +13,7 @@ const literal = (value) => ({ type: 'literal', value: `${value}` })
 const mark = (profile, name, parent, concrete = true) => ({ graph: uri(`cgmes:schema:${profile}`), class: uri(CIM + name), concrete: literal(concrete), described: literal(false), ...parent ? { parent: uri(CIM + parent) } : {} })
 const point = (item, x, y, n) => ({ item: uri(item), x: literal(x), y: literal(y), ...n === undefined ? {} : { n: literal(n) } })
 
-// [utest->dsn~ui-diagram~1]
+// [utest->dsn~ui-diagram~2]
 describe('a diagram', () => {
   const classes = readClasses([mark('DL', 'Diagram'), mark('EQ', 'Breaker', 'ProtectedSwitch'), mark('EQ', 'ProtectedSwitch', 'Switch', false), mark('EQ', 'Switch', 'Breaker'), mark('EQ', 'Other')])
   it('comes from the profiles that contain diagrams', () => {
@@ -42,9 +42,36 @@ describe('a diagram', () => {
   it('shows only names that do not overlap, and the values first', () => {
     const item = (id, x, more) => ({ id, object: id, name: `name of ${id}`, symbol: 'breaker', points: [[x, 0]], ...more })
     const items = [item('a', 0), item('b', 5), item('c', 10, { value: '90 %' }), item('d', 500), item('e', 900, { symbol: 'dot' }), item('f', 2000, { points: [[2000, 0], [2005, 0]], symbol: 'line' })]
-    expect(picture.labelsOf(items, 1, 10).map(({ text }) => text)).toEqual(['name of c · 90 %', 'name of d'])
+    const labels = picture.labelsOf(items, 1, 10)
+    expect(labels.map(({ text }) => text).slice(0, 1)).toEqual(['name of c · 90 %'])
+    expect(labels.map(({ text }) => text)).toContain('name of d')
+    const boxes = labels.map(({ x, y, text }) => [x, x + text.length * 6.4, y - 13, y])
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2]).toBe(false)))
     // With a larger drawing, all names fit.
     expect(picture.labelsOf(items, 0.01, 10)).toHaveLength(5)
+  })
+  it('puts a name to a place where it hides no symbol and no line', () => {
+    const item = (id, x, y, more) => ({ id, object: id, name: `name of ${id}`, symbol: 'breaker', points: [[x, y]], ...more })
+    const [right] = picture.labelsOf([item('a', 0, 0)], 1, 10)
+    expect(right.x).toBeGreaterThan(0)
+    // A symbol without a name is at the right side.
+    const [left] = picture.labelsOf([item('a', 0, 0), item('b', 30, -10, { name: '' })], 1, 10)
+    expect(left.x + left.text.length * 6.4).toBeLessThan(0)
+    // The title of a busbar moves above its line.
+    const line = item('line', 0, 0, { name: '', symbol: 'line', points: [[20, -3], [300, -3]] })
+    expect(picture.labelsOf([item('t', 0, 0, { symbol: 'text' }), line], 1, 10)[0].y).toBeLessThan(-3)
+    // At the edge of the visible area, the name goes to the inner side.
+    expect(picture.labelsOf([item('a', 95, 50)], 1, 10, { x: -100, y: 0, width: 200, height: 100 })[0].x).toBeLessThan(95)
+  })
+  it('shows the highest loading first, and only the value if the name has no place', () => {
+    const item = (id, percent, x) => ({ id, object: id, name: `a very long name of the line ${id}`, value: `${percent} %`, loading: { percent }, symbol: 'line', points: [[x, 0], [x, 100]] })
+    const texts = picture.labelsOf([20, 110, 30, 40, 50, 60, 70, 80].map((percent, i) => item(`${i}`, percent, i * 4)), 1, 10).map(({ text }) => text)
+    expect(texts[0]).toBe('a very long name of the line 1 · 110 %')
+    expect(texts.some((text) => /^\d+ %$/.test(text))).toBe(true)
+  })
+  it('knows if a line goes through an area', () => {
+    const area = [0, 10, 0, 10]
+    expect([picture.crosses([-5, 5], [20, 5], area), picture.crosses([-5, -5], [20, 20], area), picture.crosses([-5, 8], [3, 20], area), picture.crosses([20, 0], [20, 10], area), picture.crosses([5, 5], [5, 5], area)]).toEqual([true, true, false, false, true])
   })
   it('finds the middle of a line with corners', () => {
     expect(picture.middle([[0, 0], [10, 0], [10, 30]])).toEqual({ length: 30, x: 10, y: 10, angle: 90 })

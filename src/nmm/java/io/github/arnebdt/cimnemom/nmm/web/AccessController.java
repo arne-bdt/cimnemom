@@ -135,7 +135,7 @@ class AccessController {
         return session == null || text.isEmpty() || text.equals(session.getAttribute(NOTICE)) ? null : text;
     }
 
-    // [impl->dsn~grant-history~1]
+    // [impl->dsn~grant-history~2]
     @Needs(Right.GRANT)
     @GetMapping("/permissions")
     ResponseEntity<GrantLog.Version> get() {
@@ -148,7 +148,7 @@ class AccessController {
         if (limit < 1 || limit > 1000) {
             throw new VersionException(Code.INVALID, "The limit must be from 1 to 1000.");
         }
-        return log.history(limit);
+        return log.completeHistory(limit);
     }
 
     /** Replace all permissions. The header If-Match contains the number of the version that the administrator changed. */

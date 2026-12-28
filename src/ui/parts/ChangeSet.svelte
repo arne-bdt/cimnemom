@@ -20,7 +20,7 @@
   </ol>
   {#if steps.length}
     <div class="stack wide">
-      <TextArea rows={2} labelText="Comment" placeholder="A rejection needs the reason" bind:value={comment} />
+      <TextArea rows={2} labelText="Comment" helperText={steps.some(({ status }) => status === 'REJECTED') ? '“Reject” needs a comment with the reason.' : ''} bind:value={comment} />
       <div class="row">
         {#each steps as step (step.text)}
           <Button size="small" kind={step.status === 'APPROVED' || step.status === 'IN_REVIEW' ? 'primary' : step.status === 'REJECTED' ? 'danger-tertiary' : 'tertiary'}

@@ -1,6 +1,6 @@
 import { localName } from '@cimnemom/cim'
 import { showAuthority } from './model.js'
-import { readable } from './names.js'
+import { counted, readable } from './names.js'
 
 /** Texts about stored graphs: whose data it is, and which objects a commit changed there. */
 
@@ -92,6 +92,34 @@ export function summaryOf(commit, entries, mode = 'readable') {
   // The number of the statements would tell something about the hidden data. Thus the service does not send it then.
   if (commit.additions === undefined) return names ? `Changes in ${names}` : ''
   return `${commit.additions.toLocaleString('en')} new and ${commit.deletions.toLocaleString('en')} deleted statements${names ? ` in ${names}` : ''}`
+}
+
+/** A commit that changes only schemas, rules or settings. A commit with data that the user cannot see is always in the history. */
+export const isOnlySettings = (commit) => commit.additions !== undefined && (commit.graphs.length > 0 || !commit.parents.length) && !commit.graphs.some((graph) => GRAPH.test(graph) || INFORMATION.test(graph))
+
+const listOf = (names) => names.length <= PARTS + 1 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, PARTS).join(', ')} and ${names.length - PARTS} more`
+const SCHEMA = /^cgmes:schema:(.+)/
+/** For example "EQ and SSH of North". The grids come before the boundaries and the common data. */
+function dataOf(graphs, entries) {
+  const places = graphs.filter((graph) => GRAPH.test(graph)).map((graph) => placeOf(graph, entries))
+  const owners = Map.groupBy(places.toSorted((a, b) => (b.kind === 'grid') - (a.kind === 'grid')), ({ kind, authority }) => `${kind}|${authority}`)
+  const texts = [...owners.values()].map((list) => `${listOf([...new Set(list.map(({ profile }) => profile))].sort())}${list[0].kind === 'grid' ? '' : ` (${list[0].kind})`}${list[0].authority ? ` of ${list[0].authority}` : ''}`)
+  return `${texts.slice(0, PARTS).join('; ')}${texts.length > PARTS ? `; and data of ${counted(texts.length - PARTS, 'other authority', 'other authorities')}` : ''}`
+}
+// [impl->dsn~ui-history-titles~1]
+/**
+ * The title of a commit. If a program sent no message, the service makes one with identifiers. Then the title tells which data the commit changed.
+ * The title comes from the graphs that the user can see. Thus it tells nothing about hidden data.
+ */
+export function titleOf(commit, entries) {
+  const text = commit.message
+  const data = dataOf(commit.graphs, entries)
+  if (/^Import (urn:uuid:\S+|\d+ models)$/.test(text) && data) return `Import ${data}`
+  const [, replaced] = /^Replace the graph (cgmes:\S+)$/.exec(text) ?? []
+  if (replaced) return `Replace: ${GRAPH.test(replaced) ? dataText(placeOf(replaced, entries)) : otherText(replaced)}`
+  const schemas = commit.graphs.flatMap((graph) => SCHEMA.exec(graph)?.[1] ?? [])
+  if (text === 'Load the schemas' && schemas.length) return `Load the ${schemas.length === 1 ? 'schema' : 'schemas'} of ${listOf(schemas)}`
+  return text
 }
 
 /** All changed objects of a commit, one line for each data and type. The page shows this instead of a table that is too large. */

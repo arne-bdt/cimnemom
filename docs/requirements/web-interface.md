@@ -82,11 +82,13 @@ Covers:
 Needs: dsn
 
 ### Permissions in the Browser
-`req~ui-permissions~2`
+`req~ui-permissions~3`
 
 Status: approved
 
-An administrator must see and change the permissions in the web interface, and see their history.
+An administrator must see and change the permissions in the web interface, and see their history. The administrator must be able to restore an old version from the history.
+
+The web interface must ask before it deletes a permission. It must warn if a name in a permission is unknown.
 
 Covers:
 - `feat~web-interface~1`

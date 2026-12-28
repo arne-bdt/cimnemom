@@ -40,7 +40,7 @@ export const MODE_NAMES = { '': 'Voltage levels', ...MODES }
 export const readMode = (mode) => MODES[mode] ? mode : ''
 
 /** The color, the value and the lines of the tooltip for each part of the drawing. */
-export function paint(items, { mode, colors, structure, results, supply }) {
+export function paint(items, { mode, needsFlow = false, colors, structure, results, supply }) {
   return items.map((item) => {
     const voltages = item.object ? structure.voltagesOf(item.object) : []
     const result = results?.results.get(item.object)
@@ -55,7 +55,7 @@ export function paint(items, { mode, colors, structure, results, supply }) {
     const lines = [voltages.length ? [...new Set(voltages.filter(Boolean))].map(kilovolts).join(' / ') : '', hasState(item.symbol) ? item.isOpen ? 'open' : 'closed' : '',
       flow ? `${round(Math.abs(flow.p), 1)} MW, ${round(flow.q, 1)} Mvar${result.origin ? ` (${result.origin})` : ''}` : '',
       result?.loading ? showLoading(result.loading) : '', perUnit === undefined ? '' : `${round(perUnit, 3)} of the nominal voltage`, hasSupply === false ? 'no supply' : ''].filter(Boolean)
-    const value = mode === 'loading' && result?.loading ? `${round(result.loading.percent)} %` : mode === 'voltage' && perUnit !== undefined && item.symbol !== 'line' ? round(perUnit, 3) : ''
+    const value = mode === 'loading' && result?.loading ? `${round(result.loading.percent)} %` : mode === 'voltage' && perUnit !== undefined && item.symbol !== 'line' ? round(perUnit, 3) : !mode && needsFlow && flow ? `${round(Math.abs(flow.p), 1)} MW` : ''
     return { ...item, voltages, tones: chosen.length ? chosen : ['plain'], lines, value, loading: result?.loading ?? null, perUnit, flow: result?.flows.length === 2 ? result.flows : null }
   })
 }

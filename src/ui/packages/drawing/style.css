@@ -16,6 +16,8 @@
 .drawing .grid { stroke: var(--cds-border-subtle-01); stroke-width: 1px; }
 .drawing text.name { paint-order: stroke; stroke: var(--cds-background); stroke-width: 3px; vector-effect: non-scaling-stroke; }
 .drawing text { letter-spacing: 0; fill: var(--cds-text-primary); pointer-events: none; }
+.drawing text .value, .drawing text.chosen { font-weight: 600; }
+.drawing text.chosen { text-decoration: underline; }
 .drawing text.degrees { fill: var(--cds-text-secondary); }
 /* The colors of a drawing. The documentation of the colors is in docs/design/web-interface.md. */
 :root { --v1: #ee7fac; --v2: #ec4647; --v3: #008a17; --v4: #257de0; --v5: #f47230; --v6: #00b894; --v7: #6a4ce2; --v8: #f2a600;

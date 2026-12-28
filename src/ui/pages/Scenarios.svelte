@@ -18,6 +18,7 @@
   let period = $state.raw(null)
   let task = $state('')
   let steps = $state.raw([])
+  let made = $state('')
   let deleted = $state('')
   let typed = $state('')
   let exported = $state('')
@@ -36,6 +37,7 @@
     }
   })
   async function run(list) {
+    made = ''
     await runSteps(list, (text, results) => { task = text; steps = [...results] })
     reload()
     return steps.every((step) => step.isDone)
@@ -48,7 +50,10 @@
     if (await run([[`Make the scenario ${input.name}`, async () => {
       await change(`${data.base}/scenarios?${version}`, { body: JSON.stringify(requestOf(input)), type: 'application/json', author: readAuthor() })
       return 'The scenario is ready. Changes in it have no effect on its source.'
-    }]])) name = ''
+    }]])) {
+      made = input.name
+      name = ''
+    }
   }
   const remove = async (dataset) => {
     deleted = ''
@@ -73,6 +78,7 @@
 <div aria-live="polite">
   {#if task}<InlineLoading description={`${task} …`} />{/if}
   {#each steps as { isDone, text, detail }}<InlineNotification kind={isDone ? 'success' : 'error'} lowContrast hideCloseButton focusOnOpen={false} title={text} subtitle={detail} />{/each}
+  {#if made}<p class="row centered"><Button size="small" href={model.writeSelection(open(made))}>Open the scenario {made}</Button> <a href={model.writeSelection(open(made, { view: 'calculation' }))}>Calculate with it</a></p>{/if}
 </div>
 
 <Loader {load}>

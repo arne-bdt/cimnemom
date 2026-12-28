@@ -46,16 +46,17 @@ export async function query(base, parameters, sparql, signal) {
   return (await response.json()).results.bindings
 }
 
-/** Send a change. The result is the new commit, or null if there was nothing to change. */
+/** Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file. */
 export async function change(path, { method = 'POST', body, type, author, message, expected } = {}) {
   const headers = {}
   if (type) headers['Content-Type'] = type
   if (author) headers['SPARQL-VC-Author'] = encodeURIComponent(author)
-  if (message) headers['SPARQL-VC-Message'] = encodeURIComponent(message)
+  const text = message || (body instanceof File ? `Import the file ${body.name}` : '')
+  if (text) headers['SPARQL-VC-Message'] = encodeURIComponent(text)
   if (expected) headers['If-Match'] = `"${expected}"`
   const response = await send(path, { method, body, headers })
-  const text = await response.text()
-  return text ? JSON.parse(text) : null
+  const answer = await response.text()
+  return answer ? JSON.parse(answer) : null
 }
 
 const MAX_TEXT = 16 * 1024 * 1024

@@ -9,16 +9,17 @@
   /**
    * The findings of one check, with the values of all sides.
    * @param other the name of the other side for a finding
+   * @param linkOther the link to the object in the other project
    * @param answers if it exists, the user decides about each conflict. The keys are from keyOf.
    */
-  let { findings, names, link, other, answers = null } = $props()
+  let { findings, names, link, linkOther = null, other, answers = null } = $props()
   const nameOf = (item) => names.get(item.iri)?.name || localName(item.iri)
   const isType = (property) => /#type$/.test(property ?? '')
   const hasValues = (finding) => finding.predicate && !isType(finding.predicate) && (finding.project || finding.other)
 </script>
 
 {#snippet choice(finding)}
-  <RadioButtonGroup legendText={`Which side is correct?`} hideLegend={finding.kind === 'VALUE'} bind:selected={answers[keyOf(finding)]}>
+  <RadioButtonGroup legendText="Which side is correct?" hideLegend={finding.kind === 'VALUE'} bind:selected={answers[keyOf(finding)]}>
     <RadioButton labelText="Project" value="PROJECT" /><RadioButton labelText="Parent" value="PARENT" />
   </RadioButtonGroup>
 {/snippet}
@@ -29,6 +30,7 @@
     {#if item.iri}<h4>{#if names.has(item.iri)}<a href={link(item.iri)}>{nameOf(item)}</a>{:else}<code>{item.iri}</code>{/if} <Profile of={item.graph && profileOf(item.graph)} /></h4>
     {:else if item.graph}<h4><code>{item.graph}</code></h4>{/if}
     {#each [...new Set(item.findings.map(textOf))] as text (text)}<p>{text}</p>{/each}
+    {#if linkOther && names.has(item.iri)}<p>Open it in <a href={link(item.iri)}>this project</a> or in <a href={linkOther(item.iri)}>{other(item)}</a>.</p>{/if}
     {#if item.findings[0].from}<p class="quiet">The change of the project is in <code>{item.findings[0].from}</code>.</p>{/if}
     {#each answers ? item.findings.filter((finding) => !hasValues(finding)) : [] as finding (keyOf(finding))}{@render choice(finding)}{/each}
     {#if values.length}

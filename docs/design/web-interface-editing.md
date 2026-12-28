@@ -108,6 +108,8 @@ The page reads the origin of each dataset. A dataset without an origin is not a 
 
 The form uses the selected version as the source. The proposal for the period starts at the first scenario time and stops one hour after the last one. The user enters local times, and the page shows them with their difference from UTC. If the clock shows an hour two times, the input means the first one.
 
+After the service made the scenario, the page has a button that opens it, and a link to its calculations.
+
 Covers:
 - `req~ui-scenarios~1`
 
@@ -204,7 +206,7 @@ Status: approved
 
 The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The server examines if the user can approve the own changes.
 
-Without a branch, the page lists the [change sets](reviews.md) and the branches that have none. With a branch, it shows the status, the comments and the possible steps. The button "Approve and merge" sends the commit that the page shows. If the branch changed after the start of the review, the page tells this. A user with the right "Approve" can also merge a branch without a change set.
+Without a branch, the page lists the [change sets](reviews.md) and the branches that have none. With a branch, it shows the status, the comments and the possible steps. The button "Approve and merge" sends the commit that the page shows. If the branch changed after the start of the review, the page tells this. Below the comment, the page tells that a rejection needs a reason. A user with the right "Approve" can also merge a branch without a change set.
 
 The user sometimes cannot change the original branch, or the server rejects the direct change. Then the page "Changes" asks for the name of a new branch. After "Save", the review page of this branch opens. If "Save" has an error, the application deletes the new branch.
 

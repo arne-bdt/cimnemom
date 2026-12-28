@@ -34,7 +34,7 @@ test('the name of a new branch is free and simple', () => {
   expect(problemOfBranch('work-1', refs)).toBe('')
 })
 
-// [utest->dsn~ui-permissions~3]
+// [utest->dsn~ui-permissions~4]
 test('a permission always contains the operation Read', () => {
   const form = { type: 'group', name: ' /Planning ', dataset: '', mas: '', profile: 'SSH', operations: ['DELETE'], approveOwn: false }
   expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', dataset: '*', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'], approveOwn: false })
@@ -43,6 +43,27 @@ test('a permission always contains the operation Read', () => {
   expect(access.problemOfGrant({ ...form, name: 'Planning' }, [])).toMatch(/slash/)
   expect(access.problemOfGrant({ ...form, name: ' ' }, [])).toMatch(/Enter/)
   expect(access.problemOfGrant({ ...form, profile: 'http://a' }, [])).toMatch(/short name/)
+})
+
+test('the form can change an entry', () => {
+  const [first, second] = [{ subject: 'user:a:b', dataset: '*', mas: 'http://a', profile: 'SSH', operations: ['READ'], approveOwn: false }, access.grantOf(access.newGrant())]
+  expect(access.formOfGrant(first)).toEqual({ type: 'user', name: 'a:b', dataset: '', mas: 'http://a', profile: 'SSH', operations: ['READ'], approveOwn: false })
+  expect(access.grantOf(access.formOfGrant(first))).toEqual(first)
+  expect(access.problemOfGrant(access.formOfGrant(first), [first, second], first)).toBe('')
+  expect(access.problemOfGrant(access.formOfGrant(second), [first, second], first)).toMatch(/same user/)
+})
+
+test('a name that nobody uses gets a warning', () => {
+  const known = { datasets: ['demo'], authorities: ['http://a'], profiles: ['EQ'] }
+  expect(access.unknownNames({ dataset: ' Demo', mas: '', profile: '*' }, known)).toEqual([])
+  expect(access.unknownNames({ dataset: 'dmo', mas: 'http://b', profile: 'EG' }, known)).toHaveLength(3)
+})
+
+test('the history shows what changed', () => {
+  const grant = (subject, ...operations) => ({ subject, dataset: '*', mas: '*', profile: '*', operations, approveOwn: false })
+  const before = [grant('role:modeler', 'READ', 'UPDATE'), grant('user:a', 'READ'), grant('user:b', 'READ', 'CREATE')]
+  const now = [grant('user:c', 'READ'), grant('user:b', 'CREATE', 'READ'), grant('role:modeler', 'READ')]
+  expect(access.differencesOf(now, before)).toEqual({ added: [now[0]], removed: [before[1]], changed: [now[2]] })
 })
 
 test('the names of the users', () => {

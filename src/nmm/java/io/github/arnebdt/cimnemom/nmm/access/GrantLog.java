@@ -8,10 +8,11 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Keeps all versions of the grants. Nobody can change an old version. */
-// [impl->dsn~grant-history~1]
+// [impl->dsn~grant-history~2]
 public interface GrantLog {
 
     /**
@@ -27,6 +28,11 @@ public interface GrantLog {
 
     /** The versions from new to old. */
     List<Version> history(int limit);
+
+    /** The same as history, but with the grants before the first change as the last entry. An administrator can restore them. */
+    default List<Version> completeHistory(int limit) {
+        return Stream.concat(history(limit).stream(), Stream.of(Version.DEFAULT)).limit(limit).toList();
+    }
 
     /** Add a version. The number must be the number of the newest version. */
     Version add(long expected, String author, Grants grants);

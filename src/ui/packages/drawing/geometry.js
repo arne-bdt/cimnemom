@@ -59,33 +59,77 @@ export const around = (item, whole, size) => {
 export const isVisible = (item, view) => item.points.some(([x, y]) => x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height)
 
 const MAX_LABELS = 250
+/** With more parts, the names do not avoid the lines and the symbols. The user sees only a small part of such a drawing in detail. */
+const MAX_OBSTACLES = 3000
+const [LETTER, LINE] = [6.4, 13]
+/** The cost of a hidden symbol. A hidden line costs 1, and an edge of the visible area 2. */
+const SYMBOL = 10
+/** Is a part of the line in the rectangle [left, right, top, bottom]? */
+export function crosses([x, y], [a, b], [left, right, top, bottom]) {
+  let [from, to] = [0, 1]
+  for (const [start, step, least, most] of [[x, a - x, left, right], [y, b - y, top, bottom]]) {
+    if (!step) { if (start < least || start > most) return false; continue }
+    const [one, two] = [(least - start) / step, (most - start) / step]
+    from = Math.max(from, Math.min(one, two))
+    to = Math.min(to, Math.max(one, two))
+    if (from > to) return false
+  }
+  return true
+}
+const covers = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2]
+/** What a name must not hide. A symbol is more important than a line. */
+function obstaclesOf(items, size) {
+  const symbols = items.filter((item) => item.points.length === 1 && item.symbol !== 'text' && item.symbol !== 'dot').map(({ points: [[x, y]] }) => [x - size / 2, x + size / 2, y - size / 2, y + size / 2])
+  const lines = items.filter((item) => item.points.length > 1).flatMap(({ points }) => points.slice(1).map((point, i) => [points[i], point]))
+  return (box) => SYMBOL * symbols.filter((other) => covers(box, other)).length + lines.filter(([from, to]) => crosses(from, to, box)).length
+}
 /**
- * The names that fit into the visible area without an overlap. Titles come first, then objects with a value, then long lines, then other objects.
+ * The names that fit into the visible area without an overlap. Titles come first, then objects with a value and the worst ones first, then long lines, then other objects.
+ * Each name has some possible places, and the one that hides the least applies. If the name does not fit, its value can still fit.
  * @param unit the size of one point of the screen
+ * @param view the visible area. A place inside of it is better than a place at its edge.
  */
-export function labelsOf(items, unit, size) {
+export function labelsOf(items, unit, size, view = null) {
   const rank = (item) => item.isTitle ? 0 : item.value ? 1 : item.symbol === 'line' ? 2 : 3
   const seen = new Set()
   const all = items.filter((item) => item.name && item.symbol !== 'dot' && !item.isWire).map((item) => {
     const isLine = item.points.length > 1
     const center = isLine ? middle(item.points) : { x: item.points[0][0], y: item.points[0][1] }
-    const text = item.value ? `${item.name} · ${item.value}` : item.name
-    return { id: item.id, text, isTitle: item.symbol === 'text', rank: rank({ ...item, isTitle: item.symbol === 'text' }), length: center.length ?? 0, key: `${item.object} ${text}`,
-      x: center.x + (isLine ? 7 * unit : item.symbol === 'text' ? 0 : size * 0.6), y: center.y - (item.symbol === 'text' ? 0 : 5 * unit) }
-  }).filter((label) => label.rank !== 2 || label.length > 20 * unit).sort((a, b) => a.rank - b.rank || b.length - a.length || (a.id < b.id ? -1 : 1))
-  const [width, height] = [6.4 * unit, 13 * unit]
+    const isTitle = item.symbol === 'text'
+    return { id: item.id, object: item.object, name: item.name, value: item.value ?? '', isTitle, isLine, center, rank: rank({ ...item, isTitle }), weight: item.loading?.percent ?? 100 * Math.abs((item.perUnit ?? 1) - 1), length: center.length ?? 0, key: `${item.object} ${item.name} ${item.value ?? ''}` }
+  }).filter((label) => label.rank !== 2 || label.length > 20 * unit).sort((a, b) => a.rank - b.rank || (a.rank === 1 ? b.weight - a.weight : 0) || b.length - a.length || (a.id < b.id ? -1 : 1))
+  const height = LINE * unit
+  const placesOf = ({ center: { x, y }, isTitle, isLine }, width) => {
+    if (isTitle) return [[x, y], [x, y - height], [x - width - 5 * unit, y], [x, y + height]]
+    const [side, low] = isLine ? [7 * unit, 5 * unit] : [size * 0.6, 5 * unit]
+    return [[x + side, y - low], [x - side - width, y - low], [x + side, y + low + height * 0.7], [x - side - width, y + low + height * 0.7], [x - width / 2, y + side + height], [x - width / 2, y - side - 2 * unit]]
+  }
+  const hides = items.length > MAX_OBSTACLES ? () => 0 : obstaclesOf(items, size)
+  const isOutside = ([left, right, top, bottom]) => view && (left < view.x || right > view.x + view.width || top < view.y || bottom > view.y + view.height)
   const cells = new Map()
+  const rowsOf = ([, , top, bottom]) => { const rows = []; for (let row = Math.floor(top / height); row <= Math.floor(bottom / height); row++) rows.push(row); return rows }
   const labels = []
   for (const label of all) {
     if (labels.length === MAX_LABELS) break
     if (seen.has(label.key)) continue
-    const [left, right, top, bottom] = [label.x, label.x + label.text.length * width, label.y - height, label.y]
-    const near = []
-    for (let row = Math.floor(top / height); row <= Math.floor(bottom / height); row++) near.push(row)
-    if (near.some((row) => cells.get(row)?.some((other) => left < other[1] && right > other[0] && top < other[3] && bottom > other[2]))) continue
-    for (const row of near) cells.has(row) ? cells.get(row).push([left, right, top, bottom]) : cells.set(row, [[left, right, top, bottom]])
+    const texts = label.value ? [[label.name, label.value], ['', label.value]] : [[label.name, '']]
+    let best = null
+    for (const [name, value] of texts) {
+      // A value has bold letters.
+      const width = ([name, value].filter(Boolean).join(' · ').length * LETTER + value.length * 1.5 + 3) * unit
+      placesOf(label, width).forEach(([x, y], i) => {
+        const box = [x, x + width, y - height, y]
+        if (rowsOf(box).some((row) => cells.get(row)?.some((other) => covers(box, other)))) return
+        const cost = hides(box) + (isOutside(box) ? 2 : 0) + i / 100
+        if (!best || cost < best.cost) best = { x, y, box, cost, name, value }
+      })
+      if (best?.cost < SYMBOL) break
+    }
+    // A name can wait for a larger picture. It must not hide a symbol.
+    if (!best || !label.isTitle && best.cost >= SYMBOL) continue
+    for (const row of rowsOf(best.box)) cells.has(row) ? cells.get(row).push(best.box) : cells.set(row, [best.box])
     seen.add(label.key)
-    labels.push(label)
+    labels.push({ id: label.id, object: label.object, isTitle: label.isTitle, x: best.x, y: best.y, name: best.name, value: best.value, text: [best.name, best.value].filter(Boolean).join(' · ') })
   }
   return labels
 }

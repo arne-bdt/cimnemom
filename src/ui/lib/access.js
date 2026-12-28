@@ -43,26 +43,50 @@ export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'C
 export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, rules and datasets', GRANT: 'change permissions' }
 export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User']]
 
-// [impl->dsn~ui-permissions~3]
+// [impl->dsn~ui-permissions~4]
 export function subjectText(subject) {
   const [type, ...rest] = subject.split(':')
   const name = rest.join(':')
   return type === 'role' ? `role ${ROLES.find(([id]) => id === name)?.[1] ?? name}` : `${type} ${name}`
 }
 
-export const newGrant = () => ({ type: 'role', name: 'modeler', dataset: '*', mas: '*', profile: '*', operations: ['READ'], approveOwn: false })
+export const newGrant = () => ({ type: 'role', name: 'modeler', dataset: '', mas: '', profile: '', operations: ['READ'], approveOwn: false })
+/** The form with the values of an entry. An empty field is the same as a star. */
+export function formOfGrant(grant) {
+  const [type, ...name] = grant.subject.split(':')
+  const textOf = (value) => value === '*' ? '' : value
+  return { type, name: name.join(':'), dataset: textOf(grant.dataset), mas: textOf(grant.mas), profile: textOf(grant.profile), operations: [...grant.operations], approveOwn: Boolean(grant.approveOwn) }
+}
 
 /** The entry for the server. A user who can change data can always read it. */
 export const grantOf = (form) => ({ subject: `${form.type}:${form.name.trim()}`, dataset: form.dataset.trim() || '*', mas: form.mas.trim() || '*', profile: form.profile.trim() || '*',
   operations: OPERATIONS.map(([id]) => id).filter((id) => id === 'READ' || form.operations.includes(id)), approveOwn: form.approveOwn })
 
-export function problemOfGrant(form, grants) {
+const KEYS = ['subject', 'dataset', 'mas', 'profile']
+const keyOf = (grant) => JSON.stringify(KEYS.map((key) => grant[key]))
+const isSame = (one, other) => keyOf(one) === keyOf(other) && [...one.operations].sort().join() === [...other.operations].sort().join() && Boolean(one.approveOwn) === Boolean(other.approveOwn)
+
+/** @param changed the entry that the form changes, or null for a new one */
+export function problemOfGrant(form, grants, changed = null) {
   if (!form.name.trim()) return 'Enter who gets the permission.'
   if (form.type === 'group' && !form.name.trim().startsWith('/')) return 'The name of a group starts with a slash, for example /Planning.'
   if (!/^(\*|[A-Za-z0-9._-]+)$/.test(form.profile.trim() || '*')) return 'The profile is a short name, for example SSH.'
   const grant = grantOf(form)
   if (grant.approveOwn && grant.operations.length < 2) return 'A user who can only read data has no own changes to approve.'
-  return grants.some((other) => ['subject', 'dataset', 'mas', 'profile'].every((key) => other[key] === grant[key])) ? 'There is an entry for the same user and the same data. Delete it first.' : ''
+  return grants.some((other) => other !== changed && keyOf(other) === keyOf(grant)) ? 'There is an entry for the same user and the same data. Select "Change" in its row.' : ''
+}
+
+/** Names that the service does not know. They are permitted, because data can come later. But a wrong letter gives a permission without an effect. */
+export const unknownNames = (form, { datasets, authorities, profiles }) => [
+  [form.dataset, datasets, (name) => `There is no dataset "${name}".`],
+  [form.mas, authorities, (name) => `The open dataset contains no data of the authority "${name}".`],
+  [form.profile, profiles, (name) => `The open dataset contains no data of the profile "${name}".`],
+].filter(([name, known]) => name.trim() && name.trim() !== '*' && !known.some((other) => other.toLowerCase() === name.trim().toLowerCase())).map(([name, , text]) => text(name.trim()))
+
+/** The differences between two versions of the permissions. */
+export function differencesOf(grants, before) {
+  const [old, now] = [before, grants].map((list) => new Map(list.map((grant) => [keyOf(grant), grant])))
+  return { added: grants.filter((grant) => !old.has(keyOf(grant))), removed: before.filter((grant) => !now.has(keyOf(grant))), changed: grants.filter((grant) => old.has(keyOf(grant)) && !isSame(grant, old.get(keyOf(grant)))) }
 }
 
 export async function readPermissions(signal) {

@@ -16,14 +16,13 @@
 {#if settings.problem}<Problem error={settings.problem} />{/if}
 <section aria-label="Your settings">
   <h2>Your settings</h2>
-  <p class="quiet">{data.session.login ? 'The service keeps your settings. They also apply on your other computers.' : 'This service has no login, thus it does not know who you are. This browser keeps your settings.'} All pages show times in the time zone {Intl.DateTimeFormat().resolvedOptions().timeZone}.</p>
+  <p class="quiet">{data.session.login ? 'The service keeps your settings. They also apply on your other computers.' : 'This service has no login, thus it does not know who you are. This browser keeps your settings.'} All pages show times in the time zone {Intl.DateTimeFormat().resolvedOptions().timeZone}. “Changed” marks a setting that is different from the default.</p>
   {#each settings.list as item (item.name)}
     <div class="setting">
-      <h3>{TITLES[item.name] ?? item.name}</h3>
+      <h3>{TITLES[item.name] ?? item.name}{#if item.isOwn}{' '}<span class="mark edited">Changed</span>{/if}</h3>
       <SettingField name={item.name} value={item.value} disabled={!item.canChange} onchange={(value) => settings.save(item.name, value)} />
       {#if !item.canChange}<p class="quiet">An administrator selected this for all users.</p>
-      {:else if item.isOwn}<Button size="small" kind="ghost" on:click={() => settings.save(item.name, undefined)}>Use the default</Button>
-      {:else}<p class="quiet">This is the default.</p>{/if}
+      {:else if item.isOwn}<Button size="small" kind="ghost" on:click={() => settings.save(item.name, undefined)}>Use the default</Button>{/if}
     </div>
   {/each}
 </section>

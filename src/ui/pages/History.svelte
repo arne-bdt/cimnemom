@@ -5,7 +5,7 @@
   import { read } from '../lib/api.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
-  import { summaryOf } from '../lib/places.js'
+  import { isOnlySettings, summaryOf, titleOf } from '../lib/places.js'
   import { isEdit } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { useTerms } from '../lib/terms.svelte.js'
@@ -94,19 +94,28 @@
   {#if task.problem}<Problem error={task.problem} />{/if}
   <Loader {load}>
     {#snippet children({ commits, undone, steps, deletable, newest })}
+      {const settings = $derived(entry ? [] : commits.filter((commit) => isOnlySettings(commit) && !steps.has(commit.id)))}
+      {const isComplete = $derived(selection.mode === 'all')}
+      {const shown = $derived(isComplete ? commits : commits.filter((commit) => !settings.includes(commit)))}
+      {#if settings.length}
+        <p class="quiet">{isComplete ? `The list also contains ${counted(settings.length, 'commit')} without grid data.` : `${counted(settings.length, 'commit')} without grid data ${settings.length === 1 ? 'is' : 'are'} hidden, for example ${titleOf(settings[0], data.entries)}.`}
+          <a href={link({ mode: isComplete ? '' : 'all' })}>{isComplete ? 'Show only grid data' : 'Show all'}</a></p>
+      {/if}
+      {#if !shown.length && commits.length}<p role="status">These commits contain no grid data.</p>{/if}
       <ol class="timeline">
-        {#each model.timeline(entry ?? { exchanged: [] }, commits) as event}
+        {#each model.timeline(entry ?? { exchanged: [] }, shown) as event}
           {#if event.type === 'commit'}
             {const commit = $derived(event.commit)}
             {const undoneBy = $derived(undone.get(commit.id))}
             {const isStep = $derived(steps.has(commit.id))}
             {const later = $derived(deletable.get(commit.id))}
             {const canUndo = $derived(!undoneBy && !undo.reasonAgainst(commit, selection.at))}
-            {const title = $derived(commit.message || `the commit ${commit.id.slice(-8)}`)}
-            <li class={['commit', undoneBy && 'undone', isStep && 'step']}>
+            {const title = $derived(titleOf(commit, data.entries) || `the commit ${commit.id.slice(-8)}`)}
+            {const isOther = $derived(settings.includes(commit))}
+            <li class={['commit', undoneBy && 'undone', isStep && 'step', isOther && 'other']}>
               <div class="entry">
                 <div>
-                  <div class="message"><a href={link({ ...model.NO_DETAILS, view: 'commit', commit: commit.id })}>{commit.message || 'No message'}</a></div>
+                  <div class="message"><a href={link({ ...model.NO_DETAILS, view: 'commit', commit: commit.id })}>{titleOf(commit, data.entries) || 'No message'}</a>{#if isOther}{' '}<span class="mark">no grid data</span>{/if}</div>
                   <div class="what">{summaryOf(commit, data.entries, terms.mode)}</div>
                   {#if commit.additions === undefined}<div class="quiet">The commit also contains changes that you cannot see.</div>{/if}
                   <div class="quiet"><Time time={event.time} />, {commit.author}, <span class="together">commit <code>{commit.id.slice(-8)}</code></span></div>

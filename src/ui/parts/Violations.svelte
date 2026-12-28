@@ -4,13 +4,16 @@
   import { showNumber } from '../lib/units.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. */
-  let { runs, linkOf, onopen, title = 'Violated limits' } = $props()
+  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. */
+  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits' } = $props()
   const FIRST = 20
   const found = $derived(calculations.limitsOfRuns(runs))
   const isMany = $derived(runs.length > 1)
   let isAll = $state(false)
   const rows = $derived(isAll ? found : found?.slice(0, FIRST) ?? [])
+  /** The unit is in the header if it is the same for all rows. */
+  const unit = $derived(new Set(found?.map((item) => item.unit)).size === 1 ? found[0].unit : '')
+  const withUnit = (text) => ({ text: unit ? `${text} (${unit})` : text, isNumber: true })
   const hasTime = $derived(found?.some((item) => item.permittedSeconds !== null))
 </script>
 
@@ -18,12 +21,12 @@
   <h3>{title}</h3>
   {#if !found.length}<p class="good">The result agrees with all limits in the data.</p>
   {:else}
-    <Table label={title} columns={['Object', 'Problem', { text: 'Value', isNumber: true }, { text: 'Limit', isNumber: true }, 'Unit', { text: 'Relative to the limit (%)', isNumber: true },
+    <Table label={title} columns={['Object', ...drawing ? ['Diagram'] : [], 'Problem', withUnit('Value'), withUnit('Limit'), ...unit ? [] : ['Unit'], { text: 'Value / limit (%)', isNumber: true },
       ...hasTime ? [{ text: 'Permitted for (min)', isNumber: true }] : [], ...isMany ? ['Worst time', { text: 'Number of times', isNumber: true }] : []]}>
       {#each rows as item (item.object + item.kind)}
         {const address = $derived(linkOf(item))}
-        <tr><th scope="row">{#if address}<a href={address} onclick={onopen}>{item.name}</a>{:else}{item.name}{/if}</th><td>{calculations.problemText(item)}</td>
-          <td class="number">{showNumber(String(item.value))}</td><td class="number">{showNumber(String(item.limit))}</td><td>{item.unit}</td><td class="number">{item.percent.toFixed(1)}</td>
+        <tr><th scope="row">{#if address}<a href={address} onclick={onopen}>{item.name}</a>{:else}{item.name}{/if}</th>{#if drawing}<td><a href={drawing(item)} onclick={onopen}>Show<span class="hidden">{` ${item.name} on a diagram`}</span></a></td>{/if}<td>{calculations.problemText(item)}</td>
+          <td class="number">{showNumber(String(item.value))}</td><td class="number">{showNumber(String(item.limit))}</td>{#if !unit}<td>{item.unit}</td>{/if}<td class="number">{item.percent.toFixed(1)}</td>
           {#if hasTime}<td class="number">{item.permittedSeconds === null ? '' : showNumber(String(item.permittedSeconds / 60))}</td>{/if}
           {#if isMany}<td><Time time={item.time} /></td><td class="number">{item.times}</td>{/if}</tr>
       {/each}

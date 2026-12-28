@@ -98,6 +98,28 @@ Covers:
 
 Needs: impl, utest
 
+### Titles in the History
+`dsn~ui-history-titles~1`
+
+Status: approved
+
+If a user imports a file without a message, the web interface sends the name of the file as the message. If a program sends no message, the service makes one that contains only an identifier or a number. The web interface then shows a title from the changed data:
+
+| Message in the store | Title |
+|---|---|
+| `Import urn:uuid:…` or `Import 11 models` | Import DL of North |
+| `Replace the graph cgmes:shapes:demo` | Replace: Rules |
+| `Load the schemas` | Load the schema of EQ |
+
+The title comes only from the graphs that the user can read. For this reason, the service does not write these words into the message: each user of the dataset can read a message. The page of the commit also shows the message in the store.
+
+**Commits without grid data:** a commit that changes only schemas, rules, external names or settings is hidden at first. The page tells the number of these commits, and a link shows them with a mark. The address contains this choice. The filter applies to the newest 100 commits. The history of selected working data has no filter. An unsaved step and a commit with hidden data are always visible.
+
+Covers:
+- `req~ui-history-titles~1`
+
+Needs: impl, utest
+
 ### Undo of a Saved Commit
 `dsn~ui-undo~1`
 

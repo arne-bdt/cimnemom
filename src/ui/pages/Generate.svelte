@@ -5,8 +5,9 @@
   import { query } from '../lib/api.js'
   import { explain, sourcesOf } from '@cimnemom/cim'
   import * as diagrams from '@cimnemom/diagrams'
-  import { MAX_POINTS, readStructure, structureQuery, symbolFor } from '@cimnemom/drawing'
+  import { MAX_POINTS, readStructure, structureQuery } from '@cimnemom/drawing'
   import { objectPositionsQuery, readPositions } from '@cimnemom/map'
+  import { infoFrom } from '../lib/drawings.js'
   import * as model from '../lib/model.js'
   import { branchOf, isEdit, readAuthor, startEdit } from '../lib/session.js'
   import * as targets from '../lib/target.js'
@@ -69,13 +70,9 @@
       const { classes, graphs, ask, report } = context
       const ids = [...new Set([...structure.equipment.keys(), ...structure.levels, ...structure.substations, ...structure.nodes, ...[...structure.equipment.keys()].map((id) => structure.detailOf(id).unitId).filter(Boolean)])]
       const found = await readNames(context, ids)
-      const infoOf = (id) => {
-        const [object, detail] = [found.get(id), structure.detailOf(id)]
-        return { name: object?.name ?? '', symbol: object?.type ? symbolFor(classes, object.type, { ...detail, unit: found.get(detail.unitId)?.type }) : 'dot' }
-      }
       const places = (await Promise.all(sourcesOf(classes, graphs, 'Location').map((source) => ask(objectPositionsQuery(source))))).flat()
       const substations = scope === 'all' ? null : [...chosen]
-      const items = diagrams.drawGrid(structure, infoOf, { substations, isDetailed, positions: readPositions(places, new Set(structure.substations)) })
+      const items = diagrams.drawGrid(structure, infoFrom(found, classes, structure), { substations, isDetailed, positions: readPositions(places, new Set(structure.substations)) })
       const points = items.reduce((sum, item) => sum + item.points.length, 0)
       if (points > MAX_POINTS) throw new Error(`The diagram would have ${points.toLocaleString('en')} points. The limit is ${MAX_POINTS.toLocaleString('en')}. Select fewer substations, or do not draw the equipment.`)
 

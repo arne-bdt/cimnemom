@@ -35,7 +35,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
 }
 
 // [utest->dsn~ui-session~1]
-// [utest->dsn~ui-permissions~3]
+// [utest->dsn~ui-permissions~4]
 // [utest->dsn~ui-review~2]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
@@ -72,20 +72,46 @@ test('users with different roles work on the same data', async ({ browser, baseU
     const general = admin.getByRole('button', { name: 'Delete the permission of role Modeler for all', exact: true })
     await expect(all).toContainText('role Model manager')
     await expect(async () => {
-      if (await general.count()) await general.click({ timeout: 1000 })
+      if (await general.count()) {
+        await general.click({ timeout: 1000 })
+        await admin.getByRole('dialog').getByRole('button', { name: 'Delete the permission' }).click({ timeout: 1000 })
+      }
       await expect(general).toHaveCount(0, { timeout: 2000 })
     }).toPass()
     await admin.getByLabel('Type', { exact: true }).selectOption('user')
     await admin.getByLabel('Login name').fill(names.anna)
     await admin.getByLabel('Profile', { exact: true }).fill('EQ')
-    await admin.getByLabel('Dataset', { exact: true }).last().fill(dataset)
+    await admin.getByLabel('Applies to the dataset').fill(`${dataset}x`)
+    await expect(admin.getByText(`There is no dataset "${dataset}x".`)).toBeVisible()
+    await admin.getByLabel('Applies to the dataset').fill(dataset)
     for (const name of ['Create', 'Change', 'Delete']) await admin.locator('form label').filter({ hasText: new RegExp(`^${name}$`) }).click()
     const add = admin.getByRole('button', { name: 'Add the permission' })
     await expect(async () => {
       if (await add.isEnabled()) await add.click()
       await expect(all).toContainText(`user ${names.anna}`, { timeout: 2000 })
     }).toPass()
-    await expect(admin.getByRole('region', { name: 'History of the permissions' })).toContainText(names.admin)
+    const history = admin.getByRole('region', { name: 'History of the permissions' })
+    await expect(history).toContainText(names.admin)
+    await expect(history.getByRole('row').nth(1)).toContainText(new RegExp(`New: .*${names.anna} \\(${dataset}, all authorities, EQ\\)`))
+    // Change the entry, and restore the version from before. The tests of the other browsers can be faster.
+    const row = all.getByRole('row').filter({ hasText: names.anna })
+    await expect(async () => {
+      if (!/, delete/.test(await row.innerText())) return
+      await row.getByRole('button', { name: 'Change' }).click({ timeout: 1000 })
+      await admin.locator('form label').filter({ hasText: /^Delete$/ }).click({ timeout: 1000 })
+      await admin.getByRole('button', { name: 'Save the change' }).click({ timeout: 1000 })
+      await expect(row).not.toContainText(', delete', { timeout: 2000 })
+    }).toPass()
+    await expect(async () => {
+      if (/, delete/.test(await row.innerText())) return
+      await row.getByRole('button', { name: 'Change' }).click({ timeout: 1000 })
+      await admin.locator('form label').filter({ hasText: /^Delete$/ }).click({ timeout: 1000 })
+      await admin.getByRole('button', { name: 'Save the change' }).click({ timeout: 1000 })
+      await expect(row).toContainText(', delete', { timeout: 2000 })
+    }).toPass()
+    await history.getByRole('button', { name: /^Restore version/ }).first().click()
+    await expect(admin.getByRole('dialog')).toContainText('The permissions then change as follows:')
+    await admin.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   })
 
   const max = await open(names.max, `/?view=files&dataset=${dataset}`)

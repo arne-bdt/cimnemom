@@ -60,6 +60,7 @@
 <Loader {load}>
   {#snippet children(views)}
     {const shown = $derived(views.filter(({ project }) => hasOld || isOpen(project)))}
+    {const facts = $derived([['Type', 'type'], ['Group', 'group'], ['Responsible', 'responsible']].filter(([, name]) => shown.some(({ project }) => project[name])))}
     {const titles = $derived(new Map(views.map(({ project }) => [project.id, project])))}
     <div {@attach again(views, () => { turn++ })}>
       {#if may('EDIT') && !isNew}<p><Button size="small" on:click={() => { isNew = true }}>New project</Button></p>{/if}
@@ -73,7 +74,8 @@
       {:else}
         <ProjectTimeLine views={shown} link={linkTo} />
         <h2>All projects</h2>
-        <Table label="Projects" columns={['Title', 'Target date', 'Status', ...CHECKS.map(([, text, title]) => ({ text, title })), 'Type', 'Group', 'Responsible']}>
+        <p>The service compares each project with its parent, with the newest model and with the other projects. It also examines the rules and the dates.</p>
+        <Table label="Projects" columns={['Title', 'Target date', 'Status', ...CHECKS.map(([, text, title]) => ({ text, title })), ...facts.map(([text]) => text)]}>
           {#each groupsOf(shown).flatMap(({ list }) => list) as { project, checks, isChangedAfterAgreement } (project.id)}
             <tr><th scope="row" class="text"><a href={linkTo(project)}>{project.title}</a></th><td>{project.target}</td>
               <td>{STATUSES[project.status]}{#if isChangedAfterAgreement}<br /><span class="outdated">changed later</span>{/if}</td>
@@ -81,7 +83,7 @@
                 {const cell = $derived(cellOf(checks?.counts, name, checks?.rules))}
                 <td>{#if !isOpen(project)}–{:else if checks?.problem}<span class="missing" title={checks.problem}>not possible</span>{:else if !checks?.commit}<span class="quiet">waits</span>{:else}<span class={cell.style}><span aria-hidden="true">{cell.sign}</span> {cell.text}</span>{#if checks.isOld || checks.isWaiting && name === 'PROJECTS'}{' '}<span class="quiet">(waits)</span>{/if}{/if}</td>
               {/each}
-              <td>{project.type ?? ''}</td><td>{project.group ?? ''}</td><td>{project.responsible ?? ''}</td></tr>
+              {#each facts as [, name] (name)}<td class="text">{project[name] ?? ''}</td>{/each}</tr>
           {/each}
         </Table>
         {#if shown.some(({ checks }) => checks?.isLimited)}<p class="quiet">The numbers do not include data that you cannot read.</p>{/if}

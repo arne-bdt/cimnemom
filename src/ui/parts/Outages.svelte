@@ -4,8 +4,8 @@
   import { showNumber } from '../lib/units.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The outages with a problem, the most serious ones first. The function linkOf gives the address of an object. */
-  let { runs, linkOf } = $props()
+  /** The outages with a problem, the most serious ones first. The functions linkOf and drawing give the addresses of an object and of its place on a diagram. */
+  let { runs, linkOf, drawing } = $props()
   const FIRST = 20
   const found = $derived(calculations.outagesOfRuns(runs))
   const isMany = $derived(runs.length > 1)
@@ -15,11 +15,11 @@
 
 {#if found?.length}
   <h3>Outages with a problem</h3>
-  <Table label="Outages with a problem" columns={['Element that fails', 'Type', 'Problem', 'Highest loading', { text: 'Relative to the limit (%)', isNumber: true }, { text: 'Lost load (MW)', isNumber: true },
+  <Table label="Outages with a problem" columns={['Element that fails', 'Diagram', 'Type', 'Problem', 'Worst violation', { text: 'Value / limit (%)', isNumber: true }, { text: 'Lost load (MW)', isNumber: true },
     ...isMany ? ['Worst time', { text: 'Number of times', isNumber: true }] : []]}>
     {#each rows as item (item.object)}
       {const [worst, ...others] = $derived(item.violations)}
-      <tr><th scope="row"><a href={linkOf(item)}>{item.name}</a></th><td>{calculations.outageKind(item)}</td>
+      <tr><th scope="row"><a href={linkOf(item)}>{item.name}</a></th><td><a href={drawing({ object: item.object, time: item.time })}>Show<span class="hidden">{` ${item.name} on a diagram`}</span></a></td><td>{calculations.outageKind(item)}</td>
         <td class={{ missing: item.status === 'NO_SOLUTION' }}>{calculations.outageProblem(item)}</td>
         <td>{#if worst}<a href={linkOf(worst)}>{worst.name}</a>{#if others.length}<details><summary>{item.count - 1} more</summary>
             <ul>{#each others as other (other.object + other.kind)}<li><a href={linkOf(other)}>{other.name}</a>: {calculations.problemText(other)}, {showNumber(String(other.value))} {other.unit}, {other.percent.toFixed(1)} %</li>{/each}</ul>

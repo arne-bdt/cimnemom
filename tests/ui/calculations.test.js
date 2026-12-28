@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~7]
+// [utest->dsn~ui-calculation~8]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -101,6 +101,32 @@ describe('the calculations', () => {
   })
   it('do not use a choice that the grid does not contain any more', () => {
     expect([calculations.authorityOf('b', ['a', 'b']), calculations.authorityOf('b', ['a']), calculations.authorityOf('c', ['a', 'b'])]).toEqual(['b', '', ''])
+  })
+  it('propose the authority of the last calculation, or of the only result', () => {
+    const [before, result] = [{ request: { authority: 'a' } }, (mas) => ({ data: `cgmes:model:SV:${mas}`, mas })]
+    const propose = (...parameters) => calculations.authorityOf('', ['a', 'b'], ...parameters)
+    expect([propose([{ request: {} }, before], [result('b')]), propose([], [result('b')]), propose([], [result('a'), result('b')]), propose([{ request: { authority: 'gone' } }], []), calculations.authorityOf('b', ['a', 'b'], [before])]).toEqual(['a', 'b', '', '', 'b'])
+  })
+  it('tell why a calculation cannot start', () => {
+    expect(calculations.reasonsAgainstStart({ needsOwner: true, hasProblem: true })).toBe('Select the authority of the result. Correct the parameters.')
+    expect(calculations.reasonsAgainstStart({ hasProblem: false, needsOwner: false, needsPermission: false })).toBe('')
+  })
+  it('show the key figures first, with the worst time', () => {
+    const run = (scenarioTime, values) => ({ scenarioTime, result: { values: Object.entries(values).map(([name, value]) => ({ name, value: String(value), ...name === 'Highest loading' ? { unit: '%' } : {} })) } })
+    const figures = (name, ...runs) => calculations.figuresOf({ request: { function: name }, runs })
+    const values = { 'Violated limits': 0, 'Highest loading': 80, Iterations: 3, 'Generators that do not reach their voltage': 2 }
+    expect(figures(undefined, run('t1', values)).map(({ name, value, isBad, time }) => [name, value, isBad, time])).toEqual([['Violated limits', '0', false, null], ['Highest loading', '80', false, null], ['Generators that do not reach their voltage', '2', true, null]])
+    expect(figures('POWER_FLOW', run('t1', values), run('t2', { 'Highest loading': 120 }), { scenarioTime: 't3' })[1]).toMatchObject({ value: '120', unit: '%', time: 't2', isBad: true })
+    expect(figures('OUTAGES', run('t1', { 'Examined outages': 9, 'Outages with a problem': 4 }))).toMatchObject([{ value: '4', all: '9', isBad: true }])
+    expect(calculations.detailsOf(run('t1', values).result.values, figures(undefined, run('t1', values))).map(({ name }) => name)).toEqual(['Iterations'])
+  })
+  it('show which part is complete', () => {
+    expect(calculations.partOf({ runs: [{ problem: '63 of 182 outages' }] })).toEqual({ done: 63, all: 182, text: '63 of 182 outages' })
+    expect([calculations.partOf({ runs: [{ problem: null }] }), calculations.partOf({ runs: [{ problem: 'Reads the grid' }] })]).toEqual([null, null])
+    expect(calculations.partOf({ runs: [{ status: 'DONE' }, { status: 'WAITING' }] })).toMatchObject({ done: 1, all: 2 })
+  })
+  it('open a drawing with the colors of the problem', () => {
+    expect([{ kind: 'LOW_VOLTAGE' }, { kind: 'OVERLOAD' }, undefined].map(calculations.modeFor)).toEqual(['voltage', 'loading', 'loading'])
   })
   it('send the selected data', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')))

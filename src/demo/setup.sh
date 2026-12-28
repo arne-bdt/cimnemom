@@ -44,17 +44,17 @@ if ! nmm "$service/datasets" | grep -q '"demo"'; then nmm -o /dev/null -X PUT "$
 if ! nmm "$service/demo/models" | grep -q '"cgmes:model:EQ:svedala'; then
   echo "Load the sample data."
   for file in /demo/schemas/*.rdf; do nmm -o /dev/null -H "Content-Type: application/rdf+xml" --data-binary "@$file" "$service/demo/schemas"; done
-  nmm -o /dev/null -H "Content-Type: application/zip" --data-binary @/demo/common.zip "$service/demo/cimxml?kind=common"
-  nmm -o /dev/null -H "Content-Type: application/zip" --data-binary @/demo/grids.zip "$service/demo/cimxml"
+  nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20common%20data%20of%20both%20grids" --data-binary @/demo/common.zip "$service/demo/cimxml?kind=common"
+  nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20grids%20Svedala%20and%20Belgovia" --data-binary @/demo/grids.zip "$service/demo/cimxml"
 fi
 if ! nmm "$service/demo/models" | grep -q '"cgmes:model:DL:svedala'; then
-  nmm -o /dev/null -H "Content-Type: application/zip" --data-binary @/demo/diagrams.zip "$service/demo/cimxml"
+  nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20diagrams%20of%20Svedala" --data-binary @/demo/diagrams.zip "$service/demo/cimxml"
 fi
 # The projects are only for a new demo. A user can delete them.
 if [ "$(nmm "$service/demo/projects")" = "[]" ] && ! nmm "$service/demo/version/branches" | grep -q '"wind-park"'; then . /demo/projects.sh; fi
 # If the rules exist, the user can already have different ones.
 if ! nmm "$service/demo/profiles" | grep -q '"cgmes:shapes:'; then
-  nmm -o /dev/null -X PUT -H "Content-Type: text/turtle" --data-binary @/demo/rules.ttl "$service/demo/data?branch=main&graph=cgmes:shapes:demo"
+  nmm -o /dev/null -X PUT -H "Content-Type: text/turtle" -H "SPARQL-VC-Message: Add%20the%20rules%20of%20the%20demo" --data-binary @/demo/rules.ttl "$service/demo/data?branch=main&graph=cgmes:shapes:demo"
 fi
 remove_program
 trap - EXIT

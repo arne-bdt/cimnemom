@@ -4,7 +4,7 @@ import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } f
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~7]
+// [impl->dsn~ui-calculation~8]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => ['DONE', 'FAILED', 'STOPPED'].includes(status)
@@ -80,7 +80,7 @@ export const stop = (base, { id }) => change(`${base}/calculations/${id}/stop`)
 /** Delete a calculation and its results. */
 export const discard = (base, { id }) => change(`${base}/calculations/${id}`, { method: 'DELETE' })
 
-const STATUS = { WAITING: 'waits', LOADING: 'reads the grid', CALCULATING: 'calculates', STORING: 'has a result, and the service stores it', DONE: 'complete', FAILED: 'failed', STOPPED: 'stopped' }
+const STATUS = { WAITING: 'waits for a free module', LOADING: 'reads the grid', CALCULATING: 'calculates', STORING: 'stores the result', DONE: 'complete', FAILED: 'failed', STOPPED: 'stopped' }
 export const statusText = ({ status }) => STATUS[status] ?? status
 export const statusKind = ({ status }) => ({ DONE: 'good', FAILED: 'missing' })[status] ?? 'outdated'
 const timesText = (times) => times.length > 1 ? `${times.length} times from ${showTime(times[0])} to ${showTime(times.at(-1))}` : times[0] && showTime(times[0])
@@ -90,6 +90,12 @@ export function progressOf({ runs }) {
   const failed = runs.filter((run) => run.status === 'FAILED').length
   const done = failed + runs.filter((run) => run.status === 'DONE').length
   return { all: runs.length, done, failed, text: `${done} of ${runs.length} times complete${failed ? `, ${failed} without a result` : ''}` }
+}
+/** The part that is complete. For one time, the message of the module contains the two numbers, for example "63 of 182 outages". */
+export function partOf({ runs }) {
+  if (runs.length > 1) { const { all, done, text } = progressOf({ runs }); return { done, all, text } }
+  const [, done, all] = /^(\d+) of (\d+) /.exec(runs[0].problem ?? '') ?? []
+  return Number(all) ? { done: Number(done), all: Number(all), text: runs[0].problem } : null
 }
 export const parametersText = ({ request }) => Object.entries(request.parameters).map(([name, value]) => `${name} = ${value}`).join(', ') || 'usual values'
 const STEPS = { load: 'Read the grid', calculate: 'Calculate', store: 'Store the result', outages: 'Examine the outages', capacity: 'Examine the places' }
@@ -112,8 +118,17 @@ export async function reasonAgainstAdopt(base, { from, commit }, target, refs) {
   const answers = await Promise.all(branches.map((branch) => read(`${base}/version/contains?${new URLSearchParams({ branch, id: commit })}`)))
   return answers.some(({ contains }) => contains) ? '' : 'The inputs of this calculation contain changes that do not exist any more. With this result, they would come back. Calculate again.'
 }
-/** The authority that the user selected, if the grid still contains it. */
-export const authorityOf = (selected, owners) => owners.length > 1 && owners.includes(selected) ? selected : ''
+/**
+ * The authority of the result, if the grid contains more than one: the selection of the user, then the authority of the newest calculation,
+ * then the only authority that already has a result. Without them, the user must select one, because each authority owns its own results.
+ */
+export function authorityOf(selected, owners, list = [], models = []) {
+  if (owners.length < 2) return ''
+  const before = [...new Set(models.filter(({ data }) => data.startsWith('cgmes:model:SV:')).map(({ mas }) => mas))]
+  return [selected, list.find(({ request }) => request.authority)?.request.authority, before.length === 1 ? before[0] : ''].find((name) => owners.includes(name)) ?? ''
+}
+/** What the user must do before the start of a calculation. A button that waits without a reason is a riddle. */
+export const reasonsAgainstStart = ({ hasProblem, needsOwner, needsPermission }) => [needsOwner && 'Select the authority of the result.', needsPermission && 'Permit a calculation without the missing models.', hasProblem && 'Correct the parameters.'].filter(Boolean).join(' ')
 
 const dayOf = (time) => showTime(time).slice(0, 10)
 /** The choices for the times: the selected time, one day, or all times. */
@@ -134,6 +149,8 @@ export function valuesOfRuns(runs) {
 export const LARGEST = 50
 export const isShort = (runs) => runs.some((run) => run.result?.violations?.length >= LARGEST)
 const PROBLEMS = { OVERLOAD: 'Overload', HIGH_VOLTAGE: 'Voltage too high', LOW_VOLTAGE: 'Voltage too low' }
+/** The colors of the drawing that show a violation. */
+export const modeFor = (violation) => /VOLTAGE$/.test(violation?.kind ?? '') ? 'voltage' : 'loading'
 export const problemText = ({ kind }) => PROBLEMS[kind] ?? valueText(kind)
 /** The violated limits of all runs, with the worst time of each object. It is null if no module examined the limits. */
 export function limitsOfRuns(runs) {
@@ -176,6 +193,26 @@ export function capacitiesOfRuns(runs) {
   // A voltage level can have more than one bus. The name then tells which one it is.
   return Object.values(Object.groupBy(all, (item) => `${item.object} ${item.name}`)).map((items) => items.sort(compare)[0]).sort(compare)
 }
+/** The values that a person needs first, for each function. The largest value of all times is important. */
+const FIGURES = { POWER_FLOW: ['Violated limits', 'Highest loading'], OUTAGES: ['Outages with a problem', 'Outages without a solution', 'Outages with violated limits', 'Outages with lost load'], CAPACITY: ['Places without capacity', 'Places with the largest power'] }
+/** A module supplies these values only if there is something to examine. */
+const WARNINGS = ['Generators that do not reach their voltage', 'Voltages that the tap changers do not reach', 'Generators outside their active power limits']
+const TOTALS = { 'Outages with a problem': 'Examined outages', 'Places without capacity': 'Examined places' }
+const HARMLESS = ['Places with the largest power']
+/** The key figures of a calculation. For many times, each one tells the time with the largest value. */
+export function figuresOf({ request, runs }) {
+  const own = FIGURES[request.function || 'POWER_FLOW'] ?? []
+  return [...own, ...WARNINGS].flatMap((name) => {
+    const found = runs.map((run) => ({ run, item: run.result?.values.find((item) => item.name === name) })).filter(({ item }) => item && Number.isFinite(Number(item.value)))
+    if (!found.length) return []
+    const { run, item } = found.reduce((a, b) => Number(b.item.value) > Number(a.item.value) ? b : a)
+    const isBad = !HARMLESS.includes(name) && (item.unit === '%' ? Number(item.value) > 100 : Number(item.value) > 0)
+    return [{ name, value: item.value, unit: item.unit ?? '', all: valueOfRun(run, TOTALS[name]), time: runs.length > 1 && Number(item.value) > 0 ? run.scenarioTime : null, isBad }]
+  })
+}
+/** The other values. They are in the details. */
+export const detailsOf = (values, figures) => values.filter(({ name }) => !figures.some((item) => item.name === name))
+
 const REASONS = { NO_RESERVE: 'The generators have no more reserve', NO_SOLUTION: 'No solution with more power', LARGEST_POWER: 'The largest examined power' }
 export const capacityReason = ({ limit, reason }) => limit ? `${problemText(limit)}${reason === 'VIOLATED_BEFORE' ? ', also without the connection' : ''}` : REASONS[reason] ?? valueText(reason)
 export const valueOfRun = (run, name) => run.result?.values.find((item) => item.name === name)?.value ?? ''

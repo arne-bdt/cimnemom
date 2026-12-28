@@ -131,11 +131,11 @@ Covers:
 Needs: dsn
 
 ### Pages for Projects
-`req~ui-projects~1`
+`req~ui-projects~2`
 
 Status: approved
 
-The web interface must show all open projects by target date, together with the findings of each check. For each finding, it must show the values of all sides. A user must be able to decide about conflicts there.
+The web interface must show all open projects by target date, together with the findings of each check. For each finding, it must show the values of all sides. A user must be able to decide about conflicts there. For a conflict between two projects, it must tell who decides, and which solutions there are.
 
 The page and the form of an object must show the open projects that change this object.
 

@@ -136,6 +136,9 @@
     <section>
       <h2>Descriptions of the profiles</h2>
       <p>A description (DX-PROF) tells which shapes belong to a profile and which other profiles it needs. If a description does not exist, the service finds these facts in the shapes.</p>
+      {const problems = $derived(profiles.filter(({ findings }) => findings.length).length)}
+      <details>
+      <summary>{counted(profiles.length, 'profile')}: {profiles.filter(({ isDescribed }) => isDescribed).length} with a description in the dataset, {problems ? `${problems} with findings` : 'no findings'}</summary>
       <Table label="Profiles" columns={['Profile', 'Description', 'Needs', 'Shapes', 'Findings', 'Action']}>
         {#each profiles as profile (profile.name)}
           <tr><th scope="row">{profile.name}</th><td>{profile.isDescribed ? 'in the dataset' : 'made by the service'}</td><td>{profile.needs.join(', ')}</td><td class="number">{profile.shapes.length}</td>
@@ -144,6 +147,7 @@
               {#if branch}<Button kind="ghost" size="small" aria-label={`${profile.isDescribed ? 'Make again' : 'Keep in the dataset'}: ${profile.name}`} disabled={Boolean(task)} on:click={() => keep(profile.name)}>{profile.isDescribed ? 'Make again' : 'Keep in the dataset'}</Button>{/if}</td></tr>
         {/each}
       </Table>
+      </details>
       {#if branch}
         <p><label class="bx--btn bx--btn--tertiary bx--btn--sm picker" for="profiles" aria-disabled={Boolean(task)}>Add descriptions</label>
           <input class="hidden" id="profiles" type="file" multiple accept=".rdf,.ttl,.zip" disabled={Boolean(task)} onchange={addProfiles} /></p>

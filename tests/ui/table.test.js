@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { hiddenSides } from '../../src/ui/lib/widetable.js'
 import { readClasses } from '@cimnemom/cim'
 import * as table from '../../src/ui/lib/table.js'
 
@@ -78,4 +79,12 @@ describe('a CSV file', () => {
     expect(table.readCsv('Name\nx', columns).problems[0]).toContain('Identifier')
     expect(table.readCsv(`Identifier,No.such\nx,1\n${A},1\n${A},2`, columns).problems).toEqual(['The objects of this type have no property "No.such".', 'Line 2 has no identifier.', 'Line 4 has the same identifier as a line before it.'])
   })
+})
+
+// [utest->dsn~ui-wide-tables~1]
+it('a wide table knows at which side more columns are', () => {
+  const sides = (scrollLeft) => { const { left, right } = hiddenSides({ scrollLeft, scrollWidth: 900, clientWidth: 400 }); return [left, right] }
+  expect([0, 200, 500].map(sides)).toEqual([[false, true], [true, true], [true, false]])
+  // A browser can round the sizes.
+  expect(hiddenSides({ scrollLeft: 0.6, scrollWidth: 401, clientWidth: 400 })).toEqual({ left: false, right: false })
 })

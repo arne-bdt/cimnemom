@@ -433,7 +433,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ANNA, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
     }
 
-    // [utest->dsn~grant-history~1]
+    // [utest->dsn~grant-history~2]
     // [utest->dsn~grants~4]
     @Test
     void eachChangeOfThePermissionsHasAVersion() throws Exception {
@@ -451,6 +451,11 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ADMIN, "PUT", "/permissions", GRANTS.replace("[\"READ\"]", "[\"DELETE\"]"), "Content-Type", JSON, "If-Match", version).statusCode()).isEqualTo(400);
         var history = json(as(ADMIN, "GET", "/permissions/history", null));
         assertThat(history.get(0).get("author").asString()).isEqualTo("admin");
+        // The last entry contains the initial permissions, if the list is complete.
+        var all = json(as(ADMIN, "GET", "/permissions/history?limit=1000", null));
+        assertThat(all.get(all.size() - 1).get("number").asInt()).isZero();
+        assertThat(all.get(all.size() - 1).get("grants").get("grants").size()).isEqualTo(4);
+        assertThat(json(as(ADMIN, "GET", "/permissions/history?limit=1", null)).size()).isEqualTo(1);
     }
 
     // The review of the permissions. SAM only knows the authority south.

@@ -277,7 +277,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~7`
+`dsn~ui-calculation~8`
 
 Status: approved
 
@@ -293,15 +293,29 @@ The page waits for each new status, and it shows the values of the result before
 - Adopt the result into the selected branch, or into the changes that nobody saved. If the user cannot change the branch, the page offers a new branch.
 - Discard the result.
 
-The heading of the result tells the function and the start of the calculation. The facts below it contain the module, the data and the parameters. The form above it is for the next calculation, thus it can show a different function.
+The heading of the result tells the function and the start of the calculation. The form above it is for the next calculation. At first, it shows the function of the result. The user can then select a different function.
+
+The key figures are large and come first:
+
+| Function | Key figures |
+|---|---|
+| Power flow | Violated limits, highest loading |
+| Outages | Outages with a problem, without a solution, with violated limits, and with lost load |
+| Capacity | Places without capacity, and places with the largest power |
+
+A module can also tell how many generators or tap changers do not reach their voltage. This number is a key figure too. For many times, a key figure shows its largest value and the time of this value. All other values are in closed details, together with the data, the module, the parameters and the duration of each step.
+
+While a calculation operates, the page shows a bar if it knows two numbers. For many times, these are the complete times and all times. For one time, the numbers come from the message of the module, for example "63 of 182 outages". Without such a message, the page shows only the step.
 
 While the calculation operates, the user can stop it. The page then shows the values of the complete times. The user can discard a stopped calculation, but cannot open or adopt it.
 
 For many scenario times, the page offers one time, each day, and all times. It shows how many times are complete, and a table with one row for each time. A value that is the same for all times is above the table.
 
-The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time and the number of its times. The first 20 rows are visible. If the module did not examine the limits, there is no table.
+The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time and the number of its times. The first 20 rows are visible. If the module did not examine the limits, there is no table. If all values have the same unit, the unit is in the header.
 
-For outages, the page shows a table with the element that fails, the problem, the most loaded object and the lost load. The links go to the inputs, because there is no stored result. For many times, each element has one row with its worst time.
+Each row has a link to a [drawing](web-interface-diagrams.md#drawing-of-an-object) of the object. The button "Show on a diagram" opens the drawing of the largest violation. The colors then show the loading, or the voltage if the problem is a voltage.
+
+For outages, the page shows a table with the element that fails, the problem, the object with the worst violation and the lost load. The links go to the inputs, because there is no stored result. For many times, each element has one row with its worst time.
 
 For the capacity, the page shows a table with the voltage level, the free capacity, and the object with the first violated limit. The table also tells why more power is not possible. The user can find a place by its name, and change the sequence. For many times, each place has one row with its smallest capacity.
 
@@ -313,10 +327,10 @@ A screen reader tells only the start and the end of a calculation. The progress 
 
 The result of an earlier calculation is not a target, because the server deletes it after some time. If the connection stops, the page tries again.
 
-If the context contains more than one authority, the user selects the authority of the result. If models are missing, the user must permit this before the calculation starts.
+If the context contains more than one authority, the result needs one of them. The page proposes the authority of the last calculation, and then the only authority with a result. Without a proposal, the user must select one. If models are missing, the user must permit this. While the calculation cannot start, the reason is next to the button.
 
 Covers:
-- `req~ui-calculation~1`
+- `req~ui-calculation~2`
 - `req~calculation-limits~1`
 - `req~calculation-outages~1`
 - `req~calculation-capacity~1`

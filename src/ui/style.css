@@ -1,7 +1,7 @@
 /* Only what Carbon does not supply. The variables --cds-* are the colors of its themes. */
 /* Fields, scroll bars and lists of the browser follow the appearance too. */
-:root { color-scheme: light; --edited: #0f62fe; --outdated: #8e6a00; --missing: #da1e28; }
-:root[theme='g100'] { color-scheme: dark; --edited: #78a9ff; --outdated: #f1c21b; --missing: #ff8389; }
+:root { color-scheme: light; --edited: #0f62fe; --outdated: #8e6a00; --missing: #da1e28; --good: #0e6027; }
+:root[theme='g100'] { color-scheme: dark; --edited: #78a9ff; --outdated: #f1c21b; --missing: #ff8389; --good: #42be65; }
 body { font-family: system-ui, sans-serif; background: var(--cds-background); color: var(--cds-text-primary); }
 .bx--content { background: transparent; overflow-wrap: anywhere; }
 main h1 { font-size: 1.6rem; margin: .25rem 0 .75rem; }
@@ -19,22 +19,33 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 [aria-busy='true'] { opacity: .6; }
 .bar, form.row, .row { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: end; margin-bottom: 1rem; }
 .bar > *, .row > * { flex: 0 1 auto; width: auto; }
+.row.top { align-items: start; }
 .row.centered { align-items: center; }
 .quiet { color: var(--cds-text-secondary); font-size: .9em; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* The position keeps the hidden texts for screen readers inside of the table. */
+.table-frame { position: relative; margin-bottom: 1rem; }
+.table-frame > .scroll { margin-bottom: 0; }
 .scroll { position: relative; overflow-x: auto; margin-bottom: 1rem; }
+/* The first column stays visible, and a shadow shows that there are more columns. */
+.table-frame::after { content: ''; position: absolute; z-index: 3; inset: 0 0 0 auto; width: .75rem; pointer-events: none; opacity: 0; border-right: 1px solid var(--cds-border-strong-01); background: linear-gradient(to left, rgb(0 0 0 / 22%), transparent); }
+.more-right::after { opacity: 1; }
+.scroll :is(thead, tbody) > tr > th:first-child { position: sticky; left: 0; z-index: 2; }
+.more-left > .scroll > table > :is(thead, tbody) > tr > th:first-child { box-shadow: 4px 0 6px -2px rgb(0 0 0 / 40%); }
 .scroll td, .scroll tbody th { white-space: nowrap; vertical-align: top; }
+.scroll .bx--data-table :is(tbody, thead) > tr > :is(td, th) { padding-left: .75rem; padding-right: .75rem; }
 .scroll tbody th { font-weight: 600; text-align: left; }
+/* A long name uses a second line only if the table is too wide. */
+.scroll tbody th[scope='row'] { white-space: normal; overflow-wrap: break-word; min-width: 7rem; }
 .scroll .text { white-space: normal; min-width: 12rem; }
 .scroll .text.wide { min-width: 18rem; }
 .scroll .number { text-align: right; font-variant-numeric: tabular-nums; }
 .short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.mark { white-space: nowrap; font-size: .9em; }
+.mark { white-space: nowrap; font-size: .9em; font-weight: 400; }
 .edited { color: var(--edited); }
 .outdated { color: var(--outdated); }
 .missing { color: var(--missing); }
-.good { color: var(--edited); }
+.good { color: var(--good); }
 .legend { margin-top: 1.5rem; font-size: .9rem; color: var(--cds-text-secondary); }
 form.context { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: end; margin-bottom: 1rem; }
 form.context fieldset { flex: 1 0 100%; min-width: 0; }
@@ -79,6 +90,11 @@ dd { margin: 0 0 .5rem; line-height: 1.4; }
 .timeline .entry > div:first-child { flex: 1 1 22rem; min-width: 0; }
 .timeline .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .timeline .actions .bx--btn { padding: 0 1rem; }
+td .actions { display: flex; margin-left: -.5rem; }
+td .actions .bx--btn { padding: 0 .5rem; min-height: 1.5rem; }
+tr.chosen > * { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--edited) 12%, transparent); }
+.row .bx--checkbox-wrapper { margin: 0; }
+.row.send { align-items: center; margin-top: 1rem; }
 .timeline .problem { margin: .5rem 0 0; }
 .save > .bx--form-item { flex: 0 1 14rem; }
 .save > .bx--form-item:nth-last-child(2) { flex: 1 1 20rem; max-width: 36rem; }
@@ -202,7 +218,7 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .finding { white-space: normal; }
 .selection .choices { margin-top: .5rem; }
 .setting { margin: 0 0 1.5rem; }
-.setting .bx--select { max-width: 30rem; }
+.setting .bx--select, .setting .bx--text-input-wrapper, .setting .bx--number { max-width: 30rem; }
 .bx--data-table td time, .bx--data-table th time { color: inherit; }
 .bx--form__helper-text { color: var(--cds-text-secondary); }
 @media (max-width: 66rem) {
@@ -229,7 +245,7 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
   .bar .bx--select-input { max-width: calc(100vw - 8rem); text-overflow: ellipsis; }
   /* The object and its values are more important than its type. */
   .changes .scroll :is(th, td:not([colspan])):nth-child(2) { display: none; }
-  .changes .scroll :is(th, td), .changes .scroll .bx--data-table thead th[aria-sort] { padding-left: .25rem; padding-right: .25rem; }
+  .changes .scroll .bx--data-table :is(tbody, thead) > tr > :is(td, th) { padding-left: .25rem; padding-right: .25rem; }
   .changes .scroll th[scope=row] { white-space: normal; min-width: 4.5rem; }
   .filters > .bx--form-item { flex: 1 1 9rem; }
   .timeline .actions > .bx--btn:first-child { margin-left: -1rem; }
@@ -268,9 +284,24 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .line-legend span { margin-left: .5rem; }
 .facts dt, .facts dd { line-height: 1.4; margin: 0; }
 .facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: .5rem 0 1rem; font-size: .95rem; }
+/* The key figures of a calculation. */
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: .75rem; max-width: 60rem; margin: .5rem 0 1rem; }
+.figures > div { display: flex; flex-direction: column; justify-content: space-between; padding: .6rem 1rem .75rem; background: var(--cds-layer-01); border-left: 4px solid var(--cds-border-strong-01); }
+.figures > .bad { border-left-color: var(--missing); }
+.figures dt { font-weight: 400; font-size: .85rem; color: var(--cds-text-secondary); }
+.figures dd { margin: .25rem 0 0; line-height: 1.2; }
+.figures strong { font-size: 1.75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.figures .bad strong { color: var(--missing); }
+.figures .time { display: block; margin-top: .25rem; }
+.progress { display: flex; align-items: center; gap: .75rem; font-variant-numeric: tabular-nums; }
+.progress progress { width: min(16rem, 40vw); height: .5rem; accent-color: var(--cds-interactive); }
 .numbered { list-style: decimal; padding-left: 1.75rem; margin-bottom: .75rem; }
 main h4 { font-size: .95rem; font-weight: 600; margin: .75rem 0 .25rem; }
 .finding-object { margin: 0 0 1rem .25rem; }
+.solution { border-left: 4px solid var(--cds-border-strong-01); background: var(--cds-layer-01); padding: .75rem 1rem; margin: .5rem 0 1.25rem; max-width: 52rem; }
+.solution .list { list-style: disc; padding-left: 1.25rem; }
+.solution .list li { margin-bottom: .5rem; line-height: 1.45; }
+.solution .list .bx--btn { margin-top: .5rem; }
 .finding-object p { margin-bottom: .35rem; }
 @media (max-width: 42rem) {
   .line-row { grid-template-columns: 8rem minmax(13rem, 1fr); }
@@ -286,3 +317,9 @@ details.selection > .filter { margin-top: .5rem; }
 .steps { list-style: decimal; padding-left: 1.5rem; margin: 0.5rem 0 1rem; }
 .steps li { margin: 0.25rem 0; line-height: 1.4; }
 .picker[aria-disabled='true'] { background: var(--cds-button-disabled); color: var(--cds-text-on-color-disabled); cursor: not-allowed; }
+
+/* The first column stays visible, thus it must leave space for the others. */
+@media (max-width: 42rem) {
+  .scroll .bx--data-table :is(tbody, thead) > tr > :is(td, th) { padding-left: .4rem; padding-right: .4rem; }
+  .scroll tbody th[scope='row'] { min-width: 5.5rem; max-width: 40vw; }
+}

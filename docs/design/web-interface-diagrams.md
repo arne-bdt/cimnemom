@@ -3,7 +3,7 @@
 The requirements are in [web-interface-diagrams.md](../requirements/web-interface-diagrams.md). The general design is in [web-interface.md](web-interface.md).
 
 ### Drawing of a Diagram
-`dsn~ui-diagram~1`
+`dsn~ui-diagram~2`
 
 Status: approved
 
@@ -15,8 +15,30 @@ The data does not contain the size of the symbols. The page calculates it from t
 
 The user can change the visible area with the pointer, the buttons and the keyboard. The page shows as many names as fit without an overlap: first the titles, then the objects with a value, then the lines. A search finds an object by its name, thus a user does not need the pointer.
 
+Each name has six possible places around its object, and a title has four. The page selects the place that hides the fewest symbols and lines. If no place is free of symbols, the name waits until the user makes the picture larger. If only the value fits, the page shows the value. Above 3000 visible parts, the names avoid only other names.
+
 Covers:
 - `req~ui-diagram~2`
+
+Needs: impl, utest
+
+### Drawing of an Object
+`dsn~ui-find-drawing~1`
+
+Status: approved
+
+The address of a drawing can contain an object and no diagram. The page then finds the drawing in this sequence:
+
+1. The diagram of the data that contains the object. If there are more, the one with the fewest parts applies, because it shows the most details. The page has links to the others.
+2. A drawing of the substation of the object, or of the substations at the two ends of a line. The page calculates it in the same way as a [new diagram](#diagram-of-a-substation). It is only on this page, and the page tells this.
+3. If the data does not tell the substation, the page has a link to the object.
+
+Without an object, the largest diagram applies. Without a diagram, the page draws the complete grid without its equipment.
+
+The page selects the object and shows the area around it.
+
+Covers:
+- `req~ui-find-drawing~1`
 
 Needs: impl, utest
 
@@ -124,7 +146,7 @@ Covers:
 Needs: impl, utest
 
 ### Loading and Voltage
-`dsn~ui-results~1`
+`dsn~ui-results~2`
 
 Status: approved
 
@@ -137,7 +159,7 @@ The text then contains the word "calculated".
 
 The loading is the flow divided by the lowest permanent limit (PATL) at each end. The larger of the two ends applies. A `CurrentLimit` needs the voltage at this end. If there is no `SvVoltage`, the nominal voltage applies, and the text tells this. Temporary limits do not apply. Without a flow or a limit, the object is grey.
 
-The colors go from green to red, with steps at 50, 80 and 100 percent. The width of a line repeats this information. The voltage is relative to the nominal voltage, from blue to red. Next to the drawing is a list of the worst values.
+The colors go from green to red, with steps at 50, 80 and 100 percent. The width of a line repeats this information. The value is next to the name of the object, and the names of the highest loadings come first. The voltage is relative to the nominal voltage, from blue to red. Next to the drawing is a list of the worst values.
 
 If the context marks the results as outdated, the page shows a warning above the drawing. If a context has no results, the page tells the reason.
 
@@ -163,7 +185,7 @@ Needs: impl, utest
 
 Status: approved
 
-An arrow in the middle of a line shows the direction of the active power. The data does not tell which end of the drawn line belongs to which terminal. Thus the page compares the ends with the locations of the neighbors in the drawing. If the answer is not clear, there is no arrow. The arrows do not move. The reason is in the [research](../research/grid-drawings.md).
+An arrow in the middle of a line shows the direction of the active power. The data does not tell which end of the drawn line belongs to which terminal. Thus the page compares the ends with the locations of the neighbors in the drawing. If the answer is not clear, there is no arrow. If the colors show the voltage levels, the power is next to the name of each line. The arrows do not move. The reason is in the [research](../research/grid-drawings.md).
 
 Covers:
 - `req~ui-results~1`

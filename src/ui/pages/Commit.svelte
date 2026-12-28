@@ -4,7 +4,7 @@
   import { MAX_STATEMENTS, describeChanges, otherGraphs } from '../lib/changes.js'
   import * as model from '../lib/model.js'
   import { readPatch } from '../lib/patch.js'
-  import { otherText } from '../lib/places.js'
+  import { otherText, titleOf } from '../lib/places.js'
   import { isEdit } from '../lib/session.js'
   import * as undo from '../lib/undo.js'
   import ChangeTable from '../parts/ChangeTable.svelte'
@@ -52,7 +52,8 @@
     {:else}
       {const reason = $derived(undo.reasonAgainst(commit, at, isInHistory))}
       <dl>
-        <dt>Message</dt><dd>{commit.message || 'none'}</dd>
+        {const readableTitle = $derived(titleOf(commit, data.entries))}
+        <dt>Message</dt><dd>{readableTitle || 'none'}{#if readableTitle !== commit.message}<br /><span class="quiet">In the store: {commit.message}</span>{/if}</dd>
         <dt>Author and time</dt><dd>{commit.author}, <Time time={commit.time} /></dd>
         {#if commit.reverts}<dt>Undoes</dt><dd>the commit {@render commitLink(commit.reverts)}</dd>{/if}
         {#if undoneBy}<dt>Undone</dt><dd>by the commit {@render commitLink(undoneBy)}</dd>{/if}

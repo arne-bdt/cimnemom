@@ -18,6 +18,20 @@ Covers:
 
 Needs: dsn
 
+### Drawing of an Object
+`req~ui-find-drawing~1`
+
+Status: approved
+
+From a result of a calculation, the web interface must open a drawing that contains the object with the problem. The object must be selected. The user does not select the diagram. This must also be possible if the data contains no diagram.
+
+Rationale: A user sees the reason for an overload in the surroundings of the object. Many models contain no diagram of each substation.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Map in the Browser
 `req~ui-map~1`
 

@@ -5,7 +5,8 @@ import * as calculations from '../../src/ui/lib/calculations.js'
 import * as changes from '../../src/ui/lib/changes.js'
 import * as table from '../../src/ui/lib/changetable.js'
 import { NO_FILTER, readSelection, showPeriod, writeSelection } from '../../src/ui/lib/model.js'
-import { linesOfSummary, nounOf, summaryOf } from '../../src/ui/lib/places.js'
+import { change } from '../../src/ui/lib/api.js'
+import { isOnlySettings, linesOfSummary, nounOf, summaryOf, titleOf } from '../../src/ui/lib/places.js'
 import * as undo from '../../src/ui/lib/undo.js'
 import { unitOf } from '../../src/ui/lib/units.js'
 import { readBrokenLinks } from '../../src/ui/lib/view.js'
@@ -33,6 +34,42 @@ const object = (iri, graph, type, properties, state = 'changed') => ({ iri, grap
 const loads = [object('a', ssh('10'), LOAD, [[P, [number(4.2)], [number(4.62)]], [Q, [number(1)], [number(1.1)]]]), object('b', ssh('10'), LOAD, [[P, [number(12.6)], [number(13.86)]]]),
   object('c', ssh('11'), LOAD, [[P, [], [number(2)]], [TYPE, [], [uri(LOAD)]]], 'new'), object('d', EQ, LINE, [[NAME, [text('x')], [text('y')]], [R, [number(1.5)], [number(1)]]])]
 const places = new Map([...entries].map((item) => [item.data.data, { graph: item.data.data, kind: 'grid', profile: item.data.profile, authority: 'North', applies: item.applies }]))
+
+// [utest->dsn~ui-history-titles~1]
+describe('the title of a commit', () => {
+  const titled = (message, ...graphs) => titleOf(commit(null, { message, graphs }), entries)
+  it('tells which data an import changed', () => {
+    expect(titled('Import urn:uuid:1', EQ, 'cgmes:model-info:EQ:north')).toBe('Import EQ of North')
+    expect(titled('Import 4 models', 'cgmes:boundary:EQ:border', EQ, ssh('10'), ssh('11'))).toBe('Import EQ and SSH of North; EQ (boundary) of border')
+    expect(titled('Import 9 models', ...['a', 'b', 'c', 'd'].map((owner) => `cgmes:model:EQ:${owner}`))).toBe('Import EQ of a; EQ of b; and data of 2 other authorities')
+    expect(titled('Import 9 models', ...['EQ', 'SSH', 'SV', 'TP', 'DL'].map((profile) => `cgmes:model:${profile}:a`))).toBe('Import DL, EQ and 3 more of a')
+  })
+  it('stays if a user wrote it, or if the data is not visible', () => {
+    expect(titled('Import urn:uuid:1 again', EQ)).toBe('Import urn:uuid:1 again')
+    expect(titled('Import urn:uuid:1')).toBe('Import urn:uuid:1')
+  })
+  it('tells which schema or rule changed', () => {
+    expect(titled('Load the schemas', 'cgmes:schema:EQ')).toBe('Load the schema of EQ')
+    expect(titled('Load the schemas', 'cgmes:schema:EQ', 'cgmes:schema:SSH')).toBe('Load the schemas of EQ and SSH')
+    expect(titled('Replace the graph cgmes:shapes:demo', 'cgmes:shapes:demo')).toBe('Replace: Rules')
+    expect(titled(`Replace the graph ${EQ}`, EQ)).toBe('Replace: EQ of North')
+  })
+  it('knows the commits without grid data', () => {
+    const isHidden = (more) => isOnlySettings(commit(null, more))
+    expect([{ graphs: ['cgmes:schema:EQ'] }, { graphs: [], parents: [] }].map(isHidden)).toEqual([true, true])
+    // A merge without a change, grid data, information about grid data, and data that the user cannot see
+    expect([{ graphs: [] }, { graphs: ['cgmes:schema:EQ', EQ] }, { graphs: ['cgmes:model-info:EQ:a'] }, { graphs: ['cgmes:schema:EQ'], additions: undefined }].map(isHidden)).toEqual([false, false, false, false])
+  })
+  it('contains the name of an imported file', async () => {
+    const fetch = vi.fn(async () => new Response(''))
+    vi.stubGlobal('fetch', fetch)
+    const file = new File(['x'], 'Größe.zip')
+    await change('/a', { body: file })
+    await change('/a', { body: file, message: 'My text' })
+    await change('/a', { body: 'text' })
+    expect(fetch.mock.calls.map(([, { headers }]) => new Headers(headers).get('SPARQL-VC-Message'))).toEqual([encodeURIComponent('Import the file Größe.zip'), 'My%20text', null])
+  })
+})
 
 // [utest->dsn~ui-change-table~1]
 describe('the table of the changes', () => {

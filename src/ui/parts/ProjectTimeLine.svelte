@@ -4,6 +4,7 @@
   let { views, link } = $props()
   const line = $derived(timeLine(views))
   const HEIGHT = 30
+  const textOf = (state) => state.style === 'good' ? 'no findings' : state.text
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (the keyboard must move a long time line) -->
@@ -20,11 +21,11 @@
         {#if row.project}
           {const state = $derived(cellOf(row.checks?.counts))}
           <li class="line-row"><a href={link(row.project)} title={row.project.title}>{row.project.title}</a>
-            <div><span class={['point', state.style, row.x > 55 && 'left', row.project.status === 'PLANNED' && 'planned']} style:left={`${row.x}%`} title={`${row.project.title}: ${row.project.target}, ${STATUSES[row.project.status]}, ${state.text === 'none' ? 'no findings' : state.text}`}><span aria-hidden="true">{state.sign}</span>
-              <span class="date">{row.project.target}<span class="hidden">, {STATUSES[row.project.status]}, {state.text === 'none' ? 'no findings' : state.text}</span></span></span></div></li>
+            <div><span class={['point', state.style, row.x > 55 && 'left', row.project.status === 'PLANNED' && 'planned']} style:left={`${row.x}%`} title={`${row.project.title}: ${row.project.target}, ${STATUSES[row.project.status]}, ${textOf(state)}`}><span aria-hidden="true">{state.sign}</span>
+              <span class="date">{row.project.target}<span class="hidden">, {STATUSES[row.project.status]}, {textOf(state)}</span></span></span></div></li>
         {:else}<li class="line-row heading"><strong>{row.heading}</strong><div></div></li>{/if}
       {/each}
     </ul>
   </div>
 </div>
-<p class="quiet line-legend"><span class="good">●</span> no findings <span class="edited">ℹ</span> note <span class="outdated">▲</span> warning <span class="missing">✖</span> conflict. The vertical line is today. A line between two projects shows that one needs the other.</p>
+<p class="quiet line-legend"><span class="good">✓</span> no findings <span class="edited">ℹ</span> note <span class="outdated">▲</span> warning <span class="missing">✖</span> conflict. The vertical line is today. A line between two projects shows that one needs the other.</p>

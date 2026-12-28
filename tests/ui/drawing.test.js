@@ -71,7 +71,7 @@ describe('the color of a voltage', () => {
   })
 })
 
-// [utest->dsn~ui-results~1]
+// [utest->dsn~ui-results~2]
 describe('the results of a power flow', () => {
   it('give the loading for the lowest permanent limit', () => {
     const { results } = electric.readResults(rows(...LIMIT, ...flow('l1', 300, 40), ...flow('l2', -298, -30), ...voltage('ta', 400, 0), ...voltage('tb', 398, -2)), structure())

@@ -6,14 +6,14 @@ import { counted } from './names.js'
 
 export const STATUSES = { PLANNED: 'planned', AGREED: 'agreed', IN_OPERATION: 'in operation', CANCELLED: 'cancelled' }
 /** Each check is a column in the list. */
-export const CHECKS = [['PARENT', 'Parent', 'The parent and the project changed the same data.'], ['MODEL', 'New model', 'The parent has a newer model than the project.'],
+export const CHECKS = [['PARENT', 'Parent', 'The parent and the project changed the same data.'], ['MODEL', 'Newest model', 'The parent has a newer model than the project.'],
   ['PROJECTS', 'Other projects', 'Two open projects change the same objects.'],
   ['RULES', 'Rules', 'The grid of the target date does not conform to a rule, and the grid before does.'], ['DATES', 'Dates', 'The target date is in the past, or a necessary project is later.']]
 export const TODAY = () => new Date().toISOString().slice(0, 10)
 const pathOf = (base, ...parts) => [`${base}/projects`, ...parts.map(encodeURIComponent)].join('/')
 const post = (path, body, options) => change(path, { ...options, type: 'application/json', body: JSON.stringify(body) })
 
-// [impl->dsn~ui-projects~2]
+// [impl->dsn~ui-projects~3]
 export const readProjects = (base, wanted = {}, signal) => read(`${pathOf(base)}${Object.keys(wanted).length ? `?${new URLSearchParams(wanted)}` : ''}`, signal)
 export const readProject = (base, id, signal) => read(pathOf(base, id), signal)
 export const createProject = (base, step, options) => post(pathOf(base), step, options)
@@ -45,7 +45,7 @@ export function cellOf(counts, name, rules) {
     const [ruled, mark, words] = RULINGS[rules.status]
     return { style: ruled, sign: mark, text: words }
   }
-  if (!key) return { style: 'good', sign: '●', text: 'none' }
+  if (!key) return { style: 'good', sign: '✓', text: 'OK' }
   const count = (name ? [counts[name]] : Object.values(counts)).reduce((sum, check) => sum + (check[key] ?? 0), 0)
   return { style, sign, text: counted(count, text) }
 }
@@ -135,6 +135,18 @@ export function objectsOf(findings) {
   return [...objects.values()]
 }
 
+/** The person who must decide about a project. */
+export const ownerOf = (project) => project?.responsible || project?.author || ''
+/**
+ * What the users can do about the conflicts with a different project.
+ * @returns first: the project with the earlier date. The future grid contains it, and it leaves out the other one. isPossible: this project can use the other one as its parent.
+ */
+export function solutionOf(project, other) {
+  if (!other) return null
+  const [first] = [project, other].toSorted((a, b) => (b.status === 'AGREED') - (a.status === 'AGREED') || a.target.localeCompare(b.target))
+  return { owners: [...new Set([project, other].map(ownerOf).filter(Boolean))], first, isPossible: isOpen(other) && other.target <= project.target && !other.needs?.includes(project.id) && other.parent !== project.branch }
+}
+
 const NAMES = { title: 'title', description: 'description', target: 'target date', responsible: 'responsible person', type: 'type', group: 'group', parent: 'parent', needs: 'necessary projects' }
 export function entryText(entry, i) {
   const values = Object.entries(entry.values ?? {}).map(([name, value]) => name === 'needs' || name === 'description' ? `changed the ${NAMES[name]}` : value ? `set the ${NAMES[name]} to "${value}"` : `cleared the ${NAMES[name]}`)
@@ -154,7 +166,7 @@ export function stepFrom(form, project = null) {
   return form.needs.toSorted().join() === old.needs.toSorted().join() ? step : { ...step, needs: form.needs }
 }
 
-// [impl->dsn~ui-projects~2]
+// [impl->dsn~ui-projects~3]
 const GRIDS = 'cimnemom.grids'
 /** The names of the calculated grids and results. The server only knows the names of their branches. */
 export function gridName(branch, storage = sessionStorage) {

@@ -8,13 +8,13 @@ afterEach(() => { access.setSession(null); vi.unstubAllGlobals() })
 const project = (more) => ({ id: 'a', branch: 'project-a', title: 'A', target: '2030-01-01', parent: 'main', needs: [], status: 'PLANNED', closed: false, ...more })
 const view = (more, rest) => ({ project: project(more), ...rest })
 
-// [utest->dsn~ui-projects~2]
+// [utest->dsn~ui-projects~3]
 test('a cell shows the most important result', () => {
   const counts = { PARENT: { WARNING: 1, INFO: 5 }, PROJECTS: { CONFLICT: 2 } }
   expect(projects.cellOf(counts, 'PARENT')).toEqual({ style: 'outdated', sign: '▲', text: '1 warning' })
-  expect(projects.cellOf(counts, 'DATES').text).toBe('none')
+  expect(projects.cellOf(counts, 'DATES')).toEqual({ style: 'good', sign: '✓', text: 'OK' })
   expect(projects.cellOf(counts).text).toBe('2 conflicts')
-  expect(projects.cellOf(undefined).text).toBe('none')
+  expect(projects.cellOf(undefined).text).toBe('OK')
 })
 
 test('a result is complete after the service examined all open projects', () => {
@@ -106,9 +106,22 @@ test('the start page shows the projects that need work', () => {
 
 test('the results of the rules tell their state', () => {
   const cell = (status, counts) => projects.cellOf(counts, 'RULES', { status }).text
-  expect(['OFF', 'WAITING', 'DONE', 'LEFT_OUT', 'INCOMPLETE'].map((status) => cell(status))).toEqual(['off', 'waits', 'none', 'not in the grid', 'not complete'])
+  expect(['OFF', 'WAITING', 'DONE', 'LEFT_OUT', 'INCOMPLETE'].map((status) => cell(status))).toEqual(['off', 'waits', 'OK', 'not in the grid', 'not complete'])
   expect(cell('DONE', { RULES: { WARNING: 2 } })).toBe('2 warnings')
   expect(projects.textOf({ kind: 'RULE', message: 'The name is bad.', rules: 'Names' })).toBe('The name is bad. (Names)')
   expect(projects.rulesText({ status: 'DONE', date: '2030-01-01', isOld: true })).toMatch(/2030-01-01.*newer data/)
   expect([{ status: 'OFF', isOld: true }, { status: 'DONE', isOld: true }, { status: 'DONE', isOld: false }].map((rules) => projects.isRuling({ checks: { rules } }))).toEqual([false, true, false])
+})
+
+test('tells who decides about a conflict between two projects, and what is possible', () => {
+  const project = (id, target, more) => ({ id, title: id, branch: `b-${id}`, parent: 'main', needs: [], status: 'PLANNED', author: `author of ${id}`, target, ...more })
+  const [early, late] = [project('early', '2030-01-01', { responsible: 'Mona' }), project('late', '2031-01-01')]
+  expect(projects.solutionOf(late, early)).toMatchObject({ owners: ['author of late', 'Mona'], first: early, isPossible: true })
+  // The parent is always the project that is ready first, and there is no circle.
+  expect(projects.solutionOf(early, late).isPossible).toBe(false)
+  expect(projects.solutionOf(late, { ...early, needs: ['late'] }).isPossible).toBe(false)
+  expect(projects.solutionOf(late, { ...early, parent: 'b-late' }).isPossible).toBe(false)
+  // The future grid prefers an agreed project.
+  expect(projects.solutionOf(early, { ...late, status: 'AGREED' }).first.id).toBe('late')
+  expect(projects.solutionOf(late, undefined)).toBe(null)
 })
