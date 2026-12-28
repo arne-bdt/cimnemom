@@ -31,7 +31,7 @@ The steps in each block, their content and their sequence are a proposal.
 
 ## The sequence
 
-The blocks A to F are in their order. Block G has its own rule for its place. Each row is a release. Work without a common dependency can also occur at the same time.
+The blocks A to F are in their order. The blocks G and H have their own rules for their places. Each row is a release. Work without a common dependency can also occur at the same time.
 
 ### A. Better daily work
 
@@ -128,6 +128,20 @@ The [concept](master-data-and-scenarios.md#steps) contains the steps TY0 to TY7,
 
 **First usable result:** TY1.
 
+### H. Views over time
+
+The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and their dependencies. This block is a proposal, and it starts after the approval of the project owner. Its letter does not show its place in the sequence:
+
+| Steps | Place | Reason |
+|---|---|---|
+| VT1 | At any time | It needs no new query and no types of datasets |
+| VT2, VT3 | After SZ7 | A study with 24 hours from files is then quick to make, and one form replaces 24 |
+| VT4 | Before SZ4 | The demonstration with 35 grids can then measure it |
+| VT5, VT6 | After VT3 and VT4 | They use the same table and the same list of changes |
+| VT7, VT8 | At the end | They become useful when there are several versions with results |
+
+**First usable result:** VT1.
+
 ### Later, when a user needs it
 
 | Subject | Steps |
@@ -170,7 +184,7 @@ A workflow gets the newest uploaded file of a group. Another program can upload 
 
 ## Open questions for the project owner
 
-The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions).
+The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions). The questions about views over time are in the [concept](time-axis.md#open-questions) for these views.
 
 | Number | Question | Recommendation |
 |---|---|---|
