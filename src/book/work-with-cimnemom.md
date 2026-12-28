@@ -173,6 +173,8 @@ A target can take a part of a series. If one plan is for a power plant with two 
 
 The page "Time series" then asks the useful questions. What is wrong? A series with shares of 0.5 and 0.4 loses a tenth of its power. What is missing? For each type, you see how many objects have a series, and how much power has none. Select a line, and the largest gap is at the top. "Connect" opens a new target for it.
 
+There is a second way: the form of a load or a machine has the section "Values from series". So a new machine and its plan enter the grid together, in one commit.
+
 An object without a series is not always an error. But a machine with 500 MW that nobody planned is worth a question.
 
 ::: info Not complete yet
