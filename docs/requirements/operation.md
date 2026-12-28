@@ -87,6 +87,20 @@ Covers:
 
 Needs: dsn
 
+### Older Version
+`req~newer-tables~1`
+
+Status: approved
+
+If a newer version of cimnemom changed the tables, an older version must not use them. The message must tell the operator what to do.
+
+Rationale: The older version does not know the changes, and could damage the data.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
 ### Restore
 `req~restore~1`
 

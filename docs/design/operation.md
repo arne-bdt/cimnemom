@@ -86,10 +86,24 @@ The service `restore` first compares the SHA-256 values. It then examines if a p
 
 It loads the backup into new databases with the ending `_new`. If all of them are complete, it exchanges the names. The old database gets the ending `_before_restore` and stays until the next restore. Thus the restore needs free space for one more copy of the data.
 
-After the start, the services update the tables if the backup comes from an older version. A backup from a newer version of cimnemom is not permitted, but the script does not find this.
+After the start, the services update the tables if the backup comes from an older version. The script does not find a backup from a newer version of cimnemom. A service [does not start](#older-version) if it does not know the tables.
 
 Covers:
 - `req~restore~1`
+
+Needs: impl, utest
+
+### Older Version
+`dsn~newer-tables~1`
+
+Status: approved
+
+Each service examines its table `flyway_schema_history` before it opens the database. If the table contains a change that the service does not know, the service stops before it changes data. The log names the version of the tables and the two solutions: the newer version of cimnemom, or a backup from before the update.
+
+A new version without changes of the tables does not cause this. The operator can then go back without a restore.
+
+Covers:
+- `req~newer-tables~1`
 
 Needs: impl, utest
 

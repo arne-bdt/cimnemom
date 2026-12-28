@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.register;
 
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.data.Database;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -46,6 +47,25 @@ class RegisterTest {
                     .isInstanceOfSatisfying(DatabaseException.class, e -> assertThat(e.isDuplicate()).isTrue());
             register.add("grid", List.of(entry("urn:uuid:5", "2", ExchangeLog.Type.IMPORT)));
             assertThat(register.models("grid", List.of("urn:uuid:4", "urn:uuid:5"))).containsOnlyKeys("urn:uuid:5");
+        }
+    }
+
+    // [utest->dsn~newer-tables~1]
+    @Test
+    void anOldVersionDoesNotUseTheTablesOfANewVersion() {
+        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
+        // The other test uses the same database, thus this one uses the tables of a different service.
+        try (var database = Database.open(settings, "future").orElseThrow()) {
+            database.<Integer>write(connection -> connection.createStatement().executeUpdate("INSERT INTO future.flyway_schema_history SELECT 2, '2', 'newer', 'SQL', 'V2__newer.sql', 1, installed_by, now(), 1, true FROM future.flyway_schema_history WHERE version = '1'"));
+        }
+        assertThatThrownBy(() -> Database.open(settings, "future")).isInstanceOf(IllegalStateException.class).hasMessageContaining("(version 2)").hasMessageContaining("restore a backup");
+        try (var connection = POSTGRES.createConnection("")) {
+            connection.createStatement().executeUpdate("DELETE FROM future.flyway_schema_history WHERE version = '2'");
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+        try (var database = Database.open(settings, "future").orElseThrow()) {
+            assertThat(database.isReady()).isTrue();
         }
     }
 }

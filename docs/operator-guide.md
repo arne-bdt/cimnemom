@@ -234,7 +234,14 @@ There are no releases yet, thus there is no list of changes. The branch `main` c
 4. Get the new version with `git pull`. Write down the commit that you had before. `git rev-parse HEAD` shows it.
 5. Use the three commands in [Keep the system safe](#keep-the-system-safe).
 
-At the start, the services update their tables. An older version possibly cannot read these tables. Thus to go back, use `git checkout` with the old commit, build the images, and restore the backup from step 3.
+At the start, the services update their tables. An older version [does not start](design/operation.md#older-version) with newer tables. Versions from before 28 December 2026 only write a warning, thus always restore the backup. To go back:
+
+1. Stop the services with `docker compose down`. This keeps the data.
+2. Use `git checkout` with the old commit.
+3. Build the images with `docker compose build`.
+4. [Restore the backup](#save-and-restore-the-data) from before the update, and start the services. All later changes are lost.
+
+We tested the two directions with the version of 25 December 2026 and a grid of 138,000 triples. After each one, all data and the history were equal.
 
 An update does not change the schemas and the models in your datasets.
 

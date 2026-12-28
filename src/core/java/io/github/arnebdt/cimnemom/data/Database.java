@@ -4,9 +4,11 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationState;
 
 /** The PostgreSQL database of one service. */
 public final class Database implements AutoCloseable {
@@ -75,8 +77,10 @@ public final class Database implements AutoCloseable {
         }
         var connect = Map.of("connectTimeout", String.valueOf(CONNECT_SECONDS), "loginTimeout", String.valueOf(CONNECT_SECONDS), "tcpKeepAlive", "true");
         // An update of the tables can copy all data. Thus its statements have no time limit.
-        Flyway.configure(Database.class.getClassLoader()).dataSource(settings.url(), settings.user(), settings.password()).jdbcProperties(connect)
-                .schemas(schema).createSchemas(true).locations("classpath:db/" + schema).load().migrate();
+        var tables = Flyway.configure(Database.class.getClassLoader()).dataSource(settings.url(), settings.user(), settings.password()).jdbcProperties(connect)
+                .schemas(schema).createSchemas(true).locations("classpath:db/" + schema).load();
+        requireKnownTables(tables, schema);
+        tables.migrate();
         var timeout = settings.timeout() == null ? TIMEOUT : settings.timeout();
         if (timeout.toMillis() < 1) {
             throw new IllegalArgumentException("The setting database.timeout must be longer than zero.");
@@ -93,6 +97,16 @@ public final class Database implements AutoCloseable {
         source.setSchema(schema);
         source.setPoolName(schema);
         return Optional.of(new Database(source));
+    }
+
+    /** Flyway only writes a warning if a newer version of cimnemom changed the tables. This version could then damage the data. */
+    // [impl->dsn~newer-tables~1]
+    private static void requireKnownTables(Flyway tables, String schema) {
+        var newer = Arrays.stream(tables.info().applied()).filter(change -> change.getState() == MigrationState.FUTURE_SUCCESS || change.getState() == MigrationState.FUTURE_FAILED).toList();
+        if (!newer.isEmpty()) {
+            throw new IllegalStateException("A newer version of cimnemom changed the tables in the schema " + schema + " (version " + newer.getLast().getVersion()
+                    + "). Use that version or a newer one, or restore a backup from before the update.");
+        }
     }
 
     public <T> T read(Action<T> action) {
