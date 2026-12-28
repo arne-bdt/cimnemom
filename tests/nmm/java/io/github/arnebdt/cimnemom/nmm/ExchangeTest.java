@@ -165,7 +165,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The register knew the lost model, but nobody has its content. A difference that only adds data must not replace the grid. */
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     @Test
     void aDifferenceCannotStartFromAModelThatDisappeared() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -190,7 +190,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** One model of the archive starts from an earlier version, and the other one fits. No change of the two must disappear. */
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     @Test
     void aUserCanCombineACompleteArchive() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -228,7 +228,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The register knows the model of a temporary branch, but its commit exists only in the memory of the store. */
-    // [utest->dsn~model-export~4]
+    // [utest->dsn~model-export~5]
     @Test
     void anExportDoesNotSupersedeAModelThatDisappeared() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
@@ -326,7 +326,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&start=TP").body()).contains("new eq");
     }
 
-    // [utest->dsn~model-export~4]
+    // [utest->dsn~model-export~5]
     @Test
     void anExportContainsEachNewModelThatItNeeds() throws Exception {
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
@@ -341,7 +341,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("SSH")).isEqualTo(ssh);
     }
 
-    // [utest->dsn~model-export~4]
+    // [utest->dsn~model-export~5]
     @Test
     void anExportNeverUsesAVersionTwoTimes() throws Exception {
         var version = "<md:Model.version>1</md:Model.version>";
@@ -447,7 +447,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/models", null).body()).doesNotContain("cgmes:model:DL");
     }
 
-    // [utest->dsn~model-export~4]
+    // [utest->dsn~model-export~5]
     @Test
     void exportsAtTheSameTimeUseTheSameIdentifier() throws Exception {
         loadNorth();

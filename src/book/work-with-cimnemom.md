@@ -313,7 +313,7 @@ Go to "Import and export" and look at "Export". Select the authorities and the t
 
 Some data is only for your own colleagues, for example the names of internal systems. The operator can mark such profiles as internal. An export then leaves them out, and the page names them. Can the receiver have this data? Then select it for this file. The next export leaves it out again.
 
-For all hours of a scenario, go to "Scenarios" and select "Export …". You decide about size and safety. Full models give the largest file, but each hour operates without the others. If each hour is the difference from the hour before, the file is usually the smallest, but one lost hour makes all hours after it useless. Differences from the first hour are between the two: only the first hour must not get lost.
+For all hours of a scenario, go to "Scenarios" and select "Export …". You decide about size and safety. Full models give the largest file, but each hour operates without the others. If each hour is the difference from the hour before, the file is usually the smallest, but one lost hour makes all hours after it useless. Differences from the first hour are between the two: only the first hour of each authority must not get lost.
 
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 

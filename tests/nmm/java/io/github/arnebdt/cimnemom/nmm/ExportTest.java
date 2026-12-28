@@ -20,6 +20,8 @@ import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.util.IsoMatcher;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -269,6 +271,118 @@ class ExportTest extends GridTestBase {
         assertThat(files(archive(CHAIN)).keySet()).contains(SSH1, second).doesNotContain(third, inChain);
     }
 
+    private void rename(String time, String name) throws Exception {
+        var graph = "GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ";
+        var changed = send("POST", "/" + dataset + "/update?scenarioTime=" + time + mas(NORTH), "DELETE { " + graph + "?n } } INSERT { " + graph + "'" + name + "' } } WHERE { " + graph + "?n } }",
+                "Content-Type", "application/sparql-update");
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
+    }
+
+    private void newDataset() throws Exception {
+        dataset = "receiver-" + UUID.randomUUID();
+        assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+    }
+
+    private Map<String, byte[]> allForms() throws Exception {
+        var result = new LinkedHashMap<String, byte[]>();
+        for (var form : List.of("", FIRST, CHAIN)) {
+            result.put(form, archive(form).body());
+        }
+        return result;
+    }
+
+    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~scenario-export~3]
+    @ParameterizedTest
+    @ValueSource(strings = {"", T1, T2, T3})
+    void aReceiverCanImportANewerArchiveInEachForm(String edited) throws Exception {
+        scenario();
+        var before = allForms();
+        if (!edited.isEmpty()) {
+            rename(edited, "changed");
+        }
+        var after = allForms();
+        var expected = List.of(hour(T1), hour(T2), hour(T3));
+        for (var one : before.entrySet()) {
+            for (var two : after.entrySet()) {
+                newDataset();
+                assertThat(load(one.getValue(), "application/zip").statusCode()).isEqualTo(201);
+                var loaded = load(two.getValue(), "application/zip");
+                var name = "\"" + one.getKey() + "\", then \"" + two.getKey() + "\"";
+                assertThat(loaded.statusCode()).as(name + loaded.body()).isIn(201, 204);
+                assertThat(List.of(hour(T1), hour(T2), hour(T3))).as(name).isEqualTo(expected);
+            }
+        }
+    }
+
+    // [utest->dsn~difference-model-import~9]
+    @Test
+    void aNewerArchiveReplacesAnEditOfTheReceiver() throws Exception {
+        scenario();
+        var before = allForms();
+        rename(T2, "from the sender");
+        var after = allForms();
+        for (var form : before.keySet()) {
+            newDataset();
+            assertThat(load(before.get(form), "application/zip").statusCode()).isEqualTo(201);
+            rename(T2, "from the receiver");
+            var loaded = load(after.get(form), "application/zip");
+            assertThat(loaded.statusCode()).as(form + loaded.body()).isEqualTo(201);
+            assertThat(hour(T2)).as(form).contains("from the sender").doesNotContain("from the receiver");
+        }
+    }
+
+    // [utest->dsn~difference-model-import~9]
+    @Test
+    void twoDifferencesFromADifferentTimeNeedDifferentVersions() throws Exception {
+        scenario();
+        var files = files(archive(FIRST));
+        var id = fileWith(files, ">ssh hour 2<");
+        var second = files.get(id);
+        var version = second.replaceAll("(?s)^.*Model.version>(\\d+)<.*$", "$1");
+        newDataset();
+        load(files.values().toArray(String[]::new));
+        var other = second.replace(id, id('6')).replace("ssh hour 2", "a different source");
+        assertProblem(load(other.getBytes(StandardCharsets.UTF_8), "application/rdf+xml"), 409, "model_conflict");
+        assertThat(hour(T2)).contains("ssh hour 2");
+        // The two models can also be in one request.
+        newDataset();
+        var all = new ArrayList<>(files.values());
+        all.add(other);
+        assertProblem(load(zip(all.toArray(String[]::new)), "application/zip"), 409, "model_conflict");
+        load(files.values().toArray(String[]::new));
+        load(other.replace("Model.version>" + version + "<", "Model.version>" + (Integer.parseInt(version) + 1) + "<"));
+        assertThat(hour(T2)).contains("a different source");
+    }
+
+    // [utest->dsn~model-export~5]
+    @ParameterizedTest
+    @ValueSource(strings = {CHAIN, FIRST})
+    void aUsualDifferenceDoesNotStartFromAModelOfASeries(String form) throws Exception {
+        scenario();
+        var full = archive("").body();
+        var series = archive(form).body();
+        var log = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body()).get(0).get("id").asString();
+        var scenario = dataset;
+        rename(T3, "changed");
+        var hour = "/cimxml?difference=true&graph=cgmes:model:SSH&scenarioTime=" + T3 + mas(NORTH);
+        var usual = textOf(bytes(hour).body());
+        // The model of the series has the version 2.
+        assertThat(usual).contains("dm:DifferenceModel", supersedes(SSH3), "Model.version>3<");
+        newDataset();
+        assertThat(load(full, "application/zip").statusCode()).isEqualTo(201);
+        load(usual);
+        assertThat(hour(T3)).contains("changed");
+        // A receiver of the archive names the exchange.
+        dataset = scenario;
+        var named = textOf(bytes(hour + "&exchange=" + log).body());
+        assertThat(named).contains("dm:DifferenceModel", "Model.version>3<").doesNotContain(supersedes(SSH3));
+        newDataset();
+        assertThat(load(series, "application/zip").statusCode()).isEqualTo(201);
+        load(named);
+        assertThat(hour(T3)).contains("changed");
+    }
+
     // [utest->dsn~scenario-export~3]
     @Test
     void theStartOfADifferenceMustBeCorrect() throws Exception {
@@ -297,6 +411,10 @@ class ExportTest extends GridTestBase {
         fileWith(files, ">south 4<", ">south 2<", supersedes(id('7')));
         assertSameAfterImport("SSH:example.org_north:20260101T003000Z", "SSH:example.org_north:20260101T023000Z", "SSH:example.org_north:20260101T033000Z",
                 "SSH:example.org_south:20260101T013000Z", "SSH:example.org_south:20260101T023000Z", "SSH:example.org_south:20260101T033000Z");
+        // The second hour is the first one of the second authority. Its later hours need it.
+        files.remove(id('7'));
+        newDataset();
+        assertProblem(load(zip(files.values().toArray(String[]::new)), "application/zip"), 409, "model_conflict");
     }
 
     /** A model with the header of the newer specification. */
@@ -397,7 +515,7 @@ class ExportTest extends GridTestBase {
     }
 
     // [utest->dsn~time-copy~3]
-    // [utest->dsn~model-export~4]
+    // [utest->dsn~model-export~5]
     // [utest->dsn~view-export~2]
     @Test
     void aContextWithoutGridDataGivesNoFileAndNoCopy() throws Exception {

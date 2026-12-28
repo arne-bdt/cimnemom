@@ -100,13 +100,15 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~8`
+`dsn~difference-model-import~9`
 
 Status: approved
 
 The service finds the superseded model in the same request or in the register, and reads its content from its commit. All reverse differences and preconditions must be in this content, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile, no scenario time or no dependencies, the value of the old header stays. Without a profile, the property alone gives the datatype of a value. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
 
 A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The same applies if a person changed the data after the import of the earlier version, and to two difference models in one request. A full model always replaces the data, because it is complete.
+
+In a [series](scenarios.md#archive-of-a-scenario), the base of a difference model is other working data, for example the data of an earlier hour. The base and the difference then give the complete content. If the version number is higher than the number of the last imported model, such a model replaces the data as a full model does. This also applies after a change of a person. With the same number or without a number, the two models can come from two sources. The rules above then apply.
 
 The header names only one earlier version. Thus the service cannot know if the difference also contains the changes of the versions between. In this case, the sender can make a [difference from the version](#receivers-of-exports) that the receiver has.
 
@@ -173,7 +175,7 @@ Covers:
 Needs: impl, utest
 
 ### Identifiers of an Export
-`dsn~model-export~4`
+`dsn~model-export~5`
 
 Status: approved
 
@@ -181,7 +183,7 @@ If the register contains a model with the same commit and the same dependencies,
 
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
 - The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.
-- The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared.
+- The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared. A difference model of a [series](scenarios.md#archive-of-a-scenario) also does not count, because a receiver of usual exports does not know it. But its version number counts. A receiver that got only the series names what it has, with the parameter `base` or `exchange`.
 - The dependencies are the models of the used data in this context. A model never names an internal model, unless it is internal itself.
 - All other properties come from the information about the working data.
 

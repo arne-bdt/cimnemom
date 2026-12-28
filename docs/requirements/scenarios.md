@@ -114,7 +114,7 @@ The server must export the models of all times in a scenario as one CIMXML archi
 
 If a client imports the archive into an empty dataset, the data must be the same.
 
-Rationale: From hour to hour, only a part of the data changes. With differences from the first time, a lost hour has no effect on the hours after it.
+Rationale: From hour to hour, only a part of the data changes. With differences from the first time, only the loss of the first hour of an authority has an effect on the hours after it.
 
 Covers:
 - `feat~scenarios~1`

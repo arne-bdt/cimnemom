@@ -56,7 +56,7 @@ export function viewPath(base, context, format, internal = []) {
 /** The forms of the archive of a scenario: the key, the name, and what the user must know for the choice. */
 export const SCENARIO_FORMS = [
   ['full', 'Only full models', 'The largest file. If an hour gets lost, all other hours are still complete.'],
-  ['first', 'Differences from the first time', 'A small file. If an hour gets lost, the others still operate, but all of them need the first time.'],
+  ['first', 'Differences from the first time', 'A small file. All later hours need the first time of the same authority. If a different hour gets lost, the others still operate.'],
   ['previous', 'Differences from the time before', 'Usually the smallest file. If an hour gets lost, the receiver cannot use the hours after it.']]
 
 /** @param form a key of SCENARIO_FORMS */

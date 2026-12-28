@@ -217,6 +217,8 @@ describe('the files', () => {
     expect(viewPath('/g', new URLSearchParams({ mas: 'a' }), 'jelly')).toBe('/g/context/data?mas=a&format=jelly')
     expect(SCENARIO_FORMS.map(([form]) => scenarioPath('a b', { branch: 'x' }, form)))
       .toEqual(['', '&difference=true&from=first', '&difference=true'].map((parameters) => `/a%20b/scenario/cimxml?branch=x${parameters}`))
+    // An authority can start later. Its first time is then not the first time of the scenario.
+    expect(SCENARIO_FORMS.find(([form]) => form === 'first')[2]).toContain('need the first time of the same authority')
     expect(describeFile({ name: 'a.zip', content: { size: 1500 } })).toBe('a.zip, 2 kB')
     expect(describeFile({ name: 'a.zip', content: { size: 1 }, leftOut: 1 })).toContain('1 model is not in the file')
   })

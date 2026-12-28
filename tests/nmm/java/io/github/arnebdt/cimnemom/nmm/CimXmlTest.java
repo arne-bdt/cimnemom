@@ -435,7 +435,7 @@ class CimXmlTest {
         assertThat(plan.data()).containsExactlyInAnyOrder(PART.model(), part.model());
     }
 
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     @Test
     void appliesADifferenceModel() {
         load(full(M1, "a", false));
@@ -449,7 +449,7 @@ class CimXmlTest {
     }
 
     /** The datatypes come from the schemas, also if the difference model does not name its profile. */
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     @Test
     void aDifferenceModelCanOmitTheProfile() {
         load(full(M1, "a", true));
@@ -459,7 +459,7 @@ class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:Switch.normalOpen true")).isFalse();
     }
 
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     @Test
     void rejectsADifferenceModelThatDoesNotFit() {
         assertCode(() -> load(difference(M2, M1, "a", "b")), Code.MODEL_CONFLICT);
@@ -468,7 +468,7 @@ class CimXmlTest {
         assertCode(() -> load(difference(M2, M1, "x", "b")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     @Test
     void theChangesOfTwoDifferencesDoNotDisappear() {
         var other = "33333333-3333-4333-8333-333333333333";
@@ -597,7 +597,7 @@ class CimXmlTest {
         assertThat(store.state(Selector.DEFAULT).graphNames()).isEmpty();
     }
 
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     @Test
     void aDifferenceModelNeedsItsOwnIri() {
         load(full(M1, "a", false));
@@ -616,7 +616,7 @@ class CimXmlTest {
         assertCode(() -> load(document.replace("&#10;y", "&#10;z")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     // [utest->dsn~full-model-import~5]
     @Test
     void aModelCanHaveAnIdentifierThatIsNoUuid() {
@@ -738,7 +738,7 @@ class CimXmlTest {
     }
 
     // [utest->dsn~header-forms~1]
-    // [utest->dsn~difference-model-import~8]
+    // [utest->dsn~difference-model-import~9]
     // [utest->dsn~difference-model-export~5]
     @Test
     void appliesAndWritesADifferenceSet() {

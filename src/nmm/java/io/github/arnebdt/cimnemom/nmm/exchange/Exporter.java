@@ -38,7 +38,7 @@ import org.apache.jena.graph.Triple;
 import org.springframework.stereotype.Component;
 
 /** Gives identifiers and headers to the working data of a context. */
-// [impl->dsn~model-export~4]
+// [impl->dsn~model-export~5]
 @Component
 class Exporter {
 
@@ -123,7 +123,7 @@ class Exporter {
                             : entry.values(form -> form.previous()).equals(List.of(base.entry().model())))
                     .filter(entry -> new HashSet<>(entry.values(form -> form.dependency())).equals(dependencies)).findFirst();
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
-                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, base, entry -> exists(dataset, entry), now), uses, true, base)));
+                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, inSeries, base, entry -> exists(dataset, entry), now), uses, true, base)));
             if (!isFromFirst || before == null) {
                 starts.put(series, models.get(graph));
             }
@@ -143,19 +143,23 @@ class Exporter {
     }
 
     // [impl->dsn~header-forms~1]
-    private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Exported base,
-                                         Predicate<Register.Entry> exists, Instant now) {
+    private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Set<String> inSeries,
+                                         Exported base, Predicate<Register.Entry> exists, Instant now) {
         var form = data.form();
         var identifier = Uuid7.create(now).toString();
         var model = NodeFactory.createURI("urn:uuid:" + identifier);
         var header = data.newHeader(model);
-        // The version with the highest number is the previous one, also if a different branch exported it.
         var versions = old.stream().map(Register.Entry::version).filter(Objects::nonNull).collect(Collectors.toSet());
+        // The version with the highest number is the newest one, also if a different branch exported it.
         // A model of a temporary branch that disappeared was never a version of this data.
-        var previous = Stream.of(old.stream().filter(entry -> ModelHeaders.isNumber(entry.version())).sorted((one, other) -> ModelHeaders.compareVersions(other.version(), one.version())),
-                old.stream().filter(entry -> entry.version() != null), old.stream()).flatMap(Function.identity()).filter(exists).findFirst().orElse(null);
+        var ordered = Stream.of(old.stream().filter(entry -> ModelHeaders.isNumber(entry.version())).sorted((one, other) -> ModelHeaders.compareVersions(other.version(), one.version())),
+                old.stream().filter(entry -> entry.version() != null), old.stream()).flatMap(Function.identity()).distinct().toList();
+        var newest = ordered.stream().filter(exists).findFirst().orElse(null);
+        // Only a receiver of an archive with differences between times knows a model of a series.
+        var previous = newest == null || !inSeries.contains(newest.model()) ? newest
+                : ordered.stream().filter(entry -> !inSeries.contains(entry.model())).filter(exists).findFirst().orElse(null);
         boolean isDataset = form == CimHeaderForm.DATASET;
-        var version = previous == null || previous.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(previous.version());
+        var version = newest == null || newest.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(newest.version());
         while (versions.contains(version)) {
             version = ModelHeaders.nextVersion(version);
         }

@@ -127,6 +127,8 @@ public final class Importer {
     private List<CimDatasetGraph> documents = List.of();
     /** The model that each difference model of the request changes. */
     private final Map<String, String> bases = new HashMap<>();
+    /** The difference models whose base is other working data, for example the data of an earlier hour. */
+    private final Set<String> fromOtherData = new HashSet<>();
 
     /**
      * @param state  the newest commit of the branch
@@ -224,6 +226,9 @@ public final class Importer {
                     requireNoEdit(base, model);
                     add(model);
                     bases.put(model.model().toString(), base.model().toString());
+                    if (!base.part().equals(model.part())) {
+                        fromOtherData.add(model.model().toString());
+                    }
                     waiting.remove(document);
                     progress = true;
                 } catch (VersionException e) {
@@ -453,7 +458,7 @@ public final class Importer {
     }
 
     /** Two difference models can change the same model. Each one contains only its own changes, and the changes of the other one would disappear. */
-    // [impl->dsn~difference-model-import~8]
+    // [impl->dsn~difference-model-import~9]
     private void requireNothingLost(Candidate last, List<Candidate> group, WorkingData current) {
         var id = last.model.model().toString();
         if (!bases.containsKey(id)) {
@@ -466,12 +471,20 @@ public final class Importer {
             return;
         }
         var before = previousVersions(id);
-        others.stream().filter(other -> !before.contains(other))
+        // After a difference from other data, a higher version replaces the content, as a full model does.
+        others.stream().filter(other -> !fromOtherData.contains(id) || ModelHeaders.compareVersions(last.model.version(), versionOf(other)) <= 0)
+                .filter(other -> !before.contains(other))
                 .filter(other -> !Collections.disjoint(previousVersions(other), before)).findFirst().ifPresent(other -> {
                     throw combinable("The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
                             + " also comes from an earlier version, and its changes would disappear. If the sender knows this model, ask for the differences from it. Otherwise make a branch at the commit of the earlier version, import the difference model there, and merge the branches.",
                             current != null && other.equals(current.imported()) ? start() : null);
                 });
+    }
+
+    private String versionOf(String id) {
+        var model = models.get(id);
+        var entry = model == null ? register.model(id) : null;
+        return model != null ? model.version() : entry == null ? null : entry.version();
     }
 
     /** The model and all models that it replaces, directly or through others. */
