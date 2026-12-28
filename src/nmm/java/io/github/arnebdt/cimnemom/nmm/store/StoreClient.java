@@ -16,6 +16,7 @@ import io.github.arnebdt.cimnemom.web.ViewHeader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -176,9 +177,16 @@ public class StoreClient {
     public Answer stream(HttpMethod method, String path, HttpHeaders headers, InputStream body) {
         var problem = new AtomicReference<VersionException>();
         try {
+            var content = new PushbackInputStream(body);
+            int first = content.read();
+            if (first < 0) {
+                // The HTTP client of Java can fail if the stream of a body ends before the client waits for it.
+                return send(method, path, headers, null);
+            }
+            content.unread(first);
             return exchange(request(method, path, headers).body(out -> {
                 try {
-                    body.transferTo(out);
+                    content.transferTo(out);
                 } catch (VersionException e) {
                     // The body is larger than the limit. The store must not get the end of the request.
                     problem.set(e);
@@ -187,6 +195,8 @@ public class StoreClient {
             }));
         } catch (RuntimeException e) {
             throw problem.get() == null ? e : problem.get();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 

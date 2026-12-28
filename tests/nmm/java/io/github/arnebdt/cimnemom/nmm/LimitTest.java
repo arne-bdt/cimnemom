@@ -124,6 +124,34 @@ class LimitTest extends ServerTestBase {
         }
     }
 
+    // [utest->dsn~request-limits~1]
+    @Test
+    void aRequestWithoutABodyAlwaysGetsTheAnswerOfTheStore() throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            var body = exchange.getRequestBody().readAllBytes();
+            exchange.sendResponseHeaders(200, 0);
+            try (var out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.start();
+        try {
+            var settings = new org.springframework.boot.context.properties.bind.Binder(new org.springframework.boot.context.properties.source.MapConfigurationPropertySource(
+                    java.util.Map.of("nmm.store-url", "http://127.0.0.1:" + server.getAddress().getPort()))).bind("nmm", NmmSettings.class).get();
+            var store = new StoreClient(settings, RestClient.builder());
+            // The incorrect order of two threads is rare, thus the test sends many requests.
+            for (int i = 0; i < 3000; i++) {
+                var text = i % 100 == 0 ? "text " + i : "";
+                try (var answer = store.stream(i % 2 == 0 ? HttpMethod.PUT : HttpMethod.DELETE, "/data", new HttpHeaders(), new java.io.ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)))) {
+                    assertThat(new String(answer.body().readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(text);
+                }
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static String names(String address, String secret) throws Exception {
         var settings = new org.springframework.boot.context.properties.bind.Binder(new org.springframework.boot.context.properties.source.MapConfigurationPropertySource(
                 secret == null ? java.util.Map.of("nmm.store-url", address) : java.util.Map.of("nmm.store-url", address, "nmm.store-secret", secret))).bind("nmm", NmmSettings.class).get();
