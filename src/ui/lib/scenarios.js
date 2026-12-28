@@ -25,7 +25,7 @@ export function problemOf({ name, start, end }, datasets) {
 
 export const requestOf = ({ name, start, end, mas, omit }) => ({ name, start, end, ...mas.length && { mas }, ...omit.length && { omit } })
 
-// [impl->dsn~ui-compare~1]
+// [impl->dsn~ui-compare~2]
 /**
  * Compare the changes of two scenarios. The same graph and the same object have the same names in all scenarios.
  * Without a change on one side, this side has the old values.

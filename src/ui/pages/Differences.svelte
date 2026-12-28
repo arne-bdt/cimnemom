@@ -1,22 +1,24 @@
 <script>
-  import { Button, Select, SelectItem } from 'carbon-components-svelte'
+  import { Select, SelectItem } from 'carbon-components-svelte'
   import { localName, profileOf } from '@cimnemom/cim'
   import { may } from '../lib/access.js'
   import { readCalculations } from '../lib/calculations.js'
   import * as differences from '../lib/differences.js'
   import * as model from '../lib/model.js'
-  import { counted, readable } from '../lib/names.js'
+  import { readable } from '../lib/names.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { scaleOf, showNumber } from '../lib/units.js'
+  import { versionName } from '../lib/versions.js'
   import { openContext, readNames } from '../lib/view.js'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
+  import PageParts from '../parts/PageParts.svelte'
+  import Pages from '../parts/Pages.svelte'
   import Profile from '../parts/Profile.svelte'
   import Table from '../parts/Table.svelte'
   import Term from '../parts/Term.svelte'
   import Values from '../parts/Values.svelte'
-  let { selection, data, navigate } = $props()
+  let { selection, data, navigate, titles } = $props()
   const terms = useTerms()
   const other = $derived(differences.readOther(selection.with))
   const page = $derived(Number(selection.page) || 0)
@@ -46,10 +48,7 @@
       return { ...facts, report, names: new Map(names.flatMap((map) => [...map])), known: names[1] }
     }
   })
-  const versionName = (at, results) => {
-    const [type, name] = model.versionParameters(at)[0] ?? ['branch', 'main']
-    return results.find((item) => item.at === at)?.text ?? (type === 'commit' ? `commit ${name.slice(-8)}` : name)
-  }
+  const nameOfVersion = (at, results) => results.find((item) => item.at === at)?.text ?? versionName(at || 'branch=main', titles)
   const isCim = $derived(terms.mode === 'cim')
   const nameOf = (iri) => isCim ? localName(iri) : readable(iri)
   /** The class that defines a property, or the class of the new objects. */
@@ -62,16 +61,16 @@
 <svelte:head><title>Compare – {selection.dataset} – cimnemom</title></svelte:head>
 
 <h1>Compare</h1>
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
+<PageParts {selection} />
 <Loader {load} title="The comparison did not load">
   {#snippet children({ here, there, times, results, report, names, known })}
-    {const [hereName, thereName] = $derived(differences.namesOfStates(here, there, (at) => versionName(at, results), model.showAuthority))}
+    {const [hereName, thereName] = $derived(differences.namesOfStates(here, there, (at) => nameOfVersion(at, results), model.showAuthority))}
     <div class="row">
       <Select size="sm" labelText="Compare with the version" selected={other.at} on:update={(event) => event.detail !== other.at && change({ at: event.detail, scenarioTime: '' })}>
-        <SelectItem value="" text={`the same (${versionName(selection.at, results)})`} />
-        {#each data.refs as ref (ref.type + ref.name)}{#if `${ref.type}=${ref.name}` !== (selection.at || 'branch=main')}<SelectItem value={`${ref.type}=${ref.name}`} text={`${ref.type} ${ref.name}`} />{/if}{/each}
+        <SelectItem value="" text={`the same (${nameOfVersion(selection.at, results)})`} />
+        {#each data.refs as ref (ref.type + ref.name)}{#if `${ref.type}=${ref.name}` !== (selection.at || 'branch=main')}<SelectItem value={`${ref.type}=${ref.name}`} text={versionName(`${ref.type}=${ref.name}`, titles)} />{/if}{/each}
         {#each results as item (item.at)}{#if item.at !== selection.at}<SelectItem value={item.at} text={item.text} />{/if}{/each}
-        {#if other.at && !data.refs.some((ref) => `${ref.type}=${ref.name}` === other.at) && !results.some((item) => item.at === other.at)}<SelectItem value={other.at} text={versionName(other.at, results)} />{/if}
+        {#if other.at && !data.refs.some((ref) => `${ref.type}=${ref.name}` === other.at) && !results.some((item) => item.at === other.at)}<SelectItem value={other.at} text={nameOfVersion(other.at, results)} />{/if}
       </Select>
       {#if times.length > 1}
         <Select size="sm" labelText="and the scenario time" selected={there.scenarioTime} on:update={(event) => event.detail !== there.scenarioTime && change({ scenarioTime: event.detail })}>
@@ -123,11 +122,7 @@
               {/if}</tr>
           {/each}
         </Table>
-        {#if selected.count > differences.ROWS}
-          <div class="row"><Button size="small" kind="ghost" disabled={!page} on:click={() => navigate({ page: page > 1 ? String(page - 1) : '' })}>Previous</Button>
-            <span>{page * differences.ROWS + 1} to {Math.min(selected.count, (page + 1) * differences.ROWS)} of {counted(selected.count, 'object')}</span>
-            <Button size="small" kind="ghost" disabled={(page + 1) * differences.ROWS >= selected.count} on:click={() => navigate({ page: String(page + 1) })}>Next</Button></div>
-        {/if}
+        <Pages {page} size={differences.ROWS} count={selected.count} unit="object" open={(number) => navigate({ page: number ? String(number) : '' })} />
       {/if}
     {/if}
   {/snippet}

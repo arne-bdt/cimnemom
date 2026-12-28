@@ -165,7 +165,7 @@
       <h2>Export</h2>
       <p>The export contains all models of the context. A result that does not agree with newer data is not in it.
         {format === 'cimxml' ? 'Changed data gets a new version and a new model identifier.' : 'Each profile is one named graph, with the same names as in the queries here.'}</p>
-      <ContextForm entries={data.entries} {selection} {navigate} />
+      <ContextForm entries={data.entries} {selection} {navigate} isComplete />
       <Select size="sm" labelText="Format" bind:selected={format}>
         {#each FORMATS as [value, text] (value)}<SelectItem {value} {text} />{/each}
       </Select>
@@ -181,7 +181,7 @@
         {#if isDifference}<Select size="sm" labelText="The receiver has" helperText={hasNoStarts ? 'The list of the last exchanges is not available now.' : 'Data without an earlier version is complete in the file.'} bind:selected={start}>
           <SelectItem value="" text={receiver.trim() ? 'all that it got before' : 'the last exchanged version'} />{#each starts as { id, text } (id)}<SelectItem value={`${id}`} {text} />{/each}
         </Select>{/if}{/if}
-      {#if !times?.times.length}<Loader load={loadReport}>{#snippet children(report)}<Gaps {report} {selection} />{/snippet}</Loader>{/if}
+      {#if !times?.times.length}<Loader load={loadReport} title="The page cannot examine if the context is complete">{#snippet children(report)}<Gaps {report} {selection} />{/snippet}</Loader>{/if}
       <Button size="small" disabled={Boolean(steps.text)} on:click={exportFiles}>Export models</Button>
     </section>
   {/if}
@@ -192,7 +192,7 @@
 
   <section>
     <h2>Last imports and exports</h2>
-    <Loader load={loadLog}>
+    <Loader load={loadLog} title="The list of the exchanges did not load">
       {#snippet children(log)}
         {#if log.length}
           <Table label="Last imports and exports" columns={[{ text: 'Number', isNumber: true }, 'Time', 'Type', 'Result', 'Author', 'Receiver', 'Models']}>

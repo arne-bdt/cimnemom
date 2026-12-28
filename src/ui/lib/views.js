@@ -12,48 +12,54 @@ const BOOK = 'https://arne-bdt.github.io/cimnemom/'
  *   reload   the name for the automatic reload. Without it, the page never reloads itself, because the user enters data there.
  *   rights   the menu shows the page only to a user with one of these rights. The address operates for all users.
  *   isAll    the page shows all data of a branch, and not one context
+ *   context  tells if the bar above the page contains the authorities and the scenario time
  *   help     what the user can do here
  *   book     the chapter of the book with more information
  */
 // [impl->dsn~ui-pages~1]
 export const VIEWS = {
   start: { page: 'Start', title: 'Start', help: 'Find an object, or continue your work. The page also shows the reviews that wait for you, and the problems in the data.', book: 'why-cim' },
-  objects: { page: 'Objects', title: 'Data', reload: 'Types and search', help: 'Select a type to see its objects, or select "Grid structure" to go from a region to its substations and lines. A star replaces each text in a search, for example T1*. Move the pointer to a name with a dotted line to see its description, or select it.', book: 'objects' },
-  structure: { page: 'Structure', title: 'Grid structure', area: 'objects', reload: 'Grid structure', key: ['dataset', 'at'], help: 'Open a region, a substation or a voltage level to see what it contains. This view needs data with the classes of CGMES 3.0.', book: 'topology' },
-  object: { page: 'Object', title: 'Object', area: 'objects', reload: 'One object', key: ['object'], help: 'The first table shows the values from the profile that creates the object. The other tables show more values from other profiles. A keyword such as EQ or SSH names the profile of each value. Names with a dotted line have a description.', book: 'profiles' },
-  table: { page: 'Many', title: 'Table', area: 'objects', reload: 'Table of objects', key: ['type', 'at'], help: 'Select the columns that you need. The page remembers them for each type. To change values, select "Edit the table". You can paste cells from a spreadsheet. A CSV file can also add and delete objects.', book: 'work-with-cimnemom#work-with-a-spreadsheet' },
-  edit: { page: 'Edit', title: 'Edit', area: 'objects', key: ['object', 'type', 'at'], help: 'You change a copy of the data. A changed field shows its old value. Other users see your changes only after you save them.', book: 'objects' },
+  objects: { page: 'Objects', title: 'Data', context: () => true, reload: 'Types and search', help: 'Select a type to see its objects, or select "Grid structure" to go from a region to its substations and lines. A star replaces each text in a search, for example T1*. Move the pointer to a name with a dotted line to see its description, or select it.', book: 'objects' },
+  structure: { page: 'Structure', title: 'Grid structure', context: () => true, area: 'objects', reload: 'Grid structure', key: ['dataset', 'at'], help: 'Open a region, a substation or a voltage level to see what it contains. This view needs data with the classes of CGMES 3.0.', book: 'topology' },
+  object: { page: 'Object', title: 'Object', context: () => true, area: 'objects', reload: 'One object', key: ['object'], help: 'The first table shows the values from the profile that creates the object. The other tables show more values from other profiles. A keyword such as EQ or SSH names the profile of each value. Names with a dotted line have a description.', book: 'profiles' },
+  table: { page: 'Many', title: 'Table', context: () => true, area: 'objects', reload: 'Table of objects', key: ['type', 'at'], help: 'Select the columns that you need. The page remembers them for each type. To change values, select "Edit the table". You can paste cells from a spreadsheet. A CSV file can also add and delete objects.', book: 'work-with-cimnemom#work-with-a-spreadsheet' },
+  edit: { page: 'Edit', title: 'Edit', context: ({ object, type }) => !object && !type, area: 'objects', key: ['object', 'type', 'at'], help: 'You change a copy of the data. A changed field shows its old value. Other users see your changes only after you save them.', book: 'objects' },
   copy: { page: 'CopyObject', title: 'Copy an object', area: 'objects', key: ['object', 'at'], help: 'The copy gets new identifiers and contains the parts that you select. Its terminals have the same connections as the original.', book: 'objects' },
-  diagrams: { page: 'Diagrams', title: 'Diagrams and map', reload: 'List of diagrams', help: 'Open a diagram or the map, or make a diagram from the data of a grid.', book: 'exchange' },
-  diagram: { page: 'Drawing', title: 'Diagram', area: 'diagrams', reload: 'Diagram', key: ['object'], help: 'Select a part of the drawing to see its data. The list of colors also selects parts.', book: 'topology' },
-  map: { page: 'Drawing', title: 'Map', area: 'diagrams', reload: 'Map', help: 'Select a part of the map to see its data. The list of colors also selects parts.', book: 'exchange' },
-  draw: { page: 'Generate', title: 'New diagram', area: 'diagrams', help: 'The page makes a diagram from the connections in the data. You see the result before you save it.', book: 'topology' },
+  diagrams: { page: 'Diagrams', title: 'Diagrams and map', context: () => true, reload: 'List of diagrams', help: 'Open a diagram or the map, or make a diagram from the data of a grid.', book: 'exchange' },
+  diagram: { page: 'Drawing', title: 'Diagram', context: () => true, area: 'diagrams', reload: 'Diagram', key: ['object'], help: 'Select a part of the drawing to see its data. The list of colors also selects parts.', book: 'topology' },
+  map: { page: 'Drawing', title: 'Map', context: () => true, area: 'diagrams', reload: 'Map', help: 'Select a part of the map to see its data. The list of colors also selects parts.', book: 'exchange' },
+  draw: { page: 'Generate', title: 'New diagram', context: () => true, area: 'diagrams', help: 'The page makes a diagram from the connections in the data. You see the result before you save it.', book: 'topology' },
   projects: { page: 'Projects', title: 'Projects', key: ['dataset'], help: 'Each project has a target date and a branch of its own. The columns show if its changes agree with the parent and with the other open projects. Below the list, you can calculate the grid for a date in the future.', book: 'parallel-plans' },
   project: { page: 'Project', title: 'Project', area: 'projects', key: ['project'], help: 'Open the data of the project to change it. If the parent has newer data, select the correct side for each conflict. A model manager agrees to the project and later merges it.', book: 'parallel-plans' },
-  calculation: { page: 'Calculation', title: 'Calculations', key: ['dataset'], rights: ['EDIT'], help: 'Calculate a power flow, examine outages (N-1), or find the free capacity for connections. You see the result of a power flow first in a copy. Then you can adopt it into the branch, or discard it. The two other calculations give a report and change no data.', book: 'work-with-cimnemom#calculate-a-power-flow' },
+  calculation: { page: 'Calculation', title: 'Calculations', context: () => true, key: ['dataset'], rights: ['EDIT'], help: 'Calculate a power flow, examine outages (N-1), or find the free capacity for connections. You see the result of a power flow first in a copy. Then you can adopt it into the branch, or discard it. The two other calculations give a report and change no data.', book: 'work-with-cimnemom#calculate-a-power-flow' },
   calculations: { page: 'Calculations', title: 'Your calculations', area: 'calculation', isFree: true, isGlobal: true, help: 'All your calculations in all datasets, with the newest one first. Select one to see its result. "Successful" means that there is a result, and not that the grid is safe. A stopped calculation keeps its values, but you cannot open or adopt it.', book: 'work-with-cimnemom#calculate-a-power-flow' },
   scenarios: { page: 'Scenarios', title: 'Scenarios', help: 'A scenario is a separate copy of the data for a period. Your changes in it have no effect on the official data.', book: 'work-with-cimnemom' },
-  compare: { page: 'Compare', title: 'Compare scenarios', area: 'scenarios', help: 'The page shows what is different between a scenario and its start, or between two scenarios.', book: 'work-with-cimnemom' },
-  differences: { page: 'Differences', title: 'Compare', key: ['dataset'], help: 'Select a second state: a different time, version or authority, or the result of a calculation. The table shows what is different. Select a line to see its objects, with the largest difference first.', book: 'work-with-cimnemom' },
+  compare: { page: 'Compare', title: 'Compare scenarios', area: 'differences', help: 'The page shows what is different between a scenario and its start, or between two scenarios.', book: 'work-with-cimnemom' },
+  differences: { page: 'Differences', title: 'Compare', context: () => true, key: ['dataset'], help: 'Select a second state: a different time, version or authority, or the result of a calculation. The table shows what is different. Select a line to see its objects, with the largest difference first.', book: 'work-with-cimnemom' },
   overview: { page: 'Overview', title: 'Models', reload: 'Models', isAll: true, help: 'A row is one authority and one profile. A column is one scenario time. Each cell shows the last exchanged version. At the end, you can copy the data of one time to a different one.', book: 'model-header' },
-  validation: { page: 'Validation', title: 'Validation', key: ['dataset'], help: 'Select a rule set and start the validation. The report shows each object with a problem.', book: 'validate-the-breakers' },
+  validation: { page: 'Validation', title: 'Validation', context: ({ report }) => !report, key: ['dataset'], help: 'Select a rule set and start the validation. The report shows each object with a problem.', book: 'validate-the-breakers' },
   review: { page: 'Review', title: 'Review', key: ['dataset', 'at'], help: 'A change set asks a model manager to approve the changes of a branch. A decision needs only this page.', book: 'work-with-cimnemom' },
   changes: { page: 'Changes', title: 'Your changes', help: 'These changes are only in your copy. Save them to give them to other users, or discard them.', book: 'work-with-cimnemom' },
-  context: { page: 'Context', title: 'Context', reload: 'Context', help: 'The page tells which models belong together, which ones the service left out, and why.', book: 'model-header' },
+  context: { page: 'Context', title: 'Context', context: () => true, reload: 'Context', help: 'The page tells which models belong together, which ones the service left out, and why.', book: 'model-header' },
   history: { page: 'History', title: 'History', reload: 'History', isFree: true, isAll: true, key: ['graph'], help: 'All commits, imports and exports, starting with the newest one. You can undo a commit after a preview.', book: 'model-header' },
   commit: { page: 'Commit', title: 'Commit', area: 'history', isFree: true, key: ['commit'], help: 'One version of the data, with the objects that it changed. An undo makes a new commit with the opposite changes.', book: 'model-header' },
   files: { page: 'Files', title: 'Import and export', isFree: true, isGlobal: true, help: 'Import the files of a grid, or export the models of a context. The page also has the names of the objects in other systems, and the last exchanges.', book: 'work-with-cimnemom' },
-  datasets: { page: 'Datasets', title: 'Datasets and branches', isFree: true, isGlobal: true, rights: ['EDIT', 'CONFIGURE'], help: 'Load and unload branches, add schemas, set the type of the data, or make a dataset.', book: 'work-with-cimnemom' },
+  datasets: { page: 'Datasets', title: 'Datasets and branches', isFree: true, isGlobal: true, rights: ['EDIT', 'CONFIGURE'], help: 'Load, unload and delete branches, add schemas, set the type of the data, or make a dataset.', book: 'work-with-cimnemom' },
   rules: { page: 'Rules', title: 'Rules', rights: ['EDIT', 'CONFIGURE'], help: 'A rule set contains shapes (SHACL) for one task. You select which actions start its validation.', book: 'validate-the-breakers' },
   permissions: { page: 'Permissions', title: 'Permissions', isFree: true, isGlobal: true, help: 'A permission lets a role, a group or a user do operations on the data of an authority and a profile.' },
   settings: { page: 'Settings', title: 'Settings', isFree: true, isGlobal: true, help: 'Your settings apply to all pages.' },
 }
 export const FIRST = 'start'
+// [impl->dsn~ui-context-bar~1]
+export const hasContext = (selection) => Boolean(VIEWS[selection.view].context?.(selection))
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
+
+/** The pages with one entry in the menu. A line with links above the content connects them. */
+export const PARTS = { objects: [['objects', 'All types'], ['structure', 'Grid structure']], differences: [['differences', 'Versions and times'], ['compare', 'Scenarios']], calculation: [['calculation', 'New calculation'], ['calculations', 'Your calculations']] }
 
 /** The menu. The groups are the types of work, because one user usually does only some of them. */
 export const MENU = [['Work', ['start', 'objects', 'diagrams', 'projects', 'calculation', 'scenarios', 'files']], ['Check', ['validation', 'review', 'differences', 'history', 'overview', 'context']], ['Manage', ['datasets', 'rules', 'permissions', 'settings']]]
-// [impl->dsn~ui-menu~1]
+// [impl->dsn~ui-menu~2]
 /** The menu for the rights of a user. The page that is open is always a part of it. */
 export const menuFor = (rights, view) => MENU.map(([group, views]) => [group, views.filter((name) => areaOf(view) === name || !VIEWS[name].rights || VIEWS[name].rights.some((right) => rights.includes(right)))])
 /** A page that the header shows. */

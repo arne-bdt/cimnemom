@@ -6,7 +6,7 @@ import { contextParameters, scenarioTimes, showTime, versionParameters } from '.
 
 export const ROWS = 100
 
-// [impl->dsn~ui-differences~1]
+// [impl->dsn~ui-differences~2]
 /** The other state from the address. An empty member means: the same as on this page. */
 export function readOther(text) {
   const parameters = new URLSearchParams(text)

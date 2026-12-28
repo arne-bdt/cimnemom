@@ -13,7 +13,7 @@ const literal = (value) => ({ type: 'literal', value: `${value}` })
 const mark = (profile, name, parent, concrete = true) => ({ graph: uri(`cgmes:schema:${profile}`), class: uri(CIM + name), concrete: literal(concrete), described: literal(false), ...parent ? { parent: uri(CIM + parent) } : {} })
 const point = (item, x, y, n) => ({ item: uri(item), x: literal(x), y: literal(y), ...n === undefined ? {} : { n: literal(n) } })
 
-// [utest->dsn~ui-diagram~2]
+// [utest->dsn~ui-diagram~3]
 describe('a diagram', () => {
   const classes = readClasses([mark('DL', 'Diagram'), mark('EQ', 'Breaker', 'ProtectedSwitch'), mark('EQ', 'ProtectedSwitch', 'Switch', false), mark('EQ', 'Switch', 'Breaker'), mark('EQ', 'Other')])
   it('comes from the profiles that contain diagrams', () => {
@@ -64,10 +64,28 @@ describe('a diagram', () => {
     expect(picture.labelsOf([item('a', 95, 50)], 1, 10, { x: -100, y: 0, width: 200, height: 100 })[0].x).toBeLessThan(95)
   })
   it('shows the highest loading first, and only the value if the name has no place', () => {
-    const item = (id, percent, x) => ({ id, object: id, name: `a very long name of the line ${id}`, value: `${percent} %`, loading: { percent }, symbol: 'line', points: [[x, 0], [x, 100]] })
-    const texts = picture.labelsOf([20, 110, 30, 40, 50, 60, 70, 80].map((percent, i) => item(`${i}`, percent, i * 4)), 1, 10).map(({ text }) => text)
+    const item = (id, percent, x) => ({ id, object: id, name: `a very long name of the line ${id}`, value: `${percent} %`, loading: { percent }, symbol: 'line', points: [[x, 0], [x, 30]] })
+    const texts = picture.labelsOf([20, 110, 30, 40, 50, 60, 70, 80].map((percent, i) => item(`${i}`, percent, i * 12)), 1, 10).map(({ text }) => text)
     expect(texts[0]).toBe('a very long name of the line 1 · 110 %')
     expect(texts.some((text) => /^\d+ %$/.test(text))).toBe(true)
+  })
+  it('cuts no name at the edge, and puts the name of a line beside a free part', () => {
+    const symbol = (id, x, y) => ({ id, object: id, name: 'A long name', symbol: 'switch', points: [[x, y]] })
+    const view = { x: 0, y: 0, width: 300, height: 200 }
+    const labels = picture.labelsOf([symbol('left', 2, 100), symbol('top', 150, 2), symbol('outside', 400, 100)], 1, 10, view)
+    expect(labels.map(({ id }) => id).sort()).toEqual(['left', 'top'])
+    for (const { x, y } of labels) {
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(y).toBeGreaterThanOrEqual(13)
+    }
+    // Two titles in one row have a gap, or one of them uses a different row.
+    const title = (id, x) => ({ id, object: id, name: 'ABCDEFGHIJ', symbol: 'text', points: [[x, 50]] })
+    const [first, second] = picture.labelsOf([title('a', 0), title('b', 68)], 1, 10)
+    expect(second.y === first.y && second.x - first.x < 72).toBe(false)
+    // Symbols hide the area around the middle of the line.
+    const around = Array.from({ length: 13 }, (_, i) => ({ ...symbol(`s${i}`, 50 + i * 10, 100), name: '' }))
+    const [line] = picture.labelsOf([{ id: 'line', object: 'line', name: 'L1', points: [[0, 100], [500, 100]] }, ...around, ...around.map((item, i) => ({ ...item, id: `t${i}`, points: [[200 + i * 8, 100]] }))], 1, 30).filter(({ id }) => id === 'line')
+    expect(Math.abs(line.x - 250)).toBeGreaterThan(50)
   })
   it('knows if a line goes through an area', () => {
     const area = [0, 10, 0, 10]

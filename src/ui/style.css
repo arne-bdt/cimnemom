@@ -7,11 +7,11 @@ body { font-family: system-ui, sans-serif; background: var(--cds-background); co
 main h1 { font-size: 1.6rem; margin: .25rem 0 .75rem; }
 main h2 { font-size: 1.15rem; font-weight: 600; margin: 1.75rem 0 .5rem; }
 main h3 { font-size: 1rem; font-weight: 600; margin: 1.25rem 0 .25rem; }
-main p { margin: 0 0 .75rem; font-size: .95rem; }
+main p { margin: 0 0 .75rem; max-width: 52rem; font-size: .95rem; }
 main strong { font-weight: 600; }
 main a { color: var(--cds-link-primary); }
 .bx--inline-notification { margin: 0 0 1rem; max-width: 60rem; }
-section > .bx--form-item:not(.bx--checkbox-wrapper) { max-width: 24rem; }
+section > .bx--form-item:not(.bx--checkbox-wrapper) { max-width: 24rem; margin-bottom: 1rem; }
 main ul:not([class]) { list-style: disc; padding-left: 1.25rem; }
 main ul:not([class]) li, .legend li { padding: .2rem 0; }
 main section { margin-bottom: 1.5rem; }
@@ -19,7 +19,11 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 [aria-busy='true'] { opacity: .6; }
 .bar, form.row, .row { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: end; margin-bottom: 1rem; }
 .bar > *, .row > * { flex: 0 1 auto; width: auto; }
-.row.top { align-items: start; }
+/* All fields of a form begin at the same height, also if only some have a help text. The buttons are next to the fields, not next to the labels. */
+form.row, form.context, .row.top { align-items: start; }
+:is(form.row, form.context) > .bx--form-item ~ :is(.bx--btn, .reason, .missing, .bx--checkbox-wrapper) { margin-top: 1.5rem; }
+:is(form.row, form.context) > .bx--form-item ~ :is(.reason, .missing) { line-height: 2rem; }
+form.context > fieldset ~ :is(.bx--btn, .reason, .missing) { margin-top: 0; }
 .row.centered { align-items: center; }
 .quiet { color: var(--cds-text-secondary); font-size: .9em; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -32,9 +36,12 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .more-right::after { opacity: 1; }
 .scroll :is(thead, tbody) > tr > th:first-child { position: sticky; left: 0; z-index: 2; }
 .more-left > .scroll > table > :is(thead, tbody) > tr > th:first-child { box-shadow: 4px 0 6px -2px rgb(0 0 0 / 40%); }
+/* On a wide screen, a value stays near the name of its object. */
+.scroll .bx--data-table { width: auto; min-width: min(100%, 64rem); }
 .scroll td, .scroll tbody th { white-space: nowrap; vertical-align: top; }
 .scroll .bx--data-table :is(tbody, thead) > tr > :is(td, th) { padding-left: .75rem; padding-right: .75rem; }
-.scroll tbody th { font-weight: 600; text-align: left; }
+.scroll tbody th, .scroll tbody th .plain { font-weight: 600; text-align: left; }
+.scroll td .bx--select { max-width: 24rem; }
 /* A long name uses a second line only if the table is too wide. */
 .scroll tbody th[scope='row'] { white-space: normal; overflow-wrap: break-word; min-width: 7rem; }
 .scroll .text { white-space: normal; min-width: 12rem; }
@@ -47,7 +54,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
 .missing { color: var(--missing); }
 .good { color: var(--good); }
 .legend { margin-top: 1.5rem; font-size: .9rem; color: var(--cds-text-secondary); }
-form.context { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: end; margin-bottom: 1rem; }
+form.context { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-bottom: 1rem; }
 form.context fieldset { flex: 1 0 100%; min-width: 0; }
 form.context > :not(fieldset) { flex: 0 1 18rem; }
 .choices { display: flex; flex-wrap: wrap; gap: .1rem 1.25rem; max-height: 9rem; overflow: auto; }
@@ -57,7 +64,7 @@ form.context > :not(fieldset) { flex: 0 1 18rem; }
 .stack .address { width: min(100%, 32rem); }
 .stack .choices { max-height: 16rem; margin-top: .5rem; }
 .choices > * { flex: 0 0 auto; }
-form.search { display: flex; margin-bottom: 1rem; }
+form.search { display: flex; max-width: 52rem; margin-bottom: 1rem; }
 form.search input { flex: 1 1 auto; min-width: 0; height: 2.5rem; padding: 0 1rem; border: 0; border-bottom: 1px solid var(--cds-border-strong-01); background: var(--cds-field-01); color: var(--cds-text-primary); font: inherit; font-size: .9rem; }
 form.search input::placeholder { color: var(--cds-text-secondary); opacity: 1; }
 form.search input:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
@@ -81,7 +88,8 @@ form.search input:focus-visible { outline: 2px solid var(--cds-focus); outline-o
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin-bottom: .5rem; }
 .filter .bx--search { flex: 0 1 24rem; }
 .filter .bx--form-item { flex: 0 0 auto; }
-.pages { display: flex; flex-wrap: wrap; margin-bottom: 1rem; gap: 1.5rem; }
+.pages { gap: .25rem .5rem; }
+.pages > span { margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .problem { padding: .5rem 1rem; margin: 1rem 0; border-left: 4px solid var(--outdated); background: var(--cds-layer-01); }
 .problem h2 { margin-top: .25rem; }
 .tree .tree { padding-left: 1.25rem; margin-left: .4rem; border-left: 1px solid var(--cds-border-subtle-01); }
@@ -110,7 +118,7 @@ dd { margin: 0 0 .5rem; line-height: 1.4; }
 .timeline .entry > div:first-child { flex: 1 1 22rem; min-width: 0; }
 .timeline .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .timeline .actions .bx--btn { padding: 0 1rem; }
-td .actions { display: flex; margin-left: -.5rem; }
+td .actions { display: flex; margin: -.2rem 0 0 -.5rem; }
 td .actions .bx--btn { padding: 0 .5rem; min-height: 1.5rem; }
 tr.chosen > * { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--edited) 12%, transparent); }
 .row .bx--checkbox-wrapper { margin: 0; }
@@ -171,6 +179,16 @@ summary { cursor: pointer; }
 .bar .bx--checkbox-wrapper { margin: 0; }
 .bar .bx--select-input { max-width: 20rem; text-overflow: ellipsis; }
 .bar .problem { margin: 0; padding: .1rem .5rem; }
+/* The authorities in the bar look like the lists of Carbon next to them. */
+.chooser { position: relative; display: flex; align-items: center; }
+.chooser .bx--label { margin: 0 .5rem 0 0; }
+.chooser > button { height: 2rem; max-width: 18rem; padding: 0 2rem 0 .5rem; border: 0; background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 1.05rem center / .3rem .3rem no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right .8rem center / .3rem .3rem no-repeat;
+  color: var(--cds-text-primary); font: inherit; font-size: .875rem; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.chooser > button:hover { background-color: var(--cds-layer-hover-01); }
+.chooser > button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+.choice-list { position: absolute; z-index: 4000; top: 100%; left: 0; width: max-content; min-width: 100%; max-width: calc(100vw - 2rem); max-height: 60vh; overflow: auto; padding: .5rem 1rem; background: var(--cds-layer-01); border: 1px solid var(--cds-border-strong-01); box-shadow: 0 2px 8px rgb(0 0 0 / 30%); }
+.choice-list .bx--checkbox-wrapper { margin: 0; }
+.special { font-size: .875rem; }
 .zone { margin-left: auto; }
 .help, .copy, .shade, .sort, .about, .term { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 .help, .copy { color: var(--cds-link-primary); font-size: .85rem; padding: .1rem .25rem; min-height: 1.5rem; }
@@ -291,7 +309,14 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
   .type-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .menu a { padding: .65rem 1rem; }
   .scroll .text { min-width: 9rem; }
-  /* The name of a dataset can be long. */
+  :is(form.row, form.context) > .bx--form-item ~ :is(.bx--btn, .reason, .missing, .bx--checkbox-wrapper) { margin-top: 0; }
+  /* One line for each part of the bar, and all values begin at the same place. */
+  .bar > .bx--form-item:has(.bx--select--inline), .chooser { flex: 1 1 100%; }
+  .bar > .bx--form-item:first-child { flex: 0 1 auto; }
+  .bar .bx--select--inline { grid-template-columns: 6rem auto; }
+  .bar .bx--select--inline .bx--label, .chooser .bx--label { flex: 0 0 6rem; margin: 0; }
+  .bar > .updates { flex: 1 1 100%; }
+  .bar > .zone { margin-left: 0; margin-right: auto; }
   .bar .bx--select-input { max-width: calc(100vw - 8rem); text-overflow: ellipsis; }
   /* The object and its values are more important than its type. */
   .changes .scroll :is(th, td:not([colspan])):nth-child(2) { display: none; }

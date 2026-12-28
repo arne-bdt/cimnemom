@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { readAppearance, themeOf, writeAppearance } from '../../src/ui/lib/theme.js'
 
@@ -17,4 +18,13 @@ describe('the appearance', () => {
     expect(readAppearance(null)).toBe('system')
     expect(() => writeAppearance(null, 'dark')).not.toThrow()
   })
+})
+
+// [utest->dsn~ui-delivery~2]
+it('permits styles in the text of the page only on the development server', async () => {
+  const { default: config } = await import('../../src/ui/vite.config.js')
+  const plugins = config.plugins.flat().filter((plugin) => plugin.transformIndexHtml?.('').constructor === String)
+  const page = readFileSync(new URL('../../src/ui/index.html', import.meta.url), 'utf8')
+  expect(page).not.toContain('unsafe-inline')
+  expect(plugins.map(({ apply, transformIndexHtml }) => [apply, transformIndexHtml(page).includes("style-src 'self' 'unsafe-inline'")])).toEqual([['serve', true]])
 })

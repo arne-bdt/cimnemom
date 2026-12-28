@@ -72,7 +72,7 @@
   <p>You can change data in a copy of a branch. Other users see your changes only after you save them.</p>
   <StartEdit {selection} {navigate} change={{}} kind="primary">Start to edit</StartEdit>
 {:else}
-  <Loader {load}>
+  <Loader {load} title="The object did not load">
     {#snippet children(result)}
       {#if !result.found}
         <h1>Copy an object</h1>

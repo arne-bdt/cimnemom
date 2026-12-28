@@ -7,6 +7,7 @@
   import { dataText } from '../lib/places.js'
   import { keyOf, readSides } from '../lib/undo.js'
   import Loader from './Loader.svelte'
+  import Pages from './Pages.svelte'
   import Profile from './Profile.svelte'
   import Table from './Table.svelte'
   import Term from './Term.svelte'
@@ -49,7 +50,7 @@
     <Button size="small" kind="tertiary" on:click={() => setAll('NOW')}>Keep all present values</Button>
     <Button size="small" kind="tertiary" on:click={() => setAll('BEFORE')}>Use all values before the commit</Button>
   </div>
-  <Loader {load}>
+  <Loader {load} title="The values did not load">
     {#snippet children({ sides, names })}
       <Table label="Decisions" columns={['Object', 'Type', 'Property', 'Correct value']}>
         {#each visible as conflict (keyOf(conflict))}
@@ -67,11 +68,7 @@
       </Table>
     {/snippet}
   </Loader>
-  {#if conflicts.length > ROWS}
-    <div class="row centered"><span>{page * ROWS + 1} to {page * ROWS + visible.length} of {counted(conflicts.length, 'decision')}</span>
-      <Button size="small" kind="ghost" disabled={!page} on:click={() => { page-- }}>Previous</Button>
-      <Button size="small" kind="ghost" disabled={(page + 1) * ROWS >= conflicts.length} on:click={() => { page++ }}>Next</Button></div>
-  {/if}
+  <Pages {page} size={ROWS} count={conflicts.length} unit="decision" label="Pages of the decisions" open={(number) => { page = number }} />
   <div class="row centered"><Button size="small" disabled={isBusy || open > 0} on:click={() => onready(decisions)}>Show the preview</Button>
     <span role="status">{open ? `${counted(open, 'decision is', 'decisions are')} missing.` : 'All decisions are complete.'}</span></div>
 </section>

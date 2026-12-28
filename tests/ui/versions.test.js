@@ -4,7 +4,7 @@ import { defaultDataset, rememberDataset } from '../../src/ui/lib/datasets.js'
 import { titleFrom } from '../../src/ui/lib/reviews.js'
 import { titlesOf, versionName } from '../../src/ui/lib/versions.js'
 
-// [utest->dsn~ui-version-names~1]
+// [utest->dsn~ui-version-names~2]
 it('names a version by its purpose, with the technical name', () => {
   const titles = titlesOf([{ project: { branch: 'wind', title: 'Wind park', closed: false } }, { project: { branch: 'old', title: 'Old', closed: true } }],
     [{ branch: 'fix', title: 'Second', closed: false, changed: '2026-02-01' }, { branch: 'fix', title: 'First', closed: false, changed: '2026-01-01' }, { branch: 'wind', title: 'Review', closed: false, changed: '2026-01-01' }], 'OFFICIAL')

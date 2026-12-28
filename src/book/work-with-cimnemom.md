@@ -159,7 +159,7 @@ The server deletes this grid after some time. If you need it longer, use "Keep t
 
 A **scenario** is a separate copy of the data for a period. It is a dataset of its own. Go to "Scenarios", enter a name, a start and an end, and select "Make the scenario". You can limit it to some authorities, and you can leave out profiles.
 
-Change what you like. The scenario has no effect on its source, and new data in the source has no effect on the scenario. "Compare" shows what you changed since the start, or what is different in a second scenario.
+Change what you like. The scenario has no effect on its source, and new data in the source has no effect on the scenario. "Compare" shows what you changed since the start, or what is different in a second scenario. On the page "Compare", you find this below "Scenarios".
 
 So when do you use what?
 
@@ -173,7 +173,7 @@ So when do you use what?
 
 *The problem: "take the newest file of each profile" [gives an incorrect picture](./model-header#the-result-that-is-too-old).*
 
-A dataset can hold many grids, hours and versions. The **context** is the part that applies to you now. Near the top of many pages, a line shows the authorities and the scenario time. Open it to change them. The server then does this:
+A dataset can hold many grids, hours and versions. The **context** is the part that applies to you now. The bar above each page with data shows the authorities and the scenario time, and you can change them there. The server then does this:
 
 1. It takes the newest inputs for this time, for example EQ and SSH.
 2. It follows their links to the other models that they need, such as the boundary.
@@ -205,7 +205,7 @@ To examine the [failure of single elements](./power-flow#what-if-a-line-fails), 
 
 If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include a whole day. One failure does not stop the other times.
 
-A whole day needs some time, and you do not have to wait on this page. "See all your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
+A whole day needs some time, and you do not have to wait on this page. The tab "Your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
 
 ### Would a second transformer help?
 
@@ -229,7 +229,7 @@ Read the numbers with care. Each one assumes that nobody else connects anything.
 
 ### What changed since the last hour?
 
-Yesterday's calculation had a solution, and today's has none. Go to "Compare" and select the two times. The first table names each property that is different: the active power of 73 loads, for example, with a sum of +2,084 MW. Select the line, and the largest changes are at the top. This is usually where the search ends.
+Yesterday's calculation had a solution, and today's has none. Go to "Compare" and select the two times below "Versions and times". The first table names each property that is different: the active power of 73 loads, for example, with a sum of +2,084 MW. Select the line, and the largest changes are at the top. This is usually where the search ends.
 
 The same page compares two versions, or the results of two calculations. Change one parameter, calculate again, and select "Compare the result".
 

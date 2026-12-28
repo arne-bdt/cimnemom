@@ -177,7 +177,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(page.locator('.bar')).toContainText('Test data')
     await page.getByRole('button', { name: 'Mark as official data' }).click()
     await expect(page.locator('.bar .content')).toHaveText('Official data')
-    // [utest->dsn~ui-version-names~1]
+    // [utest->dsn~ui-version-names~2]
     await expect(page.getByLabel('Version', { exact: true }).locator('option').first()).toHaveText('Official data (main)')
   })
   await test.step('see the result of the last selection, also if an older request is slow', async () => {
@@ -241,7 +241,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await page.getByRole('button', { name: 'Unload the branch' }).click()
     await done('Unload')
     await area('Models')
-    await expect(heading('The branch main is not loaded')).toBeVisible()
+    await expect(heading('Official data (main) is not loaded')).toBeVisible()
     await page.getByRole('link', { name: 'Load the branch' }).click()
     await page.getByRole('button', { name: 'Load', exact: true }).click()
     await done('Load')
@@ -1270,7 +1270,68 @@ test('a user sees that the data changed, and can let the view reload automatical
     expect(answer.ok(), await answer.text()).toBe(true)
     await expect(notice).toContainText('The data changed: SSH')
     await button('Reload').click()
-    await expect(page.locator('details.selection > summary')).toContainText('2026-01-01 02:30')
+    const time = page.getByLabel('Scenario time', { exact: true })
+    await expect(time.locator('option:checked')).toHaveText('Newest (2026-01-01 02:30)')
+    // The user can select an older time and one authority there, and all pages keep them.
+    await time.selectOption({ label: '2026-01-01 01:30' })
+    await expect(values).toContainText('8 Ω')
+    await button('Authorities All').click()
+    const choices = page.getByRole('group', { name: 'Authorities' }).getByRole('checkbox')
+    await expect(choices.first()).toBeChecked()
+    await choices.nth(1).check({ force: true })
+    await expect(choices.first()).not.toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(choices).toHaveCount(0)
+    await page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Context', exact: true }).click()
+    await expect(time.locator('option:checked')).toHaveText('2026-01-01 01:30')
+    expect(new URL(page.url()).searchParams.get('mas')).toBeTruthy()
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-delete-branch~1]
+test('a user can delete a branch with unsaved changes only after a second question', async ({ page, browserName }) => {
+  const { problems, dataset, table, area, done, files } = start(page, browserName)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog').filter({ visible: true })
+  await files()
+  const branches = `/${dataset}/version/branches`
+  const update = 'PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH ?g { ?l cim:ACLineSegment.r 9.5 } } WHERE { GRAPH ?g { ?l cim:ACLineSegment.r ?r } }'
+  await test.step('make a branch, and open an edit in it', async () => {
+    await area('Datasets and branches')
+    await expect(button('Delete main')).toHaveCount(0)
+    await page.getByLabel('Name of the new branch').fill('plan-1')
+    await button('Make a branch').click()
+    await done('plan-1')
+    // An edit loses its work only if it needs a commit that no other branch contains.
+    const send = async (branch, value) => {
+      const answer = await page.request.post(`/${dataset}/update?branch=${branch}`, { data: update.replace('9.5', value), headers: { 'Content-Type': 'application/sparql-update' } })
+      expect(answer.ok(), await answer.text()).toBe(true)
+    }
+    await send('plan-1', '8.5')
+    await page.goto(`/?dataset=${dataset}&view=object&at=branch%3Dplan-1&object=${encodeURIComponent(BREAKER)}`)
+    await button('Edit').click()
+    await expect(page).toHaveURL(/at=branch%3Dtemporary-/)
+    const copy = new URL(page.url()).searchParams.get('at').replace('branch=', '')
+    await send(copy, '9.5')
+  })
+  await test.step('the first question does not delete it', async () => {
+    await page.goto(`/?dataset=${dataset}&view=datasets&at=branch%3Dplan-1`)
+    await button('Delete plan-1').click()
+    await dialog.getByRole('button', { name: 'Delete the branch', exact: true }).click()
+    await expect(dialog).toContainText('unsaved work in 1 temporary branch')
+    expect((await page.request.get(`${branches}/plan-1`)).status()).toBe(200)
+  })
+  await test.step('the second question needs the name', async () => {
+    const all = dialog.getByRole('button', { name: 'Delete the branch and the unsaved changes' })
+    await expect(all).toBeDisabled()
+    await dialog.getByLabel('Enter the name plan-1').fill('plan-1')
+    await all.click()
+    await done('plan-1')
+    await expect(table('Branches').getByRole('link', { name: /plan-1/ })).toHaveCount(0)
+    expect((await page.request.get(`${branches}/plan-1`)).status()).toBe(404)
+    // The page shows the branch main, because the selected branch does not exist now.
+    expect(new URL(page.url()).searchParams.get('at') ?? '').toBe('')
   })
   expect(problems).toEqual([])
 })
@@ -1477,7 +1538,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByText('You see the result of the power flow of')).toBeVisible()
     expect(page.url()).toContain('scenarioTime=2030-01-01T00')
   })
-  // [utest->dsn~ui-differences~1]
+  // [utest->dsn~ui-differences~2]
   await test.step('compare two times', async () => {
     const other = unzip(zip('grids'), 'Svedala_SSH').replace(/(FullModel rdf:about=")[^"]*/, '$1urn:uuid:30000000-0000-4000-8000-0000000000ab').replace(/(<md:Model\.scenarioTime>)[^<]*/, '$12030-01-01T01:30:00Z')
       .replace(/(<cim:EnergyConsumer\.p>)([^<]*)/g, (_, tag, value) => `${tag}${Number(value) + 1}`)
@@ -1533,7 +1594,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(outages.getByRole('cell', { name: 'Generator', exact: true })).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText('outageKinds = LINE,TRANSFORMER')
     await expect(button('Open the result')).toHaveCount(0)
-    // [utest->dsn~ui-wide-tables~1]
+    // [utest->dsn~ui-wide-tables~2]
     await page.setViewportSize({ width: 390, height: 844 })
     const frame = page.locator('.table-frame').filter({ has: outages })
     await expect(frame).toHaveClass(/more-right/)
@@ -1565,7 +1626,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
   await test.step('see all calculations', async () => {
     await page.goto(`/?dataset=${dataset}`)
     await area('Calculations')
-    await page.getByRole('link', { name: 'See all your calculations' }).click()
+    await page.getByRole('link', { name: 'Your calculations', exact: true }).click()
     await expect(heading('Your calculations')).toBeVisible()
     const row = table('Your calculations').getByRole('row').nth(1)
     await expect(row).toContainText(/^Capacity for connections.*successful.*Discard.*0:00:\d\d/)
@@ -1646,7 +1707,7 @@ test('a calculation of a branch that is not loaded tells the reason', async ({ p
   await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))
   await page.route('**/asleep/models*', (route) => route.fulfill({ status: 409, json: { detail: 'The branch main is not loaded.', code: 'not_loaded' } }))
   await page.goto('/?view=calculation&dataset=asleep&calculation=1')
-  await expect(page.getByRole('heading', { name: 'The branch main is not loaded' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '(main) is not loaded' })).toBeVisible()
   await expect(page.getByText('The page shows your calculation after somebody loads the branch.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'your calculations', exact: true })).toBeVisible()
   await page.unrouteAll({ behavior: 'ignoreErrors' })

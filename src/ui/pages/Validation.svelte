@@ -12,7 +12,6 @@
   import { query } from '../lib/api.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { openContext, readNames } from '../lib/view.js'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
@@ -101,7 +100,7 @@
 {#if selection.report}
   <h1>Report</h1>
   <p><a href={link({ view: 'validation' })}>Back to the validation</a></p>
-  <Loader load={loadReport}>
+  <Loader load={loadReport} title="The report did not load">
     {#snippet children(content)}
       {const report = $derived(content.report)}
       {const steps = $derived(rules.splitSteps(report.steps))}
@@ -151,8 +150,7 @@
   </Loader>
 {:else}
   <h1>Validation</h1>
-  <ContextForm entries={data.entries} {selection} {navigate} isShort />
-  <Loader {load}>
+  <Loader {load} title="The rule sets did not load">
     {#snippet children({ opened, list, hasShapes })}
       <Gaps report={opened.report} {selection} />
       {#if !hasShapes}

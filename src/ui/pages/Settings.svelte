@@ -13,7 +13,7 @@
 <svelte:head><title>Settings – cimnemom</title></svelte:head>
 
 <h1>Settings</h1>
-{#if settings.problem}<Problem error={settings.problem} />{/if}
+{#if settings.problem}<Problem error={settings.problem} title="The setting was not saved" />{/if}
 <section aria-label="Your settings">
   <h2>Your settings</h2>
   <p class="quiet">{data.session.login ? 'The service keeps your settings. They also apply on your other computers.' : 'This service has no login, thus it does not know who you are. This browser keeps your settings.'} All pages show times in the time zone {Intl.DateTimeFormat().resolvedOptions().timeZone}. “Changed” marks a setting that is different from the default.</p>

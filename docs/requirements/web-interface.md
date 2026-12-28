@@ -130,6 +130,21 @@ Covers:
 
 Needs: dsn
 
+### Selected Data on a Page
+`req~ui-context-bar~1`
+
+Status: approved
+
+Each page with data of a context must show the dataset, the version, the authorities and the scenario time of this data. All pages must show them at the same place, and the user must be able to change them there.
+
+Rationale: A value has a meaning only together with its grid, its version and its time.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~contexts~1`
+
+Needs: dsn
+
 ### Readable Names for Versions
 `req~ui-version-names~1`
 

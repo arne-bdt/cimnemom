@@ -4,14 +4,15 @@
   import { change, read } from '../lib/api.js'
   import { loadPath, typeOf } from '../lib/files.js'
   import * as model from '../lib/model.js'
-  import { createBranch, isEdit, problemOfBranch, readAuthor, writeAuthor } from '../lib/session.js'
+  import { createBranch, deleteBranchWithData, isEdit, problemOfBranch, readAuthor, unsavedText, writeAuthor } from '../lib/session.js'
   import { Steps } from '../lib/steps.svelte.js'
+  import { versionName } from '../lib/versions.js'
   import FilePicker from '../parts/FilePicker.svelte'
   import StepResults from '../parts/StepResults.svelte'
   import Table from '../parts/Table.svelte'
   import TimeResolutions from '../parts/TimeResolutions.svelte'
   /** The administration of a dataset: its branches, its schemas and the type of its data. */
-  let { selection, data, navigate, reload } = $props()
+  let { selection, data, navigate, reload, titles } = $props()
 
   let author = $state(readAuthor())
   const hasLogin = $derived(data.session.login)
@@ -51,10 +52,40 @@
   const otherContent = $derived(data.session.content === 'OFFICIAL' ? 'TEST' : 'OFFICIAL')
   /** The branch that the user wants to unload. */
   let unloaded = $state.raw(null)
+  /** The question that is open. The dialog keeps its text while it disappears. */
+  let question = $state('')
   const setLoaded = (ref, isLoaded) => run([[`${isLoaded ? 'Unload' : 'Load'} the branch ${ref.name}`, async () => {
     await change(loadPath(data.dataset, ref.name, isLoaded), { author })
     return isLoaded ? 'The branch is not in the memory. Its data stays in the database.' : 'The branch is ready.'
   }]])
+  /** The branch that the user wants to delete. "unsaved" is the text about the unsaved changes that this would destroy, after the service found some. */
+  let deleted = $state.raw(null)
+  let typed = $state('')
+  let isDeleting = $state(false)
+  const canDelete = $derived(may('APPROVE') && (may('EDIT') || may('CONFIGURE')))
+  async function deleteBranch() {
+    const { name, unsaved } = deleted
+    if (isDeleting || question !== 'delete' || unsaved && typed !== name) return
+    isDeleting = true
+    let found = ''
+    try {
+      await run([[`Delete the branch ${name}`, async () => {
+        try {
+          await deleteBranchWithData(data.dataset, name, Boolean(unsaved), author)
+        } catch (error) {
+          if (error.code === 'in_use') found = unsavedText(error)
+          throw error.code === 'in_use' ? new Error('The branch still exists, because users have changes that they did not save.') : error
+        }
+        if (branch === name) navigate({ at: '', into: '' })
+        return 'The branch and its changes do not exist now.'
+      }]])
+    } finally {
+      isDeleting = false
+    }
+    typed = ''
+    if (found) deleted = { name, unsaved: found }
+    else question = ''
+  }
   /** The list is null while the page does not know it. The section with the schemas then waits, because its place depends on the list. */
   let known = $state.raw({ place: '', list: null })
   const place = $derived(`${data.base} ${branch}`)
@@ -111,22 +142,37 @@
     <p>The server keeps loaded branches in its memory. Only their data is visible.</p>
     <Table label="Branches" columns={['Name', 'State', 'Action']}>
       {#each data.refs.filter((ref) => ref.type === 'branch') as ref (ref.name)}
-        <tr><th scope="row">{ref.name}</th><td>{ref.loaded ? 'loaded' : 'not loaded'}</td>
-          <td>{#if ref.loaded ? may('CONFIGURE') || may('EDIT') && mayMerge(ref.name) : may('EDIT') || may('CONFIGURE')}<Button kind="ghost" size="small" disabled={Boolean(steps.text)} on:click={() => { if (ref.loaded) unloaded = ref; else setLoaded(ref, false) }}>{ref.loaded ? 'Unload' : 'Load'}</Button>{/if}</td></tr>
+        <tr><th scope="row"><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'start', at: `branch=${ref.name}`, into: '' })}>{versionName(`branch=${ref.name}`, titles)}</a></th><td>{ref.loaded ? 'loaded' : 'not loaded'}</td>
+          <td><div class="actions">{#if ref.loaded ? may('CONFIGURE') || may('EDIT') && mayMerge(ref.name) : may('EDIT') || may('CONFIGURE')}<Button kind="ghost" size="small" disabled={Boolean(steps.text)} on:click={() => { if (ref.loaded) { unloaded = ref; question = 'unload' } else setLoaded(ref, false) }}>{ref.loaded ? 'Unload' : 'Load'}</Button>{/if}
+            {#if canDelete && ref.name !== 'main'}<Button kind="ghost" size="small" aria-label={`Delete ${ref.name}`} disabled={Boolean(steps.text)} on:click={() => { typed = ''; deleted = { name: ref.name, unsaved: '' }; question = 'delete' }}>Delete …</Button>{/if}</div></td></tr>
       {/each}
     </Table>
     {#if may('EDIT') && !isEdit(selection)}
       <form class="row" onsubmit={makeBranch}>
-        <TextInput size="sm" labelText="Name of the new branch" helperText={`It starts with the version that you see now: ${(selection.at || 'branch=main').replace('=', ' ')}.`} bind:value={newBranch} />
+        <TextInput size="sm" labelText="Name of the new branch" helperText={`It starts with the version that you see now: ${versionName(selection.at || 'branch=main', titles)}.`} bind:value={newBranch} />
         <Button type="submit" size="small" kind="tertiary" disabled={Boolean(steps.text) || Boolean(branchProblem)}>Make a branch</Button>
         {#if branchProblem}<span class={newBranch.trim() ? 'missing' : 'reason'} role="status">{branchProblem}</span>{/if}
       </form>
     {/if}
   </section>
 
-  <Modal danger size="sm" open={Boolean(unloaded)} modalHeading={`Unload the branch ${unloaded?.name}?`} primaryButtonText="Unload the branch" secondaryButtonText="Keep it"
-    on:click:button--secondary={() => { unloaded = null }} on:close={() => { unloaded = null }} on:submit={() => { const ref = unloaded; unloaded = null; setLoaded(ref, true) }}>
+  <Modal danger size="sm" open={question === 'unload'} modalHeading={`Unload the branch ${unloaded?.name}?`} primaryButtonText="Unload the branch" secondaryButtonText="Keep it"
+    on:click:button--secondary={() => { question = '' }} on:close={() => { question = '' }} on:submit={() => { question = ''; setLoaded(unloaded, true) }}>
     <p>Then no user can see its data until somebody loads it again. The data stays in the database.</p>
+  </Modal>
+
+  <Modal danger size="sm" open={question === 'delete'} modalHeading={deleted?.unsaved ? `Also delete the unsaved changes in ${deleted.name}?` : `Delete the branch ${deleted?.name}?`}
+    primaryButtonText={deleted?.unsaved ? 'Delete the branch and the unsaved changes' : 'Delete the branch'} secondaryButtonText="Keep it" primaryButtonDisabled={isDeleting || Boolean(deleted?.unsaved) && typed !== deleted.name}
+    on:click:button--secondary={() => { question = '' }} on:close={() => { question = '' }} on:submit={deleteBranch}>
+    {#if deleted?.unsaved}
+      <p><strong>Other users can lose their work.</strong> {deleted.unsaved}</p>
+      <p>Ask the users to save or discard their changes first. You cannot undo this deletion.</p>
+      <TextInput labelText={`Enter the name ${deleted.name}`} bind:value={typed} />
+    {:else}
+      <p>This deletes the branch, and all of its changes that no other branch and no tag contains. You cannot undo it.</p>
+      {#if titles.projects.has(deleted?.name)}<p>The project "{titles.projects.get(deleted.name)}" loses its data, and its status becomes "cancelled".</p>{/if}
+      {#if titles.sets.has(deleted?.name)}<p>The change set "{titles.sets.get(deleted.name)}" becomes rejected.</p>{/if}
+    {/if}
   </Modal>
 
   {#if schemas?.length || schemaProblem}{@render schemaSection()}{/if}

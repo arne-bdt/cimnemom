@@ -76,7 +76,7 @@
         {#if reason && !undoneBy}<p class="quiet">You cannot undo this commit. {reason}</p>{/if}
         <Reports {selection} {data} commit={commit.id} isShort />
         <h2>Changed objects</h2>
-        <Loader load={loadChanges(commit)}>
+        <Loader load={loadChanges(commit)} title="The changes did not load">
           {#snippet children({ result, others })}
             {#if others.length}<p>This commit {result?.objects.length === 0 ? '' : 'also '}changed: {[...new Set(others.map(otherText))].join(', ')}.</p>{/if}
             {#if !result}<TooMany {commit} base={data.base} entries={data.entries} />

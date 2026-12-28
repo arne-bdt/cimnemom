@@ -62,8 +62,8 @@ const MAX_LABELS = 250
 /** With more parts, the names do not avoid the lines and the symbols. The user sees only a small part of such a drawing in detail. */
 const MAX_OBSTACLES = 3000
 const [LETTER, LINE] = [6.4, 13]
-/** The cost of a hidden symbol. A hidden line costs 1, and an edge of the visible area 2. */
-const SYMBOL = 10
+/** The cost of a hidden symbol and of a crossed line. A name with the cost of a symbol or a higher one waits for a larger picture. */
+const [SYMBOL, CROSSED] = [10, 3]
 /** Is a part of the line in the rectangle [left, right, top, bottom]? */
 export function crosses([x, y], [a, b], [left, right, top, bottom]) {
   let [from, to] = [0, 1]
@@ -76,18 +76,21 @@ export function crosses([x, y], [a, b], [left, right, top, bottom]) {
   }
   return true
 }
+/** Other places along a line, if the middle is not free */
+const SHARES = [0.35, 0.65, 0.2, 0.8]
 const covers = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2]
 /** What a name must not hide. A symbol is more important than a line. */
 function obstaclesOf(items, size) {
   const symbols = items.filter((item) => item.points.length === 1 && item.symbol !== 'text' && item.symbol !== 'dot').map(({ points: [[x, y]] }) => [x - size / 2, x + size / 2, y - size / 2, y + size / 2])
   const lines = items.filter((item) => item.points.length > 1).flatMap(({ points }) => points.slice(1).map((point, i) => [points[i], point]))
-  return (box) => SYMBOL * symbols.filter((other) => covers(box, other)).length + lines.filter(([from, to]) => crosses(from, to, box)).length
+  return (box) => SYMBOL * symbols.filter((other) => covers(box, other)).length + CROSSED * lines.filter(([from, to]) => crosses(from, to, box)).length
 }
 /**
  * The names that fit into the visible area without an overlap. Titles come first, then objects with a value and the worst ones first, then long lines, then other objects.
- * Each name has some possible places, and the one that hides the least applies. If the name does not fit, its value can still fit.
+ * Each name has some possible places, and the one that hides the least applies. The name of a line can also be beside a different part of it.
+ * If the name does not fit, its value can still fit. The edge of the visible area cuts no name.
  * @param unit the size of one point of the screen
- * @param view the visible area. A place inside of it is better than a place at its edge.
+ * @param view the visible area, or null for all parts
  */
 export function labelsOf(items, unit, size, view = null) {
   const rank = (item) => item.isTitle ? 0 : item.value ? 1 : item.symbol === 'line' ? 2 : 3
@@ -96,16 +99,19 @@ export function labelsOf(items, unit, size, view = null) {
     const isLine = item.points.length > 1
     const center = isLine ? middle(item.points) : { x: item.points[0][0], y: item.points[0][1] }
     const isTitle = item.symbol === 'text'
-    return { id: item.id, object: item.object, name: item.name, value: item.value ?? '', isTitle, isLine, center, rank: rank({ ...item, isTitle }), weight: item.loading?.percent ?? 100 * Math.abs((item.perUnit ?? 1) - 1), length: center.length ?? 0, key: `${item.object} ${item.name} ${item.value ?? ''}` }
+    const centers = isLine ? [center, ...SHARES.map((share) => middle(item.points, true, share))] : [center]
+    return { id: item.id, object: item.object, name: item.name, value: item.value ?? '', isTitle, isLine, centers, rank: rank({ ...item, isTitle }), weight: item.loading?.percent ?? 100 * Math.abs((item.perUnit ?? 1) - 1), length: center.length ?? 0, key: `${item.object} ${item.name} ${item.value ?? ''}` }
   }).filter((label) => label.rank !== 2 || label.length > 20 * unit).sort((a, b) => a.rank - b.rank || (a.rank === 1 ? b.weight - a.weight : 0) || b.length - a.length || (a.id < b.id ? -1 : 1))
   const height = LINE * unit
-  const placesOf = ({ center: { x, y }, isTitle, isLine }, width) => {
+  const placesAt = ({ x, y }, { isTitle, isLine }, width) => {
     if (isTitle) return [[x, y], [x, y - height], [x - width - 5 * unit, y], [x, y + height]]
     const [side, low] = isLine ? [7 * unit, 5 * unit] : [size * 0.6, 5 * unit]
     return [[x + side, y - low], [x - side - width, y - low], [x + side, y + low + height * 0.7], [x - side - width, y + low + height * 0.7], [x - width / 2, y + side + height], [x - width / 2, y - side - 2 * unit]]
   }
   const hides = items.length > MAX_OBSTACLES ? () => 0 : obstaclesOf(items, size)
-  const isOutside = ([left, right, top, bottom]) => view && (left < view.x || right > view.x + view.width || top < view.y || bottom > view.y + view.height)
+  const inView = ([x, y]) => !view || x >= view.x && x <= view.x + view.width && y >= view.y && y <= view.y + view.height
+  /** A place at the edge moves into the visible area. The name of an object outside of this area waits until the object is visible. */
+  const moved = ([x, y], width) => view ? [Math.max(view.x, Math.min(view.x + view.width - width, x)), Math.max(view.y + height, Math.min(view.y + view.height, y))] : [x, y]
   const cells = new Map()
   const rowsOf = ([, , top, bottom]) => { const rows = []; for (let row = Math.floor(top / height); row <= Math.floor(bottom / height); row++) rows.push(row); return rows }
   const labels = []
@@ -117,10 +123,13 @@ export function labelsOf(items, unit, size, view = null) {
     for (const [name, value] of texts) {
       // A value has bold letters.
       const width = ([name, value].filter(Boolean).join(' · ').length * LETTER + value.length * 1.5 + 3) * unit
-      placesOf(label, width).forEach(([x, y], i) => {
+      const places = label.centers.filter(({ x, y }) => inView([x, y])).flatMap((center) => placesAt(center, label, width))
+      places.map((place) => moved(place, width)).forEach(([x, y], i) => {
         const box = [x, x + width, y - height, y]
-        if (rowsOf(box).some((row) => cells.get(row)?.some((other) => covers(box, other)))) return
-        const cost = hides(box) + (isOutside(box) ? 2 : 0) + i / 100
+        // Two names in one row need a gap. Without it, they look like one name.
+        const wide = [x - 5 * unit, x + width + 5 * unit, y - height, y]
+        if (rowsOf(box).some((row) => cells.get(row)?.some((other) => covers(wide, other)))) return
+        const cost = hides(box) + i / 100
         if (!best || cost < best.cost) best = { x, y, box, cost, name, value }
       })
       if (best?.cost < SYMBOL) break
@@ -134,10 +143,10 @@ export function labelsOf(items, unit, size, view = null) {
   return labels
 }
 
-/** The point in the middle of a line, the direction of the line there in degrees, and the length of its longest part. */
-export function middle(points, isForward = true) {
+/** The point in the middle of a line or at a different share of it, the direction of the line there in degrees, and the length of its longest part. */
+export function middle(points, isForward = true, share = 0.5) {
   const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]))
-  let rest = lengths.reduce((sum, length) => sum + length, 0) / 2
+  let rest = lengths.reduce((sum, length) => sum + length, 0) * share
   let i = 0
   while (i < lengths.length - 1 && rest > lengths[i]) rest -= lengths[i++]
   const [[x, y], [a, b]] = [points[i], points[i + 1]]

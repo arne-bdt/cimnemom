@@ -98,6 +98,15 @@ export async function createBranch(dataset, name, from) {
   return change(branches(dataset), { type: 'application/json', body: JSON.stringify({ name, from }) })
 }
 export const deleteBranch = (dataset, name) => change(`${branches(dataset)}/${encodeURIComponent(name)}`, { method: 'DELETE' })
+// [impl->dsn~ui-delete-branch~1]
+/**
+ * Delete a branch and all of its commits that no other branch and no tag contains.
+ * @param withUnsaved also delete the unsaved changes of users that need these commits. Without it, such changes stop the deletion.
+ */
+export const deleteBranchWithData = (dataset, name, withUnsaved, author) =>
+  change(`${branches(dataset)}/${encodeURIComponent(name)}?${new URLSearchParams({ data: true, ...withUnsaved ? { unsaved: true } : {} })}`, { method: 'DELETE', author })
+/** The part of the message for a user: how many changes there are, and their last use. The rest of it is for programs. */
+export const unsavedText = ({ message }) => (/^[^.]+\. The last use was [^.]+\./.exec(message)?.[0] ?? message)
 export const problemOfBranch = (name, refs) => !name ? 'Enter a name for the branch.' : !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.startsWith('temporary-') ? 'Use letters, numbers, dots, hyphens and underscores.'
   : refs.some((ref) => ref.name === name) ? 'This name exists.' : ''
 

@@ -5,14 +5,13 @@
   import { profileOf } from '@cimnemom/cim'
   import * as hierarchy from '@cimnemom/hierarchy'
   import Branch from '../parts/Branch.svelte'
-  import ContextForm from '../parts/ContextForm.svelte'
-  import DataViews from '../parts/DataViews.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
+  import PageParts from '../parts/PageParts.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Profile from '../parts/Profile.svelte'
   import Table from '../parts/Table.svelte'
-  let { selection, data, navigate } = $props()
+  let { selection, data } = $props()
   const MOST = 500
   const link = (object) => model.writeSelection({ ...selection, object })
   let tree = null
@@ -65,8 +64,7 @@
 <svelte:head><title>Grid structure – {selection.dataset} – cimnemom</title></svelte:head>
 
 <div class="title-line"><h1>Data</h1></div>
-<DataViews {selection} />
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
+<PageParts {selection} />
 <Loader {load} title="The grid structure did not load">
   {#snippet children({ report, show, roots, read, open, object, children: containers, content })}
     <Gaps {report} {selection} />

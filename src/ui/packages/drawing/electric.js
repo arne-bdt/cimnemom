@@ -112,7 +112,7 @@ export function lineFlow(from, to, { r, x, b = 0, g = 0 }) {
   return [end(from, to), end(to, from)]
 }
 
-// [impl->dsn~ui-results~2]
+// [impl->dsn~ui-results~3]
 /**
  * The results of a power flow for each object, and the loading. The function never makes a value if a part of the data is absent.
  */

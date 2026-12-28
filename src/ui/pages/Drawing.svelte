@@ -13,7 +13,6 @@
   import { counted, readable } from '../lib/names.js'
   import { branchOf, isEdit } from '../lib/session.js'
   import { openContext, readAvailable, readNames, reasonOf } from '../lib/view.js'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
@@ -121,10 +120,9 @@
 
 <svelte:head><title>{isMap ? 'Map' : 'Diagram'} – {selection.dataset} – cimnemom</title></svelte:head>
 <p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagrams' })}>All diagrams</a></p>
-<Loader {load}>
+<Loader {load} title={isMap ? 'The map did not load' : 'The diagram did not load'}>
   {#snippet children(result)}
     <h1>{result.title ?? (isMap ? 'Map' : 'Diagram')}</h1>
-    <ContextForm entries={data.entries} {selection} {navigate} isShort />
     <Gaps report={result.report} {selection} />
     {#if result.others?.length}<p>{selection.with ? 'The object is also on' : 'Other diagrams:'} {#each result.others as other, i (other.id)}{i ? ', ' : ''}<a href={model.writeSelection({ ...selection, object: other.id })}>{other.name}</a>{/each}.</p>{/if}
     {#if result.isTemporary}<p>No diagram of the data shows {selection.with ? 'this object' : 'the grid'}. Thus the page made this drawing from the data, and nobody else sees it.
@@ -145,7 +143,7 @@
       <p role="status">{counted(result.items.length, 'part')}.{isMap && !result.hasDegrees ? ` The map has no longitude and latitude, because the program does not know the coordinate system ${result.system || 'without a name'}.` : ''}{result.hidden ? ` ${result.hidden} locations use a different coordinate system and are not visible.` : ''}{result.skipped ? ` ${result.skipped} points have no correct numbers.` : ''}</p>
       <!-- The old picture stays until the new one is ready. Thus a reload does not change the visible area. -->
       {const calculate = $derived(((mode, needsFlow) => () => dress(result, mode, needsFlow))(mode, needsFlow))}
-      {#key JSON.stringify([selection.mas, selection.with, result.title])}<Loader load={calculate}>{#snippet children(drawn)}
+      {#key JSON.stringify([selection.mas, selection.with, result.title])}<Loader load={calculate} title="The values for the drawing did not load">{#snippet children(drawn)}
         {#if drawn.results?.outdated.length}<InlineNotification kind="warning" lowContrast hideCloseButton focusOnOpen={false} title="The results are not up to date." subtitle="A calculation made them for an older version of the grid. The flows and voltages can be incorrect." />{/if}
         {const note = $derived(noteOf(result, drawn))}
         {#if note}<p class="problem" role="status">{note}</p>{/if}

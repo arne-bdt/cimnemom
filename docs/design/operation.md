@@ -153,7 +153,7 @@ Covers:
 Needs: impl
 
 ### Demo System
-`dsn~demo~3`
+`dsn~demo~4`
 
 Status: approved
 
@@ -162,7 +162,7 @@ The file `compose.demo.yaml` contains the usual system, the login and the file `
 The container `demo` uses the image from the target `demo` in the `Dockerfile`. Its script does these steps:
 
 1. It makes one user for each role in Keycloak.
-2. It makes a program with a login of its own.
+2. It makes a program with a login of its own. The history shows the author of its data as "Sample data".
 3. It makes the dataset `demo`, and loads the schemas of CGMES 3.0, two grids from ReliCapGrid, two diagrams, three [projects](projects.md) and some rules.
 4. It then ends the access of this program, because this program has all rights.
 

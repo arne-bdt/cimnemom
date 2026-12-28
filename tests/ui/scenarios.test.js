@@ -27,7 +27,7 @@ describe('a new scenario', () => {
   })
 })
 
-// [utest->dsn~ui-compare~1]
+// [utest->dsn~ui-compare~2]
 describe('the comparison of two scenarios', () => {
   const graph = 'cgmes:model:EQ:north:20260101T000000Z'
   const make = (isAdded, property, value) => ({ isAdded, graph, subject: 'urn:a', property: `urn:${property}`, value: { type: 'literal', value } })

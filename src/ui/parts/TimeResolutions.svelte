@@ -27,7 +27,7 @@
   }]])
 </script>
 
-<Loader {load}>
+<Loader {load} title="The time resolutions did not load">
   {#snippet children(stored)}
     {const now = $derived(edited ?? { timeZone: stored.timeZone, profiles: stored.profiles })}
     <Table label="Time resolutions" columns={['Profile', 'Data is valid for']}>

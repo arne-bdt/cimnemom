@@ -52,7 +52,7 @@ describe('the table', () => {
   })
 })
 
-// [utest->dsn~ui-wide-tables~1]
+// [utest->dsn~ui-wide-tables~2]
 it('a wide table knows at which side more columns are', () => {
   const sides = (scrollLeft) => { const { left, right } = hiddenSides({ scrollLeft, scrollWidth: 900, clientWidth: 400 }); return [left, right] }
   expect([0, 200, 500].map(sides)).toEqual([[false, true], [true, true], [true, false]])

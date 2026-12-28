@@ -74,9 +74,9 @@
 {:else}
   <p role="status">This service has no login. Each user of this computer can do everything. The permissions below have an effect only after the operator adds the login.</p>
 {/if}
-{#if problem}<Problem error={problem} />{/if}
+{#if problem}<Problem error={problem} title="The permissions are not changed" />{/if}
 
-<Loader {load}>
+<Loader {load} title="The permissions did not load">
   {#snippet children(version)}
     {#if version}
       {const { grants } = $derived(version.grants)}

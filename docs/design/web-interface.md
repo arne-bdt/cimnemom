@@ -17,7 +17,7 @@ More designs of the web interface:
 
 Status: approved
 
-The NMM service supplies static files at the address `/`. The command `npm run ui:build` makes them from Svelte components. The page permits only scripts, styles and requests of its own service. The styles of Carbon contain links to fonts on a server of IBM, and the build deletes these links.
+The NMM service supplies static files at the address `/`. The command `npm run ui:build` makes them from Svelte components. The page permits only scripts, styles and requests of its own service. The development server of `npm run ui:dev` also permits styles in the text of the page. The build does not contain this exception. The styles of Carbon contain links to fonts on a server of IBM, and the build deletes these links.
 
 A name of one part, for example `/index-1a2b.js`, is a file. All functions of a dataset have a minimum of two parts. The browser always gets the newest files, because the page and its scripts must have the same version.
 
@@ -85,16 +85,48 @@ Covers:
 Needs: impl, utest
 
 ### Wide Tables
-`dsn~ui-wide-tables~1`
+`dsn~ui-wide-tables~2`
 
 Status: approved
 
 If a table is wider than the page, the user can move it. The first column stays visible, because it contains the name of the row. A shadow at the edge shows that there are more columns. A long name in the first column uses a second line before the table becomes wider than the page.
 
+On a wide screen, a table is only as wide as its content, with a lower limit. Texts and search fields have an upper limit for their width. Thus the user finds the value next to its name.
+
 All tables with links use the same component, thus this applies to all pages.
 
 Covers:
 - `req~ui-pages~1`
+
+Needs: impl, utest
+
+### Pages of a List
+`dsn~ui-paging~1`
+
+Status: approved
+
+All lists with more than one page have the same line below the table. It shows the position, for example "51 to 100 of 107 objects", and the buttons "Previous" and "Next". If all rows are on one page, there is no such line.
+
+Covers:
+- `req~ui-pages~1`
+
+Needs: impl, utest
+
+### Bar with the Selected Data
+`dsn~ui-context-bar~1`
+
+Status: approved
+
+The bar above each page contains the dataset and the version. On a page with data of a [context](contexts.md), it also contains the authorities and the scenario time. The list of the pages tells which pages these are.
+
+- Without a selected authority, all authorities apply. The list stays open while the user selects more than one.
+- Without a selected time, the newest one applies, and the bar shows it.
+- The page "Context" can also limit the data to a start or to an exchanged version. The bar then shows this limit on all pages, and a button ends it.
+
+The page "Import and export" has the same selection in the form for the export, because the import does not use it. The form for an object shows no selection, because the object already decides it.
+
+Covers:
+- `req~ui-context-bar~1`
 
 Needs: impl, utest
 
@@ -189,11 +221,11 @@ Covers:
 Needs: impl, utest
 
 ### Names of the Versions
-`dsn~ui-version-names~1`
+`dsn~ui-version-names~2`
 
 Status: approved
 
-The selection of the version shows these names. The technical name is in parentheses.
+The selection of the version, the comparison, the scenarios and the list of the branches show these names. The technical name is in parentheses.
 
 | Version | Name |
 |---|---|
@@ -241,7 +273,7 @@ Covers:
 Needs: impl, utest
 
 ### Entries of the Menu
-`dsn~ui-menu~1`
+`dsn~ui-menu~2`
 
 Status: approved
 
@@ -254,7 +286,13 @@ The [list of the pages](#menu-help-and-search) contains the rights for which a p
 
 All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
 
-The page "Your calculations" is below the entry "Calculations".
+Some entries have more than one page. Links above the content connect these pages:
+
+| Entry | Pages |
+|---|---|
+| Data | All types, grid structure |
+| Calculations | New calculation, your calculations |
+| Compare | Versions and times, scenarios |
 
 Covers:
 - `req~ui-menu~1`

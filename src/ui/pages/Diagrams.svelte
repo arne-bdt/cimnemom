@@ -7,11 +7,10 @@
   import { contract as mapContract, locationsQuery } from '@cimnemom/map'
   import { openContext, readAvailable, reasonOf } from '../lib/view.js'
   import { branchOf, isEdit } from '../lib/session.js'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
-  let { selection, data, navigate } = $props()
+  let { selection, data } = $props()
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
   const load = $derived.by(() => {
     const [now, wanted] = [data, selection]
@@ -28,8 +27,7 @@
 
 <svelte:head><title>Diagrams – {selection.dataset} – cimnemom</title></svelte:head>
 <h1>Diagrams and map</h1>
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
-<Loader {load}>
+<Loader {load} title="The list of the diagrams did not load">
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
     {#if result.locations}<p><a href={link({ view: 'map' })}>Show the map</a> with {counted(result.locations, 'object')}.</p>{:else}<p>There is no map. {reasonOf(result.functions.map.show, result.report)}</p>{/if}

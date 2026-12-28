@@ -7,10 +7,11 @@
   import { defaultPeriod, problemOf, requestOf, toLocal, toUtc } from '../lib/scenarios.js'
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/tasks.js'
+  import { versionName } from '../lib/versions.js'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
-  let { selection, data, navigate, reload } = $props()
+  let { selection, data, navigate, reload, titles } = $props()
 
   let name = $state('')
   let mas = $state.raw([])
@@ -99,7 +100,7 @@
 
 <Modal size="sm" open={Boolean(exported)} modalHeading={`Export ${exported}`} primaryButtonText="Export the scenario" secondaryButtonText="Cancel"
   on:click:button--secondary={() => { exported = '' }} on:close={() => { exported = '' }} on:submit={() => exported && exportScenario(exported)}>
-  <p>The archive contains the CIMXML models of all times{exported === data.dataset ? `, from the version ${(selection.at || 'branch=main').replace('=', ' ')}` : ', from the branch main'}. Results that do not agree with their inputs are not in it.</p>
+  <p>The archive contains the CIMXML models of all times{exported === data.dataset ? `, from the version "${versionName(selection.at || 'branch=main', titles)}"` : ', from the branch main'}. Results that do not agree with their inputs are not in it.</p>
   <Checkbox labelText="Only the first time as full models, then the difference from each time to the next one" bind:checked={isDifference} />
   {#if isDifference}<p>The receiver must import the complete archive. The models of the later times get new identifiers.</p>{/if}
 </Modal>
@@ -119,7 +120,7 @@
   {:else if !data.entries.length}
     <p>This dataset contains no models.</p>
   {:else}
-    <p>A scenario is a separate copy of the data for a period. It contains the version {(selection.at || 'branch=main').replace('=', ' ')}.</p>
+    <p>A scenario is a separate copy of the data for a period. It contains the version "{versionName(selection.at || 'branch=main', titles)}".</p>
     <form class="context" onsubmit={make}>
       <TextInput size="sm" labelText="Name of the scenario" bind:value={name} />
       {#each [['start', 'Start'], ['end', 'End (not included)']] as [key, label] (key)}

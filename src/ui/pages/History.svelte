@@ -92,7 +92,7 @@
   {/if}
   <div aria-live="polite">{#if task.text}<InlineLoading description="Undo …" />{:else if told}<p>{told}</p>{/if}</div>
   {#if task.problem}<Problem error={task.problem} />{/if}
-  <Loader {load}>
+  <Loader {load} title="The history did not load">
     {#snippet children({ commits, undone, steps, deletable, newest })}
       {const settings = $derived(entry ? [] : commits.filter((commit) => isOnlySettings(commit) && !steps.has(commit.id)))}
       {const isComplete = $derived(selection.mode === 'all')}

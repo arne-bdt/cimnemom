@@ -307,6 +307,8 @@ The store itself deletes old [snapshots](design/versions.md#snapshots), files of
 
 A deletion of a branch with its data can get the status 409 and the code `in_use`. Then a user has unsaved work that needs this data. The message tells the last use. Ask the users to save or discard their work.
 
+A model manager can also delete the branch on the page "Datasets and branches". The page tells how much work would be lost, and asks a second time.
+
 Forgotten work disappears after `STORE_TEMPORARY_BRANCH_TIMEOUT` without a use. To delete it immediately together with the branch, use the parameter `unsaved=true`:
 
 ```text

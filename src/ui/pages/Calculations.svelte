@@ -5,6 +5,7 @@
   import * as calculations from '../lib/calculations.js'
   import * as model from '../lib/model.js'
   import { Task } from '../lib/task.svelte.js'
+  import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
@@ -68,7 +69,8 @@
 <svelte:head><title>Your calculations – cimnemom</title></svelte:head>
 
 <h1 bind:this={heading} tabindex="-1">Your calculations</h1>
-{#if problem}<Problem error={problem} />{/if}
+{#if may('EDIT')}<PageParts {selection} />{/if}
+{#if problem}<Problem error={problem} title="The list did not load" />{/if}
 {#if task.problem}<Problem error={task.problem} />{/if}
 <div role="status" class="hidden">{ends}</div>
 {#if !list}

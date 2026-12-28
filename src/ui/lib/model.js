@@ -127,7 +127,7 @@ export function overview(entries, day = '', zone = undefined) {
   return { times, days, day: selectedDay, rows: sortedRows, periods }
 }
 
-// [impl->dsn~ui-context~1]
+// [impl->dsn~ui-context~2]
 /**
  * Make trees from the links. The first level contains the data that no other data uses.
  * The children of data that occurs more than one time are only at its first location.

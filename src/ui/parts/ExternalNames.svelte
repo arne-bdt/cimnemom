@@ -47,7 +47,7 @@
 <section>
   <h2>Names in other systems</h2>
   <p>Other systems, for example a GIS or a control system, use their own names for the same objects. With a list of these names, the search finds the objects, and the page of an object shows them.</p>
-  <Loader {load}>
+  <Loader {load} title="The names in other systems did not load">
     {#snippet children(lists)}
       {#if lists.length}
         <Table label="Names in other systems" columns={['System', 'Authority', 'Names', 'Object not in this data', 'Name with many objects', 'Action']}>

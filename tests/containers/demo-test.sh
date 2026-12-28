@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test the demo: the users, their roles, the data, and a second start. It must operate at the usual ports.
-# [utest->dsn~demo~3]
+# [utest->dsn~demo~4]
 set -eu
 app="http://localhost:${CIMNEMOM_PORT:-8080}"
 work=$(mktemp -d)

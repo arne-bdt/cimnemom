@@ -67,7 +67,7 @@
   {#if task}<InlineLoading description={`${task} …`} />{/if}
   {#each steps as { isDone, text, detail }}<InlineNotification kind={isDone ? 'success' : 'error'} lowContrast hideCloseButton focusOnOpen={false} title={text} subtitle={detail} />{/each}
 </div>
-<Loader {load}>
+<Loader {load} title="The rules did not load">
   {#snippet children({ list, profiles, sets })}
     {const listed = $derived(sets.filter((set) => text(set).includes(filter.trim().toLowerCase())))}
     <section>

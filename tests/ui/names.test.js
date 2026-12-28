@@ -155,7 +155,7 @@ describe('the table of the pages', () => {
       if (part) expect(titles, name).toContain(part)
     }
   })
-  // [utest->dsn~ui-menu~1]
+  // [utest->dsn~ui-menu~2]
   it('shows only the entries that a role can use, and the page that is open', () => {
     const names = (rights, view = 'start') => menuFor(rights, view).flatMap(([, views]) => views)
     expect(names(['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'])).toEqual(MENU.flatMap(([, views]) => views))

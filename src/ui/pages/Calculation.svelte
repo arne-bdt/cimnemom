@@ -11,13 +11,13 @@
   import { CALCULATION, settingOf } from '../lib/settings.js'
   import { Task } from '../lib/task.svelte.js'
   import { openContext } from '../lib/view.js'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import Capacities from '../parts/Capacities.svelte'
   import Figures from '../parts/Figures.svelte'
   import Outages from '../parts/Outages.svelte'
   import Parameters from '../parts/Parameters.svelte'
+  import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
@@ -159,9 +159,8 @@
 <svelte:head><title>Calculations – {selection.dataset} – cimnemom</title></svelte:head>
 
 <h1>Calculations</h1>
-<p><a href={link({ view: 'calculations' })}>See all your calculations</a></p>
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
-<Loader {load}>
+<PageParts {selection} />
+<Loader {load} title="The modules for calculations did not load">
   {#snippet children({ modules, report, owners, models })}
     {const module = $derived(calculations.chosenModule(modules, { ...setting.value, ...chosen ? { module: chosen } : {} }))}
     <Gaps {report} {selection} />
@@ -217,7 +216,7 @@
   {/snippet}
 </Loader>
 {#if task.problem}<Problem error={task.problem} />{/if}
-{#if followProblem}<Problem error={followProblem} />{/if}
+{#if followProblem}<Problem error={followProblem} title="The state of the calculation did not load" />{/if}
 
 {#if selection.calculation && list && !shown}<p role="status">This calculation does not exist any more. The server keeps calculations only until its next start.</p>{/if}
 {#if shown}
@@ -248,7 +247,7 @@
       {:else if !calculations.isDone(shown)}<span>The module {calculations.statusText(shown)}{run.problem ? `: ${run.problem}` : ''}.</span>{/if}
     </div>
     <Figures {figures} />
-    {#if reportProblem}<Problem error={reportProblem} />{:else if missingReport}<InlineLoading description="Reading the report …" />{/if}
+    {#if reportProblem}<Problem error={reportProblem} title="The report did not load" />{:else if missingReport}<InlineLoading description="Reading the report …" />{/if}
     {#if shown.status === 'DONE'}<p>{shown.branch ? 'Only you see this result. If nobody uses it for some time, the server deletes it.' : 'Only you see this report. The server keeps it until its next start.'}</p>{/if}
     <div class="row">
       {#if shown.status === 'DONE' && shown.branch}

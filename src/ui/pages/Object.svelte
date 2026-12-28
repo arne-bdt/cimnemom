@@ -14,7 +14,6 @@
   import { localName, sourcesOf } from '@cimnemom/cim'
   import { branchOf, isEdit } from '../lib/session.js'
   import { openContext, readNames, readProfileNames } from '../lib/view.js'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Copy from '../parts/Copy.svelte'
   import Findings from '../parts/Findings.svelte'
   import Gaps from '../parts/Gaps.svelte'
@@ -62,7 +61,6 @@
 
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
 
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
 <Loader {load} title="The object did not load">
   {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external, voltage, profileNames })}
     {#if !object}

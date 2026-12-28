@@ -142,9 +142,11 @@ Covers:
 Needs: impl, utest
 
 ### Comparison Page
-`dsn~ui-compare~1`
+`dsn~ui-compare~2`
 
 Status: approved
+
+The second part of the page "Compare" shows what is different between a scenario and its start, or between two scenarios. If the selected dataset is not a scenario, the page tells this and links to the scenarios.
 
 The first commit of a scenario is the oldest commit that changed the graph `cgmes:scenario`. The page reads the [changes since this commit](versions.md#changes-since-a-common-commit). For two scenarios, it reads the changes of the two sides and compares the values of each property. The same objects have the same names in all scenarios, thus the server compares nothing.
 

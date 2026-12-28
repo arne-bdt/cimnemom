@@ -1,4 +1,4 @@
-// [impl->dsn~ui-wide-tables~1]
+// [impl->dsn~ui-wide-tables~2]
 /** The sides of a wide table where more columns are. */
 export const hiddenSides = ({ scrollLeft, scrollWidth, clientWidth }) => ({ left: scrollLeft > 1, right: scrollWidth - clientWidth - scrollLeft > 1 })
 

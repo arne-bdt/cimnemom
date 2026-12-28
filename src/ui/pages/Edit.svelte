@@ -11,8 +11,7 @@
   import { largeChange, otherUnit } from '../lib/units.js'
   import { homes, localName, withSubclasses } from '@cimnemom/cim'
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
-  import { openContext, readNames } from '../lib/view.js'
-  import ContextForm from '../parts/ContextForm.svelte'
+  import { openContext, readNames, readProfileNames } from '../lib/view.js'
   import LinkField from '../parts/LinkField.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
@@ -56,14 +55,14 @@
       const fields = edit.readFields(await query(now.base, version, edit.fieldsQuery(edit.classesOf(classes, type)), signal))
       const all = [...fields.values()].flatMap((profile) => [...profile.values()])
       const enumerations = [...new Set(all.filter((field) => field.kind === 'choice').map((field) => field.range))]
-      const [choiceRows, findings, names, users] = await Promise.all([
+      const [choiceRows, findings, names, users, profileNames] = await Promise.all([
         enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
         wanted.object ? readFindings(now.base, context.report.commit, wanted.object, signal) : [],
         readNames(context, [...new Set([...facts.filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value), ...wanted.object ? [] : wanted.with.split(' ').slice(1)])]),
-        wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : []])
+        wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : [], readProfileNames(now, wanted)])
       await terms.load(all.map((field) => field.property))
       const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
-      return { context, classes, models, facts, type, targets, fields, choices, names, findings, name: readFacts(rows, classes).name,
+      return { context, classes, models, facts, type, targets, fields, choices, names, findings, profileNames, name: readFacts(rows, classes).name,
         links: users.reduce((sum, row) => sum + Number(row.count?.value ?? 0), 0) }
     }
   })
@@ -123,7 +122,6 @@
     {#snippet children(result)}
       {#if result.choice}
         <h1>New object</h1>
-        <ContextForm entries={data.entries} {selection} {navigate} isShort />
         <div class="filter"><Search size="sm" bind:value={filter} labelText="Filter the types" placeholder="Filter the types" /></div>
         <ul class="types" aria-label="Types">
           {#each result.choice.filter((type) => `${localName(type)} ${readable(type)}`.toLowerCase().includes(filter.trim().toLowerCase())) as type (type)}
@@ -153,7 +151,7 @@
         {/if}
         {#each form.list as section, i (section.graph)}
           <details class="group" open id={`profile-${i}`}>
-            <summary><h2><Profile of={section.profile} />{' '}{section.isHome ? (isNew ? 'creates the object' : 'creates this object') : 'adds more values'}</h2>{#if changedIn(section)}<span class="count">{changedIn(section)} changed</span>{/if}<code class="quiet">{section.graph}</code></summary>
+            <summary><h2>{result.profileNames.get(section.profile) ?? 'Values from the profile'}{' '}<Profile of={section.profile} /></h2>{#if changedIn(section)}<span class="count">{changedIn(section)} changed</span>{/if}<code class="quiet">{section.graph}</code></summary>
             <div class="fields">
               {#each section.fields as field (field.property)}
                 {const key = $derived(form.keyOf(section, field))}

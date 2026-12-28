@@ -14,9 +14,9 @@
   import { localName, profileOf, withSubclasses } from '@cimnemom/cim'
   import { readNames } from '../lib/view.js'
   import Columns from '../parts/Columns.svelte'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Copy from '../parts/Copy.svelte'
-  import DataViews from '../parts/DataViews.svelte'
+  import PageParts from '../parts/PageParts.svelte'
+  import Pages from '../parts/Pages.svelte'
   import Profile from '../parts/Profile.svelte'
   import SearchField from '../parts/SearchField.svelte'
   import TypeTiles from '../parts/TypeTiles.svelte'
@@ -84,7 +84,7 @@
         const nameless = objects.filter((object) => !object.name).map(({ iri }) => iri)
         const names = await readNames(context, [...targets, ...nameless])
         await terms.load(columns)
-        return { report, mode: 'type', type, members, hasMore: rows.length > ROWS, fields, all, columns, sources: readSources(cellRows, members.graphs, profileFields), cells, names, objects: objects.map((object) => object.name ? object : { ...object, label: names.get(object.iri)?.label }) }
+        return { report, mode: 'type', type, members, fields, all, columns, sources: readSources(cellRows, members.graphs, profileFields), cells, names, objects: objects.map((object) => object.name ? object : { ...object, label: names.get(object.iri)?.label }) }
       }
       await terms.load(types.map((item) => item.type))
       return { report, mode: 'types', types, usual: usualTypes(types, classes) }
@@ -118,8 +118,7 @@
 
 {#if selection.type || selection.search}<nav class="path" aria-label="Path"><ol><li><a href={link({ type: '', search: '', page: '', sort: '' })}>All types</a></li></ol></nav>{/if}
 <div class="title-line"><h1>{selection.type ? titleOf(selection.type) : selection.search ? 'Search' : 'Data'}</h1>{#if selection.type}<Term iri={selection.type} isIcon />{/if}</div>
-{#if !selection.type && !selection.search}<DataViews {selection} />{/if}
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
+{#if !selection.type && !selection.search}<PageParts {selection} />{/if}
 <form class="search" onsubmit={search}>
   <SearchField id="search" {selection} {data} {navigate} bind:value={entered} label="Search for a name or an identifier" placeholder={selection.type ? 'Name, for example T1*' : 'Name, type or identifier, for example T1*'} onclear={() => selection.search && navigate({ search: '', page: '' })} />
   <Button type="submit" size="field">Search</Button>
@@ -165,7 +164,7 @@
       <p>This context contains no objects of this type.</p>
     {:else}
       {@render actions(result.type)}
-      <p role="status">{counted(result.type.total, 'object')} from {profiles(result.members.graphs)}. This is page {page + 1} of {Math.max(1, Math.ceil(result.type.total / ROWS))}.</p>
+      <p role="status">{counted(result.type.total, 'object')} from {profiles(result.members.graphs)}.</p>
       {#if result.type.parts.length}<p>By type: {#each [...result.type.count ? [{ ...result.type, isSame: true }] : [], ...result.type.parts] as part, i (part.type)}{i ? ', ' : ''}{part.count.toLocaleString('en')} {#if part.isSame}{titleOf(part.type)} without a subtype{:else}<a href={link({ type: part.type, page: '', sort: '' })}>{titleOf(part.type)}</a>{/if}{/each}</p>{/if}
       {const hasTypes = $derived(result.members.types.length > 1)}
       {const names = $derived(namesOfProperties(result.all, terms.mode))}
@@ -181,10 +180,7 @@
             {#if hasDescription}<td class="text">{object.description}</td>{/if}<td><Copy text={object.iri} /></td></tr>
         {/each}
       </Table>
-      <nav class="pages" aria-label="Pages of the table">
-        {#if page > 0}<a href={link({ page: page > 1 ? page - 1 : '' })}>Previous page</a>{/if}
-        {#if result.hasMore}<a href={link({ page: page + 1 })}>Next page</a>{/if}
-      </nav>
+      <Pages {page} size={ROWS} count={result.type.total} unit="object" link={(number) => link({ page: number || '' })} />
     {/if}
   {/snippet}
 </Loader>

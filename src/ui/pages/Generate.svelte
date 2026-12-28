@@ -12,7 +12,6 @@
   import { branchOf, isEdit, readAuthor, startEdit } from '../lib/session.js'
   import * as targets from '../lib/target.js'
   import { openContext, readAvailable, readNames } from '../lib/view.js'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
@@ -109,8 +108,7 @@
 <svelte:head><title>Make a diagram – {selection.dataset} – cimnemom</title></svelte:head>
 <p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagrams' })}>All diagrams</a></p>
 <h1>Make a diagram</h1>
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
-<Loader {load}>
+<Loader {load} title="The data for the diagram did not load">
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
     {#if !may('EDIT')}<p role="status">Your role does not permit this.</p>

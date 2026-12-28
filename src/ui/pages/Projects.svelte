@@ -57,7 +57,7 @@
 {#if task.problem}<Problem error={task.problem} />{/if}
 <div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
 
-<Loader {load}>
+<Loader {load} title="The projects did not load">
   {#snippet children(views)}
     {const shown = $derived(views.filter(({ project }) => hasOld || isOpen(project)))}
     {const facts = $derived([['Type', 'type'], ['Group', 'group'], ['Responsible', 'responsible']].filter(([, name]) => shown.some(({ project }) => project[name])))}

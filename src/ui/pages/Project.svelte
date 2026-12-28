@@ -77,7 +77,7 @@
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
 
 <p><a href={link({ view: 'projects' })}>All projects</a></p>
-<Loader {load}>
+<Loader {load} title="The project did not load">
   {#snippet children(view)}
     {const { project, checks, head, isChangedAfterAgreement, others, names } = $derived(view)}
     {const titleOf = $derived((id) => others.find((other) => other.id === id)?.title ?? 'a project that does not exist now')}

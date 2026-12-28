@@ -59,9 +59,9 @@
     <SearchField id="search" selection={newer} {data} {navigate} bind:value={text} label="Name or identifier" placeholder="Name, type or identifier, for example T1*" />
     <Button type="submit" size="field">Search</Button>
   </form>
-  <Loader load={loadTypes}>{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={newer} />{/if}{/snippet}</Loader>
+  <Loader load={loadTypes} title="The usual types did not load">{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={newer} />{/if}{/snippet}</Loader>
   <div class="tiles">
-    <Loader {load}>
+    <Loader {load} title="Your work did not load">
       {#snippet children({ projects, hasProjects, reviews, report })}
         <section class="tile">
           <h2>Your work</h2>
@@ -96,7 +96,7 @@
     </section>
     <section class="tile">
       <h2>Last changes</h2>
-      <Loader load={loadCommits}>{#snippet children(commits)}
+      <Loader load={loadCommits} title="The last changes did not load">{#snippet children(commits)}
         <ul>{#each commits.slice(0, MOST) as commit (commit.id)}<li><a href={link({ view: 'commit', commit: commit.id })}>{commit.message || `Commit ${commit.id.slice(-8)}`}</a> <span class="quiet">{commit.author}, <Time time={commit.time} /></span></li>{:else}<li>There is no change.</li>{/each}</ul>
         {#if commits.length > MOST}<p><a href={link({ view: 'history' })}>History</a></p>{/if}
       {/snippet}</Loader>

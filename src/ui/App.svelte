@@ -3,6 +3,7 @@
   import { canRetry, query, read, readWithCommit } from './lib/api.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from '@cimnemom/cim'
+  import ContextBar from './parts/ContextBar.svelte'
   import Card from './parts/Card.svelte'
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
@@ -19,7 +20,7 @@
   import { readChangeSets } from './lib/reviews.js'
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { makeTerms } from './lib/terms.svelte.js'
-  import { FIRST, VIEWS, bookOf, keyOf } from './lib/views.js'
+  import { FIRST, VIEWS, bookOf, hasContext, keyOf } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
   const terms = makeTerms()
@@ -181,7 +182,7 @@
   const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(data.base, selection) : null)
   const Page = $derived(files[`./pages/${view.page}.svelte`])
   const current = $derived(data && { ...selection, dataset: data.dataset })
-  // [impl->dsn~ui-version-names~1]
+  // [impl->dsn~ui-version-names~2]
   /** The titles of the projects and the change sets. The page does not wait for them. */
   let titles = $state.raw(NO_TITLES)
   $effect(() => {
@@ -252,13 +253,14 @@
       <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' })}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
+      {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} {navigate} />{/if}
     {/if}
     {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
     <span class="zone quiet">Times: {model.zoneName()}</span>
-    <button type="button" class="help" aria-expanded={hasHelp} onclick={() => { hasHelp = !hasHelp }}>Help</button>
+    <button type="button" class="help" aria-expanded={hasHelp} aria-controls="help" onclick={() => { hasHelp = !hasHelp }}>Help</button>
   </div>
   {#if hasHelp}
-    <section class="editing" aria-label="Help"><p>{view.help}</p>
+    <section class="editing" id="help" aria-label="Help"><p>{view.help}</p>
       <p class="quiet">Names with a dotted line have a description. The key / starts a search.{#if bookOf(selection.view)}{' '}<a href={bookOf(selection.view)} target="_blank" rel="noreferrer">Read more in the book</a>{/if}</p></section>
   {/if}
   {#if data && isEdit(selection) && !isGone}
@@ -280,7 +282,7 @@
     <h1>These changes do not exist now</h1>
     <p>The server keeps changes in its memory until you save them. It deletes them after some time without use, or when it stops. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: FIRST, at: `branch=${selection.into}`, into: '' })}>Show the branch {selection.into}</a></p>
   {:else if needsData && !isLoaded}
-    <h1>The {(selection.at || 'branch=main').replace('=', ' ')} is not loaded</h1>
+    <h1>{versionName(selection.at || 'branch=main', titles)} is not loaded</h1>
     <p>Its data is in the database, but not in the memory of the server. {#if session?.rights.includes('EDIT') || session?.rights.includes('CONFIGURE')}<a href={model.writeSelection({ ...current, view: 'datasets' })}>Load the branch</a>{:else}Ask a modeler to load the branch.{/if}</p>
     {#if selection.calculation}<p>The page shows your calculation after somebody loads the branch. The calculation stays in <a href={link({ view: 'calculations' })}>your calculations</a> until the next start of the server.</p>{/if}
   {:else if needsData && data.problem}
@@ -292,7 +294,7 @@
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
     {#key keyOf(selection)}
-      <div aria-busy={isBusy}><Page selection={current} {data} {navigate} {settings} reload={() => reloads++} /></div>
+      <div aria-busy={isBusy}><Page selection={current} {data} {navigate} {settings} {titles} reload={() => reloads++} /></div>
     {/key}
   {/if}
 </Content>

@@ -11,7 +11,7 @@ export function titlesOf(projects, sets, content = null) {
 }
 
 const MAIN = { OFFICIAL: 'Official data', SCENARIO: 'Scenario data' }
-// [impl->dsn~ui-version-names~1]
+// [impl->dsn~ui-version-names~2]
 /** @param at the version in the address, for example "branch=main" */
 export function versionName(at, { projects, sets, content } = NO_TITLES) {
   const [type, name] = [at.slice(0, at.indexOf('=')), at.slice(at.indexOf('=') + 1)]

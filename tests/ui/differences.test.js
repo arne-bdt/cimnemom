@@ -6,7 +6,7 @@ const [T1, T2, T3] = [1, 2, 3].map((hour) => `2030-01-01T0${hour}:30:00Z`)
 const here = { at: '', mas: [], scenarioTime: T2 }
 const nothing = { at: '', scenarioTime: '', mas: [] }
 
-// [utest->dsn~ui-differences~1]
+// [utest->dsn~ui-differences~2]
 test('the address contains the other state', () => {
   expect(readOther(writeOther({ at: 'branch=a&b', scenarioTime: T1, mas: ['x', 'y'] }))).toEqual({ at: 'branch=a&b', scenarioTime: T1, mas: ['x', 'y'] })
   expect(readOther('')).toEqual(nothing)

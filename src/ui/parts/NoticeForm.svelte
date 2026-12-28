@@ -19,7 +19,7 @@
   }
 </script>
 
-<Loader {load}>
+<Loader {load} title="The notice did not load">
   {#snippet children({ saved })}
     <TextArea labelText="Notice after the login" helperText="Users must confirm this text before they can continue. Without a text, there is no notice." maxlength={5000} bind:value={text} />
     <Button size="small" disabled={text.trim() === saved} on:click={save}>Save the notice</Button>

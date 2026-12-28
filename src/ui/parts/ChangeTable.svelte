@@ -9,6 +9,7 @@
   import { useTerms } from '../lib/terms.svelte.js'
   import { largeChange, showNumber } from '../lib/units.js'
   import ObjectLink from './ObjectLink.svelte'
+  import Pages from './Pages.svelte'
   import Profile from './Profile.svelte'
   import Table from './Table.svelte'
   import Term from './Term.svelte'
@@ -166,9 +167,6 @@
       {/each}
     </Table>
   {/if}
-  <div class="row centered"><span role="status">{!rows.length ? 'No change agrees with this selection.' : rows.length > table.ROWS ? `${(page * table.ROWS + 1).toLocaleString('en')} to ${(page * table.ROWS + visible.length).toLocaleString('en')} of ${counted(rows.length, 'row')}` : counted(rows.length, 'row')}</span>
-    {#if rows.length > table.ROWS}
-      <Button size="small" kind="ghost" disabled={!page} on:click={() => navigate({ page: page > 1 ? String(page - 1) : '' })}>Previous</Button>
-      <Button size="small" kind="ghost" disabled={(page + 1) * table.ROWS >= rows.length} on:click={() => navigate({ page: String(page + 1) })}>Next</Button>
-    {/if}</div>
+  {#if rows.length > table.ROWS}<Pages {page} size={table.ROWS} count={rows.length} open={(number) => navigate({ page: number ? String(number) : '' })} />
+  {:else}<p role="status">{rows.length ? counted(rows.length, 'row') : 'No change agrees with this selection.'}</p>{/if}
 </div>

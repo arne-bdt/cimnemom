@@ -55,11 +55,11 @@ Covers:
 Needs: impl, utest
 
 ### Context Page
-`dsn~ui-context~1`
+`dsn~ui-context~2`
 
 Status: approved
 
-The page reads `/{dataset}/context`. The user selects the authorities, the scenario time, the start and the exchanged version. The page shows these parts:
+The page reads `/{dataset}/context`. The user selects the authorities and the scenario time in the [bar](web-interface.md#bar-with-the-selected-data), and the start and the exchanged version on the page. The page shows these parts:
 
 - The missing models, and the data that needs them.
 - The data that was left out, the reason, and a link that starts from this data.
@@ -254,6 +254,22 @@ Covers:
 
 Needs: impl, utest
 
+### Deletion of a Branch
+`dsn~ui-delete-branch~1`
+
+Status: approved
+
+The list of the branches has the button "Delete" for each branch except `main`. It is visible for a user who can [delete commits](versions.md#delete-data). The page first asks, and names the project and the change set that the deletion ends.
+
+The page then deletes the branch with the parameter `data=true`. If the server answers with the code `in_use`, the page shows a second question. It contains the number of the branches with unsaved changes and the time of their last use. The button is active after the user enters the name of the branch. The page then also sends the parameter `unsaved=true`.
+
+If the user looked at the deleted branch, the page shows the branch `main`.
+
+Covers:
+- `req~ui-delete-branch~1`
+
+Needs: impl, utest
+
 ### Exports in the Web Interface
 `dsn~ui-export~4`
 
@@ -267,11 +283,11 @@ Covers:
 Needs: impl, utest
 
 ### Page for the Comparison
-`dsn~ui-differences~1`
+`dsn~ui-differences~2`
 
 Status: approved
 
-The page "Compare" shows the [differences](contexts.md#differences-between-two-contexts) between the selected data and a second state. The user selects the version, the scenario time and the authority of the second state. The versions also contain the results of the user's calculations.
+The page "Compare" has two parts: one for versions and times, and one for [scenarios](scenarios.md). The first part shows the [differences](contexts.md#differences-between-two-contexts) between the selected data and a second state. The user selects the version, the scenario time and the authority of the second state. The versions also contain the results of the user's calculations.
 
 Without a selection, the second state is the scenario time before the selected one. For a different version, it is the same time.
 

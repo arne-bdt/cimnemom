@@ -1,6 +1,6 @@
 # Three sample projects. Two of them change the same value of one substation, thus the page shows a conflict.
 # The function "nmm" sends a request, and "$service" is the address of the service.
-# [impl->dsn~demo~3]
+# [impl->dsn~demo~4]
 project() { nmm -H "Content-Type: application/json" "$service/demo/projects" -d "$1" -o /dev/null; }
 # Change the grid Belgovia. The parameters are the branch, the deletion and the addition.
 change() {

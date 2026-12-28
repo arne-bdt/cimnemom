@@ -31,7 +31,7 @@ export const placesQuery = ({ namespace, graphs }, object) => `SELECT DISTINCT ?
   ${inGraphs(graphs, `?item ${names(namespace)('DiagramObject.IdentifiedObject')} ${iri(object)} ; ${names(namespace)('DiagramObject.Diagram')} ?diagram OPTIONAL { ?diagram ${names(namespace)('IdentifiedObject.name')} ?name }`)}
 }`
 
-// [impl->dsn~ui-diagram~2]
+// [impl->dsn~ui-diagram~3]
 /**
  * The items of a diagram in the sequence for the drawing. In the result, y always becomes larger from top to bottom, as in the browser.
  * The orientation "negative" has the same direction, and "positive" has the opposite direction.

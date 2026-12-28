@@ -19,11 +19,11 @@
   import { readNames } from '../lib/view.js'
   import Columns from '../parts/Columns.svelte'
   import CsvFiles from '../parts/CsvFiles.svelte'
-  import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import LinkCell from '../parts/LinkCell.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
+  import Pages from '../parts/Pages.svelte'
   import Problem from '../parts/Problem.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
   import Table from '../parts/Table.svelte'
@@ -172,7 +172,6 @@
 
 <nav class="path" aria-label="Path"><ol><li><a href={link({ view: 'objects', type: '', search: '', page: '' })}>All types</a></li><li><a href={link({ view: 'objects', search: '', page: '' })}>{title}</a></li></ol></nav>
 <h1>{title} as a table</h1>
-<ContextForm entries={data.entries} {selection} {navigate} isShort />
 <div aria-live="polite">
   {#if task.text}<InlineLoading description={`${task.text} …`} />{/if}
   {#if ready}<InlineNotification kind="success" lowContrast hideCloseButton focusOnOpen={false} title="Ready" subtitle={ready} />{/if}
@@ -210,7 +209,7 @@
       {:else if !result.objects.length}
         <p>{selection.search ? 'No object was found.' : 'This context contains no objects of this type.'} To add many objects, save the empty file, fill it in a spreadsheet, and import it.</p>
       {:else}
-      <p role="status">{result.isComplete ? '' : 'More than '}{counted(result.objects.length, 'object')}. This is page {page + 1} of {Math.max(1, Math.ceil(result.objects.length / ROWS))}.</p>
+      <p role="status">{result.isComplete ? '' : 'More than '}{counted(result.objects.length, 'object')}.</p>
       <Table label="Objects as a table" columns={['Object', ...result.hasTypes ? ['Type'] : [], ...columns.map((column) => ({ header: columnHeader, property: column.property, source: [...new Set(result.rows.map((row) => row.cells.get(column.property)?.key).filter(Boolean).map(profileOf))], title: labels.get(column.property), scale: scaleFor(result.rows, column), isNumber: isNumeric(column.datatype) }))]}>
         {#each result.rows as row, i (row.object)}
           {const nameField = $derived(canEdit && nameColumn ? row.cells.get(nameColumn.property)?.field : undefined)}
@@ -238,10 +237,7 @@
       {#each columns as column, j (column.property)}{#if column.kind === 'choice'}<datalist id={`choices-${j}`}>{#each result.choices.get(column.range) ?? [] as value (value)}<option value={choiceName(value)}></option>{/each}</datalist>{/if}{/each}
       <datalist id="choices-boolean"><option value="true"></option><option value="false"></option></datalist>
       {#if texts.size}<p class="quiet">Add or cancel your inputs to see a different page.</p>{:else}
-        <nav class="pages" aria-label="Pages of the table">
-          {#if page > 0}<a href={link({ page: page > 1 ? page - 1 : '' })}>Previous page</a>{/if}
-          {#if (page + 1) * ROWS < result.objects.length}<a href={link({ page: page + 1 })}>Next page</a>{/if}
-        </nav>{/if}
+        <Pages {page} size={ROWS} count={result.objects.length} unit="object" link={(number) => link({ page: number || '' })} />{/if}
       {/if}
     {/if}
   {/snippet}

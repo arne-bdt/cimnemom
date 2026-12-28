@@ -54,7 +54,7 @@ export function paint(items, { mode, needsFlow = false, colors, structure, resul
     const flow = result?.flows.find(Boolean)
     const lines = [voltages.length ? [...new Set(voltages.filter(Boolean))].map(kilovolts).join(' / ') : '', hasState(item.symbol) ? item.isOpen ? 'open' : 'closed' : '',
       flow ? `${round(Math.abs(flow.p), 1)} MW, ${round(flow.q, 1)} Mvar${result.origin ? ` (${result.origin})` : ''}` : '',
-      result?.loading ? showLoading(result.loading) : '', perUnit === undefined ? '' : `${round(perUnit, 3)} of the nominal voltage`, hasSupply === false ? 'no supply' : ''].filter(Boolean)
+      result?.loading ? showLoading(result.loading) : '', perUnit === undefined ? '' : voltages.length === 1 ? `${round(perUnit * voltages[0], 1)} kV, ${round(perUnit, 3)} of the nominal voltage` : `${round(perUnit, 3)} of the nominal voltage`, hasSupply === false ? 'no supply' : ''].filter(Boolean)
     const value = mode === 'loading' && result?.loading ? `${round(result.loading.percent)} %` : mode === 'voltage' && perUnit !== undefined && item.symbol !== 'line' ? round(perUnit, 3) : !mode && needsFlow && flow ? `${round(Math.abs(flow.p), 1)} MW` : ''
     return { ...item, voltages, tones: chosen.length ? chosen : ['plain'], lines, value, loading: result?.loading ?? null, perUnit, flow: result?.flows.length === 2 ? result.flows : null }
   })

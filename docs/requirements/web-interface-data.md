@@ -196,6 +196,23 @@ Covers:
 
 Needs: dsn
 
+### Deletion of a Branch in the Browser
+`req~ui-delete-branch~1`
+
+Status: approved
+
+The web interface must let a user with the necessary rights delete a branch with its data. It must ask before the deletion.
+
+If the deletion would destroy changes that other users did not save, the web interface must tell this. It must then ask a second time, and the user must enter the name of the branch.
+
+Rationale: Nobody can undo the deletion. Without this function, an administrator needs the command line.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Exports in the Browser
 `req~ui-export~1`
 
