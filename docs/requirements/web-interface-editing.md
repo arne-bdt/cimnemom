@@ -18,6 +18,27 @@ Covers:
 
 Needs: dsn
 
+### Deletion at All Times of a Study
+`req~ui-study-deletion~1`
+
+Status: approved
+
+If a user deletes an object in a study, the web interface must also delete its values at all other times of the study. All of this must be one commit. "Study" is the new name of a [scenario](../glossary.md).
+
+Before the deletion and before the user saves, the web interface must show the number of these values and times. One undo must bring back everything.
+
+If the user does not have the permission for one of these values, nothing must change, and the user must get the reason. The web interface must not tell about data that the user cannot read.
+
+In a dataset that is not a study, the values at other times must stay.
+
+Rationale: Values without their object are an error in each export and each calculation. The user cannot delete them one time after the other: a week with full hours has 168 times.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~scenarios~1`
+
+Needs: dsn
+
 ### Copy Equipment with Its Parts
 `req~ui-copy~2`
 

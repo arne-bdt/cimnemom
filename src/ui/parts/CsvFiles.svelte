@@ -4,6 +4,7 @@
   import { internalOf, may } from '../lib/access.js'
   import { MAX_STATEMENTS, describeChanges, possibleGaps } from '../lib/changes.js'
   import * as csv from '../lib/csv.js'
+  import { NO_OTHERS, deletionProblem, deletionRule, lockedText, messageEnd, othersText, readOthers } from '../lib/deletion.js'
   import { changeable, defaultTarget, targetsFor } from '../lib/edit.js'
   import { save } from '../lib/files.js'
   import { NO_FILTER } from '../lib/model.js'
@@ -21,7 +22,7 @@
    * @param result    what the page read
    * @param columns   selects the columns of the user, or null for the usual ones
    * @param isBlocked the user has inputs in the table that the import would delete, or the page loads new data
-   * @param send      sends the changes as one commit
+   * @param send      sends the changes as one commit, together with a rule for the other times of a study
    */
   let { selection, data, result, task, run, send, canEdit, columns, isBlocked, isPreview = $bindable(false), onready } = $props()
   const terms = useTerms()
@@ -47,7 +48,7 @@
     return { hasComma, unitOf: hasUnits ? ({ property }) => terms.get(property)?.unit?.text ?? '' : null }
   }
   /** The user selects one type for this file, and sees its columns. Thus the file can contain internal data, but the page tells it. */
-  // [impl->dsn~ui-csv~4]
+  // [impl->dsn~ui-csv~5]
   const internal = $derived(internalOf(result.rows.flatMap((row) => row.sections.filter((section) => section.fields.some((field) => field.before.length)).map((section) => section.profile))))
   const exportFile = () => run('Export', async () => {
     const source = result
@@ -129,19 +130,21 @@
     const { changes, counts, missing, problems } = csv.planOf(now, settings)
     if (problems.length) { preview = { homes, notes: csv.describe(problems) }; return }
     const { context } = source
+    const deleted = now.filter(({ isDeleted }) => isDeleted).map(({ row }) => row.object)
+    const others = deleted.length ? await readOthers(data, context.report, selection.mas, deleted) : NO_OTHERS
     const described = changes.length <= MAX_STATEMENTS ? csv.withNewObjects(await describeChanges(data, changes, { before: context.report.commit, first: 'before' }), now) : null
     const { targets, hasMore } = described ? possibleGaps(described.objects, changes) : { targets: [], hasMore: false }
     const gaps = targets.length ? await readBrokenLinks(context, targets, changes) : NO_GAPS
     await terms.load([...new Set([...missing.keys(), ...described ? changes.map(({ property }) => property) : []])])
-    preview = { homes, changes, counts, missing, described, gaps, hasMore }
+    preview = { homes, changes, counts, missing, described, gaps, hasMore, deleted, others }
   }
   const answer = (key, graph) => { if (preview.homes.get(key) !== graph) run('Calculate the preview', () => show(new Map([...preview.homes, [key, graph]]))) }
 
   const apply = () => run('Add to your changes', async () => {
-    const { changes, counts } = preview
+    const { changes, counts, deleted, others } = preview
     const text = textFor(counts)
-    await send(result, changes, `Import a table of the type ${typeName}: ${text}`).catch((error) => {
-      throw error.code === 'too_large' ? new Error('The file contains too many changes for the service. Divide it into smaller files. Nothing changed.') : error
+    await send(result, changes, `Import a table of the type ${typeName}: ${text}${messageEnd(others)}`, deletionRule(deleted, others.graphs)).catch((error) => {
+      throw error.code === 'too_large' ? new Error('The file contains too many changes for the service. Divide it into smaller files. Nothing changed.') : deleted.length ? deletionProblem(error, data.entries) : error
     })
     if (counts.added) csv.rememberFile(place, opened.text)
     close()
@@ -181,12 +184,13 @@
     {const { counts, missing } = $derived(preview)}
     <ul class="counts" aria-label="Numbers of the preview">{#each [['new', counts.added], ['changed', counts.changed], ['deleted', counts.deleted], ['equal', counts.equal]] as [word, count] (word)}<li class={[word, !count && 'none']}><strong>{count.toLocaleString('en')}</strong> {word}</li>{/each}</ul>
     {#if counts.values}<p class="problem">Empty cells delete {counted(counts.values, 'value')}.</p>{/if}
+    {#if preview.others.isStudy}<p class="problem">The file deletes {counted(counts.deleted, 'object')} in the selected context. {lockedText(preview.others, counts.deleted) || othersText(preview.others, counts.deleted)}</p>{/if}
     {#if missing.size}{const labels = $derived(namesOfProperties([...missing.keys()], terms.mode))}<p class="problem">The schema makes these values of the new objects necessary: {[...missing].map(([property, count]) => `${labels.get(property)} (absent in ${count.toLocaleString('en')})`).join(', ')}. You can add them later.</p>{/if}
     {#if opened.warning}<p class="problem" role="alert">{opened.warning}</p>{/if}
     <BrokenLinks {selection} {...preview.gaps} hasMore={preview.hasMore} />
   {/if}
   <div class="row">
-    {#if preview.changes?.length}<Button size="small" disabled={Boolean(task.text)} on:click={apply}>Add to your changes</Button>{/if}
+    {#if preview.changes?.length}<Button size="small" disabled={Boolean(task.text) || preview.others.locked.length > 0} on:click={apply}>Add to your changes</Button>{/if}
     <Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={close}>{preview.changes?.length !== 0 ? 'Cancel' : 'Close'}</Button>
     {#if preview.changes?.length === 0}<p class="reason" role="status">The file changes nothing.</p>{/if}
   </div>

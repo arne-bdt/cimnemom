@@ -75,7 +75,7 @@ describe('the form', () => {
   })
 })
 
-// [utest->dsn~ui-form-changes~1]
+// [utest->dsn~ui-form-changes~2]
 describe('the changes of a form', () => {
   const change = (entered, more) => edit.formChanges('urn:b', form(more), new Map(Object.entries(entered).map(([key, value]) => [key.replace(/^(\w+) /, (_, p) => `${p === 'EQ' ? EQ : SSH} ${CIM}`), value])), more?.facts ?? facts)
   it('are empty if the user changed nothing', () => {

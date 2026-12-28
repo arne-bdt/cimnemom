@@ -161,9 +161,9 @@
     await send(result, changes, `Change ${counted(count, 'object')} of the type ${localName(selection.type)}`)
     ready = `${counted(count, 'object has', 'objects have')} new values in your copy. Other users see them after you save your changes.`
   })
-  async function send(result, changes, message) {
+  async function send(result, changes, message, rule = '') {
     const version = new URLSearchParams(model.versionParameters(selection.at))
-    await sendChanges(data.base, selection.at.slice('branch='.length), await withInformation(data.base, version, changes, result.context.report.models), { author: readAuthor(), message, expected: result.context.report.commit })
+    await sendChanges(data.base, selection.at.slice('branch='.length), await withInformation(data.base, version, changes, result.context.report.models), { author: readAuthor(), message, expected: result.context.report.commit, rule })
     texts = new Map()
     reload()
   }

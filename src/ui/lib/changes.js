@@ -201,9 +201,12 @@ export function possibleGaps(objects, changes) {
 }
 
 
-/** Send statements to a branch. The server rejects them if a different client changed the branch after the user read it. */
-export const sendChanges = (base, branch, changes, options = {}) => changes.length
-  ? change(`${base}/update?${new URLSearchParams({ branch })}`, { body: updateOf(changes), type: 'application/sparql-update', ...options }) : null
+/**
+ * Send statements to a branch. The server rejects them if a different client changed the branch after the user read it.
+ * The option "rule" is a second part of the same update, for changes that are too long as statements.
+ */
+export const sendChanges = (base, branch, changes, { rule = '', ...options } = {}) => changes.length || rule
+  ? change(`${base}/update?${new URLSearchParams({ branch })}`, { body: [updateOf(changes), rule].filter(Boolean).join(' ;\n'), type: 'application/sparql-update', ...options }) : null
 
 export const merge = (base, into, from, options = {}) =>
   change(`${base}/version/merge`, { body: JSON.stringify({ into, from }), type: 'application/json', ...options })

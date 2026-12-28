@@ -5,7 +5,7 @@ import { readCell, readLines, tableChanges, textOf, writeCell } from './table.js
 
 /** CSV files with the objects of one type: the export, and the import with new, changed and deleted objects. */
 
-// [impl->dsn~ui-csv~4]
+// [impl->dsn~ui-csv~5]
 const [IDENTIFIER, ACTION, TYPE, DELETE] = ['Identifier', 'Action', 'Type', 'delete']
 /** The first cell of a line with the units. The import ignores this line. */
 const UNIT = 'Unit'

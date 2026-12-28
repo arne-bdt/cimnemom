@@ -13,6 +13,12 @@ export function placeOf(graph, entries) {
   const [, kind = '', profile = '', owner = ''] = GRAPH.exec(graph) ?? []
   return { graph, kind: kind === 'model' ? 'grid' : kind, profile: entry?.data.profile ?? profile, authority: entry?.data.mas ? showAuthority(entry.data.mas) : owner, time: entry?.data.scenarioTime ?? '', applies: entry?.applies ?? null }
 }
+/**
+ * The different times of some places. Data without an end has none, because it applies to all times after its start.
+ * @param places the results of placeOf
+ */
+export const timesOf = (places) => [...new Set(places.map(({ applies, time }) => applies && !applies.until ? '' : time || applies?.from).filter(Boolean))].sort()
+
 /** For example "SSH of North" */
 export const dataText = ({ profile, kind, authority }) => `${profile}${kind === 'grid' ? '' : ` (${kind})`}${authority ? ` of ${authority}` : ''}`
 

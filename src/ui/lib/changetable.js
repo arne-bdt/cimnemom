@@ -1,8 +1,8 @@
 import { localName, profileOf } from '@cimnemom/cim'
 import { hasSum } from './differences.js'
 import { showPeriod } from './model.js'
-import { namesOfProperties, readable } from './names.js'
-import { dataText, partsOf } from './places.js'
+import { counted, namesOfProperties, readable } from './names.js'
+import { dataText, partsOf, timesOf } from './places.js'
 import { isNumeric, scaleOf, showNumber } from './units.js'
 
 /** The table of the changes: rows, filter, sequence and totals. */
@@ -99,6 +99,25 @@ export const linesOf = (objects, places, mode) => partsOf(countsOf(objects), (gr
   const end = ends.includes(undefined) || ends.includes(null) ? undefined : ends.sort().at(-1)
   return { data, text, period: !times.length ? '' : own.length === 1 ? showPeriod(times[0]) : `at ${own.length} times ${showPeriod({ from: start, until: end })}` }
 })
+
+// [impl->dsn~ui-study-deletion~1]
+/**
+ * How many values and times the deleted objects concern, or an empty text. For one graph, the other lines are sufficient.
+ * An object is deleted if the profile that creates it does not contain it now.
+ */
+export function deletedText(objects, places) {
+  const isDeleted = ({ state }) => state === 'deleted'
+  const gone = new Set(objects.filter((object) => isDeleted(object) && profileOf(object.home) === profileOf(object.graph)).map(({ iri }) => iri))
+  const own = objects.filter((object) => isDeleted(object) && gone.has(object.iri))
+  const graphs = [...new Set(own.map(({ graph }) => graph))]
+  if (graphs.length < 2) return ''
+  const always = graphs.filter((graph) => !timesOf([places.get(graph)]).length)
+  const countIn = (list) => own.filter(({ graph }) => list.includes(graph)).reduce((sum, object) => sum + valuesOf(object).reduce((all, { before }) => all + before.length, 0), 0)
+  const timed = graphs.filter((graph) => !always.includes(graph))
+  const parts = [...timed.length ? [`${counted(countIn(timed), 'value')} at ${counted(timesOf(timed.map((graph) => places.get(graph))).length, 'time')}`] : [],
+    ...always.length ? [`${counted(countIn(always), 'value')} for all times`] : []]
+  return `${counted(gone.size, 'object is', 'objects are')} deleted, with ${parts.join(' and ')}.`
+}
 
 /** The total of each property with a useful sum, in one graph, and the largest change */
 export function totalsOf(objects, measures) {

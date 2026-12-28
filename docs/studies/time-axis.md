@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This concept describes tables, diagrams and forms that show and change the values of a study at all its times. An agent wrote it. It is not a specification. Step VT1 is [complete](../design/web-interface-data.md#critical-times). The page [Loadings and voltages](../design/web-interface-data.md#loadings-and-voltages) replaces step VT8. Nothing else is in the code. All other content is a **proposal**, except the [idea of the project owner](#the-idea-of-the-project-owner).
+This concept describes tables, diagrams and forms that show and change the values of a study at all its times. An agent wrote it. It is not a specification. All content is a **proposal**, except the [idea of the project owner](#the-idea-of-the-project-owner) and the answers in the [open questions](#open-questions). The table of the [steps](#steps) tells what is complete.
 
 "Study" is the new name of a scenario. See the concept for [master data and studies](master-data-and-scenarios.md).
 
@@ -191,6 +191,8 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | VT7 | View F | See if a version is better, and when | M | VT1, VT4 |
 | VT8 (complete) | The page [Loadings and voltages](../design/web-interface-data.md#loadings-and-voltages) reads all loadings from the data. The modules do not change | See which object is near its limit | M | VT1 |
 
+**Complete:** the [deletion of an object](../design/web-interface-editing.md#deletion-at-all-times-of-a-study) in a study also deletes its values at all other times (question 5). This part does not need a step of the table.
+
 VT1 to VT3 have the largest benefit for their size. The absence of time controls in master data belongs to step TY4 of the concept for [master data and studies](master-data-and-scenarios.md#steps).
 
 ## Open questions
@@ -201,7 +203,7 @@ VT1 to VT3 have the largest benefit for their size. The absence of time controls
 | 2 | Which view of many objects is the first one in a study: at one time, or over time? | At one time, as today. After that, the last choice of the user |
 | 3 | What does an hour show if the data has quarter hours? | The value at the full hour with the mark ▲. For results, the worst quarter hour. A mean is a number that is not in the data |
 | 4 | Is the default of the form "only this time"? | Yes. For a new object, all times, because an object without operating data is an error |
-| 5 | Must the deletion of an object in a study also delete its values at all times? This changes the approved item `dsn~ui-form-changes~1` | Yes. Today, the values of the other times stay without their object |
+| 5 | Must the deletion of an object in a study also delete its values at all times? | **Decided:** yes. This is complete, see [Steps](#steps) |
 | 6 | Does an outage also open switches, or set a power to zero? | No. A rule can report a machine that is not in service but has a power |
 | 7 | Is a planned outage always in SSH in your work, or also in a schedule of the network code profiles? | Start with SSH. Show the schedules when there is real data |
 | 8 | Must the modules report loadings below the limit? | No. A page reads them from the data |

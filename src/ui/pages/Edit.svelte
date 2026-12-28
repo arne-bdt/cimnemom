@@ -1,8 +1,9 @@
 <script>
-  import { Button, Checkbox, InlineNotification, Search, Select, SelectItem } from 'carbon-components-svelte'
+  import { Button, Checkbox, InlineLoading, InlineNotification, Search, Select, SelectItem } from 'carbon-components-svelte'
   import { whoChangesProfile } from '../lib/access.js'
   import { query } from '../lib/api.js'
   import { sendChanges } from '../lib/changes.js'
+  import * as deletion from '../lib/deletion.js'
   import * as edit from '../lib/edit.js'
   import { withFirstData, withInformation } from '../lib/firstdata.js'
   import * as model from '../lib/model.js'
@@ -124,17 +125,18 @@
     ofTargets = new Map()
   }
 
-  async function send(result, changes, message, next) {
+  /** @param others what a deletion also removes at the other times of a study */
+  async function send(result, changes, message, next, others = null) {
     isBusy = true
     problem = null
     try {
       const version = new URLSearchParams(model.versionParameters(selection.at))
-      await sendChanges(data.base, branch, await withInformation(data.base, version, changes, result.models), { author: readAuthor(), message, expected: result.context.report.commit })
+      await sendChanges(data.base, branch, await withInformation(data.base, version, changes, result.models), { author: readAuthor(), message, expected: result.context.report.commit, rule: others ? deletion.deletionRule([selection.object], others.graphs) : '' })
       clear()
       navigate({ ...model.NO_DETAILS, ...next })
       reload()
     } catch (error) {
-      problem = error.code === 'precondition_failed' ? new Error('The data changed after you opened this form, for example in a different window. Open the form again.') : error
+      problem = error.code === 'precondition_failed' ? new Error('The data changed after you opened this form, for example in a different window. Open the form again.') : others ? deletion.deletionProblem(error, data.entries) : error
     }
     isBusy = false
   }
@@ -201,28 +203,38 @@
             onadd={addTarget} onremove={removeTarget} onkeep={(target) => changeTarget(target, { isRemoved: false })} onenter={(target, pairs) => changeTarget(target, { entered: new Map([...inputsOf(target), ...pairs]) })} onforget={forgetIn} />
         {/if}
         {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => labels.get(field.property)).join(', ')}. You can add them later.</p>{/if}
-        {#if problem}<Problem error={problem} title="Your values were not added" />{/if}
+        {#if problem && !isDeleting}<Problem error={problem} title="Your values were not added" />{/if}
         {const reason = $derived(form.problemCount ? `Correct ${counted(form.problemCount, 'value')} first.` : form.allChanges.length ? '' : isNew ? 'Select the working data for the new object first.' : 'You changed no value.')}
         <div class="row">
           <Button disabled={isBusy || form.problemCount > 0 || !form.allChanges.length} on:click={() => send(result, form.allChanges, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}${form.series.changes.length ? ' and its series' : ''}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Add to your changes'}</Button>
           <Button kind="secondary" disabled={isBusy} on:click={() => { clear(); navigate(isNew ? { ...model.NO_DETAILS, view: 'objects', type: selection.type } : { view: 'object' }) }}>Cancel</Button>
-          {#if !isNew && !isDeleting && !form.list.some((section) => section.isLocked)}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { isDeleting = true }}>Delete the object …</Button>{/if}
+          {#if !isNew && !isDeleting && !form.list.some((section) => section.isLocked)}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { problem = null; isDeleting = true }}>Delete the object …</Button>{/if}
           {#if reason}<p class="reason" role="status">{reason}</p>{/if}
           {#if !isNew && form.list.some((section) => section.isLocked)}<p class="reason">You cannot delete the object, because internal data also contains it.</p>{/if}
         </div>
         {#if isDeleting}
           {const own = $derived(form.series.isLocked || !isWithTargets ? [] : result.series.targets)}
           {const links = $derived(result.links - own.length)}
+          <!-- Many grids and times need several queries. Thus only a deletion reads the other times. -->
+          {#await deletion.readOthers(data, result.context.report, selection.mas, [selection.object])}
+            <InlineLoading description="Read the values at the other times …" />
+          {:then others}
+          {const locked = $derived(deletion.lockedText(others))}
           <InlineNotification kind="warning" lowContrast hideCloseButton title={`Delete ${result.name || 'this object'}?`}
-            subtitle={`This deletes its values in ${counted(new Set(result.facts.map((fact) => fact.graph)).size, 'graph')} of this context. ${links ? `${counted(links, 'link')} to this object ${links === 1 ? 'stays, and it is' : 'stay, and they are'} then incorrect.` : own.length ? 'No other object refers to it after that.' : 'No other object refers to it.'}`} />
+            subtitle={locked || `This deletes its ${counted(result.facts.filter(({ property }) => property !== TYPE).length, 'value')} in ${counted(new Set(result.facts.map((fact) => fact.graph)).size, 'graph')} of this context. ${deletion.othersText(others)}${others.isStudy ? ' ' : ''}${links ? `${counted(links, 'link')} to this object ${links === 1 ? 'stays, and it is' : 'stay, and they are'} then incorrect.` : own.length ? 'No other object refers to it after that.' : 'No other object refers to it.'}`} />
           {#if result.series.targets.length}
             {#if form.series.isLocked}<p class="locked" role="status">{counted(result.series.targets.length, 'target')} of time series for this object {result.series.targets.length === 1 ? 'stays' : 'stay'}. {whoChangesProfile([form.series.profile])}</p>
             {:else}<Checkbox bind:checked={isWithTargets} labelText={`Also delete the ${result.series.targets.length === 1 ? 'target' : `${result.series.targets.length} targets`} of time series for this object`} />{/if}
           {/if}
+          {#if problem}<Problem error={problem} title="The object was not deleted" />{/if}
           <div class="row">
-            <Button kind="danger" disabled={isBusy} on:click={() => send(result, [...result.facts.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), ...own.flatMap(connected.removalOf)], `Delete ${localName(result.type)} ${result.name}${own.length ? ' and its series' : ''}`, { view: 'changes' })}>Delete</Button>
-            <Button kind="secondary" on:click={() => { isDeleting = false }}>Keep the object</Button>
+            <Button kind="danger" disabled={isBusy || Boolean(locked)} on:click={() => send(result, [...result.facts.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), ...own.flatMap(connected.removalOf)], `Delete ${localName(result.type)} ${result.name}${own.length ? ' and its series' : ''}${deletion.messageEnd(others)}`, { view: 'changes' }, others)}>Delete</Button>
+            <Button kind="secondary" on:click={() => { problem = null; isDeleting = false }}>Keep the object</Button>
           </div>
+          {:catch error}
+            <Problem {error} title="The values at the other times did not load" />
+            <div class="row"><Button kind="secondary" on:click={() => { isDeleting = false }}>Keep the object</Button></div>
+          {/await}
         {/if}
       {/if}
     {/snippet}

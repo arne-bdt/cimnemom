@@ -36,6 +36,7 @@
   const visible = $derived(rows.slice(page * table.ROWS, (page + 1) * table.ROWS))
   const lines = $derived(table.linesOf(found, result.places, terms.mode))
   const totals = $derived(table.totalsOf(found, measures))
+  const deleted = $derived(table.deletedText(found, result.places))
   const isOneData = $derived(new Set(found.map(({ graph }) => graph)).size < 2)
   const hasPlaces = $derived(new Set([...new Set(allRows.map(({ object }) => object.graph))].map(placeText)).size > 1)
   const LINES = 5
@@ -111,6 +112,7 @@
   <p><strong>{counted(new Set(found.map(({ iri }) => iri)).size, 'object')} changed{table.isFiltered(filter) ? ' in this selection' : ''}.</strong>
     {#if isPartial}The numbers contain only the data that you can see.{/if}</p>
   <ul class="facts-list">
+    {#if deleted}<li>{deleted}</li>{/if}
     {#each isAllLines ? lines : lines.slice(0, LINES) as line (line.data)}<li>{line.data}: {line.text}. {#if line.period}<span class="quiet">The data applies {line.period}.</span>{/if}</li>{/each}
     {#if lines.length > LINES && !isAllLines}<li><button type="button" class="plain" onclick={() => { isAllLines = true }}>Show {lines.length - LINES} more</button></li>{/if}
     {#if totals.length > table.MAX_TOTALS}<li>There are {totals.length} totals. Select the data or a property to see them.</li>

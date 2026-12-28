@@ -12,7 +12,7 @@ const HEADER = 'cimnemom-left-out-internal'
 // [utest->dsn~internal-profiles~1]
 // [utest->dsn~ui-export~6]
 // [utest->dsn~ui-copy~3]
-// [utest->dsn~ui-csv~4]
+// [utest->dsn~ui-csv~5]
 test('internal data stays in the system until a user selects it', async ({ page, browserName }) => {
   const session = await (await page.request.get('/session')).json()
   test.skip(session.login || !session.internalProfiles.includes(PROFILE), `This test needs NMM_INTERNAL_PROFILES=${PROFILE}, and no login.`)

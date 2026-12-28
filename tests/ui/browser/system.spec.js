@@ -1064,7 +1064,7 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-csv~4]
+// [utest->dsn~ui-csv~5]
 test('a user can add, change and delete objects with a CSV file', async ({ page, browserName }) => {
   const { problems, dataset, table, files } = start(page, `csv-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })

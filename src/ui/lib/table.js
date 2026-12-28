@@ -100,7 +100,7 @@ export function tableChanges(rows, texts, choices) {
   return { changes, problems }
 }
 
-// [impl->dsn~ui-csv~4]
+// [impl->dsn~ui-csv~5]
 /**
  * The lines of a CSV file or of cells from a spreadsheet. The separator is the one of the characters comma, semicolon and tab that the first line contains.
  * A line has the same number as in a spreadsheet, thus an empty line also counts.
