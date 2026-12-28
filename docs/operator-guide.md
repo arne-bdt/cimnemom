@@ -310,7 +310,7 @@ The history grows with each import, and the server deletes no saved version auto
 
 - **Unload a branch** on the page "Datasets and branches". This makes memory free and deletes nothing. A user can load it again.
 - **Delete a scenario or a dataset** on the page "Scenarios". This deletes all its versions. Only a backup can bring them back.
-- **Delete a branch with its data.** The web interface does not have this function. The versions that other branches use stay:
+- **Delete a branch with its data** on the page "Datasets and branches". The versions that other branches use stay. The same step for a script:
 
 ```text
 curl -X DELETE "http://localhost:8080/study/version/branches/draft?data=true"

@@ -1574,8 +1574,32 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(parts.getByRole('row')).toHaveCount(9)
     await expect(parts).toContainText('patl for Second')
     await expect(page.getByText('Also copy the values from 2 models of other scenario times')).toBeVisible()
+    // [utest->dsn~ui-path~1]
+    // The page loads the new object with the old data and then with the new data. Here, the new data comes while the page asks for the way to the object.
+    // The line of the way must keep its space. Otherwise the page moves below the pointer, and a click has no effect.
+    const [asksForWay, asksAgain] = [Promise.withResolvers(), Promise.withResolvers()]
+    const facts = []
+    await page.route('**/session?*', async (route) => { await asksForWay.promise; await route.continue() })
+    await page.route(`**/${dataset}/sparql?*`, async (route) => {
+      const body = route.request().postData()
+      if (body.startsWith('SELECT ?graph ?property ?value WHERE')) {
+        const isAgain = facts.push(body) > 1 && body === facts[0]
+        if (isAgain) asksAgain.resolve()
+        if (body !== facts[0]) { asksForWay.resolve(); await asksAgain.promise }
+      }
+      // The page stopped the first query for the way in the meantime.
+      await route.continue().catch(() => {})
+    })
+    await page.evaluate(() => {
+      window.linesOfPath = new Set()
+      const look = () => { if (document.querySelector('main h1')?.textContent === 'Second') window.linesOfPath.add(document.querySelectorAll('nav.path').length); requestAnimationFrame(look) }
+      look()
+    })
     await button('Copy 9 objects').click()
     await expect(heading('Second')).toBeVisible()
+    await expect(page.locator('nav.path').getByRole('link')).toHaveCount(3)
+    expect(await page.evaluate(() => [...window.linesOfPath])).toEqual([1])
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
     await expect(page.getByRole('main').getByRole('link', { name: 'Second', exact: true })).toHaveCount(2)
     await page.getByText('Add a part').click()
     await page.getByRole('list').getByRole('link', { name: 'Power transformer end', exact: true }).first().click()
@@ -1628,7 +1652,8 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await area('Calculations')
     await page.getByRole('link', { name: 'Your calculations', exact: true }).click()
     await expect(heading('Your calculations')).toBeVisible()
-    const row = table('Your calculations').getByRole('row').nth(1)
+    // Without a login, the list also contains the calculations of the other tests.
+    const row = table('Your calculations').getByRole('row').filter({ hasText: dataset }).first()
     await expect(row).toContainText(/^Capacity for connections.*successful.*Discard.*0:00:\d\d/)
     await page.getByLabel('Status', { exact: true }).selectOption('failed')
     await expect(page.getByText('No calculation has this status.')).toBeVisible()

@@ -277,6 +277,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R539 | 2026-12-28 | The quality goals contain the size. There is no target value. | Two approved items already require this. A number is a decision of the project owner. | [Quality goals](arc42/01-introduction-and-goals.md#quality-goals), Q44 |
 | R540 | 2026-12-28 | The roadmap names more open parts of M1 to M5 and M7. Its order stays the same. | A comparison with the requirements list found parts that were neither complete nor named. | [Roadmap](roadmap.md) |
 | R541 | 2026-12-28 | A request that the client ends too early is a normal message in the log, and not an error. | Each closed page made an entry with the level `ERROR`, thus real errors were difficult to see. | `dsn~health~1` |
+| R505 | 2026-12-28 | While newer data loads, the page of an object keeps the line with the way to the object. A new browser test sets the sequence of the requests. | The line disappeared for a moment, and the page moved below the pointer. Firefox then ignored the click. | `dsn~ui-path~1` |
 
 ## Questions
 
@@ -303,3 +304,4 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | Q41 | 2026-12-27 | When must cimnemom support CGMES 2.4.15 completely, and how: with a conversion at import, or with a second set of schemas and rules? | The [roadmap](roadmap.md#cgmes-2-4-15) tells what operates. Nothing changes before your answer. |
 | Q43 | 2026-12-28 | The only complete manual for users is the page "Work with cimnemom" in the book. Must it move to the product, for example to the help of the pages? | It stays in the book. The help of each page links to it. |
 | Q44 | 2026-12-28 | Which size and which number of users must cimnemom support, as a target with numbers? An example is one national grid with 96 times each day and 30 users. | The [quality requirements](arc42/10-quality.md) contain only measurements. |
+| Q45 | 2026-12-28 | Three questions about [internal profiles](design/login.md#internal-profiles). Can this term go into the glossary? Must a user also select internal data for a CSV file or a report file? Is the strict rule for merges (R496) correct for you? | The term is only in the documents about this function. The page shows a notice for these files. The strict rule applies. |

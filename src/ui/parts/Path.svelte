@@ -18,14 +18,17 @@
       if (signal.aborted) return
       if (!names.has(next)) break
       found.unshift(names.get(next))
-      path = [...found]
+      // While newer data loads, the page keeps the complete way and does not start with a part of it again.
+      if (found.length > path.length) path = [...found]
       next = containerOf(readFacts(rows, context.classes).groups.flatMap(({ properties }) => properties.flatMap(({ property, values }) => values.map((value) => ({ property, value })))))
     }
+    path = found
   }
   $effect(() => {
     const request = new AbortController()
-    // Without the path, the page is still complete.
-    read(object, request.signal).catch(() => {}).finally(() => { if (!request.signal.aborted) isReading = false })
+    const done = () => { if (!request.signal.aborted) isReading = false }
+    // Without the path, the page is still complete. If newer data stops the queries, the next queries come with this data.
+    read(object, request.signal).then(done, (error) => { if (error.name !== 'AbortError') done() })
     return () => request.abort()
   })
 </script>
