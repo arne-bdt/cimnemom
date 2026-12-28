@@ -33,6 +33,13 @@ it('does not give two examples to one worker', async () => {
   await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS)
 })
 
+it('keeps only one worker after two examples at the same time', async () => {
+  const runs = [start(), FakeWorker.last, start(), FakeWorker.last]
+  for (const worker of [runs[1], runs[3]]) worker.onmessage({ data: { result: 1 } })
+  await Promise.all([runs[0], runs[2]])
+  expect([runs[1].stopped, runs[3].stopped]).toEqual([false, true])
+})
+
 it('has a separate limit for the sample data', async () => {
   const run = start()
   const check = expect(run).rejects.toMatchObject({ type: 'time-limit', message: expect.stringContaining('sample data') })

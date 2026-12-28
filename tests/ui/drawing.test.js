@@ -122,6 +122,43 @@ describe('the results of a power flow', () => {
   })
 })
 
+// [utest->dsn~ui-results~3]
+describe('the parts of a drawing', () => {
+  const colors = new Map([[380, 'v2'], [110, 'v6']])
+  const item = (object, symbol, more) => ({ id: object, object, symbol, points: [[0, 0]], ...more })
+  const results = { results: new Map([['line', { loading: { percent: 85, value: 850, limit: 1000, unit: 'A', count: 2, isNominal: true }, flows: [{ p: -120.04, q: 3 }, { p: 121, q: -2 }], origin: 'calculated from the voltages' }], ['load', { flows: [null], voltage: 0.93 }]]),
+    voltageAt: (object) => object === 'breaker' ? 1.06 : undefined }
+  const supply = { hasSupply: (object) => object !== 'breaker' }
+  const all = [item('line', 'line'), item('trafo', 'transformer2'), item('breaker', 'breaker', { isOpen: true }), item('load', 'load'), item(undefined, 'text')]
+  const draw = (mode, more = {}) => paint.paint(all, { mode, colors, structure: structure(), results, supply, ...more })
+  const show = (mode, more) => draw(mode, more).map(({ tones, value }) => [tones.join(' '), value])
+  it('have the color of the mode, and its value', () => {
+    expect(show('')).toEqual([['v2', ''], ['v2 v6', ''], ['v6', ''], ['v6', ''], ['plain', '']])
+    expect(show('', { needsFlow: true })[0]).toEqual(['v2', '120.0 MW'])
+    expect(show('loading')).toEqual([['load3', '85 %'], ['plain', ''], ['plain', ''], ['plain', ''], ['plain', '']])
+    expect(show('voltage')).toEqual([['plain', ''], ['plain', ''], ['high2', '1.060'], ['low2', '0.930'], ['plain', '']])
+    expect(show('supply').map(([tones]) => tones)).toEqual(['v2', 'v2 v6', 'dead', 'v6', 'plain'])
+  })
+  it('have a text that names the state, the origin and the limit', () => {
+    const [line, trafo, breaker, load, title] = draw('').map(({ lines }) => lines)
+    expect(line).toEqual(['380 kV', '120.0 MW, 3.0 Mvar (calculated from the voltages)', '85 %: 850 A of 1,000 A, permanent limit (PATL), the lowest of 2, calculated with the nominal voltage'])
+    expect(trafo).toEqual(['380 kV / 110 kV'])
+    expect(breaker).toEqual(['110 kV', 'open', '116.6 kV, 1.060 of the nominal voltage', 'no supply'])
+    expect(load).toEqual(['110 kV', '102.3 kV, 0.930 of the nominal voltage'])
+    expect(title).toEqual([])
+  })
+  it('are also visible without results', () => {
+    for (const mode of ['', 'loading', 'voltage', 'supply']) expect(draw(mode, { results: null, supply: null }).every(({ tones, value }) => tones.length && tones[0] !== 'dead' && value === '')).toBe(true)
+  })
+  it('have the symbol, the name and the state of the object', () => {
+    const classes = readClasses([mark('Breaker')])
+    const found = new Map([['breaker', { type: `${CIM}Breaker`, name: 'B1' }], ['line', { type: `${CIM}ACLineSegment`, name: 'L1' }]])
+    const items = [item('breaker', ''), item('line', '', { points: [[0, 0], [1, 1]] }), item('unknown', ''), item('breaker', '', { text: 'My title' })]
+    const described = paint.describe(items, found, classes, structure(['breaker', 'Switch.open', 'true']))
+    expect(described.map(({ symbol, name, isOpen }) => [symbol, name, isOpen])).toEqual([['breaker', 'B1', true], ['line', 'L1', false], ['dot', '', false], ['text', 'My title', true]])
+  })
+})
+
 // [utest->dsn~ui-flow~1]
 describe('the direction of a power flow', () => {
   const drawing = (power, points = [[0, 0], [100, 0]]) => [{ id: 'l', object: 'line', points, flow: [{ p: power, q: 0 }, { p: -power, q: 0 }] }, { id: 's', object: 'source', points: [[-5, 0]] }, { id: 't', object: 'trafo', points: [[105, 0]] }]

@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { hasSum, isSameState, missingTexts, namesOfStates, readOther, selectionOf, sortGroups, writeOther } from '../../src/ui/lib/differences.js'
+import { afterEach, expect, test, vi } from 'vitest'
+import { hasSum, headersOf, isGroup, readDifferences, isSameState, missingTexts, namesOfStates, readOther, selectionOf, sortGroups, writeOther } from '../../src/ui/lib/differences.js'
 
 const entry = (scenarioTime, mas = 'a') => ({ kind: 'grid', period: false, data: { scenarioTime, mas } })
 const [T1, T2, T3] = [1, 2, 3].map((hour) => `2030-01-01T0${hour}:30:00Z`)
@@ -32,4 +32,23 @@ test('a group tells what is different', () => {
   expect(sortGroups([group('VALUE', 'cgmes:model:SV', 'x#a'), group('VALUE', 'cgmes:model:SSH', 'x#b'), group('NEW', 'cgmes:model:SV', 'x#c')]).map(({ name }) => name)).toEqual(['x#c', 'x#b', 'x#a'])
   expect([hasSum({ sum: 1 }, { symbol: 'W' }), hasSum({ sum: 1 }, { symbol: 'V' }), hasSum({}, { symbol: 'W' })]).toEqual([true, false, false])
   expect(missingTexts([{ graph: 'cgmes:model:SV', state: 'MISSING' }, { graph: 'cgmes:model:EQ', state: 'SAME' }], 'this', 'that')).toEqual(['Only that contains data of SV.'])
+})
+
+afterEach(() => vi.unstubAllGlobals())
+test('the page asks for one part of a group in the two states', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"groups":[]}')))
+  const other = { ...here, at: 'branch=a&b', scenarioTime: T1 }
+  await readDifferences('/g', here, other, null, 0)
+  await readDifferences('/g', here, other, { graph: 'cgmes:model:SV', kind: 'VALUE', name: 'x#a' }, 2)
+  const [all, part] = fetch.mock.calls.map(([path]) => new URL(path, 'http://x').searchParams)
+  expect([all.get('scenarioTime'), all.has('graph')]).toEqual([T2, false])
+  // The other state is one value, and its own parameters do not mix with those of the page.
+  expect(Object.fromEntries(new URLSearchParams(all.get('with')))).toEqual({ branch: 'a&b', scenarioTime: T1 })
+  expect(['graph', 'kind', 'name', 'offset', 'limit'].map((name) => part.get(name))).toEqual(['cgmes:model:SV', 'VALUE', 'x#a', '200', '100'])
+})
+test('the address selects a group, and long names do not make the table wide', () => {
+  const group = { graph: 'g', name: 't', kind: 'VALUE' }
+  expect([isGroup(group, { graph: 'g', type: 't', mode: '' }), isGroup(group, { graph: 'g', type: 't', mode: 'NEW' }), isGroup(group, { graph: 'h', type: 't', mode: '' })]).toEqual([true, false, false])
+  expect(headersOf('work', 'main')).toEqual(['work', 'main'])
+  expect(headersOf('x'.repeat(31), 'main')).toEqual(['Other state', 'This state'])
 })

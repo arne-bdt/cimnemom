@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { hiddenSides } from '../../src/ui/lib/widetable.js'
+import { describe, expect, it, vi } from 'vitest'
+import { hiddenSides, watchSides } from '../../src/ui/lib/widetable.js'
 import { readClasses } from '@cimnemom/cim'
 import * as table from '../../src/ui/lib/table.js'
 
@@ -58,4 +58,23 @@ it('a wide table knows at which side more columns are', () => {
   expect([0, 200, 500].map(sides)).toEqual([[false, true], [true, true], [true, false]])
   // A browser can round the sizes.
   expect(hiddenSides({ scrollLeft: 0.6, scrollWidth: 401, clientWidth: 400 })).toEqual({ left: false, right: false })
+})
+it('a wide table tells only the changes of its sides, until the page closes', () => {
+  const observer = { observe: vi.fn(), disconnect: vi.fn() }
+  let resize
+  vi.stubGlobal('ResizeObserver', function (look) { resize = look; return observer })
+  const node = Object.assign(new EventTarget(), { scrollLeft: 0, scrollWidth: 900, clientWidth: 400, firstElementChild: 'content' })
+  const tell = vi.fn()
+  const stop = watchSides(node, tell)
+  resize()
+  const scroll = (to) => { node.scrollLeft = to; node.dispatchEvent(new Event('scroll')) }
+  scroll(200)
+  scroll(210)
+  expect(tell.mock.calls).toEqual([[{ left: false, right: true }], [{ left: true, right: true }]])
+  // The size of the content can change without a change of the table.
+  expect(observer.observe.mock.calls.flat()).toEqual([node, 'content'])
+  stop()
+  scroll(500)
+  expect([tell.mock.calls.length, observer.disconnect.mock.calls.length]).toEqual([2, 1])
+  vi.unstubAllGlobals()
 })

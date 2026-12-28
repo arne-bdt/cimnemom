@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFindings } from '../../src/ui/lib/findings.js'
 import * as rules from '../../src/ui/lib/rules.js'
 
 const rule = rules.newRule([])
@@ -96,5 +97,55 @@ describe('a validation of the service', () => {
     expect(rules.splitSteps([used, failed, skipped])).toEqual({ used: [used], failed: [failed], skipped: [skipped], gaps: [used] })
     expect(rules.countText({ violations: 1200, warnings: 0, infos: 2 })).toBe('1,200 violations, 2 infos')
     expect(rules.statusText({ status: 'NOTHING' })).toBe('no shapes apply')
+  })
+})
+
+describe('the requests about rules', () => {
+  const requests = () => fetch.mock.calls.map(([path, { method, body, headers }]) => ({ url: new URL(path, 'http://x'), method, body, headers }))
+  beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => new Response('{"rules":[{"name":"a"}]}'))))
+  // [utest->dsn~ui-rules~2]
+  it('change the branch that the user sees, with the name of the user', async () => {
+    expect((await rules.readRules('/g', 'tag=v 1')).rules).toEqual([{ name: 'a' }])
+    await rules.changeRule('/g', 'a&b', null, rule, 'Zoë', 'My rules')
+    const [read, before, write] = requests()
+    expect([...read.url.searchParams]).toEqual([['tag', 'v 1']])
+    expect([...before.url.searchParams]).toEqual([['branch', 'a&b']])
+    expect([write.method, write.url.pathname, [...write.url.searchParams], JSON.parse(write.body)]).toEqual(['PUT', '/g/rule-sets', [['branch', 'a&b']], { rules: [{ name: 'a' }, rule] }])
+    expect(write.headers).toMatchObject({ 'SPARQL-VC-Author': 'Zo%C3%AB', 'SPARQL-VC-Message': 'My%20rules' })
+  })
+  it('tell the format of the descriptions of profiles', async () => {
+    for (const name of ['all.ZIP', 'EQ.ttl', 'EQ.rdf']) await rules.addDescriptions('/g', 'main', name, 'x', '')
+    expect(requests().map(({ headers }) => headers['Content-Type'])).toEqual(['application/zip', 'text/turtle', 'application/rdf+xml'])
+  })
+  // [utest->dsn~ui-validation~3]
+  it('start a validation for the data that the page shows', async () => {
+    const [T1, T2] = ['2030-01-01T01:30:00Z', '2030-01-01T02:30:00Z']
+    const entries = [T1, T2].map((scenarioTime) => ({ kind: 'grid', period: false, data: { scenarioTime, mas: 'a' } }))
+    const selection = { at: 'branch=work', mas: ['a', 'b'], scenarioTime: T1, start: '', version: '' }
+    await rules.startValidation('/g', selection, entries, 'rules-1', '')
+    await rules.startValidation('/g', { ...selection, mas: [], scenarioTime: '' }, [], 'rules-1', '')
+    const [one, other] = requests()
+    expect([one.method, [...one.url.searchParams]]).toEqual(['POST', [['rules', 'rules-1'], ['branch', 'work'], ['mas', 'a'], ['mas', 'b'], ['scenarioTime', T1]]])
+    expect([...other.url.searchParams]).toEqual([['rules', 'rules-1'], ['branch', 'work']])
+  })
+})
+
+// [utest->dsn~ui-findings~2]
+describe('the findings of one object', () => {
+  const SH = 'http://www.w3.org/ns/shacl#'
+  const report = (id, ruleSet, hour, more) => ({ id, ruleSet, status: 'VIOLATIONS', created: `2030-01-01T0${hour}:00:00Z`, violations: 1, warnings: 0, infos: 0, ...more })
+  const result = (node, object) => `_:${node} <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${SH}ValidationResult> .\n_:${node} <${SH}focusNode> <${object}> .\n_:${node} <${SH}resultSeverity> <${SH}Violation> .\n`
+  const serve = (reports, answer) => vi.stubGlobal('fetch', vi.fn(async (path) => path.includes('/report') ? answer(path) : new Response(JSON.stringify(path.includes('/gates') ? { gates: [] } : reports))))
+  const find = () => readFindings('/g', 'c1', { mas: [], scenarioTime: '' }, 'urn:1')
+  it('come from the newest complete report of each rule set', async () => {
+    serve([report('old', 'a', 1), report('new', 'a', 2), report('runs', 'a', 3, { status: 'RUNNING' }), report('other', 'b', 1), report('good', 'c', 1, { violations: 0 }), report('huge', 'd', 1, { infos: 5000 })], () => new Response(result('x', 'urn:1') + result('y', 'urn:2')))
+    const found = await find()
+    expect(found.map(({ object, report: id }) => [object.value, id])).toEqual([['urn:1', 'new'], ['urn:1', 'other']])
+  })
+  it('do not stop the page of the object, but a page that the user left stops', async () => {
+    serve([report('new', 'a', 2)], () => new Response('', { status: 500 }))
+    expect(await find()).toEqual([])
+    serve([report('new', 'a', 2)], () => { throw new DOMException('left', 'AbortError') })
+    await expect(find()).rejects.toMatchObject({ name: 'AbortError' })
   })
 })

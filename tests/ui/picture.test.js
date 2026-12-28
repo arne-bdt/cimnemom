@@ -117,6 +117,19 @@ describe('a map', () => {
     expect(picture.readMap([place('b', 'other')], [point('b', 5, 6)])).toMatchObject({ hasDegrees: false, system: 'other', hidden: 0, items: [{ points: [[5, -6]] }] })
     expect(picture.readMap([place('a', WGS)], [point('a', 500000, 50)]).hasDegrees).toBe(false)
   })
+  it('gives one position for each wanted object, and ignores wrong numbers', () => {
+    const at = (object, x, y, n) => ({ object: uri(object), x: literal(x), y: literal(y), ...n === undefined ? {} : { n: literal(n) } })
+    const found = picture.readPositions([at('a', 12, 50, 2), at('a', 10, 40, 1), at('b', 'x', 1), at('b', 500000, 5000000), at('c', 1, 1)], new Set(['a', 'b', 'd']))
+    // A degree of latitude is longer. Other coordinates are in meters.
+    expect(Object.fromEntries(found)).toEqual({ a: [10, -60], b: [500000, -5000000] })
+  })
+  it('shows an object with an area around it', () => {
+    const whole = { x: 0, y: 0, width: 1000, height: 500 }
+    const area = picture.around({ points: [[900, 400]] }, whole, 2)
+    expect([area.x + area.width / 2, area.y + area.height / 2]).toEqual([900, 400])
+    expect(area.width >= 60 && area.width < 1000 && area.height >= area.width / 2).toBe(true)
+    expect([[900, 400], [0, 0]].map((point) => picture.isVisible({ points: [point] }, area))).toEqual([true, false])
+  })
   it('has lines for the degrees', () => {
     const [left, top] = picture.project([-1.2, 51.2])
     const [right, bottom] = picture.project([1.2, 49.8])

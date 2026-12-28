@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSession, setSession } from '../../src/ui/lib/access.js'
 import { questions, readConflicts, resolution } from '../../src/ui/lib/conflict.js'
 import * as edit from '../../src/ui/lib/edit.js'
@@ -196,5 +196,83 @@ describe('the changes that the user did not save', () => {
   })
   it('use a random identifier for a new object', () => {
     expect(session.newIdentifier()).toMatch(/^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
+})
+
+// [utest->dsn~ui-edit~1]
+describe('the temporary branch of an edit', () => {
+  /** A small service that knows only branches. The member "problems" makes a request fail one time. */
+  let branches, requests, problems
+  beforeEach(() => {
+    [branches, requests, problems] = [new Set(['main']), [], new Map()]
+    const items = new Map()
+    vi.stubGlobal('localStorage', { getItem: (name) => items.get(name) ?? null, setItem: (name, value) => items.set(name, value) })
+    vi.stubGlobal('fetch', async (path, { method = 'GET', body } = {}) => {
+      const name = decodeURIComponent(path.split('/version/branches/')[1] ?? '')
+      requests.push([method, name, body ? JSON.parse(body) : undefined])
+      const problem = problems.get(method)
+      if (problem) { problems.delete(method); return problem }
+      if (method === 'POST') { const made = `temporary-${requests.length}`; branches.add(made); return new Response(JSON.stringify({ name: made }), { status: 201 }) }
+      if (!branches.has(name)) return new Response('{"code":"not_found","detail":"no branch"}', { status: 404 })
+      if (method === 'DELETE') branches.delete(name)
+      return method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}')
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+  const methods = () => requests.map(([method]) => method)
+
+  it('stays the same for a second edit of the same branch, thus no change is lost', async () => {
+    const edit = await session.startEdit('g', 'main')
+    expect(requests[0]).toEqual(['POST', '', { from: 'main', temporary: true, into: 'main' }])
+    expect(await session.startEdit('g', 'main')).toEqual(edit)
+    // An edit of a different branch or dataset is separate.
+    expect((await session.startEdit('g', 'work')).branch).not.toBe(edit.branch)
+    expect((await session.startEdit('h', 'main')).branch).not.toBe(edit.branch)
+    expect(session.readEdits()).toHaveLength(3)
+  })
+  it('is new after the service deleted the old one', async () => {
+    const old = await session.startEdit('g', 'main')
+    branches.delete(old.branch)
+    const next = await session.startEdit('g', 'main')
+    expect(next.branch).not.toBe(old.branch)
+    expect(session.readEdits()).toEqual([next])
+  })
+  it('is not lost if the service has a problem at this moment', async () => {
+    const edit = await session.startEdit('g', 'main')
+    problems.set('GET', new Response('', { status: 503 }))
+    expect(await session.exists(edit)).toBe(true)
+    expect(session.readEdits()).toEqual([edit])
+  })
+  it('stays in the list if the service cannot delete it', async () => {
+    const edit = await session.startEdit('g', 'main')
+    problems.set('DELETE', new Response('', { status: 503 }))
+    await expect(session.discardEdit('g', edit.branch)).rejects.toThrow('503')
+    expect(session.readEdits()).toEqual([edit])
+    await session.discardEdit('g', edit.branch)
+    expect([session.readEdits(), branches.has(edit.branch)]).toEqual([[], false])
+  })
+  // [utest->dsn~ui-combine-differences~1]
+  it('can start at an earlier commit, and gets the changes before the user sees it', async () => {
+    const filled = []
+    const edit = await session.startEditAt('g', 'main', 'c1', async (name) => { filled.push([name, session.readEdits().length]) })
+    expect(requests[0][2]).toEqual({ from: 'c1', temporary: true, into: 'main' })
+    expect(filled).toEqual([[edit.branch, 0]])
+    expect(session.readEdits()).toEqual([edit])
+  })
+  it('does not replace an edit that nobody saved', async () => {
+    const edit = await session.startEdit('g', 'main')
+    const fill = vi.fn()
+    await expect(session.startEditAt('g', 'main', 'c1', fill)).rejects.toThrow('Save or discard them first')
+    expect(fill).not.toHaveBeenCalled()
+    expect(session.readEdits()).toEqual([edit])
+    branches.delete(edit.branch)
+    expect((await session.startEditAt('g', 'main', 'c1', fill)).branch).not.toBe(edit.branch)
+  })
+  it('does not stay on the server if its changes failed, and the user sees the first problem', async () => {
+    const fail = async () => { throw new Error('The file is wrong.') }
+    await expect(session.startEditAt('g', 'main', 'c1', fail)).rejects.toThrow('The file is wrong.')
+    expect([methods(), [...branches], session.readEdits()]).toEqual([['POST', 'DELETE'], ['main'], []])
+    problems.set('DELETE', new Response('', { status: 503 }))
+    await expect(session.startEditAt('g', 'main', 'c1', fail)).rejects.toThrow('The file is wrong.')
   })
 })

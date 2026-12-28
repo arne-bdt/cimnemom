@@ -67,6 +67,25 @@ describe('example component', () => {
   })
 })
 
+describe('a problem of an example', () => {
+  it('is visible if the file does not load, and the example cannot start', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }))
+    const example = document.createElement('cim-example')
+    example.setAttribute('src', 'absent.rq')
+    document.body.append(example)
+    await vi.waitFor(() => expect(example.output.textContent).toContain('404'))
+    expect([button(example, 'Run').disabled, example.editor.disabled]).toEqual([true, true])
+  })
+  it('does not stop the next run', async () => {
+    runInWorker.mockRejectedValueOnce(new ExampleError('syntax', 'line 1')).mockResolvedValueOnce({ columns: ['a'], rows: [[text('x')]], more: false })
+    const example = await show('q.rq')
+    await run(example)
+    expect(example.output.textContent).toContain('line 1')
+    await run(example)
+    expect(rows(example)).toEqual([['x']])
+  })
+})
+
 // [utest->dsn~book-local-data~2]
 describe('local data', () => {
   it('loads only the example until the reader starts it', async () => {

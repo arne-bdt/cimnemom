@@ -186,6 +186,78 @@ describe('the state of a changed object', () => {
   })
 })
 
+describe('the changes of a version', () => {
+  const patch = (...lines) => answer(lines.map((line) => `${line} .\n`).join(''), 200, { ETag: '"c2"', 'SPARQL-VC-Bases': 'c1' })
+  const statement = (id, graph, sign = 'A') => `${sign} <${id}> <${P}> 1 <${graph}>`
+  // [utest->dsn~ui-own-edits~1]
+  it('count each object one time, and do not hide that only other data changed', async () => {
+    const counted = async (response) => { vi.stubGlobal('fetch', vi.fn(async () => response)); return changes.countChanges('/g', { branch: 'temporary-1', into: 'main' }) }
+    expect(await counted(patch(statement('a', EQ), statement('a', EQ, 'D'), statement('b', EQ), statement('c', 'cgmes:model-info:EQ:north')))).toBe(2)
+    expect(fetch.mock.calls[0][0]).toBe('/g/version/changes?branch=temporary-1&since=main')
+    expect(await counted(patch())).toBe(0)
+    expect(await counted(patch(statement('a', 'cgmes:shapes:demo')))).toBeNull()
+    expect(await counted(answer('x'.repeat(16 * 1024 * 1024 + 1), 200, { ETag: '"c2"' }))).toBeNull()
+  })
+  it('contain the names of the changed graphs that are not grid data', async () => {
+    vi.stubGlobal('fetch', async () => patch(statement('a', EQ), statement('b', 'cgmes:shapes:demo'), statement('c', 'cgmes:schema:EQ'), statement('d', 'cgmes:shapes:demo'), statement('e', 'cgmes:model-info:EQ:north')))
+    expect(await changes.changesOf('/g', [['tag', 'v1']], 'c1')).toMatchObject({ commit: 'c2', common: 'c1', changes: [{ subject: 'a' }], others: ['cgmes:schema:EQ', 'cgmes:shapes:demo'] })
+  })
+  // [utest->dsn~ui-edit~1]
+  it('go to the service only if there are some, and not on top of a different version', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer({ id: 'c3' })))
+    expect(await changes.sendChanges('/g', 'temporary-1', [])).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+    const all = [{ isAdded: false, graph: EQ, subject: 'urn:a', property: P, value: number(1) }, { isAdded: true, graph: EQ, subject: 'urn:a', property: P, value: number(2) }]
+    expect(await changes.sendChanges('/g', 'temporary-1', all, { expected: 'c2' })).toEqual({ id: 'c3' })
+    const [path, { headers, body }] = fetch.mock.calls[0]
+    expect([path, headers['If-Match'], headers['Content-Type']]).toEqual(['/g/update?branch=temporary-1', '"c2"', 'application/sparql-update'])
+    expect(body.indexOf('DELETE')).toBeLessThan(body.indexOf('INSERT'))
+  })
+  it('can make a gap with a new link, but not with a deleted link or a value of a list', () => {
+    const link = (value, isAdded = true, graph = EQ) => ({ isAdded, graph, subject: 'urn:a', property: 'urn:link', value: uri(value) })
+    const [one, two, three] = ['1', '2', '3'].map((id) => `urn:uuid:${id}`)
+    expect(changes.possibleGaps([{ iri: one, state: 'deleted' }, { iri: 'urn:uuid:4', state: 'changed' }], [link(one), link(two), link(three, false), link(three, true, 'cgmes:shapes:x'), link(`${CIM}PhaseCode.ABC`)])).toEqual({ targets: [one, two], hasMore: false })
+  })
+  // [utest->dsn~ui-names~2]
+  it('show the names behind the visible values, also of an object that only the old version has', async () => {
+    const [target, gone] = ['urn:uuid:1', 'urn:uuid:2']
+    vi.stubGlobal('fetch', vi.fn(async (path, { body }) => {
+      const known = path.includes('new') ? [target] : [target, gone]
+      return answer({ results: { bindings: body.includes('?target') ? [] : known.filter((iri) => body.includes(`<${iri}>`)).map((iri) => ({ object: uri(iri), graph: uri(EQ), type: uri(LINE), name: text(`Line ${iri.at(-1)}`) })) } })
+    }))
+    const now = { base: '/g', names: new Map([['urn:uuid:9', { iri: 'urn:uuid:9', name: 'known' }]]), sides: [{ side: 'after', commit: 'new' }, { side: 'before', commit: 'old' }], classes: readClasses([]), graphs: [EQ] }
+    const found = await changes.readVisible(now, [uri(target), uri(gone), uri('urn:uuid:9'), number(1), uri(target)], [])
+    expect([...found.values()].map(({ name, side }) => [name, side])).toEqual([['Line 1', 'after'], ['Line 2', 'before']])
+    expect(fetch.mock.calls.map(([, { body }]) => body.includes('urn:uuid:9'))).toEqual([false, false])
+    expect(fetch.mock.calls[1][1].body).not.toContain(target)
+  })
+  it('of deleted data have the names and the places from the version that still contains the data', async () => {
+    const [NAMED, NAMELESS] = ['urn:uuid:1', 'urn:uuid:2']
+    vi.stubGlobal('fetch', vi.fn(async (path, { body } = {}) => {
+      if (path.includes('/models')) return answer(path.includes('old') ? [entry(EQ, 'EQ')] : [])
+      if (path.includes('new')) return answer({ results: { bindings: [] } })
+      return answer({ results: { bindings: body.includes('?target') ? [{ object: uri(NAMELESS), property: uri(`${CIM}Terminal.ConductingEquipment`), name: text('Line 1') }]
+        : [{ object: uri(NAMED), graph: uri(EQ), type: uri(LINE), name: text('Line 1') }, { object: uri(NAMELESS), graph: uri(EQ), type: uri(`${CIM}Terminal`) }] } })
+    }))
+    const all = [NAMED, NAMELESS].map((subject) => ({ isAdded: false, graph: EQ, subject, property: TYPE, value: uri(LINE) }))
+    const result = await changes.describeChanges({ base: '/g', entries: [], schema: async () => readClasses([]) }, all, { before: 'old', after: 'new', first: 'before' })
+    expect(result.objects.map(({ name, label, state, side }) => [name, label, state, side])).toEqual([['Line 1', '', 'deleted', 'before'], ['', 'Terminal of Line 1', 'deleted', 'before']])
+    expect(result.places.get(EQ)).toMatchObject({ profile: 'EQ', authority: 'North' })
+    // The first version knows all graphs, thus the page does not read the second one.
+    expect(fetch.mock.calls.map(([path]) => path).filter((path) => path.includes('/models'))).toEqual(['/g/models?commit=old'])
+  })
+  it('go into a different branch with a merge', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer({ code: 'merge_conflict', conflicts: [{ graph: EQ }] }, 409)))
+    await expect(changes.merge('/g', 'main', 'temporary-1', { message: 'x' })).rejects.toMatchObject({ code: 'merge_conflict', conflicts: [{ graph: EQ }] })
+    expect([fetch.mock.calls[0][0], JSON.parse(fetch.mock.calls[0][1].body)]).toEqual(['/g/version/merge', { into: 'main', from: 'temporary-1' }])
+  })
+  it('are not visible with a part of the names if a query fails', async () => {
+    vi.stubGlobal('fetch', async () => answer({ detail: 'The query needs too much time.' }, 503))
+    const now = { base: '/g', entries, schema: async () => readClasses([]) }
+    await expect(changes.describeChanges(now, [{ isAdded: true, graph: EQ, subject: 'urn:uuid:1', property: P, value: number(1) }], { after: 'new' })).rejects.toThrow('too much time')
+  })
+})
+
 // [utest->dsn~ui-history-summary~1]
 describe('the text in the history', () => {
   const at = (hours, type, numbers) => hours.map((hour, i) => count(ssh(hour), type, 0, [numbers].flat()[i] ?? [numbers].flat()[0], 0))
