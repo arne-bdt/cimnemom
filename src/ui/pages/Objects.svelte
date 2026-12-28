@@ -11,7 +11,7 @@
   import { COLUMNS, settingOf } from '../lib/settings.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { columnScale, isNumeric } from '../lib/units.js'
-  import { localName, profileOf } from '@cimnemom/cim'
+  import { localName, profileOf, withSubclasses } from '@cimnemom/cim'
   import { readNames } from '../lib/view.js'
   import Columns from '../parts/Columns.svelte'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -67,7 +67,7 @@
           objects: [...[...more.values()].filter((object) => !wanted.type || (type ? membersOf(type).types : [wanted.type]).includes(object.type)), ...result.objects] }
       }
       if (wanted.type) {
-        if (!type?.total) return { report, mode: 'type', type }
+        if (!type?.total) return { report, mode: 'type', type, canAdd: withSubclasses(classes, wanted.type).some((name) => edit.targetsFor(report.models, classes, name).length) }
         const members = membersOf(type)
         const [sort, isDown] = [wanted.sort.replace(/^-/, ''), wanted.sort.startsWith('-')]
         const [found, fieldRows] = await Promise.all([ask(objectsQuery(members, classes, pageNow, { sort, isDown, all: graphs })),
@@ -125,9 +125,9 @@
   <Button type="submit" size="field">Search</Button>
 </form>
 
-{#snippet actions(type)}
+{#snippet actions(type, canAdd = false)}
   <div class="row">{#if !type?.isGeneral}<StartEdit {selection} {navigate} change={{ ...model.NO_DETAILS, view: 'edit', type: selection.type }}>New {selection.type ? titleOf(selection.type) : 'object'}</StartEdit>{/if}
-    {#if type?.total}<a href={link({ view: 'table', page: '' })}>Show as a table</a>{/if}</div>
+    {#if type?.total || canAdd}<a href={link({ view: 'table', page: '' })}>{type?.total ? 'Show as a table' : 'Add many objects with a CSV file'}</a>{/if}</div>
 {/snippet}
 
 <Loader {load} title="The objects did not load">
@@ -161,7 +161,7 @@
         </Table>
       {/if}
     {:else if !result.type?.total}
-      {@render actions(result.type)}
+      {@render actions(result.type, result.canAdd)}
       <p>This context contains no objects of this type.</p>
     {:else}
       {@render actions(result.type)}

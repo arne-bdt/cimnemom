@@ -5,6 +5,7 @@
   import Problem from './Problem.svelte'
   /**
    * Load data for a part of a page. The function gets a signal that stops the requests of an old selection.
+   * @param children gets the content, and if newer content loads at this time
    * @param title tells what did not load if there is a problem
    */
   let { load, children, title = 'This content did not load' } = $props()
@@ -29,5 +30,5 @@
 {:else if error}
   <Problem {error} {title} retry={canRetry(error) ? () => { tries++ } : undefined} />
 {:else if result}
-  <div aria-busy={isBusy}>{@render children(result)}</div>
+  <div aria-busy={isBusy}>{@render children(result, isBusy)}</div>
 {/if}

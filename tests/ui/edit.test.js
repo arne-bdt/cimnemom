@@ -97,7 +97,7 @@ describe('the changes of a form', () => {
   it('become a safe SPARQL update', () => {
     const changes = change({ 'EQ Breaker.ratedCurrent': '2', 'EQ IdentifiedObject.name': 'a" } ; DROP ALL #' }).filter(({ graph }) => graph === EQ)
     const update = edit.updateOf(changes)
-    expect(update).toContain(`"1.50"^^<${XSD}float>`).toContain(`"2"^^<${XSD}float>`).toContain('"a\\" } ; DROP ALL #"').toMatch(/^DELETE DATA \{[\s\S]*\} ;\nINSERT DATA \{/)
+    expect(update).toContain('"1.50"^^n0:float').toContain('"2"^^n0:float').toContain(`PREFIX n0: <${XSD}>`).toContain('"a\\" } ; DROP ALL #"').toMatch(/^(PREFIX .*\n)+DELETE DATA \{[\s\S]*\} ;\nINSERT DATA \{/)
     expect(edit.updateOf(edit.inverse(edit.inverse(changes)))).toBe(update)
     expect(() => edit.updateOf([{ ...changes[0], value: { type: 'bnode', value: 'b0' } }])).toThrow('blank node')
   })

@@ -3,7 +3,8 @@ import { query, read } from './api.js'
 import * as model from './model.js'
 import { nameFrom } from './names.js'
 import { brokenLinksQuery } from './changes.js'
-import { namesQuery, readObjects, readTargets, targetsQuery } from './objects.js'
+import { namedQuery, namesQuery, readObjects, readTargets, targetsQuery } from './objects.js'
+import { inParallel } from './tasks.js'
 
 /** What the pages about objects need for their queries: the context, its graphs and the classes of the schemas. */
 export async function openContext(data, selection, signal) {
@@ -27,7 +28,10 @@ const BLOCK = 200
 async function inBlocks(context, iris, sparql) {
   const blocks = []
   for (let start = 0; start < iris.length; start += BLOCK) blocks.push(iris.slice(start, start + BLOCK))
-  return (await Promise.all(blocks.map((block) => context.ask(sparql(block, context.graphs, context.classes))))).flat()
+  const answers = await inParallel(blocks.map((block) => () => context.ask(sparql(block, context.graphs, context.classes))), () => {}, 6)
+  const failed = answers.find(({ error }) => error)
+  if (failed) throw failed.error
+  return answers.flatMap(({ value }) => value)
 }
 // [impl->dsn~ui-names~1]
 /** The names of many objects. An object without a name gets a label from the object to which it refers. */
@@ -40,6 +44,13 @@ export async function readNames(context, iris) {
     for (const object of nameless) if (targets.has(object.iri)) found.set(object.iri, { ...object, label: nameFrom(object.type, targets.get(object.iri)) })
   }
   return found
+}
+
+// [impl->dsn~ui-csv~3]
+/** All objects that have one of these names: a map from the name to a list of objects. */
+export async function readNamed(context, names) {
+  const objects = readObjects(await inBlocks(context, names, namedQuery), context.classes)
+  return Map.groupBy(objects.values(), ({ name }) => name)
 }
 
 export const NO_GAPS = { links: [], rests: [] }

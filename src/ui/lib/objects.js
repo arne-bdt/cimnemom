@@ -196,6 +196,11 @@ export const namesQuery = (iris, graphs, classes) => `SELECT ?graph ?object ?typ
   ${inGraphs(graphs, `?object a ?type . ${optional(classes, 'name', '?name')}`)}
 }`
 
+/** The objects with exactly these names. The names are in each part of the query, thus the server uses its index. */
+export const namedQuery = (names, graphs, classes) => `SELECT ?graph ?object ?type ?name WHERE {
+  ${inGraphs(graphs, `VALUES ?name { ${names.map(text).join(' ')} } VALUES ?np { ${list(commonProperties(classes, 'name'))} } ?object ?np ?name . ?object a ?type .`)}
+}`
+
 /** The type and the name of each object, from the profile that creates it. */
 export function readObjects(rows, classes) {
   const found = new Map()

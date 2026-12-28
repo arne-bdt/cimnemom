@@ -3,7 +3,6 @@
   import { query } from '../lib/api.js'
   import { sendChanges } from '../lib/changes.js'
   import * as edit from '../lib/edit.js'
-  import { save } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { keyProperties } from '../lib/keys.js'
   import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
@@ -19,6 +18,7 @@
   import * as table from '../lib/table.js'
   import { readNames } from '../lib/view.js'
   import Columns from '../parts/Columns.svelte'
+  import CsvFiles from '../parts/CsvFiles.svelte'
   import ContextForm from '../parts/ContextForm.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import LinkCell from '../parts/LinkCell.svelte'
@@ -32,7 +32,6 @@
   let { selection, data, navigate, reload, settings } = $props()
   const terms = useTerms()
   const title = $derived(terms.mode === 'cim' ? localName(selection.type) : readable(selection.type))
-  let hasUnits = $state(false)
   let hasAllDigits = $state(false)
   const MAX_COLUMNS = 8
 
@@ -45,9 +44,7 @@
   $effect(() => { search = searched })
   const task = new Task(() => reload(), 'The data changed after you opened this table, for example in a different window. The page shows the newest data now.')
   const run = (text, action) => { ready = ''; return task.run(text, action) }
-  let notes = $state.raw([])
   let ready = $state('')
-  let pending = $state.raw(null)
   const link = (change) => model.writeSelection({ ...selection, ...change })
 
   const load = $derived.by(() => {
@@ -57,22 +54,44 @@
       const ask = (sparql) => query(now.base, shared.key, sparql, signal)
       const context = { ...shared, ask }
       const { report: { models }, classes, graphs } = context
-      const { types } = membersOf(context.types.find((item) => item.type === wanted.type) ?? { type: wanted.type, graphs: [], parts: [] })
+      /** The export and the import start after this function. A new selection must not stop their requests. */
+      const later = { ...shared, ask: (sparql) => query(now.base, shared.key, sparql) }
+      const known = context.types.find((item) => item.type === wanted.type)
+      const { types } = membersOf(known ?? { type: wanted.type, graphs: [], parts: [] })
       const targets = [...new Set(types.flatMap((type) => edit.targetsFor(models, classes, type)))]
       const homes = targets.map((item) => item.data)
-      if (!homes.length) return { context, isEmpty: true }
+      /** The types of the objects that a user can make here */
+      const kinds = withSubclasses(classes, wanted.type).filter((type) => edit.targetsFor(models, classes, type).length)
+      if (!homes.length && !kinds.length) return { context, isEmpty: true }
       const version = new URLSearchParams(model.versionParameters(wanted.at))
-      const all = wanted.search ? readSearch(await ask(searchQuery(wanted.search, graphs, classes, types)), classes).objects.map((object) => object.iri)
+      const all = !known?.total || !homes.length ? [] : wanted.search ? readSearch(await ask(searchQuery(wanted.search, graphs, classes, types)), classes).objects.map((object) => object.iri)
         : (await ask(allObjectsQuery(types, [...new Set(targets.map((item) => item.graph))], classes, table.MAX_ROWS + 1))).filter((row) => row.object).map((row) => row.object.value)
       const objects = all.slice(0, table.MAX_ROWS)
-      const fields = edit.readFields(await query(now.base, version, edit.fieldsQuery([...new Set(types.flatMap((type) => edit.classesOf(classes, type)))]), signal))
+      const fields = new Map()
       const settings = { types, homes, models, fields, classes }
+      const readFields = async (list) => {
+        const open = list.filter((type) => !fields.has(type))
+        if (!open.length) return
+        const rows = await query(now.base, version, edit.fieldsQuery([...new Set(open.flatMap((type) => edit.classesOf(classes, type)))]))
+        for (const [type, own] of edit.readFieldsOf(rows, classes, open)) fields.set(type, own)
+      }
+      const patterns = new Map()
+      /**
+       * The row for a new object in one graph, or in each graph that can contain it.
+       * It needs the properties of the type, thus the page reads them only for a CSV file.
+       */
+      const patternOf = (type, home) => patterns.get(`${type} ${home}`) ?? patterns.set(`${type} ${home}`, table.newRow(type, home, settings)).get(`${type} ${home}`)
+      const readPatterns = async () => {
+        await readFields(kinds)
+        return new Map(kinds.map((type) => [type, edit.targetsFor(models, classes, type).map(({ data }) => patternOf(type, data))]))
+      }
+      if (objects.length) await readFields(types)
       const stored = [...new Set(models.map((item) => item.data))]
       /** Small queries, because one query for thousands of objects can be slower than the time limit. */
-      const readRows = async (list) => {
+      const readRows = async (list, report) => {
         const blocks = []
         for (let start = 0; start < list.length; start += table.BLOCK) blocks.push(list.slice(start, start + table.BLOCK))
-        const answers = await inParallel(blocks.map((block) => () => query(now.base, version, table.manyFactsQuery(block, stored), signal)))
+        const answers = await inParallel(blocks.map((block) => () => query(now.base, version, table.manyFactsQuery(block, stored))), (ready) => report?.(Math.min(list.length, ready * table.BLOCK)), 6)
         const failed = answers.find((answer) => answer.error)
         if (failed) throw failed.error
         return blocks.flatMap((block, i) => table.readRows(answers[i].value, { objects: block, ...settings }))
@@ -81,13 +100,13 @@
       const columns = table.columnsOf(rows)
       const readChoices = async (list) => {
         const enumerations = [...new Set(list.filter((column) => column.kind === 'choice').map((column) => column.range))]
-        const found = enumerations.length ? await query(now.base, version, edit.choicesQuery(enumerations), signal) : []
+        const found = enumerations.length ? await query(now.base, version, edit.choicesQuery(enumerations)) : []
         return new Map(enumerations.map((name) => [name, found.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
       }
       const links = [...new Set(rows.flatMap((row) => [...row.cells.values()].filter(({ field }) => field.kind === 'link').flatMap(({ field }) => field.before.map((value) => value.value))))]
       const [choices, names] = await Promise.all([readChoices(columns), readNames(context, [...links, ...rows.map((row) => row.object)])])
       await terms.load(columns.map((column) => column.property))
-      return { context, hasTypes: types.length > 1, objects, isComplete: all.length <= table.MAX_ROWS, rows, columns, choices, names, readRows, readChoices }
+      return { context: later, hasTypes: types.length > 1, kinds, objects, isComplete: all.length <= table.MAX_ROWS, rows, columns, choices, names, readRows, readChoices, readPatterns, patternOf, fields }
     }
   })
 
@@ -134,39 +153,16 @@
 
   const apply = (result, changes) => run('Add to your changes', async () => {
     const count = new Set(changes.map((change) => change.subject)).size
-    await sendChanges(data.base, selection.at.slice('branch='.length), changes, { author: readAuthor(), message: `Change ${counted(count, 'object')} of the type ${localName(selection.type)}`, expected: result.context.report.commit })
-    texts = new Map()
-    pending = null
+    await send(result, changes, `Change ${counted(count, 'object')} of the type ${localName(selection.type)}`)
     ready = `${counted(count, 'object has', 'objects have')} new values in your copy. Other users see them after you save your changes.`
+  })
+  async function send(result, changes, message) {
+    await sendChanges(data.base, selection.at.slice('branch='.length), changes, { author: readAuthor(), message, expected: result.context.report.commit })
+    texts = new Map()
     reload()
-  })
-  const exportCsv = (result) => run('Export', async () => {
-    const rows = await result.readRows(result.objects)
-    const columns = chosen ? visible(table.columnsOf(rows)) : table.columnsOf(rows).filter((column) => column.count)
-    if (hasUnits) await terms.load(columns.map((column) => column.property))
-    save(`${localName(selection.type)}.csv`, table.writeTable(rows, columns, hasUnits ? ({ property }) => terms.get(property)?.unit?.text ?? '' : null), 'text/csv')
-    ready = result.isComplete ? `The file contains ${counted(rows.length, 'object')}.` : `The file contains only the first ${rows.length.toLocaleString('en')} objects. Search for a name to select fewer objects.`
-  })
-  function importCsv(event, result) {
-    const [file] = event.target.files
-    event.target.value = ''
-    if (file) run('Read the file', async () => {
-      pending = null
-      notes = []
-      const text = table.decode(await file.arrayBuffer())
-      // An object that is not on this page can have more columns.
-      const rows = await result.readRows(table.readCsv(text, []).objects.slice(0, table.MAX_ROWS))
-      const columns = table.columnsOf([...result.rows, ...rows])
-      const { problems, objects, texts: values } = table.readCsv(text, columns)
-      notes = problems
-      if (problems.length) return
-      const known = new Set(rows.map((row) => row.object))
-      const found = table.tableChanges(rows, values, await result.readChoices(columns))
-      notes = [...objects.filter((object) => !known.has(object)).map((object) => `This context has no ${localName(selection.type)} with the identifier ${object}.`),
-        ...[...found.problems].map(([cell, text]) => `${localName(cell.slice(cell.indexOf(' ') + 1))} of ${cell.slice(0, cell.indexOf(' '))}: ${text}`)].slice(0, 20)
-      if (!notes.length) pending = { name: file.name, changes: found.changes, count: new Set(found.changes.map((change) => change.subject)).size }
-    })
   }
+  /** While the user examines a file, the page shows only the preview. */
+  let isPreview = $state(false)
 </script>
 
 <svelte:head><title>{title} as a table – {selection.dataset} – cimnemom</title></svelte:head>
@@ -184,7 +180,7 @@
 {#if task.problem}<Problem error={task.problem} />{/if}
 
 <Loader {load} title="The table did not load">
-  {#snippet children(result)}
+  {#snippet children(result, isLoading)}
     <Gaps report={result.context.report} {selection} />
     {#if result.isEmpty}
       <p>No profile in this context creates objects of this type.</p>
@@ -193,6 +189,7 @@
       {const labels = $derived(namesOfProperties(result.columns.map((column) => column.property), terms.mode))}
       {const nameColumn = $derived(result.columns.find((column) => column.name === 'IdentifiedObject.name' && column.kind === 'value' && !columns.includes(column)))}
       {const entered = $derived(table.tableChanges(result.rows, texts, result.choices))}
+      {#if !isPreview}
       <form class="search" onsubmit={(event) => { event.preventDefault(); navigate({ search: search.trim(), page: '' }) }}>
         <Search bind:value={search} disabled={texts.size > 0} labelText="Search for a name" placeholder="Name, for example T1*" />
         <Button type="submit" size="field" disabled={texts.size > 0}>Search</Button>
@@ -204,19 +201,15 @@
           <Button size="small" kind="ghost" disabled={Boolean(task.text) || !texts.size} on:click={() => { texts = new Map() }}>Cancel</Button>
           {#if entered.problems.size}<p class="reason missing" role="alert">{counted(entered.problems.size, 'cell has', 'cells have')} an incorrect value. <button type="button" class="plain" onclick={goToProblem}>Go to the first one</button></p>
           {:else if !entered.changes.length}<p class="reason" role="status">You changed no value.</p>{/if}
-        {:else if result.objects.length}<StartEdit {selection} {navigate} change={{}}>Edit the table</StartEdit>{/if}
-        <Button size="small" kind="tertiary" disabled={Boolean(task.text) || !result.objects.length} on:click={() => exportCsv(result)}>Export as CSV</Button>
-        {#if columns.length}<Checkbox labelText="Add a line with the units" bind:checked={hasUnits} />{/if}
+        {:else}<StartEdit {selection} {navigate} change={{}}>Edit the table</StartEdit>{/if}
         {#if !canEdit && columns.some((column) => isNumeric(column.datatype))}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits} />{/if}
-        {#if canEdit}<label class="bx--btn bx--btn--tertiary bx--btn--sm picker" for="csv" aria-disabled={Boolean(task.text)}>Import a CSV file</label>
-          <input class="hidden" id="csv" type="file" accept=".csv,.txt" disabled={Boolean(task.text) || texts.size > 0} onchange={(event) => importCsv(event, result)} />{/if}
       </div>
-      {#if notes.length}<section class="problem" role="alert"><h2>The file was not imported</h2><ul>{#each notes as note}<li>{note}</li>{/each}</ul></section>{/if}
-      {#if pending}
-        <section class="problem"><h2>{pending.name}</h2>
-          {#if pending.count}<p>This file changes {counted(pending.count, 'object')}. An empty cell deletes a value.</p><Button size="small" disabled={Boolean(task.text)} on:click={() => apply(result, pending.changes)}>Add the file to your changes</Button>{:else}<p>This file contains no new values.</p>{/if}
-          <Button size="small" kind="ghost" on:click={() => { pending = null }}>Close</Button></section>
       {/if}
+      <CsvFiles {selection} {data} {result} {task} {canEdit} columns={chosen ? visible : null} isBlocked={texts.size > 0 || isLoading} bind:isPreview onready={(text) => { ready = text }} {run} {send} />
+      {#if isPreview}<!-- The preview replaces the table. -->
+      {:else if !result.objects.length}
+        <p>{selection.search ? 'No object was found.' : 'This context contains no objects of this type.'} To add many objects, save the empty file, fill it in a spreadsheet, and import it.</p>
+      {:else}
       <p role="status">{result.isComplete ? '' : 'More than '}{counted(result.objects.length, 'object')}. This is page {page + 1} of {Math.max(1, Math.ceil(result.objects.length / ROWS))}.</p>
       <Table label="Objects as a table" columns={['Object', ...result.hasTypes ? ['Type'] : [], ...columns.map((column) => ({ header: columnHeader, property: column.property, source: [...new Set(result.rows.map((row) => row.cells.get(column.property)?.key).filter(Boolean).map(profileOf))], title: labels.get(column.property), scale: scaleFor(result.rows, column), isNumber: isNumeric(column.datatype) }))]}>
         {#each result.rows as row, i (row.object)}
@@ -249,6 +242,7 @@
           {#if page > 0}<a href={link({ page: page > 1 ? page - 1 : '' })}>Previous page</a>{/if}
           {#if (page + 1) * ROWS < result.objects.length}<a href={link({ page: page + 1 })}>Next page</a>{/if}
         </nav>{/if}
+      {/if}
     {/if}
   {/snippet}
 </Loader>

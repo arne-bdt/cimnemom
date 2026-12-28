@@ -6,7 +6,6 @@ import { nameFrom, namesOfProperties, readable } from '../../src/ui/lib/names.js
 import { cellsQuery, objectsQuery, readCells, readTargets, targetsQuery } from '../../src/ui/lib/objects.js'
 import { problemsOf, reviewsOf } from '../../src/ui/lib/start.js'
 import { columnScale, isNumeric, largeChange, otherUnit, scaleOf, showFixed, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
-import { readTable, readCsv, writeTable } from '../../src/ui/lib/table.js'
 import { HEADER, MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf, menuFor } from '../../src/ui/lib/views.js'
 import { existsSync, readFileSync } from 'node:fs'
 
@@ -123,17 +122,6 @@ it('connects the results of a validation with the fields of an object', () => {
 it('knows which fields of a form the user changed', () => {
   const field = { kind: 'value', before: [literal('1.5')] }
   expect([isDifferent(field, '1.5'), isDifferent(field, '2'), isDifferent(field, ''), isDifferent({ kind: 'link', before: [uri('urn:a')] }, ['urn:a']), isDifferent({ kind: 'fixed', before: [] }, 'x')]).toEqual([false, true, true, false, false])
-})
-
-// [utest->dsn~ui-csv~2]
-it('writes a line with the units, and ignores it in a file', () => {
-  const column = { property: `${CIM}ACLineSegment.r`, name: 'ACLineSegment.r' }
-  const id = 'urn:uuid:5a8f1f5c-3c3b-4b0e-9d2a-0a4f3a1b2c3d'
-  const row = { object: id, cells: new Map([[column.property, { field: { kind: 'value', before: [literal('1.5')] } }]]) }
-  const text = writeTable([row], [column], () => 'Ω')
-  expect(readTable(text)).toEqual([['Identifier', 'ACLineSegment.r'], ['Unit', 'Ω'], [id, '1.5']])
-  expect(readCsv(text, [column])).toEqual({ problems: [], objects: [id], texts: new Map([[`${id} ${column.property}`, '1.5']]) })
-  expect(readCsv(`${text}x,1\r\n`, [column]).problems).toEqual(['Line 4 has no identifier.'])
 })
 
 // [utest->dsn~ui-start~3]

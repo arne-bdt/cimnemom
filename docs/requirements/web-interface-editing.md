@@ -144,13 +144,17 @@ Covers:
 Needs: dsn
 
 ### Exchange Tables with CSV Files
-`req~ui-csv~1`
+`req~ui-csv~2`
 
 Status: approved
 
-The web interface must export the objects of one type as a CSV file, and it must import such a file. An import of a file without changes must change nothing.
+The web interface must export the objects of one type as a CSV file, and it must import such a file. This must operate for each type of data. An import of a file without changes must change nothing.
 
-Before the import, it must show the number of the changed objects. If a value is incorrect, it must import nothing and show the errors.
+- The import must add, change and delete objects. A missing line must not delete an object.
+- For the first objects of a type, the web interface must supply an empty file with all columns.
+- A user must be able to use files with a decimal comma.
+- Before the import, the web interface must show all changes and the number of the deleted values. It must warn if the import possibly makes the same objects again.
+- If a value is incorrect, it must import nothing. It must show each error with its line and its column.
 
 Rationale: Many tools for the preparation of data use CSV files.
 

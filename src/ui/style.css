@@ -125,6 +125,21 @@ details.selection { margin-bottom: 1rem; }
 details.selection form { margin-top: .75rem; }
 details { margin-bottom: .5rem; }
 summary { cursor: pointer; }
+.question { max-width: 24rem; margin-bottom: 1rem; }
+.counts { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin: 0 0 1rem; }
+.counts strong { font-size: 1.25rem; font-weight: 600; }
+.counts .none { color: var(--cds-text-secondary); }
+/* The options stay together when the group needs more than one line. */
+.csv { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; margin: 0 0 1rem; padding: .6rem 1rem .75rem; background: var(--cds-layer-01); }
+.csv legend { float: left; width: 100%; font-size: .85rem; color: var(--cds-text-secondary); }
+.csv > div { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.csv .bx--form-item { flex: none; }
+.csv .bx--checkbox-wrapper:is(:first-of-type, :last-of-type) { margin: 0; }
+.csv .picker[aria-disabled='true'] { background: transparent; border-color: var(--cds-button-disabled); color: var(--cds-text-on-color-disabled); }
+@media (max-width: 42rem) {
+  .csv > .buttons { flex: 1 1 100%; }
+  .csv .bx--btn { flex: 1 1 100%; max-width: none; }
+}
 .picker { cursor: pointer; padding-right: 1rem; }
 .picker:has(+ input:focus-visible) { outline: 2px solid var(--cds-focus); outline-offset: 2px; }
 .editing { padding: .6rem 1rem; margin: 0 0 1rem; border-left: 4px solid var(--edited); background: var(--cds-layer-01); font-size: .95rem; }

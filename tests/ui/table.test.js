@@ -19,13 +19,13 @@ const models = [{ graph: 'cgmes:model:EQ', data: EQ, mas: 'north' }, { graph: 'c
 const [A, B, C] = ['a', 'b', 'c'].map((digit) => `urn:uuid:${digit.repeat(8)}-0000-4000-8000-000000000000`)
 const fact = (object, graph, property, value) => ({ object: uri(object), graph: uri(graph), property: uri(property === TYPE ? TYPE : CIM + property), value })
 const facts = [A, B].flatMap((object) => [fact(object, EQ, TYPE, uri(`${CIM}Breaker`)), fact(object, EQ, 'IdentifiedObject.name', literal(object === A ? 'one' : '=two')), fact(object, EQ, 'Breaker.current', literal('1.0', { datatype: `${XSD}float` }))])
-const rows = table.readRows(facts, { objects: [A, B, C], types: [`${CIM}Breaker`], homes: [EQ], models, fields, classes })
+const rows = table.readRows(facts, { objects: [A, B, C], types: [`${CIM}Breaker`], homes: [EQ], models, fields: new Map([[`${CIM}Breaker`, fields]]), classes })
 const columns = table.columnsOf(rows)
 const choices = new Map([[`${CIM}Kind`, [`${CIM}Kind.oil`, `${CIM}Kind.air`]]])
 const cell = (object, name) => `${object} ${CIM}${name}`
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.property.split('#')[1].replace(/^.*\./, '')} ${c.value.value.replace(CIM, '')}`)
 
-// [utest->dsn~ui-table~3]
+// [utest->dsn~ui-table~4]
 describe('the table', () => {
   it('has one row for each object that exists, and the name first', () => {
     expect(rows.map(({ object }) => object)).toEqual([A, B])
@@ -49,35 +49,6 @@ describe('the table', () => {
     const cells = table.pasteCells('x\t2\r\ny\t3\r\nz\t4\r\n', rows, columns, 0, 0)
     expect([...cells.values()]).toEqual(['x', '2', 'y', '3'])
     expect(cells.get(cell(B, 'Breaker.current'))).toBe('3')
-  })
-})
-
-// [utest->dsn~ui-csv~2]
-describe('a CSV file', () => {
-  it('has all separators, quotation marks and line ends', () => {
-    expect(table.readTable('\ufeffa;"b;1"\r\n"c ""d""";"e\nf"\r\n\r\n')).toEqual([['a', 'b;1'], ['c "d"', 'e\nf']])
-    expect(table.readTable('a,b\nc,')).toEqual([['a', 'b'], ['c', '']])
-    expect(table.readTable('a\tb"c')).toEqual([['a', 'b"c']])
-  })
-  it('causes no change if the user exports and imports it', () => {
-    const text = table.writeTable(rows, columns)
-    expect(text).toContain('"\'=two"')
-    const { problems, objects, texts } = table.readCsv(text, columns)
-    expect([problems, objects]).toEqual([[], [A, B]])
-    expect(texts.get(cell(B, 'IdentifiedObject.name'))).toBe('=two')
-    expect(table.tableChanges(rows, texts, choices)).toEqual({ changes: [], problems: new Map() })
-  })
-  it('must use UTF-8', () => {
-    expect(table.decode(new TextEncoder().encode('Umspannwerk Süd'))).toBe('Umspannwerk Süd')
-    expect(() => table.decode(new Uint8Array([0x53, 0xfc, 0x64]))).toThrow('CSV UTF-8')
-  })
-  it('deletes a value with an empty cell, but not with an absent cell', () => {
-    const { texts } = table.readCsv(`Identifier,Breaker.current,IdentifiedObject.name\n${A},\n`, columns)
-    expect(short(table.tableChanges(rows, texts, choices).changes)).toEqual(['D EQ current 1.0'])
-  })
-  it('reports incorrect lines and columns', () => {
-    expect(table.readCsv('Name\nx', columns).problems[0]).toContain('Identifier')
-    expect(table.readCsv(`Identifier,No.such\nx,1\n${A},1\n${A},2`, columns).problems).toEqual(['The objects of this type have no property "No.such".', 'Line 2 has no identifier.', 'Line 4 has the same identifier as a line before it.'])
   })
 })
 

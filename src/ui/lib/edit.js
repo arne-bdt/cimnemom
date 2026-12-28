@@ -7,7 +7,7 @@ const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 
 /** All properties of the classes in each profile, with the properties of their parents. */
 export const fieldsQuery = (types) => `${PREFIXES}
-SELECT DISTINCT ?graph ?property ?comment ?multiplicity ?used ?datatype ?primitive ?isPrimitive ?range ?isEnumeration ?isCompound WHERE {
+SELECT DISTINCT ?class ?graph ?property ?comment ?multiplicity ?used ?datatype ?primitive ?isPrimitive ?range ?isEnumeration ?isCompound WHERE {
   GRAPH ?graph {
     VALUES ?class { ${types.map(iri).join(' ')} }
     ?class rdfs:subClassOf* ?domain .
@@ -57,6 +57,12 @@ export function readFields(rows) {
     profiles.get(profile).set(property, { property, name: localName(property), kind, datatype, range, isRequired: Number(least) > 0, isMany: (most ?? least) === 'n' || Number(most ?? least) > 1 })
   }
   return profiles
+}
+
+/** The fields for each type, from one query for many types. A type does not have the properties that only a different type has. */
+export function readFieldsOf(rows, classes, types) {
+  const byClass = Map.groupBy(rows, (row) => row.class.value)
+  return new Map(types.map((type) => [type, readFields(classesOf(classes, type).flatMap((name) => byClass.get(name) ?? []))]))
 }
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
@@ -186,23 +192,46 @@ export function formChanges(object, sectionList, entered, facts) {
   return changes
 }
 
+/** The mRID of a new object, or an empty list if the profile has none. */
+export const identityOf = (object, [home]) => (home?.fields ?? []).filter((field) => field.name === 'IdentifiedObject.mRID')
+  .map((field) => ({ isAdded: true, graph: home.graph, subject: object, property: field.property, value: { type: 'literal', value: object.slice('urn:uuid:'.length) } }))
+
 export const inverse = (changes) => changes.map((change) => ({ ...change, isAdded: !change.isAdded }))
 
-const term = (value) => value.type === 'uri' ? iri(value.value) : value.type === 'bnode' ? null
-  : `${text(value.value)}${value['xml:lang'] ? `@${value['xml:lang']}` : value.datatype ? `^^${iri(value.datatype)}` : ''}`
+const LOCAL = /^(.*[#/])([A-Za-z_][\w-]*(?:\.[\w-]+)*)$/
+/** Short names for the namespaces of properties and datatypes. They make the update of a large table much smaller. */
+function shortNames() {
+  const prefixes = new Map()
+  const names = new Map()
+  const short = (value) => {
+    if (!names.has(value)) {
+      const [, namespace, name] = LOCAL.exec(value) ?? []
+      if (namespace && !prefixes.has(namespace)) prefixes.set(namespace, `n${prefixes.size}`)
+      names.set(value, namespace ? `${prefixes.get(namespace)}:${name}` : iri(value))
+    }
+    return names.get(value)
+  }
+  return { short, prologue: () => [...prefixes].map(([namespace, prefix]) => `PREFIX ${prefix}: ${iri(namespace)}\n`).join('') }
+}
 
-/** A SPARQL update for the changes. */
+/** A SPARQL update for the changes. The statements of one object are together. */
 export function updateOf(changes) {
+  const { short, prologue } = shortNames()
+  const term = (value) => value.type === 'uri' ? iri(value.value) : value.type === 'bnode' ? null
+    : `${text(value.value)}${value['xml:lang'] ? `@${value['xml:lang']}` : value.datatype ? `^^${short(value.datatype)}` : ''}`
   const block = (isAdded) => {
     const graphs = new Map()
     for (const change of changes) {
       if (change.isAdded !== isAdded) continue
       const value = term(change.value)
       if (!value) throw new Error('The form cannot change a value without an identifier (blank node).')
-      graphs.set(change.graph, `${graphs.get(change.graph) ?? ''}    ${iri(change.subject)} ${iri(change.property)} ${value} .\n`)
+      if (!graphs.has(change.graph)) graphs.set(change.graph, new Map())
+      const objects = graphs.get(change.graph)
+      if (!objects.has(change.subject)) objects.set(change.subject, [])
+      objects.get(change.subject).push(`${short(change.property)} ${value}`)
     }
-    return [...graphs].map(([graph, statements]) => `  GRAPH ${iri(graph)} {\n${statements}  }\n`).join('')
+    return [...graphs].map(([graph, objects]) => `  GRAPH ${iri(graph)} {\n${[...objects].map(([subject, values]) => `    ${iri(subject)} ${values.join(' ; ')} .\n`).join('')}  }\n`).join('')
   }
   const [deleted, added] = [block(false), block(true)]
-  return [deleted && `DELETE DATA {\n${deleted}}`, added && `INSERT DATA {\n${added}}`].filter(Boolean).join(' ;\n')
+  return prologue() + [deleted && `DELETE DATA {\n${deleted}}`, added && `INSERT DATA {\n${added}}`].filter(Boolean).join(' ;\n')
 }

@@ -168,15 +168,15 @@ Covers:
 Needs: impl, utest
 
 ### Table with Many Objects
-`dsn~ui-table~3`
+`dsn~ui-table~4`
 
 Status: approved
 
-Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 5,000 objects at most and shows 50 on each page. It shows eight of the [usual columns](web-interface-names.md#usual-columns), and the user can select different ones.
+Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 50,000 objects at most and shows 50 on each page. It shows eight of the [usual columns](web-interface-names.md#usual-columns), and the user can select different ones.
 
 The columns stay the same when the user starts to edit. The user changes the name in the first column. A table of a type also contains the objects of its [subtypes](web-interface-data.md#list-of-the-types).
 
-A cell with a link shows the name of the object. The user writes a part of a name and selects an object from the proposals, or enters an identifier. The proposals contain only the types that the schema permits. In a CSV file, a link is an identifier.
+A cell with a link shows the name of the object. The user writes a part of a name and selects an object from the proposals, or enters an identifier. The proposals contain only the types that the schema permits.
 
 The reason for an incorrect value is below its cell. A button above the table goes to the first one. Text from a spreadsheet goes to the selected cell and to the cells to the right of it and below it. The user must add or cancel the inputs before the next page.
 
@@ -188,18 +188,61 @@ Covers:
 Needs: impl, utest
 
 ### CSV Files
-`dsn~ui-csv~2`
+`dsn~ui-csv~3`
 
 Status: approved
 
-The first column has the name `Identifier`. The other columns have the names of the properties. The export contains the columns that the user selected, or all columns with values. If the user selects this option, the second line contains the units. The import ignores this line.
+The buttons and the options for CSV files are together in one group above the table. The import uses the same rules for values as the [table](#table-with-many-objects). A file has one line for each object of a type and its subtypes.
 
-The import accepts a comma, a semicolon or a tab as the separator. An empty cell deletes the value. A column or a cell that is absent changes nothing. The import makes no new objects. It rejects a file that does not use UTF-8, because the names could become incorrect. If the context does not contain an object, this is an error.
+| Column | Content |
+|---|---|
+| `Identifier` | The first column. An empty cell means a new object, and the page makes its identifier. An identifier that the context does not contain is an error |
+| `Action` | The word `delete` deletes the object. An empty cell has no effect |
+| `Type` | The exact type. The export contains it if the objects have different types. A new object with an empty cell gets the type of the table |
+| Name of a property | The value. An empty cell deletes the value |
+| `Name of …` | The name of the linked object. It only helps the reader, and the import ignores it |
 
-A spreadsheet can execute a text that starts with characters such as `=`. The export puts an apostrophe before these texts, and the import deletes it again.
+**Type:** a new object needs a value in `Type` only if no profile creates objects of the type of the table. The type of an object that exists cannot change.
+
+**Export:** the file contains the columns that the user selected, or all columns with values. It contains the mRID only if one is different from its identifier. With an option, the second line contains the units, and the import ignores it. The empty file has the columns of all types that the table can contain. The necessary properties are first.
+
+**Not in the file:** a missing line, a missing column and a missing cell change nothing. An empty line has no effect.
+
+**Links:** a link is an identifier. The name is also permitted if exactly one object of the types that the link permits has it.
+
+**Numbers:** with the option "Decimal comma", a file has a decimal comma, and its separator is a semicolon. A decimal number with a point is then an error, because `1.500` has two meanings. Without the option, a comma is an error. The browser keeps this option. If only the form of a number changed, for example from `1.0` to `1`, the import changes nothing. It also accepts `WAHR` and `FALSCH`, because a German spreadsheet writes them.
+
+**Separator and encoding:** the import accepts a comma, a semicolon or a tab as the separator. It rejects a file that does not use UTF-8, because the names could become incorrect.
+
+**Formulas:** a spreadsheet can execute a text that starts with characters such as `=`. The export puts an apostrophe before these texts, and the import deletes it again.
+
+The import has these steps:
+
+1. It examines all lines. Each error names its line and its column. With one error, nothing is imported.
+2. If more than one model can contain the new objects, the page asks for the model. This is the same rule as in the [form](#form).
+3. The preview replaces the table. It shows the number of new, changed, deleted and equal objects, and the number of values that empty cells delete. It names the necessary values that new objects do not have.
+4. The preview shows the changes in the [table of the changes](web-interface-history.md#table-of-the-changes), and the [incorrect links](#page-with-the-changes). With too many changes for this table, it shows only the numbers.
+5. "Add to your changes" sends all changes as one update. Thus they are one commit in the temporary branch. If the update is larger than the [limit](operation.md#limits-for-requests), nothing changes, and the page proposes smaller files.
+
+**Deletion:** this has the same effect as the deletion in the [form](#changes-of-a-form). The values of the object disappear in all graphs of the context.
+
+**The same file again:** its new lines would make the same objects again. The page shows a warning in two cases, and the user decides:
+
+- An object with the same type, the same name and the same links exists.
+- The user already imported this file for this branch in the same browser tab. This also finds objects without a name.
+
+Measurements with loads that have eight values, on one computer with all services:
+
+| Objects | Preview of new objects | Add new objects | Size of this update | Export | Add one changed column |
+|---|---|---|---|---|---|
+| 5,000 | 2 s | 4 s | 3 MB | 1 s | 1 s |
+| 20,000 | 3 s | 9 s | 12 MB | 3 s | 3 s |
+| 50,000 | 6 s | 22 s | 31 MB | 6 s | 8 s |
+
+The limit is 50,000 objects. For more objects, use CIMXML.
 
 Covers:
-- `req~ui-csv~1`
+- `req~ui-csv~2`
 
 Needs: impl, utest
 

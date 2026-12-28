@@ -13,7 +13,7 @@ You do not need knowledge about databases for the first part. It ends before [Wo
 - **The mapping is usual data.** It has a small profile of its own. See its three tables in [The mapping](#the-mapping). You edit it with the same pages as the grid, and you save the two together. See [Edit the mapping](#edit-the-mapping).
 - **Each provider is an object in the mapping.** A separate model for each provider causes problems in the present service. See [One mapping for each authority](#one-mapping-for-each-authority).
 - **A page shows the coverage**: problems, gaps, and similar objects without a series. See [What the mapping covers](#what-the-mapping-covers).
-- **The mapping has no CSV format of its own.** But the present CSV import cannot add or delete objects. Thus we extend it for all data. See [Tables for all data](#tables-for-all-data).
+- **The mapping has no CSV format of its own.** Thus the [CSV import](#tables-for-all-data) of all data can now also add and delete objects.
 - **A merge does not find each double series.** The import always examines the sums, thus a value cannot count two times. See [Sums from more than one provider](#sums-from-more-than-one-provider).
 
 The first five [steps](#steps) need no database and no examples of real series. No question is open.
@@ -326,20 +326,9 @@ If the creator cannot read the mapping, the scenario contains no mapping, also f
 
 ### Tables for all data
 
-The web interface exports the objects of one type as a [CSV file](../design/web-interface-editing.md#csv-files) and imports it again. This operates for each profile, but only for objects that exist. We propose these additions for all types, and not only for the mapping:
+Step 1 is complete. The design of the [CSV files](../design/web-interface-editing.md#csv-files) describes the result. It operates for all types, and not only for the mapping. A file contains one type, thus the targets for numbers and for booleans need two files.
 
-| Need | Today | Proposal |
-|---|---|---|
-| Add objects | Error | A row with an empty identifier is a new object, and the page makes the identifier. If more than one authority has this profile, the page asks for one. An unknown identifier stays an error |
-| First objects of a type | No export, and each column is an error | The columns come from the schema. The page supplies an empty file with all columns. A file contains one type, thus the targets for numbers and for booleans need two files |
-| Delete objects | Not possible | The column `Action` contains `delete`. A missing row never deletes an object |
-| German spreadsheet | Error for `0,5` | The user selects the decimal comma for the export and the import. The separator is then a semicolon. A number with a point is an error, because `1.500` has two meanings |
-| Read the file | Only identifiers | The export adds the names in additional columns. The import ignores them |
-| Links in new rows | Only identifiers | A name is permitted if exactly one object has it. In Svedala, "HÄLLAN_G1" is the name of four objects |
-| Properties, for example of a target | Only the complete address | The short name is permitted, for example `EnergyConsumer.p`, if the schemas contain it one time |
-| More than 5,000 objects | Error, and the export is not complete | Step 1 measures larger tables and increases the limit. Above the limit, use CIMXML |
-| Preview | Only the number of objects | New, changed, deleted and equal objects, and the number of deleted values |
-| The same file again | No effect | A warning, because its new rows would make the objects a second time |
+One part follows with the input for a property in step 3. For the property of a target, the import must also accept the short name, for example `EnergyConsumer.p`. This is possible only if the schemas contain the name one time. Today, no schema has a link to a property, thus the import accepts only identifiers and names of objects.
 
 ### Two changes of the mapping at the same time
 
@@ -776,7 +765,7 @@ Each step is a release of its own. Steps 1 to 5 need no database and no examples
 
 | Step | Content | After it, the user can | Necessary requirements |
 |---|---|---|---|
-| 1 | Tables with new rows, an empty file for the first objects, deletions, decimal comma, names and a complete preview | Exchange each type of data with a spreadsheet | A new revision of `req~ui-csv~1` |
+| 1 (complete) | [CSV files](../design/web-interface-editing.md#csv-files) that add, change and delete objects | Exchange each type of data with a spreadsheet | `req~ui-csv~2` |
 | 2 | Setting for internal profiles | Keep internal data out of exports, calculations and copies of objects | Internal profiles in exports, in modules, in copies of objects, and with the permission `*` |
 | 3 | The profile and its rule set, the first mapping of an authority, selection of a property, readable names in "Your changes" | Edit, exchange and examine a mapping | Supplied profile. One mapping for each authority, without a time and a link. Input for a property. Correct sums |
 | 4 | Section on the page and in the form of an object. Today, each form makes its own commit in a [temporary branch](../design/web-interface-editing.md#temporary-branch-for-changes) | See the series of a machine, and change them with it in one commit | Series of an object. One commit for the two |

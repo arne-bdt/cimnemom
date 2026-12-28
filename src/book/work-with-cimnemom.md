@@ -72,7 +72,7 @@ The page of an object puts the [profiles](./profiles) together again. The first 
 
 *The problem: a half-complete change must not disturb the others.*
 
-Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Add to your changes". The old value stays visible next to the new one. If the new one is very different, it gets a mark. A decimal point in the wrong place is a mistake that everybody makes once. Change as many objects as you need. For many equal changes, "Edit the table" is faster.
+Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Add to your changes". The old value stays visible next to the new one. If the new one is very different, it gets a mark. A decimal point in the wrong place is a mistake that everybody makes once. Change as many objects as you need. For many equal changes, "Edit the table" is faster. For hundreds of objects, [use a spreadsheet](#work-with-a-spreadsheet).
 
 Does something not exist yet? While you edit, the page of a substation has the list "Add a part". Select what you need, for example a voltage level. The new object is then already connected to its substation.
 
@@ -83,6 +83,35 @@ Only a model manager can change `main`. So the changes of `mona` go into a new b
 What if somebody changed the same value before you saved? The server saves nothing and shows the two sides. You select the correct value. This is the [three-way merge](./parallel-plans#put-the-changes-together) with a person for the difficult part.
 
 Did you make a mistake in one step? The page "History" shows each step before you save it, and you can undo the newest steps there completely. A saved commit stays in the history, because other users possibly work with it. Select "Undo" next to it: the page first shows what the undo changes, and then makes a new commit with the opposite changes. If a later commit changed the same value, you decide which value is correct.
+
+## Work with a spreadsheet
+
+*The problem: two hundred new loads are in a list, and nobody wants to fill in two hundred forms.*
+
+Open a type under "Data" and select "Show as a table". The group "CSV file" connects this table with your spreadsheet:
+
+1. Select "Export as CSV". Are there no objects of this type yet? Then take "Empty CSV file": it has all columns that the schema knows.
+2. Change the file in your spreadsheet.
+3. Select "Edit the table", and then "Import a CSV file".
+
+What you write in the file decides what happens:
+
+| You want to | Write |
+|---|---|
+| Change a value | The new value in its cell |
+| Delete a value | Nothing: empty the cell |
+| Add an object | A new line with an empty `Identifier` |
+| Delete an object | `delete` in the column `Action` |
+
+A line that you remove from the file deletes nothing. So you can keep only the ten lines that interest you.
+
+A new load must belong to a voltage level. You can write the name of the level instead of its identifier, if only one level has this name. The columns that start with "Name of" are only there to help you read. The import ignores them.
+
+Does your spreadsheet write `0,5` and not `0.5`? Select "Decimal comma" before the export and before the import. The page then rejects a number such as `1.500`. Is it one and a half, or one thousand five hundred? A guess would be wrong half of the time.
+
+Before anything changes, you see a preview: how many objects are new, changed, deleted or equal, and each change in a table. If one cell is wrong, nothing is imported, and the page names its line and its column. "Add to your changes" puts everything into your private copy, as one step.
+
+Be careful with a file that contains new lines. If you import it a second time, you get the same loads twice. The page warns you. To change the new loads later, export the table again: now they have identifiers.
 
 ## Validate
 

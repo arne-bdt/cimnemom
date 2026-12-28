@@ -194,7 +194,7 @@ A path that the filter does not know has the smallest limit. Thus a new function
 - A form without the header `Content-Length` gets the status 411, except for an update. The web server reads a form completely before the service sees it.
 - The two services use the same filter. In the store, graphs and patches have no limit, because the store reads them as a stream.
 
-An update from the table in the web interface needs 1.8 MB for each changed column of 5,000 objects. With 30 columns, it needs 53 MB.
+An update from a table or a CSV file in the web interface needs 9 MB for one changed column of 50,000 objects. The design of the [CSV files](web-interface-editing.md#csv-files) contains more measurements.
 
 The NMM service sends a graph or a patch to the store as a stream in two cases. The request is a trial, or the header `If-Match` names the expected commit. In the other cases, the service can need a second attempt, thus it keeps the body in memory.
 

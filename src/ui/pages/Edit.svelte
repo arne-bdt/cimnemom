@@ -88,8 +88,7 @@
       .filter(([, text]) => text)))
     const missing = list.filter((section) => section.isHome || !section.type).flatMap((section) => section.fields.filter((field) => field.isRequired && field.kind !== 'fixed' && !inputOf(section, field).length))
     const changes = edit.formChanges(object, list, values, result.facts)
-    const identity = isNew && list[0]?.fields.find((field) => field.name === 'IdentifiedObject.mRID')
-    if (identity) changes.push({ isAdded: true, graph: place, subject: object, property: identity.property, value: { type: 'literal', value: object.slice('urn:uuid:'.length) } })
+    if (isNew) changes.push(...edit.identityOf(object, list))
     return { place, object, list, keyOf, inputOf, problems, missing, changes }
   }
   const forget = (key) => { const next = new Map(entered); next.delete(key); entered = next }
