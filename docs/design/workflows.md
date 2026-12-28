@@ -2,7 +2,7 @@
 
 The requirements are in [workflows.md](../requirements/workflows.md). The decision is in [ADR 32](../adr/0032-operate-workflows-with-an-own-engine.md). The pages are in [web-interface-workflows.md](web-interface-workflows.md).
 
-This is the first step, WF1, of the [study](../studies/workflows-and-modules.md#steps). Nothing of it is in the code now.
+This is the first step, WF1, of the [study](../studies/workflows-and-modules.md#steps).
 
 ### Definitions of Workflows
 `dsn~workflow-definitions~1`
@@ -83,7 +83,7 @@ Needs: impl, utest
 ### Start of a Run
 `dsn~workflow-start~1`
 
-Status: proposed
+Status: approved
 
 | Start | Behavior |
 |---|---|
@@ -106,7 +106,7 @@ Needs: impl, utest
 ### Runs and Their States
 `dsn~workflow-runs~1`
 
-Status: proposed
+Status: approved
 
 The engine keeps its state only in PostgreSQL. With the database address `memory:`, workflows are not available, and a start has the status 503.
 
@@ -130,7 +130,7 @@ stateDiagram-v2
   WAITING --> STOPPED: cancel or end of the run
 ```
 
-A run has the status `QUEUED`, `RUNNING`, `DONE`, `FAILED` or `STOPPED`. If a step fails and no other step has a condition for this failure, the run fails. The engine then stops all open steps.
+A run has the status `QUEUED`, `RUNNING`, `DONE`, `FAILED` or `STOPPED`. If a step fails and no other step has a condition for this failure, the run fails. The engine then stops all open steps. The run also fails at its end if the service skipped all steps with such a condition.
 
 The class `Progress` decides what follows after each change. It has no database, no clock and no thread. Thus a test can examine many random workflows quickly.
 
@@ -138,7 +138,7 @@ These rules prevent errors with more than one thread or server:
 
 1. Each change of a run first locks its row in `workflow_run`. Thus two parallel steps cannot miss each other.
 2. If a transaction needs two runs of one branch, it locks the branch first.
-3. A transaction that selects or renews steps locks them in their sequence. The selection locks the run and the step together, and it never waits for a lock.
+3. A transaction that changes or renews more than one step locks them in their sequence. The selection locks the run and the step together, and it never waits for a lock.
 4. Only the database supplies the time.
 5. Each transaction writes the status and the entries of the history together.
 6. The database ends a transaction of the engine that does nothing for 10 seconds. Thus a frozen server cannot keep a lock.
@@ -152,7 +152,7 @@ Needs: impl, utest
 ### Leases and Interruptions
 `dsn~workflow-leases~1`
 
-Status: proposed
+Status: approved
 
 Each server looks for `READY` steps one time each second, and immediately after its own changes. It selects them with `SKIP LOCKED`, and gives each attempt a new random token and a lease of 30 seconds (`nmm.workflow-lease`). It renews the lease each 7 seconds. The token permits the report of the result. After a new attempt, the old token has no effect.
 
@@ -263,7 +263,7 @@ Needs: impl, utest
 ### Cancel and Continue
 `dsn~workflow-cancel~1`
 
-Status: proposed
+Status: approved
 
 **Cancel.** One transaction sets the run and all open steps to `STOPPED`. The answer does not wait for anything else. Then the engine closes the steps. A cancel after the end of the run has no effect.
 
@@ -345,7 +345,7 @@ Needs: impl, utest
 ### History of Runs
 `dsn~workflow-history~1`
 
-Status: proposed
+Status: approved
 
 Each entry has a number that increases. A client reads the entries of one run after a number that it knows. It cannot miss one: each transaction that writes an entry first locks the run. Thus the entries of one run arrive in the sequence of their numbers.
 

@@ -1,0 +1,149 @@
+package io.github.arnebdt.cimnemom.nmm.workflow;
+
+import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.json;
+import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.query;
+import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.time;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Outcome;
+import io.github.arnebdt.cimnemom.nmm.workflow.Progress.Status;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Reads the runs for the pages. It locks nothing. */
+// [impl->dsn~workflow-history~1]
+public class RunLog {
+
+    /**
+     * One run.
+     *
+     * @param branch   the branch that the run operates on
+     * @param source   the dataset with the definition
+     * @param reason   why the run failed or stopped
+     * @param person   the login name of the person whose permissions apply, or null without a login
+     * @param deadline the time when the run fails at the latest
+     * @param done     the number of steps that ended
+     * @param current  the titles of the steps that operate now
+     * @param inputs   null in a list
+     * @param history  the entries after the number that the client knows. Null in a list.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Run(UUID id, String workflow, String title, String dataset, String branch, String source, String status, String reason, String person, Instant created, Instant started,
+                      Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history) {
+
+        public boolean isOpen() {
+            return status.equals("QUEUED") || status.equals("RUNNING");
+        }
+
+        private Run withoutDetails() {
+            return new Run(id, workflow, title, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null);
+        }
+    }
+
+    /**
+     * One step.
+     *
+     * @param statusName the name from the definition for the end of the step
+     * @param progress   what the step does now, or why it waits
+     * @param input      the commit that the step reads
+     * @param commit     the commit of the step
+     * @param work       the identifiers of the calculation
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Step(String id, String title, String task, List<String> after, String status, String statusName, String progress, String error, int attempt, int failures,
+                       int interruptions, int round, Instant due, Instant started, Instant ended, UUID input, UUID commit, JsonNode result, JsonNode work) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Entry(long number, String step, Integer attempt, String type, String statusName, String person, String message, Instant at) {
+    }
+
+    private static final String RUN = "SELECT id, public_id, name, dataset, branch, source, status, reason, person ->> 'name' AS person, created_at, started_at, ended_at, deadline, "
+            + "definition::text AS definition, inputs::text AS inputs, scenario::text AS scenario FROM workflow_run ";
+
+    private final Runs runs;
+
+    RunLog(Runs runs) {
+        this.runs = runs;
+    }
+
+    /** The runs from new to old. A parameter with the value null selects nothing. */
+    public List<Run> list(String dataset, String branch, String status, int limit) {
+        return runs.database().read(connection -> {
+            var result = new ArrayList<Run>();
+            for (var found : query(connection, RUN + "WHERE (?::text IS NULL OR lower(dataset) = lower(?)) AND (?::text IS NULL OR branch = ?) AND (?::text IS NULL OR status = ?) ORDER BY id DESC LIMIT ?",
+                    RunLog::found, dataset, dataset, branch, branch, status, status, limit)) {
+                result.add(found.run(steps(connection, found), null).withoutDetails());
+            }
+            return result;
+        });
+    }
+
+    /** @param after only the entries of the history after this number */
+    public Run get(UUID id, long after) {
+        return runs.database().read(connection -> {
+            var found = query(connection, RUN + "WHERE public_id = ?", RunLog::found, id).stream().findFirst().orElseThrow(() -> Runs.notFound(id));
+            // Read the history first. Thus it is never newer than the state.
+            var history = history(connection, found.number, after);
+            var again = query(connection, RUN + "WHERE public_id = ?", RunLog::found, id).stream().findFirst().orElseThrow(() -> Runs.notFound(id));
+            return again.run(steps(connection, again), history);
+        });
+    }
+
+    public boolean hasNewer(UUID id, long after) {
+        return runs.database().read(connection -> query(connection, "SELECT EXISTS (SELECT FROM workflow_event e JOIN workflow_run r ON r.id = e.run WHERE r.public_id = ? AND e.id > ?)",
+                row -> row.getBoolean(1), id, after)).getFirst();
+    }
+
+    /** The entries of one run become visible in the sequence of their numbers, because each writer has the lock of the run. */
+    private static List<Entry> history(Connection connection, long run, long after) throws SQLException {
+        return query(connection, "SELECT id, step, attempt, type, status_name, person, message, at FROM workflow_event WHERE run = ? AND id > ? ORDER BY id", row ->
+                new Entry(row.getLong("id"), row.getString("step"), row.getObject("attempt", Integer.class), row.getString("type"), row.getString("status_name"), row.getString("person"),
+                        row.getString("message"), time(row, "at")), run, after);
+    }
+
+    private static List<Step> steps(Connection connection, Found found) throws SQLException {
+        var steps = new ArrayList<Step>();
+        steps.addAll(query(connection, "SELECT s.*, s.result::text AS result_text, s.work::text AS work_text FROM workflow_step s WHERE run = ? ORDER BY position", row -> {
+            var step = found.definition.steps().get(row.getInt("position"));
+            var status = Status.valueOf(row.getString("status"));
+            var name = status == Status.DONE ? step.status().get(Outcome.DONE) : status == Status.FAILED ? step.status().get(Outcome.FAILED) : null;
+            var progress = row.getString("progress");
+            if (row.getInt("closing") == 2 && !found.status.equals("DONE")) {
+                progress = "The server ends an attempt that possibly continues. Until then, no step starts on this branch.";
+            }
+            return new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(), status.name(), name, progress, row.getString("error"),
+                    row.getInt("attempt"), row.getInt("failures"), row.getInt("interruptions"), row.getInt("round"), status == Status.READY ? time(row, "due") : null, time(row, "started_at"),
+                    time(row, "ended_at"), row.getObject("input_commit", UUID.class), row.getObject("result_commit", UUID.class), json(row, "result_text"), json(row, "work_text"));
+        }, found.number));
+        if (steps.isEmpty()) {
+            // The run waits for its branch.
+            found.definition.steps().forEach(step -> steps.add(new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(),
+                    found.status.equals("QUEUED") ? Status.WAITING.name() : Status.STOPPED.name(), null, null, null, 0, 0, 0, 0, null, null, null, null, null, null, null)));
+        }
+        return steps;
+    }
+
+    private record Found(long number, UUID id, String name, String dataset, String branch, String source, String status, String reason, String person, Instant created, Instant started,
+                         Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode scenario) {
+
+        private Run run(List<Step> steps, List<Entry> history) {
+            return new Run(id, name, definition.title(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
+                    (int) steps.stream().filter(step -> Status.valueOf(step.status()).isEnd()).count(), steps.size(),
+                    steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, scenario, steps, history);
+        }
+    }
+
+    private static Found found(ResultSet row) throws SQLException {
+        return new Found(row.getLong("id"), row.getObject("public_id", UUID.class), row.getString("name"), row.getString("dataset"), row.getString("branch"), row.getString("source"),
+                row.getString("status"), row.getString("reason"), row.getString("person"), time(row, "created_at"), time(row, "started_at"), time(row, "ended_at"), time(row, "deadline"),
+                Definition.of(row.getString("definition")), JsonMapper.shared().readTree(row.getString("inputs")), json(row, "scenario"));
+    }
+}

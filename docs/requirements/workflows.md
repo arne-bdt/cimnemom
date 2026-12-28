@@ -37,7 +37,7 @@ Needs: dsn
 ### Start of a Workflow
 `req~workflow-start~1`
 
-Status: proposed
+Status: approved
 
 A user must be able to start a workflow and enter its inputs. A user who makes a scenario must be able to select a workflow that makes the scenario and then continues.
 
@@ -88,7 +88,7 @@ Needs: dsn
 ### Continue after a Stop
 `req~workflow-recovery~1`
 
-Status: proposed
+Status: approved
 
 After a stop of the service, the store, the database or a module, each open run must continue without help. Complete steps must stay complete.
 
@@ -102,7 +102,7 @@ Needs: dsn
 ### Repetition and Time Limits
 `req~workflow-limits~1`
 
-Status: proposed
+Status: approved
 
 A step must be able to have a number of attempts and a pause between them. They must apply only to technical failures. A result that is a failure must not start a new attempt.
 
@@ -116,7 +116,7 @@ Needs: dsn
 ### Cancel a Run
 `req~workflow-cancel~1`
 
-Status: proposed
+Status: approved
 
 The person who started a run and each user with the right "Configure" must be able to cancel it. The status must change immediately, also if a module does not answer. The server must stop the calculations of the run. The data of complete steps must stay.
 
@@ -128,7 +128,7 @@ Needs: dsn
 ### Continue a Run
 `req~workflow-continue~1`
 
-Status: proposed
+Status: approved
 
 A user must be able to continue a run that failed or that somebody canceled. The server must then do only the steps that are not complete. These steps must use the newest data. The user must also be able to select a complete step. The server then does this step and all steps after it again.
 
@@ -159,7 +159,7 @@ Needs: dsn
 ### History of a Run
 `req~workflow-history~1`
 
-Status: proposed
+Status: approved
 
 The server must record each change of the status of a run and of its steps, with its time. This must include failed attempts, and the person who started, canceled or continued the run. A definition must be able to give a name to the success and to the failure of a step, for example "Master data copied".
 
