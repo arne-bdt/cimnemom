@@ -153,6 +153,7 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/projects", List.of("projects"));
         paths.put("/{dataset}/projects/{id}", List.of("projects/" + plan));
         paths.put("/{dataset}/schemas", List.of());
+        paths.put("/{dataset}/supplied-profiles", List.of());
         paths.put("/{dataset}/profiles", List.of());
         paths.put("/{dataset}/profiles/{name}", List.of());
         paths.put("/{dataset}/rule-sets", List.of("rule-sets"));

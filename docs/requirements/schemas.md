@@ -57,3 +57,32 @@ Covers:
 - `feat~schemas~1`
 
 Needs: dsn
+
+### Profiles from the Program
+`req~supplied-profiles~1`
+
+Status: approved
+
+The program must supply a schema and its rules for each kind of data that it defines itself. An administrator must be able to add them to a dataset with one action.
+
+Rationale: Nobody else publishes a profile for the mapping of time series. The [concept](../studies/time-series.md#the-profile) tells what it contains. The schemas of the grid still come from the user.
+
+Covers:
+- `feat~schemas~1`
+
+Needs: dsn
+
+### Data That Applies to All Times
+`req~independent-profiles~1`
+
+Status: approved
+
+A schema must be able to tell that its data applies to all times and to all versions of the grid. The server must then reject such data if it has a time, a period or a link to a different model.
+
+Rationale: In a test, a mapping with a start time hid the mapping without a time, and no message told it.
+
+Covers:
+- `feat~schemas~1`
+- `feat~model-exchange~1`
+
+Needs: dsn

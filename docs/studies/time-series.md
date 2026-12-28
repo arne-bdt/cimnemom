@@ -207,7 +207,7 @@ With a login, a user needs a permission that names the profile `TSM`. The usual 
 
 ## Words in this study
 
-These words become terms of the [glossary](../glossary.md) in step 3.
+The [glossary](../glossary.md) does not contain these words. The project owner decides which of them become terms.
 
 | Word | Meaning |
 |---|---|
@@ -291,12 +291,12 @@ These are the solar series and its target as RDF. The other rows have the same s
     tsm:NumberTarget.share 1 ; tsm:NumberTarget.unit "MW" ; tsm:NumberTarget.factor -1 ; tsm:NumberTarget.parts 2 .
 ```
 
-- **Property.** The value is the identifier of the property in its schema. Thus a query can find its type and unit. The form needs a new input that offers only the numbers and booleans of the selected object.
+- **Property.** The value is the identifier of the property in its schema. Thus a query can find its type and unit. The [form](../design/web-interface-editing.md#input-for-a-property) offers only the numbers and booleans of the selected object.
 - **Profile.** Some properties occur in more than one profile. With CGMES 3.0 and the network code profiles, these are 48 properties, for example `AvailabilitySchedule.priority`.
 - **Unit.** The factor of a target is correct only for the unit of this target. If the values have a different unit, the import does not use them. Otherwise, a change from kW to MW would make the load of FT61_T3_LAST 1000 times too small. Values without a unit have the unit `1`. The unit is not at the series, because a [merge](#two-changes-of-the-mapping-at-the-same-time) could then separate it from the factor.
 - **Minimum coverage.** The smallest part of the time slot for which an [average](#average-or-last-value) needs values. The default is 100 %.
 - **Maximum age.** The largest permitted [age of the newest run](#checks). Without it, each age is permitted. It must be larger than the usual distance between two runs plus their delay. For a plan that arrives each day, 24 hours is too small.
-- **CIM versions.** The namespace of `IdentifiedObject` must agree with the grid. The draft loads with the namespaces of CGMES 3.0 and of CIM 18. The service rejects it with the namespace of CGMES 2.4.15, because this version needs a different header. Thus grids in CGMES 2.4.15 need an additional step.
+- **CIM versions.** The namespace of `IdentifiedObject` must agree with the grid. The profile loads with the namespaces of CGMES 3.0 and of CIM 18. The service rejects it with the namespace of CGMES 2.4.15, because this version needs a different header. Thus grids in CGMES 2.4.15 need an additional step.
 
 ### One mapping for each authority
 
@@ -314,7 +314,7 @@ We tested the alternative, a separate model for each provider:
 
 The mapping has **no scenario time and no link to the equipment**. Thus it applies to all times, and a new version of the equipment does not affect it. Its header has the same form as the headers of the grid.
 
-The service must enforce this. In a test, a mapping with a start time hid the mapping without a time, and no message told it. Thus the service rejects a mapping with a time, a period or a link, at each import and update. The present function for the first data of a profile copies the time of the grid and adds a link. Step 3 must change this for the mapping.
+In a test, a mapping with a start time hid the mapping without a time, and no message told it. Thus the service [enforces](../design/schemas.md#independent-profiles) this at each import and update.
 
 **A mapping changes only the data of its own authority.** The import rejects a target if the entry of the object is in the data of a different authority. It never adds values from the mappings of two authorities. Thus no value can count two times, and nobody can connect series with the objects of a different authority.
 
@@ -328,7 +328,7 @@ If the creator cannot read the mapping, the scenario contains no mapping, also f
 
 Step 1 is complete. The design of the [CSV files](../design/web-interface-editing.md#csv-files) describes the result. It operates for all types, and not only for the mapping. A file contains one type, thus the targets for numbers and for booleans need two files.
 
-One part follows with the input for a property in step 3. For the property of a target, the import must also accept the short name, for example `EnergyConsumer.p`. This is possible only if the schemas contain the name one time. Today, no schema has a link to a property, thus the import accepts only identifiers and names of objects.
+For the property of a target, the import also accepts the [short name](../design/web-interface-editing.md#input-for-a-property), for example `EnergyConsumer.p`.
 
 ### Two changes of the mapping at the same time
 
@@ -767,7 +767,7 @@ Each step is a release of its own. Steps 1 to 5 need no database and no examples
 |---|---|---|---|
 | 1 (complete) | [CSV files](../design/web-interface-editing.md#csv-files) that add, change and delete objects | Exchange each type of data with a spreadsheet | `req~ui-csv~2` |
 | 2 (complete) | [Setting for internal profiles](../design/login.md#internal-profiles) | Keep internal data out of exports, calculations and copies of objects | `req~internal-profiles~1`, `req~export-internal~1`, `req~calculation-internal~1`, `req~ui-copy~2` |
-| 3 | The profile and its rule set, the first mapping of an authority, selection of a property, readable names in "Your changes" | Edit, exchange and examine a mapping | Supplied profile. One mapping for each authority, without a time and a link. Input for a property. Correct sums |
+| 3 (complete) | The [profile and its rule set](../design/schemas.md#supplied-profiles), the [first mapping of an authority](../design/web-interface-editing.md#first-data-of-an-independent-profile), [selection of a property](../design/web-interface-editing.md#input-for-a-property), [readable names](../design/web-interface-names.md#labels-for-objects-without-a-name) in "Your changes" | Edit, exchange and examine a mapping | `req~supplied-profiles~1`, `req~independent-profiles~1`, `req~ui-first-data~1`, `req~ui-property-input~1`, `req~ui-names~2` |
 | 4 | Section on the page and in the form of an object. Today, each form makes its own commit in a [temporary branch](../design/web-interface-editing.md#temporary-branch-for-changes) | See the series of a machine, and change them with it in one commit | Series of an object. One commit for the two |
 | 5 | Page with problems, coverage and gaps | Find forgotten objects | Problems of a mapping. Coverage. Similar objects without a series |
 | 6 | Interface of a provider, provider for TimescaleDB, common test, permitted series | Search for a series by its name | Interface and its test. Permitted series. Search |

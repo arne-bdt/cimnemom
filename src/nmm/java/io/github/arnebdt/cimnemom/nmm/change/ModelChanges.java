@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.change;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Views;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
@@ -97,8 +98,10 @@ public class ModelChanges {
 
     private final Validations validations;
     private final BranchGuard guard;
+    private final SchemaCache schemas;
 
-    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard) {
+    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard, SchemaCache schemas) {
+        this.schemas = schemas;
         this.guard = guard;
         this.merges = merges;
         this.users = users;
@@ -220,6 +223,7 @@ public class ModelChanges {
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
     // [impl->dsn~validation-gate~1]
     private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access) {
+        requireIndependent(dataset, head, changes);
         if (!options.isBeside()) {
             guard.beforeChange(dataset, branch);
         }
@@ -241,6 +245,15 @@ public class ModelChanges {
         }
         validations.changed(dataset, branch, head, id, triggers, info.author());
         return result;
+    }
+
+    /** All changes of data by a user or a file come through this class, thus this is the only place that examines them. */
+    // [impl->dsn~independent-profiles~1]
+    private void requireIndependent(String dataset, UUID head, Changes changes) {
+        if (changes.graphs().keySet().stream().anyMatch(graph -> Part.INFOS.stream().anyMatch(graph.toString()::startsWith))) {
+            var state = new RemoteState(store, dataset, head);
+            ModelHeaders.requireIndependent(state, changes, schemas.of(state).schemas());
+        }
     }
 
     /** Move a branch to a later commit. If the branch has a new commit now, the store returns an error. */

@@ -2,7 +2,7 @@
   import { Button, InlineLoading, TextInput } from 'carbon-components-svelte'
   import { localName } from '@cimnemom/cim'
   import { counted, readable } from '../lib/names.js'
-  /** Select the objects to which a property refers. The user searches for a name or an identifier. */
+  /** Select the objects to which a property refers. The user searches for a name or an identifier. onchange also gets the selected object. */
   let { id, label, helper, value, names, find, isMany, onchange } = $props()
   let isOpen = $state(false)
   let text = $state('')
@@ -24,7 +24,7 @@
   }
   function select(object) {
     more = new Map([...more, [object.iri, object]])
-    onchange(isMany ? [...value.filter((iri) => iri !== object.iri), object.iri] : [object.iri])
+    onchange(isMany ? [...value.filter((iri) => iri !== object.iri), object.iri] : [object.iri], object)
     isOpen = false
     found = null
   }

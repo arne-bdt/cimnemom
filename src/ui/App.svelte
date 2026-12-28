@@ -3,6 +3,7 @@
   import { canRetry, query, read, readWithCommit } from './lib/api.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from '@cimnemom/cim'
+  import { MARKS, readMarks } from './lib/references.js'
   import ContextBar from './parts/ContextBar.svelte'
   import Card from './parts/Card.svelte'
   import Menu from './parts/Menu.svelte'
@@ -133,7 +134,7 @@
         }
         // Only the pages about objects need the classes. All of them share one request.
         let classes
-        next.schema = () => classes ??= query(next.base, version, CLASSES).then(readClasses)
+        next.schema = () => classes ??= Promise.all([query(next.base, version, CLASSES), query(next.base, version, MARKS), read(`${next.base}/schemas?${version}`)]).then(([rows, marks, schemas]) => Object.assign(readClasses(rows), { marks: readMarks(marks), schemas }))
       }
       if (next.dataset) {
         terms.use(next, version)

@@ -27,7 +27,7 @@ describe('the names', () => {
   })
 })
 
-// [utest->dsn~ui-names~1]
+// [utest->dsn~ui-names~2]
 it('gives an object without a name the name of the object to which it refers', () => {
   expect(nameFrom(`${CIM}SvStatus`, 'AL1')).toBe('Status of AL1')
   expect(nameFrom(`${CIM}Terminal`, 'T1')).toBe('Terminal of T1')

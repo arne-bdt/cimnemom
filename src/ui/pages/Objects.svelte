@@ -2,6 +2,7 @@
   import { Button, Checkbox, Search, Select, SelectItem } from 'carbon-components-svelte'
   import * as model from '../lib/model.js'
   import * as edit from '../lib/edit.js'
+  import { withFirstData } from '../lib/firstdata.js'
   import { query } from '../lib/api.js'
   import { keyProperties } from '../lib/keys.js'
   import { counted, namesOfProperties, readable } from '../lib/names.js'
@@ -67,7 +68,7 @@
           objects: [...[...more.values()].filter((object) => !wanted.type || (type ? membersOf(type).types : [wanted.type]).includes(object.type)), ...result.objects] }
       }
       if (wanted.type) {
-        if (!type?.total) return { report, mode: 'type', type, canAdd: withSubclasses(classes, wanted.type).some((name) => edit.targetsFor(edit.changeable(report.models), classes, name).length) }
+        if (!type?.total) return { report, mode: 'type', type, canAdd: withSubclasses(classes, wanted.type).some((name) => edit.targetsFor(edit.changeable(withFirstData(report.models, now.entries, classes)), classes, name).length) }
         const members = membersOf(type)
         const [sort, isDown] = [wanted.sort.replace(/^-/, ''), wanted.sort.startsWith('-')]
         const [found, fieldRows] = await Promise.all([ask(objectsQuery(members, classes, pageNow, { sort, isDown, all: graphs })),

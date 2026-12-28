@@ -33,14 +33,14 @@ async function inBlocks(context, iris, sparql) {
   if (failed) throw failed.error
   return answers.flatMap(({ value }) => value)
 }
-// [impl->dsn~ui-names~1]
+// [impl->dsn~ui-names~2]
 /** The names of many objects. An object without a name gets a label from the object to which it refers. */
 export async function readNames(context, iris) {
   const found = readObjects(await inBlocks(context, iris, namesQuery), context.classes)
   const nameless = [...found.values()].filter((object) => !object.name)
   // A drawing or a report can contain thousands of them, and there the labels are not visible.
   if (nameless.length && nameless.length <= 2 * BLOCK) {
-    const targets = readTargets(await inBlocks(context, nameless.map((object) => object.iri), targetsQuery))
+    const targets = readTargets(await inBlocks(context, nameless.map((object) => object.iri), targetsQuery), context.classes)
     for (const object of nameless) if (targets.has(object.iri)) found.set(object.iri, { ...object, label: nameFrom(object.type, targets.get(object.iri)) })
   }
   return found

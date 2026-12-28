@@ -3,11 +3,13 @@
   import { query } from '../lib/api.js'
   import { sendChanges } from '../lib/changes.js'
   import * as edit from '../lib/edit.js'
+  import { withFirstData, withInformation } from '../lib/firstdata.js'
   import * as model from '../lib/model.js'
   import { keyProperties } from '../lib/keys.js'
   import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
   import { findProposals, readContext } from '../lib/find.js'
   import { ROWS, allObjectsQuery, identifier, membersOf, readSearch, searchQuery } from '../lib/objects.js'
+  import { loadProperties } from '../lib/references.js'
   import { COLUMNS, settingOf } from '../lib/settings.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { columnScale, isNumeric, largeChange } from '../lib/units.js'
@@ -52,10 +54,11 @@
     return async (signal) => {
       const shared = await readContext(now, wanted)
       const ask = (sparql) => query(now.base, shared.key, sparql, signal)
-      const context = { ...shared, ask }
-      const { report: { models }, classes, graphs } = context
+      const models = withFirstData(shared.report.models, now.entries, shared.classes)
+      const context = { ...shared, ask, report: { ...shared.report, models } }
+      const { classes, graphs } = context
       /** The export and the import start after this function. A new selection must not stop their requests. */
-      const later = { ...shared, ask: (sparql) => query(now.base, shared.key, sparql) }
+      const later = { ...context, ask: (sparql) => query(now.base, shared.key, sparql) }
       const known = context.types.find((item) => item.type === wanted.type)
       const { types } = membersOf(known ?? { type: wanted.type, graphs: [], parts: [] })
       const targets = [...new Set(types.flatMap((type) => edit.targetsFor(models, classes, type)))]
@@ -73,8 +76,9 @@
       const readFields = async (list) => {
         const open = list.filter((type) => !fields.has(type))
         if (!open.length) return
+        const properties = await loadProperties(now.base, version, classes)
         const rows = await query(now.base, version, edit.fieldsQuery([...new Set(open.flatMap((type) => edit.classesOf(classes, type)))]))
-        for (const [type, own] of edit.readFieldsOf(rows, classes, open)) fields.set(type, own)
+        for (const [type, own] of edit.readFieldsOf(rows, classes, open, properties)) fields.set(type, own)
       }
       const patterns = new Map()
       /**
@@ -158,7 +162,8 @@
     ready = `${counted(count, 'object has', 'objects have')} new values in your copy. Other users see them after you save your changes.`
   })
   async function send(result, changes, message) {
-    await sendChanges(data.base, selection.at.slice('branch='.length), changes, { author: readAuthor(), message, expected: result.context.report.commit })
+    const version = new URLSearchParams(model.versionParameters(selection.at))
+    await sendChanges(data.base, selection.at.slice('branch='.length), await withInformation(data.base, version, changes, result.context.report.models), { author: readAuthor(), message, expected: result.context.report.commit })
     texts = new Map()
     reload()
   }
@@ -230,12 +235,12 @@
                   nameOf={(iri) => (selected.get(iri) ?? result.names.get(iri))?.name || (selected.get(iri) ?? result.names.get(iri))?.label || ''} find={findFor(result, field)} onpaste={(event) => paste(event, result, columns, i, j)}
                   onchange={(text, object) => { if (object) selected = new Map([...selected, [object.iri, object]]); enter(key, text) }} />
                 {:else}<input class={['cell', textAt(row, column) !== table.textOf(field) && 'changed']} aria-label={`${labels.get(column.property)} of row ${i + 1}`} aria-invalid={Boolean(problemText)} aria-describedby={problemText || change ? `note-${i}-${j}` : undefined}
-                  list={field.kind === 'choice' ? `choices-${j}` : field.datatype.endsWith('#boolean') ? 'choices-boolean' : undefined} value={textAt(row, column)} oninput={(event) => enter(key, event.currentTarget.value)} onpaste={(event) => paste(event, result, columns, i, j)} />{/if}
+                  list={field.kind === 'choice' || field.kind === 'property' ? `choices-${j}` : field.datatype.endsWith('#boolean') ? 'choices-boolean' : undefined} value={textAt(row, column)} oninput={(event) => enter(key, event.currentTarget.value)} onpaste={(event) => paste(event, result, columns, i, j)} />{/if}
                 {#if problemText}<small class="missing cell-note" id={`note-${i}-${j}`}>{problemText}</small>{:else if change}<small class="outdated cell-note" id={`note-${i}-${j}`}>▲ large change: {change}, before {field.before[0].value}</small>{/if}</td>
             {/each}</tr>
         {/each}
       </Table>
-      {#each columns as column, j (column.property)}{#if column.kind === 'choice'}<datalist id={`choices-${j}`}>{#each result.choices.get(column.range) ?? [] as value (value)}<option value={choiceName(value)}></option>{/each}</datalist>{/if}{/each}
+      {#each columns as column, j (column.property)}{#if column.kind === 'choice'}<datalist id={`choices-${j}`}>{#each result.choices.get(column.range) ?? [] as value (value)}<option value={choiceName(value)}></option>{/each}</datalist>{:else if column.kind === 'property'}<datalist id={`choices-${j}`}>{#each column.options as item (item.property)}<option value={item.short}></option>{/each}</datalist>{/if}{/each}
       <datalist id="choices-boolean"><option value="true"></option><option value="false"></option></datalist>
       {#if texts.size}<p class="quiet">Add or cancel your inputs to see a different page.</p>{:else}
         <Pages {page} size={ROWS} count={result.objects.length} unit="object" link={(number) => link({ page: number || '' })} />{/if}

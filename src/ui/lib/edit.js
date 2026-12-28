@@ -1,5 +1,6 @@
 import { PREFIXES, iri, localName, profileOf, rank, text } from '@cimnemom/cim'
 import { mayChangeProfile } from './access.js'
+import { markFields } from './references.js'
 
 /** Functions for the forms: the fields from the schema, the test of the values, and the changes for the store. */
 
@@ -38,7 +39,7 @@ const DATATYPES = { Boolean: 'boolean', Integer: 'integer', Int: 'int', Long: 'l
   DateTimeStamp: 'dateTimeStamp', Time: 'time', Duration: 'duration', MonthDay: 'gMonthDay', Month: 'gMonth', Day: 'gDay', Year: 'gYear', YearMonth: 'gYearMonth', URI: 'anyURI',
   NonNegativeInteger: 'nonNegativeInteger', PositiveInteger: 'positiveInteger', Base64Binary: 'base64Binary', HexBinary: 'hexBinary' }
 /** The datatype of the import. An unknown datatype is a string. */
-const datatypeOf = (name) => XSD + (DATATYPES[name] ?? 'string')
+export const datatypeOf = (name) => XSD + (DATATYPES[name] ?? 'string')
 
 // [impl->dsn~ui-form~2]
 /** The fields for each profile. An association that the profile does not use in this direction has no field. */
@@ -60,10 +61,13 @@ export function readFields(rows) {
   return profiles
 }
 
-/** The fields for each type, from one query for many types. A type does not have the properties that only a different type has. */
-export function readFieldsOf(rows, classes, types) {
+/**
+ * The fields for each type, from one query for many types. A type does not have the properties that only a different type has.
+ * @param properties the properties to which a value can refer, from loadProperties
+ */
+export function readFieldsOf(rows, classes, types, properties = []) {
   const byClass = Map.groupBy(rows, (row) => row.class.value)
-  return new Map(types.map((type) => [type, readFields(classesOf(classes, type).flatMap((name) => byClass.get(name) ?? []))]))
+  return new Map(types.map((type) => [type, markFields(readFields(classesOf(classes, type).flatMap((name) => byClass.get(name) ?? [])), classes, type, properties)]))
 }
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
@@ -161,7 +165,7 @@ export function termsOf(field, entered) {
   if (field.kind === 'link') return entered.map((value) => ({ type: 'uri', value }))
   const value = field.datatype === `${XSD}string` ? entered : entered.trim()
   if (!value) return []
-  if (field.kind === 'choice') return [{ type: 'uri', value }]
+  if (field.kind === 'choice' || field.kind === 'property') return [{ type: 'uri', value }]
   if (field.before[0]?.value === value) return field.before
   return [{ type: 'literal', value, ...field.datatype !== `${XSD}string` && { datatype: field.datatype }, ...field.before[0]?.['xml:lang'] && { 'xml:lang': field.before[0]['xml:lang'] } }]
 }

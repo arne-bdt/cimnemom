@@ -1,5 +1,6 @@
 import { PREFIXES, commonProperties, homes, inGraphs, iri, localName, profileOf, rank, text, withSubclasses } from '@cimnemom/cim'
 import { isEquipmentRoot } from '@cimnemom/hierarchy'
+import { marksOf, targetText } from './references.js'
 import { unitOf } from './units.js'
 
 /** Queries for objects, and functions that change the results into the content of the pages. */
@@ -142,18 +143,20 @@ export function readSources(rows, homes = [], fields = new Map()) {
 }
 
 /** The objects to which objects without a name refer. */
-export const targetsQuery = (iris, graphs, classes) => `SELECT ?object ?property (MIN(?n) AS ?name) WHERE {
+export const targetsQuery = (iris, graphs, classes) => `SELECT ?object ?property (MIN(?n) AS ?name) (MIN(?p) AS ?reference) WHERE {
   VALUES ?object { ${list(iris)} }
+  {
   ${inGraphs(graphs, '?object ?property ?target . FILTER(ISIRI(?target))')}
   ${inGraphs(graphs, `VALUES ?np { ${list(commonProperties(classes, 'name'))} } ?target ?np ?n`).replaceAll('?graph', '?other')}
+  }${marksOf(classes).links.size ? ` UNION { ${inGraphs(graphs, `VALUES ?property { ${list([...marksOf(classes).links.keys()])} } ?object ?property ?p`)} }` : ''}
 }
 GROUP BY ?object ?property`
-export function readTargets(rows) {
-  const targets = new Map()
-  for (const row of rows.filter((item) => item.object && item.name).toSorted((a, b) => compare(localName(a.property.value), localName(b.property.value)))) {
-    if (!targets.has(row.object.value)) targets.set(row.object.value, row.name.value)
-  }
-  return targets
+// [impl->dsn~ui-names~2]
+/** For each object: the name of the first object to which it refers. If it refers to a property of a schema, all names and the property. */
+export function readTargets(rows, classes) {
+  const sorted = rows.filter((item) => item.object && (item.name || item.reference)).toSorted((a, b) => compare(localName(a.property.value), localName(b.property.value)))
+  return new Map([...Map.groupBy(sorted, (row) => row.object.value)].map(([object, own]) => [object, targetText(own.filter((row) => row.name).map((row) => ({ property: row.property.value, name: row.name.value })),
+    own.filter((row) => row.reference).map((row) => ({ property: row.property.value, value: row.reference.value })), classes)]))
 }
 
 /** The identifiers of many objects, sorted by name. Use only the graphs that create the objects: an object without a name in one graph has no smallest name. */

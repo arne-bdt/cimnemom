@@ -14,7 +14,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Triple;
 
@@ -109,7 +111,16 @@ public final class ProfileCatalog {
     /** Select the data for each set of shapes. The names of the graphs are the names in the context. */
     // [impl->dsn~validation-plan~1]
     public ValidationPlan plan(InstanceGraphs data, Predicate<ShapesInfo> isSelected) {
-        return catalog.plan(data, isSelected);
+        var plan = catalog.plan(data, isSelected);
+        var all = Stream.concat(data.byProfile().values().stream().flatMap(Set::stream), data.shared().stream()).distinct().sorted().toList();
+        return new ValidationPlan(plan.runs().stream().map(run -> isForIndependentData(run.shapes()) ? new ValidationPlan.Run(run.shapes(), all, run.schemas(), run.missing())
+                : run).toList(), plan.skipped());
+    }
+
+    /** Independent data has no link that tells which data it uses. Thus its shapes examine it together with all data of the context. */
+    // [impl->dsn~independent-profiles~1]
+    private boolean isForIndependentData(ShapesInfo set) {
+        return !set.profiles().isEmpty() && set.profiles().stream().allMatch(schemas::isIndependent);
     }
 
     /** The reason for a person why a set of shapes does not apply. */

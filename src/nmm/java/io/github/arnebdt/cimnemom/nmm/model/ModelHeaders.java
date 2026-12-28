@@ -67,6 +67,29 @@ public final class ModelHeaders {
         }
     }
 
+    /** Reject data of an independent profile that has a time, a period, a link or no authority of a grid. */
+    // [impl->dsn~independent-profiles~1]
+    public static void requireIndependent(State state, Changes changes, Schemas schemas) {
+        for (var graph : changes.graphs().keySet()) {
+            var part = Part.of(graph).filter(found -> found.info().equals(graph) && schemas.isIndependent(found.profile())).orElse(null);
+            if (part == null) {
+                continue;
+            }
+            var info = GraphMemFactory.createDefaultGraphSameTerm();
+            after(state, graph, changes).forEach(info::add);
+            WorkingData.of(part, info).ifPresent(data -> {
+                var problem = part.kind() != Part.Kind.GRID ? "is a boundary or common data"
+                        : data.authority() == null ? "has no authority"
+                        : !part.time().isEmpty() || data.start() != null || data.end() != null ? "has a time or a period"
+                        : !data.links().isEmpty() || !data.missing().isEmpty() ? "has a link to a different model" : null;
+                if (problem != null) {
+                    throw new VersionException(Code.INVALID, "The data " + part.model() + " " + problem + ". Data of the profile " + part.profile()
+                            + " belongs to one authority of a grid. It has no scenario time, no period and no link to a different model.");
+                }
+            });
+        }
+    }
+
     /** The revision of some data after the changes. */
     private static Optional<UUID> revision(State state, Part part, Set<Part> changed, Changes changes, UUID commit, Collection<Part> unchanged) {
         if (!changed.contains(part)) {

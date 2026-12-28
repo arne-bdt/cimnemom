@@ -1,0 +1,102 @@
+# Rules for the profile TimeSeriesMapping (TSM) that RDFS cannot express. The service replaces CIM_NAMESPACE with the namespace of the grid data.
+# Validate all mappings of a context together, because two providers can change the same property.
+PREFIX sh:   <http://www.w3.org/ns/shacl#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+PREFIX cim:  <CIM_NAMESPACE>
+PREFIX tsm:  <https://github.com/SOPTIM/cimnemom/time-series-mapping#>
+PREFIX s:    <https://github.com/SOPTIM/cimnemom/time-series-mapping/shapes#>
+
+s:Ontology a owl:Ontology ;
+  owl:versionIRI <https://github.com/SOPTIM/cimnemom/profiles/TimeSeriesMapping/shapes/1.0> ;
+  sh:declare [ sh:prefix "tsm" ; sh:namespace "https://github.com/SOPTIM/cimnemom/time-series-mapping#"^^xsd:anyURI ] ,
+             [ sh:prefix "cim" ; sh:namespace "CIM_NAMESPACE"^^xsd:anyURI ] ,
+             [ sh:prefix "xsd" ; sh:namespace "http://www.w3.org/2001/XMLSchema#"^^xsd:anyURI ] .
+
+s:Provider a sh:NodeShape ; sh:targetClass tsm:TimeSeriesProvider ;
+  sh:property s:name , [ sh:path tsm:TimeSeriesProvider.group ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[A-Za-z0-9._-]+$" ;
+    sh:message "A provider must have one group. It can contain only letters, digits, '.', '_' and '-'." ] .
+s:name sh:path cim:IdentifiedObject.name ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ; sh:message "A provider and a time series must have one name." .
+
+s:Series a sh:NodeShape ; sh:targetClass tsm:TimeSeries ;
+  sh:property s:name ,
+    [ sh:path tsm:TimeSeries.TimeSeriesProvider ; sh:minCount 1 ; sh:maxCount 1 ; sh:class tsm:TimeSeriesProvider ; sh:message "A time series must have one provider." ] ,
+    [ sh:path tsm:TimeSeries.minimumCoverage ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minExclusive 0.0 ; sh:maxInclusive 1.0 ;
+      sh:message "The minimum coverage must be more than 0 and not more than 1. For example, 0.95 is 95 %." ] ,
+    [ sh:path tsm:TimeSeries.maximumAge ; sh:maxCount 1 ; sh:datatype xsd:duration ; sh:pattern "^P[^-]*[1-9]" ; sh:message "The maximum age must be a period that is longer than 0, for example PT30H." ] ;
+  sh:sparql [ sh:message "The provider has two objects for the time series {?value}." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT $this ?value WHERE { $this tsm:TimeSeries.TimeSeriesProvider ?provider ; cim:IdentifiedObject.name ?value .
+      ?other tsm:TimeSeries.TimeSeriesProvider ?provider ; cim:IdentifiedObject.name ?value . FILTER(?other != $this) }""" ] .
+
+s:Target a sh:NodeShape ; sh:targetClass tsm:NumberTarget , tsm:BooleanTarget ;
+  sh:property
+    [ sh:path tsm:TimeSeriesTarget.TimeSeries ; sh:minCount 1 ; sh:maxCount 1 ; sh:class tsm:TimeSeries ; sh:message "A target must have one time series." ] ,
+    [ sh:path tsm:TimeSeriesTarget.IdentifiedObject ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:message "A target must have one object." ] ,
+    [ sh:path tsm:TimeSeriesTarget.PropertyReference ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:message "A target must have one property." ] ,
+    [ sh:path tsm:TimeSeriesTarget.profile ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[A-Za-z0-9._-]+$" ; sh:message "A target must have the short name of one profile." ] .
+
+s:NumberTarget a sh:NodeShape ; sh:targetClass tsm:NumberTarget ;
+  sh:property
+    [ sh:path tsm:NumberTarget.rule ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( tsm:TimeSeriesRule.mean tsm:TimeSeriesRule.last ) ; sh:message "A number must have one rule: mean or last." ] ,
+    [ sh:path tsm:NumberTarget.share ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minExclusive 0.0 ; sh:maxInclusive 1.0 ;
+      sh:message "A number must have one share. It must be more than 0 and not more than 1. For example, 0.33 is 33 %." ] ,
+    [ sh:path tsm:NumberTarget.factor ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:not [ sh:hasValue 0.0 ] ; sh:not [ sh:hasValue 0 ] ;
+      sh:message "A number must have one factor. It must not be 0." ] ,
+    [ sh:path tsm:NumberTarget.unit ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ; sh:message "A number must have the unit for which its factor is correct. Use 1 if the values have no unit." ] ;
+  sh:sparql [ sh:message "A different target of the same time series has the unit {?value}. One of the two factors is incorrect." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT DISTINCT $this ?value WHERE { $this tsm:TimeSeriesTarget.TimeSeries ?series ; tsm:NumberTarget.unit ?unit .
+      ?other tsm:TimeSeriesTarget.TimeSeries ?series ; tsm:NumberTarget.unit ?value . FILTER(?unit != ?value) }""" ] ;
+  sh:sparql [ sh:message "All targets of one property in the same group must have the same rule." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT DISTINCT $this WHERE { $this tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ;
+        tsm:NumberTarget.rule ?rule ; tsm:TimeSeriesTarget.TimeSeries/tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection .
+      ?other tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ;
+        tsm:NumberTarget.rule ?otherRule ; tsm:TimeSeriesTarget.TimeSeries/tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection . FILTER(?rule != ?otherRule) }""" ] ;
+  sh:sparql [ sh:message "A different target connects the same time series with the same property. The import would add the value two times." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT DISTINCT $this WHERE { $this tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ; tsm:TimeSeriesTarget.TimeSeries ?series .
+      ?series cim:IdentifiedObject.name ?name ; tsm:TimeSeries.TimeSeriesProvider ?provider . ?provider cim:IdentifiedObject.name ?providerName ; tsm:TimeSeriesProvider.group ?selection .
+      ?other tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ; tsm:TimeSeriesTarget.TimeSeries ?otherSeries .
+      ?otherSeries cim:IdentifiedObject.name ?name ; tsm:TimeSeries.TimeSeriesProvider ?otherProvider . ?otherProvider cim:IdentifiedObject.name ?providerName ; tsm:TimeSeriesProvider.group ?selection .
+      FILTER(?other != $this) }""" ] .
+
+s:BooleanTarget a sh:NodeShape ; sh:targetClass tsm:BooleanTarget ;
+  sh:property [ sh:path tsm:BooleanTarget.conversion ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( tsm:BooleanConversion.same tsm:BooleanConversion.not ) ;
+    sh:message "A target for true or false must have one conversion: same or not." ] ;
+  sh:sparql [ sh:message "A property with true or false can have only one target in a group. The import cannot add its values." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT DISTINCT $this WHERE { $this tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ;
+        tsm:TimeSeriesTarget.TimeSeries/tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection .
+      ?other tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ;
+        tsm:TimeSeriesTarget.TimeSeries/tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection . FILTER(?other != $this) }""" ] .
+
+s:SumOfShares a sh:NodeShape ; sh:targetClass tsm:TimeSeries ; sh:severity sh:Warning ;
+  sh:sparql [ sh:message "The sum of the shares for the property {?path2} is {?value}, and not 1. A part of the power is missing." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT $this ?path2 ?value WHERE { { SELECT $this (?property AS ?path2) (SUM(?share) AS ?value) WHERE {
+        ?target tsm:TimeSeriesTarget.TimeSeries $this ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:NumberTarget.share ?share } GROUP BY $this ?property }
+      FILTER(?value < 0.9995) }""" ] .
+
+s:ShareTooLarge a sh:NodeShape ; sh:targetClass tsm:TimeSeries ;
+  sh:sparql [ sh:message "The sum of the shares for the property {?path2} is {?value}, and not 1. A part of the power counts two times." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT $this ?path2 ?value WHERE { { SELECT $this (?property AS ?path2) (SUM(?share) AS ?value) WHERE {
+        ?target tsm:TimeSeriesTarget.TimeSeries $this ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:NumberTarget.share ?share } GROUP BY $this ?property }
+      FILTER(?value > 1.0005) }""" ] .
+
+s:Object a sh:NodeShape ; sh:targetClass tsm:NumberTarget , tsm:BooleanTarget ; sh:severity sh:Warning ;
+  sh:sparql [ sh:message "The object {?value} has no name in the data. Possibly the equipment does not contain it. Then the import cannot use this target." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT $this ?value WHERE { $this tsm:TimeSeriesTarget.IdentifiedObject ?value . FILTER NOT EXISTS { ?value cim:IdentifiedObject.name ?name } }""" ] .
+
+s:Sum a sh:NodeShape ; sh:targetClass tsm:NumberTarget ; sh:severity sh:Info ;
+  sh:sparql [ sh:message "The import adds the values of {?value} time series for this property." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT $this ?value WHERE { { SELECT $this (COUNT(DISTINCT ?series) AS ?value) WHERE {
+        $this tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ;
+          tsm:TimeSeriesTarget.TimeSeries/tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection .
+        ?other tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ; tsm:TimeSeriesTarget.TimeSeries ?series .
+        ?series tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection } GROUP BY $this } FILTER(?value > 1) }""" ] .
+
+# Each target of a sum tells how many parts the sum has. Thus two users who add one target each make a finding, and a deleted part also makes one.
+s:Parts a sh:NodeShape ; sh:targetClass tsm:NumberTarget ;
+  sh:sparql [ sh:message "The property has {?value} targets, but this target tells a different number of parts. The import does not change the property." ; sh:prefixes s:Ontology ; sh:select """
+    SELECT $this ?value WHERE { { SELECT $this (COUNT(DISTINCT ?other) AS ?value) WHERE {
+        $this tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ;
+          tsm:TimeSeriesTarget.TimeSeries/tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection .
+        ?other tsm:TimeSeriesTarget.IdentifiedObject ?object ; tsm:TimeSeriesTarget.PropertyReference ?property ; tsm:TimeSeriesTarget.profile ?profile ;
+          tsm:TimeSeriesTarget.TimeSeries/tsm:TimeSeries.TimeSeriesProvider/tsm:TimeSeriesProvider.group ?selection } GROUP BY $this }
+      OPTIONAL { $this tsm:NumberTarget.parts ?parts } FILTER(?value != COALESCE(?parts, 1)) }""" ] .

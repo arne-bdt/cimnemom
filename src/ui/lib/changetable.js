@@ -14,7 +14,7 @@ const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 export const STATES = [['changed', 'Changed'], ['new', 'New'], ['deleted', 'Deleted']]
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
-export const nameOf = (object) => object.name || localName(object.iri)
+export const nameOf = (object) => object.name || object.label || localName(object.iri)
 /** SSH also contains objects that EQ creates. The object is then not new, but it has new values. */
 export const stateText = ({ state, graph, home }) => profileOf(home) === profileOf(graph) ? state === 'new' ? 'New object' : 'Deleted object' : `${state === 'new' ? 'New' : 'Deleted'} values`
 /** All properties of an object, without its class */

@@ -239,3 +239,31 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### First Data of a Profile without a Time
+`req~ui-first-data~1`
+
+Status: approved
+
+A user must be able to make the first data of an [independent profile](schemas.md#data-that-applies-to-all-times) for each authority of a grid. No file must be necessary for this.
+
+Rationale: The first mapping of time series does not come from a different program.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Select a Property of a Schema
+`req~ui-property-input~1`
+
+Status: approved
+
+If a value refers to a property of a schema, the form must offer the properties of the selected object. It must offer only those that a user can enter. The import of a CSV file must also accept the short name of the property.
+
+Rationale: A person cannot write the address of a property without errors. A target with an incorrect property would never get a value.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

@@ -77,16 +77,20 @@ Covers:
 Needs: impl, utest
 
 ### Labels for Objects without a Name
-`dsn~ui-names~1`
+`dsn~ui-names~2`
 
 Status: approved
 
 The page makes a label from the type and the name of an object to which this object refers. An example is "Sv voltage of North 110". The label is in italics. If there is no such object, the page shows the identifier.
 
-The page makes these labels for 400 objects at most, because a drawing or a report can contain thousands of them.
+If the object also refers to a [property of a schema](web-interface-editing.md#input-for-a-property), the label contains all of its links. An example is "Number target of Load 1 (p, PLAN.1)". The first name is the object that has the property.
+
+The page makes these labels for 400 objects at most, because a drawing or a report can contain thousands of them. In a list of changes, the search and the sequence use the labels of 1,000 objects at most. With more objects, only the visible rows have a label.
+
+Data without a time does not tell which grid contains the names. The page then reads the newest data of the same authority.
 
 Covers:
-- `req~ui-names~1`
+- `req~ui-names~2`
 
 Needs: impl, utest
 

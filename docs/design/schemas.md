@@ -63,3 +63,58 @@ Covers:
 - `req~schema-list~1`
 
 Needs: impl, utest
+
+### Supplied Profiles
+`dsn~supplied-profiles~1`
+
+Status: approved
+
+Each directory in `src/nmm/resources/supplied-profiles` contains one profile: the RDFS file `profile.rdf` and the shapes `shapes.ttl`. The code knows only the directory, and no name in it. At the moment, there is one profile, for the [mapping of time series](../studies/time-series.md#the-profile).
+
+`GET /{dataset}/supplied-profiles` lists the profiles with their short name, title and release. It also tells if the dataset contains the profile, and if its content is the same. `POST /{dataset}/supplied-profiles/{id}` adds the schema and the graph `cgmes:shapes:{id}` in one commit. The same request replaces an older version. If nothing is different, there is no commit.
+
+Supplied files have the text `CIM_NAMESPACE` at each place of the CIM namespace. The service writes the namespace of the other schemas there. If the dataset has more than one, the administrator selects it with the parameter `cim`. A dataset without other schemas is an error. OpenCGMES needs a different header for CIM 16, thus the service rejects this namespace.
+
+The page "Datasets and branches" shows the same list with a button. If the profile is not [internal](login.md#internal-profiles), the page tells that exports contain its data.
+
+The shapes find these errors in a mapping:
+
+| Subject | Result |
+|---|---|
+| A necessary value is absent, or it is not in its range | Violation |
+| A provider has two objects for one series | Violation |
+| The targets of a series have different units, or the targets of a sum have different rules | Violation |
+| A target occurs two times, or the number of parts is incorrect | Violation |
+| The sum of the shares is more than 100 % | Violation |
+| The sum of the shares is less than 100 % | Warning |
+| The object of a target has no name in the data | Warning |
+| A property gets the sum of more than one series | Information |
+
+Rounded shares can differ from 100 % by 0.05 %.
+
+Covers:
+- `req~supplied-profiles~1`
+
+Needs: impl, utest
+
+### Independent Profiles
+`dsn~independent-profiles~1`
+
+Status: approved
+
+The ontology of a schema can have the property `isIndependent` with the value `true`. The property is in the vocabulary of cimnemom, `https://arne-bdt.github.io/cimnemom/vocabulary#`. `GET /{dataset}/schemas` tells this for each schema. It also tells which profile contains the [results of a power flow](contexts.md).
+
+The service examines the information about the data before each commit of an import, an update, a merge or a revert. It rejects data of an independent profile in these cases:
+
+- The data has a scenario time, a start or an end.
+- The data has a link to a different model, also if the dataset does not contain this model.
+- The data is a boundary or common data, or it has no authority.
+
+Thus each authority of a grid has one set of this data. A change of the schemas does not examine data that exists.
+
+A [validation](validation.md) examines data with its links. Independent data has none. Thus the shapes of such a profile get all data of the context.
+
+Covers:
+- `req~independent-profiles~1`
+
+Needs: impl, utest

@@ -54,8 +54,11 @@ public final class Schemas {
 
     /** A profile for the header of a file has no keyword in the older versions of CIM. */
     private static final String HEADER = "FH";
+    /** A namespace that each supplied profile can use, for example to read its name and its title. */
+    public static final String USUAL_NAMESPACE = "http://iec.ch/TC57/CIM100#";
     private static final List<String> DOCUMENT_NAMESPACES =
-            List.of("http://iec.ch/TC57/2013/CIM-schema-cim16#", "http://iec.ch/TC57/CIM100#", "https://cim.ucaiug.io/ns#");
+            List.of("http://iec.ch/TC57/2013/CIM-schema-cim16#", USUAL_NAMESPACE, "https://cim.ucaiug.io/ns#");
+    private static final Node INDEPENDENT = WorkingData.property("isIndependent");
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9._-]+");
 
     /** This needs the constants above. */
@@ -70,8 +73,14 @@ public final class Schemas {
      * @param release    the number of the publication, or null
      * @param title      the title of the publication, or null
      * @param cim        the namespace of CIM
+     * @param isIndependent if true, data of this profile has no scenario time, no period and no link to other data
+     * @param isResult   if true, the profile contains the result of a power flow. The operator configures this.
      */
-    public record Info(String name, String graph, List<String> versions, String release, String title, String cim) {
+    public record Info(String name, String graph, List<String> versions, String release, String title, String cim, boolean isIndependent, boolean isResult) {
+
+        boolean isHeader() {
+            return name.equals(HEADER);
+        }
     }
 
     private final SortedMap<String, CimProfile> profiles;
@@ -242,13 +251,25 @@ public final class Schemas {
     }
 
     public List<Info> list() {
+        return list(null);
+    }
+
+    /** @param solution the short name of the profile with the results, or null */
+    public List<Info> list(String solution) {
         return profiles.entrySet().stream().map(entry -> {
             var profile = entry.getValue();
             var versions = profile.getOwlVersionIris();
             return new Info(entry.getKey(), START + entry.getKey(),
                     versions == null ? List.of() : versions.stream().map(Schemas::text).sorted().toList(),
-                    profile.getOwlVersionInfo(), profile.getLabel(), profile.getCimNamespace());
+                    profile.getOwlVersionInfo(), profile.getLabel(), profile.getCimNamespace(), isIndependent(entry.getKey()), entry.getKey().equals(solution));
         }).toList();
+    }
+
+    /** Test if data of a profile applies to all times and stays correct for each version of the other data. The schema tells this. */
+    // [impl->dsn~independent-profiles~1]
+    public boolean isIndependent(String name) {
+        var profile = profiles.get(name);
+        return profile != null && profile.stream(Node.ANY, INDEPENDENT, Node.ANY).anyMatch(t -> text(t.getObject()).equals("true"));
     }
 
     /** The changes that put these schemas into a state. */

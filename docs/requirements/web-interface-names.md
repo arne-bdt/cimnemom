@@ -61,13 +61,13 @@ Covers:
 Needs: dsn
 
 ### Objects without a Name
-`req~ui-names~1`
+`req~ui-names~2`
 
 Status: approved
 
-If an object has no name, the web interface must show a text that helps the user to recognize the object. The user must see that this text is not a name.
+If an object has no name, the web interface must show a text that helps the user to recognize the object. The user must see that this text is not a name. The search and the sequence of the changes must also use this text.
 
-Rationale: Many objects have only an identifier, for example the results of a power flow.
+Rationale: Many objects have only an identifier, for example the results of a power flow and the targets of time series.
 
 Covers:
 - `feat~web-interface~1`

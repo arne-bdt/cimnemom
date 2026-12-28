@@ -40,6 +40,14 @@ export function relatedGraphs(graphs, entries) {
   const placeOfEntry = ({ data }) => `${data.mas} ${data.scenarioTime}`
   const places = new Set(graphs.map((graph) => byName.get(graph)).filter(Boolean).map(placeOfEntry))
   for (const entry of entries) if (entry.period || entry.kind !== 'grid' || places.has(placeOfEntry(entry))) found.add(entry.data.data)
+  // Data without a time applies to all times. The newest data of the same authority contains the names.
+  const timeless = new Set(graphs.map((graph) => byName.get(graph)).filter((entry) => entry && !entry.data.scenarioTime).map((entry) => entry.data.mas))
+  const newest = new Map()
+  for (const entry of entries) {
+    const key = `${entry.data.mas} ${entry.data.profile}`
+    if (timeless.has(entry.data.mas) && !entry.result && !((newest.get(key)?.data.scenarioTime ?? '') > (entry.data.scenarioTime ?? ''))) newest.set(key, entry)
+  }
+  for (const entry of newest.values()) found.add(entry.data.data)
   return [...found].filter((graph) => !graphs.includes(graph)).slice(0, MANY)
 }
 
@@ -104,15 +112,32 @@ export async function describeChanges(now, changes, versions, signal) {
   const [entries, classes] = await Promise.all([readEntriesOf(now.base, graphs, now.entries, sides.map(({ commit }) => commit), signal), now.schema()])
   const related = relatedGraphs(graphs, entries)
   const names = await namesFrom(now.base, found, sides, related, classes, signal)
+  const all = entries.map((entry) => entry.data.data)
+  const known = all.length <= MAX_GRAPHS ? [...new Set([...graphs, ...all])] : [...graphs.slice(0, MANY), ...related]
+  // With these labels, the search and the sequence also use them. For more objects, only the visible rows get a label.
+  const nameless = [...names.values()].filter((object) => !object.name)
+  const labels = nameless.length <= BLOCK ? await labelsOf(now.base, nameless, sides, known, classes, signal) : new Map()
   const objects = found.map((object) => {
     const [name, state] = [names.get(object.iri), stateOf(object)]
     const type = object.properties.find(({ property }) => property === TYPE)
-    return { ...object, state, name: name?.name ?? '', type: name?.type ?? (type?.after[0] ?? type?.before[0])?.value ?? '', home: name?.graph ?? object.graph,
+    return { ...object, state, name: name?.name ?? '', label: labels.get(object.iri) ?? '', type: name?.type ?? (type?.after[0] ?? type?.before[0])?.value ?? '', home: name?.graph ?? object.graph,
       side: name?.side ?? (state === 'deleted' ? 'before' : state === 'new' ? 'after' : first), key: `${object.graph} ${object.iri}` }
   })
-  const all = entries.map((entry) => entry.data.data)
-  return { base: now.base, objects, names, sides, classes, entries, graphs: all.length <= MAX_GRAPHS ? [...new Set([...graphs, ...all])] : [...graphs.slice(0, MANY), ...related],
+  return { base: now.base, objects, names, sides, classes, entries, graphs: known,
     places: new Map(graphs.map((graph) => [graph, placeOf(graph, entries)])) }
+}
+
+// [impl->dsn~ui-names~2]
+/** Labels for objects without a name. The member "side" of an object tells which version contains it. */
+async function labelsOf(base, objects, sides, graphs, classes, signal) {
+  const labels = new Map()
+  for (const { side, commit } of sides) {
+    const own = objects.filter((object) => object.side === side)
+    if (!commit || !own.length || !graphs.length) continue
+    const targets = readTargets(await query(base, new URLSearchParams({ commit }), targetsQuery(own.map(({ iri: object }) => object), graphs, classes), signal), classes)
+    for (const object of own) if (targets.has(object.iri)) labels.set(object.iri, nameFrom(object.type, targets.get(object.iri)))
+  }
+  return labels
 }
 
 const isObject = (value) => value.type === 'uri' && /^urn:uuid:/i.test(value.value)
@@ -129,12 +154,8 @@ export async function readVisible({ base, names, sides, classes, graphs }, value
     for (const [key, object] of await namesIn(base, commit, open, graphs, classes, signal)) found.set(key, { ...object, side })
   }
   const nameless = [...objects.map((object) => names.get(object.iri)), ...found.values()].filter((object) => object && !object.name)
-  for (const { side, commit } of sides) {
-    const own = nameless.filter((object) => object.side === side).map((object) => object.iri)
-    if (!commit || !own.length || !graphs.length) continue
-    const targets = readTargets(await query(base, new URLSearchParams({ commit }), targetsQuery(own, graphs, classes), signal))
-    for (const object of nameless) if (targets.has(object.iri)) found.set(object.iri, { ...object, label: nameFrom(object.type, targets.get(object.iri)) })
-  }
+  const labels = await labelsOf(base, nameless, sides, graphs, classes, signal)
+  for (const object of nameless) if (labels.has(object.iri)) found.set(object.iri, { ...object, label: labels.get(object.iri) })
   return found
 }
 

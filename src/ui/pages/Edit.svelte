@@ -4,9 +4,12 @@
   import { query } from '../lib/api.js'
   import { sendChanges } from '../lib/changes.js'
   import * as edit from '../lib/edit.js'
+  import { withFirstData, withInformation } from '../lib/firstdata.js'
   import * as model from '../lib/model.js'
   import { ofProperty, readFindings } from '../lib/findings.js'
   import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
+  import { loadProperties, markFields, optionsFor } from '../lib/references.js'
+  import { dataText, placeOf } from '../lib/places.js'
   import { factsQuery, identifier, linkCountsQuery, readFacts, readSearch, searchQuery } from '../lib/objects.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { largeChange, otherUnit } from '../lib/units.js'
@@ -14,6 +17,7 @@
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
   import { openContext, readNames, readProfileNames } from '../lib/view.js'
   import LinkField from '../parts/LinkField.svelte'
+  import PropertyField from '../parts/PropertyField.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import ProjectHint from '../parts/ProjectHint.svelte'
@@ -43,7 +47,8 @@
     const [now, wanted, version] = [data, selection, new URLSearchParams(model.versionParameters(selection.at))]
     return async (signal) => {
       const context = await openContext(now, wanted, signal)
-      const { report: { models }, classes, graphs, ask } = context
+      const { classes, graphs, ask } = context
+      const models = withFirstData(context.report.models, now.entries, classes)
       if (!wanted.object && !wanted.type) return { choice: edit.creatable(edit.changeable(models), classes) }
       const stored = [...new Set(models.map((item) => item.data))]
       const rows = wanted.object && stored.length ? await query(now.base, version, factsQuery(wanted.object, stored), signal) : []
@@ -53,7 +58,8 @@
       const type = wanted.object ? first?.type : wanted.type
       const targets = wanted.object ? models.filter((item) => item.data === first?.graph) : edit.targetsFor(edit.changeable(models), classes, type)
       if (!type || !targets.length) return { isEmpty: true, type }
-      const fields = edit.readFields(await query(now.base, version, edit.fieldsQuery(edit.classesOf(classes, type)), signal))
+      const [fieldRows, properties] = await Promise.all([query(now.base, version, edit.fieldsQuery(edit.classesOf(classes, type)), signal), loadProperties(now.base, version, classes)])
+      const fields = markFields(edit.readFields(fieldRows), classes, type, properties)
       const all = [...fields.values()].flatMap((profile) => [...profile.values()])
       const enumerations = [...new Set(all.filter((field) => field.kind === 'choice').map((field) => field.range))]
       const [choiceRows, findings, names, users, profileNames] = await Promise.all([
@@ -76,6 +82,9 @@
     return readSearch(await context.ask(searchQuery(text, context.graphs, result.classes, [...allowed])), result.classes)
   }
 
+  /** The objects that the user selected in this form */
+  let selected = $state.raw(new Map())
+  const objectWith = (result, target) => selected.get(target) ?? result.names.get(target)
   const formOf = (result) => {
     const place = result.targets.find((item) => item.data === home)?.data ?? edit.defaultTarget(result.targets)
     const object = isNew ? newObject : selection.object
@@ -88,10 +97,30 @@
     const problems = new Map(list.flatMap((section) => section.fields.filter((field) => field.kind === 'value' && entered.has(keyOf(section, field)))
       .map((field) => [keyOf(section, field), edit.termsOf(field, inputOf(section, field)).filter((value) => !field.before.includes(value)).map((value) => edit.problemOf(value.value, field.datatype)).find(Boolean) ?? ''])
       .filter(([, text]) => text)))
+    // The rules for the data do not know the classes of the objects. Thus only this page can find an incorrect property.
+    for (const section of list) for (const field of section.fields) {
+      const [value, owner] = [inputOf(section, field), section.fields.find(({ property }) => property === field.of)]
+      if (field.kind !== 'property' || !value || !entered.has(keyOf(section, field)) && !(owner && entered.has(keyOf(section, owner)))) continue
+      const type = objectWith(result, [owner ? inputOf(section, owner) : ''].flat()[0])?.type
+      if (type && !optionsFor(field.options, result.classes, type).some(({ property }) => property === value)) problems.set(keyOf(section, field), 'Select a different property.')
+    }
     const missing = list.filter((section) => section.isHome || !section.type).flatMap((section) => section.fields.filter((field) => field.isRequired && field.kind !== 'fixed' && !inputOf(section, field).length))
     const changes = edit.formChanges(object, list, values, result.facts)
     if (isNew) changes.push(...edit.identityOf(object, list))
     return { place, object, list, keyOf, inputOf, problems, missing, changes }
+  }
+  /** The object that must have the selected property, and the field with this object */
+  function ownerOf(result, form, section, field) {
+    const owner = section.fields.find(({ property }) => property === field.of)
+    const [target] = owner ? [form.inputOf(section, owner)].flat() : []
+    return { target, object: objectWith(result, target) }
+  }
+  /** The property and its profile belong together. If only one profile contains the property, the user must not select it. */
+  function enterProperty(form, section, property, profiles) {
+    const next = new Map([...entered, [form.keyOf(section, property.field), property.value]])
+    const other = section.fields.find(({ profileFor }) => profileFor === property.field.property)
+    if (other && !profiles.includes(form.inputOf(section, other))) next.set(form.keyOf(section, other), profiles.length === 1 ? profiles[0] : '')
+    entered = next
   }
   const forget = (key) => { const next = new Map(entered); next.delete(key); entered = next }
   const enter = (key, value) => { entered = new Map([...entered, [key, value]]) }
@@ -100,7 +129,8 @@
     isBusy = true
     problem = null
     try {
-      await sendChanges(data.base, branch, changes, { author: readAuthor(), message, expected: result.context.report.commit })
+      const version = new URLSearchParams(model.versionParameters(selection.at))
+      await sendChanges(data.base, branch, await withInformation(data.base, version, changes, result.models), { author: readAuthor(), message, expected: result.context.report.commit })
       entered = new Map()
       navigate({ ...model.NO_DETAILS, ...next })
       reload()
@@ -142,9 +172,11 @@
         {#if isNew && result.targets.length > 1}
           <Select size="sm" labelText="Working data for the new object" selected={form.place} on:update={(event) => { if (event.detail !== form.place) { home = event.detail; entered = new Map() } }}>
             {#if !form.place}<SelectItem value="" text="Select the working data" />{/if}
-            {#each result.targets as item (item.data)}<SelectItem value={item.data} text={item.data} />{/each}
+            {#each result.targets as item (item.data)}<SelectItem value={item.data} text={item.isFirst ? `${dataText(placeOf(item.data, data.entries))}: new data` : item.data} />{/each}
           </Select>
         {/if}
+        {const first = $derived(result.targets.find((item) => item.isFirst && item.data === form.place))}
+        {#if isNew && first}<p role="status">This is the first object of the data {dataText(placeOf(first.data, data.entries))}. The page makes this data together with the object. It applies to all times.</p>{/if}
         {const labels = $derived(namesOfProperties(form.list.flatMap((section) => section.fields.map((field) => field.property)), terms.mode))}
         {const general = $derived(result.findings.filter(({ path }) => !path.length || !labels.has(path[0])))}
         {#if general.length}<section class="problem"><h2>Results of the validation</h2><Findings findings={general} {selection} /></section>{/if}
@@ -166,7 +198,16 @@
                 <div class={['field', isChanged && 'changed']}>
                   <Term iri={field.property} name={labels.get(field.property)} isIcon />
                   {#if field.kind === 'link'}
-                    <LinkField id={key} {label} value={form.inputOf(section, field)} names={result.names} find={find(result, field)} isMany={field.isMany} onchange={(value) => enter(key, value)} />
+                    <LinkField id={key.replaceAll(' ', '_')} {label} value={form.inputOf(section, field)} names={result.names} find={find(result, field)} isMany={field.isMany} onchange={(value, object) => { if (object) selected = new Map([...selected, [object.iri, object]]); enter(key, value) }} />
+                  {:else if field.kind === 'property'}
+                    <PropertyField {label} {field} value={form.inputOf(section, field)} owner={ownerOf(result, form, section, field)} ownerLabel={labels.get(field.of)} classes={result.classes} onchange={(value, profiles) => enterProperty(form, section, { field, value }, profiles)} />
+                  {:else if field.profileFor && field.kind === 'value'}
+                    {const own = $derived(section.fields.find(({ property }) => property === field.profileFor))}
+                    {const possible = $derived(own?.options.find(({ property }) => property === form.inputOf(section, own))?.profiles ?? [])}
+                    <Select size="sm" labelText={label} selected={form.inputOf(section, field)} on:update={(event) => event.detail !== form.inputOf(section, field) && enter(key, event.detail)}>
+                      <SelectItem value="" text="no value" />
+                      {#each [...new Set([...possible, form.inputOf(section, field)])].filter(Boolean) as value (value)}<SelectItem {value} text={value} />{/each}
+                    </Select>
                   {:else if field.kind === 'choice' || field.datatype.endsWith('#boolean')}
                     <Select size="sm" labelText={label} selected={form.inputOf(section, field)} on:update={(event) => event.detail !== form.inputOf(section, field) && enter(key, event.detail)}>
                       <SelectItem value="" text="no value" />

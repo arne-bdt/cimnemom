@@ -31,6 +31,7 @@ A query reads all properties of the class and of its parents from the schemas of
 | Datatype | Text with a test of the format, or a list with `true` and `false` |
 | Enumeration | List of the values |
 | Association that the profile uses | Search for objects of the permitted classes |
+| Property whose value is a property of a schema | [List of the properties](#input-for-a-property) |
 | Compound, `IdentifiedObject.mRID`, a property that the schema does not know, or more than one value | Text without an input |
 
 A new object gets a random UUID as its identifier and as its mRID. If the context contains the data of more than one grid for this profile, the user selects one. The page never proposes a boundary or common data before the data of a grid.
@@ -324,5 +325,47 @@ If the old value is zero, there is no mark. Whole numbers, for example the posit
 
 Covers:
 - `req~ui-large-change~1`
+
+Needs: impl, utest
+
+### First Data of an Independent Profile
+`dsn~ui-first-data~1`
+
+Status: approved
+
+An [independent profile](schemas.md#independent-profiles) needs no import before a user can make an object. The page adds a place for each authority of a grid that has no such data. The authorities of a grid are those whose data creates substations. The page uses this place in the [form](#form), the [table](#table-with-many-objects) and the [CSV files](#csv-files).
+
+The page sends the information about the new data together with the first object. It copies the class and the authority from the grid, and it writes the profile. It copies no time and makes no link. The header has the same form as the header of the grid, because PowSyBl needs one form in all files.
+
+If the dataset contains the data, but the context does not, there is no second place.
+
+Covers:
+- `req~ui-first-data~1`
+
+Needs: impl, utest
+
+### Input for a Property
+`dsn~ui-property-input~1`
+
+Status: approved
+
+Three marks in a schema tell the page what a value means. They are in the vocabulary of cimnemom:
+
+| Mark | At | Meaning |
+|---|---|---|
+| `isPropertyOf` | A property whose value is a property | The link with the object that must have this property |
+| `isProfileOf` | A property whose value is the short name of a profile | The property whose value this profile contains |
+| `refersTo` | A class | Only `numbers` or only `booleans` are permitted |
+
+The form shows a list after the user selected the object. The list contains the numbers or the booleans of its class and of the parents of this class. Each line has the readable name, the class, the unit and the profile. The list does not contain results of a power flow and properties of independent profiles.
+
+If only one profile contains the property, the form also enters this profile. If the user selects an object that does not have the property, the form asks for a different one.
+
+A cell of a [table](#table-with-many-objects) and of a [CSV file](#csv-files) accepts the short name, for example `EnergyConsumer.p`. If two schemas have the same short name with different addresses, only the complete address is permitted. These two inputs do not compare the property with the class of the object.
+
+Without these marks, a schema has the usual input for a link.
+
+Covers:
+- `req~ui-property-input~1`
 
 Needs: impl, utest

@@ -1,6 +1,6 @@
 <script>
-  import { Button, Modal, TextInput } from 'carbon-components-svelte'
-  import { CONTENTS, may, mayMerge, saveContent } from '../lib/access.js'
+  import { Button, Modal, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { CONTENTS, isInternal, may, mayMerge, saveContent } from '../lib/access.js'
   import { change, read } from '../lib/api.js'
   import { loadPath, typeOf } from '../lib/files.js'
   import * as model from '../lib/model.js'
@@ -100,6 +100,23 @@
       .catch((error) => { if (error.name !== 'AbortError') schemaProblem = error })
     return () => request.abort()
   })
+  /** The profiles that the program supplies. The page knows them for the same version as the schemas. */
+  let supplied = $state.raw([])
+  $effect(() => {
+    void steps.count
+    if (!data.dataset || data.problem || !isLoaded) return
+    const request = new AbortController()
+    supplied = []
+    read(`${data.base}/supplied-profiles?${new URLSearchParams({ branch })}`, request.signal).then((list) => { supplied = list }).catch((error) => { if (error.name !== 'AbortError') schemaProblem = error })
+    return () => request.abort()
+  })
+  /** The namespace of CIM that the administrator selected for a supplied profile */
+  let namespace = $state('')
+  const addSupplied = ({ id, name, namespaces }) => run([[`Add the profile ${name}`, async () => {
+    const cim = namespaces.includes(namespace) ? namespace : namespaces[0]
+    const commit = await change(`${data.base}/supplied-profiles/${encodeURIComponent(id)}?${new URLSearchParams({ branch, cim })}`, { method: 'POST', author })
+    return commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
+  }]])
   const addSchemas = (files) => run(files.map((file) => [file.name, async () => {
     const commit = await change(`${data.base}/schemas?${new URLSearchParams({ branch })}`, { body: file, type: typeOf(file.name), author })
     return commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
@@ -120,9 +137,23 @@
         <Table label="Schemas" columns={['Profile', 'Title', 'Release']}>
           {#each schemas as schema (schema.name)}<tr><th scope="row">{schema.name}</th><td>{schema.title}</td><td>{schema.release}</td></tr>{/each}
         </Table>
+        {#if supplied.length}
+          <h2>Profiles from cimnemom</h2>
+          <p>The program supplies these profiles and their rules. You need them only for the functions that use them.</p>
+          {const choices = $derived([...new Set(supplied.flatMap(({ namespaces }) => namespaces))])}
+          {#if choices.length > 1 && isBranch && may('CONFIGURE')}<Select size="sm" labelText="CIM namespace" helperText="Select the namespace of the grid data." selected={namespace || choices[0]} on:update={(event) => { namespace = event.detail }}>{#each choices as value (value)}<SelectItem {value} text={value} />{/each}</Select>{/if}
+          <Table label="Profiles from cimnemom" columns={['Profile', 'Title', 'Release', 'State', ...isBranch && may('CONFIGURE') ? ['Action'] : []]}>
+            {#each supplied as profile (profile.id)}
+              <tr><th scope="row">{profile.name}</th><td class="text">{profile.title}</td><td>{profile.release}</td><td>{profile.isCurrent ? 'added' : profile.isAdded ? 'different content' : 'not added'}</td>
+                {#if isBranch && may('CONFIGURE')}<td>{#if !profile.isCurrent}<Button kind="ghost" size="small" aria-label={`${profile.isAdded ? 'Replace' : 'Add'} ${profile.name}`} disabled={Boolean(steps.text) || !profile.namespaces.length} on:click={() => addSupplied(profile)}>{profile.isAdded ? 'Replace' : 'Add'}</Button>{/if}</td>{/if}</tr>
+            {/each}
+          </Table>
+          {#each supplied.filter(({ name }) => !isInternal(name)) as { name, id } (id)}<p class="quiet">The profile {name} is not internal. Thus each export of all data also contains the data of this profile. The operator can change this.</p>{/each}
+          {#if supplied.some(({ isAdded }) => isAdded) && may('EDIT')}<p>To make the first data, select <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'edit' })}>a new object</a>.</p>{/if}
+        {/if}
         <h2>Time resolutions</h2>
         <p>A model is valid for a period around its scenario time. Select one period for each profile.</p>
-        <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} {schemas} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(steps.text)} {run} {author} />
+        <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} schemas={schemas.filter(({ isIndependent }) => !isIndependent)} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(steps.text)} {run} {author} />
       {/if}
     </section>
   {/if}

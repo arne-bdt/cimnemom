@@ -1,6 +1,7 @@
 import { formChanges, identityOf, problemOf, sections, termsOf } from './edit.js'
 import { inGraphs, iri, localName } from '@cimnemom/cim'
 import { identifier } from './objects.js'
+import { propertyIn, shortOf } from './references.js'
 
 /** Functions for tables with many objects of one type. */
 
@@ -42,7 +43,7 @@ export const newRow = (type, home, { models, fields, classes, isEditing }) => ({
 export function columnsOf(rows) {
   const columns = new Map()
   for (const row of rows) for (const [property, { field }] of row.cells) {
-    if (!columns.has(property)) columns.set(property, { property, name: field.name, kind: field.kind, datatype: field.datatype, range: field.range, isRequired: field.isRequired, count: 0 })
+    if (!columns.has(property)) columns.set(property, { property, name: field.name, kind: field.kind, datatype: field.datatype, range: field.range, isRequired: field.isRequired, options: field.options, count: 0 })
     if (field.before.length) columns.get(property).count++
   }
   const isName = ({ name }) => name === 'IdentifiedObject.name'
@@ -51,7 +52,8 @@ export function columnsOf(rows) {
 
 /** The text of a cell. A link is an identifier, and more than one link has spaces between the identifiers. */
 export const textOf = (field) => field.kind === 'choice' ? localName(field.before[0]?.value ?? '').replace(/^.*\./, '')
-  : field.kind === 'link' ? field.before.map((value) => value.value).join(' ') : field.before.map((value) => value.value).join(' ')
+  : field.kind === 'property' ? field.before.map((value) => shortOf(field, value.value)).join(' ')
+  : field.before.map((value) => value.value).join(' ')
 
 /** The input for the form from the text of a cell, or a text with the problem. */
 export function inputOf(text, field, choices = new Map()) {
@@ -62,6 +64,7 @@ export function inputOf(text, field, choices = new Map()) {
     if (links.includes(null)) return { problem: 'Select an object from the list, or enter its identifier.' }
     return links.length > 1 && !field.isMany ? { problem: 'Only one object is possible.' } : { input: links }
   }
+  if (field.kind === 'property') return propertyIn(text, field)
   if (field.kind === 'choice') {
     const wanted = text.trim()
     if (!wanted) return { input: '' }
