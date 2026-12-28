@@ -14,7 +14,7 @@ The converter reads and writes complete EQ, SSH, TP and boundary files, in both 
 | Equipment out of service | 2.4.15 has only the state of terminals and switches | E1 to E5 |
 | Boundary | 2.4.15 has two files, and 3.0 has one with objects of the class `BoundaryPoint` | B1 to B7 |
 | Connectivity nodes | The working data of a bus-branch grid contains none. Each file in 3.0 that goes to others must contain them. This is an option | T2, T3 |
-| Identifiers | A UUID stays the same. A different identifier gets a UUID, always the same one | I1 to I7 |
+| Identifiers | A UUID stays the same. A different identifier gets a UUID, always the same one | I1 to I8 |
 | Authority | A changed model keeps its authority and gets a new model identifier | H10, H13 |
 | Unknown data | The converter copies it and reports it | H3, M1 |
 
@@ -88,6 +88,7 @@ An `error` is not in a record. The converter then writes no file.
 | **I5** | Reference to an object that no file contains | Copy the reference with I1 or I2 | The same | Nothing | `missing`: count for each property | Assumption |
 | **I6** | New object | UUID version 5 from the identifier of its source object and the number of the rule. Thus a later run recognizes it without a record | Remove each object whose identifier is equal to the calculated one | Nothing | `added`: number of objects for each rule | Assumption |
 | **I7** | Object with a changed class | No case in this direction | Keep the identifier | The class | `changed`: old and new class | [SPEC24] R.4.2.1.4: the mRID stays if the version of CIM changes the class. R.4.2.1.6 asks for a new mRID only for a change inside one version |
+| **I8** | More than one element for one object in a file | Convert each element separately and report. The record for the way back can be incomplete | The same | Nothing | `warning`: number of additional elements | Assumption |
 
 ### Mechanical rules
 

@@ -124,7 +124,7 @@ Needs: impl, utest
 
 Status: approved
 
-The converter reads each file two times. The first time gives a `FileIndex`. It contains only the values that other files need, and hash values of the content. An index does not change, and more than one thread can use it. The second time converts one object after the other and writes it immediately. All statements of one object must be in one element of the XML file.
+The converter reads each file two times. The first time gives a `FileIndex`. It contains only the values that other files need, and hash values of the content. An index does not change, and more than one thread can use it. The second time converts one object after the other and writes it immediately. If an object has more than one element in the file, the record contains a warning (rule I8).
 
 The XML parser does not read external entities or a document type. If a file is damaged, the error contains the file and the line.
 

@@ -153,6 +153,10 @@ public final class CgmesConverter {
             if (file.otherForms > 0) {
                 notes.add(Rule.I3, EntryKind.CHANGED, "An identifier did not start with #_", file.otherForms, null);
             }
+            if (file.repeated > 0) {
+                notes.add(Rule.I8, EntryKind.WARNING, "An object has more than one element in the file. The record for the way back can be incomplete",
+                        file.repeated, null);
+            }
             boolean noFile = kind == ModelKind.TPBD && target == CgmesVersion.V3_0;
             var headers = new HeaderRules(file, kind, target, dependencies, options, notes);
             var recorder = notes;

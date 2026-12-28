@@ -85,6 +85,8 @@ public final class FileIndex {
     /** Voltage angle and magnitude of the energy sources. In version 3.0, they are in SSH. */
     final Map<String, List<Property>> sources;
     final Set<String> connectivityNodes;
+    /** The number of elements for an object that already has an element in the file. */
+    final int repeated;
     // EQBD
     final Map<String, ModelObject> boundaryNodes;
     /** The objects of the class BoundaryPoint, for each connectivity node. */
@@ -115,6 +117,7 @@ public final class FileIndex {
         this.names = builder.names;
         this.defined = Arrays.copyOf(builder.defined, builder.count);
         Arrays.sort(this.defined);
+        this.repeated = builder.repeated();
         this.equipment = builder.equipment;
         this.terminals = builder.terminals;
         this.terminalsOf = new HashMap<>();
@@ -236,6 +239,8 @@ public final class FileIndex {
         private final Set<String> names = new HashSet<>();
         private long[] defined = new long[64];
         private int count;
+        private long[] described = new long[64];
+        private int describedCount;
         private final Map<String, Equipment> equipment = new LinkedHashMap<>();
         private final Map<String, Terminal> terminals = new LinkedHashMap<>();
         private final Map<String, Limit> limits = new LinkedHashMap<>();
@@ -279,6 +284,19 @@ public final class FileIndex {
             ModelKind.of(header, file);
         }
 
+        private int repeated() {
+            var all = Arrays.copyOf(defined, count + describedCount);
+            System.arraycopy(described, 0, all, count, describedCount);
+            Arrays.sort(all);
+            int result = 0;
+            for (int i = 1; i < all.length; i++) {
+                if (all[i] == all[i - 1]) {
+                    result++;
+                }
+            }
+            return result;
+        }
+
         @Override
         public void object(ModelObject object) {
             var type = object.type;
@@ -294,6 +312,11 @@ public final class FileIndex {
                     defined = Arrays.copyOf(defined, count * 2);
                 }
                 defined[count++] = Hash.of(object.id);
+            } else {
+                if (describedCount == described.length) {
+                    described = Arrays.copyOf(described, describedCount * 2);
+                }
+                described[describedCount++] = Hash.of(object.id);
             }
             if (Items.isA(type, "cim:OperationalLimit")) {
                 limit(object);

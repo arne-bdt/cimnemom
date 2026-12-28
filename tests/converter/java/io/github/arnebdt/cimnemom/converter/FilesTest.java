@@ -57,6 +57,16 @@ class FilesTest {
     }
 
     @Test
+    void i8_anObjectWithTwoElementsGivesAWarning() {
+        var twice = file(V2, ModelKind.TP, object("cim:TopologicalNode n"), object("about cim:TopologicalNode n", "cim:IdentifiedObject.name N"),
+                object("about cim:Terminal t"), object("about cim:Terminal t"));
+        var next = convert(twice, V3);
+        assertThat(next.count(Rule.I8, EntryKind.WARNING)).isEqualTo(2);
+        assertThat(next.value("n", "cim:IdentifiedObject.name")).isEqualTo("N");
+        assertThat(convert(file(V2, ModelKind.TP, object("cim:TopologicalNode n")), V3).count(Rule.I8, EntryKind.WARNING)).isZero();
+    }
+
+    @Test
     void h10_theIdentifierOfAModelIsAlwaysTheSame() {
         var file = file(V2, ModelKind.EQ, object("cim:Line l"));
         var next = convert(file, V3);

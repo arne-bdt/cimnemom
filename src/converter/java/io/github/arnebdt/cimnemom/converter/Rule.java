@@ -6,7 +6,7 @@ package io.github.arnebdt.cimnemom.converter;
  */
 public enum Rule {
     H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12, H13, H14, H15, H16,
-    I1, I2, I3, I4, I5, I6, I7,
+    I1, I2, I3, I4, I5, I6, I7, I8,
     M1, M2, M3, M4, M5, M6, M7, M8,
     P1, P2, P3, P4, P5,
     L1, L2, L3, L4, L5, L6, L7,
