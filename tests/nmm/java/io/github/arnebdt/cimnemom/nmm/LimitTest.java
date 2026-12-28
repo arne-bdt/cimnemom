@@ -158,4 +158,19 @@ class LimitTest extends ServerTestBase {
             return new String(answer.body().readAllBytes(), StandardCharsets.UTF_8);
         }
     }
+
+    /** This class starts the service without a directory for the schemas. */
+    // [utest->dsn~error-responses~1]
+    @Test
+    void aDatasetWithoutSchemasTellsWhatIsMissing() throws Exception {
+        var check = send("POST", "/" + dataset + "/vocabulary-check", "ASK {}", "Content-Type", "application/sparql-query");
+        assertProblem(check, 409, "model_conflict");
+        assertThat(check.body()).contains("Send the RDFS files to the path schemas first");
+        var supply = send("POST", "/" + dataset + "/supplied-profiles/TimeSeriesMapping", null);
+        assertProblem(supply, 400, "invalid");
+        assertThat(supply.body()).contains("Add the schemas of the grid first");
+        var load = load(CimXmlTest.full(java.util.UUID.randomUUID().toString(), "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
+        assertThat(load.statusCode()).as(load.body()).isEqualTo(409);
+        assertThat(send("GET", "/" + dataset + "/models", null).body()).isEqualTo("[]");
+    }
 }

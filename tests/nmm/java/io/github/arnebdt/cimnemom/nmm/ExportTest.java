@@ -253,4 +253,18 @@ class ExportTest extends GridTestBase {
         var log = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body());
         assertThat(log.get(0).get("detail").asString()).contains("does not contain 2 models");
     }
+
+    // [utest->dsn~time-copy~3]
+    // [utest->dsn~model-export~4]
+    // [utest->dsn~view-export~2]
+    @Test
+    void aContextWithoutGridDataGivesNoFileAndNoCopy() throws Exception {
+        for (var path : List.of("/cimxml", "/context/data?format=jelly")) {
+            var empty = send("GET", "/" + dataset + path, null);
+            assertProblem(empty, 404, "not_found");
+            assertThat(empty.headers().firstValue("Content-Disposition")).isEmpty();
+        }
+        load(model(id('b'), "EquipmentBoundary", "http://example.org/border", T1, 1, "border"));
+        assertProblem(send("POST", "/" + dataset + "/context/copy?scenarioTime=" + T1, "{\"scenarioTime\":\"" + T2 + "\"}", "Content-Type", "application/json"), 404, "not_found");
+    }
 }
