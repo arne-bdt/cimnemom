@@ -61,12 +61,9 @@ public record Parameters(Map<Var, List<Node>> values) {
         if (values.isEmpty()) {
             return query;
         }
+        // Jena also gives the block at the end of a query to the transformation.
         var blocks = new Blocks();
         var result = QueryTransformOps.transform(query, blocks, new ExprTransformApplyElementTransform(blocks));
-        if (result.hasValues() && result.getValuesData().isEmpty()) {
-            var variables = result.getValuesVariables();
-            result.setValuesDataBlock(variables, blocks.rows(variables));
-        }
         for (var value : single(blocks.used).entrySet()) {
             result = requireChange(value.getKey(), result, QueryTransformOps.replaceVars(result, Map.of(value.getKey(), value.getValue())));
         }
