@@ -91,12 +91,9 @@ final class TopologyTo2 extends Rules {
 
     @Override
     void end(Consumer<ModelObject> out) {
-        if (check) {
-            return;
-        }
         for (var file : equipmentFiles) {
             file.terminals.forEach((id, terminal) -> {
-                if (terminal.type().equals("cim:Terminal") && !described.contains(id)) {
+                if (terminal.type().equals("cim:Terminal") && !described.contains(id) && node(id) != null) {
                     notes.fact(Rule.T1, EntryKind.ASSUMED, "The topological node of a terminal comes from its connectivity node");
                     finish(new ModelObject("cim:Terminal", id, false).object(TOPOLOGICAL_NODE, node(id)), out);
                 }

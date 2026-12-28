@@ -456,6 +456,7 @@ The [converter](../design/conversion.md) operates in both directions, as a libra
 |---|---|
 | MicroGrid, 2.4.15 to 3.0 and back, with the record | 4,294 statements, no difference |
 | RealGrid, the same test | 855,751 statements, no difference |
+| 41 variants of MicroGrid, MiniGrid and SmallGrid, also with switches and nodes, the same test | No difference. SV, DL and GL are not a part of the test |
 | RealGrid with changes in 3.0: 40 machines with a new power, one out of service, three limits | Only these 44 values and the headers are different after the way back |
 | Svedala and a second ReliCapGrid model, 3.0 to 2.4.15 and back, with the record | 77,334 statements, no difference |
 | Power flow of MicroGrid in PowSyBl: source, 3.0 with nodes, and 2.4.15 without the record | Equal flows and voltages |

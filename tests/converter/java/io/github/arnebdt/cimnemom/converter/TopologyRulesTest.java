@@ -197,6 +197,24 @@ class TopologyRulesTest {
         assertThat(convert(equipment, V2, topology).header().get("Model.profile")).contains("http://entsoe.eu/CIM/EquipmentOperation/3/1");
     }
 
+    /** Some node-breaker grids of version 2.4.15 have no terminals in TP, although the RDFS asks for them. */
+    @Test
+    void t1_theWayBackAddsNoTerminalsThatTheOriginalDoesNotContain() {
+        var equipment = file(V2, ModelKind.EQ, object("cim:EnergyConsumer c"), object("cim:ConnectivityNode n"),
+                object("cim:Terminal t", "cim:Terminal.ConductingEquipment #c", "cim:Terminal.ConnectivityNode #n"));
+        var topology = file(V2, ModelKind.TP, object("cim:TopologicalNode tn"), object("cim:TopologicalNode other"),
+                object("about cim:ConnectivityNode n", "cim:ConnectivityNode.TopologicalNode #tn"));
+        var next = convert(topology, V3, equipment);
+        var nextEquipment = convert(equipment, V3).file();
+        var back = back(next.file(), V2, next.record(), nextEquipment);
+        assertThat(back.contains("t")).isFalse();
+        assertThat(back.objects()).isEqualTo(Cim.read(Cim.document(V2, "", object("cim:TopologicalNode tn"), object("cim:TopologicalNode other"),
+                object("about cim:ConnectivityNode n", "cim:ConnectivityNode.TopologicalNode #tn")).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                new java.util.TreeMap<>()));
+        var changed = Cim.index("TP.xml", next.text().replaceAll("(<cim:ConnectivityNode.TopologicalNode rdf:resource=\"#_)" + id("tn"), "$1" + id("other")));
+        assertThat(back(changed, V2, next.record(), nextEquipment).value("t", "cim:Terminal.TopologicalNode")).isEqualTo(id("other"));
+    }
+
     @Test
     void t4_t5_missingNodesAreInTheRecord() {
         var equipment = file(V3, ModelKind.EQ, object("cim:ConnectivityNode n"), object("cim:Terminal with", "cim:Terminal.ConnectivityNode #n"),
