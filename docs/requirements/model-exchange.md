@@ -166,6 +166,20 @@ Covers:
 
 Needs: dsn
 
+### Quick Exports of Many Files
+`req~quick-export~1`
+
+Status: approved
+
+The server must use more than one processor for an export with several files. The result must have the same files in the same sequence as with one processor. A slow client must not increase the memory of the server without a limit.
+
+Rationale: One day of several grids contains hundreds of files.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### Names of Exported Files
 `req~export-names~1`
 

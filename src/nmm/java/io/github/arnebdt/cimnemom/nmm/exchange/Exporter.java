@@ -70,13 +70,13 @@ class Exporter {
      * @param schemas the schemas of the dataset. They supply the datatype of the version.
      * @param graphs  the names of the graphs in the context that the client wants, or null for all
      * @param differences which model for an earlier time each model supersedes
-     * @param check   examines each model. If it fails, the register does not change.
+     * @param check   examines the models. If it fails, the register does not change.
      */
-    List<Exported> export(String dataset, Context context, Schemas schemas, Set<String> graphs, Differences differences, Consumer<Exported> check) {
+    List<Exported> export(String dataset, Context context, Schemas schemas, Set<String> graphs, Differences differences, Consumer<List<Exported>> check) {
         for (int attempt = 1; ; attempt++) {
             var models = prepare(dataset, context, schemas, differences);
             var selected = select(models, graphs);
-            selected.forEach(check);
+            check.accept(selected);
             var entries = selected.stream().filter(Exported::isNew).map(Exported::entry).toList();
             try {
                 if (!entries.isEmpty()) {

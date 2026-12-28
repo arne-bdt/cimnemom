@@ -3,22 +3,23 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
+import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.JsonLd;
+import io.github.arnebdt.cimnemom.nmm.exchange.ParallelGzip;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.version.OrderedTasks;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.ContentOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import java.util.zip.GZIPOutputStream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.riot.system.StreamRDFWriter;
@@ -35,6 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
 class ViewExportController {
 
     private static final int BYTES_BEFORE_SENDING = 1 << 20;
+    /** The approximate memory for one statement of a graph. */
+    private static final long BYTES_FOR_STATEMENT = 250;
 
     private final Contexts contexts;
     private final StoreClient store;
@@ -72,30 +75,35 @@ class ViewExportController {
         // The compression is a part of the file. With the header Content-Encoding, a browser would save the file without it.
         response.setContentType("application/gzip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + dataset + "." + format + ".gz\"");
-        Consumer<BiConsumer<Node, Graph>> graphs = target -> {
-            var information = context.information();
-            information.listGraphNodes().forEachRemaining(name -> target.accept(name, information.getGraph(name)));
-            for (var item : context.chosen()) {
-                var part = item.data().part();
-                target.accept(part.modelInContext(), store.graphOrEmpty(dataset, item.source(context.commit()), part.model()));
-            }
-        };
         // After an error, the end of the file must be missing. Thus the client sees that it is not complete.
-        var out = new GZIPOutputStream(new ContentOutputStream(response.getOutputStream()), 1 << 16);
-        if (format.equals("jsonld")) {
-            var writer = new JsonLd(new ContentOutputStream(out));
-            graphs.accept(writer::write);
-            writer.close();
-        } else {
-            jelly(graphs, new ContentOutputStream(out));
+        try (var out = new ParallelGzip(new ContentOutputStream(response.getOutputStream()))) {
+            if (format.equals("jsonld")) {
+                var writer = new JsonLd(new ContentOutputStream(out));
+                read(dataset, context, writer::write);
+                writer.close();
+            } else {
+                var writer = StreamRDFWriter.getWriterStream(new ContentOutputStream(out), JellyLanguage.JELLY);
+                writer.start();
+                read(dataset, context, (name, graph) -> graph.find().forEach(triple -> writer.quad(Quad.create(name, triple))));
+                writer.finish();
+            }
+            out.finish();
         }
-        out.finish();
     }
 
-    private static void jelly(Consumer<BiConsumer<Node, Graph>> graphs, OutputStream out) {
-        var writer = StreamRDFWriter.getWriterStream(out, JellyLanguage.JELLY);
-        writer.start();
-        graphs.accept((name, graph) -> graph.find().forEach(triple -> writer.quad(Quad.create(name, triple))));
-        writer.finish();
+    /** The next graphs come from the store while the target writes a graph. */
+    // [impl->dsn~parallel-export~1]
+    private void read(String dataset, Context context, BiConsumer<Node, Graph> target) throws IOException {
+        var information = context.information();
+        information.listGraphNodes().forEachRemaining(name -> target.accept(name, information.getGraph(name)));
+        try (var tasks = new OrderedTasks<Map.Entry<Node, Graph>>(entry -> entry.getValue().size() * BYTES_FOR_STATEMENT, entry -> target.accept(entry.getKey(), entry.getValue()))) {
+            var sizes = store.graphs(dataset, context.commit());
+            for (var item : context.chosen()) {
+                var part = item.data().part();
+                tasks.add(sizes.getOrDefault(part.model(), 0L) * BYTES_FOR_STATEMENT,
+                        stop -> Map.entry(part.modelInContext(), store.graphOrEmpty(dataset, item.source(context.commit()), part.model())));
+            }
+            tasks.finish();
+        }
     }
 }

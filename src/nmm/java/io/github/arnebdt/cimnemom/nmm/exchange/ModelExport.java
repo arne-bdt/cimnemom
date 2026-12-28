@@ -15,10 +15,13 @@ import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.version.OrderedTasks;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,7 +34,9 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
@@ -39,6 +44,11 @@ import org.springframework.stereotype.Component;
 // [impl->dsn~cimxml-interface~12]
 @Component
 public class ModelExport {
+
+    /** The approximate memory for the work with one statement, measured with SSH and EQ. A graph alone needs 220 bytes. */
+    private static final int BYTES_FOR_CHECK = 250;
+    private static final int BYTES_FOR_FULL = 400;
+    private static final int BYTES_FOR_DIFFERENCE = 500;
 
     private final Users users;
     private final StoreClient store;
@@ -116,7 +126,7 @@ public class ModelExport {
             record.detail = "The archive does not contain " + others + " models of the dataset. They are outside the period, or they do not agree with the other data.";
         }
         var cimXml = schemas.of(new RemoteState(store, dataset, commit));
-        var files = exporter.export(dataset, context, cimXml.schemas(), null, differences, model -> check(dataset, context, model)).stream()
+        var files = exporter.export(dataset, context, cimXml.schemas(), null, differences, models -> check(dataset, context, models)).stream()
                 .map(model -> new File(model, model.before() == null ? null : model.before().entry(),
                         model.before() == null ? null : model.before().item().source(commit))).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
@@ -226,7 +236,7 @@ public class ModelExport {
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
         // Find a problem before the register changes and before the client gets the first model.
         var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
-                Differences.NONE, model -> check(dataset, context, model));
+                Differences.NONE, all -> check(dataset, context, all));
         if (isFromLog) {
             bases.putAll(received(dataset, content, models.stream().map(model -> model.entry().graph()).toList()));
         }
@@ -242,8 +252,46 @@ public class ModelExport {
         return new Prepared(dataset, context, cimXml, files, others, exported.leftOut());
     }
 
-    private void check(String dataset, Context context, Exporter.Exported model) {
-        CimXml.checkFull(model.entry().headerGraph(), content(dataset, context, model));
+    // [impl->dsn~parallel-export~1]
+    private void check(String dataset, Context context, List<Exporter.Exported> models) {
+        var sizes = new Sizes(store.graphs(dataset, context.commit()));
+        try (var tasks = new OrderedTasks<Boolean>(checked -> 0, checked -> { })) {
+            for (var model : models) {
+                tasks.add(sizes.of(model) * BYTES_FOR_CHECK, stop -> {
+                    CimXml.checkFull(model.entry().headerGraph(), content(dataset, context, model));
+                    return true;
+                });
+            }
+            tasks.finish();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** The number of statements in the graphs of a commit. */
+    private record Sizes(Map<Node, Long> graphs) {
+
+        /** The list does not contain a graph that exists only in an older commit. Then the largest graph is the estimate. */
+        long of(Exporter.Exported model) {
+            var size = graphs.get(model.item().data().part().model());
+            return size != null ? size : graphs.values().stream().mapToLong(Long::longValue).max().orElse(0);
+        }
+    }
+
+    /** Write the files into a ZIP archive. Several threads make the files, and the archive has the sequence of the list. */
+    // [impl->dsn~parallel-export~1]
+    public void writeArchive(Prepared prepared, OutputStream out) throws IOException {
+        var sizes = new Sizes(store.graphs(prepared.dataset(), prepared.context().commit()));
+        // After an error, nobody closes this stream. Thus the directory at the end is missing, and the client sees that the archive is not complete.
+        var zip = new ZipArchiveOutputStream(out);
+        try (var tasks = new OrderedTasks<ZipPart>(ZipPart::bytes, part -> part.writeTo(zip))) {
+            for (var file : prepared.files()) {
+                tasks.add(sizes.of(file.model()) * (file.previous() == null ? BYTES_FOR_FULL : BYTES_FOR_DIFFERENCE),
+                        stop -> new ZipPart(file.name(), stop, content -> write(prepared, file, content)));
+            }
+            tasks.finish();
+        }
+        zip.finish();
     }
 
     private Graph content(String dataset, Context context, Exporter.Exported model) {

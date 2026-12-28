@@ -33,8 +33,6 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -249,13 +247,7 @@ class CimXmlController {
         response.setBufferSize(BYTES_BEFORE_SENDING);
         response.setContentType(Archives.ZIP);
         attachment(response, prepared.dataset() + ".cimxml.zip");
-        try (var zip = new ZipOutputStream(new ContentOutputStream(response.getOutputStream()))) {
-            for (var file : prepared.files()) {
-                zip.putNextEntry(new ZipEntry(file.name()));
-                exports.write(prepared, file, new ContentOutputStream(zip));
-                zip.closeEntry();
-            }
-        }
+        exports.writeArchive(prepared, new ContentOutputStream(response.getOutputStream()));
     }
 
     private static void attachment(HttpServletResponse response, String name) {

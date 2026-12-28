@@ -342,6 +342,24 @@ Covers:
 
 Needs: impl, utest
 
+### Parts of One Result
+`dsn~ordered-tasks~1`
+
+Status: approved
+
+A service can make the parts of a large answer at the same time. It uses the same eight threads as for the [work on many graphs](#work-on-many-graphs). Thus imports and exports together have one limit.
+
+- **Sequence:** only the thread of the request sends the parts, always in their sequence. A slow client thus never stops one of the eight threads.
+- **Memory:** each part reserves its approximate memory before it starts. After its end, it keeps only the memory of its result. All answers share one quarter of the Java memory, and one answer has 32 open parts at most. If there is no free memory, an answer makes only its next part. Thus two answers never wait for each other.
+- **Error or lost connection:** the first error in the sequence is the result. The other parts stop when they write their next bytes.
+- **Slow store:** if all eight threads wait for answers of the store, one more thread does the work of the other tasks.
+- **Traces:** if the operator uses OpenTelemetry, the requests of the parts to the store have their own traces.
+
+Covers:
+- `req~quick-export~1`
+
+Needs: impl, utest
+
 ### Graph Copies
 `dsn~graph-copies~1`
 

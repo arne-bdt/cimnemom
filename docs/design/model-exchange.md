@@ -252,6 +252,22 @@ Covers:
 
 Needs: impl, utest
 
+### Files at the Same Time
+`dsn~parallel-export~1`
+
+Status: approved
+
+The service makes the files of an archive as [parts of one result](versions.md#parts-of-one-result). Each part reads its graphs from the store, writes the CIMXML document and compresses it in the memory. The thread of the request copies the compressed data into the ZIP archive, in the sequence of the models. Thus each file has the same content as an export of only this model.
+
+Before that, the service examines all models in the same way, because a problem must not change the register. An error then still gives the correct status. After an error during the transfer, the directory at the end of the archive is missing, and the connection breaks.
+
+The [file for other databases](#file-for-other-databases) is one compressed stream, thus one thread writes its statements. While it writes a graph, other threads read the next graphs from the store. They also compress the stream in blocks of 256 KB. The result is one usual GZIP file.
+
+Covers:
+- `req~quick-export~1`
+
+Needs: impl, utest
+
 ### Names of Exported Files
 `dsn~export-file-names~1`
 

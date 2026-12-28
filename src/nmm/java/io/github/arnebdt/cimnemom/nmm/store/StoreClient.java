@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -210,7 +211,12 @@ public class StoreClient {
         });
     }
 
+    /** The store possibly loads a state before it answers. */
     private static Answer exchange(RestClient.RequestBodySpec request) {
+        return GraphTasks.waitFor(() -> answer(request));
+    }
+
+    private static Answer answer(RestClient.RequestBodySpec request) {
         return request.exchange((sent, response) -> {
             if (response.getStatusCode().value() == HttpStatus.UNAUTHORIZED.value()) {
                 // The login of the user is correct. Thus the client must not get this status.

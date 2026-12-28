@@ -4,6 +4,7 @@ import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import java.io.ByteArrayInputStream;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.NodeFactory;
@@ -138,6 +140,63 @@ class ExportTest extends GridTestBase {
         assertThat(files.values()).allMatch(file -> file.contains("md:FullModel"));
         assertThat(send("GET", "/" + dataset + "/cimxml/log", null).body()).contains("EXPORT", SSH3);
         loadIntoNewDataset(archive.body());
+    }
+
+    /** Several threads make the files. */
+    // [utest->dsn~parallel-export~1]
+    @Test
+    void theArchiveHasAFixedSequenceAndCompleteFiles() throws Exception {
+        loadNorth();
+        var hours = new ArrayList<String>();
+        for (int hour = 1; hour < 24; hour++) {
+            hours.add(model(UUID.randomUUID().toString(), "SteadyStateHypothesis", NORTH, "2026-01-01T%02d:30:00Z".formatted(hour), 1, "ssh hour " + hour, EQ));
+        }
+        load(hours.toArray(String[]::new));
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
+                "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        var archive = bytes("/cimxml?scenarioTime=" + T1 + "&until=2026-01-01T23:30:00Z" + mas(NORTH));
+        assertThat(archive.statusCode()).isEqualTo(200);
+        var files = files(archive);
+        // The log contains the models in the sequence of the export.
+        var log = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body()).get(0);
+        assertThat(log.get("models").valueStream().map(model -> model.asString().replace("urn:uuid:", "")).toList()).hasSize(28).isEqualTo(List.copyOf(files.keySet()));
+        // Each file is the same as the document of the export with one model.
+        for (int hour = 0; hour < 24; hour++) {
+            var document = send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&scenarioTime=2026-01-01T%02d:30:00Z".formatted(hour) + mas(NORTH), null);
+            assertThat(document.statusCode()).as(document.body()).isEqualTo(200);
+            assertThat(files).containsValue(document.body());
+        }
+        // The directory at the end agrees with the files. A program such as a file manager reads only the directory.
+        var file = Files.createTempFile("export", ".zip");
+        try {
+            Files.write(file, archive.body());
+            try (var zip = new ZipFile(file.toFile())) {
+                var fromDirectory = new ArrayList<String>();
+                for (var entry : zip.stream().toList()) {
+                    fromDirectory.add(new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
+                }
+                assertThat(fromDirectory).isEqualTo(List.copyOf(files.values()));
+            }
+        } finally {
+            Files.delete(file);
+        }
+    }
+
+    // [utest->dsn~parallel-export~1]
+    @Test
+    void anErrorInOneFileGivesNoArchive() throws Exception {
+        scenario();
+        var insert = "INSERT { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.description> 'Netz'@de } } "
+                + "WHERE { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }";
+        var changed = send("POST", "/" + dataset + "/update?scenarioTime=" + T3 + mas(NORTH), insert, "Content-Type", "application/sparql-update");
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
+        for (var parameters : List.of("", "?difference=true")) {
+            var response = send("GET", "/" + dataset + "/scenario/cimxml" + parameters, null);
+            assertProblem(response, 400, "invalid");
+            assertThat(response.body()).contains("language tags");
+            assertThat(response.headers().firstValue("Content-Disposition")).isEmpty();
+        }
+        assertThat(send("GET", "/" + dataset + "/cimxml/log", null).body()).contains("FAILED");
     }
 
     // [utest->dsn~scenario-export~3]

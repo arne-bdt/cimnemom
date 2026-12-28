@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.xml.stream.XMLStreamException;
@@ -56,6 +57,7 @@ public final class CimXml {
             Map.entry(CimHeaderVocabulary.NS_MD, "md"),
             Map.entry(CimHeaderVocabulary.NS_DM, "dm"),
             Map.entry(RDF.getURI(), "rdf"));
+    private static final Pattern CIM = Pattern.compile("http://iec\\.ch/TC57/(CIM100#|\\d{4}/CIM-schema-cim\\d+#)|https://cim\\.ucaiug\\.io/ns#");
     /** The media type of a Jelly document. */
     public static final String JELLY = "application/x-jelly-rdf";
     private final Schemas schemas;
@@ -536,9 +538,8 @@ public final class CimXml {
 
     private static void addNamespace(Map<String, String> namespaces, Node node) {
         if (node.isURI()) {
-            var namespace = namespace(node);
-            boolean cim = namespace.matches("http://iec\\.ch/TC57/(CIM100#|\\d{4}/CIM-schema-cim\\d+#)|https://cim\\.ucaiug\\.io/ns#");
-            namespaces.putIfAbsent(namespace, cim ? "cim" : PREFIXES.getOrDefault(namespace, "ns"));
+            // Many statements have the same namespace. The test of its text is slow.
+            namespaces.computeIfAbsent(namespace(node), namespace -> CIM.matcher(namespace).matches() ? "cim" : PREFIXES.getOrDefault(namespace, "ns"));
         }
     }
 }
