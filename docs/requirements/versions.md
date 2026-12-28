@@ -383,7 +383,7 @@ Status: proposed
 
 A client must be able to give a name and an attempt number to a change. For each name, the server must save a maximum of one commit. It must tell the client if this commit exists.
 
-If a newer attempt with the same name exists, the server must reject the change of the older attempt.
+If a newer attempt with the same name exists, the server must reject the change of the older attempt. This must also apply if the change makes a dataset.
 
 Rationale: A client can stop after the commit and before the answer. A client that did not operate for some time can also continue after a different one replaced it.
 

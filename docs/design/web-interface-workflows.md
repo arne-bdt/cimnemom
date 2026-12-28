@@ -27,7 +27,7 @@ Status: proposed
 
 "All runs" shows one row for each run: workflow, dataset, branch, status, current step, complete and all steps, start, and duration. Filters select the dataset and the status. The own open runs come first. "Cancel" asks for a confirmation that names the run.
 
-The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. If a step waits for the end of the pause or for permanent data, the row tells this. The links go to the commit, the report or the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
+The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. If a step waits, the row tells the reason: the pause, permanent data, a module, or an old attempt that is not closed. The links go to the commit, the report or the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
 
 After a failure, "Continue" starts the open steps. A complete step also has "Do again from here", except for the copy. The page first shows the steps that then start again.
 

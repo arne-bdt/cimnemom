@@ -445,6 +445,12 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R773 | 2026-12-28 | Without PostgreSQL, workflows are not available. | A second engine in memory would need the same tests, and it would keep nothing after a restart. | `dsn~workflow-runs~1` |
 | R774 | 2026-12-28 | Each step first examines if its input commit is permanent. One class contains this question. | A different agent prepares an import that saves its data in the background. The engine must not continue with data that can disappear. | `dsn~workflow-saved~1` |
 | R775 | 2026-12-28 | You decided: a scenario has a period of any length, from one time to a week, and each profile has its own times. A calculation step uses each time at which an input changes. | A common list of hours would omit quarter hours of one profile, or repeat hours of a different one. | `dsn~workflow-tasks~1` |
+| R776 | 2026-12-28 | An operation in the store does not need its dataset, and it stays after a deletion. | In the first design, a frozen attempt could still make the dataset of a new scenario after a cancel. A test with PostgreSQL showed this. | `dsn~named-operations~1` |
+| R777 | 2026-12-28 | The engine closes each step that ended without success. Before this, no step starts on the branch. | The first design did this only after a cancel of an active step. After a time limit or a lost lease, an old result could arrive during the next step. | `dsn~workflow-cancel~1` |
+| R778 | 2026-12-28 | Each attempt reads the newest commit. | With the old input commit, "Continue" would examine the incorrect data again after each correction. | `dsn~workflow-step-sequence~1` |
+| R779 | 2026-12-28 | A failure of a module or of a validation counts as an interruption if the service, the store or the module stopped. A step waits 5 minutes for a module. | The first design called such a failure a result. Thus one restart of the store or of a module ended the run. | `dsn~workflow-tasks~1`, `dsn~workflow-leases~1` |
+| R780 | 2026-12-28 | The history has no common lock. It gives the correct sequence only for one run. | WF1 reads only single runs. One frozen server could stop all readers with a common lock. | `dsn~workflow-history~1` |
+| R781 | 2026-12-28 | The step `COPY` is immediately complete if a user starts its workflow in a scenario that exists. | A scenario gets the definitions of its source. Without this rule, they would always fail there. | `dsn~workflow-start~1` |
 
 ## Questions
 

@@ -77,7 +77,7 @@ Status: proposed
 
 A step that changes data must save all of its changes in one commit, or nothing. This must also apply after a stop of the service, the store, the database or a module at each moment. The commit must name the workflow, the run, the step and the person.
 
-After the end of an attempt, for example after a cancel or a time limit, the server must save no data of this attempt.
+After a cancel or a time limit, a commit that is in progress can still arrive. The run must then show it. Before the server excludes this, no other step can start on the branch. After this, the server must save no data of the old attempt.
 
 Covers:
 - `feat~workflows~1`
@@ -92,7 +92,7 @@ Status: proposed
 
 After a stop of the service, the store, the database or a module, each open run must continue without help. Complete steps must stay complete.
 
-If an attempt ends three times because a program stopped, the step must fail. An interruption of the database or a planned restart must not count.
+If an attempt ends three times because a program stopped, the step must fail. This also applies if a module or a validation did not get its data. While the database or the store does not answer, the step must wait, and this must not count. A planned restart must also not count.
 
 Covers:
 - `feat~workflows~1`
@@ -130,7 +130,7 @@ Needs: dsn
 
 Status: proposed
 
-A user must be able to continue a run that failed or that somebody canceled. The server must then do only the steps that are not complete. The user must also be able to select a complete step. The server then does this step and all steps after it again.
+A user must be able to continue a run that failed or that somebody canceled. The server must then do only the steps that are not complete. These steps must use the newest data. The user must also be able to select a complete step. The server then does this step and all steps after it again.
 
 Rationale: The usual reason for a failure is an error in the data. A person corrects it and does not want to make the scenario again.
 

@@ -33,7 +33,7 @@ These conditions are a part of the decision. A change of one of them needs a new
 
 1. **Random stops stay in the tests.** A test stops the service, the store, the database and the modules at random times. A short form of approximately one minute operates in each CI run. A person starts the long form.
 2. **Each step first searches for its own commit.** The store knows the name of the operation.
-3. **The store examines the attempt at the merge.** Thus an old attempt cannot save data late.
+3. **The store examines the attempt at the merge.** Thus an old attempt cannot save data late. It also cannot make a dataset late.
 4. **The functions have a limit.** The engine has no loops, no scripts, no expressions with code, no compensation, and no workflow in a workflow.
 5. **Definitions and modules contain no details of the engine.** Thus a different engine can replace it.
 6. **Each known error has a test.** This applies to the 14 errors of the prototype and to each new one.

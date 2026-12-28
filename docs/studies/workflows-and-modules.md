@@ -204,8 +204,8 @@ The modules `outage-planning` and `topology` do not exist. In the first version,
 
 ## How a step writes data
 
-1. The engine reads the newest commit of the target. This commit is the input of the step.
-2. It opens the [operation](../design/versions.md#named-operations) of the step in the store. If an earlier attempt already made the commit, the step is complete. If not, the engine makes a temporary branch and a key, as for a calculation today.
+1. The engine opens the [operation](../design/versions.md#named-operations) of the step in the store. If an earlier attempt already made the commit, the step is complete.
+2. If not, it reads the newest commit of the target. This commit is the input of the step. Then the engine makes a temporary branch and a key, as for a calculation today.
 3. The task writes its result into the temporary branch.
 4. The engine merges the branch into the target with one commit. The store examines at this moment that no newer attempt exists. The message contains the run and the step.
 5. The engine waits until the store saved the commit permanently. Then it stores the new status and sends the event.
@@ -351,7 +351,7 @@ The present interface already contains almost everything: a description, a start
 - The service knows the functions as a Java `enum`. It must become a text before a module can have a free function name.
 - `Calculations.java` contains the branch, the key, the waiting and the stop. We move this part into a class that calculations and workflows use together.
 
-A version 1 failure does not tell its type. The engine repeats such a step only if the module does not answer.
+A version 1 failure does not tell its type. Thus the engine uses [signs that it sees itself](../design/workflows.md#tasks), for example an error that the service gave to the module.
 
 ### Who calls whom?
 

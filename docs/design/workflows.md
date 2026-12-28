@@ -45,6 +45,8 @@ The graph `cgmes:workflows` of a dataset contains the definitions. Each one is o
 | `timeLimit` | A maximum of 24 hours for a step and for a run | 1 hour for a step, 24 hours for a run |
 | `status`, `end` | Names for persons, for the success and for the failure | None |
 
+The task `service/COPY` and the trigger `NEW_SCENARIO` belong together: a definition has both or none.
+
 The service examines a definition when a person saves it. It reports all problems together, each one with its step. It rejects unknown members, thus a script or an address cannot be in a definition. A module must be in the configuration, but it does not need to answer at this moment. The module examines the names of its parameters when the step starts.
 
 A text in a definition is never code. The service only replaces a parameter that consists completely of `{"input": "NAME"}`.
@@ -86,7 +88,9 @@ Status: proposed
 | Start | Behavior |
 |---|---|
 | `MANUAL` | `POST /{dataset}/runs` names the workflow, the branch and the inputs. In master data, the branch can be the one of a project. |
-| `NEW_SCENARIO` | `POST /{dataset}/scenarios` with the member `workflow` starts a run and returns the status 202. The definition comes from the source, and its first step is `COPY`. The other members of the request are the values for the copy. |
+| `NEW_SCENARIO` | `POST /{dataset}/scenarios` with the member `workflow` starts a run and returns the status 202. The definition comes from the source, and its first step is `COPY`. The other members of the request are the values for the copy. The service first examines them as without a workflow, and it also rejects a name that is in use. The run keeps the commit of the source. |
+
+A scenario gets a copy of the definitions. Thus a user can also start a workflow with the step `COPY` in a scenario that exists. This step is then immediately `DONE`, because the data is there.
 
 Without the member `workflow`, the request makes a scenario as before. Thus present clients get the same answer. The page selects the workflow if the source has exactly one with this trigger. The service never starts a workflow that the request does not name.
 
@@ -134,8 +138,10 @@ These rules prevent errors with more than one thread or server:
 
 1. Each change of a run first locks its row in `workflow_run`. Thus two parallel steps cannot miss each other.
 2. If a transaction needs two runs of one branch, it locks the branch first.
-3. Only the database supplies the time.
-4. Each transaction writes the status and the entries of the history together.
+3. A transaction that selects or renews steps locks them in their sequence. The selection locks the run and the step together, and it never waits for a lock.
+4. Only the database supplies the time.
+5. Each transaction writes the status and the entries of the history together.
+6. The database ends a transaction of the engine that does nothing for 10 seconds. Thus a frozen server cannot keep a lock.
 
 Covers:
 - `req~workflow-recovery~1`
@@ -155,7 +161,8 @@ Each server looks for `READY` steps one time each second, and immediately after 
 | Success, or a result that is a failure | The step is `DONE` or `FAILED` |
 | Technical failure, or time limit of the step | It counts as an attempt. The next one starts after the pause. |
 | No sign of life until the end of the lease | It counts as an interruption. The step starts again immediately, and it fails after the third interruption. |
-| The database or the store does not answer | It does not count. The step starts again until its run reaches the time limit. |
+| A module lost the calculation, or a module or a validation [did not get its data](#tasks) | It also counts as an interruption. The next attempt starts after 10 seconds. |
+| The database or the store does not answer the engine | It does not count. The step starts again after a pause of 1 to 30 seconds, until its run reaches the time limit. |
 | Planned stop of the service | The server gives the step back, and it does not count |
 
 After an interruption of the database, all leases are too old at the same moment. Thus each server first renews its own leases, and waits for one lease before it ends the leases of others.
@@ -177,14 +184,18 @@ Status: proposed
 
 Each task that changes data does these actions:
 
-1. Read the newest commit of the branch, and store it as the input of the step. All attempts of the same round use this commit.
-2. Wait until the input commit is [permanent](#wait-for-permanent-data).
-3. Open the [operation](versions.md#named-operations) of the step for this attempt. If its commit exists, go to action 7.
-4. Delete the temporary branch and stop the calculations of the attempt before this one. The row of the step contains their identifiers.
+1. Open the [operation](versions.md#named-operations) of the step for this attempt. If its commit exists, go to action 7.
+2. Delete the temporary branch and stop the calculations of the attempt before this one. The row of the step contains their identifiers.
+3. Read the newest commit of the branch, and store it as the input of the step. Each attempt does this again. Thus a step uses the correction of a user after "Continue". Only the copy always uses the commit of the source from the start of the run.
+4. Wait until the input commit is [permanent](#wait-for-permanent-data).
 5. Do the work in a new temporary branch. Before the first call of a module, store the identifiers in the row.
 6. Merge the branch with the operation. The store rejects the merge if there is a newer attempt.
 7. Do the actions of the NMM service that follow a commit, for example the entries in the register. Each of them can occur two times without a different result.
 8. Report the result with the token.
+
+After action 6, only the operation tells if there is a commit. If the merge gets no answer, the same attempt opens the operation again. Without a commit, it sends the merge again, because its temporary branch still contains the result. Thus a long import on the same dataset delays the step, but the calculation does not start again. If the temporary branch does not exist now, the store stopped, and the step starts again.
+
+A merge without a change is successful. The step then has no commit.
 
 The name of an operation is `workflow/RUN/STEP/ROUND`. The round changes only if a person does a complete step again. Without the round, the engine would find the old commit and do nothing.
 
@@ -209,11 +220,9 @@ A step must not depend on a commit that can disappear. Thus the engine asks the 
 |---|---|
 | `SAVED` | The step continues |
 | `WAITING` | The step waits. Its page shows "The server saves the data". |
-| `LOST` | The step starts again with the newest commit. This does not count as an attempt. |
+| `LOST` | The step starts again and reads the newest commit. This does not count as an attempt. |
 
 At this time, the store answers a change only after the database contains it. Thus the class always returns `SAVED` for a commit that exists. If the store learns to save an import in the background, only this class changes.
-
-A commit of the engine is always permanent, because it has a [named operation](versions.md#named-operations). Thus the step after it does not wait.
 
 Covers:
 - `req~workflow-data~1`
@@ -228,14 +237,18 @@ Status: proposed
 | Task | Work | How it finds its complete work |
 |---|---|---|
 | `service/COPY` | The [copy of the data](scenarios.md#copy-of-the-data) into a new dataset | The operation in the new dataset. If the dataset exists without this operation, the name is in use, and the step fails. |
-| `service/VALIDATE` | A [validation](validation.md) of the input commit with one rule set, for all authorities and times of the step | The reports about the same commit and the same rules. The task waits for a report in progress and starts no second one. |
+| `service/VALIDATE` | A [validation](validation.md) of the input commit with one rule set, for all authorities and times of the step | The complete reports about the same commit and the same rules. The task waits for a validation that operates in this server and starts no second one. |
 | `MODULE/POWER_FLOW` | A [calculation](power-flow.md#calculations-in-the-nmm-service) of all scenario times, and a merge of its results | The operation in the scenario |
 | `MODULE/OUTAGES`, `MODULE/CAPACITY` | A calculation without a branch | None. A new attempt calculates again. |
 
 - **Scenario times:** a calculation has one run for each time at which an input of the [context](contexts.md#resolution-of-a-context) changes. Results do not add a time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A scenario with one time has one run. The maximum is 1000 times, thus a week with quarter hours (672) is possible.
-- **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. If a set of shapes gave an error, or if necessary data is missing, the step fails.
+- **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. If necessary data is missing, the step fails. A report with an error is never a complete report, because the reason can be a stop of the store or of the database. It counts as an [interruption](#leases-and-interruptions).
 - **Modules:** a step uses the same class as a calculation of a user. It needs all scenario times with a result, or one of them with `"require": "ONE"`. If this condition does not apply, the engine saves nothing.
-- **Technical failure:** the module does not answer, or it does not know the calculation after its restart. All other failures of a module are results.
+- **Module without an answer:** the step waits for a maximum of 5 minutes, for example during a restart of the module. Then it has a technical failure.
+- **Failure of a module:** the text of the module does not tell its reason. Thus the engine looks for signs of a stop. All other failures of a module are results. These signs make the failure an interruption:
+  - The module does not know the calculation now.
+  - The temporary branch disappeared.
+  - The service answered a request of this calculation with a status of 500 or higher.
 - **Result:** the row contains only numbers, for example the number of violations, of the times and the highest loading. The complete report about outages or the capacity stays in memory, as for each [calculation](power-flow.md#calculations-in-the-nmm-service).
 - **Limits:** the calculations of a run do not count for the limit of the user.
 
@@ -252,15 +265,17 @@ Needs: impl, utest
 
 Status: proposed
 
-**Cancel.** One transaction sets the run and all open steps to `STOPPED` and increases the number of their attempts. The answer does not wait for anything else. Then the server does these actions in the background:
+**Cancel.** One transaction sets the run and all open steps to `STOPPED`. The answer does not wait for anything else. Then the engine closes the steps. A cancel after the end of the run has no effect.
 
-1. It interrupts its own steps of the run. A different server finds the end when it renews its leases.
-2. It opens the operation with the new attempt. After this, no data can arrive. If the commit came first, the row of the step shows it.
-3. It ends the key, deletes the temporary branch, and stops the calculations in the module.
+**Close a step.** An old attempt can still operate, for example in a server that was frozen. This is possible after a cancel, a time limit, or the end of the lease. Thus the engine closes each step that ended as `FAILED` or `STOPPED` and had an attempt. It does these actions in the background:
 
-If the server stops during these actions, the search for old leases repeats them. The next run of the branch starts immediately. A cancel after the end of the run has no effect.
+1. It interrupts its own work for the step. A different server finds the end when it renews its leases.
+2. It opens the operation with a higher attempt. After this, no data can arrive. If the commit came first, the row of the step shows it.
+3. It ends the key, deletes the temporary branch, and stops the calculations in the module. If one of them does not answer, this has no effect on other steps.
 
-**Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. A step with the task `COPY` cannot get a new round, because its dataset exists.
+Until action 2 is complete, no step starts on this branch. This also applies to the next run. Without this rule, an old result could arrive during a different step. The page shows the reason for the wait. If the server stops, a different one or the next start repeats these actions.
+
+**Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures and with the newest data. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. A step with the task `COPY` cannot get a new round, because its dataset exists.
 
 A run continues with its own copy of the definition. To use a newer definition, the user starts a new run.
 
@@ -284,7 +299,7 @@ Status: proposed
 
 The graph `cgmes:workflows` has the same [rule for graphs](login.md#permissions-for-graphs) as the other settings. Thus a SPARQL update cannot avoid the right "Configure".
 
-A step operates with the permissions of the person who started the run. If a different person continues it, the permissions of this person apply. The row of the run contains the name, the roles and the groups of the person. The service reads the table of the permissions again for each step. Thus a changed permission applies from the next step. But a changed role in the login server applies only to the next run. The time limit of a run is 24 hours at most, and an administrator can cancel it.
+A step operates with the permissions of the person who started the run. If a different person continues it, the permissions of this person apply. The row of the run contains the name, the roles and the groups of the person. The service reads the table of the permissions again for each step. Thus a changed permission applies from the next step. But a changed role in the login server applies only to the next run. Thus a run fails 24 hours after its last start or "Continue", and this includes the time as `QUEUED`. An administrator can cancel it earlier.
 
 If a person started the run without a login, and the service now has a login, the run fails.
 
@@ -315,7 +330,9 @@ Status: proposed
 
 The address of a run does not contain the dataset, because the dataset does not exist before the copy.
 
-A user can have 20 open runs (`nmm.max-workflow-runs`). The next start gets the status 429. An action that does not agree with the status of the run gets the status 409. The service deletes a run 90 days after its end (`nmm.workflow-retention`). If somebody deletes a dataset, the service cancels its open runs and deletes all of its runs.
+A user can have 20 open runs (`nmm.max-workflow-runs`). The next start gets the status 429. An action that does not agree with the status of the run gets the status 409. The service deletes a run 90 days after its end (`nmm.workflow-retention`). If somebody deletes a dataset, the service first cancels its open runs. After the deletion, it deletes all runs that are closed. A step on a deleted branch fails.
+
+If the task `COPY` ends after it made the dataset, an empty dataset stays. "Continue" uses it again. The person of the run can also delete it.
 
 Covers:
 - `req~workflow-definition~1`
@@ -330,11 +347,11 @@ Needs: impl, utest
 
 Status: proposed
 
-Each entry has a number that increases. A transaction can get a small number and end late. A client that already has a larger number would then miss this entry. Thus each transaction that writes entries holds a common lock of the database. Before a reader selects the entries, it takes the lock alone for a moment. All smaller numbers are then complete.
+Each entry has a number that increases. A client reads the entries of one run after a number that it knows. It cannot miss one: each transaction that writes an entry first locks the run. Thus the entries of one run arrive in the sequence of their numbers.
 
-A long transaction of a different function, for example an import, does not have this lock. Thus it does not stop the readers.
+This does not apply to the entries of different runs. A transaction can get a small number and end late. A subscription for all runs [comes later](../studies/workflows-and-modules.md#events-for-other-systems) and must solve this. A long transaction of a different function, for example an import, has no effect on the readers of a run.
 
-The entries contain the status names of the definition, failed attempts with their reasons, and the persons. They contain no data of the grid. The page of a run uses them now. Subscriptions for other systems [come later](../studies/workflows-and-modules.md#events-for-other-systems).
+The entries contain the status names of the definition, failed attempts with their reasons, and the persons. They contain no data of the grid. The page of a run uses them now.
 
 Covers:
 - `req~workflow-history~1`
@@ -356,9 +373,10 @@ Two programs examine the [conditions](../adr/0032-operate-workflows-with-an-own-
 Each program shows its start value for the random numbers, thus a person can repeat it. After the stops, these conditions must apply:
 
 - Each run ends without help, and with the expected status.
-- Each step that changes data has exactly one commit. No step is without its commit.
+- Each complete step that changed data has exactly one commit, and each commit of an operation belongs to a step.
+- After a cancel, no commit arrives after the engine closed the step.
 - The data is equal to the data of a run without stops.
-- No temporary branch, open calculation or open lease stays.
+- No temporary branch, open calculation, open lease or step that is not closed stays.
 - The database reports no deadlock.
 
 Covers:

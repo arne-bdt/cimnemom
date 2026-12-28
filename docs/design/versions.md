@@ -663,26 +663,30 @@ Status: proposed
 
 A client can stop between a commit and its answer. It can also continue after a long pause, although a different client replaced it. A named operation solves the two problems. The store does not know the purpose of an operation.
 
-The table `operation` of the store contains one row for each dataset and name: the number of the newest attempt, and the commit or nothing.
+The table `operation` of the store contains one row for each name of a dataset and each name of an operation. It contains the number of the newest attempt, and the commit or nothing. The dataset does not need to exist. Thus a client can also stop an old attempt that did not make its dataset yet.
 
 | Request | Effect |
 |---|---|
-| `PUT /{dataset}/version/operations/{name}` with `{"attempt": 3}` | Open the operation for this attempt. The answer contains the member `commit` if an earlier attempt made it. If the table contains a newer attempt, the status is 409 with the code `old_attempt`. |
+| `PUT /{dataset}/version/operations/{name}` with `{"attempt": 3}` | Open the operation for this attempt. The answer contains the member `commit` if an attempt made it. If the table contains a newer attempt, the status is 409 with the code `old_attempt`. |
 | `POST` for `commits`, `copies` or `merge` with the header `SPARQL-VC-Operation: NAME;attempt=3` | Make the commit, and write it into the row |
-| `PUT /datasets/{name}` with the same header | Make the dataset and the row in one transaction. If the dataset exists and contains this operation, the effect is that of the first request. |
+| `PUT /datasets/{name}` with the same header | Make the dataset, and write its internal number into the row. If this operation made the present dataset before, the request changes nothing and is successful. |
 
-The transaction that writes the event also changes the row. It does this only if the row has the same attempt and no commit. If not, the transaction makes no change, and the status is 409. The database locks the row. Thus exactly one of these cases applies:
+A request with the header changes the row as its last action, in the same transaction as the event. It does this only if the row has the same attempt and no commit. If not, the transaction makes no change, and the status is 409 with the code `old_attempt`. The database locks the row. Thus exactly one of these cases applies:
 
 - The commit comes first. The newer attempt then finds it when it opens the operation.
 - The newer attempt comes first. The store then rejects the commit of the older one.
 
-**Commits beside a branch:** a [mandatory rule set](validation.md#validation-before-an-action) needs a commit beside the branch before the branch moves. The commit beside the branch only examines the attempt. The move writes the row.
+To open an operation, the store uses only this table. It does not wait for a different change of the dataset, for example a large import.
 
-**Temporary branches:** the header is an error for a change in a temporary branch, because this change is only in memory.
+**No answer:** a client that gets no answer opens the operation again with the same attempt. If there is no commit, it can send its change again. The first request can still be in progress, but the store accepts only one of the two.
 
-**Permanent commits:** the store answers a request with an operation only after the database contains the commit. This must stay the same if the store saves other commits later in the background.
+**No change:** a merge without a change makes no commit. The row then stays without a commit.
 
-If somebody deletes the commit or the dataset, the row also disappears. The NMM service sends the header to the store, but it rejects the header from other clients.
+**Temporary branches:** the header is an error for a change in a temporary branch, and for a commit beside a branch. A [mandatory rule set](validation.md#validation-before-an-action) needs a commit beside the branch before the branch moves. Then only the move has the header.
+
+**Permanent commits:** the store answers a request with an operation only after the database contains the commit and all commits before it. This must stay the same if the store saves other commits later in the background.
+
+The row stays if somebody deletes the commit or the dataset. If not, an old attempt could make the dataset again. The store deletes a row one year after its last change. A client must never use a name for a second purpose. The NMM service sends the header to the store, but it rejects the header from other clients.
 
 Covers:
 - `req~named-operation~1`
