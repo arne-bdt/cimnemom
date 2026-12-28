@@ -139,7 +139,7 @@ Status: approved
 An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. Before the transaction starts, up to eight threads encode the graphs. One connection then writes them, because PostgreSQL permits only one connection for a transaction. The server never changes an event, and it deletes events only together with their dataset. Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
 
 Covers:
-- `req~keep-versions~1`
+- `req~keep-versions~2`
 - `req~commit-info~1`
 - `req~history~1`
 - `req~database~1`
@@ -154,7 +154,7 @@ Status: approved
 The database contains the changes of each graph as two blobs: the deleted triples and the added triples. A blob contains triples in the format Jelly, compressed with Zstandard. The blank nodes keep their labels, because a later change must find them.
 
 Covers:
-- `req~keep-versions~1`
+- `req~keep-versions~2`
 
 Needs: impl, utest
 
@@ -185,7 +185,7 @@ A snapshot is a complete copy of one graph at one commit. After the last snapsho
 Each hour, the server deletes the snapshots that are older than `store.snapshot-retention`, if the same graph has a newer one. The default is 7 days. The server never deletes the changes in this operation. Thus it can always calculate each version, but an old version needs more time.
 
 Covers:
-- `req~keep-versions~1`
+- `req~keep-versions~2`
 
 Needs: impl, utest
 
@@ -325,7 +325,7 @@ Only one request at a time loads a state of a dataset. The other requests wait a
 
 Covers:
 - `req~read-version~1`
-- `req~keep-versions~1`
+- `req~keep-versions~2`
 
 Needs: impl, utest
 
@@ -396,6 +396,89 @@ Covers:
 - `req~atomic~1`
 - `req~expected-version~1`
 - `req~commit-info~1`
+
+Needs: impl, utest
+
+### New Graphs with a Base
+`dsn~created-graphs~1`
+
+Status: proposed
+
+In the format for the [transfer of changes](model-exchange.md#transfer-of-changes), a new graph can name a different new graph of the same request as its base. It then contains only the deleted and the added statements. A base must be a complete graph.
+
+The store uses this base and does not search for a similar graph. It makes the [content](#contents-with-a-base) directly from the two sets. It tests that the base contains all deleted statements and no added ones, and that the graph does not exist on the branch. If not, it rejects the request.
+
+A new graph that is the base of others becomes a complete content. If the memory already contains an equal graph of the same series, the store uses that one. All other new graphs use the search for [similar graphs](#similar-graphs).
+
+The store makes these contents before it takes the lock of the dataset. Under the lock, it only adds them to the state.
+
+Covers:
+- `req~memory~2`
+- `req~parallel-imports~1`
+
+Needs: impl, utest
+
+### Save in the Background
+`dsn~background-saving~1`
+
+Status: proposed
+
+The decision is in [ADR 33](../adr/0033-save-imports-in-the-background.md). `POST /{dataset}/version/commits` accepts the parameter `save=background` for a new commit on a usual branch. The store makes the commit visible in its memory, puts it at the end of a queue, and answers with the status 202. It does not apply the parameter to a temporary branch or to a commit `beside` a branch.
+
+Each dataset has one queue. A thread takes the first commit, encodes its graphs, reads them again and compares them. Then it writes the event and all contents in one transaction. Thus the database never contains a part of a commit. The encoding uses a maximum of half of the processors. The thread does not hold the lock of the dataset during this work.
+
+**Changes during a save:**
+
+| Request | Effect |
+|---|---|
+| Read any version, also the unsaved commit | Immediately |
+| A new commit with `save=background` | It can start from an unsaved commit, and goes to the end of the queue |
+| Commit without the parameter, merge into a usual branch, new branch or tag, deletion of a branch, graph copies | It waits until the queue is empty. Then it operates as usual |
+| New temporary branch from an unsaved commit, or a merge of it into a temporary branch | It waits until this commit is saved |
+| Changes in a temporary branch | Immediately |
+| Unload a branch | It waits until the queue is empty |
+| Delete the dataset | The store discards the queue |
+
+Thus only a commit with `save=background` can have an unsaved parent. While a request waits for the empty queue, later commits with the parameter wait behind it. A request waits for a maximum of one minute. Then it gets the status 503 and the code `busy`, and nothing changed.
+
+**Limit.** The unsaved commits of all datasets need a maximum of one quarter of the Java memory. The store estimates 160 bytes for each statement. If the queue is full, a new commit waits for space. The setting is `store.unsaved-limit`. A larger commit is possible if the queue is empty.
+
+**The database does not answer.** The store tries again after 1 second, then after longer times up to 30 seconds. It does not stop to try. If the connection broke during a transaction, the store first reads the events. Thus it finds a commit that the database accepted.
+
+**The store cannot save a commit.** This occurs if the second reading finds a different content, or if a different server changed the same branch. The store then discards this commit and all unsaved commits that start from it. The branch points to its last saved commit again. An event of a different server on a different branch only changes the number of the next event.
+
+**Stop.** At a normal stop, the store accepts no new requests and saves the queue. The limit is two minutes, with the setting `store.stop-timeout`. The container needs a longer limit for its own stop. If the store stops earlier, the unsaved commits disappear, and the log names them.
+
+Other servers see a commit only after the save.
+
+Covers:
+- `req~background-import~1`
+- `req~interrupted-import~1`
+- `req~confirm-saved~1`
+
+Needs: impl, utest
+
+### State of a Save
+`dsn~saving-state~1`
+
+Status: proposed
+
+`GET /{dataset}/version/commits/{id}/saving` tells if the database contains a commit:
+
+| Member `state` | Meaning |
+|---|---|
+| `SAVED` | The database contains the commit and all commits before it |
+| `SAVING` | The commit waits in the queue, or the store writes it. The member `problem` tells why the last attempt failed |
+| `FAILED` | The commit does not exist any more. The member `problem` tells the reason |
+
+With the parameter `wait`, the answer comes when the state is not `SAVING`, or after this number of seconds. The maximum is 60. Thus a program that needs saved data can also use the background.
+
+The store keeps the last 1,000 failures in the memory. For an unknown commit, the status is 404. The NMM service has the same address. It also uses the [exchange log](model-exchange.md#exchange-log), thus it can tell `FAILED` after a restart. A commit of a temporary branch gives the status 400.
+
+Each user with the right to read the dataset gets the state. Only the author gets the member `problem`.
+
+Covers:
+- `req~background-import~1`
 
 Needs: impl, utest
 

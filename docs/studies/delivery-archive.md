@@ -449,7 +449,7 @@ After the arrival, a queue reads the file, converts it if necessary, and tests i
 - **New in the store:** contents that belong to no dataset, and a commit that names contents directly.
 - **Each new import** is prepared, because it contains the newest version of its hours. The [retention](#retention) deletes the versions that nobody needs. If a user selects an older import, the archive prepares it again.
 - **An EQ with the same content and a new header** needs 4 s to 5 s for the reading (estimated), but no new content.
-- **Files without preparation** use the normal import with the improvements of [SZ7](size-and-scenario-servers.md#quick-import-of-24-hours). They will always exist.
+- **Files without preparation** use the normal import with the improvements of [SZ7](size-and-scenario-servers.md#quick-import-of-24-hours). They will always exist. The preparation uses the same [code for the differences](../design/model-exchange.md#differences-stay-differences), which needs no dataset.
 
 ### Not tested
 

@@ -323,19 +323,27 @@ SZ1 to SZ4, SZ7 and SZ9 also help an installation with only one server. Examples
 
 ### Quick import of 24 hours
 
-Today, the import makes a complete graph from each difference model, and the store calculates the same difference again. SZ7 changes this:
+Today, the import makes a complete graph from each difference model, and the store calculates the same difference again. The design of SZ7 is complete, and its code follows. 24 hours are only the example of the measurement. The design accepts any number of times.
 
-1. The service sends and stores a difference model as a difference. It tests that the deleted statements exist and that the added statements do not.
-2. It reads several files at the same time, with a limit for the memory.
-3. It saves the last hour first. After a commit, the store loads only the new contents.
-4. In a [chain](delivery-archive.md#chains-of-differences), each difference starts from the hour before. This is the usual form in exchanged data. The service first combines the chain into one difference from the full model, because a base never has a base itself.
-5. The list of the models becomes quicker. In the test, it came 20 s after all other answers.
+| Subject | Design |
+|---|---|
+| Read files at the same time, with a limit for the memory | [Reading](../design/model-exchange.md#read-files-at-the-same-time) |
+| Chains, missing models, circles and each sequence of the files | [Links](../design/model-exchange.md#links-between-the-files) |
+| A difference model stays a difference. The last time of each group is complete | [Differences](../design/model-exchange.md#differences-stay-differences), [new graphs](../design/versions.md#new-graphs-with-a-base) |
+| Data is readable before it is saved | [ADR 33](../adr/0033-save-imports-in-the-background.md), [queue](../design/versions.md#save-in-the-background) |
+| Import of several grids at the same time | [Sequence of imports](../design/model-exchange.md#sequence-of-several-imports) |
 
-**A decision is necessary at the start.** The store reads each encoded content again and compares it. This protects the data, but it costs approximately 30 s to 45 s for 35 grids. We propose to keep this second reading and to look for a cheaper method. If this is not sufficient, SZ10 comes earlier.
+**Second reading.** The store reads each encoded content again and compares it. For 35 grids, this costs approximately 30 s to 45 s. It stays, and it occurs in the background. SZ10 comes earlier only if a measurement shows that the reading of the files is too slow.
 
-**Acceptance test:** the usual data of the [measurement](delivery-archive.md#time-to-build-a-scenario) is readable for all hours in less than 2 minutes, with the second reading. The result is equal to that of the present import, also if more than one third of a graph changes. The present store then makes a complete graph (`GraphContent.needsNewBase`). SZ7 must decide if it stays a difference.
+**Large differences.** If more than one third of a graph changes, the time gets a complete graph, as today. The times before it then use this graph. For these times, the import is not quicker than today in the store. Nobody measured queries with larger differences.
 
-For the clean-up in SZ6, one server with a lock in the database is sufficient, if each server records the contents that its files use. A test needs two stores with files.
+**24 full models.** The service compares each full model with the last time. Only the differences go to the store. The reading of the larger files stays.
+
+**Reading alone.** A test read 4 and 8 grids with the reader of the product. With 8 threads, it was 3.7 to 3.9 times faster than with one thread. For 35 grids, this gives 36 s to 40 s (calculated), on a computer with other work. Thus 30 seconds for the complete import from files are not possible on this computer without SZ10.
+
+**A test of the calculation.** A program made 20,000 random structures with chains, branches and several full models. The combined differences were always equal to the direct ones. The program used small sets of numbers, and not CIM data.
+
+**Acceptance test:** the usual data of the [measurement](delivery-archive.md#time-to-build-a-scenario) is readable for all hours in less than 2 minutes, with the second reading in the background. The client sends one archive for each grid, and four at the same time. The result is equal to that of the present import, also for a chain, and if more than one third of a graph changes. A second number tells when all data is saved.
 
 ## Effects on other subjects
 

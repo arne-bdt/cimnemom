@@ -10,7 +10,7 @@ Superseded
 
 ## Context
 
-The server must keep each version of a dataset and read it by commit, tag or time. See `req~keep-versions~1` and `req~read-version~1`.
+The server must keep each version of a dataset and read it by commit, tag or time. See `req~keep-versions~2` and `req~read-version~1`.
 Queries must not wait for changes, and a change must be complete or have no effect. See `req~atomic~1`.
 A model of a large grid has some millions of triples, and most changes are small.
 Apache Jena has no store with versions.

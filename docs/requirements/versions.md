@@ -87,13 +87,29 @@ Covers:
 Needs: dsn
 
 ### Keep All Versions
-`req~keep-versions~1`
+`req~keep-versions~2`
 
 Status: approved
 
-The server must keep each commit after a restart.
+The server must keep each saved commit after a restart. The requirement [Confirm Only Saved Changes](#confirm-only-saved-changes) tells which commits are saved.
 
 Rationale: The history is the record of all changes.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
+### Confirm Only Saved Changes
+`req~confirm-saved~1`
+
+Status: proposed
+
+The server must confirm a change only after the database contains it and all commits before it.
+
+There are two exceptions. The changes in a temporary branch are only in the memory. A client can also select that the server [saves an import in the background](model-exchange.md#save-an-import-in-the-background).
+
+Rationale: A person cannot repeat an edit as easily as an import.
 
 Covers:
 - `feat~versions~1`

@@ -346,6 +346,153 @@ Covers:
 
 Needs: impl, utest
 
+### Read Files at the Same Time
+`dsn~import-reading~1`
+
+Status: proposed
+
+The thread of the request unzips the archive, one file after the other. It reads the header of each file immediately and gives the file to a group of reader threads. The service has one reader thread for each processor, with a maximum of eight for all imports. All schemas are registered before the first file.
+
+These limits protect the memory:
+
+- The unzipped files that wait for a reader or are in work need a maximum of one quarter of the Java memory. Then the unzipping waits. The setting is `nmm.import-memory`.
+- A file with more than 256 MB does not wait in the memory. The thread of the request reads it as a stream.
+- Four imports operate at the same time. The others wait before the service reads their bodies. The setting is `nmm.parallel-imports`.
+
+The service does not write the files to a disk, because its container has no space for them. The [limit for the size](#cimxml-interface) and for the levels of an archive does not change. Jelly files use the same threads.
+
+The header can continue after the differences. Thus the early header is only for the test of the [links](#links-between-the-files). The commit uses the header of the complete file. If the two headers disagree about the identifier, the profile, the time or the superseded models, the service examines the links again.
+
+Covers:
+- `req~parallel-imports~1`
+- `req~import-any-sequence~1`
+
+Needs: impl, utest
+
+### Links between the Files
+`dsn~import-links~1`
+
+Status: proposed
+
+The superseded models in the headers connect the files. The names of the files, their sequence and the scenario times have no effect on these links. The service first searches the superseded model in the request, and then in the [register](#register-of-the-exchanged-models).
+
+| Case | What the service does |
+|---|---|
+| Chain, differences from one full model, or a mixture | It follows the links from the full models. A chain in the wrong sequence needs no second attempt |
+| Several full models in one group | It uses all of them. See the [next section](#differences-stay-differences) |
+| Two difference models change the same model, for different times | This is usual. Both are correct |
+| Two difference models change the same model, for the same working data | The rules for [difference models](#import-of-a-difference-model) apply. One of them would lose its changes, thus this is an error |
+| Only the server has the superseded model | The service reads this content one time from the store |
+| Nobody has the superseded model | An error names the file and the missing model. For the files that start from this file, it only tells their number |
+| Files that supersede each other in a circle | An error names all files of the circle |
+
+After the last header, the service tests the links. If a link is incorrect, it does not start to read more files. It still reports the problems of the files that it knows.
+
+Covers:
+- `req~import-any-sequence~1`
+
+Needs: impl, utest
+
+### Differences Stay Differences
+`dsn~import-differences~1`
+
+Status: proposed
+
+The service does not make a complete graph from each difference model. It keeps two sets for each model: the statements that it deletes from a full model, and the statements that it adds. All models of a chain refer to the same full model.
+
+**Combine two steps.** The first step deletes D0 and adds A0. The second step deletes D1 and adds A1. Together, they delete (D0 without A1) and (D1 without A0). They add (A0 without D1) and (A1 without D0). The opposite of a step exchanges its two sets. These two operations are sufficient for each chain, and also to move a difference to a different full model.
+
+**Test.** The service tests each step against the state before it, and not against the last state. For this, it searches in the full model and in the two sets. The [rules](#import-of-a-difference-model) and the errors do not change: deleted statements and preconditions must exist, and added statements must not exist.
+
+**Sequence.** A group contains the models with the same authority, profile and purpose. Each group has its own times. A group without times has only one model.
+
+1. The service first makes the complete graph of the last existing time in the group. If the last time is only a difference model, the service copies the full model one time and applies the combined step.
+2. Then it calculates the difference of each other time from this graph. All groups and times use the threads at the same time. For a time without a link to the last time, for example a second full model, it compares the two graphs.
+3. It goes from the last time back to the first. If a difference is too large for the rule of [immutable states](versions.md#immutable-states), this time gets a complete graph. The times before it then refer to this graph.
+
+This applies to graphs that the branch does not contain. A graph that exists on the branch gets a usual change.
+
+If a user changes the last time later, the other times do not change. They refer to a [content](versions.md#contents-with-a-base), and a content never changes.
+
+This part needs no dataset and no branch. It gets files and a function that finds a superseded model. Thus other functions can use it to prepare models that belong to no dataset.
+
+Covers:
+- `req~import-any-sequence~1`
+
+Needs: impl, utest
+
+### Problems in the Files
+`dsn~import-problems~1`
+
+Status: proposed
+
+An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive.
+
+```json
+{"code": "model_conflict", "message": "2 of 49 files have a problem. The first one is …", "problemCount": 2,
+ "problems": [{"file": "north_SSH_05.xml", "model": "urn:uuid:…", "message": "…"}]}
+```
+
+A file has only its first problem. A problem of the complete archive, for example its size or a missing end, stops the import immediately. The rules for hidden data apply to each entry. Thus the text for hidden data is the same as for unknown data. The log of the service names the file in each warning of the parser.
+
+Covers:
+- `req~import-problems~1`
+
+Needs: impl, utest
+
+### Sequence of Several Imports
+`dsn~import-sequence~1`
+
+Status: proposed
+
+The service reads several imports at the same time, but only one import of a dataset at a time calculates and sends its commit. Without this, all others get the status 412 and send their data again.
+
+With the parameter `request`, a client gives an import a UUID. With the parameter `after`, the next import names the UUID of the import before it:
+
+- The service reads the files immediately, but makes the commit only after the commit of the named import.
+- If the named import fails, this import also fails with the code `import_before`, because it can need the missing data.
+- The two requests can arrive in the wrong sequence. The service waits one minute for an unknown UUID. Then the import fails.
+
+The service keeps these identifiers in the memory for one hour, separately for each user and dataset. An import without `after` is independent.
+
+Covers:
+- `req~parallel-imports~1`
+
+Needs: impl, utest
+
+### Save an Import in the Background
+`dsn~import-saving~1`
+
+Status: proposed
+
+The decision is in [ADR 33](../adr/0033-save-imports-in-the-background.md). With the parameter `save=background`, `POST /{dataset}/cimxml` answers with the status 202 when the data is readable. The header `Location` contains the address of the [state](versions.md#state-of-a-save). Without the parameter, nothing changes: the status 201 comes after the save, and nobody sees the data before.
+
+The service waits for the database and answers with 201 in these cases, also with the parameter:
+
+- The branch has a [mandatory rule set](validation.md#validation-before-an-action).
+- The import is into a [temporary branch](versions.md#temporary-branches). Then nothing changes.
+- The import contains only versions that go [beside the branch](#commits-of-an-import).
+
+The sequence of the steps is:
+
+1. The service writes a row with the result `SAVING` into the [exchange log](#exchange-log). The row contains the identifier of the future commit. If this fails, there is no import.
+2. It sends the commit to the store. If the store rejects it, the row gets the result `FAILED`.
+3. The client gets the status 202. The [register](#register-of-the-exchanged-models) contains the new entries only in the memory. All functions of the register see them.
+4. When the store tells that the commit is saved, one transaction writes the entries into the table and changes the result to `DONE`. Then the automatic validations start.
+5. If the store lost the commit or could not save it, the entries disappear. The row gets the result `FAILED` with a text for the author. The text names the authorities, the profiles, the period, the number of the models and the first names of files.
+
+A read never writes entries of a commit that is not saved.
+
+**Restart of the NMM service.** For each row with `SAVING`, the service asks the store for the commit. It makes the missing entries from the received headers in the commit, and then does step 4 or step 5. A store that does not answer is not a reason for step 5.
+
+**Other functions.** Some functions write the identifier of a commit into the database or into a file. They wait until the commit is saved. These functions are the export of models, the copy into a new dataset, validations, reviews, projects and calculations. After one minute, they give the status 503 with the code `busy`.
+
+Covers:
+- `req~background-import~1`
+- `req~interrupted-import~1`
+
+Needs: impl, utest
+
 ### Exchange Log
 `dsn~exchange-log~3`
 

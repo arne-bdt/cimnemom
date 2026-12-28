@@ -181,6 +181,20 @@ Covers:
 
 Needs: dsn
 
+### State of an Import in the Browser
+`req~ui-import-saving~1`
+
+Status: proposed
+
+The web interface must show for each import if the data is only readable, or if it is saved. If a save failed, the web interface must tell the author which files to send again.
+
+Rationale: The user must know when it is safe to delete the files.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Loaded Branches in the Browser
 `req~ui-load-branches~1`
 

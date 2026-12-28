@@ -24,6 +24,7 @@ These decisions are of 2026-12-28:
 - The present deliveries are bus-branch grids, and the test grids come from the conformity tests.
 - Edge models get equivalent injections, with a method from the literature.
 - In exchanged data, a difference model often starts from the hour before. A scenario has a different structure: one full model and differences from it. See [Chains of differences](delivery-archive.md#chains-of-differences).
+- An import can be saved in the background, but an edit of a user is confirmed only after the save. See [ADR 33](../adr/0033-save-imports-in-the-background.md).
 - A changed model keeps its authority. A user can change only the data of the own organization.
 - An export as CGMES 3.0 contains connectivity nodes, also for bus-branch grids. The working data does not need them.
 - We publish nothing that is made from RealGrid.
@@ -67,7 +68,7 @@ The blocks A to F are in their order, with one exception that the project owner 
 |---|---|:-:|---|---|
 | SZ2 | [Large graphs in files](size-and-scenario-servers.md#all-large-graphs-in-files) as the default | S | – | 35 test grids on a computer with 16 GB |
 | SZ9 | Differences between hours in files | M | SZ2 | 24 hours of 35 grids on the same computer, if the test shows it |
-| SZ7 | [Quick import of 24 hours](size-and-scenario-servers.md#quick-import-of-24-hours) | M | – | A scenario from files in approximately 2 minutes, and not in 12 |
+| SZ7 | [Quick import of 24 hours](size-and-scenario-servers.md#quick-import-of-24-hours) | M | – | A scenario from files in approximately 2 minutes, and not in 12. The data is readable before the database contains it |
 | SZ3 | Quick search in all grids | S to M | – | A search in 35 grids needs some seconds |
 | SZ1 | Quick saves with many users | M | – | No long wait after "Save" |
 | SZ4 | Demonstration with 35 grids, 24 hours and node-breaker grids, and numbers for the quality | M | SZ1, SZ2, SZ3, SZ7, SZ9 | Anybody can repeat the proof |

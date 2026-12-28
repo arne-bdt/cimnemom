@@ -36,3 +36,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0030](../adr/0030-calculate-with-sparlectra-in-a-second-module.md) | Accepted | A second module calculates with Sparlectra. Julia is only in this module and its container. |
 | [0031](../adr/0031-read-time-series-through-providers.md) | Accepted | A provider reads one time series database through HTTP. The mapping is working data of an own profile. The NMM service writes the values. |
 | [0032](../adr/0032-operate-workflows-with-an-own-engine.md) | Accepted | An own engine in the NMM service operates the workflows. It keeps its state in PostgreSQL and has a fixed list of limits. |
+| [0033](../adr/0033-save-imports-in-the-background.md) | Accepted | A client can select that an import is readable before the database contains it. The store saves it from a queue. All other changes wait for the save. |

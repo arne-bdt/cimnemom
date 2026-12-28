@@ -229,6 +229,30 @@ Covers:
 
 Needs: impl, utest
 
+### State of an Import on the Pages
+`dsn~ui-import-saving~1`
+
+Status: proposed
+
+The page "Import and export" sends each file with `save=background`. It sends up to four files at the same time, and tells their [sequence](model-exchange.md#sequence-of-several-imports). Thus the result is the same as for one file after the other. If a file fails, the page does not send the files after it, and the service rejects those that it already has.
+
+Each file has one of these states:
+
+| Text | Meaning |
+|---|---|
+| Waiting, reading | The data is not readable now |
+| Readable. The server saves it. | All users can read the data. The user can leave the page |
+| Saved | A restart loses nothing |
+| Not saved | The reason, and the request to send this file again |
+| Error | A table with each incorrect file and its [problem](model-exchange.md#problems-in-the-files) |
+
+The list of the last exchanges shows the results "saving" and "failed", also after a restart. The page "Start" shows the failed imports of the user from the last seven days. An entry disappears after the user sent the same models again. If the user starts an edit during a save, the page tells that it waits for the save.
+
+Covers:
+- `req~ui-import-saving~1`
+
+Needs: impl, utest
+
 ### Combine a Difference with Newer Data
 `dsn~ui-combine-differences~1`
 

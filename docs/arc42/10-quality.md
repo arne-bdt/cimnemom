@@ -5,7 +5,7 @@ The quality requirements are items in `docs/requirements/`. This table is only a
 | Quality | Item |
 |---|---|
 | Correct data | `req~atomic~1`, `req~round-trip~1`, `req~same-iri~2` |
-| Repeatable results | `req~read-version~1`, `req~keep-versions~1` |
+| Repeatable results | `req~read-version~1`, `req~keep-versions~2` |
 | Speed | `req~query-time~1`, `req~book-time-limit~3`, `req~book-shacl-time-limit~2` |
 | Easy operation | `req~container-images~1`, `req~health~1`, `req~backup~1`, `req~restore~1`, `req~newer-tables~1` |
 | Easy use | `req~ui-pages~1`, `req~ui-problems~1`, `req~ui-permissions~5` |

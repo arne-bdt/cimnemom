@@ -343,3 +343,17 @@ Covers:
 - `req~context-events~2`
 
 Needs: impl, utest
+
+### Messages about Saves
+`dsn~saving-events~1`
+
+Status: proposed
+
+The two subscriptions for [changes](#messages-about-changes) also send the event `saving`. Its data is `{"commit":"…","state":"SAVING"}`, with the states of the [store](versions.md#state-of-a-save). A client gets one message for each new state of an [import in the background](model-exchange.md#save-an-import-in-the-background). A new subscription first gets the open imports.
+
+If a save fails, the branch goes back to an earlier commit. The subscription then sends the event `change` with all names of the context, because the service cannot compare the lost commit. The same applies if the parameter `since` contains a lost commit.
+
+Covers:
+- `req~background-import~1`
+
+Needs: impl, utest

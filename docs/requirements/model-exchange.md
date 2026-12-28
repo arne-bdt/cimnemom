@@ -125,6 +125,80 @@ Covers:
 
 Needs: dsn
 
+### Files in Any Sequence
+`req~import-any-sequence~1`
+
+Status: proposed
+
+The files of one import can be in any sequence, and their difference models can have any structure. Examples are a chain from time to time, differences from one full model, and several full models. The result must be the same as for the same data in full models.
+
+Only the headers must decide which model a difference model changes. The number of the times and their distances must have no effect.
+
+Rationale: Each sender has its own structure. In exchanged data, a difference often starts from the hour before.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Report All Incorrect Files Together
+`req~import-problems~1`
+
+Status: proposed
+
+If the server cannot import some files of an archive, one answer must name each of these files and its problem.
+
+Rationale: One delivery can have more than 1,000 files. With one error in each answer, the user must send them many times.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Several Imports at the Same Time
+`req~parallel-imports~1`
+
+Status: proposed
+
+A client must be able to send several imports at the same time. If the client tells their sequence, the result must be the same as for one import after the other.
+
+Rationale: The import of many grids must use all processors.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Save an Import in the Background
+`req~background-import~1`
+
+Status: proposed
+
+A client must be able to select that the server saves an import in the background. Then all users can read the data before it is in the database. Without this selection, the server must answer only after it saved the data.
+
+The server must tell for each import if it is saved, if the server still saves it, or if the save failed.
+
+Rationale: The database needs a part of the time of a large import. A client can send the files again, thus a loss is acceptable if the user knows it.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
+### Interrupted Import
+`req~interrupted-import~1`
+
+Status: proposed
+
+If the server stops before it saved an import, no part of this import can be in the data after the restart. The server must tell the author which import to repeat.
+
+Rationale: The user saw the data and thinks that it exists.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### Limit the Import Size
 `req~import-limit~1`
 
