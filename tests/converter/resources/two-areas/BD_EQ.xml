@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small grid for the tests of the converter. It is not a real grid. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#" xmlns:entsoe="http://entsoe.eu/CIM/SchemaExtension/3/1#">
+  <md:FullModel rdf:about="urn:uuid:11111111-0000-4000-8000-000000000001">
+    <md:Model.created>2026-01-01T12:00:00</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T00:00:00</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.description>Test grid of two areas</md:Model.description>
+    <md:Model.modelingAuthoritySet>http://example.org/BD</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://entsoe.eu/CIM/EquipmentBoundary/3/1</md:Model.profile>
+    <md:Model.profile>http://entsoe.eu/CIM/EquipmentBoundaryOperation/3/1</md:Model.profile>
+  </md:FullModel>
+  <cim:BaseVoltage rdf:ID="_BV110">
+    <cim:IdentifiedObject.name>110</cim:IdentifiedObject.name>
+    <cim:IdentifiedObject.description>110 kV</cim:IdentifiedObject.description>
+    <entsoe:IdentifiedObject.shortName>110</entsoe:IdentifiedObject.shortName>
+    <cim:BaseVoltage.nominalVoltage>110</cim:BaseVoltage.nominalVoltage>
+  </cim:BaseVoltage>
+  <cim:GeographicalRegion rdf:ID="_BD_GR">
+    <cim:IdentifiedObject.name>Region</cim:IdentifiedObject.name>
+    <cim:IdentifiedObject.description>Region</cim:IdentifiedObject.description>
+    <entsoe:IdentifiedObject.shortName>Region</entsoe:IdentifiedObject.shortName>
+  </cim:GeographicalRegion>
+  <cim:SubGeographicalRegion rdf:ID="_BD_SGR">
+    <cim:IdentifiedObject.name>Border</cim:IdentifiedObject.name>
+    <cim:IdentifiedObject.description>Border</cim:IdentifiedObject.description>
+    <entsoe:IdentifiedObject.shortName>Border</entsoe:IdentifiedObject.shortName>
+    <cim:SubGeographicalRegion.Region rdf:resource="#_BD_GR"/>
+  </cim:SubGeographicalRegion>
+  <cim:Line rdf:ID="_BD_L">
+    <cim:IdentifiedObject.name>Tie line</cim:IdentifiedObject.name>
+    <cim:IdentifiedObject.description>Tie line</cim:IdentifiedObject.description>
+    <entsoe:IdentifiedObject.shortName>Tie</entsoe:IdentifiedObject.shortName>
+    <cim:Line.Region rdf:resource="#_BD_SGR"/>
+  </cim:Line>
+  <cim:ConnectivityNode rdf:ID="_BD_CN">
+    <cim:IdentifiedObject.name>Border 1</cim:IdentifiedObject.name>
+    <cim:IdentifiedObject.description>AC, 110 kV</cim:IdentifiedObject.description>
+    <entsoe:IdentifiedObject.shortName>XB1</entsoe:IdentifiedObject.shortName>
+    <entsoe:IdentifiedObject.energyIdentCodeEic>10T-TEST-000001</entsoe:IdentifiedObject.energyIdentCodeEic>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_BD_L"/>
+    <entsoe:ConnectivityNode.fromEndIsoCode>AA</entsoe:ConnectivityNode.fromEndIsoCode>
+    <entsoe:ConnectivityNode.fromEndName>Alpha</entsoe:ConnectivityNode.fromEndName>
+    <entsoe:ConnectivityNode.fromEndNameTso>A</entsoe:ConnectivityNode.fromEndNameTso>
+    <entsoe:ConnectivityNode.toEndIsoCode>BB</entsoe:ConnectivityNode.toEndIsoCode>
+    <entsoe:ConnectivityNode.toEndName>Beta</entsoe:ConnectivityNode.toEndName>
+    <entsoe:ConnectivityNode.toEndNameTso>B</entsoe:ConnectivityNode.toEndNameTso>
+    <entsoe:ConnectivityNode.boundaryPoint>true</entsoe:ConnectivityNode.boundaryPoint>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_BD_CN_DC">
+    <cim:IdentifiedObject.name>Border 2</cim:IdentifiedObject.name>
+    <cim:IdentifiedObject.description>HVDC, 110 kV</cim:IdentifiedObject.description>
+    <entsoe:IdentifiedObject.shortName>XB2</entsoe:IdentifiedObject.shortName>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_BD_L"/>
+    <entsoe:ConnectivityNode.fromEndIsoCode>AA</entsoe:ConnectivityNode.fromEndIsoCode>
+    <entsoe:ConnectivityNode.fromEndName>Alpha</entsoe:ConnectivityNode.fromEndName>
+    <entsoe:ConnectivityNode.fromEndNameTso>A</entsoe:ConnectivityNode.fromEndNameTso>
+    <entsoe:ConnectivityNode.toEndIsoCode>BB</entsoe:ConnectivityNode.toEndIsoCode>
+    <entsoe:ConnectivityNode.toEndName>Beta</entsoe:ConnectivityNode.toEndName>
+    <entsoe:ConnectivityNode.toEndNameTso>B</entsoe:ConnectivityNode.toEndNameTso>
+    <entsoe:ConnectivityNode.boundaryPoint>true</entsoe:ConnectivityNode.boundaryPoint>
+  </cim:ConnectivityNode>
+  <entsoe:EnergySchedulingType rdf:ID="_BD_WIND">
+    <cim:IdentifiedObject.name>Wind</cim:IdentifiedObject.name>
+    <cim:IdentifiedObject.description>Wind</cim:IdentifiedObject.description>
+    <entsoe:IdentifiedObject.shortName>Wind</entsoe:IdentifiedObject.shortName>
+  </entsoe:EnergySchedulingType>
+</rdf:RDF>

@@ -11,6 +11,7 @@
 - `npm run book:dev`: show the book in a browser while you write.
 - `npm run ui:build`: build the web interface. Do this before `mvn package`. `npm run ui:dev` shows it while you write, with the data of a service on port 8080.
 - `npm run test:ui`: run the browser tests of the web interface. They need the complete system. With `CIMNEMOM_LOGIN=http://localhost:8180`, they also test the login of `compose.login.yaml`.
+- `mvn package -pl src/converter`: build only the [converter](docs/design/conversion.md#command) between CGMES 2.4.15 and 3.0.
 - `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25, Maven and Docker.
 - `julia --project=src/sparlectra --threads=3,1 tests/sparlectra/runtests.jl`: run the tests of the Sparlectra module. This needs Julia 1.12.
 - `docker compose up --build --wait`: start the complete system. The [README](README.md) contains the preparation.
@@ -27,6 +28,7 @@ Read only the file that you need for the task.
 | How does one capability work? | `docs/design/`, with the same file name as the requirements |
 | What are the parts of the system? | `docs/architecture/workspace.dsl` |
 | Why did we make a decision? | `docs/arc42/09-decisions.md`, then one ADR |
+| Which rules and assumptions does the CGMES converter use? | `docs/conversion-rules.md` |
 | What does a term mean? | `docs/glossary.md` |
 | What is not decided? | The questions in `docs/review.md`. The risks are in `docs/arc42/11-risks.md`. |
 | What did an agent decide? | `docs/review.md`, and `docs/review-archive.md` for older decisions |

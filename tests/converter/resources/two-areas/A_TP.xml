@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small grid for the tests of the converter. It is not a real grid. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#" xmlns:entsoe="http://entsoe.eu/CIM/SchemaExtension/3/1#">
+  <md:FullModel rdf:about="urn:uuid:aaaaaaaa-0000-4000-8000-000000000003">
+    <md:Model.created>2026-01-01T12:00:00</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T10:30:00</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.description>Test grid of two areas</md:Model.description>
+    <md:Model.modelingAuthoritySet>http://example.org/A</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://entsoe.eu/CIM/Topology/4/1</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000001"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:11111111-0000-4000-8000-000000000002"/>
+  </md:FullModel>
+  <cim:TopologicalNode rdf:ID="_A_TN1">
+    <cim:IdentifiedObject.name>A_TN1</cim:IdentifiedObject.name>
+    <cim:TopologicalNode.BaseVoltage rdf:resource="#_BV110"/>
+    <cim:TopologicalNode.ConnectivityNodeContainer rdf:resource="#_A_VL110"/>
+  </cim:TopologicalNode>
+  <cim:TopologicalNode rdf:ID="_A_TN2">
+    <cim:IdentifiedObject.name>A_TN2</cim:IdentifiedObject.name>
+    <cim:TopologicalNode.BaseVoltage rdf:resource="#_BV110"/>
+    <cim:TopologicalNode.ConnectivityNodeContainer rdf:resource="#_A_VL110"/>
+  </cim:TopologicalNode>
+  <cim:TopologicalNode rdf:ID="_A_TN3">
+    <cim:IdentifiedObject.name>A_TN3</cim:IdentifiedObject.name>
+    <cim:TopologicalNode.BaseVoltage rdf:resource="#_A_BV20"/>
+    <cim:TopologicalNode.ConnectivityNodeContainer rdf:resource="#_A_VL20"/>
+  </cim:TopologicalNode>
+  <cim:Terminal rdf:about="#_A_T_L1">
+    <cim:Terminal.TopologicalNode rdf:resource="#_A_TN1"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_L2">
+    <cim:Terminal.TopologicalNode rdf:resource="#_BD_TN"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_X">
+    <cim:Terminal.TopologicalNode rdf:resource="#_BD_TN"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_LOAD">
+    <cim:Terminal.TopologicalNode rdf:resource="#_A_TN3"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_GEN">
+    <cim:Terminal.TopologicalNode rdf:resource="#_A_TN3"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_T1">
+    <cim:Terminal.TopologicalNode rdf:resource="#_A_TN2"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_T2">
+    <cim:Terminal.TopologicalNode rdf:resource="#_A_TN3"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_SW1">
+    <cim:Terminal.TopologicalNode rdf:resource="#_A_TN1"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_A_T_SW2">
+    <cim:Terminal.TopologicalNode rdf:resource="#_A_TN2"/>
+  </cim:Terminal>
+</rdf:RDF>

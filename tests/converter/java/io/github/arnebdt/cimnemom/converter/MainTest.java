@@ -1,0 +1,115 @@
+package io.github.arnebdt.cimnemom.converter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** The command line. */
+// [utest->dsn~conversion-command~1]
+class MainTest {
+    private static final String TWO_AREAS = "tests/converter/resources/two-areas";
+    @TempDir
+    private Path directory;
+    private String out;
+    private String err;
+
+    private int run(String... arguments) {
+        var output = new ByteArrayOutputStream();
+        var error = new ByteArrayOutputStream();
+        int code = Main.run(List.of(arguments), new PrintStream(output, true, StandardCharsets.UTF_8), new PrintStream(error, true, StandardCharsets.UTF_8));
+        out = output.toString(StandardCharsets.UTF_8);
+        err = error.toString(StandardCharsets.UTF_8);
+        return code;
+    }
+
+    private String path(String name) {
+        return directory.resolve(name).toString();
+    }
+
+    private List<String> names(Path folder) throws IOException {
+        try (var files = Files.list(folder)) {
+            return files.map(file -> file.getFileName().toString()).sorted().toList();
+        }
+    }
+
+    @Test
+    void aDirectoryGoesToVersion3AndBack() throws IOException {
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), TWO_AREAS)).isEqualTo(Main.COMPLETE);
+        assertThat(out).contains("EQ A_EQ.xml: 1 lost").contains("conversion-report.txt");
+        assertThat(err).isEmpty();
+        assertThat(names(directory)).containsExactly("next");
+        assertThat(names(directory.resolve("next"))).hasSize(11).contains("A_EQ.xml", "conversion-record.json", "conversion-report.txt");
+        assertThat(run("convert", "--to", "2.4.15", "--record", path("next/conversion-record.json"), "--output", path("back"), path("next"))).isZero();
+        assertThat(Files.readString(directory.resolve("back/A_EQ.xml"))).contains("rdf:ID=\"_A_VL110\"").contains("<cim:GeneratingUnit.initialP>41<");
+        assertThat(run("report", path("next/conversion-record.json"))).isZero();
+        assertThat(out).isEqualTo(Files.readString(directory.resolve("next/conversion-report.txt"))).contains("lost, rule G1");
+    }
+
+    @Test
+    void aZipFileCannotSelectThePlaceOfTheOutput() throws IOException {
+        var archive = directory.resolve("grid.zip");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(archive)); var files = Files.list(Path.of(TWO_AREAS))) {
+            for (var file : files.toList()) {
+                zip.putNextEntry(new ZipEntry("../../" + file.getFileName()));
+                zip.write(Files.readAllBytes(file));
+            }
+        }
+        assertThat(run("convert", "--to", "3.0", "--nodes", "--output", path("a/b/next"), archive.toString())).isZero();
+        assertThat(names(directory.resolve("a/b/next"))).hasSize(11);
+        assertThat(names(directory)).containsExactly("a", "grid.zip");
+    }
+
+    @Test
+    void aFileWithoutRulesIsNotInTheOutput() throws IOException {
+        var input = Files.createDirectory(directory.resolve("input"));
+        Files.copy(Path.of(TWO_AREAS, "BD_EQ.xml"), input.resolve("BD_EQ.xml"));
+        Files.writeString(input.resolve("SV.xml"), Cim.document(Cim.V2, Cim.header("sv", "http://entsoe.eu/CIM/StateVariables/4/1")));
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), input.toString())).isEqualTo(Main.INCOMPLETE);
+        assertThat(out).contains("Not converted: SV.xml");
+        assertThat(Files.readString(directory.resolve("next/conversion-report.txt"))).contains("Not converted: SV.xml");
+        assertThat(names(directory.resolve("next"))).contains("BD_EQ.xml").doesNotContain("SV.xml");
+    }
+
+    @Test
+    void anErrorGivesNoOutput() throws IOException {
+        var damaged = directory.resolve("damaged.xml");
+        Files.writeString(damaged, Files.readString(Path.of(TWO_AREAS, "A_EQ.xml")).substring(0, 5000));
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), damaged.toString())).isEqualTo(Main.FAILED);
+        assertThat(err).contains("damaged.xml: the XML is damaged").contains("line ");
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), TWO_AREAS + "/A_SSH.xml", TWO_AREAS + "/BD_EQ.xml")).isEqualTo(Main.FAILED);
+        assertThat(err).contains("rule H15");
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), path("nothing.xml"))).isEqualTo(Main.FAILED);
+        Files.writeString(directory.resolve("damaged.zip"), "no archive");
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), path("damaged.zip"))).isEqualTo(Main.FAILED);
+        assertThat(names(directory)).containsExactly("damaged.xml", "damaged.zip");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"other", "convert", "convert --to 3.0 x", "convert --to 4.0 --output o x", "convert --to 2.4.15 --nodes --output o x", "convert --to",
+        "convert --wrong", "report", "convert --to 3.0 --output tests tests/converter/resources/two-areas"})
+    void wrongArgumentsGiveTheHelp(String line) {
+        assertThat(run(line.split(" "))).isEqualTo(Main.WRONG_ARGUMENTS);
+        assertThat(err).contains("convert --to VERSION");
+    }
+
+    @Test
+    void theHelpIsAlwaysAvailable() {
+        for (var arguments : List.of(new String[0], new String[] {"help"}, new String[] {"--help"})) {
+            assertThat(run(arguments)).isZero();
+            assertThat(out).contains("Exit codes");
+        }
+    }
+}

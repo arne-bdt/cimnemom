@@ -188,3 +188,12 @@ Status: approved
 A user and a program can find an object of the grid with the name that a different system uses for it.
 
 Needs: req
+
+### Conversion between Versions of CGMES
+`feat~conversion~1`
+
+Status: approved
+
+An engineer can receive and send grid models in CGMES 2.4.15, and work with them in CGMES 3.0.
+
+Needs: req

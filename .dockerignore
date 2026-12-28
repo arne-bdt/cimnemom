@@ -2,6 +2,7 @@
 !pom.xml
 !lib/maven
 !src/core
+!src/converter/pom.xml
 !src/store
 !src/nmm
 !src/powsybl

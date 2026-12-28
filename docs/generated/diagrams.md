@@ -66,33 +66,36 @@ graph LR
       style 28 fill:#1168bd,stroke:#0b4884,color:#ffffff
       29["<div style='font-weight: bold'>Map update</div><div style='font-size: 70%; margin-top: 0px'>[Container: Shell, pmtiles]</div><div style='font-size: 80%; margin-top:10px'>Gets the background of the<br />map. It operates only when<br />the operator starts it.</div>"]
       style 29 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      30["<div style='font-weight: bold'>Login service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Keycloak]</div><div style='font-size: 80%; margin-top:10px'>Identifies users and<br />programs, and gives them<br />roles. It is optional.</div>"]
+      30["<div style='font-weight: bold'>Converter</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java]</div><div style='font-size: 80%; margin-top:10px'>Converts files between CGMES<br />2.4.15 and 3.0. It operates<br />without the services.</div>"]
       style 30 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      31[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, the register and the<br />exchange log.</div>")]
+      31["<div style='font-weight: bold'>Login service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Keycloak]</div><div style='font-size: 80%; margin-top:10px'>Identifies users and<br />programs, and gives them<br />roles. It is optional.</div>"]
       style 31 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      32[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, the register and the<br />exchange log.</div>")]
+      style 32 fill:#1168bd,stroke:#0b4884,color:#ffffff
       7["<div style='font-weight: bold'>Book</div><div style='font-size: 70%; margin-top: 0px'>[Container: VitePress, Comunica, shacl-engine]</div><div style='font-size: 80%; margin-top:10px'>Explains CIM and CGMES with<br />examples that operate in the<br />browser.</div>"]
       style 7 fill:#1168bd,stroke:#0b4884,color:#ffffff
       8["<div style='font-weight: bold'>NMM service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Manages models, headers and<br />files. It is the address for<br />all clients.</div>"]
       style 8 fill:#1168bd,stroke:#0b4884,color:#ffffff
     end
 
+    22-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->32
+    29-. "<div>Writes the map file that this<br />service supplies</div><div style='font-size: 70%'>[Volume]</div>" .->8
     29-. "<div>Gets the map of one area</div><div style='font-size: 70%'>[HTTPS]</div>" .->4
     1-. "<div>Uses</div><div style='font-size: 70%'></div>" .->3
     1-. "<div>Examines and changes models</div><div style='font-size: 70%'></div>" .->8
     2-. "<div>Reads</div><div style='font-size: 70%'></div>" .->7
     7-. "<div>Sends queries of the reader,<br />if the reader enters the<br />address</div><div style='font-size: 70%'>[SPARQL protocol]</div>" .->8
     3-. "<div>Read and change models</div><div style='font-size: 70%'>[SPARQL protocols, CIMXML]</div>" .->8
-    1-. "<div>Logs in</div><div style='font-size: 70%'></div>" .->30
-    30-. "<div>Asks for the user</div><div style='font-size: 70%'>[OpenID Connect, LDAP]</div>" .->5
+    1-. "<div>Converts received files, and<br />files for others</div><div style='font-size: 70%'>[Command, CIMXML]</div>" .->30
+    1-. "<div>Logs in</div><div style='font-size: 70%'></div>" .->31
+    31-. "<div>Asks for the user</div><div style='font-size: 70%'>[OpenID Connect, LDAP]</div>" .->5
     8-. "<div>Starts calculations and reads<br />their status</div><div style='font-size: 70%'>[HTTP, JSON]</div>" .->27
     27-. "<div>Reads the grid and sends the<br />result</div><div style='font-size: 70%'>[SPARQL protocol, Jelly]</div>" .->8
     8-. "<div>Starts calculations and reads<br />their status</div><div style='font-size: 70%'>[HTTP, JSON]</div>" .->28
     28-. "<div>Reads the grid and sends the<br />result</div><div style='font-size: 70%'>[SPARQL protocol, Jelly]</div>" .->8
-    8-. "<div>Gets the user and the roles</div><div style='font-size: 70%'>[OpenID Connect]</div>" .->30
-    8-. "<div>Reads and writes permissions</div><div style='font-size: 70%'>[SQL]</div>" .->31
+    8-. "<div>Gets the user and the roles</div><div style='font-size: 70%'>[OpenID Connect]</div>" .->31
+    8-. "<div>Reads and writes permissions</div><div style='font-size: 70%'>[SQL]</div>" .->32
     8-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->22
-    22-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->31
-    29-. "<div>Writes the map file that this<br />service supplies</div><div style='font-size: 70%'>[Volume]</div>" .->8
 
   end
 ```
@@ -152,20 +155,21 @@ graph LR
       style 27 fill:#1168bd,stroke:#0b4884,color:#ffffff
       28["<div style='font-weight: bold'>Sparlectra module</div><div style='font-size: 70%; margin-top: 0px'>[Container: Julia, Sparlectra]</div><div style='font-size: 80%; margin-top:10px'>Calculates power flows and<br />outages with a second<br />library. It is optional.</div>"]
       style 28 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      30["<div style='font-weight: bold'>Login service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Keycloak]</div><div style='font-size: 80%; margin-top:10px'>Identifies users and<br />programs, and gives them<br />roles. It is optional.</div>"]
-      style 30 fill:#1168bd,stroke:#0b4884,color:#ffffff
-      31[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, the register and the<br />exchange log.</div>")]
+      31["<div style='font-weight: bold'>Login service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Keycloak]</div><div style='font-size: 80%; margin-top:10px'>Identifies users and<br />programs, and gives them<br />roles. It is optional.</div>"]
       style 31 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      32[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, the register and the<br />exchange log.</div>")]
+      style 32 fill:#1168bd,stroke:#0b4884,color:#ffffff
       7["<div style='font-weight: bold'>Book</div><div style='font-size: 70%; margin-top: 0px'>[Container: VitePress, Comunica, shacl-engine]</div><div style='font-size: 80%; margin-top:10px'>Explains CIM and CGMES with<br />examples that operate in the<br />browser.</div>"]
       style 7 fill:#1168bd,stroke:#0b4884,color:#ffffff
     end
 
+    22-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->32
     1-. "<div>Uses</div><div style='font-size: 70%'></div>" .->3
     1-. "<div>Examines and changes models</div><div style='font-size: 70%'></div>" .->9
     9-. "<div>Reads data and sends changes</div><div style='font-size: 70%'>[HTTP, JSON, SPARQL protocol]</div>" .->10
     7-. "<div>Sends queries of the reader,<br />if the reader enters the<br />address</div><div style='font-size: 70%'>[SPARQL protocol]</div>" .->10
     3-. "<div>Read and change models</div><div style='font-size: 70%'>[SPARQL protocols, CIMXML]</div>" .->10
-    1-. "<div>Logs in</div><div style='font-size: 70%'></div>" .->30
+    1-. "<div>Logs in</div><div style='font-size: 70%'></div>" .->31
     10-. "<div>Uses</div><div style='font-size: 70%'></div>" .->15
     10-. "<div>Uses</div><div style='font-size: 70%'></div>" .->13
     10-. "<div>Uses</div><div style='font-size: 70%'></div>" .->14
@@ -196,14 +200,13 @@ graph LR
     17-. "<div>Uses</div><div style='font-size: 70%'></div>" .->21
     17-. "<div>Uses</div><div style='font-size: 70%'></div>" .->18
     16-. "<div>Uses</div><div style='font-size: 70%'></div>" .->18
-    11-. "<div>Gets the user and the roles</div><div style='font-size: 70%'>[OpenID Connect]</div>" .->30
-    11-. "<div>Reads and writes permissions</div><div style='font-size: 70%'>[SQL]</div>" .->31
-    13-. "<div>Reads and writes change sets</div><div style='font-size: 70%'>[SQL]</div>" .->31
-    14-. "<div>Reads and writes reports</div><div style='font-size: 70%'>[SQL]</div>" .->31
-    20-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->31
-    16-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->31
+    11-. "<div>Gets the user and the roles</div><div style='font-size: 70%'>[OpenID Connect]</div>" .->31
+    11-. "<div>Reads and writes permissions</div><div style='font-size: 70%'>[SQL]</div>" .->32
+    13-. "<div>Reads and writes change sets</div><div style='font-size: 70%'>[SQL]</div>" .->32
+    14-. "<div>Reads and writes reports</div><div style='font-size: 70%'>[SQL]</div>" .->32
+    20-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->32
+    16-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->32
     21-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->22
-    22-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->31
 
   end
 ```
@@ -233,19 +236,19 @@ graph LR
         style 26 fill:#1168bd,stroke:#0b4884,color:#ffffff
       end
 
-      31[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, the register and the<br />exchange log.</div>")]
-      style 31 fill:#1168bd,stroke:#0b4884,color:#ffffff
+      32[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: PostgreSQL]</div><div style='font-size: 80%; margin-top:10px'>Contains the events, changes<br />and snapshots of each<br />dataset, the register and the<br />exchange log.</div>")]
+      style 32 fill:#1168bd,stroke:#0b4884,color:#ffffff
       8["<div style='font-weight: bold'>NMM service</div><div style='font-size: 70%; margin-top: 0px'>[Container: Java, Spring Boot, OpenCGMES]</div><div style='font-size: 80%; margin-top:10px'>Manages models, headers and<br />files. It is the address for<br />all clients.</div>"]
       style 8 fill:#1168bd,stroke:#0b4884,color:#ffffff
     end
 
-    8-. "<div>Reads and writes permissions</div><div style='font-size: 70%'>[SQL]</div>" .->31
+    8-. "<div>Reads and writes permissions</div><div style='font-size: 70%'>[SQL]</div>" .->32
     8-. "<div>Reads graphs, sends commits</div><div style='font-size: 70%'>[HTTP, SPARQL protocols]</div>" .->23
     23-. "<div>Uses</div><div style='font-size: 70%'></div>" .->24
     23-. "<div>Uses</div><div style='font-size: 70%'></div>" .->25
     24-. "<div>Reads states, calculates<br />changes</div><div style='font-size: 70%'></div>" .->25
     25-. "<div>Uses</div><div style='font-size: 70%'></div>" .->26
-    26-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->31
+    26-. "<div>Reads and writes</div><div style='font-size: 70%'>[SQL]</div>" .->32
 
   end
 ```

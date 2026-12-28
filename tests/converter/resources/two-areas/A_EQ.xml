@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small grid for the tests of the converter. It is not a real grid. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#" xmlns:entsoe="http://entsoe.eu/CIM/SchemaExtension/3/1#">
+  <md:FullModel rdf:about="urn:uuid:aaaaaaaa-0000-4000-8000-000000000001">
+    <md:Model.created>2026-01-01T12:00:00</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T00:00:00</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.description>Test grid of two areas</md:Model.description>
+    <md:Model.modelingAuthoritySet>http://example.org/A</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://entsoe.eu/CIM/EquipmentCore/3/1</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:11111111-0000-4000-8000-000000000001"/>
+  </md:FullModel>
+  <cim:GeographicalRegion rdf:ID="_A_GR">
+    <cim:IdentifiedObject.name>A_region</cim:IdentifiedObject.name>
+  </cim:GeographicalRegion>
+  <cim:SubGeographicalRegion rdf:ID="_A_SGR">
+    <cim:IdentifiedObject.name>A_sub</cim:IdentifiedObject.name>
+    <cim:SubGeographicalRegion.Region rdf:resource="#_A_GR"/>
+  </cim:SubGeographicalRegion>
+  <cim:BaseVoltage rdf:ID="_A_BV20">
+    <cim:IdentifiedObject.name>20</cim:IdentifiedObject.name>
+    <cim:BaseVoltage.nominalVoltage>20</cim:BaseVoltage.nominalVoltage>
+  </cim:BaseVoltage>
+  <cim:Substation rdf:ID="_A_S">
+    <cim:IdentifiedObject.name>A_station</cim:IdentifiedObject.name>
+    <cim:Substation.Region rdf:resource="#_A_SGR"/>
+  </cim:Substation>
+  <cim:VoltageLevel rdf:ID="_A_VL110">
+    <cim:IdentifiedObject.name>110</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.Substation rdf:resource="#_A_S"/>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_BV110"/>
+  </cim:VoltageLevel>
+  <cim:VoltageLevel rdf:ID="_A_VL20">
+    <cim:IdentifiedObject.name>20</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.Substation rdf:resource="#_A_S"/>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_A_BV20"/>
+  </cim:VoltageLevel>
+  <cim:ACLineSegment rdf:ID="_aaaaaaaa-1111-4111-8111-000000000001">
+    <cim:IdentifiedObject.name>A_line</cim:IdentifiedObject.name>
+    <cim:ConductingEquipment.BaseVoltage rdf:resource="#_BV110"/>
+    <cim:ACLineSegment.r>1.5</cim:ACLineSegment.r>
+    <cim:ACLineSegment.x>6.0</cim:ACLineSegment.x>
+    <cim:ACLineSegment.bch>4e-05</cim:ACLineSegment.bch>
+    <cim:ACLineSegment.gch>0</cim:ACLineSegment.gch>
+    <cim:Conductor.length>15</cim:Conductor.length>
+  </cim:ACLineSegment>
+  <cim:EquivalentInjection rdf:ID="_A_XI">
+    <cim:IdentifiedObject.name>A_injection</cim:IdentifiedObject.name>
+    <cim:ConductingEquipment.BaseVoltage rdf:resource="#_BV110"/>
+    <cim:EquivalentInjection.maxP>100</cim:EquivalentInjection.maxP>
+    <cim:EquivalentInjection.minP>-100</cim:EquivalentInjection.minP>
+    <cim:EquivalentInjection.regulationCapability>false</cim:EquivalentInjection.regulationCapability>
+  </cim:EquivalentInjection>
+  <cim:EnergyConsumer rdf:ID="_aaaaaaaa-1111-4111-8111-000000000002">
+    <cim:IdentifiedObject.name>A_load</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_A_VL20"/>
+    <cim:ConductingEquipment.BaseVoltage rdf:resource="#_A_BV20"/>
+  </cim:EnergyConsumer>
+  <cim:ThermalGeneratingUnit rdf:ID="_A_GU">
+    <cim:IdentifiedObject.name>A_unit</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_A_S"/>
+    <cim:GeneratingUnit.initialP>41</cim:GeneratingUnit.initialP>
+    <cim:GeneratingUnit.minOperatingP>0</cim:GeneratingUnit.minOperatingP>
+    <cim:GeneratingUnit.maxOperatingP>80</cim:GeneratingUnit.maxOperatingP>
+    <cim:GeneratingUnit.genControlSource rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#GeneratorControlSource.offAGC"/>
+  </cim:ThermalGeneratingUnit>
+  <cim:RegulatingControl rdf:ID="_A_RC">
+    <cim:IdentifiedObject.name>A_control</cim:IdentifiedObject.name>
+    <cim:RegulatingControl.Terminal rdf:resource="#_A_T_GEN"/>
+    <cim:RegulatingControl.mode rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#RegulatingControlModeKind.voltage"/>
+  </cim:RegulatingControl>
+  <cim:SynchronousMachine rdf:ID="_aaaaaaaa-1111-4111-8111-000000000003">
+    <cim:IdentifiedObject.name>A_machine</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_A_VL20"/>
+    <cim:RotatingMachine.GeneratingUnit rdf:resource="#_A_GU"/>
+    <cim:RegulatingCondEq.RegulatingControl rdf:resource="#_A_RC"/>
+    <cim:RotatingMachine.ratedS>100</cim:RotatingMachine.ratedS>
+    <cim:RotatingMachine.ratedU>20</cim:RotatingMachine.ratedU>
+    <cim:SynchronousMachine.type rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#SynchronousMachineKind.generator"/>
+    <cim:SynchronousMachine.minQ>-40</cim:SynchronousMachine.minQ>
+    <cim:SynchronousMachine.maxQ>40</cim:SynchronousMachine.maxQ>
+  </cim:SynchronousMachine>
+  <cim:PowerTransformer rdf:ID="_A_T">
+    <cim:IdentifiedObject.name>A_transformer</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_A_S"/>
+  </cim:PowerTransformer>
+  <cim:PowerTransformerEnd rdf:ID="_A_TE1">
+    <cim:IdentifiedObject.name>A_end 1</cim:IdentifiedObject.name>
+    <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_A_T"/>
+    <cim:TransformerEnd.Terminal rdf:resource="#_A_T_T1"/>
+    <cim:TransformerEnd.endNumber>1</cim:TransformerEnd.endNumber>
+    <cim:TransformerEnd.BaseVoltage rdf:resource="#_BV110"/>
+    <cim:PowerTransformerEnd.ratedU>110</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.ratedS>100</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.r>0.6</cim:PowerTransformerEnd.r>
+    <cim:PowerTransformerEnd.x>14.5</cim:PowerTransformerEnd.x>
+    <cim:PowerTransformerEnd.g>0</cim:PowerTransformerEnd.g>
+    <cim:PowerTransformerEnd.b>0</cim:PowerTransformerEnd.b>
+  </cim:PowerTransformerEnd>
+  <cim:PowerTransformerEnd rdf:ID="_A_TE2">
+    <cim:IdentifiedObject.name>A_end 2</cim:IdentifiedObject.name>
+    <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_A_T"/>
+    <cim:TransformerEnd.Terminal rdf:resource="#_A_T_T2"/>
+    <cim:TransformerEnd.endNumber>2</cim:TransformerEnd.endNumber>
+    <cim:TransformerEnd.BaseVoltage rdf:resource="#_A_BV20"/>
+    <cim:PowerTransformerEnd.ratedU>20</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.ratedS>100</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.r>0</cim:PowerTransformerEnd.r>
+    <cim:PowerTransformerEnd.x>0</cim:PowerTransformerEnd.x>
+    <cim:PowerTransformerEnd.g>0</cim:PowerTransformerEnd.g>
+    <cim:PowerTransformerEnd.b>0</cim:PowerTransformerEnd.b>
+  </cim:PowerTransformerEnd>
+  <cim:TapChangerControl rdf:ID="_A_TCC">
+    <cim:IdentifiedObject.name>A_tap control</cim:IdentifiedObject.name>
+    <cim:RegulatingControl.Terminal rdf:resource="#_A_T_T2"/>
+    <cim:RegulatingControl.mode rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#RegulatingControlModeKind.voltage"/>
+  </cim:TapChangerControl>
+  <cim:RatioTapChanger rdf:ID="_A_RTC">
+    <cim:IdentifiedObject.name>A_tap</cim:IdentifiedObject.name>
+    <cim:RatioTapChanger.TransformerEnd rdf:resource="#_A_TE1"/>
+    <cim:TapChanger.TapChangerControl rdf:resource="#_A_TCC"/>
+    <cim:TapChanger.lowStep>-10</cim:TapChanger.lowStep>
+    <cim:TapChanger.highStep>10</cim:TapChanger.highStep>
+    <cim:TapChanger.neutralStep>0</cim:TapChanger.neutralStep>
+    <cim:TapChanger.normalStep>0</cim:TapChanger.normalStep>
+    <cim:TapChanger.neutralU>110</cim:TapChanger.neutralU>
+    <cim:TapChanger.ltcFlag>true</cim:TapChanger.ltcFlag>
+    <cim:RatioTapChanger.stepVoltageIncrement>1</cim:RatioTapChanger.stepVoltageIncrement>
+    <cim:RatioTapChanger.tculControlMode rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#TransformerControlMode.volt"/>
+  </cim:RatioTapChanger>
+  <cim:Breaker rdf:ID="_A_SW">
+    <cim:IdentifiedObject.name>A_switch</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_A_VL110"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>true</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_A_T_L1">
+    <cim:IdentifiedObject.name>A_T_L1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_aaaaaaaa-1111-4111-8111-000000000001"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_L2">
+    <cim:IdentifiedObject.name>A_T_L2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_aaaaaaaa-1111-4111-8111-000000000001"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_X">
+    <cim:IdentifiedObject.name>A_T_X</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_A_XI"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_LOAD">
+    <cim:IdentifiedObject.name>A_T_LOAD</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_aaaaaaaa-1111-4111-8111-000000000002"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_GEN">
+    <cim:IdentifiedObject.name>A_T_GEN</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_aaaaaaaa-1111-4111-8111-000000000003"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_T1">
+    <cim:IdentifiedObject.name>A_T_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_A_T"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_T2">
+    <cim:IdentifiedObject.name>A_T_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_A_T"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_SW1">
+    <cim:IdentifiedObject.name>A_T_SW1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_A_SW"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_A_T_SW2">
+    <cim:IdentifiedObject.name>A_T_SW2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_A_SW"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:OperationalLimitType rdf:ID="_A_PATL">
+    <cim:IdentifiedObject.name>PATL</cim:IdentifiedObject.name>
+    <cim:OperationalLimitType.direction rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#OperationalLimitDirectionKind.absoluteValue"/>
+    <entsoe:OperationalLimitType.limitType rdf:resource="http://entsoe.eu/CIM/SchemaExtension/3/1#LimitTypeKind.patl"/>
+  </cim:OperationalLimitType>
+  <cim:OperationalLimitType rdf:ID="_A_TATL">
+    <cim:IdentifiedObject.name>TATL</cim:IdentifiedObject.name>
+    <cim:OperationalLimitType.direction rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#OperationalLimitDirectionKind.absoluteValue"/>
+    <cim:OperationalLimitType.acceptableDuration>900</cim:OperationalLimitType.acceptableDuration>
+    <entsoe:OperationalLimitType.limitType rdf:resource="http://entsoe.eu/CIM/SchemaExtension/3/1#LimitTypeKind.tatl"/>
+  </cim:OperationalLimitType>
+  <cim:OperationalLimitSet rdf:ID="_A_LS">
+    <cim:IdentifiedObject.name>A_limits</cim:IdentifiedObject.name>
+    <cim:OperationalLimitSet.Terminal rdf:resource="#_A_T_L1"/>
+    <cim:OperationalLimitSet.Equipment rdf:resource="#_aaaaaaaa-1111-4111-8111-000000000001"/>
+  </cim:OperationalLimitSet>
+  <cim:CurrentLimit rdf:ID="_A_CL1">
+    <cim:IdentifiedObject.name>600</cim:IdentifiedObject.name>
+    <cim:OperationalLimit.OperationalLimitSet rdf:resource="#_A_LS"/>
+    <cim:OperationalLimit.OperationalLimitType rdf:resource="#_A_PATL"/>
+    <cim:CurrentLimit.value>600</cim:CurrentLimit.value>
+  </cim:CurrentLimit>
+  <cim:CurrentLimit rdf:ID="_A_CL2">
+    <cim:IdentifiedObject.name>720</cim:IdentifiedObject.name>
+    <cim:OperationalLimit.OperationalLimitSet rdf:resource="#_A_LS"/>
+    <cim:OperationalLimit.OperationalLimitType rdf:resource="#_A_TATL"/>
+    <cim:CurrentLimit.value>720</cim:CurrentLimit.value>
+  </cim:CurrentLimit>
+</rdf:RDF>

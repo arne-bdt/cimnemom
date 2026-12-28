@@ -1,0 +1,396 @@
+package io.github.arnebdt.cimnemom.converter;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+/**
+ * Converts all files of a delivery together: the boundary, one or more grids, and any number of hours. It finds the files
+ * that belong together, and it makes more than one EQ if the hours need different ones.
+ */
+// [impl->dsn~conversion-delivery~1]
+public final class Delivery {
+    /** Gets the converted files. Several threads can call it at the same time. */
+    public interface Target {
+        OutputStream create(String name) throws IOException;
+    }
+
+    /**
+     * @param records the record of each converted file, in a fixed sequence
+     * @param skipped the files with a profile that the converter does not support, with the reason
+     */
+    public record Result(List<ConversionRecord> records, Map<String, String> skipped) {
+    }
+
+    /** One EQ of the output, and the hours that use it. */
+    private record Variant(FileIndex equipment, List<FileIndex> states, List<FileIndex> topologies) {
+    }
+
+    private static final Comparator<FileIndex> SEQUENCE = Comparator.comparing(FileIndex::scenarioTime).thenComparing(FileIndex::name)
+            .thenComparing(FileIndex::model);
+
+    private final CgmesConverter converter;
+    private final Options options;
+    private final CgmesVersion target;
+    private final List<ConversionRecord> earlier;
+    private final Target out;
+    private final ExecutorService executor;
+    private final Map<String, String> skipped = new LinkedHashMap<>();
+    private final Map<ModelKind, List<FileIndex>> files = new java.util.EnumMap<>(ModelKind.class);
+    private final Map<String, String> models = new HashMap<>();
+    private final Set<String> names = new HashSet<>();
+    private final List<ConversionRecord> records = new ArrayList<>();
+
+    private Delivery(CgmesVersion target, Options options, List<ConversionRecord> earlier, Target out, ExecutorService executor) {
+        this.converter = new CgmesConverter(options);
+        this.options = options;
+        this.target = target;
+        this.earlier = earlier;
+        this.out = out;
+        this.executor = executor;
+    }
+
+    /**
+     * @param earlier the records of earlier conversions in the other direction, or an empty list
+     * @throws ConversionException if the converter cannot convert a file. The output is then not complete
+     */
+    public static Result convert(List<Source> sources, CgmesVersion target, Options options, List<ConversionRecord> earlier, Target out,
+            int threads) throws IOException {
+        try (var executor = Executors.newFixedThreadPool(threads)) {
+            try {
+                var delivery = new Delivery(target, options, earlier, out, executor);
+                delivery.read(sources);
+                delivery.convert();
+                return new Result(List.copyOf(delivery.records), java.util.Collections.unmodifiableMap(delivery.skipped));
+            } catch (IOException | RuntimeException e) {
+                executor.shutdownNow();
+                throw e;
+            }
+        }
+    }
+
+    private static <T> T result(Future<T> future) throws IOException {
+        try {
+            return future.get();
+        } catch (ExecutionException e) {
+            switch (e.getCause()) {
+                case IOException cause -> throw cause;
+                case RuntimeException cause -> throw cause;
+                case Error cause -> throw cause;
+                default -> throw new IllegalStateException(e.getCause());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("the conversion was stopped", e);
+        }
+    }
+
+    private void read(List<Source> sources) throws IOException {
+        var tasks = new ArrayList<Future<FileIndex>>();
+        sources.forEach(source -> tasks.add(executor.submit(() -> converter.index(source))));
+        var checksums = new HashMap<String, FileIndex>();
+        for (int i = 0; i < tasks.size(); i++) {
+            FileIndex file;
+            try {
+                file = result(tasks.get(i));
+            } catch (ConversionException e) {
+                if (!e.isUnsupportedProfile()) {
+                    throw e;
+                }
+                skipped.put(sources.get(i).name(), e.getMessage());
+                continue;
+            }
+            var same = checksums.putIfAbsent(file.model(), file);
+            if (same == null) {
+                files.computeIfAbsent(file.kind(), key -> new ArrayList<>()).add(file);
+            } else if (!same.checksum.equals(file.checksum)) {
+                throw new ConversionException(Rule.H15, file.name(), "the file " + same.name() + " has the same model identifier, but a different content");
+            }
+        }
+        files.values().forEach(list -> list.sort(SEQUENCE));
+    }
+
+    private List<FileIndex> all(ModelKind kind) {
+        return files.getOrDefault(kind, List.of());
+    }
+
+    private void convert() throws IOException {
+        var variants = new ArrayList<Variant>();
+        for (var equipment : all(ModelKind.EQ)) {
+            variants.addAll(variants(equipment));
+        }
+        for (var state : all(ModelKind.SSH)) {
+            equipmentOf(state);
+        }
+        for (var topology : all(ModelKind.TP)) {
+            equipmentOf(topology);
+        }
+        boundary();
+        var equipment = new ArrayList<Future<ConversionRecord>>();
+        for (var variant : variants) {
+            equipment.add(submit(variant.equipment(), equipmentFiles(variant), Map.of()));
+        }
+        var given = new ArrayList<Map<String, String>>();
+        for (int i = 0; i < variants.size(); i++) {
+            var record = result(equipment.get(i));
+            given.add(Map.of(record.source().model(), record.target().model()));
+            records.add(hours(record, variants, variants.get(i)));
+        }
+        var states = new LinkedHashMap<FileIndex, Future<ConversionRecord>>();
+        for (var state : all(ModelKind.SSH)) {
+            var needed = new ArrayList<>(equipmentOf(state));
+            // Some files of version 2.4.15 name their TP. Only the header needs it.
+            all(ModelKind.TP).stream().filter(topology -> state.dependentOn().contains(topology.model())).forEach(needed::add);
+            states.put(state, submit(state, needed, given(variants, given, state)));
+        }
+        for (var state : states.entrySet()) {
+            var record = result(state.getValue());
+            models.put(record.source().model(), record.target().model());
+            records.add(record);
+        }
+        var topologies = new ArrayList<Future<ConversionRecord>>();
+        for (var topology : all(ModelKind.TP)) {
+            var needed = new ArrayList<>(equipmentOf(topology));
+            var state = stateOf(topology);
+            if (state != null) {
+                needed.add(state);
+            }
+            needed.addAll(boundaryOf(needed.getFirst()));
+            needed.addAll(all(ModelKind.TPBD));
+            if (target == CgmesVersion.V2_4_15) {
+                needed.addAll(all(ModelKind.TP));
+            }
+            topologies.add(submit(topology, needed, given(variants, given, topology)));
+        }
+        for (var topology : topologies) {
+            records.add(result(topology));
+        }
+    }
+
+    private void boundary() throws IOException {
+        var tasks = new ArrayList<Future<ConversionRecord>>();
+        for (var boundary : all(ModelKind.EQBD)) {
+            tasks.add(submit(boundary, all(ModelKind.TPBD), Map.of()));
+            if (target == CgmesVersion.V2_4_15) {
+                var needed = new ArrayList<>(all(ModelKind.TP));
+                needed.addAll(all(ModelKind.EQ));
+                var name = earlier.stream().filter(record -> record.kind() == ModelKind.TPBD).map(ConversionRecord::file).findFirst()
+                        .orElse(withSuffix(boundary.name(), "_TPBD"));
+                var output = unique(name);
+                var dependencies = new Dependencies(needed, earlier, Map.of());
+                tasks.add(executor.submit(() -> {
+                    try (var stream = out.create(output)) {
+                        return converter.boundaryTopology(boundary, dependencies, stream);
+                    }
+                }));
+            }
+        }
+        for (var topology : all(ModelKind.TPBD)) {
+            tasks.add(submit(topology, List.of(), Map.of()));
+        }
+        for (var task : tasks) {
+            var record = result(task);
+            records.add(record);
+            if (record.target() != null) {
+                models.put(record.kind() == ModelKind.TPBD ? HeaderRules.boundaryTopology(record.source().model()) : record.source().model(),
+                        record.target().model());
+            }
+        }
+    }
+
+    private Future<ConversionRecord> submit(FileIndex file, List<FileIndex> needed, Map<String, String> given) {
+        var all = new HashMap<>(models);
+        all.putAll(given);
+        all.remove(file.model());
+        var dependencies = new Dependencies(needed, earlier, all);
+        Callable<ConversionRecord> task;
+        if (file.kind() == ModelKind.TPBD) {
+            task = () -> converter.convert(file, target, dependencies, OutputStream.nullOutputStream());
+        } else {
+            var name = unique(file.name());
+            task = () -> {
+                try (var stream = out.create(name)) {
+                    return converter.convert(file, target, dependencies, stream);
+                }
+            };
+        }
+        return executor.submit(task);
+    }
+
+    /** Some file systems do not see the difference between upper and lower case. */
+    private String unique(String name) {
+        var result = name;
+        for (int i = 2; !names.add(result.toLowerCase(java.util.Locale.ROOT)); i++) {
+            result = withSuffix(name, "_" + i);
+        }
+        return result;
+    }
+
+    private static String withSuffix(String name, String suffix) {
+        int point = name.lastIndexOf('.');
+        return point < 0 ? name + suffix : name.substring(0, point) + suffix + name.substring(point);
+    }
+
+    // Which files belong together?
+
+    /** The header names EQ. A TP of version 3.0 names only its SSH. If the header names no given file, the authority decides. */
+    private List<FileIndex> equipmentOf(FileIndex file) {
+        var named = all(ModelKind.EQ).stream().filter(equipment -> file.dependentOn().contains(equipment.model())).toList();
+        if (named.isEmpty() && file.kind() == ModelKind.TP) {
+            named = all(ModelKind.SSH).stream().filter(state -> file.dependentOn().contains(state.model())).findFirst().map(this::equipmentOf).orElse(List.of());
+        }
+        if (named.isEmpty()) {
+            named = all(ModelKind.EQ).stream().filter(equipment -> equipment.authority().equals(file.authority())).toList();
+        }
+        if (named.isEmpty()) {
+            throw new ConversionException(Rule.H15, file.name(), "the files contain no EQ for this file");
+        }
+        return named;
+    }
+
+    private FileIndex stateOf(FileIndex topology) {
+        var states = all(ModelKind.SSH);
+        return states.stream().filter(state -> topology.dependentOn().contains(state.model())).findFirst()
+                .orElseGet(() -> states.stream().filter(state -> state.scenarioTime().equals(topology.scenarioTime())
+                        && equipmentOf(state).equals(equipmentOf(topology))).findFirst().orElse(null));
+    }
+
+    private List<FileIndex> boundaryOf(FileIndex equipment) {
+        var named = all(ModelKind.EQBD).stream().filter(boundary -> equipment.dependentOn().contains(boundary.model())).toList();
+        return named.isEmpty() ? all(ModelKind.EQBD) : named;
+    }
+
+    private List<FileIndex> equipmentFiles(Variant variant) {
+        var needed = new ArrayList<>(boundaryOf(variant.equipment()));
+        needed.addAll(all(ModelKind.TPBD));
+        if (target == CgmesVersion.V2_4_15) {
+            needed.addAll(variant.topologies());
+            variant.states().stream().findFirst().ifPresent(needed::add);
+        } else if (options.connectivityNodes()) {
+            variant.topologies().stream().findFirst().ifPresent(needed::add);
+        }
+        return needed;
+    }
+
+    /** The rule L6: hours with equal values use the same EQ. */
+    private List<Variant> variants(FileIndex equipment) {
+        var states = all(ModelKind.SSH).stream().filter(state -> equipmentOf(state).contains(equipment)).toList();
+        var topologies = all(ModelKind.TP).stream().filter(topology -> equipmentOf(topology).contains(equipment)).toList();
+        if (target == CgmesVersion.V2_4_15) {
+            containers(equipment);
+            if (topologies.isEmpty() && equipment.terminals.values().stream().anyMatch(terminal -> terminal.type().equals("cim:Terminal") && terminal.node() == null)) {
+                throw new ConversionException(Rule.T1, equipment.name(), "some terminals have no connectivity node. Version 2.4.15 then needs TP");
+            }
+        }
+        var groups = new LinkedHashMap<String, Variant>();
+        if (target == CgmesVersion.V2_4_15) {
+            for (var state : states) {
+                groups.computeIfAbsent(movedValues(equipment, state), key -> new Variant(equipment, new ArrayList<>(), new ArrayList<>())).states().add(state);
+            }
+            for (var topology : topologies) {
+                var state = stateOf(topology);
+                var group = state == null ? null : groups.get(movedValues(equipment, state));
+                (group == null ? groups.values().stream().findFirst().orElseGet(() -> groups.computeIfAbsent("", key ->
+                        new Variant(equipment, new ArrayList<>(), new ArrayList<>()))) : group).topologies().add(topology);
+            }
+        } else if (options.connectivityNodes()) {
+            if (topologies.isEmpty()) {
+                throw new ConversionException(Rule.H15, equipment.name(), "connectivity nodes need TP");
+            }
+            for (var topology : topologies) {
+                var group = groups.computeIfAbsent(nodeValues(equipment, topology), key -> new Variant(equipment, new ArrayList<>(), new ArrayList<>()));
+                group.topologies().add(topology);
+                var state = stateOf(topology);
+                if (state != null) {
+                    group.states().add(state);
+                }
+            }
+        }
+        return groups.isEmpty() ? List.of(new Variant(equipment, states, topologies)) : List.copyOf(groups.values());
+    }
+
+    /** The values that are in SSH in version 3.0 and in EQ in version 2.4.15. initialP is not one of them, because it needs no exact value. */
+    private static String movedValues(FileIndex equipment, FileIndex state) {
+        var hash = new Hash();
+        equipment.limits.forEach((id, limit) -> {
+            var value = state.limitValues.get(id);
+            if (value != null && !value.equals(limit.value())) {
+                hash.add(new ModelObject("", id, false).text("", value));
+            }
+        });
+        equipment.equipment.forEach((id, item) -> {
+            if (state.sources.containsKey(id)) {
+                hash.add(new ModelObject("", id, false, state.sources.get(id)));
+            }
+        });
+        return hash.toString();
+    }
+
+    private static String nodeValues(FileIndex equipment, FileIndex topology) {
+        var hash = new Hash();
+        equipment.terminals.forEach((id, terminal) -> {
+            var node = terminal.node() == null ? topology.terminalNodes.get(id) : null;
+            if (node != null) {
+                hash.add(new ModelObject("", id, false).text("", node));
+                var object = topology.topologicalNodes.get(node);
+                if (object != null) {
+                    hash.add(new ModelObject("", id, false).text(Rules.NAME, object.value(Rules.NAME)).text("container",
+                            object.value("cim:TopologicalNode.ConnectivityNodeContainer")));
+                }
+            }
+        });
+        return hash.toString();
+    }
+
+    private final Map<String, FileIndex> containerUsers = new HashMap<>();
+
+    /** The rule P5: a container of the boundary can move into only one EQ. */
+    private void containers(FileIndex equipment) {
+        for (var boundary : boundaryOf(equipment)) {
+            for (var item : equipment.equipment.values()) {
+                if (item.container() != null && boundary.boundaryContainers.containsKey(item.container())) {
+                    var other = containerUsers.putIfAbsent(item.container(), equipment);
+                    if (other != null && other != equipment) {
+                        throw new ConversionException(Rule.P5, equipment.name(), "this file and " + other.name()
+                                + " use the same container of the boundary: " + item.container());
+                    }
+                }
+            }
+        }
+    }
+
+    private static Map<String, String> given(List<Variant> variants, List<Map<String, String>> given, FileIndex file) {
+        var result = new HashMap<String, String>();
+        for (int i = 0; i < variants.size(); i++) {
+            var variant = variants.get(i);
+            if (variant.states().contains(file) || variant.topologies().contains(file)) {
+                result.putAll(given.get(i));
+            } else {
+                given.get(i).forEach(result::putIfAbsent);
+            }
+        }
+        return result;
+    }
+
+    private static ConversionRecord hours(ConversionRecord record, List<Variant> variants, Variant variant) {
+        if (variants.stream().filter(other -> other.equipment() == variant.equipment()).count() < 2) {
+            return record;
+        }
+        var items = (variant.states().isEmpty() ? variant.topologies() : variant.states()).stream()
+                .map(file -> new ConversionRecord.Item(file.model(), Header.SCENARIO_TIME, file.scenarioTime(), file.scenarioTime())).toList();
+        return record.with(new ConversionRecord.Entry(Rule.L6, EntryKind.WARNING,
+                "The hours need different EQ files. This one is for the following hours", items.size(), items));
+    }
+}

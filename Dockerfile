@@ -17,6 +17,7 @@ COPY src/core/pom.xml src/core/
 COPY src/store/pom.xml src/store/
 COPY src/nmm/pom.xml src/nmm/
 COPY src/powsybl/pom.xml src/powsybl/
+COPY src/converter/pom.xml src/converter/
 COPY src/core/java src/core/java
 COPY src/store/java src/store/java
 COPY src/store/resources src/store/resources

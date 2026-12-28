@@ -37,6 +37,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
             powsybl = container "PowSyBl module" "Calculates power flows, outages and the free capacity. Other modules with the same interface can operate at the same time." "Java, Spring Boot, PowSyBl"
             sparlectra = container "Sparlectra module" "Calculates power flows and outages with a second library. It is optional." "Julia, Sparlectra"
             mapupdate = container "Map update" "Gets the background of the map. It operates only when the operator starts it." "Shell, pmtiles"
+            converter = container "Converter" "Converts files between CGMES 2.4.15 and 3.0. It operates without the services." "Java"
             login = container "Login service" "Identifies users and programs, and gives them roles. It is optional." "Keycloak"
             data = container "Database" "Contains the events, changes and snapshots of each dataset, the register and the exchange log." "PostgreSQL" "Store"
         }
@@ -47,6 +48,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         reader -> book "Reads"
         book -> nweb "Sends queries of the reader, if the reader enters the address" "SPARQL protocol"
         tools -> nweb "Read and change models" "SPARQL protocols, CIMXML"
+        engineer -> converter "Converts received files, and files for others" "Command, CIMXML"
         engineer -> login "Logs in"
         login -> accounts "Asks for the user" "OpenID Connect, LDAP"
         nweb -> exchange "Uses"

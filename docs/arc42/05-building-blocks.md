@@ -2,12 +2,13 @@
 
 See the diagrams [L2-Containers](../generated/diagrams.md#l2-containers), [L3-Store](../generated/diagrams.md#l3-store) and [L3-NMM](../generated/diagrams.md#l3-nmm).
 
-The Java code has four modules in `src/`:
+The Java code has five modules in `src/`:
 
 - `core`: the states, the changes, the database connection and the protection from web pages. The two services use it.
 - `store`: the SPARQL server with versions. It contains no code for CIM.
 - `nmm`: the service for network models. It uses the store only through HTTP. It contains no schema of CGMES.
 - `powsybl`: a service that calculates [power flows, outages and the free capacity](../design/power-flow.md) with PowSyBl. The other services also operate without it.
+- `converter`: a library and a command for the [conversion between CGMES 2.4.15 and 3.0](../design/conversion.md). It uses no other module, and no service uses it at this time.
 
 The directory `src/sparlectra` contains a second module for [power flows and outages](../design/sparlectra.md) with Sparlectra. It is the only part in Julia, and it is optional.
 

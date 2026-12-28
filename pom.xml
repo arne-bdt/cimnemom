@@ -15,6 +15,7 @@
   <description>CIM-based Network Model Management</description>
 
   <modules>
+    <module>src/converter</module>
     <module>src/core</module>
     <module>src/store</module>
     <module>src/nmm</module>
