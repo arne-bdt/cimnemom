@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Clock;
@@ -15,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,6 +48,8 @@ public class Datasets {
     private static final Duration TIME_BEFORE_CLOSE = Duration.ofMinutes(10);
 
     private static final int MAX_ATTEMPTS = 3;
+    /** A client must not use the name of an operation later. Thus this time only limits the size of the table. */
+    private static final Duration OPERATIONS = Duration.ofDays(365);
 
     private static final class Open {
         private final VersionStore store;
@@ -176,6 +180,7 @@ public class Datasets {
     public void deleteOldSnapshots() {
         int number = logs.deleteSnapshots(clock.instant().minus(settings.snapshotRetention()));
         LOG.info("The server deleted {} old snapshots.", number);
+        logs.deleteOperations(clock.instant().minus(OPERATIONS));
         DatasetState.clean();
     }
 
@@ -198,10 +203,31 @@ public class Datasets {
         return open.store;
     }
 
-    public void create(String name) {
+    /** @param operation the operation of the client. If it made this dataset before, nothing changes. */
+    // [impl->dsn~named-operations~1]
+    public void create(String name, Operation operation) {
+        checkName(name);
+        alone(name, () -> logs.create(name, operation).map(log -> open(name, log)));
+    }
+
+    private static void checkName(String name) {
         if (!VersionStore.isName(name) || RESERVED.matcher(name).matches()) {
             throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
         }
+    }
+
+    /**
+     * Open an operation for an attempt. This does not use the dataset: a large import can have its lock, or it does not exist.
+     *
+     * @return the commit of the operation, or empty
+     */
+    // [impl->dsn~named-operations~1]
+    public Optional<UUID> openOperation(String dataset, Operation operation) {
+        return logs.openOperation(dataset, operation);
+    }
+
+    public void create(String name) {
+        checkName(name);
         alone(name, () -> {
             var log = logs.create(name);
             if (log == null) {
@@ -218,13 +244,18 @@ public class Datasets {
      */
     // [impl->dsn~graph-copies~1]
     public Commit copy(String target, String branch, UUID expected, UUID id, Commit.Info info, GraphCopies request) {
+        return copy(target, branch, expected, id, info, null, request);
+    }
+
+    /** @param operation the operation of the client, or null */
+    public Commit copy(String target, String branch, UUID expected, UUID id, Commit.Info info, Operation operation, GraphCopies request) {
         for (int attempt = 1; ; attempt++) {
             var source = get(request.source());
             var copies = new HashMap<Node, VersionStore.Copy>();
             request.graphs().entrySet().stream().collect(Collectors.groupingBy(Map.Entry::getValue, Collectors.mapping(Map.Entry::getKey, Collectors.toList())))
                     .forEach((commit, names) -> copies.putAll(source.copies(commit, names)));
             try {
-                return get(target).commitCopies(branch, expected, id, info, copies, request.changes());
+                return get(target).commitCopies(branch, expected, id, info, operation, copies, request.changes());
             } catch (EventLog.MissingCopyException e) {
                 if (attempt == MAX_ATTEMPTS) {
                     throw e;

@@ -1,10 +1,14 @@
 package io.github.arnebdt.cimnemom.store.log;
 
+import io.github.arnebdt.cimnemom.version.Operation;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 /** The event logs of all datasets. */
 public interface EventLogs extends AutoCloseable {
@@ -23,6 +27,27 @@ public interface EventLogs extends AutoCloseable {
 
     /** Make a log without events. The result is null if the dataset exists. */
     EventLog create(String name);
+
+    /**
+     * Make a log without events for an operation.
+     *
+     * @return empty if this operation made the present dataset before
+     * @throws VersionException if the operation has a newer attempt or a commit, or if the dataset exists
+     */
+    // [impl->dsn~named-operations~1]
+    Optional<EventLog> create(String name, Operation operation);
+
+    /**
+     * Open an operation for an attempt. The dataset does not need to exist. An earlier attempt cannot save its change after this.
+     *
+     * @return the commit of the operation, or empty
+     * @throws VersionException if the operation has a newer attempt
+     */
+    // [impl->dsn~named-operations~1]
+    Optional<UUID> openOperation(String dataset, Operation operation);
+
+    /** Delete the operations that did not change after this time. */
+    int deleteOperations(Instant before);
 
     /** Delete all data of a dataset. The result is false if the dataset does not exist. */
     boolean delete(String name);

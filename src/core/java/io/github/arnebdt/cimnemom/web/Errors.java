@@ -37,7 +37,7 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
         var status = switch (e.code()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case INVALID -> HttpStatus.BAD_REQUEST;
-            case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED, IN_USE -> HttpStatus.CONFLICT;
+            case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED, IN_USE, OLD_ATTEMPT -> HttpStatus.CONFLICT;
             case PRECONDITION_FAILED -> HttpStatus.PRECONDITION_FAILED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;

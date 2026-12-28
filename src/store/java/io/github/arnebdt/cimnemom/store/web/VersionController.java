@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -35,13 +36,14 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Branches, tags, commits and merges. */
-// [impl->dsn~version-interface~7]
+// [impl->dsn~version-interface~8]
 @RestController
 @RequestMapping("/{dataset}/version")
 class VersionController {
@@ -302,6 +304,7 @@ class VersionController {
             throws IOException {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
+        var operation = Version.operation(request);
         if (shapes == null && (disable != null || graphs != null)) {
             throw new VersionException(Code.INVALID, "The parameters graph and disable need the parameter shapes.");
         }
@@ -319,7 +322,7 @@ class VersionController {
             version.change(store, merged == null ? "RDF Patch" : "Merge " + merged, edit, request, response);
         } else {
             version.send(request, response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside, reverts),
-                    version.info(merged == null ? "RDF Patch" : "Merge " + merged), Version.checked(request, edit)));
+                    version.info(merged == null ? "RDF Patch" : "Merge " + merged), operation, Version.checked(request, edit)));
         }
     }
 
@@ -329,7 +332,7 @@ class VersionController {
     ResponseEntity<Commit> copy(@PathVariable String dataset, @RequestParam(required = false) UUID id, HttpServletRequest request) throws IOException {
         var version = Version.of(dataset, request);
         var copies = GraphCopies.read(request.getInputStream());
-        var commit = datasets.copy(dataset, version.branch(), version.expected(), id, version.info("Copy graphs from " + copies.source()), copies);
+        var commit = datasets.copy(dataset, version.branch(), version.expected(), id, version.info("Copy graphs from " + copies.source()), Version.operation(request), copies);
         return ResponseEntity.status(201).eTag(Version.etag(commit)).body(commit);
     }
 
@@ -342,6 +345,7 @@ class VersionController {
         var store = datasets.get(dataset);
         var version = Version.of(dataset, request);
         var from = find(store, body.from());
+        var operation = Version.operation(request);
         var info = version.info("Merge " + body.from() + " into " + body.into());
         if (VersionHeaders.isTrial(request)) {
             Version.write(response, body.into(), info, visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), ours(body.ours()))));
@@ -349,7 +353,7 @@ class VersionController {
         }
         rejectOurs(body.ours());
         if (Version.access(request).isAll()) {
-            return store.merge(body.into(), from, version.expected(), info);
+            return store.merge(body.into(), from, version.expected(), info, operation);
         }
         // The branch must not move between the test and the merge.
         var trial = visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), List.of()));
@@ -359,7 +363,23 @@ class VersionController {
             var head = store.state(trial.head().id());
             Version.access(request).check(head, head.changesTo(store.state(trial.from().id())));
         }
-        return store.merge(body.into(), new Selector(null, trial.from().id(), null, null), trial.head().id(), info);
+        return store.merge(body.into(), new Selector(null, trial.from().id(), null, null), trial.head().id(), info, operation);
+    }
+
+    record Attempt(Integer attempt) {
+    }
+
+    record Opened(@JsonInclude(JsonInclude.Include.NON_NULL) UUID commit) {
+    }
+
+    /** Open an operation for an attempt, and find its commit. The change of an earlier attempt has no effect after this. */
+    // [impl->dsn~named-operations~1]
+    @PutMapping("/operations/{*name}")
+    Opened openOperation(@PathVariable String dataset, @PathVariable String name, @RequestBody Attempt body) {
+        if (!VersionStore.isName(dataset)) {
+            throw new VersionException(Code.INVALID, "This is not the name of a dataset: " + dataset);
+        }
+        return new Opened(datasets.openOperation(dataset, new Operation(name.substring(1), body.attempt() == null ? 0 : body.attempt())).orElse(null));
     }
 
     @PostMapping("/revert")

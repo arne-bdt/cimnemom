@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.store.log;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.Operation;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -56,10 +58,12 @@ public interface EventLog {
      *
      * @param number  the number of the first event
      * @param deleted the commits whose changes and snapshots the server deletes
+     * @param operation the operation that gets the target of the last event as its commit, or null
      * @throws OutdatedException    if an event with this number exists
      * @throws MissingCopyException if a graph for a copy is not in the database
+     * @throws VersionException     if the operation has a newer attempt or a commit
      */
-    void append(long number, List<Entry> entries, Collection<UUID> deleted);
+    void append(long number, List<Entry> entries, Collection<UUID> deleted, Operation operation);
 
     /** The branches that must be in memory. */
     // [impl->dsn~loaded-branches~2]

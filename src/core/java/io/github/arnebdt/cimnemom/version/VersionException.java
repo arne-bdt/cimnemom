@@ -18,7 +18,9 @@ public class VersionException extends RuntimeException {
         /** The server has too much work now. */
         BUSY,
         /** The user has too much open work. */
-        TOO_MANY
+        TOO_MANY,
+        /** A newer attempt of the same operation exists, or the operation is complete. */
+        OLD_ATTEMPT
     }
 
     /**

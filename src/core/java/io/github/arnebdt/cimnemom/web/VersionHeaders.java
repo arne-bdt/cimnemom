@@ -23,6 +23,9 @@ public final class VersionHeaders {
     /** In the answer to a trial of a merge: the graphs that the client must merge. It is missing if there are too many. */
     public static final String KEPT = "SPARQL-VC-Kept";
 
+    /** The name of the change and the number of the attempt, for a client that wants to save the change only one time. */
+    public static final String OPERATION = "SPARQL-VC-Operation";
+
     public static final String TRIAL = "trial";
     public static final String PATCH = "text/rdf-patch";
     /** The changes as Jelly and Zstandard. Jena can also write RDF Patch with Thrift, but not with literals of some megabytes. */

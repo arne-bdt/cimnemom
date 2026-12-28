@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store.web;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -40,6 +41,16 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         var info = new Commit.Info(VersionHeaders.decode(request.getHeader(VersionHeaders.AUTHOR)),
                 VersionHeaders.decode(request.getHeader(VersionHeaders.MESSAGE)));
         return new Version(dataset, selector, expected(request.getHeader(HttpHeaders.IF_MATCH)), info);
+    }
+
+    /** The operation of the client, or null. */
+    // [impl->dsn~named-operations~1]
+    static Operation operation(HttpServletRequest request) {
+        var operation = Operation.parse(request.getHeader(VersionHeaders.OPERATION));
+        if (operation != null && VersionHeaders.isTrial(request)) {
+            throw new VersionException(Code.INVALID, "A trial makes no commit. Thus it cannot have an operation.");
+        }
+        return operation;
     }
 
     /** What the user of the service in front of the store can do. */

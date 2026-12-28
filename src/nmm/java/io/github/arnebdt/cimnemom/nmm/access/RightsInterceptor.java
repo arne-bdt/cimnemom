@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.access;
 
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,6 +37,10 @@ class RightsInterceptor implements HandlerInterceptor {
         // Only the framework has functions without this annotation, for example the health. A new package of this service cannot avoid the test.
         if (!(handler instanceof HandlerMethod method) || method.getBeanType().getName().startsWith("org.springframework.")) {
             return true;
+        }
+        if (request.getHeader(VersionHeaders.OPERATION) != null) {
+            // [impl->dsn~named-operations~1]
+            throw new VersionException(Code.INVALID, "Only this service itself can send the header " + VersionHeaders.OPERATION + ".");
         }
         var needs = method.getMethodAnnotation(Needs.class);
         if (needs == null) {

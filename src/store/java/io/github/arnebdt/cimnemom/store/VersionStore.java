@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
@@ -100,6 +101,8 @@ public final class VersionStore {
     private volatile long lastEvent;
     /** Only the owner can publish events. */
     private final ReentrantLock lock = new ReentrantLock();
+    /** The operation of the present change, or null. Only the owner of the lock uses it. */
+    private Operation operation;
     /** The branches that a user wants in memory. */
     private volatile Set<String> loaded = Set.of();
     private final AtomicBoolean loadsBranches = new AtomicBoolean();
@@ -198,6 +201,22 @@ public final class VersionStore {
         }
     }
 
+    /** Do a change of a branch that a client wants to save only one time. */
+    // [impl->dsn~named-operations~1]
+    private <T> T write(Operation of, String branch, Supplier<T> change) {
+        return write(() -> {
+            if (of != null && temporary.containsKey(branch)) {
+                throw new VersionException(Code.INVALID, "A temporary branch is only in memory. Thus its changes cannot have an operation.");
+            }
+            operation = of;
+            try {
+                return change.get();
+            } finally {
+                operation = null;
+            }
+        });
+    }
+
     private <T> T writeAlone(Supplier<T> change) {
         for (int attempt = 1; ; attempt++) {
             refresh();
@@ -228,7 +247,7 @@ public final class VersionStore {
         var stored = new HashMap<Node, Stored>();
         copies.forEach((name, copy) -> stored.put(name, copy.stored()));
         entries.add(new EventLog.Entry(event, changes, created, stored));
-        log.append(lastEvent + 1, entries, deleted);
+        log.append(lastEvent + 1, entries, deleted, operation);
         for (var entry : entries) {
             lastEvent++;
             publish(entry.event());
@@ -791,8 +810,17 @@ public final class VersionStore {
     /** Make a commit on a branch, or beside it. */
     public Optional<Commit> commit(String branch, UUID expected, NewCommit options, Commit.Info info,
                                    Function<DatasetState, Changes> edit) {
+        return commit(branch, expected, options, info, null, edit);
+    }
+
+    /** @param operation the operation of the client, or null */
+    public Optional<Commit> commit(String branch, UUID expected, NewCommit options, Commit.Info info, Operation operation,
+                                   Function<DatasetState, Changes> edit) {
         var merged = options.merged();
-        return write(() -> {
+        if (operation != null && options.beside()) {
+            throw new VersionException(Code.INVALID, "A commit beside a branch cannot have an operation.");
+        }
+        return write(operation, branch, () -> {
             var head = head(branch, expected);
             if (options.id() != null && commits.containsKey(options.id())) {
                 throw new VersionException(Code.EXISTS, "The commit " + options.id() + " exists.");
@@ -835,8 +863,8 @@ public final class VersionStore {
 
     /** Make a commit that adds graphs of other datasets. The database does not store their content again. */
     // [impl->dsn~graph-copies~1]
-    Commit commitCopies(String branch, UUID expected, UUID id, Commit.Info info, Map<Node, Copy> copies, Changes changes) {
-        return write(() -> {
+    Commit commitCopies(String branch, UUID expected, UUID id, Commit.Info info, Operation operation, Map<Node, Copy> copies, Changes changes) {
+        return write(operation, branch, () -> {
             var head = head(branch, expected);
             if (temporary.containsKey(branch)) {
                 throw new VersionException(Code.INVALID, "A temporary branch cannot get graphs of a different dataset.");
@@ -1152,7 +1180,12 @@ public final class VersionStore {
 
     /** Merge a version into a branch. If there are conflicts, the branch does not change. */
     public Merged merge(String into, Selector from, UUID expected, Commit.Info info) {
-        return write(() -> {
+        return merge(into, from, expected, info, null);
+    }
+
+    /** @param operation the operation of the client, or null */
+    public Merged merge(String into, Selector from, UUID expected, Commit.Info info, Operation operation) {
+        return write(operation, into, () -> {
             var trial = calculateMerge(into, from, expected, List.of());
             return switch (trial.result()) {
                 case NOTHING_TO_DO -> new Merged(trial.result(), trial.head());

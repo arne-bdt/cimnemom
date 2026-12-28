@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
@@ -20,6 +21,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -78,6 +81,21 @@ class DatasetsTest {
             @Override
             public EventLog create(String name) {
                 return logs.create(name);
+            }
+
+            @Override
+            public Optional<EventLog> create(String name, Operation operation) {
+                return logs.create(name, operation);
+            }
+
+            @Override
+            public Optional<UUID> openOperation(String dataset, Operation operation) {
+                return logs.openOperation(dataset, operation);
+            }
+
+            @Override
+            public int deleteOperations(Instant before) {
+                return 0;
             }
 
             @Override

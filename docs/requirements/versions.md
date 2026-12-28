@@ -379,7 +379,7 @@ Needs: dsn
 ### Save a Change Only One Time
 `req~named-operation~1`
 
-Status: proposed
+Status: approved
 
 A client must be able to give a name and an attempt number to a change. For each name, the server must save a maximum of one commit. It must tell the client if this commit exists.
 

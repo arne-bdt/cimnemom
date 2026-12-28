@@ -5,12 +5,17 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.Operation;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,8 +57,67 @@ public final class MemoryEventLogs implements EventLogs {
 
     @Override
     public EventLog create(String name) {
-        var log = new Log();
+        var log = new Log(name);
         return logs.putIfAbsent(name, log) == null ? log : null;
+    }
+
+    private record Key(String dataset, String name) {
+        private static Key of(String dataset, Operation operation) {
+            return new Key(dataset.toLowerCase(Locale.ROOT), operation.name());
+        }
+    }
+
+    /** @param created the dataset that this operation made, or null */
+    private record Opened(int attempt, UUID commit, EventLog created, Instant changed) {
+    }
+
+    /** The lock of this map protects its entries. */
+    private final Map<Key, Opened> operations = new HashMap<>();
+
+    @Override
+    public Optional<EventLog> create(String name, Operation operation) {
+        synchronized (operations) {
+            var opened = require(name, operation);
+            var present = logs.get(name);
+            if (present != null) {
+                if (present != opened.created()) {
+                    throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
+                }
+                return Optional.empty();
+            }
+            var log = create(name);
+            operations.put(Key.of(name, operation), new Opened(opened.attempt(), null, log, Instant.now()));
+            return Optional.of(log);
+        }
+    }
+
+    private Opened require(String dataset, Operation operation) {
+        var opened = operations.get(Key.of(dataset, operation));
+        if (opened == null || opened.attempt() != operation.attempt() || opened.commit() != null) {
+            throw operation.isOld();
+        }
+        return opened;
+    }
+
+    @Override
+    public Optional<UUID> openOperation(String dataset, Operation operation) {
+        synchronized (operations) {
+            var old = operations.getOrDefault(Key.of(dataset, operation), new Opened(0, null, null, null));
+            if (old.attempt() > operation.attempt()) {
+                throw operation.isOld();
+            }
+            operations.put(Key.of(dataset, operation), new Opened(operation.attempt(), old.commit(), old.created(), Instant.now()));
+            return Optional.ofNullable(old.commit());
+        }
+    }
+
+    @Override
+    public int deleteOperations(Instant before) {
+        synchronized (operations) {
+            int size = operations.size();
+            operations.values().removeIf(opened -> opened.changed().isBefore(before));
+            return size - operations.size();
+        }
     }
 
     @Override
@@ -77,7 +141,13 @@ public final class MemoryEventLogs implements EventLogs {
     }
 
     /** The log of one dataset. It keeps the same bytes as the database. */
-    private static final class Log implements EventLog {
+    private final class Log implements EventLog {
+
+        private final String name;
+
+        private Log(String name) {
+            this.name = name;
+        }
 
         private record Snapshot(byte[] data, Instant created) {
         }
@@ -112,7 +182,7 @@ public final class MemoryEventLogs implements EventLogs {
         }
 
         @Override
-        public synchronized void append(long number, List<Entry> entries, Collection<UUID> deleted) {
+        public synchronized void append(long number, List<Entry> entries, Collection<UUID> deleted, Operation operation) {
             if (number != events.size() + 1) {
                 throw new OutdatedException(null);
             }
@@ -122,6 +192,12 @@ public final class MemoryEventLogs implements EventLogs {
                     var graphs = Encoded.of(entry.changes());
                     entry.copies().forEach((name, stored) -> graphs.put(name, ((Log) stored.log()).copy(name, stored)));
                     blobs.put(entry.event().commit().id(), graphs);
+                }
+            }
+            if (operation != null) {
+                synchronized (operations) {
+                    var opened = require(name, operation);
+                    operations.put(Key.of(name, operation), new Opened(opened.attempt(), entries.getLast().event().target(), opened.created(), Instant.now()));
                 }
             }
             deltas.putAll(blobs);

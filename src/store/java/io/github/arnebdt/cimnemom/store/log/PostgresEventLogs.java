@@ -7,6 +7,9 @@ import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.GraphState;
+import io.github.arnebdt.cimnemom.version.Operation;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -19,6 +22,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.apache.jena.graph.Node;
@@ -100,7 +104,7 @@ public final class PostgresEventLogs implements EventLogs {
             try (var statement = connection.prepareStatement("SELECT id FROM dataset WHERE lower(name) = lower(?)")) {
                 statement.setString(1, name);
                 try (var rows = statement.executeQuery()) {
-                    return rows.next() ? new Log(rows.getLong(1)) : null;
+                    return rows.next() ? new Log(name, rows.getLong(1)) : null;
                 }
             }
         });
@@ -115,6 +119,74 @@ public final class PostgresEventLogs implements EventLogs {
             }
         });
         return rows == 0 ? null : open(name);
+    }
+
+    // [impl->dsn~named-operations~1]
+    @Override
+    public Optional<EventLog> create(String name, Operation operation) {
+        return database.write(connection -> {
+            Long created;
+            // A newer attempt must wait until the dataset exists. If not, it could end the operation, and the dataset then appears.
+            try (var statement = connection.prepareStatement("SELECT created FROM operation WHERE dataset = lower(?) AND name = ? AND attempt = ? AND commit IS NULL FOR UPDATE")) {
+                set(statement, name, operation.name(), operation.attempt());
+                try (var rows = statement.executeQuery()) {
+                    if (!rows.next()) {
+                        throw operation.isOld();
+                    }
+                    created = rows.getObject(1, Long.class);
+                }
+            }
+            try (var statement = connection.prepareStatement("INSERT INTO dataset (name) VALUES (?) ON CONFLICT DO NOTHING RETURNING id")) {
+                statement.setString(1, name);
+                try (var rows = statement.executeQuery()) {
+                    if (rows.next()) {
+                        long id = rows.getLong(1);
+                        execute(connection, "UPDATE operation SET created = ?, changed = clock_timestamp() WHERE dataset = lower(?) AND name = ?", id, name, operation.name());
+                        return Optional.of(new Log(name, id));
+                    }
+                }
+            }
+            try (var statement = connection.prepareStatement("SELECT id FROM dataset WHERE lower(name) = lower(?)")) {
+                statement.setString(1, name);
+                try (var rows = statement.executeQuery()) {
+                    if (!rows.next() || created == null || rows.getLong(1) != created) {
+                        throw new VersionException(Code.EXISTS, "The dataset " + name + " exists.");
+                    }
+                }
+            }
+            return Optional.empty();
+        });
+    }
+
+    /**
+     * If a transaction with the change of an earlier attempt is not complete, this statement waits for it and then sees its commit. Thus either
+     * this attempt finds the commit, or the change of the earlier attempt finds no row.
+     */
+    // [impl->dsn~named-operations~1]
+    @Override
+    public Optional<UUID> openOperation(String dataset, Operation operation) {
+        return database.write(connection -> {
+            try (var statement = connection.prepareStatement("INSERT INTO operation (dataset, name, attempt) VALUES (lower(?), ?, ?) ON CONFLICT (dataset, name) "
+                    + "DO UPDATE SET attempt = excluded.attempt, changed = clock_timestamp() WHERE operation.attempt <= excluded.attempt RETURNING commit")) {
+                set(statement, dataset, operation.name(), operation.attempt());
+                try (var rows = statement.executeQuery()) {
+                    if (!rows.next()) {
+                        throw operation.isOld();
+                    }
+                    return Optional.ofNullable(rows.getObject(1, UUID.class));
+                }
+            }
+        });
+    }
+
+    @Override
+    public int deleteOperations(Instant before) {
+        return database.write(connection -> {
+            try (var statement = connection.prepareStatement("DELETE FROM operation WHERE changed < ?")) {
+                set(statement, before.atOffset(ZoneOffset.UTC));
+                return statement.executeUpdate();
+            }
+        });
     }
 
     // [impl->dsn~delete-data~2]
@@ -293,7 +365,10 @@ public final class PostgresEventLogs implements EventLogs {
 
         private final long dataset;
 
-        private Log(long dataset) {
+        private final String name;
+
+        private Log(String name, long dataset) {
+            this.name = name;
             this.dataset = dataset;
         }
 
@@ -319,7 +394,7 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         @Override
-        public void append(long number, List<Entry> entries, Collection<UUID> deleted) {
+        public void append(long number, List<Entry> entries, Collection<UUID> deleted, Operation operation) {
             var deltas = new HashMap<Event, Map<Node, Encoded>>();
             for (var entry : entries) {
                 if (entry.event().commit() != null) {
@@ -337,6 +412,10 @@ public final class PostgresEventLogs implements EventLogs {
                     if (!deleted.isEmpty()) {
                         deleteCommits(connection, "dataset = ? AND commit = ANY (?)", dataset, connection.createArrayOf("uuid", deleted.toArray()));
                     }
+                    if (operation != null) {
+                        // This is the last statement, thus a newer attempt does not wait for a large commit.
+                        complete(connection, operation, entries.getLast().event().target());
+                    }
                 });
             } catch (DatabaseException e) {
                 if (e.isReference() && hasCopies) {
@@ -344,6 +423,17 @@ public final class PostgresEventLogs implements EventLogs {
                 }
                 // After a conflict about a content, the caller tries again.
                 throw e.isDuplicate() || e.isReference() && !deleted.isEmpty() ? new OutdatedException(e) : e;
+            }
+        }
+
+        // [impl->dsn~named-operations~1]
+        private void complete(Connection connection, Operation operation, UUID commit) throws SQLException {
+            try (var statement = connection.prepareStatement("UPDATE operation SET commit = ?, changed = clock_timestamp() "
+                    + "WHERE dataset = lower(?) AND name = ? AND attempt = ? AND commit IS NULL")) {
+                set(statement, commit, name, operation.name(), operation.attempt());
+                if (statement.executeUpdate() == 0) {
+                    throw operation.isOld();
+                }
             }
         }
 

@@ -56,8 +56,13 @@ class DatasetsController {
     }
 
     @PutMapping("/datasets/{name}")
-    ResponseEntity<Void> create(@PathVariable String name) {
-        datasets.create(name);
+    ResponseEntity<Void> create(@PathVariable String name, HttpServletRequest request) {
+        var operation = Version.operation(request);
+        if (operation == null) {
+            datasets.create(name);
+        } else {
+            datasets.create(name, operation);
+        }
         return ResponseEntity.created(URI.create("/" + name + "/version/refs")).build();
     }
 }
