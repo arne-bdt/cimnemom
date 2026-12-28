@@ -32,14 +32,20 @@ class RandomStopsTest extends EngineTestBase {
         return step.equals("s3") || step.equals("s6");
     }
 
-    /** What the run must do without a stop. */
-    private static String expected(Definition definition) {
+    /**
+     * What the run must do.
+     *
+     * @param interrupted the steps that failed after their third interruption. If a different step does its work after this failure, the run
+     *                    continues, and it can have a different end than without a stop.
+     */
+    static String expected(Definition definition, Set<String> interrupted) {
         var rows = Progress.start(definition);
         var progress = new Progress(definition, rows);
         progress.advance();
         while (progress.end == null) {
             var row = rows.stream().filter(item -> item.status == Status.READY).findFirst().orElseThrow();
-            if (isFailure(definition.steps().get(row.position).id())) {
+            var step = definition.steps().get(row.position).id();
+            if (isFailure(step) || interrupted.contains(step)) {
                 progress.failed(row, null, "bad");
             } else {
                 progress.done(row, null, null);
@@ -167,10 +173,14 @@ class RandomStopsTest extends EngineTestBase {
         System.out.println(continued + " runs continued after 3 interruptions, " + canceled.size() + " canceled, " + store.commits.size() + " commits");
         assertClosed();
 
+        int handled = 0;
         for (var entry : runs.entrySet()) {
             var run = get(entry.getKey());
-            assertThat(run.status()).as("%s, run %s: %s", message, run.id(), run.reason()).isIn(canceled.contains(run.id()) ? Set.of("STOPPED") : Set.of(expected(entry.getValue())));
+            var interrupted = run.steps().stream().filter(step -> step.error() != null && step.error().startsWith("Programs stopped")).map(RunLog.Step::id).collect(Collectors.toSet());
+            handled += interrupted.size();
+            assertThat(run.status()).as("%s, run %s: %s", message, run.id(), run.reason()).isIn(canceled.contains(run.id()) ? Set.of("STOPPED") : Set.of(expected(entry.getValue(), interrupted)));
         }
+        System.out.println(handled + " steps failed after 3 interruptions, and a different step continued");
         assertThat(store.commits.stream().map(Saved::operation)).as(message).doesNotHaveDuplicates();
         Map<UUID, String> saved = store.commits.stream().collect(Collectors.toMap(Saved::id, Saved::operation));
         var known = client.database.read(connection -> Sql.query(connection, "SELECT s.result_commit, 'workflow/' || r.public_id || '/' || (r.definition #>> ARRAY['steps', s.position::text, 'id']) "
