@@ -93,6 +93,8 @@ class Scenarios {
         if (body.name() == null || body.start() == null || body.end() == null) {
             throw new VersionException(Code.INVALID, "The members name, start and end are mandatory.");
         }
+        Requests.requireValues("mas", body.mas());
+        Requests.requireValues("omit", body.omit());
         var version = Version.of(request).checkSaved();
         var commit = store.resolve(dataset, version.selector());
         var scenario = new Scenario(body.name(), dataset, commit, Part.parseTime(body.start()), Part.parseTime(body.end()),

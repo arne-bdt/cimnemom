@@ -21,7 +21,7 @@ export const saveNotice = (text) => change('/notice', { method: 'PUT', type: 'ap
 /** The session remembers the text. After a change of the text, the user must read it again. */
 export const confirmNotice = (text) => change('/session/notice', { type: 'application/json', body: JSON.stringify({ text }) })
 
-// [impl->dsn~official-data~1]
+// [impl->dsn~official-data~2]
 /** What a dataset contains: the name for the users, and its explanation */
 export const CONTENTS = {
   OFFICIAL: ['Official data', 'The data that your organization uses for its work.'],

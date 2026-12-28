@@ -3,10 +3,14 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Result;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -38,6 +42,13 @@ public final class Requests {
             headers.set(HttpHeaders.CONTENT_TYPE, "text/turtle");
         }
         return headers;
+    }
+
+    /** @param values the member of a JSON document, or null if the document does not contain it */
+    static void requireValues(String member, Collection<?> values) {
+        if (values != null && values.stream().anyMatch(Objects::isNull)) {
+            throw new VersionException(Code.INVALID, "The member " + member + " must not contain null.");
+        }
     }
 
     /** The new commit, or only the newest commit if the change has no effect. */

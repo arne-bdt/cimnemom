@@ -81,6 +81,7 @@ class ProjectController {
     @Needs(value = Right.EDIT, action = "merge")
     @PostMapping("/{id}/update")
     Projects.Updated update(@PathVariable String dataset, @PathVariable UUID id, @RequestBody Update update, HttpServletRequest http) {
+        Requests.requireValues("choices", update.choices());
         return projects.update(dataset, id, update.choices() == null ? List.of() : update.choices(), Requests.headers(http));
     }
 
@@ -88,6 +89,7 @@ class ProjectController {
     @Needs(Right.READ)
     @PostMapping("/grid")
     FutureGrids.Grid grid(@PathVariable String dataset, @RequestBody FutureGrids.Request request) {
+        Requests.requireValues("projects", request.projects());
         return grids.of(dataset, request, users.forReading(dataset));
     }
 }

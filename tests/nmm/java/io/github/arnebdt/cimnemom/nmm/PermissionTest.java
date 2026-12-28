@@ -215,7 +215,7 @@ class PermissionTest extends PermissionTestBase {
         return json(as(ADMIN, "GET", "/session?dataset=" + name, null)).get("content").asString();
     }
 
-    // [utest->dsn~official-data~1]
+    // [utest->dsn~official-data~2]
     @Test
     void anAdministratorMarksOfficialData() throws Exception {
         loadSecret();

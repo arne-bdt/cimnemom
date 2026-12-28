@@ -4,13 +4,13 @@ The requirements are in [scenarios.md](../requirements/scenarios.md). The decisi
 The code is in the module `nmm`.
 
 ### Mark for Official Data
-`dsn~official-data~1`
+`dsn~official-data~2`
 
 Status: approved
 
 The NMM service keeps the names of the official datasets in the table `official_dataset`. All other datasets contain test data or are scenarios.
 
-`PUT /datasets/{name}/content` with the body `"OFFICIAL"` or `"TEST"` changes the mark. It needs the right "Configure", and the [security log](security-log.md) contains the change. The service rejects the request for a scenario with the status 400. `GET /session?dataset=…` returns the mark in the member `content`: `OFFICIAL`, `TEST` or `SCENARIO`.
+`PUT /datasets/{name}/content` with the body `"OFFICIAL"` or `"TEST"` changes the mark. It needs the right "Configure", and the [security log](security-log.md) contains the change. The service rejects the request for a scenario with the status 400. For a dataset that does not exist, the status is 404. `GET /session?dataset=…` returns the mark in the member `content`: `OFFICIAL`, `TEST` or `SCENARIO`.
 
 If somebody deletes a dataset, the mark disappears. In an official dataset, only the [protected branches](login.md#protected-branches) contain official data. A different branch is a proposal.
 

@@ -171,7 +171,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(page.getByRole('group', { name: 'Preview', exact: true })).toContainText('Voltage level')
     await page.mouse.move(0, 0)
   })
-  // [utest->dsn~official-data~1]
+  // [utest->dsn~official-data~2]
   await test.step('mark the data as official', async () => {
     await page.goto(`/?dataset=${dataset}&view=datasets`)
     await expect(page.locator('.bar')).toContainText('Test data')

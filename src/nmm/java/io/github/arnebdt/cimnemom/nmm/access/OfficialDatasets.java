@@ -6,7 +6,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Remembers which datasets contain official data. The store does not distinguish the case of a name. */
-// [impl->dsn~official-data~1]
+// [impl->dsn~official-data~2]
 public interface OfficialDatasets {
 
     boolean contains(String dataset);

@@ -70,6 +70,10 @@ class DatasetController {
      * @param source the dataset that the permissions come from, or null for the dataset itself
      */
     void create(String name, String source) {
+        // Such a name changes the address. Then the request does not come to the function of the store that examines the names.
+        if (name.isBlank() || name.matches("\\.+|(?s).*[/\\\\].*")) {
+            throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
+        }
         store.send(HttpMethod.PUT, path(name), new HttpHeaders(), new byte[0]).close();
         // An earlier dataset can have the same name. If its deletion was not complete, this completes it.
         forget(name);

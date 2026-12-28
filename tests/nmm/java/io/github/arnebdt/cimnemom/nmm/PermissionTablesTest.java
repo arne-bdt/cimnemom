@@ -67,7 +67,7 @@ class PermissionTablesTest {
         assertThat(sources.get("gone")).isEmpty();
     }
 
-    // [utest->dsn~official-data~1]
+    // [utest->dsn~official-data~2]
     @Test
     void keepsTheOfficialDatasets() {
         var memory = new OfficialDatasets.Memory();

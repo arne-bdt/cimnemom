@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Role;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,8 +57,10 @@ class AccessController {
     private final SettingsStore settings;
     private final OfficialDatasets official;
     private final InternalProfiles internal;
+    private final StoreClient store;
 
-    AccessController(Users users, GrantLog log, SettingsStore settings, OfficialDatasets official, InternalProfiles internal) {
+    AccessController(Users users, GrantLog log, SettingsStore settings, OfficialDatasets official, InternalProfiles internal, StoreClient store) {
+        this.store = store;
         this.internal = internal;
         this.settings = settings;
         this.official = official;
@@ -81,7 +84,7 @@ class AccessController {
                 internal.names(), openNotice(request), isVisible ? content(dataset) : null);
     }
 
-    // [impl->dsn~official-data~1]
+    // [impl->dsn~official-data~2]
     private Content content(String dataset) {
         return official.contains(dataset) ? Content.OFFICIAL : isScenario(dataset) ? Content.SCENARIO : Content.TEST;
     }
@@ -91,13 +94,15 @@ class AccessController {
         return source != null && !source.equalsIgnoreCase(dataset);
     }
 
-    // [impl->dsn~official-data~1]
+    // [impl->dsn~official-data~2]
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}/content")
     ResponseEntity<Void> putContent(@PathVariable String name, @RequestBody Content content) {
         if (content == Content.SCENARIO || isScenario(name)) {
             throw new VersionException(Code.INVALID, "Only the service makes scenarios, and a scenario cannot contain official data.");
         }
+        // An error of the store tells that the dataset does not exist. The dataset can also be unloaded.
+        store.branches(name);
         official.set(name, content == Content.OFFICIAL);
         return ResponseEntity.noContent().build();
     }
