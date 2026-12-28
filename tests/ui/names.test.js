@@ -6,6 +6,7 @@ import { nameFrom, namesOfProperties, readable } from '../../src/ui/lib/names.js
 import { cellsQuery, objectsQuery, readCells, readTargets, targetsQuery } from '../../src/ui/lib/objects.js'
 import { problemsOf, reviewsOf } from '../../src/ui/lib/start.js'
 import { columnScale, isNumeric, largeChange, otherUnit, scaleOf, showFixed, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
+import { SERIES_PROFILE } from '../../src/ui/lib/seriesnames.js'
 import { HEADER, MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf, menuFor } from '../../src/ui/lib/views.js'
 import { existsSync, readFileSync } from 'node:fs'
 
@@ -155,9 +156,9 @@ describe('the table of the pages', () => {
       if (part) expect(titles, name).toContain(part)
     }
   })
-  // [utest->dsn~ui-menu~2]
+  // [utest->dsn~ui-menu~3]
   it('shows only the entries that a role can use, and the page that is open', () => {
-    const names = (rights, view = 'start') => menuFor(rights, view).flatMap(([, views]) => views)
+    const names = (rights, view = 'start') => menuFor(rights, view, [SERIES_PROFILE]).flatMap(([, views]) => views)
     expect(names(['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'])).toEqual(MENU.flatMap(([, views]) => views))
     expect(['calculation', 'datasets', 'rules'].filter((view) => names(['READ']).includes(view))).toEqual([])
     // Each user can see the own permissions there.

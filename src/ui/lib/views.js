@@ -1,3 +1,5 @@
+import { SERIES_PROFILE } from './seriesnames.js'
+
 /** All pages of the web interface. This table is the only location that lists them. */
 
 const BOOK = 'https://arne-bdt.github.io/cimnemom/'
@@ -11,6 +13,7 @@ const BOOK = 'https://arne-bdt.github.io/cimnemom/'
  *   key      if one of these parts of the selection changes, the page starts again. Its inputs belong to one object only.
  *   reload   the name for the automatic reload. Without it, the page never reloads itself, because the user enters data there.
  *   rights   the menu shows the page only to a user with one of these rights. The address operates for all users.
+ *   profile  the menu shows the page only if the dataset contains this profile. The text is the start of its address.
  *   isAll    the page shows all data of a branch, and not one context
  *   context  tells if the bar above the page contains the authorities and the scenario time
  *   help     what the user can do here
@@ -25,6 +28,7 @@ export const VIEWS = {
   table: { page: 'Many', title: 'Table', context: () => true, area: 'objects', reload: 'Table of objects', key: ['type', 'at'], help: 'Select the columns that you need. The page remembers them for each type. To change values, select "Edit the table". You can paste cells from a spreadsheet. A CSV file can also add and delete objects.', book: 'work-with-cimnemom#work-with-a-spreadsheet' },
   edit: { page: 'Edit', title: 'Edit', context: ({ object, type }) => !object && !type, area: 'objects', key: ['object', 'type', 'at'], help: 'You change a copy of the data. A changed field shows its old value. Other users see your changes only after you save them.', book: 'objects' },
   copy: { page: 'CopyObject', title: 'Copy an object', area: 'objects', key: ['object', 'at'], help: 'The copy gets new identifiers and contains the parts that you select. Its terminals have the same connections as the original.', book: 'objects' },
+  series: { page: 'Series', title: 'Time series', context: () => true, reload: 'Time series', key: ['dataset'], profile: SERIES_PROFILE, help: 'The page examines the mapping of time series. First correct the errors, because such a target gives no value. Then select a line of the table to see the objects without a series, with the largest value first. "Connect" opens the form of a new target for this object.' },
   diagrams: { page: 'Diagrams', title: 'Diagrams and map', context: () => true, reload: 'List of diagrams', help: 'Open a diagram or the map, or make a diagram from the data of a grid.', book: 'exchange' },
   diagram: { page: 'Drawing', title: 'Diagram', context: () => true, area: 'diagrams', reload: 'Diagram', key: ['object'], help: 'Select a part of the drawing to see its data. The list of colors also selects parts.', book: 'topology' },
   map: { page: 'Drawing', title: 'Map', context: () => true, area: 'diagrams', reload: 'Map', help: 'Select a part of the map to see its data. The list of colors also selects parts.', book: 'exchange' },
@@ -58,10 +62,17 @@ export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` 
 export const PARTS = { objects: [['objects', 'All types'], ['structure', 'Grid structure']], differences: [['differences', 'Versions and times'], ['compare', 'Scenarios']], calculation: [['calculation', 'New calculation'], ['calculations', 'Your calculations']] }
 
 /** The menu. The groups are the types of work, because one user usually does only some of them. */
-export const MENU = [['Work', ['start', 'objects', 'diagrams', 'projects', 'calculation', 'scenarios', 'files']], ['Check', ['validation', 'review', 'differences', 'history', 'overview', 'context']], ['Manage', ['datasets', 'rules', 'permissions', 'settings']]]
-// [impl->dsn~ui-menu~2]
-/** The menu for the rights of a user. The page that is open is always a part of it. */
-export const menuFor = (rights, view) => MENU.map(([group, views]) => [group, views.filter((name) => areaOf(view) === name || !VIEWS[name].rights || VIEWS[name].rights.some((right) => rights.includes(right)))])
+export const MENU = [['Work', ['start', 'objects', 'series', 'diagrams', 'projects', 'calculation', 'scenarios', 'files']], ['Check', ['validation', 'review', 'differences', 'history', 'overview', 'context']], ['Manage', ['datasets', 'rules', 'permissions', 'settings']]]
+// [impl->dsn~ui-menu~3]
+/**
+ * The menu for the rights of a user and for the profiles of a dataset. The page that is open is always a part of it.
+ * @param profiles the addresses of the profiles
+ */
+export const menuFor = (rights, view, profiles = []) => MENU.map(([group, views]) => [group, views.filter((name) => {
+  const { rights: needed, profile } = VIEWS[name]
+  return areaOf(view) === name || (!needed || needed.some((right) => rights.includes(right))) && hasProfile(profiles, profile)
+})])
+export const hasProfile = (profiles, start) => !start || profiles.some((address) => address.startsWith(start))
 /** A page that the header shows. */
 export const HEADER = ['changes']
 export const areaOf = (view) => VIEWS[view].area ?? view

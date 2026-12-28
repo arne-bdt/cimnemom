@@ -249,17 +249,25 @@ export function readTerms(rows) {
     const key = row.item.value
     if (!terms.has(key)) {
       const kind = localName(row.kind.value)
-      terms.set(key, { kind: kind === 'Property' ? 'property' : kind === 'Class' ? 'class' : 'value', comment: readComment(row.comment?.value), profiles: [], isEnumeration: false,
+      terms.set(key, { kind: kind === 'Property' ? 'property' : kind === 'Class' ? 'class' : 'value', comments: new Map(), profiles: [], isEnumeration: false,
         datatype: localName(row.datatype?.value ?? ''), range: row.range?.value ?? '', parts: {} })
     }
     const term = terms.get(key)
     const profile = profileOf(row.graph.value)
     if (!term.profiles.includes(profile)) term.profiles.push(profile)
+    if (row.comment) term.comments.set(profile, readComment(row.comment.value))
     if (row.stereotype?.value.endsWith('#enumeration')) term.isEnumeration = true
     if (row.part) term.parts[row.part.value] ??= row.fixed.value
   }
-  return new Map([...terms].map(([key, { parts, ...term }]) => [key, { ...term, profiles: term.profiles.sort(compare), unit: unitOf(parts.unit, parts.multiplier, term.datatype) }]))
+  return new Map([...terms].map(([key, { parts, comments, ...term }]) => {
+    // Two profiles can describe the same property in different ways.
+    const descriptions = [...Map.groupBy([...comments.keys()].sort(compare), (profile) => comments.get(profile))].filter(([text]) => text).map(([text, profiles]) => ({ text, profiles }))
+    return [key, { ...term, descriptions, comment: descriptions[0]?.text ?? '', profiles: term.profiles.sort(compare), unit: unitOf(parts.unit, parts.multiplier, term.datatype) }]
+  }))
 }
+
+/** The description of a name in one profile. If this profile has none, the result is the first one of the others. */
+export const describe = (term, profile) => term?.descriptions.find(({ profiles }) => profiles.includes(profile))?.text ?? term?.comment ?? ''
 
 export const linkCountsQuery = (object, graphs) => `SELECT ?property (COUNT(DISTINCT ?s) AS ?count) WHERE {
   ${inGraphs(graphs, `?s ?property ${iri(object)}`)}

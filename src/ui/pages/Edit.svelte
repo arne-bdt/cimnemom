@@ -35,8 +35,8 @@
   const newObject = newIdentifier()
   let filter = $state('')
   let entered = $state.raw(new Map())
-  /** A new part already has the link to its object. The address contains the property and the object. */
-  const [linkProperty = '', linkTarget = ''] = $derived(selection.object ? [] : selection.with.split(' '))
+  /** A new part already has the link to its object, and a new target also its property. */
+  const given = $derived(selection.object ? [] : edit.readGiven(selection.with))
   let home = $state('')
   let problem = $state.raw(null)
   let isBusy = $state(false)
@@ -65,7 +65,7 @@
       const [choiceRows, findings, names, users, profileNames] = await Promise.all([
         enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
         wanted.object ? readFindings(now.base, context.report.commit, wanted.object, signal) : [],
-        readNames(context, [...new Set([...facts.filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value), ...wanted.object ? [] : wanted.with.split(' ').slice(1)])]),
+        readNames(context, [...new Set([...facts.filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value), ...wanted.object ? [] : edit.readGiven(wanted.with).map(({ value }) => value)])]),
         wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : [], readProfileNames(now, wanted)])
       await terms.load(all.map((field) => field.property))
       const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
@@ -86,13 +86,13 @@
   let selected = $state.raw(new Map())
   const objectWith = (result, target) => selected.get(target) ?? result.names.get(target)
   const formOf = (result) => {
-    const place = result.targets.find((item) => item.data === home)?.data ?? edit.defaultTarget(result.targets)
+    const place = result.targets.find((item) => item.data === (home || isNew && selection.graph))?.data ?? edit.defaultTarget(result.targets)
     const object = isNew ? newObject : selection.object
     const all = edit.sections({ ...result, home: place, isEditing: true })
     // Without the permission, an empty property has no use.
     const list = all.map((section) => section.isLocked ? { ...section, fields: section.fields.filter((field) => field.before.length) } : section)
     const keyOf = (section, field) => `${section.graph} ${field.property}`
-    const values = new Map([...isNew && linkTarget && list[0]?.fields.some((field) => field.property === linkProperty) ? [[`${place} ${linkProperty}`, [linkTarget]]] : [], ...entered])
+    const values = new Map([...isNew ? edit.givenInputs(given, list[0]) : [], ...entered])
     const inputOf = (section, field) => values.get(keyOf(section, field)) ?? (field.kind === 'link' ? field.before.map((value) => value.value) : field.before[0]?.value ?? '')
     const problems = new Map(list.flatMap((section) => section.fields.filter((field) => field.kind === 'value' && entered.has(keyOf(section, field)))
       .map((field) => [keyOf(section, field), edit.termsOf(field, inputOf(section, field)).filter((value) => !field.before.includes(value)).map((value) => edit.problemOf(value.value, field.datatype)).find(Boolean) ?? ''])

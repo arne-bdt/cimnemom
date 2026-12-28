@@ -206,6 +206,18 @@ export function formChanges(object, sectionList, entered, facts) {
 export const identityOf = (object, [home]) => (home?.fields ?? []).filter((field) => field.name === 'IdentifiedObject.mRID')
   .map((field) => ({ isAdded: true, graph: home.graph, subject: object, property: field.property, value: { type: 'literal', value: object.slice('urn:uuid:'.length) } }))
 
+// [impl->dsn~ui-series-connect~1]
+/** The values that a new object already has. The address contains pairs of a property and its value. */
+export function readGiven(text) {
+  const parts = text.split(' ')
+  return Array.from({ length: Math.floor(parts.length / 2) }, (_, i) => ({ property: parts[2 * i], value: parts[2 * i + 1] }))
+}
+/** The input of the form for these values. A property that the form does not contain has no input. */
+export const givenInputs = (given, home) => home ? given.flatMap(({ property, value }) => {
+  const field = home.fields.find((item) => item.property === property)
+  return field ? [[`${home.graph} ${property}`, field.kind === 'link' ? [value] : value]] : []
+}) : []
+
 export const inverse = (changes) => changes.map((change) => ({ ...change, isAdded: !change.isAdded }))
 
 const LOCAL = /^(.*[#/])([A-Za-z_][\w-]*(?:\.[\w-]+)*)$/

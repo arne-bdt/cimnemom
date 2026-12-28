@@ -9,7 +9,7 @@ Status: approved
 
 The page makes a readable name from the CIM name: `Switch.normalOpen` becomes "Normal open". Symbols from electrical engineering stay, for example `r` and `bch`. If two properties of one list get the same name, both also show their class.
 
-A name with a dotted line opens a card with the description from the schema. The card opens below the pointer, or if the user selects the name. The key Escape closes it. There is one card for the complete page, and the page reads the descriptions of all its names with one query.
+A name with a dotted line opens a card with the description from the schema. The card opens below the pointer, or if the user selects the name. The key Escape closes it. If profiles describe a name in different ways, the card shows each description with its profiles. The page of an object shows the description from the profile of the value. There is one card for the complete page, and the page reads the descriptions of all its names with one query.
 
 The [setting](settings.md#settings-in-the-service) `names` selects the readable names or the CIM names.
 

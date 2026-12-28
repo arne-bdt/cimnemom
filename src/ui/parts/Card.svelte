@@ -56,7 +56,8 @@
       onpointerenter={() => terms.stay()} onpointerleave={() => terms.leave()}>
       {#if card.iri}
         <p class="title">{term?.kind === 'value' ? choiceName(card.iri) : readable(card.iri)}</p>
-        <p>{term?.comment || 'The schemas of this dataset contain no description.'}</p>
+        {#each term?.descriptions ?? [] as { text, profiles } (text)}<p>{text}{#if term.descriptions.length > 1}{' '}<Profile of={profiles} isQuiet />{/if}</p>
+        {:else}<p>The schemas of this dataset contain no description.</p>{/each}
         <dl>
           {#if term?.unit}<dt>Unit</dt><dd>{term.unit.text}</dd>{/if}
           {#if term?.datatype || term?.range}<dt>Type</dt><dd>{term.datatype || localName(term.range)}</dd>{/if}

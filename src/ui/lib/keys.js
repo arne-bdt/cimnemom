@@ -27,6 +27,10 @@ export function keyProperties(properties, most = MOST) {
   return list.slice(0, most)
 }
 
+// [impl->dsn~ui-series-gaps~1]
+/** The property that tells if an object is in service. Without it in the schemas, no page has a filter for such objects. */
+export const serviceOf = (properties) => properties.find(({ property, kind }) => kind === 'booleans' && localName(property) === 'Equipment.inService')
+
 // [impl->dsn~ui-path~1]
 /** The properties that lead from an object to the object that contains it. The first one that exists applies. */
 const CONTAINERS = ['Equipment.EquipmentContainer', 'VoltageLevel.Substation', 'Bay.VoltageLevel', 'Substation.Region', 'SubGeographicalRegion.Region', 'Line.Region', 'PowerTransformerEnd.PowerTransformer', 'RatioTapChanger.TransformerEnd',

@@ -134,7 +134,9 @@
         }
         // Only the pages about objects need the classes. All of them share one request.
         let classes
-        next.schema = () => classes ??= Promise.all([query(next.base, version, CLASSES), query(next.base, version, MARKS), read(`${next.base}/schemas?${version}`)]).then(([rows, marks, schemas]) => Object.assign(readClasses(rows), { marks: readMarks(marks), schemas }))
+        let schemas
+        next.schemas = () => schemas ??= read(`${next.base}/schemas?${version}`).catch((error) => { schemas = undefined; throw error })
+        next.schema = () => classes ??= Promise.all([query(next.base, version, CLASSES), query(next.base, version, MARKS), next.schemas()]).then(([rows, marks, schemas]) => Object.assign(readClasses(rows), { marks: readMarks(marks), schemas }))
       }
       if (next.dataset) {
         terms.use(next, version)
@@ -183,6 +185,13 @@
   const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(data.base, selection) : null)
   const Page = $derived(files[`./pages/${view.page}.svelte`])
   const current = $derived(data && { ...selection, dataset: data.dataset })
+  /** Some entries of the menu need a profile. The page does not wait for the list. */
+  let profiles = $state.raw([])
+  $effect(() => {
+    const now = data
+    if (!now?.schemas || now.problem) { profiles = []; return }
+    now.schemas().then((list) => { if (data === now) profiles = list.flatMap(({ versions }) => versions ?? []) }, () => {})
+  })
   // [impl->dsn~ui-version-names~2]
   /** The titles of the projects and the change sets. The page does not wait for them. */
   let titles = $state.raw(NO_TITLES)
@@ -242,7 +251,7 @@
 {#if session?.notice}
 <Content><Notice text={session.notice} confirm={async () => { await confirmNotice(session.notice); reloads++ }} {logout} /></Content>
 {:else}
-<Menu {selection} {session} logout={() => logout().catch((error) => { problem = error })} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
+<Menu {selection} {session} {profiles} logout={() => logout().catch((error) => { problem = error })} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
 
 <Content>
   <div class="bar">

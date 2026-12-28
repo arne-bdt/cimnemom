@@ -66,6 +66,16 @@ GROUP BY ?graph ?object ?type ?container
 ORDER BY ?type ?name
 LIMIT ${limit}`
 
+/** The links from a container of equipment to its region */
+const REGIONS = ['Substation.Region', 'Line.Region', 'DCLine.Region']
+// [impl->dsn~ui-series-gaps~1]
+/** The path from equipment to its region. Without the classes for it, the text is empty. */
+export function regionPath(classes) {
+  const spaces = namespaces(classes).filter((namespace) => classes.has(`${namespace}Substation`))
+  const any = (names) => `(${spaces.flatMap((namespace) => names.map((name) => iri(namespace + name))).join('|')})`
+  return spaces.length ? `${any(['Equipment.EquipmentContainer'])}/${any(INNER)}*/${any(REGIONS)}` : ''
+}
+
 const compare = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
 const order = (type) => (CONTAINERS.indexOf(localName(type)) + CONTAINERS.length + 1) % (CONTAINERS.length + 1)
 

@@ -7,7 +7,7 @@
   import { ofProperty, readFindings } from '../lib/findings.js'
   import { NECESSARY_LINKS, possibleParts, readLinks } from '../lib/parts.js'
   import { namesOfProperties, readable } from '../lib/names.js'
-  import { factsQuery, linkCountsQuery, linksQuery, readFacts } from '../lib/objects.js'
+  import { describe, factsQuery, linkCountsQuery, linksQuery, readFacts } from '../lib/objects.js'
   import { findBaseVoltage, needsVoltage, perUnit } from '../lib/perunit.js'
   import { BASE_POWER, settingOf } from '../lib/settings.js'
   import { useTerms } from '../lib/terms.svelte.js'
@@ -15,6 +15,7 @@
   import { isContainer } from '@cimnemom/hierarchy'
   import { localName, sourcesOf } from '@cimnemom/cim'
   import { branchOf, isEdit } from '../lib/session.js'
+  import { readSeriesOf, isWhole } from '../lib/series.js'
   import { openContext, readNames, readProfileNames } from '../lib/view.js'
   import Copy from '../parts/Copy.svelte'
   import Findings from '../parts/Findings.svelte'
@@ -48,14 +49,14 @@
         .sort((a, b) => localName(a.property).localeCompare(localName(b.property), 'en'))
       const iris = [...new Set([...factRows.filter((row) => row.value.type === 'uri').map((row) => row.value.value), ...linkRows.filter((row) => row.s.type === 'uri').map((row) => row.s.value)])]
       const isUsedBy = (name) => users.some((item) => localName(item.property) === name)
-      const [names, findings, places, links, external, profileNames] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
+      const [names, findings, places, links, external, profileNames, series] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, wanted.object, signal),
         isUsedBy('DiagramObject.IdentifiedObject') ? Promise.all(sourcesOf(classes, graphs, 'DiagramObject').map((source) => ask(placesQuery(source, wanted.object)))) : [],
-        isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject), readProfileNames(now, wanted)])
+        isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject), readProfileNames(now, wanted), readSeriesOf(context, wanted.object)])
       const results = new Set(now.entries.filter((entry) => entry.result).map((entry) => entry.data.data))
-      await terms.load([...new Set(factRows.map((row) => row.property.value))])
+      await terms.load([...new Set([...factRows.map((row) => row.property.value), ...series.map(({ property }) => property)])].filter(Boolean))
       const voltage = factRows.some((row) => needsVoltage(terms.get(row.property.value)?.unit)) ? await findBaseVoltage(factRows, ask, graphs) : null
       title = object.name || names.get(wanted.object)?.label || localName(wanted.object)
-      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, changeable(withFirstData(report.models, now.entries, classes)).filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage, profileNames,
+      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, changeable(withFirstData(report.models, now.entries, classes)).filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage, profileNames, series,
         diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })
@@ -64,7 +65,7 @@
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
 
 <Loader {load} title="The object did not load">
-  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external, voltage, profileNames })}
+  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external, voltage, profileNames, series })}
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
@@ -108,10 +109,20 @@
           {#each group.properties as item (item.property)}
             <tr><th scope="row"><Term iri={item.property} name={labels.get(item.property)} /></th><td><Profile of={group.profile} /></td>
               <td class="text"><Values values={item.values} property={item.property} {names} {selection} hasTypes />{@render relative(item)}<Findings findings={ofProperty(findings, item.property)} {selection} /></td>
-              <td class="text"><div class="short">{terms.get(item.property)?.comment ?? ''}</div></td></tr>
+              <td class="text"><div class="short">{describe(terms.get(item.property), group.profile)}</div></td></tr>
           {/each}
         </Table></div>
       {/each}
+      {#if series.length}
+        <h2>Values from series</h2>
+        <Table label="Values from series" columns={['Series', 'Property', 'Profile', 'Group', { text: 'Share in %', isNumber: true }, { text: 'Sum of all shares in %', isNumber: true }, 'Target']}>
+          {#each series as item (`${item.target} ${item.series} ${item.property}`)}
+            <tr><th scope="row">{#if item.series}<ObjectLink {selection} object={{ iri: item.series, name: item.name }} />{:else}–{/if}</th><td>{#if item.property}<Term iri={item.property} name={labels.get(item.property)} />{:else}–{/if}</td><td><Profile of={item.profile} /></td><td>{item.group || '–'}</td>
+              <td class="number">{item.share ?? '–'}</td><td class="number">{#if item.sum !== null && !isWhole(item.sum / 100)}<span class={['mark', item.sum > 100 ? 'missing' : 'outdated']} title="The sum of all shares is usually 100 %.">{item.sum > 100 ? '✖' : '▲'}</span>{' '}{/if}{item.sum ?? '–'}</td>
+              <td><ObjectLink {selection} object={{ iri: item.target, name: '' }} text="Show the target" /></td></tr>
+          {/each}
+        </Table>
+      {/if}
       <details><summary>Origin of the values</summary>
         <ul>{#each object.groups as group (group.graph)}<li><Profile of={group.profile} />{' '}{group.isHome ? 'creates this object' : 'adds more values'}: <code>{group.graph}</code></li>{/each}</ul></details>
     {/if}

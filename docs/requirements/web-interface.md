@@ -10,6 +10,7 @@ More requirements of the web interface:
 - [History and Undo](web-interface-history.md)
 - [Pages for the Validation](web-interface-validation.md)
 - [Diagrams and Map](web-interface-diagrams.md)
+- [Page for Time Series](web-interface-series.md)
 - [Settings of the Users](settings.md)
 
 ### Web Interface in the Browser

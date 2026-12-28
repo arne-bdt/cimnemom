@@ -151,6 +151,13 @@ describe('the facts of an object', () => {
     expect(result.get(`${CIM}Kind.a`).kind).toBe('value')
     expect(result.get(`${CIM}n`).comment).toBe('<EU>')
   })
+  it('keep the description of each profile', () => {
+    const name = (profile, text) => ({ item: uri(NAME), kind: uri('http://www.w3.org/1999/02/22-rdf-syntax-ns#Property'), graph: uri(`cgmes:schema:${profile}`), ...text && { comment: literal(text) } })
+    const term = objects.readTerms([name('TSM', 'The name of the series.'), name('SSH', 'Any text.'), name('EQ', 'Any text.'), name('TP')]).get(NAME)
+    expect(term.descriptions).toEqual([{ text: 'Any text.', profiles: ['EQ', 'SSH'] }, { text: 'The name of the series.', profiles: ['TSM'] }])
+    expect(['EQ', 'TSM', 'TP'].map((profile) => objects.describe(term, profile))).toEqual(['Any text.', 'The name of the series.', 'Any text.'])
+    expect(objects.describe(undefined, 'EQ')).toBe('')
+  })
 })
 
 // [utest->dsn~ui-changes~2]

@@ -1,6 +1,6 @@
 # Design: Web Interface
 
-The code is in `src/ui`. The web interface uses the same HTTP interfaces as other clients. For objects, it uses SPARQL. Thus each user can do the same queries in a different program. The pages contain no list of classes or profiles: all of this information comes from the schemas of the dataset. There are two exceptions. A list proposes the [usual columns](web-interface-names.md#usual-columns). The [packages for the views](web-interface-diagrams.md#packages-for-the-views) know some classes, and their contracts name them.
+The code is in `src/ui`. The web interface uses the same HTTP interfaces as other clients. For objects, it uses SPARQL. Thus each user can do the same queries in a different program. The pages contain no list of classes or profiles: all of this information comes from the schemas of the dataset. There are three exceptions. A list proposes the [usual columns](web-interface-names.md#usual-columns). The [packages for the views](web-interface-diagrams.md#packages-for-the-views) know some classes, and their contracts name them. The [page for time series](web-interface-series.md) knows the profile that cimnemom supplies.
 
 More designs of the web interface:
 
@@ -10,6 +10,7 @@ More designs of the web interface:
 - [History and Undo](web-interface-history.md)
 - [Pages for the Validation](web-interface-validation.md)
 - [Diagrams and Map](web-interface-diagrams.md)
+- [Page for Time Series](web-interface-series.md)
 - [Settings of the Users](settings.md)
 
 ### Delivery of the Web Interface
@@ -275,7 +276,7 @@ Covers:
 Needs: impl, utest
 
 ### Entries of the Menu
-`dsn~ui-menu~2`
+`dsn~ui-menu~3`
 
 Status: approved
 
@@ -286,7 +287,7 @@ The [list of the pages](#menu-help-and-search) contains the rights for which a p
 | Calculations | Edit |
 | Datasets and branches, Rules | Edit or Configure |
 
-All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
+The page "Time series" is visible only if the dataset contains the [profile for the mapping](web-interface-series.md). All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
 
 Some entries have more than one page. Links above the content connect these pages:
 

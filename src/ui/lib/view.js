@@ -25,7 +25,7 @@ export function readProfileNames(data, selection) {
 
 const BLOCK = 200
 /** Small queries, thus one address or one time limit is not a problem. */
-async function inBlocks(context, iris, sparql) {
+export async function inBlocks(context, iris, sparql) {
   const blocks = []
   for (let start = 0; start < iris.length; start += BLOCK) blocks.push(iris.slice(start, start + BLOCK))
   const answers = await inParallel(blocks.map((block) => () => context.ask(sparql(block, context.graphs, context.classes))), () => {}, 6)
