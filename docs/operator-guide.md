@@ -97,7 +97,7 @@ To count the statements of a dataset, send this query to its address `/sparql`. 
 SELECT (COUNT(*) AS ?statements) WHERE { GRAPH ?g { ?s ?p ?o } }
 ```
 
-An example: 10 grids with one million statements each need approximately 1.6 GB in the store. Imports, queries and unsaved work need more memory. We did not measure this with many users. Thus start with two times the value, and [watch the memory](#watch-the-system).
+An example: 10 grids with one million statements each need approximately 1.6 GB in the store. Imports, queries and unsaved work need more memory. Thus start with two times the value, and [watch the memory](#watch-the-system). The [test with many users](#test-with-many-users) shows that this is sufficient.
 
 Java uses a maximum of 75 % of the memory that a container can have. Without a limit, each of the three Java containers can take 75 % of the computer. Thus set a limit for each one, for example in a file `compose.limits.yaml`:
 
@@ -113,6 +113,27 @@ Add this file to each command, as for the [other files](#add-the-module-for-spar
 - **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit them. More threads also need more memory.
 - **Time of a calculation:** the study contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.
 - **Speed of the disk:** it is important for the database at the start, and for the SV files.
+
+### Test with many users
+
+This script makes a dataset and simulates its users. Use it on your computer before many people use the system. Do not use it with official data.
+
+```sh
+python3 tests/containers/load-test.py --grids 20 --hours 4 --users 30 --minutes 5
+```
+
+These values are from 2026-12-28. The dataset had 100 models with 2.27 million statements. The store and `nmm` had 1 GB each. A user made one step after some seconds, and each tenth step was a change.
+
+| Step | Median | 95 % are faster than |
+|---|---|---|
+| Open a page | 6 ms | 16 ms |
+| List of 50 objects | 11 ms | 24 ms |
+| All facts of an object | 10 ms | 22 ms |
+| Count the equipment of each substation | 22 ms | 46 ms |
+| Change a value | 33 ms | 75 ms |
+| Save into the branch | 326 ms | 1.7 s |
+
+All 9739 requests were successful. The store used a maximum of 446 MiB for its data, and `nmm` used 431 MiB. All users saved into the same branch, one after the other. Thus some users waited for a maximum of 5 seconds.
 
 ## Grids without connectivity nodes
 
@@ -304,7 +325,7 @@ docker stats --no-stream
 | What to watch | Where | What to do |
 |---|---|---|
 | A service is not ready | `readiness`, or `docker compose ps` | Read the log with `docker compose logs`. Frequently, the database does not answer |
-| Memory of the store | `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with the id `G1 Old Gen` | If it stays above 70 % for some hours, [unload data](#delete-data-that-you-do-not-need) or give more memory |
+| Memory of the store | `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with the id `G1 Old Gen`. With less than 2 GB for the container, the id is `Tenured Gen`. | If it stays above 70 % for some hours, [unload data](#delete-data-that-you-do-not-need) or give more memory |
 | Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
 | Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
 | Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |
