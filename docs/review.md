@@ -308,6 +308,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R577 | 2026-12-28 | The address of a new object can contain more than one value and the working data. | Before this, it contained only one link. "Connect" needs the object, the property and the profile. | `dsn~ui-series-connect~1` |
 | R578 | 2026-12-28 | The queries connect the data of the same authority. They do not search in all graphs. | With 20 grids, the coverage was visible after 4 seconds instead of 10. | `dsn~ui-series-coverage~1` |
 | R579 | 2026-12-28 | A card shows each different description of a name with its profiles. The page of an object uses the description from the profile of the value. | After an administrator added `TSM`, the name of a load had the description of a provider. | `dsn~ui-terms~1` |
+| R595 | 2026-12-28 | The manual explains the mapping of time series, and tells that the import of values does not exist yet. | A user finds the new page in the menu and needs its purpose. | [Manual](../src/book/work-with-cimnemom.md) |
 
 ## Questions
 

@@ -153,6 +153,32 @@ And how does the grid look on a certain day? Enter a date below "Future grid" an
 
 The server deletes this grid after some time. If you need it longer, use "Keep this grid": it gets a branch and a scenario time of its own. Then you can calculate it and send it to somebody, like any other model.
 
+## Connect the grid with time series
+
+*The problem: the forecast calls it `PLAN.NORTH.P`, the grid calls it G1, and only one colleague knows that they belong together.*
+
+Plans, forecasts and measurements are usually in a different database. Their series have names of their own. A **mapping** writes down which series belongs to which value in the grid. It is normal data in cimnemom, with the keyword `TSM`. So you edit it, review it and see its history, like a line or a load.
+
+A model administrator prepares this once. On the page "Datasets and branches", there is a line for `TSM` below "Profiles from cimnemom". One button adds the profile and its rules. After that, the menu has the page "Time series".
+
+A mapping has three types of objects:
+
+| Object | What it tells | Example |
+|---|---|---|
+| Provider | Which system has the series | `PLANS`, in the group `forecast` |
+| Series | The exact name in this system | `PLAN.NORTH.P` |
+| Target | Which property of which object gets the value | The active power of G1 |
+
+A target can take a part of a series. If one plan is for a power plant with two equal machines, each machine gets the share 0.5. The factor changes the unit or the sign. A plan with positive numbers for generation needs the factor −1, because in CIM [generation is negative](./numbers#the-sign-is-a-direction).
+
+The page "Time series" then asks the useful questions. What is wrong? A series with shares of 0.5 and 0.4 loses a tenth of its power. What is missing? For each type, you see how many objects have a series, and how much power has none. Select a line, and the largest gap is at the top. "Connect" opens a new target for it.
+
+An object without a series is not always an error. But a machine with 500 MW that nobody planned is worth a question.
+
+::: info Not complete yet
+cimnemom does not read the values from the other database yet. Today, the mapping is documentation that a computer can examine.
+:::
+
 ## Try something without a risk
 
 *The problem: "what if" questions need many changes that nobody wants to keep.*
