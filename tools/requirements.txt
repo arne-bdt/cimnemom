@@ -1,0 +1,2 @@
+# Only for "python tools/coverage_report.py run python". The form without compiled code operates with each version of Python.
+coverage==7.18.1 --hash=sha256:486a562b751ef2c6126841d18bfdea0b74ad499ddebf2ed9b0ed229102f85610

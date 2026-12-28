@@ -1,0 +1,20 @@
+{
+  "java": {
+    "src/core": {"lines": 93, "branches": 88},
+    "src/store": {"lines": 94, "branches": 86},
+    "src/nmm": {"lines": 92, "branches": 81},
+    "src/powsybl": {"lines": 91, "branches": 80}
+  },
+  "javascript": {
+    "src/book": {"lines": 92, "branches": 82},
+    "src/ui/lib": {"lines": 88, "branches": 81},
+    "src/ui/packages": {"lines": 94, "branches": 76}
+  },
+  "python": {
+    "tools": {"lines": 50, "branches": 51},
+    "src/security": {"lines": 0, "branches": 0}
+  },
+  "julia": {
+    "src/sparlectra": {"lines": 94}
+  }
+}

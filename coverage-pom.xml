@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.arne-bdt</groupId>
+    <artifactId>cimnemom</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>pom.xml</relativePath>
+  </parent>
+  <artifactId>cimnemom-coverage</artifactId>
+  <packaging>pom</packaging>
+  <description>One report about the test coverage of all Java modules. Only the Maven profile "coverage" uses it.</description>
+
+  <properties>
+    <module>coverage</module>
+  </properties>
+
+  <!-- The report contains only modules with the scope "compile". The tests of one module also use the code of other modules. -->
+  <dependencies>
+    <dependency>
+      <groupId>io.github.arne-bdt</groupId>
+      <artifactId>cimnemom-core</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.arne-bdt</groupId>
+      <artifactId>cimnemom-store</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.arne-bdt</groupId>
+      <artifactId>cimnemom-nmm</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.arne-bdt</groupId>
+      <artifactId>cimnemom-powsybl</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>report</id>
+            <phase>test</phase>
+            <goals><goal>report-aggregate</goal></goals>
+            <configuration>
+              <!-- JaCoCo searches these files only below the directory of this POM. Thus it is not in src. -->
+              <dataFileIncludes>dist/*/jacoco.exec</dataFileIncludes>
+              <outputDirectory>${root}/dist/coverage/java</outputDirectory>
+              <formats>XML,HTML</formats>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

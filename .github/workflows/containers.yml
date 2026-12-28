@@ -65,8 +65,12 @@ jobs:
       - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
       - run: docker compose build
       # The image contains Julia and all libraries. Thus the unit tests use it.
-      - run: docker run --rm --volume "$PWD/tests/sparlectra:/tests:ro" --entrypoint julia cimnemom-sparlectra --startup-file=no --project=/app --threads=3,1 /tests/runtests.jl
+      # The user of the image writes the coverage. This user does not exist outside the container.
+      - run: mkdir -p dist/coverage/julia && chmod 777 dist/coverage/julia
+      - run: docker run --rm --volume "$PWD/tests/sparlectra:/tests:ro" --volume "$PWD/dist/coverage/julia:/coverage" --entrypoint julia cimnemom-sparlectra --startup-file=no --project=/app --threads=3,1 --code-coverage=@/app/src --code-coverage=/coverage/lcov.info /tests/runtests.jl
       - run: docker compose up --detach --wait
       - run: python3 tests/containers/compare-modules.py
+      - if: ${{ !cancelled() }}
+        run: python3 tools/coverage_report.py check julia
       - if: failure()
         run: docker compose logs

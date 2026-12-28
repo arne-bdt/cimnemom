@@ -20,9 +20,17 @@ jobs:
           java-version: "25"
           cache: maven
       - run: npm ci
-      - run: npm test
-      - run: mvn -B -q test
+      - run: npm run test:coverage
+      - run: mvn -B -q test -Pcoverage
       - run: npm run test:jena
       - run: npm run book:build
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+      # The other tests also run if the coverage is too low. The job summary shows the table.
+      - if: ${{ !cancelled() }}
+        run: python3 tools/coverage_report.py check java javascript
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: dist/coverage

@@ -29,6 +29,7 @@
     <jelly.version>4.1.0</jelly.version>
     <powsybl.version>7.5.1</powsybl.version>
     <powsybl.loadflow.version>3.0.2</powsybl.loadflow.version>
+    <jacoco.version>0.8.16</jacoco.version>
     <zstd.version>1.6.0-3</zstd.version>
     <!-- Each module has its sources in src/MODULE and its tests in tests/MODULE. -->
     <root>${maven.multiModuleProjectDirectory}</root>
@@ -140,4 +141,32 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <!-- "mvn test -Pcoverage" also measures the test coverage. The normal build does not need this. -->
+      <id>coverage</id>
+      <modules>
+        <module>coverage-pom.xml</module>
+      </modules>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.jacoco</groupId>
+            <artifactId>jacoco-maven-plugin</artifactId>
+            <version>${jacoco.version}</version>
+            <executions>
+              <execution>
+                <!-- It sets the property argLine, which Surefire uses. -->
+                <goals><goal>prepare-agent</goal></goals>
+                <configuration>
+                  <includes><include>io.github.arnebdt.*</include></includes>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

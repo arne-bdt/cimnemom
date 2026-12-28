@@ -8,6 +8,7 @@
   },
   "scripts": {
     "test": "vitest run --dir tests --exclude \"**/browser/**\" --exclude \"**/jena/**\"",
+    "test:coverage": "npm test -- --coverage",
     "book:dev": "vitepress dev src/book",
     "book:build": "vitepress build src/book",
     "book:preview": "node tests/book/preview.js",
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
