@@ -183,6 +183,24 @@ class MixedGridsTest {
         }
     }
 
+    /** Two grids that have only their boundary in common. A grid from CGMES 2.4.15 has this form. */
+    @Test
+    void theResultOfTwoGridsWithoutConnectivityNodesIsComplete() throws Exception {
+        var files = CgmesConformity3Catalog.microGridBaseCaseAssembled().dataSource();
+        var complete = SERVICES.datasetWith(files, ".*(EQ|SSH|TP).*xml");
+        var branches = SERVICES.datasetWith(files, ".*(EQ|SSH|TP).*xml");
+        change(branches, ELIA, WITHOUT_NODES);
+        change(branches, TENNET, WITHOUT_NODES);
+        var loaded = service(branches).load(ALL);
+        assertThat(loaded.network().getTieLineCount()).isPositive();
+        assertSame(flows(loaded.network()), flows(service(complete).load(ALL).network()));
+        service(branches).sendResults(loaded, ELIA, "Power flow");
+
+        assertThat(count(branches, "?flow a cim:SvPowerFlow")).isPositive();
+        assertThat(count(branches, "?flow a cim:SvPowerFlow FILTER NOT EXISTS { ?flow cim:SvPowerFlow.Terminal ?t }")).as("flows without a terminal").isZero();
+        assertThat(count(branches, "?t cim:Terminal.TopologicalNode ?node FILTER NOT EXISTS { ?v cim:SvVoltage.TopologicalNode ?node }")).as("terminals without a voltage").isZero();
+    }
+
     /** One incorrect terminal in a grid with connectivity nodes has large effects. Thus the message must name it. */
     @Test
     void anErrorNamesTheTerminalWithoutAConnectivityNode() throws Exception {

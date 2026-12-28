@@ -52,6 +52,7 @@ function load(cache::Cache, service::Service, selection::Selection)
     for (model, objects) in graphs
         store = add!(store, objects, model.data, Symbol(model.profile), model.authority)
     end
+    connect_boundaries!(store)
     nodes = calculate_topology!(store)
     grids = filter(is_grid, models)
     used = [link(model) for model in grids if model.profile in ("EQ", "SSH") || model in changing]

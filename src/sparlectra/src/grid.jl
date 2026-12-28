@@ -6,7 +6,7 @@ using ..Jelly
 using SparlectraAdapters.CGMESImporter: CGMESFileInfo, CGMESMultiRefs, CGMESStore, CIMObject, _ElementName, _property_key!
 import UUIDs
 
-export Problem, add!, calculate_topology!, identifier, is_input, overlay, read_objects, store_of
+export Problem, add!, calculate_topology!, connect_boundaries!, identifier, is_input, overlay, read_objects, store_of
 
 "An error that a user can understand"
 struct Problem <: Exception
@@ -208,6 +208,19 @@ function calculate_topology!(store::CGMESStore)
         node === nothing || (own!(store, object).refs[:TopologicalNode] = node)
     end
     return result
+end
+
+"""
+A terminal without a connectivity node gets the node of a boundary if both have the same topological node.
+Sparlectra finds the two sides of a boundary with this node. Without it, the injections of both sides stay in the network.
+"""
+function connect_boundaries!(store::CGMESStore)
+    nodes = Dict(node.refs[:TopologicalNode] => node.mrid for node in objects_of(store, :ConnectivityNode) if node.mrid in store.boundary && haskey(node.refs, :TopologicalNode))
+    for terminal in collect(objects_of(store, :Terminal))
+        haskey(terminal.refs, :ConnectivityNode) && continue
+        node = get(nodes, get(terminal.refs, :TopologicalNode, ""), nothing)
+        node === nothing || (own!(store, terminal).refs[:ConnectivityNode] = node)
+    end
 end
 
 const NAMESPACE = UUIDs.UUID("5f0b4f4e-6d0c-5d63-9d0e-5a7c5f1c3f57")

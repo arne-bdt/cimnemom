@@ -41,8 +41,9 @@ record GivenTopology(Map<Node, Node> nodes, List<String> open, boolean isComplet
      *
      * @param names   the nodes of the input for each node of PowSyBl
      * @param without the objects that are not in the calculated topology
+     * @param unused  the nodes of PowSyBl without a terminal in the grid
      */
-    record Translation(Map<Node, Set<Node>> names, Set<Node> without) {
+    record Translation(Map<Node, Set<Node>> names, Set<Node> without, Set<Node> unused) {
 
         /** The calculated topology, only with the terminals that have no node in the input. */
         List<Triple> topology(List<Triple> calculated) {
@@ -59,12 +60,12 @@ record GivenTopology(Map<Node, Node> nodes, List<String> open, boolean isComplet
                 var voltage = triples.stream().filter(triple -> triple.getPredicate().getURI().endsWith("SvVoltage." + NODE)).map(Triple::getObject).findFirst().orElse(null);
                 if (voltage == null) {
                     // An island has many nodes.
-                    triples.stream().filter(triple -> !isUnknown(triple.getObject())).forEach(triple -> {
+                    triples.stream().filter(triple -> !unused.contains(triple.getObject())).forEach(triple -> {
                         var others = names.getOrDefault(triple.getObject(), Set.of(triple.getObject())).stream();
                         (triple.getPredicate().getURI().endsWith("." + NODE + "s") ? others : others.limit(1))
                                 .forEach(other -> result.add(Triple.create(subject, triple.getPredicate(), other)));
                     });
-                } else if (!isUnknown(voltage)) {
+                } else if (!unused.contains(voltage)) {
                     // More than one node of the input can be the same node for PowSyBl. Each of them gets the voltage.
                     boolean isFirst = true;
                     for (var other : names.getOrDefault(voltage, Set.of(voltage))) {
@@ -75,11 +76,6 @@ record GivenTopology(Map<Node, Node> nodes, List<String> open, boolean isComplet
                 }
             });
             return result;
-        }
-
-        /** Test if a node of PowSyBl has no terminal in the grid. */
-        private boolean isUnknown(Node node) {
-            return without.contains(node) && !names.containsKey(node);
         }
     }
 
@@ -92,11 +88,17 @@ record GivenTopology(Map<Node, Node> nodes, List<String> open, boolean isComplet
         var links = calculated.stream().filter(triple -> triple.getPredicate().getURI().endsWith("." + NODE) || triple.getPredicate().getURI().endsWith(".DC" + NODE)).toList();
         var names = new HashMap<Node, Set<Node>>();
         var places = new HashMap<Node, Node>();
+        // At a boundary, PowSyBl uses the node of the input.
+        var kept = new HashSet<Node>();
         // A terminal without a connection is not at the node, but PowSyBl gives a node to it.
         for (var isConnected : List.of(true, false)) {
             for (var link : links) {
                 var given = nodes.get(link.getSubject());
-                if (given == null || given.equals(link.getObject()) || isConnected == (out.contains(link.getSubject()) || !isConnected(link.getSubject(), operating))) {
+                if (given != null && given.equals(link.getObject())) {
+                    kept.add(given);
+                    continue;
+                }
+                if (given == null || isConnected == (out.contains(link.getSubject()) || !isConnected(link.getSubject(), operating))) {
                     continue;
                 }
                 var place = places.putIfAbsent(given, link.getObject());
@@ -111,9 +113,15 @@ record GivenTopology(Map<Node, Node> nodes, List<String> open, boolean isComplet
         var without = new HashSet<>(nodes.keySet());
         var needed = new HashSet<Node>();
         links.stream().filter(link -> !without.contains(link.getSubject())).forEach(link -> needed.add(link.getObject()));
+        var unused = new HashSet<Node>();
         calculated.stream().filter(triple -> triple.getPredicate().equals(RDF.type.asNode()) && triple.getObject().getURI().endsWith(NODE)).map(Triple::getSubject)
-                .filter(node -> names.containsKey(node) || !needed.contains(node)).forEach(without::add);
-        return new Translation(names, without);
+                .filter(node -> names.containsKey(node) || !needed.contains(node)).forEach(node -> {
+                    without.add(node);
+                    if (!names.containsKey(node) && !kept.contains(node)) {
+                        unused.add(node);
+                    }
+                });
+        return new Translation(names, without, unused);
     }
 
     private static boolean isConnected(Node terminal, Collection<Graph> operating) {

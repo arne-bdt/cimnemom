@@ -12,7 +12,7 @@ The module asks for the models of the context. Then it reads each graph of EQ, S
 
 - **Memory:** the equipment of the last two grids stays in memory. The key contains the exact links to the data. SSH comes from the server for each calculation.
 - **Topology:** if a terminal has no connectivity node, the TP model is an input. Without this model, the calculation fails. In all other cases, the module ignores the TP model and calculates the nodes from the switches.
-- **Boundary:** a boundary of CGMES 3.0 contains no nominal voltage. The module then uses the voltage of the connected equipment.
+- **Boundary:** a boundary of CGMES 3.0 contains no nominal voltage. The module then uses the voltage of the connected equipment. If a terminal has no connectivity node, it gets the node of the boundary with the same topological node. With this node, Sparlectra finds the two sides of a boundary.
 - **Identifiers:** the identifier of a new node depends on its connectivity nodes. Thus the same grid always gives the same nodes.
 
 Covers:

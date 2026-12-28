@@ -198,7 +198,7 @@ The class also applies if no terminal has a connectivity node, but PowSyBl finds
 
 PowSyBl makes its own nodes for the complete network. The class `GivenTopology` corrects its results:
 
-- **Authorities with an input topology:** the voltages refer to the nodes of the input. If PowSyBl joins two of these nodes, each one gets the voltage. The module writes no topology for these authorities.
+- **Authorities with an input topology:** the voltages refer to the nodes of the input. If PowSyBl joins two of these nodes, each one gets the voltage. The nodes of a boundary also get their voltage, and each flow keeps its terminal. The module writes no topology for these authorities.
 - **All other authorities:** the TP model contains only their terminals and nodes.
 
 The module returns an error in these cases:

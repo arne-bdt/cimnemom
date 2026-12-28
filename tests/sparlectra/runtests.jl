@@ -481,6 +481,24 @@ Logging.with_logger(Logging.NullLogger()) do
         end
     end
 
+    @testset "Boundary of a grid without connectivity nodes" begin
+        # [utest->dsn~sparlectra-data~1]
+        # A line of each grid ends at the node X of the boundary. Only the topology tells this.
+        data = Grid.store_of()
+        for (profile, table) in ((:EQ_BD, [("X", "ConnectivityNode"), ("Y", "ConnectivityNode")]),
+            (:EQ, [("A", "Terminal"), ("B", "Terminal"), ("C", "Terminal"), ("D", "Terminal", "Terminal.ConnectivityNode" => :Y), ("Inner", "ConnectivityNode")]),
+            (:TP, [("X", "ConnectivityNode", "ConnectivityNode.TopologicalNode" => :TX); ("Inner", "ConnectivityNode", "ConnectivityNode.TopologicalNode" => :TC);
+                [(name, "Terminal", "Terminal.TopologicalNode" => node) for (name, node) in (("A", :TX), ("B", :TX), ("C", :TC), ("D", :TX))]]))
+            data = Grid.add!(data, Grid.read_objects(Example.document(table), string(profile)), string(profile), profile, Example.AUTHORITY)
+        end
+        Grid.connect_boundaries!(data)
+        expected(name) = string('_', Example.mrid(name))
+        node(name) = get(data.objects[expected(name)].refs, :ConnectivityNode, nothing)
+        @test node("A") == node("B") == expected("X")
+        @test node("C") === nothing
+        @test node("D") == expected("Y")
+    end
+
     @testset "Errors and stop" begin
         # [utest->dsn~calculation-module-interface~7]
         input = Example.document(Example.EQUIPMENT; change = line -> line[2] == "ConnectivityNode" ? nothing : line[2] == "Terminal" ? line[[1:3; 5]] : line)
