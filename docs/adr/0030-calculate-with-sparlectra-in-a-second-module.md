@@ -84,17 +84,21 @@ For ReliCapGrid Espheim, no module finds a solution with the usual parameters. T
 
 ### Comparison of the speed
 
-The script `tests/containers/measure-modules.py` measures both modules through the service. These values are preliminary, because other programs used the computer at the same time. They are also from before the [corrections](#differences-with-two-grids). At that time, the PowSyBl module used a cache that gave [wrong results](../design/power-flow.md#powsybl-networks-in-memory). Without it, a repeated power flow of a large grid is approximately 0.3 s slower. Thus the script must run again before a comparison. Each module had three threads. The grid is Svedala. The scenario times have different loads.
+The script `tests/containers/measure-modules.py` measures both modules through the service. The values are from 2026-12-28, after the [corrections](#differences-with-two-grids). No other test used the computer, a laptop with six cores. Each module had four threads. The grid is Svedala, and the scenario times have different loads. The table contains the second of two measurements. The first one gave similar values, except for the first power flow of PowSyBl, which needed 6.7 s.
 
 | Measurement | PowSyBl | Sparlectra |
 |---|---|---|
-| First power flow after the start | 4.6 s | 3.4 s |
-| Next power flow with different loads, median of 5 | 0.50 s | 0.43 s |
-| Same power flow again without a change, median of 5 | 0.28 s | 0.40 s |
-| 24 times | 5.0 s | 3.9 s |
-| 96 times | 10.7 s | 15.1 s |
-| All outages | 1.8 s | 6.0 s |
-| Largest memory | 1544 MiB | 494 MiB |
+| First power flow after the start | 4.5 s | 2.8 s |
+| Next power flow with different loads, median of 5 | 0.49 s | 0.42 s |
+| Same power flow again without a change, median of 5 | 0.24 s | 0.41 s |
+| 24 times | 4.5 s | 3.4 s |
+| 96 times | 10.1 s | 12.8 s |
+| All outages | 1.4 s | 6.5 s |
+| Largest memory | 1534 MiB | 550 MiB |
+
+For one power flow, the two modules have almost the same speed. PowSyBl is more than four times faster for outages, and Sparlectra needs approximately a third of the memory. The measurement of a [larger grid](../review.md#questions) is open.
+
+Both modules find the same 55 outages with a problem. Sparlectra examines nine more lines. These lines have a connection at only one end, thus PowSyBl does not let them fail.
 
 If no value changed, PowSyBl returns its last result and calculates nothing. Sparlectra always calculates. Thus that row does not compare the same work.
 

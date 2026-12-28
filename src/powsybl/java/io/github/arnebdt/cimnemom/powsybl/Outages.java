@@ -114,7 +114,7 @@ final class Outages {
         var problems = outages.stream().filter(Outage::isProblem).sorted(Comparator.comparing((Outage item) -> item.status() == Status.SOLVED)
                 .thenComparing(item -> -item.loading()).thenComparing(item -> -item.lostLoad()).thenComparing(item -> -item.count()).thenComparing(Outage::name)).toList();
         return new Report(problems.stream().limit(MAXIMUM).toList(), List.of(
-                value("Examined outages", outages.size()),
+                value("Examined outages", elements.size()),
                 value("Outages with a problem", problems.size()),
                 value("Outages without a solution", problems.stream().filter(item -> item.status() == Status.NO_SOLUTION).count()),
                 value("Outages with violated limits", problems.stream().filter(item -> item.count() > 0).count()),
