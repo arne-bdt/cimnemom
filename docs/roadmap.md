@@ -2,7 +2,7 @@
 
 This page shows the planned milestones of cimnemom, a server for CIM-based Network Model Management (NMM).
 
-The IDs refer to the requirements list `NMMSolutionsRequirements.xlsx`. ENTSO-E supplies this list with the CIM-based Network Model Management Implementation Guide, version 1.0. Each ID occurs one time on this page.
+The IDs refer to the requirements list `NMMSolutionsRequirements.xlsx`. ENTSO-E supplies this list with the CIM-based Network Model Management Implementation Guide, version 1.0. Each ID occurs one time in the tables of this page.
 
 Each requirement in the list has a priority:
 
@@ -57,6 +57,9 @@ Almost all functions of M1 operate. These parts are open:
 - a free name for an import (IF-29), and its start and end time in the log (IF-6)
 - a validation as a step of the export (MV-30), and a filter for the results of a validation (MV-43)
 - a machine-readable description of the interfaces (NF-53, NF-76)
+- one query for all logs (MV-9), and the earlier identifiers of an object (MV-49)
+- a protection of the published rules against changes, with a function to copy them (MV-41)
+- the export of a search result in CIMXML (IF-64)
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -81,7 +84,7 @@ Almost all functions of M1 operate. These parts are open:
 
 Goal: An organization can operate cimnemom safely, and only authorized persons can change official data.
 
-[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. These are open parts of M2. The change to a second instance (SEC-16) has no procedure and no test. The redundancy of the database (MV-2) is a task of the operator. The [security log](design/security-log.md), [backup and restore](design/operation.md#backup) operate. The [encrypted access](design/operation.md#encrypted-access), the parts lists and the [weekly test for vulnerabilities](design/operation.md#known-vulnerabilities) also operate.
+[Login, sessions, roles and permissions](design/login.md) operate. [Reviews](design/reviews.md) operate with four statuses. An operator cannot configure other statuses or steps, and the server sends no messages about a review. These are open parts of M2. The change to a second instance (SEC-16) has no procedure and no test. The redundancy of the database (MV-2) is a task of the operator. Failed logins are only in the log of Keycloak (SEC-10). An import examines the format of a file, but nothing searches for viruses (SEC-30). There are limits for the [size](design/operation.md#limits-for-requests) and for [requests at the same time](design/operation.md#queries-at-the-same-time), but not for their number in a period (NF-68). The [security log](design/security-log.md), and [backup and restore](design/operation.md#backup) operate. The [encrypted access](design/operation.md#encrypted-access), the parts lists and the [weekly test for vulnerabilities](design/operation.md#known-vulnerabilities) also operate.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -98,7 +101,7 @@ Goal: An organization can operate cimnemom safely, and only authorized persons c
 
 Goal: A planner can describe future changes as projects and get the network model for a future date.
 
-[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts are open: attached files, alternatives, the division of a project, different views of a project, and a search in the text of projects. A selection of projects uses the date and the status, but no other property (NP-48).
+[Projects](design/projects.md) operate, as decided in [ADR 27](adr/0027-keep-each-project-in-a-branch.md). These parts are open: attached files, alternatives, the division of a project, different views of a project, and a search in the text of projects. A selection of projects uses the date and the status, but no other property (NP-48). A managed list of types (NP-51), versions of a project (NP-76), an archive (NP-81) and the CIM form of a project (NP-59) are also open.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -114,7 +117,7 @@ Goal: A planner can describe future changes as projects and get the network mode
 
 Goal: Model authorities can divide a network model into frames and change their parts independently.
 
-These parts operate: [boundaries](design/contexts.md), new objects with permanent identifiers, and a [warning before a change breaks a link](design/web-interface-editing.md). A user can test names with own SHACL rules. All other parts are open. A new line from an empty form gets no terminals, but a copy gets them (NF-91). Nothing keeps the limits at the two ends equal (MV-56).
+These parts operate: [boundaries](design/contexts.md), new objects with permanent identifiers, and a [warning before a change breaks a link](design/web-interface-editing.md). A user can test names with own SHACL rules. All other parts are open. The web interface makes a UUID for each new object, but the server also accepts other identifiers (MV-3). A new line from an empty form gets no terminals, but a copy gets them (NF-91). Nothing keeps the limits at the two ends equal (MV-56).
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -131,7 +134,7 @@ These parts operate: [boundaries](design/contexts.md), new objects with permanen
 
 Goal: Many users can prepare changes at the same time without an effect on shared data.
 
-[Branches and temporary branches](design/versions.md) operate as work areas. A user can update them from their parent and solve conflicts. The page "Compare" compares any two of them. Rules for a view, shared temporary branches and a summary of a work area are also open.
+[Branches and temporary branches](design/versions.md) operate as work areas. A user can update them from their parent and solve conflicts. The page "Compare" compares any two of them. These parts are open: rules for a view (WS-60), shared temporary branches (WS-11), and a summary of a work area (WS-13). The complete trail of a work area and its export are also open (WS-15, WS-55, WS-56).
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -166,13 +169,15 @@ Goal: A user without SPARQL knowledge can find, read and change model data in a 
 
 Steps W1 to W7 are complete, with the limits in the table of the steps. These parts are open:
 
-- views that an administrator adds (WS-73)
-- a search with a pattern in the pages (WS-37)
+- views that an administrator adds (IF-53), and a page that shows and controls the interfaces (WS-73)
+- searches that a user saves (WS-37). A search with a pattern operates
 - changes in a diagram (WS-59)
-- values in per unit in tables and forms (MV-70)
+- values in per unit in tables and forms (MV-70). The base power has no effect on calculations and exports (MV-16)
+- settings for the parts and the values that a copy contains (MV-60, MV-66)
+- changes for all objects of one region or one substation (WS-58)
 - a mark for a test system (NF-89)
 
- See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
+See the [steps](#steps-of-the-web-interface) and the [requirements](requirements/web-interface.md).
 
 The web interface shows trees, tables, text, diagrams and maps. It makes diagrams from the data of the grid. The graphical editor follows with M9.
 
@@ -209,7 +214,7 @@ The pages for [projects](design/projects.md#pages-of-the-projects) and for the [
 
 Goal: cimnemom operates as the central model source for many systems and for European network models.
 
-These parts operate: [messages about changes](design/contexts.md#messages-about-changes), the [record of receivers](design/model-exchange.md#receivers-of-exports), the [interface for modules](design/power-flow.md#interface-of-a-module), and measurements for operators. All other parts are open.
+These parts operate: [messages about changes](design/contexts.md#messages-about-changes), the [record of receivers](design/model-exchange.md#receivers-of-exports), the [interface for modules](design/power-flow.md#interface-of-a-module), and measurements for operators. All other parts are open. Single [measurements of the speed](arc42/10-quality.md) exist, but no test uses 30 users or models of the ENTSO-E size.
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -255,5 +260,5 @@ The list contains two assumptions. They have no priority.
 
 | Assumption | Effect on cimnemom | NMM requirements (IDs) |
 |---|---|---|
-| Users have access to all functions through a workspace interface. | cimnemom supplies its functions through SPARQL and HTTP first. Workspaces and the web interface follow later. | ASM-1 |
+| Users have access to all functions through a workspace interface. | cimnemom supplies its functions through SPARQL and HTTP first. Temporary branches and the [web interface](#m7-web-interface) now give access to most of them. | ASM-1 |
 | The core product covers all requirements with priority S. | The milestones include most of these requirements. The section about the scope lists the exceptions. | ASM-2 |

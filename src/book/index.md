@@ -21,6 +21,8 @@ Start here: [Why CIM exists](./why-cim).
 
 **I need a query now.** Take one from the [SPARQL cookbook](./cookbook).
 
+**I look for one word, or for one subject.** There is a list of [abbreviations](./abbreviations), and a page about everything that is [not in this book](./not-covered).
+
 ## About the examples
 
 The examples use Svedala, a synthetic transmission grid from the [ReliCapGrid](https://github.com/entsoe/ReliCapGrid) test models of ENTSO-E (licence CC BY-SA 4.0). Nobody gets electricity from it, but it has the size and the oddities of a real model. [About the data](./about-the-data) tells you exactly what we use and what we changed.

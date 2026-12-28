@@ -4,6 +4,18 @@
 
 The open questions for the project owner are in the [review list](../review.md#questions).
 
+## Risks of the project
+
+| Risk | Effect | Action |
+|---|---|---|
+| No engineer of a grid operator used the system. All roles in the [study](../studies/tso-dso-use-cases.md#method) are assumptions. | We possibly build functions that nobody needs, and miss the necessary ones. | Show the demo to one engineer of a TSO and of a DSO, see Q26 in the [review list](../review.md#questions). |
+| Agents write the code, the tests, the requirements and most decisions. One person sets the direction. | An error in the thinking can be in the code and also in its test. A person finds it late. | Make an independent review after each milestone. Before productive use, a person must examine the login, the permissions and the calculations. |
+| One person owns the project. | Without this person, nobody decides, and nobody makes the necessary updates. | Keep all knowledge in the repository. Find a second person before productive use. |
+| All tests use public sample grids. | A real national grid can show errors, or can be too slow. | Import a complete grid, see Q35 and Q41 in the review list. |
+| The project has many parts for its size: two modules, a login server, a map and a book. | Each part needs updates. Old parts become a risk for the security. | Keep the modules, the login and the map optional. Do not add a part without a user who needs it. |
+| The PowSyBl module changes how PowSyBl operates, for example for [equipment out of service](../design/power-flow.md#equipment-out-of-service-in-powsybl). | A new version of PowSyBl can stop the module, or give different results. | Change the version alone, and then run the tests that compare the results. |
+| The graph names use the scheme `cgmes:`, and nobody registered it. | A later change has an effect on the services, on the book and on the queries of the users. | Decide before there are many users, see Q15 in the review list. |
+
 ## Risks and technical debt
 
 | Risk | Effect | Action |

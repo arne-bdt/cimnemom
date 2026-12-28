@@ -38,7 +38,14 @@ The model is complete and connected. Is it also reasonable?
 
 <cim-example src="plausible-values.ttl"></cim-example>
 
-This rule contains SPARQL inside SHACL, because it compares two values. It comes from the CGMES vocabulary: end 1 of a transformer has the highest voltage. We exchanged the two voltages of our transformer, so the rule finds it.
+It comes from the CGMES vocabulary: end 1 of a transformer has the highest voltage. We exchanged the two voltages of our transformer, so the rule finds it.
+
+This rule looks different from the others. The simple words of SHACL look at one value at a time, and here we compare the values of two objects. So the rule contains a SPARQL query. Read it like this:
+
+- `sh:sparql` says: the rule is a query. The text of the query follows `sh:select`.
+- `$this` is the object that the rule checks at the moment. `sh:targetClass` supplies all of them, one after the other.
+- **Each row of the result is an error.** So the query describes the wrong case, and not the correct one. No row means that all is good.
+- The query is a text of its own, so it has its own `PREFIX` lines. Published rules often use `sh:prefixes` for this. Many of them also return `?value`, and the report then shows this value.
 
 Now a rule of our own, for the real Svedala. The reactance of an overhead line is usually well below 1 ohm for each kilometre. Do the [ten metres of line CL13](./dictionary#values-and-their-units) make sense?
 

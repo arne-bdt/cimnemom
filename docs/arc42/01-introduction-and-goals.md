@@ -18,6 +18,9 @@ The features are in [features.md](../requirements/features.md). The [roadmap](..
 3. Interoperability: standard tools can use the server without a change.
 4. Easy operation: one command starts the system, and usual tools make the backup.
 5. Easy use: an engineer finds and changes data without SPARQL knowledge.
+6. Size: one server contains the grids of many authorities with all their hours.
+
+The [quality requirements](10-quality.md) contain the items and the measurements.
 
 ## Stakeholders
 

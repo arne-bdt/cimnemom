@@ -12,7 +12,7 @@ Now put a star behind the step, and walk as far as you can. We start at the gene
 
 <cim-example src="walk-the-grid.rq"></cim-example>
 
-One property path, and we reach all 13 nodes of the station.
+One property path, and we reach all 13 nodes of the station. It works inside one `GRAPH`, because terminals, equipment and nodes are all in EQ. A path [cannot leave its graph](./profiles#folders-or-one-pile).
 
 Too good to be true? Yes. `AT131_C130_STORF` is in the list, the busbar that is [cut off](./switch-state). We walked straight through open switches. A property path looks only at the arrows. It cannot stop in the middle and ask for a switch position.
 

@@ -1,0 +1,30 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?machine ?target ?voltage ?result ?supplied ?minQ ?maxQ
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?m a cim:SynchronousMachine ;
+      cim:IdentifiedObject.name ?machine ;
+      cim:SynchronousMachine.minQ ?minQ ;
+      cim:SynchronousMachine.maxQ ?maxQ ;
+      cim:RegulatingCondEq.RegulatingControl ?control .
+    ?control cim:RegulatingControl.Terminal ?terminal .
+    ?own cim:Terminal.ConductingEquipment ?m .
+  }
+  GRAPH cgmes:model:SSH {
+    ?m cim:Equipment.inService true .
+    ?control cim:RegulatingControl.targetValue ?target .
+  }
+  GRAPH cgmes:model:TP { ?terminal cim:Terminal.TopologicalNode ?bus }
+  GRAPH cgmes:model:SV {
+    ?state cim:SvVoltage.TopologicalNode ?bus ; cim:SvVoltage.v ?voltage .
+    ?flow cim:SvPowerFlow.Terminal ?own ; cim:SvPowerFlow.q ?q .
+  }
+  BIND (-xsd:decimal(STR(?q)) AS ?supplied)
+  BIND (IF(?voltage > ?target + 0.001, "too high",
+    IF(?voltage < ?target - 0.001, "too low", "good")) AS ?result)
+}
+ORDER BY ?result ?machine

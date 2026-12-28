@@ -105,10 +105,10 @@ npm test
 | Compare documents and code | `/review-docs` |
 | Rewrite difficult text | `/asd-ste100` |
 
-To see the C4 model, the arc42 files and the ADRs in a browser, run this command. Then open `http://localhost:8080`. cimnemom uses the same port. Stop it first.
+To see the C4 model, the arc42 files and the ADRs in a browser, run this command. Then open `http://localhost:8090`. The usual port 8080 belongs to cimnemom.
 
 ```text
-java -jar tools/.cache/structurizr.war local docs/architecture
+java -Dserver.port=8090 -jar tools/.cache/structurizr.war local docs/architecture
 ```
 
 ## Limits of the documentation tools

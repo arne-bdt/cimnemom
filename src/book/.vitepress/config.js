@@ -36,6 +36,7 @@ export default {
         { text: 'Topology', link: '/topology' },
         { text: 'Numbers, units and limits', link: '/numbers' },
         { text: 'Transformers and voltage', link: '/transformers' },
+        { text: 'Generators and their voltage', link: '/generators' },
         { text: 'Power flow results', link: '/power-flow' },
       ] },
       { text: 'Exchange models', items: [
@@ -52,6 +53,8 @@ export default {
         { text: 'SPARQL cookbook', link: '/cookbook' },
         { text: 'Bring your own grid', link: '/own-data' },
         { text: 'Work with cimnemom', link: '/work-with-cimnemom' },
+        { text: 'Abbreviations', link: '/abbreviations' },
+        { text: 'What this book does not cover', link: '/not-covered' },
         { text: 'About the data', link: '/about-the-data' },
       ] },
     ],

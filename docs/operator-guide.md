@@ -78,6 +78,41 @@ These parts operate after the start. The files `compose.yaml`, `compose.sparlect
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Datasets and branches".
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.
 
+## Size the server
+
+The memory of the store decides how much data you can use at the same time. Only the data of [loaded branches](design/versions.md#loaded-branches) needs memory. All versions are in the database, and they do not need memory.
+
+| Part | Approximate need | Measurement |
+|---|---|---|
+| Store: grids, without SV | 0.16 GB for each million statements | [Grids of 20 authorities](arc42/11-risks.md#risks-and-technical-debt) |
+| Store: a scenario, or one more hour of SSH | Only the values that are different | [Similar graphs](adr/0016-share-similar-graphs-in-memory.md#consequences) |
+| Store: SV | Disk space in the volume `graphs`, and almost no memory | [Files for large graphs](adr/0026-read-large-graphs-from-files.md#result) |
+| `powsybl` | 1.5 GB for a grid with 56 substations and four threads | [Comparison of the modules](adr/0030-calculate-with-sparlectra-in-a-second-module.md#comparison-of-the-speed) |
+| `sparlectra` | 0.6 GB for the same grid | The same comparison |
+
+To count the statements of a dataset, send this query to its address `/sparql`. It counts all hours and also SV, thus the real need is usually smaller:
+
+```sparql
+SELECT (COUNT(*) AS ?statements) WHERE { GRAPH ?g { ?s ?p ?o } }
+```
+
+An example: 10 grids with one million statements each need approximately 1.6 GB in the store. Imports, queries and unsaved work need more memory. We did not measure this with many users. Thus start with two times the value, and [watch the memory](#watch-the-system).
+
+Java uses a maximum of 75 % of the memory that a container can have. Without a limit, each of the three Java containers can take 75 % of the computer. Thus set a limit for each one, for example in a file `compose.limits.yaml`:
+
+```yaml
+services:
+  store: {mem_limit: 8g}
+  nmm: {mem_limit: 2g}
+  powsybl: {mem_limit: 4g, cpus: 4}
+```
+
+Add this file to each command, as for the [other files](#add-the-module-for-sparlectra). In this example, the store has 6 GB for its data and its work.
+
+- **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit them. More threads also need more memory.
+- **Time of a calculation:** the study contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.
+- **Speed of the disk:** it is important for the database at the start, and for the SV files.
+
 ## Grids without connectivity nodes
 
 In a bus-branch grid, the topology (TP) is an input and not a result. The service [finds this in the data](design/contexts.md#role-of-a-topology), thus no setting is necessary. Do not delete TP from `NMM_RESULT_PROFILES`. Otherwise, an old topology stays in the context of all other grids.
@@ -174,6 +209,20 @@ The administration of Keycloak stays at `http://localhost:8180/admin/`, only on 
 
 For a different port, set `CIMNEMOM_TLS_PORT=8443` and `CIMNEMOM_TLS_SUFFIX=:8443`.
 
+## Update cimnemom
+
+There are no releases yet, thus there is no list of changes. The branch `main` contains the newest version. Do these steps:
+
+1. Try the new version in a [second installation](#use-more-than-one-installation) with a copy of your data.
+2. Tell the users to save their work. The update deletes unsaved work and ends the calculations.
+3. [Save the data](#save-and-restore-the-data).
+4. Get the new version with `git pull`. Write down the commit that you had before. `git rev-parse HEAD` shows it.
+5. Use the three commands in [Keep the system safe](#keep-the-system-safe).
+
+At the start, the services update their tables. An older version possibly cannot read these tables. Thus to go back, use `git checkout` with the old commit, build the images, and restore the backup from step 3.
+
+An update does not change the schemas and the models in your datasets.
+
 ## Keep the system safe
 
 Get new versions regularly, because most vulnerabilities become known after a release. These commands load the current images and security updates:
@@ -219,6 +268,41 @@ With the login, use the two files in each command, for example `docker compose -
 
 You can also use the backup software of your organization for PostgreSQL. All data of cimnemom is in the database `cimnemom`, and all accounts are in the database `keycloak`.
 
+## Watch the system
+
+Each service tells its [health and its measurements](design/operation.md#health-and-measurements). A monitoring system such as Prometheus can read them. The NMM service is available from the computer of the server. The other services have no port there, thus start the command in the container:
+
+```text
+curl http://localhost:8080/actuator/health/readiness
+curl http://localhost:8080/actuator/prometheus
+docker compose exec store wget -qO- http://127.0.0.1:8081/actuator/prometheus
+docker stats --no-stream
+```
+
+| What to watch | Where | What to do |
+|---|---|---|
+| A service is not ready | `readiness`, or `docker compose ps` | Read the log with `docker compose logs`. Frequently, the database does not answer |
+| Memory of the store | `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with the id `G1 Old Gen` | If it stays above 70 % for some hours, [unload data](#delete-data-that-you-do-not-need) or give more memory |
+| Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
+| Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
+| Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |
+
+If Java has no more memory, the container stops, and Docker starts it again. This deletes unsaved work. The store then loads the same branches again. If it stops again, increase its memory first, and then unload data.
+
+## Delete data that you do not need
+
+The history grows with each import, and the server deletes no saved version automatically. These functions help:
+
+- **Unload a branch** on the page "Datasets and branches". This makes memory free and deletes nothing. A user can load it again.
+- **Delete a scenario or a dataset** on the page "Scenarios". This deletes all its versions. Only a backup can bring them back.
+- **Delete a branch with its data.** The web interface does not have this function. The versions that other branches use stay:
+
+```text
+curl -X DELETE "http://localhost:8080/study/version/branches/draft?data=true"
+```
+
+The store itself deletes old [snapshots](design/versions.md#snapshots), files of SV graphs and forgotten unsaved work. The [settings](#settings) contain the times and the limit.
+
 ## Delete a branch with unsaved work
 
 A deletion of a branch with its data can get the status 409 and the code `in_use`. Then a user has unsaved work that needs this data. The message tells the last use. Ask the users to save or discard their work.
@@ -253,7 +337,9 @@ docker compose run --build --rm -e MAP_AREA=2.5,49.4,6.4,51.6 map-update
 
 This command connects to `protomaps.com`. That server sees the selected area, but no data of your grid. Later, the browser gets the map only from your own service. The map data has the [license of OpenStreetMap](https://www.openstreetmap.org/copyright), and the map shows this source.
 
-To start the services without containers, you need Java 25 and Maven. This example keeps no data:
+## Start the services without containers
+
+For this, you need Java 25 and Maven. This example keeps no data:
 
 ```text
 mvn package -DskipTests

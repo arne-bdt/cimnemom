@@ -1,0 +1,24 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+
+SELECT ?machine ?takesPart ?control ?enabled ?target ?bus
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?m a cim:SynchronousMachine ;
+      cim:IdentifiedObject.name ?machine ;
+      cim:RegulatingCondEq.RegulatingControl ?c .
+    FILTER (STRSTARTS(?machine, "NORRSELE"))
+    ?c cim:IdentifiedObject.name ?control ;
+      cim:RegulatingControl.Terminal ?terminal .
+  }
+  GRAPH cgmes:model:SSH {
+    ?m cim:RegulatingCondEq.controlEnabled ?takesPart .
+    ?c cim:RegulatingControl.enabled ?enabled ;
+      cim:RegulatingControl.targetValue ?target .
+  }
+  GRAPH cgmes:model:TP {
+    ?terminal cim:Terminal.TopologicalNode/cim:IdentifiedObject.name ?bus
+  }
+}
+ORDER BY ?machine

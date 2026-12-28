@@ -26,12 +26,30 @@ If the origin does not matter, `FROM` merges graphs for one query. These are the
 
 Shorter, and a path can now walk through all profiles. The price: you no longer see which profile said what.
 
-Think of folders on a desk:
+## Folders or one pile?
 
-- **`GRAPH`** opens one folder. Everything inside its braces must be in that folder, also each step of a path.
-- **`FROM`** takes the pages out of the named folders and puts them on one pile. Now a path can start in one profile and end in a different one.
+`GRAPH` and `FROM` look similar, but they decide what a path can do. Think of folders on a desk:
 
-So if a path finds nothing, ask first: do all its steps lie in the same folder?
+```
+GRAPH: look into one folder
+┌─ EQ ─┐ ┌─ TP ─┐ ┌─ SV ────┐
+│ load │ │ bus  │ │ voltage │
+└──────┘ └──────┘ └─────────┘
+A path cannot leave its folder.
+
+FROM: put the pages on one pile
+┌─ EQ + TP + SV ────────────┐
+│ load ──► bus ──► voltage  │
+└───────────────────────────┘
+A path can walk through all.
+```
+
+- **`GRAPH`** opens one folder. Everything inside its braces must be in that folder, also each step of a path. To go on in a different folder, you need a second `GRAPH` and a variable that is in both.
+- **`FROM`** takes the pages out of the named folders and puts them on one pile. The pile is the **default graph** of the query. It is what a pattern sees when no `GRAPH` is around it.
+
+The two do not mix. With `FROM`, there are no folders on the desk any more, so a `GRAPH` in the same query finds nothing. If you need both, name the folders again with `FROM NAMED`.
+
+If a path finds nothing, ask first: do all its steps lie in the same folder?
 
 ::: tip Try it
 Remove all four lines with `FROM`. Without `GRAPH` and without `FROM`, a query sees only the default graph, and in this book the default graph is empty. Some servers show the union of all graphs instead. This is a setting, and it explains many "works on my machine" moments.

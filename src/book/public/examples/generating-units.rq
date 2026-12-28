@@ -1,0 +1,23 @@
+# data: svedala
+PREFIX cgmes: <cgmes:>
+PREFIX cim: <http://iec.ch/TC57/CIM100#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+
+SELECT ?unit (COUNT(?machine) AS ?machines)
+  (SUM(?max) AS ?possible) (SUM(-xsd:decimal(STR(?p))) AS ?supplied)
+WHERE {
+  GRAPH cgmes:model:EQ {
+    ?machine a cim:SynchronousMachine .
+    OPTIONAL {
+      ?machine cim:RotatingMachine.GeneratingUnit ?u .
+      ?u a ?kind ; cim:GeneratingUnit.maxOperatingP ?limit .
+    }
+  }
+  GRAPH cgmes:model:SSH {
+    ?machine cim:Equipment.inService true ; cim:RotatingMachine.p ?p .
+  }
+  BIND (COALESCE(STRAFTER(STR(?kind), "#"), "none") AS ?unit)
+  BIND (COALESCE(xsd:decimal(STR(?limit)), 0) AS ?max)
+}
+GROUP BY ?unit
+ORDER BY ?unit
