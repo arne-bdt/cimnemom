@@ -563,7 +563,7 @@ Status: approved
 
 With the parameter `trial=true`, the store calculates the changes of a request but makes no commit. The response contains the changes, the newest commit as the `ETag`, and the message. A client can add its own changes and send all of them with `If-Match`. The parameter must be in the address, and not in a form.
 
-For a merge, the member `ours` contains the first characters of graph names. If the two sides changed such a graph, the store keeps the graph of the branch and reports no conflict. The client must merge this graph. The response then contains the common commits, and the parameter `merged` of the commit contains the second parent.
+For a merge, the member `ours` contains the first characters of graph names. If the two sides changed such a graph, the store keeps the graph of the branch and reports no conflict. The client must merge this graph. The response header `SPARQL-VC-Kept` names these graphs. It is missing if the list has more than 4000 characters. The response also contains the common commits, and the parameter `merged` of the commit contains the second parent.
 
 Covers:
 - `req~standalone-store~1`

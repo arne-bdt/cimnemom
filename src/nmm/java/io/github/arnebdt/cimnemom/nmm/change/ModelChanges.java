@@ -38,7 +38,9 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.jena.graph.NodeFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -522,6 +524,9 @@ public class ModelChanges {
         var bases = Stream.of(trial.header(VersionHeaders.BASES).split(","))
                 .map(id -> new RemoteState(store, dataset, UUID.fromString(id))).toList();
         var theirs = new RemoteState(store, dataset, UUID.fromString(trial.header(VersionHeaders.FROM)));
-        return ModelHeaders.merge(bases, new RemoteState(store, dataset, trial.commit()), theirs, changes);
+        var names = trial.header(VersionHeaders.KEPT);
+        var kept = names == null ? null : Stream.of(names.split(",")).filter(name -> !name.isEmpty()).map(name -> NodeFactory.createURI(VersionHeaders.decode(name)))
+                .collect(Collectors.toSet());
+        return ModelHeaders.merge(bases, new RemoteState(store, dataset, trial.commit()), theirs, changes, kept);
     }
 }

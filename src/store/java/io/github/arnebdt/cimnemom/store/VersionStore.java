@@ -1142,8 +1142,12 @@ public final class VersionStore {
     public record Merged(MergeResult result, Commit commit) {
     }
 
-    /** The changes of a merge or a revert that the client can complete. */
-    public record MergeTrial(MergeResult result, Commit head, Commit from, List<UUID> bases, Changes changes) {
+    /**
+     * The changes of a merge or a revert that the client can complete.
+     *
+     * @param kept the graphs that both sides changed in different ways, and that the client must merge
+     */
+    public record MergeTrial(MergeResult result, Commit head, Commit from, List<UUID> bases, Changes changes, Set<Node> kept) {
     }
 
     /** Merge a version into a branch. If there are conflicts, the branch does not change. */
@@ -1189,7 +1193,7 @@ public final class VersionStore {
         boolean saves = inMemory != null && !isOneStep && !temporary.containsKey(into);
         if (bases.contains(theirs.id()) || bases.contains(head) && !saves) {
             var result = bases.contains(theirs.id()) ? MergeResult.NOTHING_TO_DO : MergeResult.MOVED_BRANCH;
-            return new MergeTrial(result, commit(head), theirs, bases, new Changes());
+            return new MergeTrial(result, commit(head), theirs, bases, new Changes(), Set.of());
         }
         var conflicts = new ArrayList<Conflict>();
         Merge.Result merged = null;
@@ -1198,7 +1202,7 @@ public final class VersionStore {
             merged = merged == null ? result : Merge.combine(merged, result, conflicts);
         }
         rejectConflicts("The two versions changed the same data in different ways.", conflicts);
-        return new MergeTrial(MergeResult.NEW_COMMIT, commit(head), theirs, bases, merged.changes());
+        return new MergeTrial(MergeResult.NEW_COMMIT, commit(head), theirs, bases, merged.changes(), merged.kept());
     }
 
     private static void rejectConflicts(String message, List<Conflict> conflicts) {
@@ -1260,7 +1264,7 @@ public final class VersionStore {
         var conflicts = new ArrayList<Conflict>();
         var result = Merge.revert(state(id), state(head), state(before.id()), ours, choices, conflicts);
         rejectConflicts("Later commits changed the same data.", conflicts);
-        return new MergeTrial(MergeResult.NEW_COMMIT, commit(head), before, List.of(id), result.changes());
+        return new MergeTrial(MergeResult.NEW_COMMIT, commit(head), before, List.of(id), result.changes(), result.kept());
     }
 
     private static void checkGraphNames(Changes changes) {

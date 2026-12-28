@@ -30,6 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 // [impl->dsn~version-parameters~2]
 record Version(String dataset, Selector selector, UUID expected, Commit.Info info) {
 
+    /** The maximum number of characters for the names of the kept graphs. */
+    private static final int MAX_KEPT = 4000;
     private static final JsonMapper JSON = JsonMapper.shared();
 
     static Version of(String dataset, HttpServletRequest request) {
@@ -97,6 +99,11 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
     static void write(HttpServletResponse response, String branch, Commit.Info info, MergeTrial trial) throws IOException {
         response.setHeader(VersionHeaders.RESULT, trial.result().name());
         response.setHeader(VersionHeaders.FROM, trial.from().id().toString());
+        var kept = trial.kept().stream().map(name -> VersionHeaders.encode(name.toString())).collect(Collectors.joining(","));
+        // The header of a response has a maximum size. Without this header, the client examines all graphs.
+        if (kept.length() <= MAX_KEPT) {
+            response.setHeader(VersionHeaders.KEPT, kept);
+        }
         response.setHeader(VersionHeaders.BASES, trial.bases().stream().map(UUID::toString).collect(Collectors.joining(",")));
         write(response, branch, info, trial.head(), trial.changes());
     }

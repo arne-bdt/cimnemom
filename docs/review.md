@@ -297,6 +297,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R564 | 2026-12-28 | In a complete model, two blank nodes with the same content are equal. Their content moves with them. The revisions of the two items stay, because the intended behavior is the same. | Each address was a conflict, also if nobody changed it. | `dsn~project-complete-models~2` |
 | R565 | 2026-12-28 | An incorrect rule set stops the project rules only for its own dataset. The service writes a warning. | The projects of all other datasets waited without an end. | `ProjectRules` |
 | R566 | 2026-12-28 | A script simulates many users of a large dataset. The rule of two times the memory stays. | With 30 users and 100 models, the memory was sufficient, and no request failed. This was the missing measurement of R535. | [Test with many users](operator-guide.md#test-with-many-users) |
+| R567 | 2026-12-28 | In a merge, the store names the graphs that both sides changed. The NMM service reads only their information. If the list is too long for a response header, the service reads the information of all models. | With 100 models, the service sent about 200 requests to the store for each "Save". Many users then waited for some seconds. | `dsn~trial~1`, `dsn~info-merge~1` |
 
 ## Questions
 

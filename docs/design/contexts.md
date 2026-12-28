@@ -70,7 +70,7 @@ Needs: impl, utest
 
 Status: approved
 
-The store merges the objects, and the NMM service merges the information. It ignores the revision, the commits in the links and the imported model. There is a conflict in these cases:
+The store merges the objects, and the NMM service merges the information. The service reads only the information that the two sides changed. It ignores the revision, the commits in the links and the imported model. There is a conflict in these cases:
 
 - The two sides changed the same property in different ways.
 - The two sides changed the data, and the forms of their headers are different.

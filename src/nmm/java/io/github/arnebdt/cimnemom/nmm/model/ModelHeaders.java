@@ -180,16 +180,18 @@ public final class ModelHeaders {
      * Merge the information that both sides changed. The store kept the information of the branch and merged only the content.
      *
      * @param changes the changes of the store. This method adds the merged information.
+     * @param kept    the graphs that both sides changed, or null if the store did not tell them. A grid has some hundred models, thus this
+     *                method does not read the others.
      * @return the working data that comes from the other side without a change
      */
     // [impl->dsn~info-merge~1]
-    public static Set<Part> merge(List<? extends State> bases, State ours, State theirs, Changes changes) {
+    public static Set<Part> merge(List<? extends State> bases, State ours, State theirs, Changes changes, Set<Node> kept) {
         var unchanged = new HashSet<Part>();
         var conflicts = new ArrayList<Conflict>();
         for (var part : parts(theirs)) {
             if (changes.graphs().containsKey(part.info())) {
                 unchanged.add(part);
-            } else if (ours.contains(part.info())) {
+            } else if (ours.contains(part.info()) && (kept == null || kept.contains(part.info()))) {
                 merge(part, bases, ours, theirs, changes, conflicts);
             }
         }

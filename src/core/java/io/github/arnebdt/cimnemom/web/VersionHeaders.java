@@ -20,6 +20,8 @@ public final class VersionHeaders {
     public static final String RESULT = "SPARQL-VC-Result";
     public static final String FROM = "SPARQL-VC-From";
     public static final String BASES = "SPARQL-VC-Bases";
+    /** In the answer to a trial of a merge: the graphs that the client must merge. It is missing if there are too many. */
+    public static final String KEPT = "SPARQL-VC-Kept";
 
     public static final String TRIAL = "trial";
     public static final String PATCH = "text/rdf-patch";

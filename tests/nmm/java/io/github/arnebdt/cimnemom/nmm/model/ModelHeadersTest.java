@@ -9,17 +9,21 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -63,10 +67,50 @@ class ModelHeadersTest {
         return store.commit(branch, trial.head().id(), new NewCommit(id, null, false), INFO, state -> trial.changes()).orElseThrow();
     }
 
+    private static Object attempt(Supplier<Object> action) {
+        try {
+            return action.get();
+        } catch (VersionException e) {
+            return List.of(e.code(), e.conflicts());
+        }
+    }
+
+    /** The state of a commit. It records the graphs that somebody reads. */
+    private State observed(Commit commit, Set<Node> read) {
+        var state = store.state(commit.id());
+        return new State() {
+            @Override
+            public Set<Node> graphNames() {
+                return state.graphNames();
+            }
+
+            @Override
+            public Graph graph(Node name) {
+                read.add(name);
+                return state.graph(name);
+            }
+
+            @Override
+            public long size(Node graph) {
+                return state.size(graph);
+            }
+        };
+    }
+
     private void complete(String branch, MergeTrial trial, UUID merged) {
         var id = Uuid7.create(Instant.now());
-        var unchanged = ModelHeaders.merge(trial.bases().stream().map(store::state).toList(), store.state(trial.head().id()),
-                store.state(trial.from().id()), trial.changes());
+        var bases = trial.bases().stream().map(store::state).toList();
+        var all = new Changes();
+        all.graphs().putAll(trial.changes().graphs());
+        // The result must be the same if the store does not tell which graphs both sides changed.
+        var result = attempt(() -> ModelHeaders.merge(bases, store.state(trial.head().id()), store.state(trial.from().id()), all, null));
+        var read = new HashSet<Node>();
+        assertThat(attempt(() -> ModelHeaders.merge(bases, observed(trial.head(), read), store.state(trial.from().id()), trial.changes(), trial.kept()))).isEqualTo(result);
+        assertThat(read).isSubsetOf(trial.kept());
+        all.graphs().values().removeIf(GraphChange::isEmpty);
+        trial.changes().graphs().values().removeIf(GraphChange::isEmpty);
+        assertThat(trial.changes().graphs()).isEqualTo(all.graphs());
+        var unchanged = ModelHeaders.merge(bases, store.state(trial.head().id()), store.state(trial.from().id()), trial.changes(), trial.kept());
         ModelHeaders.update(store.state(trial.head().id()), trial.changes(), id, unchanged);
         store.commit(branch, trial.head().id(), new NewCommit(id, merged, false), INFO, state -> trial.changes());
     }
