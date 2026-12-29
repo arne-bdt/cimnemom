@@ -278,7 +278,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
 | TY0 | [Renaming](#renaming) from scenario to study | Read one clear word | L | Merge of the present branches |
-| TY1 | Type of a dataset and of a profile, with the proposal. The pages show it. No new projects in a study | See if a dataset is master data or a study | M | – |
+| TY1 | Type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No new projects in a study | See if a dataset is master data or a study | M | – |
 | TY2 | Master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
 | TY3 | Study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
 | TY4 | Pages without a time in master data, demo with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |
@@ -301,9 +301,7 @@ The project owner decided to rename everything: the web interface, API paths, na
 
 ## Open questions
 
-| Number | Question | Recommendation |
-|---|---|---|
-| 1 | The master data and a delivery can contain an EQ of the same authority. Which one does a study use? | That of the master data, if the user does not select the delivery. See [one source for each authority](#deliveries-with-an-eq-of-their-own) |
+There is no open question. The project owner answered the last one on 2026-12-29. A study uses the EQ of the master data, if the user does not select the delivery. See [one source for each authority](#deliveries-with-an-eq-of-their-own).
 
 ## Proposed terms
 

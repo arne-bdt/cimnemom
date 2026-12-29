@@ -34,6 +34,8 @@ An assumption is a rule that no official document gives. The column "Source" nam
 | A limit set without a terminal is for all terminals of the equipment | Otherwise, an overload at the other end is not visible | L5 |
 | `initialP` is the power of the machines in SSH, if no record contains the original value | 2.4.15 needs a value | G1 |
 
+The project owner agreed to the rules H12, R10 and B4 on 2026-12-29.
+
 ## How to read the rules
 
 - "Copy" means: change the namespace (H1, H2) and the identifiers (I1, I2), and keep the text of the value. For example, `0e+000` stays `0e+000`.

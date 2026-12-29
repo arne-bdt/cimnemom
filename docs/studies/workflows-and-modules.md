@@ -532,18 +532,24 @@ In WF1, master data has only the manual trigger. There are three reasons:
 - An automatic start has no person who selected it. The rights for this case are the most difficult part of WF6.
 - WF1 must first show that the engine is reliable.
 
-We propose this sequence. Each part adds only one new problem:
+The project owner agreed to this sequence. Each part adds only one new problem:
 
 | Part | Content | New problem | Needs |
 |---|---|---|---|
 | WF6a | Task "make a change set", and a step in which a person decides | A run waits for days | WF1 |
-| WF6b | Trigger: a person submits a project or a change set | The rights are those of this person | WF6a |
+| WF6b | Trigger: a person submits a project or a change set | The rights of the [workflow](#own-user-of-a-workflow) | WF6a |
 | WF6c | Trigger: a new commit, only for tasks that change no data | Many commits in a short time, and a commit of the workflow itself | WF6b |
 | WF6d | Triggers: a time, and a project near its target date. Tasks that change data, with an [approval](#registration-identity-and-rights) of the definition | Nobody is logged in | WF6c |
 
-We propose WF6a and WF6b directly after WF2, because the project owner needs workflows in the master data. WF6c and WF6d can wait for a user who needs them.
+WF6a and WF6b come directly after WF2, because the project owner needs workflows in the master data. WF6c and WF6d can wait for a user who needs them.
 
 The limit for a role can also come before WF4, because it does not need the engine. We do not plan SPARQL conditions, or a workflow that starts a different one, until a user needs them.
+
+### Own user of a workflow
+
+The project owner decided this on 2026-12-29: a workflow gets its own user and its own permissions. It does not inherit the permissions of the person who starts it.
+
+A later release builds this. Until then, the present [rights of a run](../design/workflows.md#rights-of-a-run) apply. No requirement contains the decision yet.
 
 ## Dependencies on other subjects
 
@@ -579,16 +585,10 @@ These points are only defaults:
 
 ## Proposed terms for the glossary
 
-These words are proposals. The project owner decides. WF1 needs the first six words. Its specification uses them with this meaning.
+The project owner accepted the six words that WF1 needs. They are in the [glossary](../glossary.md). One word is still a proposal:
 
 | Term | Meaning |
 |---|---|
-| workflow | A definition of steps that the service does in a sequence or in parallel |
-| workflow run | One execution of a workflow for one branch |
-| step | One part of a workflow with one task |
-| task | Work that the service or a module does for one step |
-| attempt | One try to do a step |
-| trigger | The reason for the start of a workflow run |
 | template | A workflow in the master data for new scenarios (WF5) |
 
-The present design uses the word "run" also for the calculation of one scenario time. Thus the glossary needs "workflow run" in full. A text about workflows can use "run" alone.
+The present design uses the word "run" also for the calculation of one scenario time. Thus the glossary contains "workflow run" in full. A text about workflows can use "run" alone.

@@ -6,6 +6,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 
 | Term | Meaning | Do not use |
 |---|---|---|
+| attempt | One try to do a step of a workflow run | - |
 | boundary | A small model with the common points of two or more grids | - |
 | branch | A name for a commit that moves to each new commit | - |
 | change set | The changes of a branch that a user proposes for a different branch, with a title and a status | - |
@@ -49,14 +50,19 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | shapes | The SHACL rules for a validation | - |
 | snapshot | A complete copy of one graph at one commit in the database | - |
 | state | All data of a dataset at one commit | - |
+| step | One part of a workflow with one task | - |
 | store | The service that keeps all versions of RDF datasets | - |
 | tag | A name for a commit that never moves | - |
+| task | Work that the service or a module does for one step of a workflow | - |
 | time resolution | The length of the time slots of a profile: global, daily, hourly or quarter-hourly | - |
 | time slot | A period in which the same data of a profile applies | - |
+| trigger | The reason for the start of a workflow run | - |
 | union graph | A graph that shows the statements of more than one other graph | - |
 | view | Names for graphs from one or more commits, for one request to the store | - |
 | vocabulary | The RDF description of the classes and properties of a profile | - |
 | working data | The data of one authority, one profile and one scenario time, in all its versions | - |
+| workflow | A definition of steps that the service does in a sequence or in parallel | - |
+| workflow run | One execution of a workflow for one branch | - |
 
 ## General words
 

@@ -1,6 +1,6 @@
 # Requirements: Workflows
 
-The reasons and the later steps are in the study about [workflows](../studies/workflows-and-modules.md). The words of this capability are [proposed terms](../studies/workflows-and-modules.md#proposed-terms-for-the-glossary).
+The reasons and the later steps are in the study about [workflows](../studies/workflows-and-modules.md). The [glossary](../glossary.md) contains the words of this capability.
 
 ### Definition of a Workflow
 `req~workflow-definition~1`
