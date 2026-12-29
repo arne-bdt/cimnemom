@@ -1,12 +1,10 @@
 package io.github.arnebdt.cimnemom.nmm.exchange;
 
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
-import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml.Header;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
-import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -24,16 +22,13 @@ import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 /**
  * Reads the files of imports at the same time. The thread of a request unzips the files, and a group of threads for all imports reads their
  * content.
  */
 // [impl->dsn~import-reading~1]
-@Component
-public class FileReading {
+public class FileReading implements AutoCloseable {
 
     private static final int MAX_THREADS = 8;
     /** A file that needs a larger part of the memory does not wait for a thread. */
@@ -63,10 +58,12 @@ public class FileReading {
     private final ImportMemory memory;
     private final Duration patience;
 
-    @Autowired
-    public FileReading(NmmSettings settings) {
-        this(settings.parallelImports(), settings.importMemory() == null ? Runtime.getRuntime().maxMemory() / 4 : settings.importMemory().toBytes(),
-                Math.min(MAX_THREADS, Runtime.getRuntime().availableProcessors()), PATIENCE);
+    /**
+     * @param imports the number of imports at the same time
+     * @param memory  the maximum number of bytes for the files of all imports together
+     */
+    public FileReading(int imports, long memory) {
+        this(imports, memory, Math.min(MAX_THREADS, Runtime.getRuntime().availableProcessors()), PATIENCE);
     }
 
     FileReading(int imports, long memory, int threads, Duration patience) {
@@ -79,8 +76,8 @@ public class FileReading {
         this.patience = patience;
     }
 
-    @PreDestroy
-    void close() {
+    @Override
+    public void close() {
         readers.shutdownNow();
     }
 

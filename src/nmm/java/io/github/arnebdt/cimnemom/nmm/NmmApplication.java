@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.SecurityEvents;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.project.ProjectLog;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
@@ -70,6 +71,12 @@ public class NmmApplication {
     @Bean
     Register register(Storage storage) {
         return storage.database().<Register>map(Register.Postgres::new).orElseGet(Register.Memory::new);
+    }
+
+    /** Spring closes it at the end of the process. */
+    @Bean
+    FileReading fileReading(NmmSettings settings) {
+        return new FileReading(settings.parallelImports(), settings.importMemory() == null ? Runtime.getRuntime().maxMemory() / 4 : settings.importMemory().toBytes());
     }
 
     @Bean
