@@ -65,6 +65,24 @@ class WorkflowDefinitionTest extends PermissionTestBase {
         assertThat(save(ADMIN, "x", example("check-master-data").replace("\"check-master-data\"", "\"x\"")).statusCode()).isEqualTo(201);
     }
 
+    /** An update of cimnemom does not change the stored text, thus its approval stays. */
+    // [utest->dsn~study-names~1]
+    // [utest->dsn~workflow-approval~1]
+    @Test
+    void aDefinitionWithTheOldWordsStaysTheSame() throws Exception {
+        var old = json2(example("prepare-study")).toString().replace("\"STUDY\"", "\"SCENARIO\"").replace("NEW_STUDY", "NEW_SCENARIO");
+        assertThat(update(ADMIN, "main", "PREFIX : <https://arne-bdt.github.io/cimnemom/vocabulary#> INSERT DATA { GRAPH <cgmes:workflows> { "
+                + "<cgmes:workflow:prepare-study> a :Workflow ; :definitionVersion '1' ; :definition '" + old + "' } }").statusCode()).isEqualTo(201);
+        var found = json(as(ADMIN, "GET", "/" + dataset + "/workflows", null)).get("workflows").get(0);
+        assertThat(found.has("problems")).isFalse();
+        assertThat(found.get("definition")).isEqualTo(json2(example("prepare-study")));
+        // The old text again, or the answer of the service, is not a change.
+        assertThat(save(ADMIN, "prepare-study", old).statusCode()).isEqualTo(204);
+        assertThat(save(ADMIN, "prepare-study", found.get("definition").toString()).statusCode()).isEqualTo(204);
+        assertThat(json(as(ADMIN, "GET", "/" + dataset + "/workflows", null)).get("workflows").get(0).get("access")).isEqualTo(found.get("access"));
+        assertThat(save(ADMIN, "prepare-study", old.replace("PT3H", "PT2H")).statusCode()).isEqualTo(201);
+    }
+
     /** A study gets the workflows of its source. */
     // [utest->dsn~study-copy~5]
     @Test

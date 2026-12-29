@@ -78,7 +78,7 @@ public class Definitions {
             var name = entry.getKey();
             var hash = entry.getValue().hash(name);
             try {
-                var json = JsonMapper.shared().readTree(entry.getValue().definition());
+                var json = Definition.withPresentNames(JsonMapper.shared().readTree(entry.getValue().definition()));
                 try {
                     return new Item(name, json, null, rights.state(dataset, name, hash, read(name, json)));
                 } catch (ProblemsException e) {
@@ -136,6 +136,7 @@ public class Definitions {
 
     /** @param json the new definition, or null to delete it */
     public ModelChanges.Result save(String dataset, String name, JsonNode json, Version version) {
+        var text = json == null ? null : Definition.withPresentNames(json).toString();
         if (!Selector.MAIN.equals(version.branch())) {
             throw new VersionException(Code.INVALID, "The workflows are only in the branch main.");
         }
@@ -152,7 +153,7 @@ public class Definitions {
             } else {
                 var old = texts.get(name);
                 // The same text again is not a change.
-                texts.put(name, old != null && old.definition().equals(json.toString()) ? old : WorkflowTexts.Text.of(json.toString()));
+                texts.put(name, old != null && isSame(old.definition(), text) ? old : WorkflowTexts.Text.of(text));
             }
             if (texts.size() > MAX_WORKFLOWS) {
                 throw new VersionException(Code.INVALID, "A dataset can have a maximum of " + MAX_WORKFLOWS + " workflows.");
@@ -161,6 +162,16 @@ public class Definitions {
             return result.isEmpty() ? new ModelChanges.Result(state.commit(), null) : changes.commit(dataset, Selector.MAIN, state.commit(),
                     version.info((json == null ? "Delete" : "Save") + " the workflow " + name), result, CommitOptions.NONE);
         });
+    }
+
+    /** A client that saves the answer of this service again changes nothing, also if the stored text has the old words. */
+    // [impl->dsn~study-names~1]
+    private static boolean isSame(String old, String text) {
+        try {
+            return old.equals(text) || Definition.withPresentNames(JsonMapper.shared().readTree(old)).toString().equals(text);
+        } catch (JacksonException e) {
+            return false;
+        }
     }
 
     private static Changes change(RemoteState state, TreeMap<String, WorkflowTexts.Text> texts) {

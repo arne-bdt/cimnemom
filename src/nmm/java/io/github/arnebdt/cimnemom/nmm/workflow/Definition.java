@@ -23,7 +23,7 @@ import tools.jackson.databind.node.ObjectNode;
  * One workflow. It contains only data: no script, no expression, no class name and no address.
  *
  * @param end  the names for persons, for the success and for the failure of a run
- * @param json the text that a person saved
+ * @param json the object that a person saved, with the present words
  */
 // [impl->dsn~workflow-definitions~2]
 public record Definition(String name, String title, DatasetType appliesTo, Set<Trigger> triggers, List<Input> inputs, Duration timeLimit, List<Step> steps,
@@ -127,7 +127,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
     /** Read a definition that the service examined before. The limits for a new definition do not apply. */
     static Definition of(JsonNode json) {
-        return new Reader(null).read(json);
+        return new Reader(null).read(withPresentNames(json));
     }
 
     static Definition of(String text) {
@@ -141,7 +141,28 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
      * @throws ProblemsException with all problems
      */
     static Definition of(JsonNode json, Set<String> modules) {
-        return new Reader(modules).read(json);
+        return new Reader(modules).read(withPresentNames(json));
+    }
+
+    /**
+     * The definition with the present words. A study had the name "scenario" before 29 December 2026. A stored text keeps the old words, because the
+     * approval of an administrator applies only to exactly this text.
+     */
+    // [impl->dsn~study-names~1]
+    static JsonNode withPresentNames(JsonNode json) {
+        if (!(json instanceof ObjectNode)) {
+            return json;
+        }
+        var result = (ObjectNode) json.deepCopy();
+        replace(result, "appliesTo", "SCENARIO", DatasetType.STUDY.name());
+        result.path("triggers").valueStream().forEach(trigger -> replace(trigger, "type", "NEW_SCENARIO", Trigger.NEW_STUDY.name()));
+        return result;
+    }
+
+    private static void replace(JsonNode node, String member, String old, String present) {
+        if (node instanceof ObjectNode object && object.path(member).isString() && object.get(member).asString().equals(old)) {
+            object.put(member, present);
+        }
     }
 
     static boolean isName(String name) {

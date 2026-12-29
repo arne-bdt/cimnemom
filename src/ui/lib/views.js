@@ -58,6 +58,9 @@ export const VIEWS = {
   settings: { page: 'Settings', title: 'Settings', isFree: true, isGlobal: true, help: 'Your settings apply to all pages.' },
 }
 export const FIRST = 'start'
+/** Pages with a new name. A saved link with the old name opens them. */
+// [impl->dsn~study-names~1]
+export const OLD_VIEWS = new Map([['scenarios', 'studies']])
 // [impl->dsn~ui-context-bar~1]
 export const hasContext = (selection) => Boolean(VIEWS[selection.view].context?.(selection))
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
