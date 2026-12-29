@@ -1,9 +1,8 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT (SUM(xsd:decimal(STR(?p))) AS ?megawatt)
+SELECT (SUM(?p) AS ?megawatt)
 WHERE {
   GRAPH cgmes:model:EQ {
     VALUES ?class { cim:ACLineSegment cim:PowerTransformer }

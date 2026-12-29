@@ -34,7 +34,7 @@ Hällan needs as much as a large city. The rest of the list is much smaller.
 Two things are new here:
 
 - **`HAVING`** is a filter for groups. `FILTER` looks at one row before the rows are added, so it cannot know the sum. `HAVING` looks at the group afterwards.
-- **`xsd:decimal(STR(?p))`** looks strange. It takes the number exactly as it is written and calculates with these digits. A simple `SUM(?p)` also works, but its last digits can be different in different tools. [Numbers that lie](./numbers#never-ask-floats-for-equality) tells you why.
+- **`SUM(?p)`** adds the numbers of each group. This works because the values in our data are numbers, and not text. The last digits can be different in another tool. [Numbers that lie](./numbers#never-ask-floats-for-equality) tells you why.
 
 The query groups by `?s`, the substation itself, and also by its name. If two substations had the same name, the name alone would add them together. This is not a theoretical problem, as you see on the [next page](./identity).
 

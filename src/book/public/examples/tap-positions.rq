@@ -1,7 +1,6 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?transformer ?end ?low ?neutral ?high ?ssh ?sv ?factor
 WHERE {
@@ -19,7 +18,7 @@ WHERE {
   GRAPH cgmes:model:SV {
     ?state cim:SvTapStep.TapChanger ?tap ; cim:SvTapStep.position ?sv
   }
-  BIND (xsd:decimal(STR(?sv)) - ?neutral AS ?steps)
-  BIND (1 + ?steps * xsd:decimal(STR(?percent)) * 0.01 AS ?factor)
+  BIND (?sv - ?neutral AS ?steps)
+  BIND (1 + ?steps * ?percent * 0.01 AS ?factor)
 }
 ORDER BY ?transformer

@@ -1,9 +1,8 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?name (SUM(xsd:decimal(STR(?p))) AS ?megawatt)
+SELECT ?name (SUM(?p) AS ?megawatt)
 WHERE {
   GRAPH cgmes:model:EQ {
     ?line a cim:ACLineSegment ; cim:IdentifiedObject.name ?name .
@@ -15,5 +14,5 @@ WHERE {
   }
 }
 GROUP BY ?name
-ORDER BY DESC(SUM(xsd:decimal(STR(?p)))) ?name
+ORDER BY DESC(SUM(?p)) ?name
 LIMIT 10

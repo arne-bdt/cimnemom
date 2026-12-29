@@ -1,7 +1,6 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?bus ?nominal ?kilovolt ?angle ?percent
 WHERE {
@@ -15,7 +14,7 @@ WHERE {
       cim:TopologicalNode.BaseVoltage ?base .
   }
   GRAPH cgmes:common:EQ { ?base cim:BaseVoltage.nominalVoltage ?nominal }
-  BIND (ROUND(1000 * xsd:decimal(STR(?kilovolt)) / xsd:decimal(STR(?nominal))) / 10 AS ?percent)
+  BIND (ROUND(1000 * ?kilovolt / ?nominal) / 10 AS ?percent)
   FILTER (?nominal > 300)
 }
 ORDER BY DESC(?percent) ?bus

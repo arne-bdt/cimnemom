@@ -26,10 +26,19 @@ function shorten(iri) {
   return namespace ? NAMESPACES[namespace] + iri.slice(namespace.length) : iri
 }
 
+const FLOATS = new Set(['float', 'double'].map((name) => `http://www.w3.org/2001/XMLSchema#${name}`))
+/** The engine writes a calculated float as 2.07E2 or 0.30000000000000004. A reader wants 207 and 0.3. */
+// [impl->dsn~book-numbers~1]
+export function readableNumber({ value, datatype }) {
+  if (!FLOATS.has(datatype) || !Number.isFinite(Number(value)) || !(/e/i.test(value) || value.replace(/\D/g, '').length > 12)) return value
+  return String(Number(Number(value).toPrecision(12)))
+}
+
 function cell(term) {
   if (!term) return element('td', { className: 'empty', title: 'No value' }, '–')
-  const text = term.type === 'NamedNode' ? shorten(term.value) : term.value
-  return element('td', { title: term.datatype ?? term.value }, text)
+  const text = term.type === 'NamedNode' ? shorten(term.value) : readableNumber(term)
+  const title = text === term.value ? term.datatype : `${term.value} (${term.datatype})`
+  return element('td', { title: term.datatype ? title : term.value }, text)
 }
 
 /** The book is static. All files come from its own address. */

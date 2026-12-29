@@ -1,7 +1,6 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?machine ?target ?voltage ?result ?supplied ?minQ ?maxQ
 WHERE {
@@ -23,7 +22,7 @@ WHERE {
     ?state cim:SvVoltage.TopologicalNode ?bus ; cim:SvVoltage.v ?voltage .
     ?flow cim:SvPowerFlow.Terminal ?own ; cim:SvPowerFlow.q ?q .
   }
-  BIND (-xsd:decimal(STR(?q)) AS ?supplied)
+  BIND (-?q AS ?supplied)
   BIND (IF(?voltage > ?target + 0.001, "too high",
     IF(?voltage < ?target - 0.001, "too low", "good")) AS ?result)
 }

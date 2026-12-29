@@ -87,13 +87,13 @@ Covers:
 Needs: dsn
 
 ### Same Results as Apache Jena
-`req~book-same-results~1`
+`req~book-same-results~2`
 
 Status: approved
 
 For each example, the book must give the same result as Apache Jena with the same data.
 
-Two results are the same if they contain the same rows or violations. The sequence of rows is important only if the query sorts them. Numbers are the same if their values are the same.
+Two results are the same if they contain the same rows or violations. The sequence of rows is important only if the query sorts them. Numbers are the same if their values are the same. Two calculated floating-point numbers are also the same if only their rounding is different.
 
 Rationale: The reader can use the examples in cimnemom without changes.
 

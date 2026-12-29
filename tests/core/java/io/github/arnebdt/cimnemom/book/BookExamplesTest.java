@@ -64,7 +64,7 @@ class BookExamplesTest {
         return union;
     }
 
-    // [impl->dsn~book-jena-comparison~2]
+    // [impl->dsn~book-jena-comparison~3]
     @ParameterizedTest
     @MethodSource("examples")
     void writesTheResult(Path example) throws IOException {

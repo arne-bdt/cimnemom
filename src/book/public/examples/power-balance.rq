@@ -1,10 +1,9 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?class (COUNT(?equipment) AS ?objects)
-  (SUM(xsd:decimal(STR(?p))) AS ?megawatt)
+  (SUM(?p) AS ?megawatt)
 WHERE {
   GRAPH cgmes:model:EQ {
     VALUES ?class { cim:SynchronousMachine cim:ConformLoad cim:EquivalentInjection }

@@ -24,8 +24,8 @@ async function jenaRows(name) {
 // The two libraries use different default messages. Compare a message only if the example gives it.
 const comparable = (rows, name, text) => (isShacl(name) && !text.includes('sh:message') ? rows.map((row) => row.slice(0, 4)) : rows)
 
-// [itest->req~book-same-results~1]
-// [itest->dsn~book-jena-comparison~2]
+// [itest->req~book-same-results~2]
+// [itest->dsn~book-jena-comparison~3]
 it.each(examples)('%s gives the same result as Apache Jena', async (name) => {
   const { text, data, graphs } = parseExample(read(`src/book/public/examples/${name}`))
   const kind = isShacl(name) ? 'shacl' : 'sparql'

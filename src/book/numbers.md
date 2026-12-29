@@ -14,7 +14,7 @@ CIMXML writes `<cim:BaseVoltage.nominalVoltage>110</…>`. It does not say that 
 Add `FILTER (?text > 100)` before the last brace. All rows disappear, without an error, because text and number cannot be compared. Change it to `FILTER (xsd:float(?text) > 100)`.
 :::
 
-By the way, `3.8E2` is just 380 in formal clothes. It is the standard spelling of a floating-point number.
+By the way, some tools and files write `3.8E2` for this number. It is just 380 in formal clothes.
 
 ## The sign is a direction
 
@@ -26,7 +26,7 @@ So you can add the flows of everything that is connected to one bus, and the sum
 
 Floating-point numbers are rounded, and each file is rounded once more when somebody writes it. A sum that must be zero is often `0.0004`. Compare with a tolerance: write `ABS(?sum) < 0.01` and not `?sum = 0`. Decide on the tolerance together with the people who use the result.
 
-Two tools can also give two different sums, because one of them adds with more digits. When you need the same result everywhere, calculate with decimal numbers: `xsd:decimal(STR(?p))` keeps exactly the digits that are in the file. The sums in this book do this.
+Two tools can also give two different sums, because one of them adds with more digits. For the losses of Svedala, one tool says 207.553062 MW and another one 207.55316 MW. Nobody in a control room notices. If you do need the same digits everywhere, write `SUM(xsd:decimal(STR(?p)))`. It takes each number exactly as it is written and calculates with decimal numbers.
 
 Can you see the effect? A limit has two values in CGMES 3.0: `cim:CurrentLimit.normalValue` in EQ and `cim:CurrentLimit.value` in SSH. On a hot day, the second one can be lower. Where are they different in Svedala?
 

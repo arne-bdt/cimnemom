@@ -7,7 +7,7 @@ import { loadData } from '../../src/book/lib/sample-data.js'
 
 const runInWorker = vi.hoisted(() => vi.fn())
 vi.mock('../../src/book/lib/runner.js', () => ({ runInWorker }))
-await import('../../src/book/lib/component.js')
+const { readableNumber } = await import('../../src/book/lib/component.js')
 
 const ENDPOINT = 'http://localhost:3030/ds'
 const DATA = ['grid', 'other'].map((name) => `${location.origin}/data/${name}.trig.txt`)
@@ -102,6 +102,19 @@ describe('local data', () => {
     await loadData(['a'], load)
     expect(loaded).toEqual(['a', 'b', 'a'])
   })
+})
+
+// [utest->dsn~book-numbers~1]
+it.each([
+  ['2.07553062E2', 'float', '207.553062'],
+  ['0.30000000000000004', 'double', '0.3'],
+  ['0.0E0', 'float', '0'],
+  ['400.0', 'float', '400.0'],
+  ['INF', 'float', 'INF'],
+  ['3.333333333333333333', 'decimal', '3.333333333333333333'],
+  ['2E3', 'string', '2E3'],
+])('shows %s of the type %s as %s', (value, type, text) => {
+  expect(readableNumber({ value, datatype: `http://www.w3.org/2001/XMLSchema#${type}` })).toBe(text)
 })
 
 // [utest->dsn~book-errors~1]

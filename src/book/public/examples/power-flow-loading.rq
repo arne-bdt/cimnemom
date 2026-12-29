@@ -1,7 +1,6 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?line ?limit (ROUND(1000 * MAX(?square)) / 1000 AS ?loadingSquared)
 WHERE {
@@ -24,12 +23,9 @@ WHERE {
   FILTER EXISTS {
     GRAPH cgmes:model:EQ { ?type cim:OperationalLimitType.isInfiniteDuration true }
   }
-  BIND (xsd:decimal(STR(?p)) AS ?mw)
-  BIND (xsd:decimal(STR(?q)) AS ?mvar)
-  BIND (xsd:decimal(STR(?v)) AS ?kv)
-  BIND (xsd:decimal(STR(?limit)) / 1000 AS ?ka)
+  BIND (?limit / 1000 AS ?ka)
   # The square of the current, divided by the square of the limit
-  BIND ((?mw * ?mw + ?mvar * ?mvar) / (3 * ?kv * ?kv * ?ka * ?ka) AS ?square)
+  BIND ((?p * ?p + ?q * ?q) / (3 * ?v * ?v * ?ka * ?ka) AS ?square)
 }
 GROUP BY ?l ?line ?limit
 ORDER BY DESC(MAX(?square)) ?line

@@ -79,7 +79,7 @@ Thus the worker makes the dataset itself. It copies the graphs of FROM into the 
 The parser supplies the position of the clauses. The default graph of the sample data is empty.
 
 Covers:
-- `req~book-same-results~1`
+- `req~book-same-results~2`
 - `req~book-graph-names~1`
 
 Needs: impl, utest
@@ -94,7 +94,7 @@ SHACL reads the class tree from the data, but shacl-engine reads it only from th
 
 Covers:
 - `req~book-select-graphs~1`
-- `req~book-same-results~1`
+- `req~book-same-results~2`
 
 Needs: impl, utest
 
@@ -205,18 +205,31 @@ Covers:
 
 Needs: impl, utest
 
+### Numbers in the Result
+`dsn~book-numbers~1`
+
+Status: approved
+
+The engine writes a calculated number of the type `xsd:float` or `xsd:double` with an exponent, for example `2.07E2`. The result table shows such a number, and a number with more than 12 digits, in the usual form with a maximum of 12 digits. The tooltip shows the original text. Other numbers do not change.
+
+Covers:
+- `req~book-same-results~2`
+
+Needs: impl, utest
+
 ### Comparison with Jena
-`dsn~book-jena-comparison~2`
+`dsn~book-jena-comparison~3`
 
 Status: approved
 
 A Java test runs each example with Apache Jena and writes the results to files. A JavaScript test runs the same examples with the worker code and compares the results.
 For SHACL, the Java test validates the selected graphs together.
-The comparison uses sets of rows. It uses the sequence only if the query contains ORDER BY. It compares numbers by value, with a relative tolerance of 1e-9 for divisions and floats.
-Jena adds `xsd:float` values with single precision, and Comunica uses double precision. Thus the examples convert the text of a number to `xsd:decimal` before they add.
+The comparison uses sets of rows. It uses the sequence only if the query contains ORDER BY. It compares numbers by value.
+Jena adds `xsd:float` values with single precision, and Comunica uses double precision. Thus two values of the type `xsd:float` or `xsd:double` can have a relative difference of 1e-6 or an absolute difference of 0.0001. For other numbers, the relative tolerance is 1e-9.
+The examples do not convert numbers to `xsd:decimal`, because simple queries are easier to learn.
 Blank nodes are equal if there is a mapping between them that makes the results equal.
 
 Covers:
-- `req~book-same-results~1`
+- `req~book-same-results~2`
 
 Needs: impl, itest

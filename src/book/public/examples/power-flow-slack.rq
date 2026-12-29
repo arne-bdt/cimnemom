@@ -1,7 +1,6 @@
 # data: svedala
 PREFIX cgmes: <cgmes:>
 PREFIX cim: <http://iec.ch/TC57/CIM100#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
 SELECT ?machine ?assumed ?calculated ?bus ?angle
 WHERE {
@@ -18,6 +17,6 @@ WHERE {
     ?flow cim:SvPowerFlow.Terminal ?terminal ; cim:SvPowerFlow.p ?calculated .
     ?v cim:SvVoltage.TopologicalNode ?b ; cim:SvVoltage.angle ?angle .
   }
-  FILTER (ABS(xsd:decimal(STR(?assumed)) - xsd:decimal(STR(?calculated))) > 0.01)
+  FILTER (ABS(?assumed - ?calculated) > 0.01)
 }
 ORDER BY ?machine
