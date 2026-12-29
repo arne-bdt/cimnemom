@@ -115,10 +115,9 @@ class SavingImportsTest {
         assertThat(service.isUnsaved(lost.commit())).isTrue();
         assertThat(service.of("GRID")).containsExactlyInAnyOrder(saved, open, lost);
         service.continueAfterStart();
-        for (int i = 0; i < 3; i++) {
-            assertThat(next().state()).isEqualTo(SavingState.SAVING);
-        }
-        assertThat(next()).isEqualTo(new SavingImports.Changed(saved, SavingState.SAVED));
+        // The first answer of the store can come before the service told the state of the other imports.
+        assertThat(List.of(next(), next(), next(), next())).containsExactlyInAnyOrder(new SavingImports.Changed(saved, SavingState.SAVING), new SavingImports.Changed(open, SavingState.SAVING),
+                new SavingImports.Changed(lost, SavingState.SAVING), new SavingImports.Changed(saved, SavingState.SAVED));
         // The next import waits, thus the validations have the sequence of the commits.
         assertThat(events.poll(300, TimeUnit.MILLISECONDS)).isNull();
         assertThat(service.state("grid", open.commit(), "anna", Duration.ZERO).problem()).isEqualTo("The database does not answer.");
