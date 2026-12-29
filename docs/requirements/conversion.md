@@ -87,13 +87,13 @@ Covers:
 Needs: dsn
 
 ### Conversion as a Command
-`req~conversion-command~1`
+`req~conversion-command~2`
 
 Status: approved
 
-A user must be able to convert files with a command. The command must not need a server or a database. Its exit code must tell if the result is complete.
+A user must be able to convert files with a command. The command must not need a server or a database. Its exit code must tell if the result is complete. Its report must name each given file, and tell if the command converted, copied or did not convert it.
 
-Rationale: Scripts can then convert the deliveries that arrive today.
+Rationale: Scripts can then convert the deliveries that arrive today. No file gets lost without a message.
 
 Covers:
 - `feat~conversion~1`

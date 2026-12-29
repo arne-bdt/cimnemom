@@ -30,10 +30,16 @@ public final class Delivery {
 
     /**
      * @param records the record of each converted file, in a fixed sequence
-     * @param skipped the files with a profile that the converter does not support, with the reason
+     * @param outputs each converted file and its output
+     * @param skipped the files without rules in the converter, with the reason. They have no output
      * @param copies  the files with the same content as an earlier one, with the name of that one. They have no output
+     * @param same    the files that already have the target version. The output contains their unchanged bytes
      */
-    public record Result(List<ConversionRecord> records, Map<String, String> skipped, Map<String, String> copies) {
+    public record Result(List<ConversionRecord> records, List<Output> outputs, Map<String, String> skipped, Map<String, String> copies, List<Output> same) {
+    }
+
+    /** @param output the name of the new file, or null if the content of the file is a part of other files */
+    public record Output(String file, String output) {
     }
 
     /** One EQ of the output, and the hours that use it. */
@@ -49,7 +55,9 @@ public final class Delivery {
     private final List<ConversionRecord> earlier;
     private final Target out;
     private final ExecutorService executor;
-    private final Map<String, String> skipped = new LinkedHashMap<>();
+    private final List<Output> outputs = new ArrayList<>();
+    private final Map<String, ConversionException> skipped = new LinkedHashMap<>();
+    private final List<FileIndex> same = new ArrayList<>();
     private final Map<String, String> copies = new LinkedHashMap<>();
     private final Map<ModelKind, List<FileIndex>> files = new java.util.EnumMap<>(ModelKind.class);
     private final Map<String, String> models = new HashMap<>();
@@ -75,9 +83,17 @@ public final class Delivery {
             try {
                 var delivery = new Delivery(target, options, earlier, out, executor);
                 delivery.read(sources);
-                delivery.convert();
-                return new Result(List.copyOf(delivery.records), java.util.Collections.unmodifiableMap(delivery.skipped),
-                        java.util.Collections.unmodifiableMap(delivery.copies));
+                try {
+                    delivery.convert();
+                } catch (ConversionException e) {
+                    // A file without rules can be the reason for the error.
+                    delivery.skipped.values().forEach(e::addSuppressed);
+                    throw e;
+                }
+                var skipped = new LinkedHashMap<String, String>();
+                delivery.skipped.forEach((name, reason) -> skipped.put(name, reason.getMessage()));
+                return new Result(List.copyOf(delivery.records), List.copyOf(delivery.outputs), java.util.Collections.unmodifiableMap(skipped),
+                        java.util.Collections.unmodifiableMap(delivery.copies), delivery.copySame());
             } catch (IOException | RuntimeException e) {
                 executor.shutdownNow();
                 throw e;
@@ -110,22 +126,42 @@ public final class Delivery {
             try {
                 file = result(tasks.get(i));
             } catch (ConversionException e) {
-                if (!e.isUnsupportedProfile()) {
+                if (!e.isWithoutRules()) {
                     throw e;
                 }
-                skipped.put(sources.get(i).name(), e.getMessage());
+                skipped.put(sources.get(i).name(), e);
                 continue;
             }
-            var same = checksums.putIfAbsent(file.model(), file);
-            if (same == null) {
+            var first = checksums.putIfAbsent(file.model(), file);
+            if (first == null && file.version == target && !(target == CgmesVersion.V3_0 && options.connectivityNodes())) {
+                same.add(file);
+                models.put(file.model(), file.model());
+            } else if (first == null) {
                 files.computeIfAbsent(file.kind(), key -> new ArrayList<>()).add(file);
-            } else if (!same.checksum.equals(file.checksum)) {
-                throw new ConversionException(Rule.H15, file.name(), "the file " + same.name() + " has the same model identifier, but a different content");
+            } else if (!first.checksum.equals(file.checksum)) {
+                throw new ConversionException(Rule.H15, file.name(), "the file " + first.name() + " has the same model identifier, but a different content");
             } else {
-                copies.put(file.name(), same.name());
+                copies.put(file.name(), first.name());
             }
         }
         files.values().forEach(list -> list.sort(SEQUENCE));
+        same.sort(SEQUENCE);
+        if (files.isEmpty() && !same.isEmpty()) {
+            throw new ConversionException(Rule.H9, same.getFirst().name(), "the file already has the version " + target + ", and no other file needs a conversion");
+        }
+    }
+
+    /** Writes the files that already have the target version. */
+    private List<Output> copySame() throws IOException {
+        var result = new ArrayList<Output>();
+        for (var file : same) {
+            var name = unique(file.name());
+            try (var in = file.open(); var stream = out.create(name)) {
+                in.transferTo(stream);
+            }
+            result.add(new Output(file.name(), name));
+        }
+        return List.copyOf(result);
     }
 
     private List<FileIndex> all(ModelKind kind) {
@@ -234,6 +270,7 @@ public final class Delivery {
                 var name = earlier.stream().filter(record -> record.kind() == ModelKind.TPBD).map(ConversionRecord::file).findFirst()
                         .orElse(withSuffix(boundary.name(), "_TPBD"));
                 var output = unique(name);
+                outputs.add(new Output(boundary.name(), output));
                 var dependencies = new Dependencies(needed, earlier, Map.of());
                 tasks.add(executor.submit(() -> {
                     try (var stream = out.create(output)) {
@@ -262,9 +299,11 @@ public final class Delivery {
         var dependencies = new Dependencies(needed, earlier, all);
         Callable<ConversionRecord> task;
         if (file.kind() == ModelKind.TPBD) {
+            outputs.add(new Output(file.name(), null));
             task = () -> converter.convert(file, target, dependencies, OutputStream.nullOutputStream());
         } else {
             var name = unique(file.name());
+            outputs.add(new Output(file.name(), name));
             task = () -> {
                 try (var stream = out.create(name)) {
                     return converter.convert(file, target, dependencies, stream);

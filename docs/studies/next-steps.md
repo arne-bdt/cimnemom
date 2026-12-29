@@ -112,7 +112,7 @@ The blocks A to F are in their order, with one exception that the project owner 
 | D2 | Connector with an own schedule, and automatic retention | M | D1 | The archive fills itself and does not grow for ever |
 | D8 | [Prepared data](delivery-archive.md#prepared-data) after the arrival, converted | L | D1, SZ7. C2 for files in 2.4.15 | The next step becomes quick |
 | D3 | Study from the master data and [several imports](delivery-archive.md#combine-several-imports), with a measurement of 35 grids | L | D8. SZ9 for 35 grids | Start a study with selected hours, authorities and imports in some seconds, if the measurement shows it |
-| C3 | Converter for node-breaker grids, other identifiers, SV, DL, GL | M | C2 | Exchange all usual 2.4.15 grids |
+| C3 | Converter for node-breaker grids and other identifiers. SV, DL and GL are complete | M | C2 | Exchange all usual 2.4.15 grids |
 | C4 | Speed of the converter | M | C2 | Files without preparation also reach the target time |
 | C5 | Replacements for classes that exist only in 3.0 | S | C2 | Send grids with batteries and edge models |
 | D5 | Import of own master data with a report | M | D3 | Costs and ramps are in the scenario, and missing links are visible |

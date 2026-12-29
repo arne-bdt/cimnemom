@@ -96,6 +96,9 @@ final class ModelReader {
             if (event != XMLStreamConstants.START_ELEMENT) {
                 continue;
             }
+            if (!header && xml.getLocalName().equals("DifferenceModel")) {
+                throw new ConversionException(Rule.H8, file, "only full models are possible, but this is a difference model");
+            }
             if (MD.equals(xml.getNamespaceURI())) {
                 if (header || !xml.getLocalName().equals("FullModel")) {
                     throw damaged(xml, header ? "a second header" : "only full models are possible, but this is md:" + xml.getLocalName());

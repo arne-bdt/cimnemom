@@ -18,7 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** The command line. */
-// [utest->dsn~conversion-command~1]
+// [utest->dsn~conversion-command~2]
 class MainTest {
     private static final String TWO_AREAS = "tests/converter/resources/two-areas";
     @TempDir
@@ -55,7 +55,10 @@ class MainTest {
         assertThat(run("convert", "--to", "2.4.15", "--record", path("next/conversion-record.json"), "--output", path("back"), path("next"))).isZero();
         assertThat(Files.readString(directory.resolve("back/A_EQ.xml"))).contains("rdf:ID=\"_A_VL110\"").contains("<cim:GeneratingUnit.initialP>41<");
         assertThat(run("report", path("next/conversion-record.json"))).isZero();
-        assertThat(out).isEqualTo(Files.readString(directory.resolve("next/conversion-report.txt"))).contains("lost, rule G1");
+        assertThat(out).contains("lost, rule G1");
+        assertThat(Files.readString(directory.resolve("next/conversion-report.txt"))).startsWith(out + "Files:\n").contains("Converted: A_SV.xml\n")
+                .contains("Converted: BD_TP.xml. Its content is in the TP files\n");
+        assertThat(Files.readString(directory.resolve("back/conversion-report.txt"))).contains("Converted: BD_EQ.xml. The output is BD_TP.xml\n");
     }
 
     @Test
@@ -81,6 +84,38 @@ class MainTest {
         assertThat(out).contains("Not converted: DY.xml");
         assertThat(Files.readString(directory.resolve("next/conversion-report.txt"))).contains("Not converted: DY.xml");
         assertThat(names(directory.resolve("next"))).contains("BD_EQ.xml").doesNotContain("DY.xml");
+    }
+
+    /** Each file is in the output, or the report tells the reason. */
+    @Test
+    void aFileOfAnUnknownKindIsNeverLostWithoutAMessage() throws IOException {
+        var input = Files.createDirectory(directory.resolve("input"));
+        Files.copy(Path.of(TWO_AREAS, "BD_EQ.xml"), input.resolve("BD_EQ.xml"));
+        Files.writeString(input.resolve("other.xml"), Cim.document(Cim.V2, Cim.header("other", "http://example.org/profile/1")));
+        Files.writeString(input.resolve("change.xml"), Cim.document(Cim.V2, Cim.header("change", Cim.profile(Cim.V2, ModelKind.SSH))
+                .replace("md:FullModel", "dm:DifferenceModel xmlns:dm=\"http://iec.ch/TC57/61970-552/DifferenceModel/1#\"").replace("</dm:DifferenceModel xmlns:dm="
+                        + "\"http://iec.ch/TC57/61970-552/DifferenceModel/1#\">", "</dm:DifferenceModel>")));
+        var diagram = Cim.document(Cim.V3, Cim.header("dl", Cim.profile(Cim.V3, ModelKind.DL)), Cim.object("cim:Diagram d"));
+        Files.writeString(input.resolve("DL.xml"), diagram);
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), input.toString())).isEqualTo(Main.INCOMPLETE);
+        var report = Files.readString(directory.resolve("next/conversion-report.txt"));
+        for (var text : List.of(out, report)) {
+            assertThat(text).contains("Not converted: other.xml: unknown profile http://example.org/profile/1")
+                    .contains("Not converted: change.xml: only full models are possible, but this is a difference model")
+                    .contains("Copied: DL.xml already has the version 3.0\n");
+        }
+        assertThat(directory.resolve("next/DL.xml")).hasContent(diagram);
+        assertThat(names(directory.resolve("next"))).containsExactly("BD_EQ.xml", "DL.xml", "conversion-record.json", "conversion-report.txt");
+    }
+
+    /** The unknown file can be the reason for an error of a different file. */
+    @Test
+    void anErrorAlsoNamesTheFilesWithoutRules() throws IOException {
+        var input = Files.createDirectory(directory.resolve("input"));
+        Files.copy(Path.of(TWO_AREAS, "A_SSH.xml"), input.resolve("A_SSH.xml"));
+        Files.writeString(input.resolve("A_EQ.xml"), Files.readString(Path.of(TWO_AREAS, "A_EQ.xml")).replace("EquipmentCore/3/1", "EquipmentCore/3/7"));
+        assertThat(run("convert", "--to", "3.0", "--output", path("next"), input.toString())).isEqualTo(Main.FAILED);
+        assertThat(err).contains("the files contain no EQ").contains("Not converted: A_EQ.xml: unknown profile http://entsoe.eu/CIM/EquipmentCore/3/7");
     }
 
     @Test

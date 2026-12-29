@@ -24,8 +24,8 @@ public class ConversionException extends RuntimeException {
         return file;
     }
 
-    /** @return true if the file is correct, but its profile is not a part of the converter */
-    public boolean isUnsupportedProfile() {
+    /** @return true if the converter has no rules for this kind of file: a different profile or a difference model */
+    public boolean isWithoutRules() {
         return rule == Rule.H8;
     }
 }

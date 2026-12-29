@@ -16,7 +16,7 @@ import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /** The command line of the converter. */
-// [impl->dsn~conversion-command~1]
+// [impl->dsn~conversion-command~2]
 public final class Main {
     static final int COMPLETE = 0;
     static final int FAILED = 1;
@@ -28,7 +28,8 @@ public final class Main {
             Converts models between CGMES 2.4.15 and 3.0.
 
               convert --to VERSION --output DIRECTORY [--nodes] [--record FILE].. FILE..
-                            convert the files of a delivery together (EQ, SSH, TP and boundary)
+                            convert the files of a delivery together (EQ, SSH, TP, SV,
+                            DL, GL and boundary)
               report FILE   print a conversion record as text
               help          print this text
 
@@ -41,8 +42,9 @@ public final class Main {
                       identifiers and values
 
             Exit codes: 0 all files are converted. 1 an error, and no output. 2 wrong arguments.
-            3 the output is complete, but some models are not in it: files with a profile without
-            rules, for example SV, or a ZIP file in a ZIP file.
+            3 the output is complete, but some models are not in it: files with an unknown profile
+            or with dynamic data, difference models, or a ZIP file in a ZIP file.
+            The report names each file: converted, copied, not converted or ignored.
             """;
 
     private Main() {
@@ -80,6 +82,9 @@ public final class Main {
             return WRONG_ARGUMENTS;
         } catch (ConversionException e) {
             err.println(e.getMessage());
+            for (var reason : e.getSuppressed()) {
+                err.println("Not converted: " + reason.getMessage());
+            }
             return FAILED;
         } catch (IOException e) {
             err.println(e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -173,11 +178,15 @@ public final class Main {
                 RecordFile.write(result.records(), stream);
             }
             var others = new ArrayList<String>();
+            result.same().forEach(file -> others.add("Copied: " + file.file() + " already has the version " + target + renamed(file)));
             result.skipped().forEach((name, reason) -> others.add("Not converted: " + reason));
             nested.forEach(name -> others.add("Not converted: " + name + " is a ZIP file in a ZIP file"));
             result.copies().forEach((name, same) -> others.add("Ignored: " + name + " has the same content as " + same));
             ignored.forEach(name -> others.add("Ignored: " + name + " is not an XML file"));
-            Files.writeString(part.resolve(REPORT), RecordFile.text(result.records()) + String.join("", others.stream().map(line -> line + "\n").toList()));
+            var lines = new ArrayList<String>();
+            result.outputs().forEach(file -> lines.add("Converted: " + file.file() + (file.output() == null ? ". Its content is in the TP files" : renamed(file))));
+            lines.addAll(others);
+            Files.writeString(part.resolve(REPORT), RecordFile.text(result.records()) + "Files:\n" + String.join("", lines.stream().map(line -> line + "\n").toList()));
             Files.deleteIfExists(output);
             Files.move(part, output);
             summary(result, others, output, out);
@@ -188,6 +197,10 @@ public final class Main {
             }
             delete(part);
         }
+    }
+
+    private static String renamed(Delivery.Output file) {
+        return file.file().equals(file.output()) ? "" : ". The output is " + file.output();
     }
 
     private static void summary(Delivery.Result result, List<String> others, Path output, PrintStream out) {

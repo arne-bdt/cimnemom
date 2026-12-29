@@ -177,7 +177,8 @@ class FilesTest {
         assertThat(error(Cim.document(V2, "", object("cim:Line l")))).hasMessageContaining("first object is not the header");
         assertThat(error(Cim.document(V2, ""))).hasMessageContaining("no header");
         assertThat(error(Cim.document(V2, Cim.header("m", EQ2) + Cim.header("n", EQ2)))).hasMessageContaining("second header");
-        assertThat(error(Cim.document(V2, Cim.header("m", EQ2).replace("FullModel", "DifferenceModel")))).hasMessageContaining("only full models");
+        assertThat(error(Cim.document(V2, Cim.header("m", EQ2).replace("FullModel", "DifferenceModel")))).hasMessageContaining("only full models")
+                .extracting("rule").isEqualTo(Rule.H8);
         assertThat(error(Cim.document(V2, Cim.header("m", EQ2), "<cim:Line/>"))).hasMessageContaining("without rdf:ID");
         assertThat(error(Cim.document(V2, Cim.header("m", EQ2), "<cim:Line rdf:ID=\"_a\"><cim:Line.Region><b/></cim:Line.Region></cim:Line>")))
                 .hasMessageContaining("Line.Region");
@@ -194,9 +195,9 @@ class FilesTest {
     void h8_h9_wrongProfilesGiveAnError() {
         var state = error(Cim.document(V2, Cim.header("m", "http://entsoe.eu/CIM/Dynamics/3/1")));
         assertThat(state.rule()).isEqualTo(Rule.H8);
-        assertThat(state.isUnsupportedProfile()).isTrue();
+        assertThat(state.isWithoutRules()).isTrue();
         assertThat(error(Cim.document(V2, Cim.header("m", "http://example.org/profile")))).hasMessageContaining("unknown profile http://example.org/profile")
-                .extracting("rule").isEqualTo(Rule.H9);
+                .extracting("rule").isEqualTo(Rule.H8);
         assertThat(error(Cim.document(V2, Cim.header("m", EQ3), object("cim:Line l"))).rule()).isEqualTo(Rule.H9);
         assertThat(error(Cim.document(V2, Cim.header("m", EQ2).replace("</md:FullModel>",
                 "<md:Model.profile>" + Cim.profile(V2, ModelKind.SSH) + "</md:Model.profile></md:FullModel>"))).rule()).isEqualTo(Rule.H9);

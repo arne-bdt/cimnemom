@@ -65,7 +65,7 @@ public enum ModelKind {
             }
             var profile = PROFILES.get(iri);
             if (profile == null) {
-                throw new ConversionException(Rule.H9, file, "unknown profile " + iri);
+                throw new ConversionException(Rule.H8, file, "unknown profile " + iri);
             }
             profiles.add(profile);
         }

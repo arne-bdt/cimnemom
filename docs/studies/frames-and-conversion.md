@@ -439,7 +439,7 @@ The rules exist in pairs, because the record needs the way back at import. Thus 
 |---|---|---|---|
 | C1 | Bus-branch grids with EQ, SSH, TP and boundary. Full models, record, limits. Library and command line | MicroGrid with its boundary in both modules comes first. RealGrid: equal flows. The record contains only the known values. Redispatch and limits as in this study | L |
 | C2 | Import and export in cimnemom, with full and difference models. Report before the export, original identifiers in the header | A user imports a day, changes some machines, and downloads the changed SSH as 2.4.15. A second dataset with 2.4.15 schemas accepts the files. The official difference models of MicroGrid give the same result as the full models | M |
-| C3 | Node-breaker grids, identifiers that are not UUIDs, SV, DL and GL | SmallGrid and Svedala: equal flows, and a report of all losses. No new errors from the public rules | M |
+| C3 | Node-breaker grids, identifiers that are not UUIDs. SV, DL and GL are complete: the project owner wanted them before C2 | SmallGrid and Svedala: equal flows, and a report of all losses. No new errors from the public rules | M |
 | C4 | Speed: 35 grids and 24 hours | The time of the conversion does not stop the [target](size-and-scenario-servers.md#targets-of-the-project-owner) | M |
 | C5 | Replacements for classes that exist only in 3.0, and [edge models](network-equivalents.md) | The report for FullGrid contains each lost value. An edge model gives equal flows in both versions | S |
 | C6 | DC grids and Dynamics, only if a user needs them | FullGrid, and SmallGrid with HVDC. The rules for some machine values need an answer of ENTSO-E | L |
@@ -456,7 +456,7 @@ The [converter](../design/conversion.md) operates in both directions, as a libra
 |---|---|
 | MicroGrid, 2.4.15 to 3.0 and back, with the record | 4,294 statements, no difference |
 | RealGrid, the same test | 855,751 statements, no difference |
-| 31 official grids of version 2.4.15 (MicroGrid, MiniGrid and SmallGrid), also with switches and nodes, the same test with and without new nodes | No difference. SV, DL and GL are not a part of the test |
+| 31 official grids of version 2.4.15 (MicroGrid, MiniGrid and SmallGrid), also with switches and nodes, the same test with and without new nodes | No difference. SV, DL and GL were not a part of this test |
 | 20 official sets of version 3.0, to 2.4.15 and back, with the record. One set contains 24 hours, and some have no topological node at the boundary | No difference |
 | RealGrid with changes in 3.0: 40 machines with a new power, one out of service, three limits | Only these 44 values and the headers are different after the way back |
 | Svedala and a second ReliCapGrid model, 3.0 to 2.4.15 and back, with the record | 77,334 statements, no difference |

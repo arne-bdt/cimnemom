@@ -283,7 +283,7 @@ Needs: impl, utest
 ## Command
 
 ### Command for the Conversion
-`dsn~conversion-command~1`
+`dsn~conversion-command~2`
 
 Status: approved
 
@@ -296,23 +296,32 @@ java -jar dist/converter/cimnemom-converter-0.1.0-SNAPSHOT-app.jar convert --to 
 | Part | Meaning |
 |---|---|
 | `convert --to VERSION --output DIRECTORY FILE...` | Converts XML files, ZIP files and directories. The output directory must be new or empty |
-| `FILE...` | A directory includes its subdirectories. The report names each file that is not in the output: files of other types, copies, and ZIP files in a ZIP file |
+| `FILE...` | A directory includes its subdirectories |
 | `--nodes` | Adds connectivity nodes to a bus-branch grid. Only for version 3.0 |
 | `--record FILE` | Uses the record of an earlier conversion. More than one record is possible |
 | `report FILE` | Shows a record as text |
 
-The output contains the converted files, `conversion-record.json` and `conversion-report.txt`.
+The output contains the converted files, `conversion-record.json` and `conversion-report.txt`. The last part of the report has one line for each given file:
+
+| Line | Meaning |
+|---|---|
+| `Converted` | The output contains the new version of the file. For a TPBD without its own output, the line tells that the TP files contain its content |
+| `Copied` | The file already has the target version. The output contains the same bytes. If no file needs a conversion, the command gives an error |
+| `Not converted` | The converter has no rules for this file: an unknown profile, dynamic data, a difference model, or a ZIP file in a ZIP file. The file is not in the output |
+| `Ignored` | A file of a different type, or a second copy of a file |
+
+The command also shows the last three on the screen. If the conversion stops with an error, the message also names the files without rules. One of them can be the reason.
 
 | Exit code | Meaning |
 |:-:|---|
 | 0 | All files are converted. The report can contain lost values |
 | 1 | An error. There is no output |
 | 2 | The arguments are incorrect |
-| 3 | The output is complete, but some models are not in it: files without rules, for example SV, or a ZIP file in a ZIP file |
+The command also shows the last three on the screen. An error message also names the files without rules, because one of them can be the reason for the error.
 
 The command writes into a hidden directory and changes its name at the end. Thus an output directory is always complete.
 
 Covers:
-- `req~conversion-command~1`
+- `req~conversion-command~2`
 
 Needs: impl, utest
