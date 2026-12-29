@@ -520,6 +520,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R848 | 2026-12-29 | You decided: the archive comes before more work on the speed of the quick import. The question Q60 is closed. | The prepared data of the archive does not need this import. | [Sequence](studies/next-steps.md#the-sequence) |
 | R849 | 2026-12-29 | You confirmed R649: a role with the right "Rules" can change the rule sets directly in a protected branch. | No change is necessary. | `dsn~rules-right~2` |
 | R850 | 2026-12-29 | You decided: the images of the three Java services use compact object headers. | Large graphs need 3 to 5 % less memory (measured before). The three services start with the option, and the test of the power flow in containers passes. This includes the native library of PowSyBl. | `dsn~container-images~2` |
+| R851 | 2026-12-29 | Before a deletion in a study, the form does not count links that only results contain. The text tells that results are out of date if they used the values of the object. | A review found that the form called links in results incorrect, but the import of a CSV file did not. A power flow does not use GL data. | `dsn~ui-study-deletion~2` |
 
 ## Questions
 

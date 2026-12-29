@@ -50,7 +50,7 @@
     const [now, wanted, version] = [data, selection, new URLSearchParams(model.versionParameters(selection.at))]
     return async (signal) => {
       const context = await openContext(now, wanted, signal)
-      const { classes, graphs, ask } = context
+      const { classes, ask } = context
       const models = withFirstData(context.report.models, now.entries, classes)
       if (!wanted.object && !wanted.type) return { choice: edit.creatable(edit.changeable(models), classes) }
       const stored = [...new Set(models.map((item) => item.data))]
@@ -61,6 +61,8 @@
       const type = wanted.object ? first?.type : wanted.type
       const targets = wanted.object ? models.filter((item) => item.data === first?.graph) : edit.targetsFor(edit.changeable(models), classes, type)
       if (!type || !targets.length) return { isEmpty: true, type }
+      const kept = deletion.keptResults(now.session, models)
+      const { graphs } = deletion.withoutResults(context, kept)
       const properties = await loadProperties(now.base, version, classes)
       const mappings = connected.mappingsIn(models, classes)
       const seriesTypes = connected.targetTypes(properties, classes, type)
@@ -76,10 +78,10 @@
         enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
         wanted.object ? readFindings(now.base, context.report.commit, { mas: wanted.mas, scenarioTime: context.report.scenarioTime ?? '' }, wanted.object, signal) : [],
         readNames(context, [...new Set([...[...facts, ...series.targets.flatMap((target) => target.facts)].filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value), ...wanted.object ? [] : edit.readGiven(wanted.with).map(({ value }) => value)])]),
-        wanted.object ? ask(linkCountsQuery(wanted.object, graphs)) : [], readProfileNames(now, wanted)])
+        wanted.object && graphs.length ? ask(linkCountsQuery(wanted.object, graphs)) : [], readProfileNames(now, wanted)])
       await terms.load([...new Set(all.map((field) => field.property))])
       const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
-      return { context, version, classes, models, facts, type, targets, series, fields, choices, names, findings, profileNames, name: readFacts(rows, classes).name,
+      return { context, version, classes, models, facts, type, targets, series, fields, choices, names, findings, profileNames, kept, name: readFacts(rows, classes).name,
         links: users.reduce((sum, row) => sum + Number(row.count?.value ?? 0), 0) }
     }
   })
@@ -204,9 +206,8 @@
         {/if}
         {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => labels.get(field.property)).join(', ')}. You can add them later.</p>{/if}
         {#if problem && !isDeleting}<Problem error={problem} title="Your values were not added" />{/if}
-        {const kept = $derived(deletion.keptResults(data.session, result.models))}
-        {const deletable = $derived(result.facts.filter(({ graph }) => !kept.has(graph)))}
-        {const isLocked = $derived(form.list.some((section) => section.isLocked && !kept.has(section.graph)))}
+        {const deletable = $derived(result.facts.filter(({ graph }) => !result.kept.has(graph)))}
+        {const isLocked = $derived(form.list.some((section) => section.isLocked && !result.kept.has(section.graph)))}
         {const reason = $derived(form.problemCount ? `Correct ${counted(form.problemCount, 'value')} first.` : form.allChanges.length ? '' : isNew ? 'Select the working data for the new object first.' : 'You changed no value.')}
         <div class="row">
           <Button disabled={isBusy || form.problemCount > 0 || !form.allChanges.length} on:click={() => send(result, form.allChanges, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}${form.series.changes.length ? ' and its series' : ''}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Add to your changes'}</Button>

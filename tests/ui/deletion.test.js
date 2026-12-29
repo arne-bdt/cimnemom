@@ -62,7 +62,7 @@ describe('the values at the other times of a study', () => {
     serve(entries.map(({ data }) => data.data))
     const found = await others(entries)
     expect(found).toMatchObject({ graphs: [nameOf('SSH', 1)], hasResults: true })
-    expect(deletion.othersText(found)).toMatch(/of SSH at 1 other time of the study\. The results of calculations stay at all times, and they are then out of date\.$/)
+    expect(deletion.othersText(found)).toMatch(/of SSH at 1 other time of the study\. The results of calculations stay at all times\. If they used these values, they are then out of date\.$/)
   })
   // [utest->dsn~ui-study-deletion~2]
   it('do not contain the results at the selected time', async () => {
@@ -72,7 +72,7 @@ describe('the values at the other times of a study', () => {
     const models = context.models.map((item) => ({ ...item, graph: item.data.split(':').slice(0, 3).join(':'), result: item.data === nameOf('SV', 0) }))
     const found = await deletion.readOthers(page(entries), { ...context, models }, [], [LOAD])
     expect(found).toMatchObject({ graphs: [], hasResults: true })
-    expect(deletion.othersText(found)).toBe('The study has no more values of this object at other times. The results of calculations stay at all times, and they are then out of date.')
+    expect(deletion.othersText(found)).toBe('The study has no more values of this object at other times. The results of calculations stay at all times. If they used these values, they are then out of date.')
     const kept = deletion.keptResults({ content: 'SCENARIO' }, models)
     expect([...kept]).toEqual([nameOf('SV', 0)])
     const open = { report: { models }, graphs: models.map(({ graph }) => graph) }

@@ -234,6 +234,46 @@ class NmmNetworksTest {
                 assertThat(borderNodes(next, line)).as(line.getId()).singleElement().satisfies(node -> assertThat(voltages(next, node)).hasSize(1)));
     }
 
+    /** The voltage of an earlier result in the data must not be the voltage of the new one. */
+    // [utest->dsn~powsybl-results~4]
+    @Test
+    void aBorderGetsTheVoltageOfTheNewestCalculation() throws Exception {
+        var dataset = datasetWith(Cgmes3Catalog.microGrid().dataSource(), ".*(EQ|SSH).*xml");
+        var service = service(dataset);
+        var first = service.load(ALL);
+        assertThat(LoadFlow.run(first.network()).isFullyConverged()).isTrue();
+        var old = service.results(first, anyAuthority(first));
+        service.sendResults(first, anyAuthority(first), "Power flow");
+        // The voltages of the first result are in the new network.
+        var second = service.load(ALL);
+        second.network().getLoads().forEach(load -> load.setQ0(load.getQ0() + 10));
+        assertThat(LoadFlow.run(second.network()).isFullyConverged()).isTrue();
+        var next = service.results(second, anyAuthority(second));
+        assertThat(second.network().getTieLines()).isNotEmpty().allSatisfy(line -> {
+            var voltage = voltages(next, borderNodes(next, line).iterator().next()).getFirst();
+            assertThat(voltage).as(line.getId()).isCloseTo(line.getBoundaryLine1().getBoundary().getV(), Offset.offset(0.01));
+            assertThat(voltage).as(line.getId()).isNotCloseTo(voltages(old, borderNodes(old, line).iterator().next()).getFirst(), Offset.offset(0.05));
+        });
+    }
+
+    /** Without the other grid, each line ends at the border. */
+    // [utest->dsn~powsybl-results~4]
+    @Test
+    void aBorderOfOneGridHasTheCalculatedVoltage() throws Exception {
+        var dataset = datasetWith(Cgmes3Catalog.microGrid().dataSource(), ".*(BE_EQ|BE_SSH|EQ_?BD|COMMON|CommonData).*xml");
+        var service = service(dataset);
+        var loaded = service.load(ALL);
+        assertThat(loaded.network().getTieLineCount()).isZero();
+        assertThat(LoadFlow.run(loaded.network()).isFullyConverged()).isTrue();
+        var result = service.results(loaded, anyAuthority(loaded));
+        assertThat(loaded.network().getBoundaryLines()).isNotEmpty().allSatisfy(line -> {
+            var terminal = TripleWriter.identifier(line.getAliasFromType("CGMES.Terminal_Boundary").orElseThrow());
+            var node = rows(result, "GRAPH ?tp { <" + terminal + "> cim:Terminal.TopologicalNode ?node . ?node a cim:TopologicalNode }").getFirst()[0];
+            assertThat(voltages(result, node)).as(line.getId()).singleElement().satisfies(voltage ->
+                    assertThat(voltage).isCloseTo(line.getBoundary().getV(), Offset.offset(0.01)));
+        });
+    }
+
     /** Open the end of each line in its own grid. */
     private static void disconnect(String dataset, NmmNetworks.LoadedNetwork loaded, List<BoundaryLine> halves) throws Exception {
         var terminals = halves.stream().map(half -> TripleWriter.identifier(half.getAliasFromType("CGMES.Terminal1").orElseThrow())).map(node -> "<" + node + ">").collect(Collectors.joining(" "));

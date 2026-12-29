@@ -6,7 +6,7 @@ This concept describes two types of datasets: master data without times, and stu
 
 - **"Study" is the new name of a scenario.** The product and the other documents use the old word until the [renaming](#renaming). "Scenario time" stays, because it is a term of CIM.
 - **Rules of the project owner** are only in the [next section](#rules-of-the-project-owner).
-- All other content is a **proposal**. The [open questions](#open-questions) need an answer of the project owner.
+- All other content is a **proposal**.
 - Statements about the present behavior come from reading the code. A test examined only the [proposal of a type](#the-type-of-a-profile).
 
 ## Rules of the project owner

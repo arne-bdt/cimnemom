@@ -78,13 +78,13 @@ The [content of the dataset](scenarios.md#mark-for-official-data) tells if it is
 | Results at all times, for example SV. Also those in the selected context | They stay |
 | Data of an authority that the user did not select in the context | It stays, as at the selected time |
 
-**Results:** a changed result would get [new links](contexts.md#update-of-the-revision) to the newest inputs. The service would then use it as a correct result. Without a change, the service marks it as outdated, and the contexts leave it out. The next calculation replaces it. The page tells the user that these results stay. The number of the deleted values does not contain them. A new result in the target branch gives no conflict in a merge. After the merge, it is also out of date.
+**Results:** a changed result would get [new links](contexts.md#update-of-the-revision) to the newest inputs. The service would then use it as a correct result. Without a change, the service marks it as outdated, and the contexts leave it out. The next calculation replaces it. The page tells the user that these results stay. A result that did not use the deleted values stays current, for example after a deletion of only GL data. The number of the deleted values does not contain them. A new result in the target branch gives no conflict in a merge. After the merge, it is also out of date.
 
 **Results after an undo:** the [undo of a commit](web-interface-history.md#undo-of-a-saved-commit) brings back the revisions of the inputs. Thus the results are current again, if no other input changed. "Undo" next to an object on the page with the changes makes a new revision. The results then stay out of date until the next calculation.
 
 If only results contain an object, for example a calculated topological node, the user cannot delete it. The next calculation would make it again. The form gives the reason, and the import of a CSV file gives an error for this line.
 
-**Links:** links of other objects to the deleted object stay. The page tells their number at the selected time only.
+**Links:** links of other objects to the deleted object stay. The page tells their number at the selected time only. In a study, this number does not contain links in results.
 
 1. After "Delete the object …", the page reads the number of the values in each graph. The queries use the commit of the context. One query contains 100 graphs and 1,000 objects at most.
 2. The question contains the number of the values and of the other times. An example is "It also deletes 334 values of SSH at 167 other times of the study." The class of the object is not a value. If there are none, the page tells this also. If the data belongs to more than one authority, the text names the authority of each profile. Two authorities can use the same identifier.

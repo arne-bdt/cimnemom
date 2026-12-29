@@ -114,7 +114,7 @@ export const messageEnd = (others) => others.graphs.length ? `, with ${valuesTex
 /** The sentence before the deletion. In a dataset that is not a study, it is empty. */
 export function othersText(others, count = 1) {
   if (!others.isStudy) return ''
-  const results = others.hasResults ? ' The results of calculations stay at all times, and they are then out of date.' : ''
+  const results = others.hasResults ? ' The results of calculations stay at all times. If they used these values, they are then out of date.' : ''
   if (!others.graphs.length) return `The study has no more values of ${count === 1 ? 'this object' : 'these objects'} at other times.${results}`
   return `It also deletes ${valuesText(others)} of the study.${results}`
 }

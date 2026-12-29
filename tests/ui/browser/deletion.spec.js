@@ -45,10 +45,10 @@ const south = (hour) => data('ssh.xml').replaceAll('21111111-1111-4111-8111-1111
   .replace(/<cim:Breaker[^]*<\/cim:Equipment>/, `<cim:EnergyConsumer rdf:about="#_${LOAD}"><cim:EnergyConsumer.q>5</cim:EnergyConsumer.q></cim:EnergyConsumer>`)
 
 /** A dataset with this number of hours, and a study of it */
-async function prepare(page, name, hours, more = []) {
+async function prepare(page, name, hours, more = [], schemas = []) {
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type }, timeout: 120_000 }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
   await send('PUT', `/datasets/${name}`, '', 'text/plain')
-  for (const part of ['Equipment', 'SteadyStateHypothesis']) await send('POST', `/${name}/schemas`, schema(part), 'application/rdf+xml')
+  for (const part of ['Equipment', 'SteadyStateHypothesis', ...schemas]) await send('POST', `/${name}/schemas`, schema(part), 'application/rdf+xml')
   await send('POST', `/${name}/cimxml`, archiveOf([['eq.xml', equipment], ...Array.from({ length: hours }, (_, hour) => [`ssh-${hour}.xml`, operation(hour)]), ...more]), 'application/zip')
   await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { EQ: 'global', SSH: 'hourly' } }), 'application/json')
   const study = `${name}-study`
@@ -175,6 +175,39 @@ test('a deletion without the permission or outside of a study', async ({ page, b
     await expect(page.getByRole('heading', { name: 'Your changes', level: 1 })).toBeVisible()
     expect(of(await statements(source, branch()), LOAD)).toHaveLength(3 * 2)
   })
+  expect(problems).toEqual([])
+  for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)
+})
+
+/** A result of a power flow for the first hour. It refers to the first load. */
+const result = `${operation(0).split('</md:FullModel>')[0].replace('21111111-1111-4111-8111-000000000000', '31111111-1111-4111-8111-111111111111').replace('SteadyStateHypothesis', 'StateVariables')
+  .replace('<md:Model.DependentOn', '<md:Model.DependentOn rdf:resource="urn:uuid:21111111-1111-4111-8111-000000000000"/><md:Model.DependentOn')}</md:FullModel>
+  <cim:SvStatus rdf:ID="_70000000-0000-4000-8000-000000000001"><cim:SvStatus.ConductingEquipment rdf:resource="#_${LOAD}"/><cim:SvStatus.inService>true</cim:SvStatus.inService></cim:SvStatus></rdf:RDF>`
+
+// [utest->dsn~ui-study-deletion~2]
+test('a deletion does not change the results at the selected time', async ({ page, browserName }) => {
+  test.skip(!await isLocal(page), 'This test needs a system without a login.')
+  test.setTimeout(120_000)
+  const { problems, button, picture, statements, of, open } = start(page)
+  const source = `deletion-results-${browserName}-${Date.now()}`
+  const study = await prepare(page, source, 2, [['sv.xml', result]], ['StateVariables'])
+  const results = async () => (await statements(study)).filter((line) => line.includes('<cgmes:model:SV:'))
+  const profiles = async (list) => (await (await page.request.get(`/${study}/context?${new URLSearchParams({ scenarioTime: timeOf(0) })}`)).json())[list].map(({ profile }) => profile)
+  const before = await results()
+  expect(before.join()).toContain(LOAD)
+  expect(await profiles('models')).toContain('SV')
+  await open(study, 0)
+  await expect(page.getByText('This deletes its 4 values in 2 graphs of this context.')).toBeVisible()
+  await expect(page.getByText('The results of calculations stay at all times. If they used these values, they are then out of date. No other object refers to it.')).toBeVisible()
+  await picture('results')
+  await button('Delete').click()
+  await expect(page.getByRole('heading', { name: 'Your changes', level: 1 })).toBeVisible()
+  await button('Save').click()
+  await expect(page).toHaveURL(/view=commit/)
+  expect(of(await statements(study), LOAD)).toEqual([])
+  expect(await results()).toEqual(before)
+  expect(await profiles('models')).not.toContain('SV')
+  expect(await profiles('leftOut')).toContain('SV')
   expect(problems).toEqual([])
   for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)
 })

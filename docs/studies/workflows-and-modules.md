@@ -393,6 +393,8 @@ The configuration file stays for version 1 modules. They need no account, becaus
 | Step with a function of the service, started by a person | This person | A free SPARQL update could otherwise change all data |
 | The same step, started by a time or a commit | The subject `workflow:NAME`. An administrator gives it permissions, and it has none at first | Nobody is logged in, and the roles of a person are only in the login server |
 
+The project owner decided later that a workflow always gets [its own user](#own-user-of-a-workflow). This replaces "This person" in the third row.
+
 The rights of a module have a disadvantage: a user can start a change that the user cannot make alone. These rules make it smaller:
 
 - The right "Configure" is necessary to save a workflow, and "Edit" to start it. A model administrator does not have "Edit". To test a workflow, this person needs a [second role](../design/login.md#rights-of-the-roles), as for each other change of data today.
