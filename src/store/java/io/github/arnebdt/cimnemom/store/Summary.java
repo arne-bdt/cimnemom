@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Commit.ObjectCount;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
@@ -50,12 +52,15 @@ final class Summary {
         if (changes.graphs().size() > MAX_GRAPHS) {
             return null;
         }
+        // An import can contain many large graphs, and all edits of the dataset wait for this result.
+        var counted = new ConcurrentHashMap<Node, Map<String, Counts>>();
+        GraphTasks.forEach(changes.graphs().entrySet(), entry -> counted.put(entry.getKey(), count(entry.getValue(), after.graph(entry.getKey()))));
         var types = new ArrayList<ObjectCount>();
         var graphs = new ArrayList<ObjectCount>();
-        changes.graphs().forEach((name, change) -> {
+        changes.graphs().keySet().forEach(name -> {
             var graph = Quad.isDefaultGraph(name) ? Commit.DEFAULT_GRAPH : name.toString();
             var all = new Counts();
-            count(change, after.graph(name)).forEach((type, counts) -> {
+            counted.get(name).forEach((type, counts) -> {
                 types.add(counts.entry(graph, type.isEmpty() ? null : type));
                 all.added += counts.added;
                 all.changed += counts.changed;
