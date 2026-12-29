@@ -48,9 +48,9 @@ export const whoChanges = (branch) => may('APPROVE') ? `A different model manage
 export const ROLES = [['model-user', 'Model user'], ['modeler', 'Modeler'], ['model-manager', 'Model manager'], ['model-administrator', 'Model administrator']]
 export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'Change'], ['DELETE', 'Delete']]
 export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, shapes and datasets', RULES: 'change rule sets, quality gates and severities', GRANT: 'change permissions' }
-export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User']]
+export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User'], ['workflow', 'Workflow']]
 
-// [impl->dsn~ui-permissions~6]
+// [impl->dsn~ui-permissions~7]
 export function subjectText(subject) {
   const [type, ...rest] = subject.split(':')
   const name = rest.join(':')
@@ -64,10 +64,12 @@ export function formOfGrant(grant) {
   const textOf = (value) => value === '*' ? '' : value
   return { type, name: name.join(':'), dataset: textOf(grant.dataset), mas: textOf(grant.mas), profile: textOf(grant.profile), operations: [...grant.operations], approveOwn: Boolean(grant.approveOwn) }
 }
+/** A new permission for a workflow. The page of the workflow has a link to this form. */
+export const grantOfWorkflow = (name, dataset) => ({ ...newGrant(), type: 'workflow', name, dataset })
 
 /** The entry for the server. A user who can change data can always read it. */
 export const grantOf = (form) => ({ subject: `${form.type}:${form.name.trim()}`, dataset: form.dataset.trim() || '*', mas: form.mas.trim() || '*', profile: form.profile.trim() || '*',
-  operations: OPERATIONS.map(([id]) => id).filter((id) => id === 'READ' || form.operations.includes(id)), approveOwn: form.approveOwn })
+  operations: OPERATIONS.map(([id]) => id).filter((id) => id === 'READ' || form.operations.includes(id)), approveOwn: form.type !== 'workflow' && form.approveOwn })
 
 const KEYS = ['subject', 'dataset', 'mas', 'profile']
 const keyOf = (grant) => JSON.stringify(KEYS.map((key) => grant[key]))
@@ -80,10 +82,11 @@ export const sameEntry = (grants, wanted) => wanted && grants.find((grant) => is
 export function problemOfGrant(form, grants, changed = null) {
   if (!form.name.trim()) return 'Enter who gets the permission.'
   if (form.type === 'group' && !form.name.trim().startsWith('/')) return 'The name of a group starts with a slash, for example /Planning.'
+  if (form.type === 'workflow' && !/^[a-z][a-z0-9-]{0,39}$/.test(form.name.trim())) return 'Enter the short name of the workflow, for example check-master-data.'
   if (!/^(\*|[A-Za-z0-9._-]+)$/.test(form.profile.trim() || '*')) return 'The profile is a short name, for example SSH.'
   const grant = grantOf(form)
   if (grant.approveOwn && grant.operations.length < 2) return 'A user who can only read data has no own changes to approve.'
-  return grants.some((other) => other !== changed && keyOf(other) === keyOf(grant)) ? 'There is an entry for the same user and the same data. Select "Change" in its row.' : ''
+  return grants.some((other) => other !== changed && keyOf(other) === keyOf(grant)) ? 'There is an entry for the same name and the same data. Select "Change" in its row.' : ''
 }
 
 /** Names that the service does not know. They are permitted, because data can come later. But a wrong letter gives a permission without an effect. */
@@ -98,7 +101,7 @@ export const unchangeable = (grants) => session.internalProfiles.filter((name) =
 /** An entry for all profiles contains only the reading of internal profiles. */
 export const isLimited = (grant) => grant.profile === '*' && grant.operations.length > 1 && session.internalProfiles.length > 0
 
-// [impl->dsn~ui-permissions~6]
+// [impl->dsn~ui-permissions~7]
 /** The model administrator always has the right "Rules". The service does not store this. */
 export const ALWAYS_RULES = 'model-administrator'
 /**
@@ -116,6 +119,14 @@ export function differencesOf({ grants, rulesRoles }, { grants: before, rulesRol
   const [old, now] = [before, grants].map((list) => new Map(list.map((grant) => [keyOf(grant), grant])))
   return { added: grants.filter((grant) => !old.has(keyOf(grant))), removed: before.filter((grant) => !now.has(keyOf(grant))), changed: grants.filter((grant) => old.has(keyOf(grant)) && !isSame(grant, old.get(keyOf(grant)))),
     given: rulesRoles.filter((role) => !rolesBefore.includes(role)), taken: rolesBefore.filter((role) => !rulesRoles.includes(role)) }
+}
+
+// [impl->dsn~workflow-approval~1]
+/** The approvals of definitions that a version added, and those that it ended without a new one. A text for each. */
+export function approvalsOf({ approvals = [] }, { approvals: before = [] }) {
+  const has = (list, one, keys) => list.some((other) => keys.every((key) => other[key] === one[key]))
+  const text = ({ workflow, dataset }) => `workflow ${workflow} in ${dataset}`
+  return { approved: approvals.filter((one) => !has(before, one, ['dataset', 'workflow', 'definition'])).map(text), ended: before.filter((one) => !has(approvals, one, ['dataset', 'workflow'])).map(text) }
 }
 
 export async function readPermissions(signal) {

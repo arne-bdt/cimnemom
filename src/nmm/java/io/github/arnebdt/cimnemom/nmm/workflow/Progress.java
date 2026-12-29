@@ -96,7 +96,7 @@ final class Progress {
      *
      * @param from do this step and all steps after it again, also if they are complete. Null: only the steps that are not complete.
      */
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     void restart(String from) {
         var again = from == null ? Set.<Integer>of() : withAllAfter(definition.position(from));
         // The decision for one step must not depend on a row that this loop changed before.

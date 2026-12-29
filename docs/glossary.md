@@ -35,7 +35,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | module | A program that uses the network models for one task, for example a power flow calculation | - |
 | NMM service | The service for network models, their headers and their files | - |
 | operator | The person who installs and configures the server | - |
-| permission | An entry that lets a role, a group or a user do operations on the data of an authority and a profile | - |
+| permission | An entry that lets a role, a group, a user or a workflow do operations on the data of an authority and a profile | - |
 | project | A plan for a change of the grid, with a target date and a branch of its own | - |
 | profile | A selection of CIM classes and properties for one purpose | - |
 | protected branch | A branch that only a model manager can change | - |

@@ -114,7 +114,7 @@ class ProgressTest {
     }
 
     /** Error 3 of the prototype. */
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void continueStartsTheFailedStep() {
         var definition = definition("a", "b after a:done", "c after b:done");

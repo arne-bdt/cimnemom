@@ -96,7 +96,7 @@ class RunsTest extends EngineTestBase {
         assertThatThrownBy(() -> client.runs.start(start(ONE, "grid", "ada", "other"), 1)).isInstanceOfSatisfying(VersionException.class, e ->
                 assertThat(e.code()).isEqualTo(VersionException.Code.TOO_MANY));
         // Without a login, the name of the person is null.
-        var local = new Runs.Start("x", "main", "x", ONE, UUID.randomUUID(), "k", new Person(null, null, List.of(), List.of(), true), java.util.Map.of(), null);
+        var local = new Runs.Start("x", "main", "x", ONE, "hash", UUID.randomUUID(), "k", new Person(null, null, true), java.util.Map.of(), null);
         assertThat(client.runs.start(local, 5)).isEqualTo(client.runs.start(local, 5));
     }
 
@@ -236,7 +236,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** Error 9 of the prototype. "Continue" takes the locks of the branch and of the run in a different sequence. */
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void cancelAndEndAtTheSameTime() throws Exception {
         tasks.put("a", call -> Report.done(null, null));
@@ -268,7 +268,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** Error 10 of the prototype. */
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void aCompleteStepAgainMakesANewCommit() throws Exception {
         new Engine(4).start();
@@ -283,7 +283,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** The commit exists, but the report does not. */
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void anInterruptedStepMakesNoSecondCommit() throws Exception {
         tasks.put("a", call -> {
@@ -373,8 +373,8 @@ class RunsTest extends EngineTestBase {
     }
 
     /** The old attempt continues after the end of its step. */
-    // [utest->dsn~workflow-cancel~1]
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-cancel~2]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void anEndedStepIsClosed() throws Exception {
         for (var status : List.of("READY", "RUNNING", "FAILED")) {
@@ -417,7 +417,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** The commit was faster than the cancel. */
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void theCloseFindsACommit() throws Exception {
         var latch = new CountDownLatch(1);
@@ -439,7 +439,7 @@ class RunsTest extends EngineTestBase {
         assertThat(store.commits).hasSize(2);
     }
 
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void noStepStartsBeforeTheClosing() throws Exception {
         var latch = new CountDownLatch(1);
@@ -465,7 +465,7 @@ class RunsTest extends EngineTestBase {
         assertThat(store.commits).hasSize(2);
     }
 
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void continueDuringTheClosing() throws Exception {
         var first = new CountDownLatch(1);
@@ -493,7 +493,7 @@ class RunsTest extends EngineTestBase {
     }
 
     /** The server freezes between its last examination and the merge. A second server completes the step. */
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void aFrozenAttemptSavesNothing() throws Exception {
         var frozen = new CountDownLatch(1);
@@ -600,7 +600,7 @@ class RunsTest extends EngineTestBase {
         assertThat(end(first).status()).isEqualTo("DONE");
     }
 
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void continueNeedsAFreeBranch() throws Exception {
         tasks.put("a", call -> Report.failed(Kind.RESULT, "bad"));

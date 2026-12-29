@@ -25,7 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
  * @param end  the names for persons, for the success and for the failure of a run
  * @param json the text that a person saved
  */
-// [impl->dsn~workflow-definitions~1]
+// [impl->dsn~workflow-definitions~2]
 public record Definition(String name, String title, DatasetType appliesTo, Set<Trigger> triggers, List<Input> inputs, Duration timeLimit, List<Step> steps,
                          Map<Outcome, String> end, JsonNode json) {
 
@@ -76,6 +76,10 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             return task.substring(0, task.indexOf('/'));
         }
 
+        boolean isModule() {
+            return !module().equals("service");
+        }
+
         String function() {
             return task.substring(task.indexOf('/') + 1);
         }
@@ -116,7 +120,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
     }
 
     /** Test if the task changes the data of its branch. The copy makes its own dataset. */
-    // [impl->dsn~workflow-rights~1]
+    // [impl->dsn~workflow-rights~2]
     static boolean savesData(String task) {
         return task.endsWith("/POWER_FLOW");
     }
@@ -179,6 +183,11 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
     static List<String> texts(JsonNode parameter, Map<String, JsonNode> inputs) {
         var value = parameter == null ? null : value(parameter, inputs);
         return value == null || value.isNull() ? List.of() : value.isArray() ? value.valueStream().map(JsonNode::asString).toList() : List.of(value.asString());
+    }
+
+    /** The user enters this value at the start. */
+    static boolean isInput(JsonNode parameter) {
+        return reference(parameter) != null;
     }
 
     private static String reference(JsonNode value) {

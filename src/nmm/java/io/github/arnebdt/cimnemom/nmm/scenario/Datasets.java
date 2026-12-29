@@ -60,7 +60,7 @@ public class Datasets {
      * @param guard     does the changes of the tables, or gives an error if they are too late. An old attempt of a step must not delete the data
      *                  of the dataset that a later attempt made.
      */
-    // [impl->dsn~workflow-step-sequence~1]
+    // [impl->dsn~workflow-step-sequence~2]
     void create(String name, String source, Operation operation, Consumer<Runnable> guard) {
         checkName(name);
         var headers = new HttpHeaders();

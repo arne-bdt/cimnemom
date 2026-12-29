@@ -50,7 +50,7 @@
     look()
     return () => { request.abort(); clearTimeout(timer) }
   })
-  /** Only the person of the run knows the identifiers of the calculations. */
+  /** Only the person who started the run and can read all data knows the identifiers of the calculations. */
   const withWork = $derived((run?.steps ?? []).filter(({ work }) => work?.traces).map(({ work }) => work.traces.calculation).join())
   $effect(() => {
     if (!withWork) return
@@ -126,6 +126,6 @@
     on:click:button--secondary={() => { again = null }} on:close={() => { again = null }} on:submit={() => { const chosen = again; again = null; if (chosen) act('Continue the run', () => workflows.continueRun(run, chosen.from)) }}>
     <p>These steps start again with the newest data:</p>
     <ul>{#each again ? workflows.stepsAgain(run, again.from) : [] as step (step.id)}<li>{step.title}</li>{/each}</ul>
-    <p>The run uses the same inputs and its own copy of the definition{getSession().login ? ', and your permissions' : ''}. To change an input or to use a newer definition, start a new run.</p>
+    <p>The run uses the same inputs and its own copy of the definition{getSession().login ? '. It has the permissions of the workflow, and not your permissions' : ''}. To change an input or to use a newer definition, start a new run.</p>
   </Modal>
 {/if}

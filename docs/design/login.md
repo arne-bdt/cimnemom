@@ -140,11 +140,11 @@ Covers:
 Needs: impl, utest
 
 ### Permissions
-`dsn~grants~5`
+`dsn~grants~6`
 
 Status: approved
 
-A permission has a subject (`role:modeler`, `group:/Planning` or `user:anna`), a dataset, an authority, a profile and operations. The member `approveOwn` permits the [approval of own changes](#approval-of-own-changes). The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something.
+A permission has a subject (`role:modeler`, `group:/Planning`, `user:anna` or `workflow:prepare-scenario`), a dataset, an authority, a profile and operations. The member `approveOwn` permits the [approval of own changes](#approval-of-own-changes). The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something. An entry for a [workflow](workflows.md#rights-of-a-run) applies only to its runs, and no other entry applies to them. It cannot contain `approveOwn`.
 
 A secret profile needs no special setting. A user without a permission for it cannot see it. An entry with the profile `*` also includes secret and future profiles. But for an [internal profile](#internal-profiles), it permits only the reading. Thus an administrator who has secret data gives each role only the profiles that it needs.
 
@@ -152,12 +152,12 @@ For the [names in other systems](external-names.md), the name of the system has 
 
 A permission without a dataset applies to all datasets. Before the first change, each role has the operations of its name for all data, and a model manager can approve own changes.
 
-A client reads the permissions with `GET /permissions`, and replaces them with `PUT /permissions` and the header `If-Match`.
+A client reads the permissions with `GET /permissions`, and replaces them with `PUT /permissions` and the header `If-Match`. The answer also contains the [approvals](workflows.md#approval-of-definitions) of definitions. `PUT` does not change them, but a workflow without an entry loses them.
 
 A user who can read an internal profile possibly cannot change it. Then the message of the status 403 names the profile and the necessary permission.
 
 Covers:
-- `req~data-permissions~2`
+- `req~data-permissions~3`
 - `req~secret-profiles~2`
 - `req~internal-profiles~1`
 
@@ -200,7 +200,7 @@ If a user has no permission for a dataset, it does not exist for this user. The 
 A scenario has the permissions of its first source, also if a scenario comes from a scenario. The table `dataset_source` keeps this name. Thus the answer stays the same if somebody deletes the source or unloads the data. The names of datasets do not distinguish upper case and lower case. The name of a scenario gives no permission, because its creator selects the name. A new dataset with the name of a hidden one gets an error. Thus a user who can make datasets can find such a name.
 
 Covers:
-- `req~data-permissions~2`
+- `req~data-permissions~3`
 
 Needs: impl, utest
 
@@ -226,7 +226,7 @@ The store knows no users. The NMM service sends the header `SPARQL-VC-Access` wi
 A graph that the user cannot read does not exist in the view. Thus a query, a validation, a history and a list of changes show nothing of it. For a change, the store compares the objects before and after it. Each new object needs the operation to create, each deleted object the operation to delete, and all others the operation to change. One incorrect object rejects the complete commit with the status 403. The same applies to a trial and to a statement without an effect.
 
 Covers:
-- `req~data-permissions~2`
+- `req~data-permissions~3`
 - `req~secret-profiles~2`
 
 Needs: impl, utest
@@ -285,15 +285,15 @@ Covers:
 Needs: impl, utest
 
 ### Permissions for Scenarios
-`dsn~scenario-permissions~1`
+`dsn~scenario-permissions~2`
 
 Status: approved
 
-A scenario contains only the data that its creator can read. Its creator can delete it. All other permissions apply as in the master data.
+A scenario contains only the data that its creator can read. If a [workflow](workflows.md#rights-of-a-run) makes it, it contains the data that the workflow can read. Its creator can delete it. All other permissions apply as in the master data.
 
 Covers:
 - `req~secret-profiles~2`
-- `req~data-permissions~2`
+- `req~data-permissions~3`
 
 Needs: impl, utest
 

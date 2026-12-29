@@ -120,7 +120,7 @@ class RunsFaultsTest extends EngineTestBase {
     void largeNumbersKeepTheirShortForm() throws Exception {
         var values = IntStream.range(0, 900).mapToObj(i -> "1E300").collect(Collectors.joining(","));
         new Engine(1).start();
-        var id = client.runs.start(new Runs.Start("grid", "main", "grid", ONE, UUID.randomUUID(), null, person("ada"), Map.of("numbers", json("[" + values + "]")), null), 9);
+        var id = client.runs.start(new Runs.Start("grid", "main", "grid", ONE, "hash", UUID.randomUUID(), null, person("ada"), Map.of("numbers", json("[" + values + "]")), null), 9);
         assertThat(end(id).status()).isEqualTo("DONE");
         assertThat(get(id).inputs().get("numbers").get(0).asDouble()).isEqualTo(1E300);
         assertThat(count("SELECT length(inputs::text) FROM workflow_run")).isLessThan(20_000);
@@ -128,7 +128,7 @@ class RunsFaultsTest extends EngineTestBase {
 
     // Changes of other tables
 
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void anOldAttemptChangesNoTable() throws Exception {
         var frozen = new CountDownLatch(1);
@@ -159,7 +159,7 @@ class RunsFaultsTest extends EngineTestBase {
     }
 
     /** While an attempt changes the tables, no other attempt can start, and the leases of all other steps continue. */
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void theNextAttemptWaitsForTheTables() throws Exception {
         var isInside = new CountDownLatch(1);
@@ -194,7 +194,7 @@ class RunsFaultsTest extends EngineTestBase {
 
     // Closing
 
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void aSlowCleaningStopsNoRun() throws Exception {
         var latch = new CountDownLatch(1);
@@ -229,7 +229,7 @@ class RunsFaultsTest extends EngineTestBase {
     }
 
     /** The connection ends during the actions after a commit. The log tells the cause, and the server does the actions again. */
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void theClosingTriesAgainAfterALostConnection(CapturedOutput output) throws Exception {
@@ -249,7 +249,7 @@ class RunsFaultsTest extends EngineTestBase {
     }
 
     /** The commit was faster than the cancel, and the actions that follow it are missing. */
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void theClosingCompletesACommit() throws Exception {
         tasks.put("a", call -> {
@@ -408,16 +408,16 @@ class RunsFaultsTest extends EngineTestBase {
         var latch = new CountDownLatch(1);
         tasks.put("a", call -> save(call, latch::await));
         new Engine(4).start();
-        var nobody = new Person(null, null, java.util.List.of(), java.util.List.of(), true);
+        var nobody = new Person(null, null, true);
         for (int i = 0; i < 4; i++) {
-            client.runs.start(new Runs.Start("grid" + i, "main", "grid" + i, ONE, UUID.randomUUID(), null, nobody, Map.of(), null), 100);
+            client.runs.start(new Runs.Start("grid" + i, "main", "grid" + i, ONE, "hash", UUID.randomUUID(), null, nobody, Map.of(), null), 100);
         }
         waitUntil(() -> store.branches.size() == 4);
         latch.countDown();
         assertClosed();
     }
 
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-interface~2]
     @Test
     void continueCountsTheOpenRuns() throws Exception {
         tasks.put("a", call -> Report.failed(Kind.RESULT, "bad"));
@@ -437,7 +437,7 @@ class RunsFaultsTest extends EngineTestBase {
     }
 
     /** A transaction with the lock of the run can wait for the branch. "Continue" has the lock of the branch, thus it must not wait for the run. */
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void continueDoesNotWaitForItsRun() throws Exception {
         tasks.put("a", call -> Report.failed(Kind.RESULT, "bad"));

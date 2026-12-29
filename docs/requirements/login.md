@@ -114,11 +114,11 @@ Covers:
 Needs: dsn
 
 ### Permissions for Authorities and Profiles
-`req~data-permissions~2`
+`req~data-permissions~3`
 
 Status: approved
 
-An administrator must give permissions to a role, a group or a user. Each permission applies to one dataset or to all, to one authority or to all, and to one profile or to all. It permits to read, create, change or delete objects.
+An administrator must give permissions to a role, a group, a user or a [workflow](workflows.md#rights-of-a-workflow). Each permission applies to one dataset or to all, to one authority or to all, and to one profile or to all. It permits to read, create, change or delete objects.
 
 Covers:
 - `feat~permissions~1`

@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.nmm.ResultModule.Behavior;
 import io.github.arnebdt.cimnemom.nmm.StoreProxy.Fault;
+import java.net.http.HttpResponse;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A run has the permissions of its person, and it tells others nothing about hidden data. */
+/** A run has only the permissions of its workflow, and it tells a person nothing about hidden data. */
 class WorkflowPermissionTest extends PermissionTestBase {
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
@@ -26,6 +27,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     private static final String MANAGER = "{\"subject\":\"user:boss\",\"mas\":\"*\",\"profile\":\"*\",\"operations\":[\"CREATE\",\"READ\",\"UPDATE\",\"DELETE\"],\"approveOwn\":true}";
     private static final String OTHERS = "{\"subject\":\"role:model-user\",\"mas\":\"*\",\"profile\":\"EQ\",\"operations\":[\"READ\"]},"
             + "{\"subject\":\"role:modeler\",\"mas\":\"*\",\"profile\":\"EQ\",\"operations\":[\"CREATE\",\"READ\",\"UPDATE\"]}";
+    private static final String WORKFLOWS = workflow("w", "*", ALL) + "," + workflow("check", "*", "[\"READ\"]") + "," + workflow("all", "*", "[\"READ\"]");
     private static final String WORKFLOW = "{\"format\":1,\"name\":\"w\",\"title\":\"Prepare\",\"appliesTo\":\"SCENARIO\",\"triggers\":[{\"type\":\"NEW_SCENARIO\"},{\"type\":\"MANUAL\"}],"
             + "\"inputs\":[{\"name\":\"note\",\"title\":\"Note\",\"type\":\"TEXT\",\"default\":\"private note\"}],\"steps\":[{\"id\":\"copy\",\"title\":\"Copy\",\"task\":\"service/COPY\"},"
             + "{\"id\":\"flow\",\"title\":\"Power flow\",\"task\":\"test/POWER_FLOW\",\"after\":[{\"step\":\"copy\"}]}]}";
@@ -46,9 +48,40 @@ class WorkflowPermissionTest extends PermissionTestBase {
         MODULE.reset();
         store.reset();
         MODULE.service = "http://localhost:" + port;
-        grant("{\"grants\":[" + MANAGER + "," + OTHERS + "]}");
+        grant(MANAGER, OTHERS, WORKFLOWS);
         loadSecret();
-        json(as(ADMIN, "PUT", "/" + dataset + "/workflows/w", WORKFLOW, "Content-Type", JSON));
+        save("w", WORKFLOW);
+        approve("w");
+    }
+
+    private static String workflow(String name, String profile, String operations) {
+        return entry("workflow:" + name, "*", profile, operations, false);
+    }
+
+    private void grant(String... entries) throws Exception {
+        grant("{\"grants\":[" + String.join(",", entries) + "]}");
+    }
+
+    private HttpResponse<String> save(String name, String text) throws Exception {
+        return as(ADMIN, "PUT", "/" + dataset + "/workflows/" + name, text, "Content-Type", JSON);
+    }
+
+    private JsonNode access(String user, String place, String name) throws Exception {
+        return json(as(user, "GET", "/" + place + "/workflows", null)).get("workflows").valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow().get("access");
+    }
+
+    private HttpResponse<String> approve(String user, String name, String hash) throws Exception {
+        return as(user, "PUT", "/" + dataset + "/workflows/" + name + "/approval", "{\"definition\":\"" + hash + "\"}", "Content-Type", JSON);
+    }
+
+    private void approve(String name) throws Exception {
+        assertThat(approve(ADMIN, name, access(ADMIN, dataset, name).get("definition").asString()).statusCode()).isEqualTo(204);
+        assertThat(access(ADMIN, dataset, name).get("isApproved").asBoolean()).isTrue();
+    }
+
+    private HttpResponse<String> request(String user) throws Exception {
+        return as(user, "POST", "/" + dataset + "/scenarios",
+                "{\"name\":\"s-" + UUID.randomUUID() + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"w\"}", "Content-Type", JSON);
     }
 
     private JsonNode start(String user, String name) throws Exception {
@@ -73,31 +106,143 @@ class WorkflowPermissionTest extends PermissionTestBase {
         }
     }
 
-    // [utest->dsn~workflow-rights~1]
+    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-details~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
-    void aRunHasThePermissionsOfItsPerson() throws Exception {
-        var body = "{\"name\":\"x\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"w\"}";
-        assertDenied(as(READER, "POST", "/" + dataset + "/scenarios", body, "Content-Type", JSON));
+    void aRunHasThePermissionsOfItsWorkflow() throws Exception {
+        assertDenied(request(READER));
         assertDenied(as(READER, "POST", "/" + dataset + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON));
+        // A modeler can read only the equipment. The workflow can also read the load, and it can save the result.
         var name = "s-" + UUID.randomUUID();
-        var id = start(BOSS, name).get("id").asString();
-        var run = wait(BOSS, id, "DONE|FAILED");
+        var id = start(ANNA, name).get("id").asString();
+        var run = wait(ANNA, id, "DONE|FAILED");
         assertThat(run.get("status").asString()).as(run.toPrettyString()).isEqualTo("DONE");
-        assertThat(run.get("person").asString()).isEqualTo("boss");
-        var commit = json(as(BOSS, "GET", "/" + name + "/version/history?branch=main", null)).get(0);
-        assertThat(commit.get("author").asString()).isEqualTo("boss");
+        assertThat(run.get("person").asString()).isEqualTo("anna");
+        assertThat(run.toString()).doesNotContain("highestLoading", "traces", "SSH");
+        // The person gets no data that the person cannot read.
+        assertThat(as(ANNA, "GET", "/" + name + "/models", null).body()).contains("cgmes:model:EQ").doesNotContain("cgmes:model:SSH", "cgmes:model:SV");
+        assertThat(as(BOSS, "GET", "/" + name + "/models", null).body()).contains("cgmes:model:SSH", "cgmes:model:SV");
+        assertThat(json(as(ANNA, "GET", "/calculations", null))).isEmpty();
+        assertThat(json(as(ANNA, "GET", "/" + name + "/calculations", null))).isEmpty();
+        assertThat(as(ANNA, "GET", "/" + name + "/exchanges", null).body()).doesNotContain("workflow w");
+        var calculation = json(as(BOSS, "GET", "/runs/" + id, null));
+        assertThat(calculation.toString()).contains("highestLoading").doesNotContain("traces");
+        // The commits name the workflow and the person. The person is the author, thus the rule for own changes applies.
+        for (var commit : json(as(BOSS, "GET", "/" + name + "/version/history?branch=main", null)).valueStream().limit(2).toList()) {
+            assertThat(commit.get("author").asString()).isEqualTo("anna");
+            assertThat(commit.get("message").asString()).contains("workflow Prepare, run " + id);
+        }
         assertDenied(as(READER, "POST", "/runs/" + id + "/continue", null));
         assertDenied(as(READER, "POST", "/runs/" + id + "/stop", null));
 
-        // A modeler can read only the equipment. Thus the scenario of this person has no load, and there is nothing to calculate.
-        var other = wait(ANNA, start(ANNA, "s-" + UUID.randomUUID()).get("id").asString(), "DONE|FAILED");
-        assertThat(other.get("status").asString()).isEqualTo("FAILED");
-        assertThat(other.toString()).doesNotContain("SSH");
-        assertThat(MODULE.started).hasSize(1);
+        // A person who can read all data sees the own calculation.
+        var other = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
+        assertThat(wait(BOSS, other, "DONE").toString()).contains("highestLoading", "traces");
+        assertThat(json(as(BOSS, "GET", "/calculations", null)).get(0).get("status").asString()).isEqualTo("DONE");
     }
 
-    /** The person loses a permission between two steps. */
-    // [utest->dsn~workflow-rights~1]
+    /** The permissions of the person who starts the workflow do not help it. */
+    // [utest->dsn~workflow-rights~2]
+    @Test
+    void aNewWorkflowHasNoPermissions() throws Exception {
+        grant(MANAGER, OTHERS);
+        assertThat(access(ANNA, dataset, "w").get("missing").toString()).contains("has no permissions in this dataset");
+        var denied = request(BOSS);
+        assertDenied(denied);
+        assertThat(denied.body()).contains("No administrator approved");
+        assertProblem(approve(ADMIN, "w", access(ADMIN, dataset, "w").get("definition").asString()), 400, "invalid");
+
+        grant(MANAGER, OTHERS, workflow("w", "EQ", "[\"READ\"]"), entry("workflow:w", "other", "*", ALL, false));
+        approve("w");
+        var missing = access(ANNA, dataset, "w").get("missing");
+        assertThat(missing.toString()).contains("to read the profile SSH", "saves its results in the profile SV").doesNotContain("the profile EQ");
+        assertThat(missing.valueStream().map(item -> item.get("step").asString()).distinct().toList()).isEqualTo(List.of("flow"));
+        denied = request(BOSS);
+        assertDenied(denied);
+        assertThat(denied.body()).contains("The workflow w cannot start. Step flow: The workflow has no permission to read the profile SSH.");
+
+        // The TP is only a result for some grids. Thus the workflow can start.
+        grant(MANAGER, OTHERS, workflow("w", "EQ", "[\"READ\"]"), workflow("w", "SSH", "[\"READ\"]"), workflow("w", "SV", ALL));
+        missing = access(ANNA, dataset, "w").get("missing");
+        assertThat(missing).hasSize(1);
+        assertThat(missing.get(0).get("text").asString()).contains("in the profile TP, if the grid has connectivity nodes");
+        assertThat(missing.get(0).get("isNecessary").asBoolean()).isFalse();
+        // Anna cannot read SSH. Thus she does not see that the workflow can read it.
+        assertThat(access(ANNA, dataset, "w").get("permissions").toString()).contains("EQ").doesNotContain("SSH", "SV");
+        assertThat(access(ANNA, dataset, "w").get("hasMore").asBoolean()).isTrue();
+        assertThat(access(ADMIN, dataset, "w").get("permissions")).hasSize(3);
+        assertThat(wait(ANNA, json(request(ANNA)).get("id").asString(), "DONE|FAILED").get("status").asString()).isEqualTo("DONE");
+    }
+
+    // [utest->dsn~workflow-approval~1]
+    @Test
+    void aChangedDefinitionNeedsANewApproval() throws Exception {
+        var old = access(ADMIN, dataset, "w").get("definition").asString();
+        assertDenied(approve(BOSS, "w", old));
+        // The same text again is not a change.
+        assertThat(save("w", WORKFLOW).statusCode()).isEqualTo(204);
+        assertThat(access(ADMIN, dataset, "w").get("isApproved").asBoolean()).isTrue();
+
+        json(save("w", WORKFLOW.replace("Prepare", "Changed")));
+        assertThat(access(ANNA, dataset, "w").get("isApproved").asBoolean()).isFalse();
+        var denied = request(BOSS);
+        assertDenied(denied);
+        assertThat(denied.body()).contains("No administrator approved this version");
+        // The administrator read the version before.
+        assertProblem(approve(ADMIN, "w", old), 412, "precondition_failed");
+        approve("w");
+        json(request(BOSS));
+
+        // The approval of the first text ended, also if somebody writes this text and its version again with an update.
+        json(save("w", WORKFLOW));
+        assertThat(access(ANNA, dataset, "w").get("isApproved").asBoolean()).isFalse();
+    }
+
+    /** The name is equal, but this is a different workflow. */
+    // [utest->dsn~workflow-approval~1]
+    @Test
+    void aWorkflowWithAnOldNameGetsNoOldPermissions() throws Exception {
+        json(as(ADMIN, "DELETE", "/" + dataset + "/workflows/w", null));
+        json(save("w", WORKFLOW));
+        assertThat(access(ANNA, dataset, "w").get("isApproved").asBoolean()).isFalse();
+        assertDenied(request(BOSS));
+        // With a new name, there are no permissions.
+        json(save("w2", WORKFLOW.replace("\"name\":\"w\"", "\"name\":\"w2\"")));
+        assertThat(access(ADMIN, dataset, "w2").get("permissions")).isEmpty();
+        assertThat(access(ADMIN, dataset, "w2").get("isApproved").asBoolean()).isFalse();
+        // Without permissions, the approval ends. It does not come back together with new permissions.
+        approve("w");
+        grant(MANAGER, OTHERS);
+        grant(MANAGER, OTHERS, WORKFLOWS);
+        assertThat(access(ADMIN, dataset, "w").get("isApproved").asBoolean()).isFalse();
+        // An administrator cannot approve with the request for the permissions, and "Restore" brings no approval back.
+        approve("w");
+        var approved = json(as(ADMIN, "GET", "/permissions", null)).get("grants");
+        json(save("w", WORKFLOW.replace("Prepare", "Changed")));
+        approve("w");
+        grant(approved.toString());
+        assertThat(access(ADMIN, dataset, "w").get("isApproved").asBoolean()).isTrue();
+        json(save("w", WORKFLOW));
+        assertThat(access(ADMIN, dataset, "w").get("isApproved").asBoolean()).isFalse();
+    }
+
+    /** A scenario has a copy of the definition. Nobody must approve each copy. */
+    // [utest->dsn~workflow-approval~1]
+    @Test
+    void theApprovalAppliesToTheCopyInAScenario() throws Exception {
+        var name = "s-" + UUID.randomUUID();
+        wait(ANNA, start(ANNA, name).get("id").asString(), "DONE");
+        var run = json(as(ANNA, "POST", "/" + name + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON));
+        assertThat(wait(ANNA, run.get("id").asString(), "DONE|FAILED").get("status").asString()).isEqualTo("DONE");
+        // A change in the scenario needs its own approval, and it has no effect on the source.
+        json(as(ADMIN, "PUT", "/" + name + "/workflows/w", WORKFLOW.replace("Prepare", "Changed"), "Content-Type", JSON));
+        assertDenied(as(ANNA, "POST", "/" + name + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON));
+        json(request(ANNA));
+    }
+
+    /** The workflow loses a permission during a step. */
+    // [utest->dsn~workflow-rights~2]
     @Test
     void aChangedPermissionAppliesToTheNextAction() throws Exception {
         MODULE.behavior = request -> Behavior.ENDLESS;
@@ -106,13 +251,8 @@ class WorkflowPermissionTest extends PermissionTestBase {
         while (MODULE.started.isEmpty()) {
             Thread.sleep(50);
         }
-        // The run stops, and a different person continues it. The permissions of this person apply.
         assertDenied(as(ANNA, "POST", "/runs/" + id + "/stop", null));
         assertThat(json(as(ADMIN, "POST", "/runs/" + id + "/stop", null)).get("reason").asString()).contains("admin");
-        json(as(ANNA, "POST", "/runs/" + id + "/continue", null));
-        var failed = wait(BOSS, id, "DONE|FAILED");
-        assertThat(failed.get("status").asString()).isEqualTo("FAILED");
-        assertThat(failed.get("person").asString()).isEqualTo("anna");
 
         var latch = new CountDownLatch(1);
         int before = MODULE.started.size();
@@ -124,11 +264,12 @@ class WorkflowPermissionTest extends PermissionTestBase {
             }
             return Behavior.DONE;
         };
-        json(as(BOSS, "POST", "/runs/" + id + "/continue", null));
+        json(as(ANNA, "POST", "/runs/" + id + "/continue", null));
         while (MODULE.started.size() == before) {
             Thread.sleep(50);
         }
-        grant("{\"grants\":[" + MANAGER.replace("\"CREATE\",\"READ\",\"UPDATE\",\"DELETE\"", "\"READ\"").replace("true", "false") + "," + OTHERS + "]}");
+        // The person who started the run still has all permissions.
+        grant(MANAGER, OTHERS, workflow("w", "*", "[\"READ\"]"));
         latch.countDown();
         var denied = wait(BOSS, id, "DONE|FAILED");
         assertThat(denied.get("status").asString()).as(denied.toPrettyString()).isEqualTo("FAILED");
@@ -136,7 +277,25 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertDenied(as(BOSS, "POST", "/runs/" + id + "/continue", null));
     }
 
-    // [utest->dsn~workflow-rights~1]
+    /** The service was updated during this run. The run ends with a clear message for all its users. */
+    // [utest->dsn~workflow-rights~2]
+    @Test
+    void aRunFromBeforeTheUpdateStops() throws Exception {
+        MODULE.behavior = request -> Behavior.ENDLESS;
+        var id = start(ANNA, "s-" + UUID.randomUUID()).get("id").asString();
+        while (MODULE.started.isEmpty()) {
+            Thread.sleep(50);
+        }
+        change("UPDATE workflow_run SET definition_hash = NULL WHERE status = 'RUNNING'");
+        change("UPDATE workflow_step SET status = 'READY', token = NULL, due = clock_timestamp() WHERE status = 'RUNNING'");
+        var run = wait(ANNA, id, "DONE|FAILED");
+        assertThat(run.get("status").asString()).isEqualTo("FAILED");
+        assertThat(run.get("reason").asString()).contains("This run started before the workflow had its own permissions. Start a new run.");
+        assertThat(run.get("steps").get(0).get("status").asString()).isEqualTo("DONE");
+        assertDenied(as(ANNA, "POST", "/runs/" + id + "/continue", null));
+    }
+
+    // [utest->dsn~workflow-rights~2]
     @Test
     void theAnswerHidesData() throws Exception {
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
@@ -145,14 +304,15 @@ class WorkflowPermissionTest extends PermissionTestBase {
         change("UPDATE workflow_event SET message = 'Conflict in " + SECRET + "' WHERE step = 'flow'");
         change("UPDATE workflow_run SET reason = 'Conflict in " + SECRET + "'");
         change("INSERT INTO workflow_event (run, type, message, reader) SELECT id, 'ATTEMPT_FAILED', 'Overload of Line Alpha', 'boss' FROM workflow_run");
+        change("UPDATE workflow_step SET error_reader = '' WHERE position = 0");
         assertThat(as(BOSS, "GET", "/runs/" + id, null).body()).contains(SECRET, "private note", "highestLoading", "traces", "Line Alpha");
         for (var user : List.of(ANNA, READER, ADMIN)) {
             var body = as(user, "GET", "/runs/" + id, null).body();
-            assertThat(body).contains("Prepare", "(data without permission)", "Only the person of the run").doesNotContain(SECRET, "private note", "highestLoading", "traces", "Line Alpha");
+            assertThat(body).contains("Prepare", "(data without permission)", "Only users who can read all data").doesNotContain(SECRET, "private note", "highestLoading", "traces", "Line Alpha");
             assertThat(as(user, "GET", "/runs?limit=500", null).body()).contains(id).doesNotContain(SECRET, "private note", "highestLoading");
         }
         // Without a permission for the source, the run does not exist.
-        grant("{\"grants\":[" + MANAGER + ",{\"subject\":\"role:model-user\",\"dataset\":\"other\",\"mas\":\"*\",\"profile\":\"EQ\",\"operations\":[\"READ\"]}]}");
+        grant(MANAGER, entry("role:model-user", "other", "EQ", "[\"READ\"]", false));
         for (var path : List.of("", "?after=0")) {
             assertThat(as(READER, "GET", "/runs/" + id + path, null).body().replace(id, "x")).isEqualTo(as(READER, "GET", "/runs/" + UUID.randomUUID(), null).body().replaceAll("[0-9a-f-]{36}", "x"));
         }
@@ -162,7 +322,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** Without a login, all people have all rights. A run from this time must not keep them. */
-    // [utest->dsn~workflow-rights~1]
+    // [utest->dsn~workflow-rights~2]
     @Test
     void aRunWithoutALoginStops() throws Exception {
         MODULE.behavior = request -> Behavior.ENDLESS;
@@ -170,7 +330,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         while (MODULE.started.isEmpty()) {
             Thread.sleep(50);
         }
-        change("UPDATE workflow_run SET person = '{\"name\":null,\"displayName\":null,\"roles\":[],\"groups\":[],\"isLocal\":true}' WHERE status = 'RUNNING'");
+        change("UPDATE workflow_run SET person = '{\"name\":null,\"displayName\":null,\"isLocal\":true}' WHERE status = 'RUNNING'");
         // The step starts again, for example after a restart of the server.
         change("UPDATE workflow_step SET status = 'READY', token = NULL, due = clock_timestamp() WHERE status = 'RUNNING'");
         var run = wait(BOSS, id, "DONE|FAILED");
@@ -179,14 +339,14 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The text of a module can name equipment and authorities. A text of the engine names no data. */
-    // [utest->dsn~workflow-rights~1]
+    // [utest->dsn~workflow-rights~2]
     @Test
-    void onlyThePersonReadsTheTextOfAModule() throws Exception {
+    void onlyReadersOfAllDataReadTheTextOfAModule() throws Exception {
         MODULE.behavior = request -> Behavior.FAILED;
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
         assertThat(wait(BOSS, id, "FAILED").toString()).contains("The power flow has no solution");
         for (var user : List.of(ANNA, READER, ADMIN)) {
-            assertThat(as(user, "GET", "/runs/" + id, null).body()).contains("Only the person of the run").doesNotContain("no solution");
+            assertThat(as(user, "GET", "/runs/" + id, null).body()).contains("Only users who can read all data").doesNotContain("no solution");
             assertThat(as(user, "GET", "/runs?limit=500", null).body()).contains(id).doesNotContain("no solution");
         }
         MODULE.behavior = request -> Behavior.ENDLESS;
@@ -201,11 +361,11 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertThat(as(READER, "GET", "/runs/" + id, null).body()).contains("Canceled by boss");
     }
 
-    /** A different person continues the run. This person gets the permissions, but not the inputs. */
-    // [utest->dsn~workflow-rights~1]
-    // [utest->dsn~workflow-cancel~1]
+    /** A different person continues the run. This changes neither the permissions nor the author. */
+    // [utest->dsn~workflow-details~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
-    void theInputsBelongToThePersonOfTheStart() throws Exception {
+    void theRunBelongsToThePersonOfTheStart() throws Exception {
         MODULE.behavior = request -> Behavior.ENDLESS;
         var name = "s-" + UUID.randomUUID();
         // The copy does not start before the cancel.
@@ -214,23 +374,27 @@ class WorkflowPermissionTest extends PermissionTestBase {
         json(as(ADMIN, "POST", "/runs/" + id + "/stop", null));
         store.reset();
         json(as(ANNA, "POST", "/runs/" + id + "/continue", null));
-        wait(ANNA, id, "DONE|FAILED");
+        while (MODULE.started.isEmpty()) {
+            Thread.sleep(50);
+        }
         var run = json(as(ANNA, "GET", "/runs/" + id, null));
         assertThat(run.get("person").asString()).isEqualTo("anna");
         assertThat(run.get("starter").asString()).isEqualTo("boss");
         assertThat(run.has("inputs") || run.has("scenario") || run.has("inputTitles")).as(run.toPrettyString()).isFalse();
         assertThat(json(as(BOSS, "GET", "/runs/" + id, null)).get("inputs").get("note").asString()).isEqualTo("private note");
 
-        // The permissions of anna apply. Thus the commit and the scenario have her name.
-        assertThat(json(as(ANNA, "GET", "/" + name + "/version/history?branch=main", null)).get(0).get("author").asString()).isEqualTo("anna");
-        assertDenied(as(BOSS, "DELETE", "/datasets/" + name, null));
-        assertThat(as(ANNA, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
+        var commit = json(as(BOSS, "GET", "/" + name + "/version/history?branch=main", null)).get(0);
+        assertThat(commit.get("author").asString()).isEqualTo("boss");
+        assertThat(commit.get("message").asString()).contains("continued by anna");
+        json(as(ANNA, "POST", "/runs/" + id + "/stop", null));
+        assertDenied(as(ANNA, "DELETE", "/datasets/" + name, null));
+        assertThat(as(BOSS, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
     }
 
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void thePersonOfTheStartCanAlwaysCancel() throws Exception {
-        grant("{\"grants\":[" + MANAGER + "," + MANAGER.replace("user:boss", "user:anna") + "," + OTHERS + "]}");
+        grant(MANAGER, MANAGER.replace("user:boss", "user:anna"), OTHERS, WORKFLOWS);
         MODULE.behavior = request -> Behavior.ENDLESS;
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
         json(as(BOSS, "POST", "/runs/" + id + "/stop", null));
@@ -241,12 +405,12 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The role permits changes, but no entry for the data does. */
-    // [utest->dsn~workflow-rights~1]
+    // [utest->dsn~workflow-rights~2]
     @Test
     void aReaderStartsNoCalculation() throws Exception {
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
         json(as(BOSS, "POST", "/runs/" + id + "/stop", null));
-        grant("{\"grants\":[" + MANAGER + ",{\"subject\":\"user:ben\",\"mas\":\"*\",\"profile\":\"*\",\"operations\":[\"READ\"]}]}");
+        grant(MANAGER, WORKFLOWS, entry("user:ben", "*", "*", "[\"READ\"]", false));
         assertDenied(as(BEN, "POST", "/" + dataset + "/scenarios",
                 "{\"name\":\"x\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"w\"}", "Content-Type", JSON));
         assertDenied(as(BEN, "POST", "/runs/" + id + "/continue", null));
@@ -262,35 +426,50 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The validation runs in the background, and the background can read all data. */
-    // [utest->dsn~workflow-rights~1]
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-details~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
-    void aValidationExaminesOnlyReadableData() throws Exception {
+    void aValidationExaminesTheDataOfTheWorkflow() throws Exception {
         token = BOSS;
         load(model(SV, "CoreEquipment", SOUTH, T1, 1, "good"));
-        // The data of the north does not agree with the rules, and only boss can know it.
+        // The data of the north does not agree with the rules, and ben cannot read it.
         var update = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:uuid:" + SV + "> a <http://iec.ch/TC57/CIM100#Breaker> ; <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'bad' } }";
         json(as(BOSS, "POST", "/" + dataset + "/update?branch=main" + mas(NORTH), update, "Content-Type", "application/sparql-update"));
         assertThat(as(ADMIN, "PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:Names"), ValidationTestBase.NAMES, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
         json(as(ADMIN, "PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"names\",\"shapes\":[\"Names\"]}]}", "Content-Type", JSON));
-        json(as(ADMIN, "PUT", "/" + dataset + "/workflows/check", CHECK, "Content-Type", JSON));
-        json(as(ADMIN, "PUT", "/" + dataset + "/workflows/all", CHECK.replace("\"name\":\"check\"", "\"name\":\"all\"").replace("\"authorities\":{\"input\":\"grids\"},", "")
-                .replaceFirst("\\{\"name\":\"grids\"[^}]*}", ""), "Content-Type", JSON));
-        grant("{\"grants\":[" + MANAGER + ",{\"subject\":\"user:ben\",\"mas\":\"" + SOUTH + "\",\"profile\":\"EQ\",\"operations\":[\"CREATE\",\"READ\",\"UPDATE\"]}]}");
+        json(save("check", CHECK));
+        json(save("all", CHECK.replace("\"name\":\"check\"", "\"name\":\"all\"").replace("\"authorities\":{\"input\":\"grids\"},", "").replaceFirst("\\{\"name\":\"grids\"[^}]*}", "")));
+        var south = "{\"mas\":\"" + SOUTH + "\",\"profile\":\"EQ\",\"operations\":[\"READ\"],\"subject\":";
+        var ben = south.replace("[", "[\"CREATE\",\"UPDATE\",") + "\"user:ben\"}";
+        grant(MANAGER, ben, WORKFLOWS);
+        approve("check");
+        approve("all");
 
-        var all = check(BOSS, "");
+        var all = check(BEN, "");
         assertThat(all.get("status").asString()).as(all.toPrettyString()).isEqualTo("FAILED");
-        assertThat(all.toString()).doesNotContain("limited");
-        var own = check(BEN, "");
-        assertThat(own.get("status").asString()).as(own.toPrettyString()).isEqualTo("DONE");
-        // The user must know that this is not the result for all data.
-        assertThat(own.get("steps").get(0).get("result").toString()).isEqualTo("{\"limited\":true}");
-        assertThat(own.toString()).doesNotContain("example.org/north");
+        assertThat(all.toString()).contains("Only users who can read all data").doesNotContain("limited", "violations", "example.org/north");
+        // The reports contain names of the data. Ben sees only those about the data that he can read, also in the list.
+        var reports = as(BEN, "GET", "/" + dataset + "/validations?branch=main", null).body();
+        assertThat(reports).doesNotContain("example.org/north");
+        assertThat(as(BOSS, "GET", "/" + dataset + "/validations?branch=main", null).body()).contains("example.org/north", "workflow all, started by ben");
+        // The breaker of the first model, and the one of the update.
+        assertThat(check(BOSS, "").toString()).contains("\"violations\":2");
 
         // The answer for a hidden authority is the same as for an authority that does not exist.
-        var hidden = check(BEN, "\"" + NORTH + "\"").get("reason").asString();
-        var unknown = check(BEN, "\"http://example.org/unknown\"").get("reason").asString();
-        assertThat(hidden.replace(NORTH, "x")).isEqualTo(unknown.replace("http://example.org/unknown", "x")).contains("There is no data of");
+        var start = "{\"workflow\":\"check\",\"inputs\":{\"grids\":[\"%s\"]}}";
+        var hidden = as(BEN, "POST", "/" + dataset + "/runs", start.formatted(NORTH), "Content-Type", JSON);
+        var unknown = as(BEN, "POST", "/" + dataset + "/runs", start.formatted("http://example.org/unknown"), "Content-Type", JSON);
+        assertProblem(hidden, 400, "invalid");
+        assertThat(hidden.body().replace(NORTH, "x")).isEqualTo(unknown.body().replace("http://example.org/unknown", "x")).contains("There is no data of x that you can read.");
+        assertThat(check(BEN, "\"" + SOUTH + "\"").get("status").asString()).isEqualTo("DONE");
+
+        // The workflow has fewer permissions than the person who starts it.
+        grant(MANAGER, ben, workflow("check", "EQ", "[\"READ\"]"), south + "\"workflow:all\"}");
+        var limited = check(BOSS, "");
+        assertThat(limited.get("status").asString()).as(limited.toPrettyString()).isEqualTo("DONE");
+        assertThat(limited.get("steps").get(0).get("result").get("limited").asBoolean()).isTrue();
+        assertThat(check(BEN, "").get("steps").get(0).get("result").toString()).isEqualTo("{\"limited\":true}");
     }
 
     private String canceledCopy(String user, String name, String fault) throws Exception {
@@ -306,7 +485,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** If the copy ends before its commit, the empty dataset does not know its creator. */
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-interface~2]
     @Test
     void thePersonDeletesTheEmptyDataset() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -317,7 +496,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The run of anna made no dataset. Later, somebody else makes a dataset with this name. */
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-interface~2]
     @Test
     void theNameOfADatasetGivesNoRight() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -327,7 +506,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** Somebody else saves data in the empty dataset. */
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-interface~2]
     @Test
     void aDatasetWithDataIsNotEmpty() throws Exception {
         var name = "s-" + UUID.randomUUID();

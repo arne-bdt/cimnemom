@@ -212,6 +212,7 @@ Open `http://localhost:8180/admin/` and log in as `admin` with the password from
 2. Log in at `http://localhost:8080` as a model administrator. The page with your name shows the permissions for each authority and each profile. There you can also give the [right for the rules](design/login.md#right-for-the-rules) to more roles.
 3. At the start, each role has access to all profiles. If a profile contains secret data, delete these entries. Then give each role only the profiles that it needs.
 4. At the start, a model manager can approve own changes. If a second person must approve them, delete the entry and add it again without "Approve own changes".
+5. A workflow does not get the permissions of the person who starts it. On the page of the workflow, select "Add a permission for this workflow" and add what the page shows as missing. Then select "Approve this definition". After each change of a definition, approve it again. After an update from a version without this function, do this for each workflow. The [design](design/workflows.md#rights-of-a-run) tells what happens to open runs.
 
 The realm contains connections for other accounts. They are not active until you complete them:
 

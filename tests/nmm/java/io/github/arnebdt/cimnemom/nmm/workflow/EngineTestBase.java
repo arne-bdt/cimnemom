@@ -209,11 +209,11 @@ abstract class EngineTestBase {
     }
 
     static Person person(String name) {
-        return new Person(name, name, List.of("MODELER"), List.of(), false);
+        return new Person(name, name, false);
     }
 
     static Runs.Start start(Definition definition, String dataset, String person, String key) {
-        return new Runs.Start(dataset, "main", dataset, definition, UUID.randomUUID(), key, person(person), Map.of(), null);
+        return new Runs.Start(dataset, "main", dataset, definition, "hash", UUID.randomUUID(), key, person(person), Map.of(), null);
     }
 
     UUID start(Definition definition, String dataset) {

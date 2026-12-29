@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.access.Grants;
+import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
@@ -25,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.StringNode;
 
 /** The workflows of the datasets. They are always in the branch "main". */
-// [impl->dsn~workflow-definitions~1]
+// [impl->dsn~workflow-definitions~2]
 @Component
 public class Definitions {
 
@@ -36,9 +38,14 @@ public class Definitions {
      *
      * @param definition the JSON object. If somebody saved an incorrect text with a different function, it is a text.
      * @param problems   why the service cannot start it, or null
+     * @param access     the permissions of the workflow, or null without a login
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Item(String name, JsonNode definition, List<Problem> problems) {
+    public record Item(String name, JsonNode definition, List<Problem> problems, WorkflowRights.State access) {
+    }
+
+    /** A definition for a start, with the hash for its approval. */
+    record Found(Definition definition, String hash) {
     }
 
     /** @param type the type of the dataset. A workflow for the other type cannot start here. */
@@ -48,8 +55,12 @@ public class Definitions {
     private final StoreClient store;
     private final ModelChanges changes;
     private final Set<String> modules;
+    private final Users users;
+    private final WorkflowRights rights;
 
-    Definitions(StoreClient store, ModelChanges changes, NmmSettings settings) {
+    Definitions(StoreClient store, ModelChanges changes, NmmSettings settings, Users users, WorkflowRights rights) {
+        this.users = users;
+        this.rights = rights;
         this.store = store;
         this.changes = changes;
         this.modules = settings.modules().keySet();
@@ -64,26 +75,23 @@ public class Definitions {
     public Overview list(String dataset) {
         var commit = store.head(dataset, Selector.MAIN);
         return new Overview(commit, DatasetType.of(store, dataset), texts(dataset, commit).texts().entrySet().stream().map(entry -> {
+            var name = entry.getKey();
+            var hash = entry.getValue().hash(name);
             try {
-                var json = JsonMapper.shared().readTree(entry.getValue());
-                return new Item(entry.getKey(), json, problems(entry.getKey(), json));
+                var json = JsonMapper.shared().readTree(entry.getValue().definition());
+                try {
+                    return new Item(name, json, null, rights.state(dataset, name, hash, read(name, json)));
+                } catch (ProblemsException e) {
+                    return new Item(name, json, e.problems(), rights.state(dataset, name, hash, null));
+                }
             } catch (JacksonException e) {
-                return new Item(entry.getKey(), StringNode.valueOf(entry.getValue()), List.of(new Problem(null, "The text is not JSON.")));
+                return new Item(name, StringNode.valueOf(entry.getValue().definition()), List.of(new Problem(null, "The text is not JSON.")), rights.state(dataset, name, hash, null));
             }
         }).toList());
     }
 
     private WorkflowTexts texts(String dataset, UUID commit) {
         return WorkflowTexts.of(store.graphOrEmpty(dataset, commit, WorkflowTexts.GRAPH));
-    }
-
-    private List<Problem> problems(String name, JsonNode json) {
-        try {
-            read(name, json);
-            return null;
-        } catch (ProblemsException e) {
-            return e.problems();
-        }
     }
 
     private Definition read(String name, JsonNode json) {
@@ -95,15 +103,34 @@ public class Definitions {
     }
 
     /** One workflow for a start. */
-    Definition get(String dataset, UUID commit, String name) {
+    Found get(String dataset, UUID commit, String name) {
         var text = name == null ? null : texts(dataset, commit).texts().get(name);
         if (text == null) {
             throw new VersionException(Code.NOT_FOUND, "The branch main of the dataset " + dataset + " has no workflow " + name + ".");
         }
         try {
-            return read(name, JsonMapper.shared().readTree(text));
+            return new Found(read(name, JsonMapper.shared().readTree(text.definition())), text.hash(name));
         } catch (JacksonException e) {
             throw new VersionException(Code.INVALID, "The definition of the workflow " + name + " is not JSON.");
+        }
+    }
+
+    /**
+     * Permit a definition to use the permissions of its workflow.
+     *
+     * @param hash the hash of the definition that the administrator read. Somebody can change the definition at the same time.
+     */
+    // [impl->dsn~workflow-approval~1]
+    public void approve(String dataset, String name, String hash) {
+        var found = get(dataset, store.head(dataset, Selector.MAIN), name);
+        if (!found.hash().equals(hash)) {
+            throw new VersionException(Code.PRECONDITION_FAILED, "Somebody changed the definition. Read it again before the approval.");
+        }
+        if (rights.hasNoPermissions(dataset, name)) {
+            throw new VersionException(Code.INVALID, "The workflow " + name + " has no permissions in this dataset. Add them first. Then you see what you approve.");
+        }
+        if (!users.isApproved(dataset, name, hash)) {
+            users.approve(new Grants.Approval(dataset, name, hash));
         }
     }
 
@@ -123,7 +150,9 @@ public class Definitions {
                     throw new VersionException(Code.NOT_FOUND, "The dataset " + dataset + " has no workflow " + name + ".");
                 }
             } else {
-                texts.put(name, json.toString());
+                var old = texts.get(name);
+                // The same text again is not a change.
+                texts.put(name, old != null && old.definition().equals(json.toString()) ? old : WorkflowTexts.Text.of(json.toString()));
             }
             if (texts.size() > MAX_WORKFLOWS) {
                 throw new VersionException(Code.INVALID, "A dataset can have a maximum of " + MAX_WORKFLOWS + " workflows.");
@@ -134,7 +163,7 @@ public class Definitions {
         });
     }
 
-    private static Changes change(RemoteState state, TreeMap<String, String> texts) {
+    private static Changes change(RemoteState state, TreeMap<String, WorkflowTexts.Text> texts) {
         return Changes.replace(state, WorkflowTexts.GRAPH, new WorkflowTexts(texts).graph());
     }
 }

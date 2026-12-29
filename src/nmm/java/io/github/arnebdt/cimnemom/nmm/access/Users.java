@@ -80,7 +80,7 @@ public class Users {
     }
 
     /** Do an action in the background with the permissions of a user, and with no others. A new thread of the action does not have them. */
-    // [impl->dsn~workflow-rights~1]
+    // [impl->dsn~workflow-rights~2]
     public static <T> T callAs(User user, Callable<T> action) throws Exception {
         var before = SecurityContextHolder.getContext();
         try {
@@ -89,6 +89,31 @@ public class Users {
         } finally {
             SecurityContextHolder.setContext(before);
         }
+    }
+
+    /**
+     * The author of a report or of an entry in a list. A person can always read the own entries. But the work of a workflow can contain data
+     * that the person who started it cannot read. Thus the entry names the two, and it belongs to nobody.
+     */
+    // [impl->dsn~workflow-rights~2]
+    public String ownerOf(String author) {
+        var workflow = current().workflow();
+        return workflow == null || current().isLocal() ? author : "workflow " + workflow + ", started by " + author;
+    }
+
+    /** Test if an administrator approved this definition. An approval of the source also applies to the copy in a scenario. */
+    // [impl->dsn~workflow-approval~1]
+    public boolean isApproved(String dataset, String workflow, String definition) {
+        var approvals = grants.newest().grants().approvals().stream().filter(approval -> approval.workflow().equals(workflow) && approval.definition().equals(definition)).toList();
+        return !approvals.isEmpty() && (approvals.stream().anyMatch(approval -> approval.dataset().equalsIgnoreCase(dataset))
+                || approvals.stream().map(Grants.Approval::dataset).anyMatch(name -> name.equalsIgnoreCase(source(dataset))));
+    }
+
+    /** The approval is a new version of the permissions. Thus the history shows who gave it. */
+    // [impl->dsn~workflow-approval~1]
+    public void approve(Grants.Approval approval) {
+        var newest = grants.newest();
+        grants.add(newest.number(), current().isLocal() ? "anonymous" : current().name(), newest.grants().approve(approval));
     }
 
     /** The user has a login name that the login server examined. */
@@ -101,7 +126,8 @@ public class Users {
         return grants(current(), dataset);
     }
 
-    private Grants grants(User user, String dataset) {
+    /** The permissions of a different user, for example of a workflow, for one dataset. */
+    public Grants grants(User user, String dataset) {
         return grants.newest().grants().of(user, () -> source(dataset));
     }
 
@@ -159,7 +185,7 @@ public class Users {
     }
 
     /** A module never gets internal data, also if its user can read it. */
-    // [impl->dsn~calculation-keys~3]
+    // [impl->dsn~calculation-keys~4]
     private Access limited(User user, Access access) {
         return user.isModule() ? internal.hide(access, List.of()) : access;
     }
@@ -182,7 +208,7 @@ public class Users {
     }
 
     /** Test if the user can change some data of a dataset. The store examines each change also. */
-    // [impl->dsn~workflow-rights~1]
+    // [impl->dsn~workflow-rights~2]
     public boolean canChangeSome(String dataset) {
         var user = current();
         return user.isLocal() || user.has(Right.EDIT) && grants(dataset).grants().stream().anyMatch(grant -> grant.operations().size() > 1);
@@ -323,7 +349,7 @@ public class Users {
     }
 
     /** If a permission for all profiles is not sufficient, the usual message does not tell the reason. */
-    // [impl->dsn~grants~5]
+    // [impl->dsn~grants~6]
     public String withReason(String text) {
         if (text == null || current().isLocal() || internal.names().isEmpty()) {
             return text;

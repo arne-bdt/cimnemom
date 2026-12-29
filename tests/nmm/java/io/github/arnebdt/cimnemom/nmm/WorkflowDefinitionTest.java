@@ -10,7 +10,7 @@ import org.springframework.test.context.TestPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The definitions of workflows, with a login. */
-// [utest->dsn~workflow-definitions~1]
+// [utest->dsn~workflow-definitions~2]
 @TestPropertySource(properties = "nmm.modules.powsybl=http://localhost:1")
 class WorkflowDefinitionTest extends PermissionTestBase {
 
@@ -51,7 +51,7 @@ class WorkflowDefinitionTest extends PermissionTestBase {
     }
 
     /** The graph is a setting. Thus a SPARQL update cannot avoid the right. */
-    // [utest->dsn~workflow-rights~1]
+    // [utest->dsn~workflow-rights~2]
     @Test
     void anUpdateCannotAvoidTheRight() throws Exception {
         branch(ANNA, "work");

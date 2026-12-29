@@ -11,7 +11,7 @@ const signIn = (...grants) => access.setSession({ login: true, user: 'anna', rig
 afterEach(() => access.setSession(null))
 
 // [utest->dsn~internal-profiles~1]
-// [utest->dsn~ui-permissions~6]
+// [utest->dsn~ui-permissions~7]
 test('an entry for all profiles does not permit changes of internal data', () => {
   signIn(grant('*'), grant('TS', ['READ']))
   expect(['EQ', 'OP', 'TS'].map(access.mayChangeProfile)).toEqual([true, false, false])

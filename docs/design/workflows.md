@@ -5,11 +5,11 @@ The requirements are in [workflows.md](../requirements/workflows.md). The decisi
 This is the first step, WF1, of the [study](../studies/workflows-and-modules.md#steps).
 
 ### Definitions of Workflows
-`dsn~workflow-definitions~1`
+`dsn~workflow-definitions~2`
 
 Status: approved
 
-The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. The service always reads the definitions from the branch `main`. A new scenario gets a copy of the graph.
+The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. Next to the text, the graph contains a random version identifier. Each change of the text gets a new one, also after a deletion. The [approval](#approval-of-definitions) needs it. The service always reads the definitions from the branch `main`. A new scenario gets a copy of the graph.
 
 ```json
 {
@@ -182,7 +182,7 @@ Covers:
 Needs: impl, utest
 
 ### Sequence of a Step
-`dsn~workflow-step-sequence~1`
+`dsn~workflow-step-sequence~2`
 
 Status: approved
 
@@ -203,7 +203,7 @@ A merge without a change is successful. The step then has no commit.
 
 The name of an operation is `workflow/RUN/STEP/ROUND`. The round changes only if a person does a complete step again. Without the round, the engine would find the old commit and do nothing.
 
-A conflict in the merge is a result that is a failure. The commit has the person as its author. Its message contains the workflow, the run and the step.
+A conflict in the merge is a result that is a failure. The commit has the person who started the run as its author. Its message contains the workflow, the run, the step, and a different person who continued the run.
 
 The engine never merges into the branch of master data. The tasks for master data change no data.
 
@@ -234,7 +234,7 @@ Covers:
 Needs: impl, utest
 
 ### Tasks
-`dsn~workflow-tasks~1`
+`dsn~workflow-tasks~2`
 
 Status: approved
 
@@ -254,7 +254,7 @@ Status: approved
   - The temporary branch disappeared.
   - The service answered a request of this calculation with a status of 500 or higher.
 - **Result:** the row contains only numbers, for example the number of violations, of the times and the highest loading. The complete report about outages or the capacity stays in memory, as for each [calculation](power-flow.md#calculations-in-the-nmm-service).
-- **Limits:** the calculations of a run do not count for the limit of the user. But the person sees them in the list of the calculations.
+- **Limits:** the calculations of a run do not count for the limit of the user. But the person who started the run [can see them](power-flow.md#interface-for-calculations) in the list of the calculations.
 
 A module cannot have the name `service` or `person`, because these names belong to the engine. The service does not start with such a name.
 
@@ -265,7 +265,7 @@ Covers:
 Needs: impl, utest
 
 ### Cancel and Continue
-`dsn~workflow-cancel~1`
+`dsn~workflow-cancel~2`
 
 Status: approved
 
@@ -275,7 +275,7 @@ Status: approved
 
 1. It interrupts its own work for the step. A different server finds the end when it renews its leases.
 2. It opens the operation with a higher attempt. After this, no data can arrive. If the commit came first, the row of the step shows it.
-3. If there is such a commit, it does the actions that follow it, with the permissions of the person. Thus a scenario is complete also after a late cancel. If this is not possible, the history tells it.
+3. If there is such a commit, it does the actions that follow it, with the permissions of the workflow. Thus a scenario is complete also after a late cancel. If this is not possible, the history tells it.
 4. It ends the key, deletes the temporary branch, and stops the calculations in the module.
 
 Actions 3 and 4 have their own threads. Thus a store or a module without an answer has no effect on other steps.
@@ -284,7 +284,7 @@ Until action 2 is complete, no step starts on this branch. This also applies to 
 
 **Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures and with the newest data. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. This is also possible after a run with the status `DONE`. A step with the task `COPY` cannot get a new round, because its dataset exists.
 
-A run continues with its own copy of the definition. To use a newer definition, the user starts a new run.
+A run continues with its own copy of the definition. To use a newer definition, the user starts a new run. With a login, the definition of the run must still have its [approval](#approval-of-definitions).
 
 Covers:
 - `req~workflow-cancel~1`
@@ -293,54 +293,105 @@ Covers:
 Needs: impl, utest
 
 ### Rights of a Run
-`dsn~workflow-rights~1`
+`dsn~workflow-rights~2`
 
 Status: approved
+
+A workflow is a user of its own. Its [permissions](login.md#permissions) have the subject `workflow:NAME`. It has no role and no group. Thus a new workflow can read and change nothing. It has the rights "Read" and "Edit", and never "Approve". Thus a workflow cannot change a protected branch.
+
+The person who starts the run is only the author of its commits. Thus the rule for the [approval of own changes](login.md#approval-of-own-changes) also applies to changes that a person makes with a workflow. "Continue" by a different person does not change the author.
 
 | Action | Right |
 |---|---|
 | Read the definitions | "Read" |
 | Change a definition | "Configure" |
+| Give permissions to a workflow, and approve its definition | "Grant" |
 | Start or continue a run | "Edit" |
 | Cancel a run | "Edit" for the person who started or continued it, and "Configure" for all runs of the dataset |
 
+There is no special permission to start a workflow. The right "Edit" is sufficient, because the person gets no data and no power from the start. If a workflow saves results, the person must also have the permission to change some data of the dataset. Without this rule, a reader could occupy the branch with long calculations. For the first examination of a new scenario, the service uses the permissions of the person. The copy itself has those of the workflow.
+
+At the start and at "Continue", the service examines these permissions of the workflow. A step without them does not start:
+
+| Step | Necessary permissions of the workflow |
+|---|---|
+| With authorities | Read data of each authority |
+| With a module | Read the profiles EQ and SSH |
+| `MODULE/POWER_FLOW` | Create, change and delete the data of the solution profile (`nmm.solution-profile`) for the authority of the result. For grids with connectivity nodes, this also applies to the other result profiles. The page tells this, but the start does not need it. |
+
+The service examines the table of the permissions again for each step and for each commit. The store applies them to each view and each commit. Thus a changed permission applies immediately. A scenario uses the entries of its [source](login.md#permissions-for-datasets).
+
 The graph `cgmes:workflows` has the same [rule for graphs](login.md#permissions-for-graphs) as the other settings. Thus a SPARQL update cannot avoid the right "Configure".
-
-A step operates with the permissions of the person who started the run. If a different person continues it, the permissions of this person apply. The row of the run contains the name, the roles and the groups of the person. The service reads the table of the permissions again for each step. Thus a changed permission applies from the next step. But a changed role in the login server applies only to the next run. Thus a run fails 24 hours after its last start or "Continue", and this includes the time as `QUEUED`. An administrator can cancel it earlier.
-
-If a workflow contains a power flow, the person must have the permission to change some data of the dataset. The service examines this at the start and at "Continue". Without this rule, a reader could occupy the branch with long calculations.
-
-If a person started the run without a login, and the service now has a login, the run fails.
 
 A module gets a [key](power-flow.md#keys-for-calculations) as for a calculation, and no rights of its own.
 
-A user sees a run if this user can see its dataset. Before the copy, the source decides. The table tells who sees its details:
+**Without a login**, each workflow has all rights and needs no approval. If a person started the run without a login, and the service now has a login, the run fails.
+
+**Update of an existing system:** no workflow has permissions after the update. Runs that ended stay. With a login, an open run fails at its next attempt. The page then shows the text "This run started before the workflow had its own permissions. Start a new run." The complete steps and their data stay, and nobody can continue the run. Without a login, open runs continue.
+
+Covers:
+- `req~workflow-rights~2`
+
+Needs: impl, utest
+
+### Approval of Definitions
+`dsn~workflow-approval~1`
+
+Status: approved
+
+An approval contains the dataset, the name of the workflow and a hash. The hash is the SHA-256 of the name, the version identifier and the text of the definition. Thus an approval ends with each change. A workflow with a new name, or with the name of a deleted one, has no approval. If a user saves the same text again, the version identifier and the approval stay.
+
+The approvals are a part of the [versions of the permissions](login.md#versions-of-the-permissions). Thus the history shows who gave them. These rules apply:
+
+- The administrator sends the hash of the definition that the page showed. If somebody changed the definition after this, the answer has the status 412.
+- An approval needs at least one entry for the workflow in this dataset. Thus the administrator sees what the definition can use.
+- A dataset has one approval for each workflow. The next one replaces it. An open run with the old definition then fails at its next step with a clear text.
+- An approval for the master data also applies to the same definition in its scenarios.
+- If a workflow loses its last entry, its approvals end. "Restore" of an old version of the permissions does not bring them back.
+
+Covers:
+- `req~workflow-approval~1`
+
+Needs: impl, utest
+
+### Visible Details of a Run
+`dsn~workflow-details~1`
+
+Status: approved
+
+A user sees a run if this user can see its dataset. Before the copy, the source decides. The workflow can read more than the person who started it. Thus this person has no exception, except for the own inputs:
 
 | Detail | Visible to |
 |---|---|
 | Inputs, and the values for the scenario | The person who started the run, and users who can read all data. "Continue" by a different person does not change this. |
-| Texts of a module, of a validation and of the store | The person whose permissions applied, and users who can read all data. These texts can name equipment and authorities. All others see one general text. |
+| Texts of a module, of a validation and of the store | Users who can read all data. These texts can name equipment and authorities. All others see one general text. |
 | Texts of the engine, for example about a time limit | All users of the run. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). |
-| Numbers of a result | Users who can read all data of the step |
-| Identifiers of the calculation | The person whose permissions apply |
+| Numbers of a result | Users who can read all data |
+| Identifiers of the calculation | The person who started the run, if this person can read all data |
+| Reports and entries about imports | Each user who can read their data. The author is "workflow NAME, started by PERSON". Thus the rule that an author always sees the own report does not apply. |
 
-A validation step examines only the data that the person can read, as each other [validation](validation.md). If there is more data, its result contains the member `limited`, and the page tells it. An authority that the person cannot read gives the same answer as an authority that does not exist.
+A validation step examines only the data that the workflow can read. If there is more data, its result contains the member `limited`, and the page tells it.
+
+At the start, a person can enter only authorities whose data this person can read. An authority that the person cannot read gives the same answer as an authority that does not exist.
+
+A client also gets the permissions of a workflow. A user without the right "Grant" sees only the entries for data that this user can read, and the member `hasMore` tells if there are others.
 
 Covers:
-- `req~workflow-rights~1`
+- `req~workflow-details~1`
 
 Needs: impl, utest
 
 ### Interface for Workflows
-`dsn~workflow-interface~1`
+`dsn~workflow-interface~2`
 
 Status: approved
 
 | Request | Right | Function |
 |---|---|---|
-| `GET /{dataset}/workflows` | Read | All definitions of the branch `main` |
+| `GET /{dataset}/workflows` | Read | All definitions of the branch `main`. With a login, the member `access` contains the hash of the definition, its approval, the permissions and the missing permissions. |
 | `PUT /{dataset}/workflows/{name}` | Configure | Save one definition. The answer to an incorrect one has the status 400 and the list `problems`. |
 | `DELETE /{dataset}/workflows/{name}` | Configure | Delete the definition. Its runs stay. |
+| `PUT /{dataset}/workflows/{name}/approval` | Grant | [Approve](#approval-of-definitions) the definition with the hash in the member `definition` |
 | `POST /{dataset}/runs` | Edit | [Start a run](#start-of-a-run) with the members `workflow`, `branch`, `inputs` and `key` |
 | `GET /runs` | Read | The runs of all visible datasets, from new to old. The parameters `dataset`, `branch`, `status` and `limit` select them. |
 | `GET /runs/{id}?after=NUMBER` | Read | One run with its steps and its history. With `after`, the answer waits for a maximum of 20 seconds until there is a newer entry in the history. |
@@ -357,7 +408,8 @@ Covers:
 - `req~workflow-definition~1`
 - `req~workflow-start~1`
 - `req~workflow-limits~1`
-- `req~workflow-rights~1`
+- `req~workflow-rights~2`
+- `req~workflow-approval~1`
 
 Needs: impl, utest
 

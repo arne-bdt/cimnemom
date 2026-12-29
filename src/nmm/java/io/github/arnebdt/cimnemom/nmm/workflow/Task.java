@@ -3,8 +3,8 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
 import java.util.UUID;
 
-/** The work of one kind of steps. It operates with the permissions of the person. */
-// [impl->dsn~workflow-tasks~1]
+/** The work of one kind of steps. It operates with the permissions of the workflow. */
+// [impl->dsn~workflow-tasks~2]
 interface Task {
 
     /** Do the step. No old attempt can save now, and its temporary data does not exist. */

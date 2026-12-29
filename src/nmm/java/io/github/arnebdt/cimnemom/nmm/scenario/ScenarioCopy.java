@@ -41,7 +41,7 @@ import org.springframework.stereotype.Component;
 
 /** Copies the data of a period into a new dataset. It uses the permissions of the present user. */
 // [impl->dsn~scenario-copy~5]
-// [impl->dsn~scenario-permissions~1]
+// [impl->dsn~scenario-permissions~2]
 @Component
 public class ScenarioCopy {
 

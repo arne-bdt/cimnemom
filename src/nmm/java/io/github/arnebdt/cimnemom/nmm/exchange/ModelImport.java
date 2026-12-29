@@ -87,7 +87,7 @@ public class ModelImport {
 
     private ModelChanges.Result load(String dataset, Version version, Files files, FileReading.Place place, String mas, String kind, String shapes, List<String> disable, boolean isLater)
             throws IOException {
-        return exchanges.record(dataset, Type.IMPORT, version.info().author(), record -> {
+        return exchanges.record(dataset, Type.IMPORT, users.ownerOf(version.info().author()), record -> {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
             }
@@ -248,7 +248,7 @@ public class ModelImport {
             imports.requireSaved(head);
             result = new ModelChanges.Result(head, null);
         } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
-            var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), info.author(), ImportText.of(plan.sent(), target.authority(), received.names()));
+            var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), users.ownerOf(info.author()), ImportText.of(plan.sent(), target.authority(), received.names()));
             return commitLater(saving, info, plan, options, record);
         } else {
             result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);

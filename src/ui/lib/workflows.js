@@ -38,11 +38,22 @@ export function splitWorkflows({ type, workflows }) {
 // [impl->dsn~ui-scenario-workflow~1]
 export const forNewScenario = ({ workflows }) => workflows.filter((item) => !item.problems?.length && hasTrigger(item, 'NEW_SCENARIO'))
 
+// [impl->dsn~ui-workflow-rights~1]
+/** Without a login, the service sends no member "access", and each workflow can do everything. */
+export const missingFor = ({ access }) => access?.missing ?? []
+/** Why the permissions of the workflow do not permit a start, or an empty text. The page shows the details in a table. */
+export function reasonOfRights({ access }) {
+  if (!access) return ''
+  if (access.missing.some(({ isNecessary }) => isNecessary)) return 'The workflow does not have all necessary permissions.'
+  return access.isApproved ? '' : 'An administrator must approve this version of the definition first.'
+}
+export const approveWorkflow = (base, { name, access }) => change(`${base}/workflows/${encodeURIComponent(name)}/approval`, { method: 'PUT', type: 'application/json', body: JSON.stringify({ definition: access.definition }) })
+
 /** Why a user cannot start this workflow here, or an empty text. */
 export function reasonAgainstStart(item, type) {
   if (item.problems?.length) return 'The definition has errors.'
   if (item.definition.appliesTo !== type) return `This workflow is for ${TYPES[item.definition.appliesTo].text}.`
-  return hasTrigger(item, 'MANUAL') ? '' : 'This workflow starts only together with a new scenario.'
+  return hasTrigger(item, 'MANUAL') ? reasonOfRights(item) : 'This workflow starts only together with a new scenario.'
 }
 export const startText = (item) => [hasTrigger(item, 'MANUAL') && 'by a user', hasTrigger(item, 'NEW_SCENARIO') && 'with a new scenario'].filter(Boolean).join(', ')
 
@@ -186,7 +197,7 @@ export function causeOf(run) {
   return run.status === 'RUNNING' ? run.current.join(', ') : ''
 }
 export const placeText = ({ dataset, branch }) => branch === 'main' ? dataset : `${dataset}, branch ${branch}`
-/** The person who started the run. "Continue" can change the other person, whose permissions apply. */
+/** The person who started the run. "Continue" can change the other person. */
 export const starterOf = ({ starter, person }) => starter ?? person ?? ''
 /** Who started the run, and how. */
 export const starterText = (run) => [starterOf(run), run.person && run.person !== starterOf(run) ? `continued by ${run.person}` : '', placeOfStart(run)].filter(Boolean).join(', ')
@@ -202,7 +213,7 @@ export const inputTexts = ({ inputs, inputTitles }) => Object.entries(inputs ?? 
 /** The scenario of the run, after the copy. Before it, the dataset does not exist or is empty. */
 export const hasData = (run) => run.dataset === run.source || run.steps.some(({ task, status }) => task === 'service/COPY' && status === 'DONE')
 
-const RESULTS = [['limited', () => 'examined only the data that the person of the run can read'], ['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
+const RESULTS = [['limited', () => 'examined only the data that the workflow can read'], ['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
   ['calculated', (count, { times }) => `${count.toLocaleString('en')} of ${counted(times, 'scenario time')} with a result`], ['violatedLimits', (count) => counted(count, 'violated limit')],
   ['highestLoading', (percent) => `highest loading ${percent.toLocaleString('en', { maximumFractionDigits: 1 })} %`], ['outagesWithProblem', (count) => `${counted(count, 'outage')} with a problem`], ['places', (count) => counted(count, 'examined place')]]
 /** The numbers of a step in one text. */

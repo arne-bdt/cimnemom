@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Examines the data with one rule set. */
-// [impl->dsn~workflow-tasks~1]
+// [impl->dsn~workflow-tasks~2]
 @Component
 class ValidateTask implements Task {
 
@@ -54,25 +54,22 @@ class ValidateTask implements Task {
             return Report.failed(Kind.RESULT, "The dataset has no shapes with the name " + String.join(", ", unknown) + ".");
         }
         var authorities = Definition.texts(step.authorities(), attempt.inputs());
-        // The background knows no user. Thus select here only the data that the person can read, as for a validation without a workflow.
+        // The background knows no user. Thus select here only the data that the workflow can read.
         var readable = scopes.readable(dataset, commit, users.forReading(dataset));
         var parts = readable.scopes().stream().filter(scope -> authorities.isEmpty() || scope.mas().stream().anyMatch(authorities::contains)).toList();
         var absent = authorities.stream().filter(authority -> parts.stream().noneMatch(scope -> scope.mas().contains(authority))).toList();
         if (parts.isEmpty() || !absent.isEmpty()) {
-            return Report.failed(Kind.RESULT, absent.isEmpty() ? "The branch " + attempt.branch() + " has no data of a grid that the person of the run can read."
-                    : "There is no data of " + String.join(", ", absent) + " that the person of the run can read.");
+            return Report.failed(Kind.RESULT, absent.isEmpty() ? "The branch " + attempt.branch() + " has no data of a grid that the workflow can read."
+                    : "There is no data of " + String.join(", ", absent) + " that the workflow can read.");
         }
         var missing = gates.missing(dataset, commit, parts, rules);
-        if (!missing.isEmpty() && !users.canReadAll(dataset)) {
-            return Report.failed(Kind.RESULT, "Data that the rule set " + rules.name() + " needs is missing.");
-        }
         if (!missing.isEmpty()) {
-            return Report.failed(Kind.RESULT, "Data that the rule set " + rules.name() + " needs is missing: "
+            return Report.failed(Kind.RESULT, "Data that the rule set " + rules.name() + " needs is missing, or the workflow cannot read it: "
                     + missing.stream().limit(MAX_NAMES).collect(Collectors.joining("; ")) + (missing.size() > MAX_NAMES ? "; and more" : "") + ".");
         }
         var started = new CopyOnWriteArrayList<UUID>();
         try {
-            return report(rules, readable.isLimited(), await(call, validations.complete(dataset, commit, attempt.branch(), parts, rules, StepData.info(attempt, "").author(), started::add)));
+            return report(rules, readable.isLimited(), await(call, validations.complete(dataset, commit, attempt.branch(), parts, rules, users.ownerOf(StepData.info(attempt, "").author()), started::add)));
         } finally {
             // After a success, none of them waits.
             validations.withdraw(dataset, started);

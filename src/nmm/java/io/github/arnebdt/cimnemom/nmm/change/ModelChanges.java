@@ -282,12 +282,12 @@ public class ModelChanges {
         }
         var id = result.commit().id();
         if (!required.isEmpty()) {
-            validations.require(dataset, branch, head, id, required, triggers, info.author());
+            validations.require(dataset, branch, head, id, required, triggers, users.ownerOf(info.author()));
             // The store examined the permissions for this commit before.
             move(dataset, branch, head, id, info.author(), Access.ALL, options.operation());
             result = new Result(id, result.commit());
         }
-        validations.changed(dataset, branch, head, id, triggers, info.author());
+        validations.changed(dataset, branch, head, id, triggers, users.ownerOf(info.author()));
         return result;
     }
 
@@ -373,10 +373,10 @@ public class ModelChanges {
         var triggers = triggers(branch, true);
         var required = validations.required(dataset, head, to, triggers);
         if (!required.isEmpty()) {
-            validations.require(dataset, branch, head, to, required, triggers, author);
+            validations.require(dataset, branch, head, to, required, triggers, users.ownerOf(author));
         }
         var moved = move(dataset, branch, head, to, author, access, operation);
-        validations.changed(dataset, branch, head, to, triggers, author);
+        validations.changed(dataset, branch, head, to, triggers, users.ownerOf(author));
         return moved;
     }
 
@@ -386,13 +386,13 @@ public class ModelChanges {
      *
      * @param before the commit of the branch before the merge
      */
-    // [impl->dsn~workflow-step-sequence~1]
+    // [impl->dsn~workflow-step-sequence~2]
     public void completeMerge(String dataset, String branch, UUID before, UUID commit, String author) {
         var parents = store.commit(dataset, commit).parents();
         if (parents.size() > 1) {
             merges.add(commit);
         }
-        validations.changed(dataset, branch, parents.size() > 1 ? parents.getFirst() : before, commit, triggers(branch, true), author);
+        validations.changed(dataset, branch, parents.size() > 1 ? parents.getFirst() : before, commit, triggers(branch, true), users.ownerOf(author));
     }
 
     /**

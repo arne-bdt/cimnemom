@@ -6,13 +6,15 @@
   import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
-  let { data } = $props()
+  let { data, selection } = $props()
 
   const session = $derived(data.session)
   let changes = $state(0)
   let problem = $state.raw(null)
   let isBusy = $state(false)
-  let form = $state(access.newGrant())
+  // The page of a workflow opens this page with its name.
+  const first = () => selection?.group ? access.grantOfWorkflow(selection.group, selection.dataset) : access.newGrant()
+  let form = $state(first())
   /** The entry that the form changes, or null for a new one. */
   let changed = $state.raw(null)
   /** The open question before "Delete" and "Restore". */
@@ -88,6 +90,7 @@
       <section>
         <h2>Permissions of all users</h2>
         <p>Without an entry, a user cannot see the data. An entry for a dataset also applies to its scenarios. A user also needs a role from the login server, and the role limits what the user can do.</p>
+        <p>A workflow is not a user. It has only the permissions that name it here. Before it can run, an administrator must also approve its definition on the page of the workflow.</p>
         <p>If a profile contains secret data, use no entry for all profiles. Give each role only the profiles that it needs. An entry for all profiles also includes the secret ones.</p>
         {#if internal.length}
           <p>The operator selected these internal profiles: {internal.join(', ')}. An entry for all profiles permits only the reading of their data. To permit changes, add an entry that names the profile.</p>
@@ -107,7 +110,7 @@
             {#if form.type === 'role'}
               <Select size="sm" labelText="Role" bind:selected={form.name}>{#each access.ROLES as [value, text] (value)}<SelectItem {value} {text} />{/each}</Select>
             {:else}
-              <TextInput size="sm" labelText={form.type === 'group' ? 'Group' : 'Login name'} placeholder={form.type === 'group' ? '/Planning' : ''} bind:value={form.name} />
+              <TextInput size="sm" labelText={{ group: 'Group', user: 'Login name', workflow: 'Short name of the workflow' }[form.type]} placeholder={{ group: '/Planning', workflow: 'check-master-data' }[form.type] ?? ''} bind:value={form.name} />
             {/if}
             <TextInput size="sm" labelText="Applies to the dataset" placeholder="All datasets" list="datasets" bind:value={form.dataset} />
             <TextInput size="sm" labelText="Authority (MAS)" placeholder="All authorities" list="authorities" bind:value={form.mas} />
@@ -122,7 +125,7 @@
               <Checkbox labelText={text} checked={id === 'READ' || form.operations.includes(id)} disabled={id === 'READ'} on:check={(event) => { if (id !== 'READ' && event.detail !== form.operations.includes(id)) form = { ...form, operations: event.detail ? [...form.operations, id] : form.operations.filter((other) => other !== id) } }} />
             {/each}
           </div>
-          <Checkbox labelText="Approve own changes" helperText="Without this permission, a different model manager must approve the changes of this user." bind:checked={form.approveOwn} />
+          {#if form.type !== 'workflow'}<Checkbox labelText="Approve own changes" helperText="Without this permission, a different model manager must approve the changes of this user." bind:checked={form.approveOwn} />{/if}
           <div role="status">
             {#if isTouched && formProblem}<p class="problem">{formProblem}</p>{/if}
             {#each access.unknownNames(form, { datasets: data.datasets, authorities, profiles: [...profiles, ...internal] }) as text (text)}<p class="outdated"><span aria-hidden="true">▲</span> {text} Examine the letters.</p>{/each}
@@ -156,7 +159,7 @@
           <Table label="History of the permissions" columns={['Version', 'Time', 'Author', 'Changes', 'Entries', 'Action']}>
             {#each version.history as item, i (item.number)}
               {const before = $derived(version.history[i + 1])}
-              <tr><th scope="row">{item.number}</th><td>{#if item.time}<Time time={item.time} />{/if}</td><td>{item.author ?? ''}</td><td class="text">{#if before}{@render differences(access.differencesOf(item.grants, before.grants))}{:else}<span class="quiet">{item.number ? 'The oldest version of this list' : 'The initial permissions'}</span>{/if}</td><td class="number">{item.grants.grants.length}</td>
+              <tr><th scope="row">{item.number}</th><td>{#if item.time}<Time time={item.time} />{/if}</td><td>{item.author ?? ''}</td><td class="text">{#if before}{@render differences({ ...access.differencesOf(item.grants, before.grants), ...access.approvalsOf(item.grants, before.grants) })}{:else}<span class="quiet">{item.number ? 'The oldest version of this list' : 'The initial permissions'}</span>{/if}</td><td class="number">{item.grants.grants.length}</td>
                 <td>{#if item.number === version.number}<span class="quiet">applies now</span>{:else}<Button kind="ghost" size="small" disabled={isBusy} aria-label={`Restore version ${item.number}`} on:click={() => { question = { version, item } }}>Restore</Button>{/if}</td></tr>
             {/each}
           </Table>
@@ -168,9 +171,10 @@
 
 {#snippet profileCell(grant)}<td class="text">{profile(grant)}{#if access.isLimited(grant)}{' '}<span class="quiet">({internal.join(', ')}: only read)</span>{/if}</td>{/snippet}
 
-{#snippet differences({ added, removed, changed: others, given, taken })}
+{#snippet differences({ added, removed, changed: others, given, taken, approved = [], ended = [] })}
   {#each [...[['New', added], ['Deleted', removed], ['Changed', others]].filter(([, list]) => list.length).map(([text, list]) => [text, `${list.slice(0, 5).map(shortText).join('; ')}${list.length > 5 ? ` and ${list.length - 5} more` : ''}`]),
-    ...[['Right "Rules" given to', given], ['Right "Rules" taken from', taken]].filter(([, list]) => list.length).map(([text, list]) => [text, access.roleNames(list)])] as [text, list] (text)}
+    ...[['Right "Rules" given to', given], ['Right "Rules" taken from', taken]].filter(([, list]) => list.length).map(([text, list]) => [text, access.roleNames(list)]),
+    ...[['Definition approved', approved], ['Approval ended', ended]].filter(([, list]) => list.length).map(([text, list]) => [text, list.join('; ')])] as [text, list] (text)}
     <div>{text}: {list}</div>
   {:else}<span class="quiet">No difference</span>{/each}
 {/snippet}
@@ -185,6 +189,6 @@
   {:else if question?.item}
     <p>The permissions then change as follows:</p>
     {@render differences(access.differencesOf(question.item.grants, question.version.grants))}
-    <p>This makes a new version. The history keeps all versions.</p>
+    <p>This makes a new version. The history keeps all versions. It does not restore an approval of a workflow.</p>
   {/if}
 </Modal>

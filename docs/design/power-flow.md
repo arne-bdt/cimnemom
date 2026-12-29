@@ -323,7 +323,7 @@ Covers:
 Needs: impl, utest
 
 ### HTTP Interface for Calculations
-`dsn~calculation-interface~5`
+`dsn~calculation-interface~6`
 
 Status: approved
 
@@ -341,7 +341,7 @@ An entry of the overview has no runs and no results, thus it is small also for 1
 
 The member `started` is the moment when the first run left the status `WAITING`, and `ended` is the end of the last run. The member `milliseconds` is the duration between them, or until now. Before the start, it is the time in the queue. The service calculates it, because the clock of the client can be wrong.
 
-A user can see only the own calculations. A context with a start time, a version or a list of models is an error.
+A user can see only the own calculations. A calculation of a [workflow](workflows.md#rights-of-a-run) belongs to the person who started the run. It has the member `workflow`, and this person sees it only with a permission to read all data of the dataset. A context with a start time, a version or a list of models is an error.
 
 Covers:
 - `req~calculations~1`
@@ -350,11 +350,11 @@ Covers:
 Needs: impl, utest
 
 ### Keys for Calculations
-`dsn~calculation-keys~3`
+`dsn~calculation-keys~4`
 
 Status: approved
 
-The module does not get the login of the user. It gets a random key with 256 bits and sends it in the header `Cimnemom-Calculation`. A request with this key has the permissions of the user, but only these requests are possible:
+The module does not get the login of the user. It gets a random key with 256 bits and sends it in the header `Cimnemom-Calculation`. A request with this key has the permissions of the user, or of the [workflow](workflows.md#rights-of-a-run) that started the calculation. But only these requests are possible:
 
 - `GET /{dataset}/context` and `GET /{dataset}/version/changes` with the commit of the inputs
 - `POST /{dataset}/sparql` with a query and the commit of the inputs

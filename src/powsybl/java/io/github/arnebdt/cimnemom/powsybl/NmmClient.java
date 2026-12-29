@@ -127,7 +127,7 @@ public final class NmmClient {
     }
 
     /** A client that can only read the data of one calculation, and only write its result. */
-    // [impl->dsn~calculation-keys~3]
+    // [impl->dsn~calculation-keys~4]
     static NmmClient forCalculation(HttpClient http, URI service, String dataset, String key, Duration timeout) {
         var header = Map.entry(CALCULATION, key);
         return new NmmClient(http, service, dataset, timeout, () -> header);

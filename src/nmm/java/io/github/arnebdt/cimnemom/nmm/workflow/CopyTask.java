@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Copies the data into the new scenario. */
-// [impl->dsn~workflow-tasks~1]
+// [impl->dsn~workflow-tasks~2]
 @Component
 class CopyTask implements Task {
 
@@ -39,10 +39,9 @@ class CopyTask implements Task {
         return JsonMapper.shared().treeToValue(attempt.scenario(), Values.class);
     }
 
-    /** After "Continue", the permissions of a different person apply. Then this person is the author, and not the person of the start. */
-    // [impl->dsn~workflow-rights~1]
+    /** Without a login, the person of the start entered a name. */
     private static String author(Attempt attempt, Values values) {
-        return attempt.person().isLocal() ? values.author() : attempt.person().name();
+        return attempt.person().isLocal() ? values.author() : attempt.author();
     }
 
     private ScenarioCopy.Prepared prepare(Attempt attempt, Values values, UUID id) {

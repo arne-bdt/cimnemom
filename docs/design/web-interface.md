@@ -133,13 +133,15 @@ Covers:
 Needs: impl, utest
 
 ### Permissions Page
-`dsn~ui-permissions~6`
+`dsn~ui-permissions~7`
 
 Status: approved
 
 Each user sees the own roles and permissions, with the dataset and the permission to approve own changes. A user with the right "Grant" also sees all permissions and the history.
 
 Each change sends the complete list with the version that the user read. If a different administrator made a change before, the page shows the newest version and keeps the input.
+
+For a [workflow](workflows.md#rights-of-a-run), the form asks for its short name and does not offer the approval of own changes. The history also names new and ended [approvals](workflows.md#approval-of-definitions) of definitions. "Restore" does not change them.
 
 "Change" in a row puts the entry into the form. An empty field in the form is a star in the entry. A problem is visible only after the user changed the form.
 

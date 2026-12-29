@@ -153,6 +153,8 @@ A [workflow](design/workflows.md) does some steps in sequence, for example a cop
 curl -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","workflow":"prepare-scenario","inputs":{"authority":"http://example.org/north"},"key":"tomorrow-1"}' http://localhost:8080/grid/scenarios
 ```
 
+With a login, a run has only the [permissions of its workflow](design/workflows.md#rights-of-a-run), and not yours. If the workflow has no permission or no approval, the answer has the status 403 and tells what is missing. `GET /grid/workflows` shows this before the start.
+
 The answer has the status 202, and it contains the `id` of the run. If you get no answer, send the same request again: with the same `key`, there is only one run. Then ask for the run until its status is `DONE`, `FAILED` or `STOPPED`:
 
 ```sh

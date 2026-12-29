@@ -31,7 +31,7 @@ class StepDataTest {
     private final Call call = new Call() {
         @Override
         public Attempt attempt() {
-            return new Attempt(FIRST, 1, FIRST, "d", "main", "d", null, "w", null, 0, 1, null, null, null, null);
+            return new Attempt(FIRST, 1, FIRST, "d", "main", "d", null, "W", "w", "hash", null, 0, 1, null, null, null, null, null);
         }
 
         @Override

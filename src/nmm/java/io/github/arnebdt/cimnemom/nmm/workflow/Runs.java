@@ -66,11 +66,12 @@ public class Runs {
      * The start of a run.
      *
      * @param source     the dataset with the definition
+     * @param hash       the hash of the definition for its approval
      * @param commit     the commit with the definition
      * @param key        a text of the client. The same key gives the same run. Null for no key.
      * @param scenario   the values for the copy, or null
      */
-    record Start(String dataset, String branch, String source, Definition definition, UUID commit, String key, Person person, Map<String, JsonNode> inputs, JsonNode scenario) {
+    record Start(String dataset, String branch, String source, Definition definition, String hash, UUID commit, String key, Person person, Map<String, JsonNode> inputs, JsonNode scenario) {
     }
 
     /** What a server must know about changes, so that it does not wait until it looks again. */
@@ -90,7 +91,7 @@ public class Runs {
     }
 
     /** @param definition null if this version of the service cannot read it */
-    private record Run(long id, UUID publicId, String dataset, String branch, Definition definition, String status, String person) {
+    private record Run(long id, UUID publicId, String dataset, String branch, Definition definition, String status) {
         private boolean isRunning() {
             return status.equals("RUNNING");
         }
@@ -99,8 +100,8 @@ public class Runs {
             return isRunning() || status.equals(QUEUED);
         }
 
-        private Run running(String person) {
-            return new Run(id, publicId, dataset, branch, definition, "RUNNING", person);
+        private Run running() {
+            return new Run(id, publicId, dataset, branch, definition, "RUNNING");
         }
     }
 
@@ -181,9 +182,9 @@ public class Runs {
             checkMaximum(connection, start.person(), maximum);
             lockBranch(connection, start.dataset(), start.branch());
             var id = UUID.randomUUID();
-            long number = query(connection, "INSERT INTO workflow_run (public_id, dataset, branch, source, name, definition, definition_commit, start_key, person, starter, inputs, scenario, status, deadline) "
-                            + "VALUES (?, ?, ?, ?, ?, ?::json, ?, ?, ?::jsonb, ?, ?::json, ?::json, 'QUEUED', clock_timestamp() + ? * interval '1 second') RETURNING id", row -> row.getLong(1),
-                    id, start.dataset(), start.branch(), start.source(), start.definition().name(), start.definition().json().toString(), start.commit(), start.key(), text(start.person()),
+            long number = query(connection, "INSERT INTO workflow_run (public_id, dataset, branch, source, name, definition, definition_hash, definition_commit, start_key, person, starter, inputs, scenario, status, deadline) "
+                            + "VALUES (?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?::jsonb, ?, ?::json, ?::json, 'QUEUED', clock_timestamp() + ? * interval '1 second') RETURNING id", row -> row.getLong(1),
+                    id, start.dataset(), start.branch(), start.source(), start.definition().name(), start.definition().json().toString(), start.hash(), start.commit(), start.key(), text(start.person()),
                     start.person().name(), text(start.inputs()), start.scenario() == null ? null : start.scenario().toString(), Definition.MAX_TIME.toSeconds()).getFirst();
             event(connection, number, null, null, "RUN_CREATED", null, start.person().name(), null, null);
             startNext(connection, after, start.dataset(), start.branch());
@@ -196,7 +197,7 @@ public class Runs {
     }
 
     /** The caller has the lock of the person. */
-    // [impl->dsn~workflow-interface~1]
+    // [impl->dsn~workflow-interface~2]
     private static void checkMaximum(Connection connection, Person person, int maximum) throws SQLException {
         long open = query(connection, "SELECT count(*) FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING') AND person ->> 'name' IS NOT DISTINCT FROM ?",
                 row -> row.getLong(1), person.name()).getFirst();
@@ -245,7 +246,7 @@ public class Runs {
                             run.definition().steps().get(row.position).id(), run.definition().steps().get(row.position).timeLimit().toSeconds());
                 }
                 event(connection, run.id(), null, null, "RUN_STARTED", null, null, null, null);
-                follow(connection, after, run.running(run.person()), rows, null, progress -> { });
+                follow(connection, after, run.running(), rows, null, progress -> { });
             }
         }
     }
@@ -253,7 +254,7 @@ public class Runs {
     // Attempts
 
     private static final String ATTEMPT = "s.token, s.run, s.position, s.round, s.attempt, s.input_commit, s.work::text AS work, "
-            + "r.public_id, r.dataset, r.branch, r.source, r.scenario::text AS scenario, r.name, r.definition::text AS definition, r.inputs::text AS inputs, r.person::text AS person";
+            + "r.public_id, r.dataset, r.branch, r.source, r.scenario::text AS scenario, r.name, r.definition::text AS definition, r.definition_hash, r.inputs::text AS inputs, r.person::text AS person, r.starter";
 
     /** One step that can start. The definition is null if this version of the service cannot read it. */
     private record Ready(long run, int position, Definition definition) {
@@ -318,11 +319,14 @@ public class Runs {
         }
     }
 
+    private static Map<String, JsonNode> inputs(ResultSet row) throws SQLException {
+        return json(row, "inputs").propertyStream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     private static Attempt attempt(ResultSet row, Definition definition) throws SQLException {
-        var inputs = json(row, "inputs").propertyStream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         return new Attempt(row.getObject("token", UUID.class), row.getLong("run"), row.getObject("public_id", UUID.class), row.getString("dataset"), row.getString("branch"),
-                row.getString("source"), json(row, "scenario"), definition.title(), definition.steps().get(row.getInt("position")), row.getInt("round"), row.getInt("attempt"), inputs,
-                JsonMapper.shared().readValue(row.getString("person"), Person.class), row.getObject("input_commit", UUID.class), json(row, "work"));
+                row.getString("source"), json(row, "scenario"), definition.title(), row.getString("name"), row.getString("definition_hash"), definition.steps().get(row.getInt("position")), row.getInt("round"), row.getInt("attempt"), inputs(row),
+                JsonMapper.shared().readValue(row.getString("person"), Person.class), row.getString("starter"), row.getObject("input_commit", UUID.class), json(row, "work"));
     }
 
     /**
@@ -362,7 +366,7 @@ public class Runs {
      * Do changes of other tables of this database in one transaction, if the attempt still has its step. The step stays locked until the
      * end of the transaction. Thus either these changes come before the next attempt, or they do not occur.
      */
-    // [impl->dsn~workflow-step-sequence~1]
+    // [impl->dsn~workflow-step-sequence~2]
     boolean protect(UUID token, Duration lease, Runnable action) {
         return protect("token = ? AND status = 'RUNNING'", connection -> {
             action.run();
@@ -505,7 +509,7 @@ public class Runs {
 
     // Cancel and continue
 
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     boolean cancel(UUID id, String person) {
         var number = number(id);
         return end(number, Status.STOPPED, person == null ? "Canceled" : "Canceled by " + person, person, "");
@@ -541,7 +545,7 @@ public class Runs {
      * @param from    do this step and all steps after it again, or null
      * @param maximum the number of open runs of one person
      */
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     void resume(UUID id, String from, Person person, int maximum) {
         var number = number(id);
         for (int i = 0; i < LOCK_ATTEMPTS; i++) {
@@ -562,7 +566,7 @@ public class Runs {
     private boolean resume(Connection connection, After after, long number, String from, Person person, int maximum) throws SQLException {
         lockPerson(connection, person);
         var place = query(connection, "SELECT dataset, branch, public_id, status FROM workflow_run WHERE id = ?", row ->
-                new Run(number, row.getObject(3, UUID.class), row.getString(1), row.getString(2), null, row.getString(4), null), number).getFirst();
+                new Run(number, row.getObject(3, UUID.class), row.getString(1), row.getString(2), null, row.getString(4)), number).getFirst();
         checkEnded(place, from);
         checkMaximum(connection, person, maximum);
         lockBranch(connection, place.dataset(), place.branch());
@@ -589,7 +593,7 @@ public class Runs {
                         + "start_key = CASE WHEN person ->> 'name' IS NOT DISTINCT FROM ? THEN start_key END, person = ?::jsonb WHERE id = ?",
                 run.definition().timeLimit().toSeconds(), person.name(), text(person), number);
         event(connection, number, from, null, "RUN_CONTINUED", null, person.name(), null, null);
-        follow(connection, after, run.running(person.name()), rows, null, progress -> progress.restart(from));
+        follow(connection, after, run.running(), rows, null, progress -> progress.restart(from));
         return true;
     }
 
@@ -601,6 +605,20 @@ public class Runs {
 
     private static VersionException notContinued(Run run) {
         return new VersionException(Code.EXISTS, "The run has the status " + run.status() + ". Only a run that started, and then failed or stopped, can continue.");
+    }
+
+    /**
+     * What a run needs to continue.
+     *
+     * @param definition null if this version of the service cannot read it
+     * @param hash       null for a run from before the permissions of workflows
+     */
+    record Content(Definition definition, String hash, Map<String, JsonNode> inputs) {
+    }
+
+    Content content(UUID id) {
+        return database().read(connection -> query(connection, "SELECT definition::text AS definition, definition_hash, inputs::text AS inputs FROM workflow_run WHERE public_id = ?", row ->
+                new Content(definition(row), row.getString("definition_hash"), inputs(row)), id)).stream().findFirst().orElseThrow(() -> notFound(id));
     }
 
     // Close steps
@@ -627,7 +645,7 @@ public class Runs {
     }
 
     /** The operation is open for the present attempt. Thus no old attempt can save now. */
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     void closed(Closing closing, UUID commit) {
         write((connection, after) -> {
             // The entries of the history need the lock of the run.
@@ -664,7 +682,7 @@ public class Runs {
     }
 
     /** The operations of the runs of this person that possibly made the dataset. Only the store knows if one of them made the present one. */
-    // [impl->dsn~workflow-interface~1]
+    // [impl->dsn~workflow-interface~2]
     List<String> copies(String dataset, String person) {
         return database().read(connection -> query(connection, "SELECT r.public_id, s.step_id, s.round FROM workflow_run r JOIN workflow_step s ON s.run = r.id AND s.position = 0 "
                         + "WHERE r.scenario IS NOT NULL AND s.attempt > 0 AND lower(r.dataset) = lower(?) AND (r.person ->> 'name' = ? OR r.starter = ?)",
@@ -702,9 +720,8 @@ public class Runs {
     }
 
     private static Optional<Run> lockRun(Connection connection, long id, String wait) throws SQLException {
-        return query(connection, "SELECT id, public_id, dataset, branch, definition::text AS definition, status, person ->> 'name' AS person FROM workflow_run WHERE id = ? FOR NO KEY UPDATE" + wait, row ->
-                new Run(row.getLong("id"), row.getObject("public_id", UUID.class), row.getString("dataset"), row.getString("branch"), definition(row), row.getString("status"),
-                        row.getString("person")), id).stream().findFirst();
+        return query(connection, "SELECT id, public_id, dataset, branch, definition::text AS definition, status FROM workflow_run WHERE id = ? FOR NO KEY UPDATE" + wait, row ->
+                new Run(row.getLong("id"), row.getObject("public_id", UUID.class), row.getString("dataset"), row.getString("branch"), definition(row), row.getString("status")), id).stream().findFirst();
     }
 
     private static List<Row> rows(Connection connection, long run) throws SQLException {
@@ -724,9 +741,10 @@ public class Runs {
         }, run);
     }
 
-    /** The only person who can read a text, or null for all users of the run. Without a login there is no name, thus nobody has the empty name. */
-    private static String reader(Run run, boolean isOpen) {
-        return isOpen ? null : run.person() == null ? "" : run.person();
+    /** Null for a text that all users of the run can read. Only users who can read all data can read the others. */
+    // [impl->dsn~workflow-details~1]
+    private static String reader(boolean isOpen) {
+        return isOpen ? null : "";
     }
 
     /** End a run whose definition nobody can read. Its closing does not need the definition. */
@@ -755,13 +773,13 @@ public class Runs {
                 update(connection, "UPDATE workflow_step SET status = ?, attempt = ?, failures = ?, interruptions = ?, waits = ?, round = ?, result = ?::jsonb, result_commit = ?, error = ?, error_reader = ?, "
                                 + "closing = CASE WHEN ? THEN 2 WHEN ? THEN 0 ELSE closing END, due = CASE WHEN ? THEN clock_timestamp() + ? * interval '1 millisecond' ELSE due END, "
                                 + "token = CASE WHEN ? THEN NULL ELSE token END, ended_at = CASE WHEN ? THEN clock_timestamp() END, progress = NULL WHERE run = ? AND position = ?",
-                        row.status.name(), row.attempt, row.failures, row.interruptions, row.waits, row.round, row.result == null ? null : row.result.toString(), row.commit, row.error, reader(run, row.isOpen),
+                        row.status.name(), row.attempt, row.failures, row.interruptions, row.waits, row.round, row.result == null ? null : row.result.toString(), row.commit, row.error, reader(row.isOpen),
                         row.isClosing, row.status == Status.DONE, row.status == Status.READY, row.pauseMillis, row.status == Status.READY, row.status.isEnd(), run.id(), row.position);
             }
         }
         for (var event : progress.events) {
             event(connection, run.id(), event.position() < 0 ? null : run.definition().steps().get(event.position()).id(), event.attempt(), event.type(), event.statusName(),
-                    event.position() < 0 ? person : null, event.message(), reader(run, event.isOpen()));
+                    event.position() < 0 ? person : null, event.message(), reader(event.isOpen()));
         }
         if (progress.end == null) {
             after.isReady |= rows.stream().anyMatch(row -> row.status == Status.READY);
@@ -771,7 +789,7 @@ public class Runs {
     }
 
     private void finish(Connection connection, After after, Run run, Status status, String reason, boolean isOpen) throws SQLException {
-        update(connection, "UPDATE workflow_run SET status = ?, reason = ?, reason_reader = ?, ended_at = clock_timestamp() WHERE id = ?", status.name(), reason, reader(run, isOpen), run.id());
+        update(connection, "UPDATE workflow_run SET status = ?, reason = ?, reason_reader = ?, ended_at = clock_timestamp() WHERE id = ?", status.name(), reason, reader(isOpen), run.id());
         after.ended.add(run.id());
         // A run that waited did not have its branch. And a different transaction can have the branch and wait for this run.
         if (run.isRunning()) {

@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
 import io.github.arnebdt.cimnemom.nmm.scenario.ScenarioCopy;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.validation.ValidationScopes;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Trigger;
 import io.github.arnebdt.cimnemom.nmm.workflow.RunLog.Run;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -21,20 +22,21 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What the user of a request can do with runs. */
-// [impl->dsn~workflow-interface~1]
-// [impl->dsn~workflow-rights~1]
+// [impl->dsn~workflow-interface~2]
+// [impl->dsn~workflow-rights~2]
 @Component
 public class Workflows {
 
     private static final Set<String> STATUSES = Set.of("QUEUED", "RUNNING", "DONE", "FAILED", "STOPPED");
     private static final int MAX_RUNS = 500;
-    private static final String PRIVATE = "Only the person of the run and users who can read all data can read this text.";
+    private static final String PRIVATE = "Only users who can read all data can read this text.";
     private static final int MAX_KEY = 200;
     private static final Duration MAX_WAIT = Duration.ofSeconds(20);
     private static final Duration LOOK = Duration.ofMillis(500);
@@ -55,13 +57,18 @@ public class Workflows {
     private final Runs runs;
     private final RunLog log;
     private final Definitions definitions;
+    private final WorkflowRights rights;
+    private final ValidationScopes scopes;
     private final Users users;
     private final StoreClient store;
     private final Datasets datasets;
     private final ScenarioCopy copy;
     private final int maximum;
 
-    Workflows(Runs runs, RunLog log, Definitions definitions, Users users, StoreClient store, Datasets datasets, ScenarioCopy copy, NmmSettings settings) {
+    Workflows(Runs runs, RunLog log, Definitions definitions, WorkflowRights rights, ValidationScopes scopes, Users users, StoreClient store, Datasets datasets,
+              ScenarioCopy copy, NmmSettings settings) {
+        this.rights = rights;
+        this.scopes = scopes;
         this.runs = runs;
         this.log = log;
         this.definitions = definitions;
@@ -83,13 +90,14 @@ public class Workflows {
         return runs.find(source, person(), key).map(id -> get(id, null));
     }
 
-    private Definition definition(String source, UUID commit, String name, Trigger trigger) {
-        var definition = definitions.get(source, commit, name);
+    private Definitions.Found definition(String source, UUID commit, String name, Trigger trigger) {
+        var found = definitions.get(source, commit, name);
+        var definition = found.definition();
         if (!definition.triggers().contains(trigger)) {
             throw new VersionException(Code.INVALID, trigger == Trigger.MANUAL ? "The workflow " + name + " starts only together with a new scenario."
                     : "The workflow " + name + " does not start with a new scenario. It needs the trigger " + trigger + ".");
         }
-        return definition;
+        return found;
     }
 
     // [impl->dsn~workflow-start~1]
@@ -104,7 +112,8 @@ public class Workflows {
             return known.get();
         }
         var commit = store.head(dataset, Selector.MAIN);
-        var definition = definition(dataset, commit, request.workflow(), Trigger.MANUAL);
+        var found = definition(dataset, commit, request.workflow(), Trigger.MANUAL);
+        var definition = found.definition();
         var type = DatasetType.of(store, dataset);
         if (definition.appliesTo() != type) {
             throw new VersionException(Code.INVALID, "The workflow " + definition.name() + " applies to " + definition.appliesTo().text() + ", but the dataset " + dataset + " is "
@@ -114,9 +123,12 @@ public class Workflows {
         if (new Selector(branch, null, null, null).isTemporary()) {
             throw new VersionException(Code.INVALID, "The branch is temporary. Merge it into a different branch first.");
         }
-        store.head(dataset, branch);
+        var head = store.head(dataset, branch);
         requireChange(dataset, definition.steps().stream().map(Definition.Step::task));
-        return get(runs.start(new Runs.Start(dataset, branch, dataset, definition, commit, request.key(), person(), definition.values(request.inputs()), null), maximum), null);
+        var inputs = definition.values(request.inputs());
+        requireReadable(dataset, head, definition, inputs);
+        rights.require(dataset, definition, found.hash(), inputs);
+        return get(runs.start(new Runs.Start(dataset, branch, dataset, definition, found.hash(), commit, request.key(), person(), inputs, null), maximum), null);
     }
 
     /**
@@ -134,11 +146,14 @@ public class Workflows {
             return known.get();
         }
         var main = store.head(source, Selector.MAIN);
-        var definition = definition(source, main, request.workflow(), Trigger.NEW_SCENARIO);
+        var found = definition(source, main, request.workflow(), Trigger.NEW_SCENARIO);
+        var definition = found.definition();
         var inputs = definition.values(request.inputs());
         // The permissions of the scenario come from its source.
         requireChange(source, definition.steps().stream().map(Definition.Step::task));
         var commit = store.resolve(source, selector);
+        requireReadable(source, commit, definition, inputs);
+        rights.require(source, definition, found.hash(), inputs);
         // This gives all errors that the request has without a workflow.
         var prepared = copy.prepare(source, selector, commit, scenario, info.author());
         var name = prepared.scenario().name();
@@ -147,15 +162,35 @@ public class Workflows {
             throw new VersionException(Code.EXISTS, "A workflow makes the dataset " + name + " now.");
         }
         var values = new CopyTask.Values(scenario, commit, selector.asOf(), info.author(), info.message().isEmpty() ? ScenarioCopy.message(source, commit) : info.message());
-        return get(runs.start(new Runs.Start(name, Selector.MAIN, source, definition, main, request.key(), person(), inputs, JsonMapper.shared().valueToTree(values)), maximum), null);
+        return get(runs.start(new Runs.Start(name, Selector.MAIN, source, definition, found.hash(), main, request.key(), person(), inputs, JsonMapper.shared().valueToTree(values)), maximum), null);
     }
 
-    /** Without this, a user who can only read starts long calculations, and only the last action of the step finds the missing permission. */
-    // [impl->dsn~workflow-rights~1]
+    /**
+     * The permission of a person to start a workflow: the right EDIT, and some permission to change data of this dataset if the workflow saves
+     * results. Without the second part, a user who can only read this dataset occupies it with long calculations.
+     */
+    // [impl->dsn~workflow-rights~2]
     private void requireChange(String dataset, Stream<String> tasks) {
         if (tasks.anyMatch(Definition::savesData) && !users.canChangeSome(dataset)) {
             throw new VersionException(Code.FORBIDDEN, "This workflow saves results in the dataset " + dataset + ", but you have no permission to change its data.");
         }
+    }
+
+    /**
+     * The end of a step can tell if there is data of an authority. Thus a person can enter only authorities whose data this person can read. The
+     * answer for a hidden authority is the same as for an unknown one.
+     */
+    // [impl->dsn~workflow-details~1]
+    private void requireReadable(String dataset, UUID commit, Definition definition, Map<String, JsonNode> inputs) {
+        var entered = definition.steps().stream().flatMap(step -> Stream.of(step.authorities(), step.resultAuthority()).filter(Definition::isInput))
+                .flatMap(parameter -> Definition.texts(parameter, inputs).stream()).distinct().toList();
+        if (entered.isEmpty() || users.canReadAll(dataset)) {
+            return;
+        }
+        var known = scopes.readable(dataset, commit, users.forReading(dataset)).scopes().stream().flatMap(scope -> scope.mas().stream()).collect(Collectors.toSet());
+        entered.stream().filter(authority -> !known.contains(authority)).findFirst().ifPresent(authority -> {
+            throw new VersionException(Code.INVALID, "There is no data of " + authority + " that you can read.");
+        });
     }
 
     // Read
@@ -181,12 +216,14 @@ public class Workflows {
             return Objects.equals(name, users.current().name());
         }
 
+        // [impl->dsn~workflow-details~1]
         private Run show(Run run) {
             boolean canReadAll = complete.computeIfAbsent(run.source(), users::canReadAll);
             var limits = access.computeIfAbsent(run.source(), users::forReading);
             boolean isLocal = users.current().isLocal();
-            return run.with((reader, text) -> text == null || isLocal ? text : reader != null && !canReadAll && !isUser(reader) ? PRIVATE : Users.visible(limits, text),
-                    canReadAll, canReadAll || isUser(run.starter()), isUser(run.person()), waitsFor(run));
+            // The workflow can read data that the person of the run cannot read. Thus this person gets no more details than others.
+            return run.with((isOpen, text) -> text == null || isLocal ? text : isOpen || canReadAll ? Users.visible(limits, text) : PRIVATE,
+                    canReadAll, canReadAll || isUser(run.starter()), canReadAll && isUser(run.starter()), waitsFor(run));
         }
 
         private RunLog.Other waitsFor(Run run) {
@@ -244,6 +281,10 @@ public class Workflows {
     public Run resume(UUID id, String from) {
         var run = visible(id, 0);
         requireChange(run.source(), run.steps().stream().map(RunLog.Step::task));
+        var content = runs.content(id);
+        if (content.definition() != null) {
+            rights.require(run.source(), content.definition(), content.hash(), content.inputs());
+        }
         runs.resume(id, from, person(), maximum);
         return get(id, null);
     }
@@ -267,7 +308,7 @@ public class Workflows {
      * Test if a run of the user made this dataset, and nobody saved data in it. If the copy ends before its commit, the empty dataset does not
      * know who made it. Only the store knows if a different person deleted this dataset, and then made a new one with the same name.
      */
-    // [impl->dsn~workflow-interface~1]
+    // [impl->dsn~workflow-interface~2]
     public boolean madeEmpty(String dataset) {
         if (!runs.isAvailable() || runs.copies(dataset, users.current().name()).stream().noneMatch(operation -> store.isMadeBy(dataset, operation))) {
             return false;

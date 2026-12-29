@@ -551,7 +551,7 @@ The limit for a role can also come before WF4, because it does not need the engi
 
 The project owner decided this on 2026-12-29: a workflow gets its own user and its own permissions. It does not inherit the permissions of the person who starts it.
 
-A later release builds this. Until then, the present [rights of a run](../design/workflows.md#rights-of-a-run) apply. No requirement contains the decision yet.
+This is complete. The design tells the [rights of a run](../design/workflows.md#rights-of-a-run) and the [approval of a definition](../design/workflows.md#approval-of-definitions).
 
 ## Dependencies on other subjects
 

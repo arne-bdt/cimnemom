@@ -127,16 +127,16 @@ This list contains the older decisions of agents. The [review list](review.md) c
 | R121 | 2026-12-25 | There are four roles: model user, modeler, model manager and model administrator. | They come from the persons in the NMM requirements. | `dsn~roles~2` |
 | R122 | 2026-12-25 | An administrator cannot change models, and a modeler cannot give permissions. One person can have the two roles. | This is a usual separation of duties. | `dsn~roles~2` |
 | R123 | 2026-12-25 | Permissions apply to an authority, a profile and the operations create, read, change and delete. The store applies them to each view. The agent accepted ADR 20. | You asked for permissions for each authority and profile, also in the views. | [ADR 20](adr/0020-give-permissions-for-authorities-and-profiles.md) |
-| R124 | 2026-12-25 | There is no special type of profile for secret data. Only the permissions decide. An entry for all profiles also includes secret ones. | You decided this. The page "Permissions" explains it. | `dsn~grants~5` |
-| R125 | 2026-12-25 | Each permission contains the operation to read. No entry forbids something. | The result is easy to understand, because the sequence of the entries has no effect. | `dsn~grants~5` |
-| R126 | 2026-12-25 | The permissions apply to all datasets. | R137 replaces this decision. | `dsn~grants~5` |
-| R127 | 2026-12-25 | At the start, each role has its operations for all data. | The system is usable immediately. An administrator then reduces the permissions. | `dsn~grants~5` |
+| R124 | 2026-12-25 | There is no special type of profile for secret data. Only the permissions decide. An entry for all profiles also includes secret ones. | You decided this. The page "Permissions" explains it. | `dsn~grants~6` |
+| R125 | 2026-12-25 | Each permission contains the operation to read. No entry forbids something. | The result is easy to understand, because the sequence of the entries has no effect. | `dsn~grants~6` |
+| R126 | 2026-12-25 | The permissions apply to all datasets. | R137 replaces this decision. | `dsn~grants~6` |
+| R127 | 2026-12-25 | At the start, each role has its operations for all data. | The system is usable immediately. An administrator then reduces the permissions. | `dsn~grants~6` |
 | R128 | 2026-12-25 | The branch `main` is protected. A modeler saves into a new branch, and a model manager merges it. | This is the smallest form of an approval. | `dsn~protected-branches~1` |
 | R129 | 2026-12-25 | The context first selects the versions and then leaves out hidden data. The report tells that it is limited. | Two users must not get different versions for the same request. | `dsn~permission-enforcement~1` |
 | R130 | 2026-12-25 | A user cannot see if hidden data exists. The error is the same in the two cases. | The name of a secret profile can be a secret. | `dsn~permission-enforcement~1` |
 | R131 | 2026-12-25 | A report of a validation is visible only if the user can read all of its data. | A result contains values of the data. | `dsn~permission-enforcement~1` |
 | R132 | 2026-12-25 | The tokens stay in the service, and the browser gets a cookie. A change of a role applies after 5 minutes or less. | A script in the browser cannot read the tokens. | `dsn~login-session~2` |
-| R133 | 2026-12-25 | The creator of a scenario can delete it. All other datasets need an administrator. | A scenario is the work of one person. | `dsn~scenario-permissions~1` |
+| R133 | 2026-12-25 | The creator of a scenario can delete it. All other datasets need an administrator. | A scenario is the work of one person. | `dsn~scenario-permissions~2` |
 | R134 | 2026-12-25 | With a login, the server uses the login name as the author. This answers Q4. | A client could write a different name. | `dsn~login-author~1` |
 | R135 | 2026-12-25 | The agent added the terms permission, role and protected branch to the glossary. | The documents need them. | [Glossary](glossary.md) |
 | R136 | 2026-12-25 | An independent review of the permissions found eleven errors before the release. For example, a difference model could copy hidden data. The agent corrected them and added a test for each. | A person cannot see such errors in normal use. | `PermissionTest` |

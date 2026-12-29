@@ -109,11 +109,11 @@ class PermissionTablesTest {
                 }
             });
             assertThat(log.newest().grants().rulesRoles()).isEmpty();
-            log.add(1, "admin", new Grants(List.of(), List.of("modeler")));
+            log.add(1, "admin", new Grants(List.of(), List.of("modeler"), List.of()));
         }
         try (var database = open()) {
             var log = new GrantLog.Postgres(database);
-            assertThat(log.newest().grants()).isEqualTo(new Grants(List.of(), List.of("modeler")));
+            assertThat(log.newest().grants()).isEqualTo(new Grants(List.of(), List.of("modeler"), List.of()));
             assertThat(log.history(10)).hasSize(2);
             deletePermissions(database);
         }
@@ -294,7 +294,7 @@ class PermissionTablesTest {
 
     private static Grants grants(String subject) {
         return new Grants(List.of(new Grants.Grant(subject, "Grid", "http://example.org/north", "EQ", EnumSet.allOf(Operation.class), true),
-                new Grants.Grant(subject, "*", "*", "*", EnumSet.of(Operation.READ), false)), List.of());
+                new Grants.Grant(subject, "*", "*", "*", EnumSet.of(Operation.READ), false)), List.of(), List.of());
     }
 
     // [utest->dsn~grant-history~2]

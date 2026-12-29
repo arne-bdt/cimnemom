@@ -49,7 +49,7 @@
   const workflow = $derived(selected === '' ? null : offered.find(({ name }) => name === selected) ?? (offered.length === 1 ? offered[0] : null))
   const owners = $derived(mas.length ? mas : authorities)
   const values = $derived(workflow && (edited[workflow.name] ?? workflows.firstValues(workflow, owners)))
-  const problem = $derived(problemOf(input, data.datasets) || (workflow ? workflows.missingInputs(workflow, values) : ''))
+  const problem = $derived(problemOf(input, data.datasets) || (workflow ? workflows.reasonOfRights(workflow) || workflows.missingInputs(workflow, values) : ''))
 
   const load = $derived.by(() => {
     const { datasets } = data

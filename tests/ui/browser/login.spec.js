@@ -35,7 +35,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
 }
 
 // [utest->dsn~ui-session~1]
-// [utest->dsn~ui-permissions~6]
+// [utest->dsn~ui-permissions~7]
 // [utest->dsn~ui-review~2]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
@@ -231,7 +231,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-permissions~6]
+// [utest->dsn~ui-permissions~7]
 // [utest->dsn~rules-right~2]
 test('an administrator gives the right for the rules to a role, and takes it away again', async ({ browser, baseURL, browserName }) => {
   // The right applies to all users of a role. The other tests expect that a modeler and a manager do not have it, thus this test uses model users.
@@ -421,4 +421,92 @@ test('the settings of a user apply on each computer, and an administrator select
   }
   await own(second).getByRole('button', { name: 'Use the default' }).first().click()
   await expect(own(second).getByLabel('Appearance')).toHaveValue('system')
+})
+
+// [utest->dsn~ui-workflow-rights~1]
+// [utest->dsn~workflow-approval~1]
+test('a workflow operates only after an administrator gave it permissions and approved it', async ({ browser, baseURL, browserName }) => {
+  test.skip(browserName !== 'chromium', 'One browser is sufficient.')
+  test.setTimeout(120_000)
+  const id = `${browserName}-${Date.now()}`
+  const [adminName, maxName, dataset] = [`flow-admin-${id}`, `flow-max-${id}`, `flow-${id}`]
+  await Promise.all([makeUser(adminName, 'model-administrator'), makeUser(maxName, 'model-manager')])
+  const open = async (name, address) => {
+    const page = await (await browser.newContext({ baseURL })).newPage()
+    await page.goto(address)
+    await page.locator('#username').fill(name)
+    await page.locator('#password').fill(PASSWORD)
+    await page.locator('#kc-login').click()
+    await expect(page.getByRole('link', { name: 'cimnemom', exact: true })).toBeVisible()
+    return page
+  }
+  const text = readFileSync(new URL('../../../src/ui/examples/check-master-data.json', import.meta.url), 'utf8')
+  const save = (page, content) => page.locator('#workflow-files').setInputFiles({ name: 'check.json', mimeType: 'application/json', buffer: Buffer.from(content) })
+  const list = `/?view=workflows&dataset=${dataset}`
+  const address = `${list}&group=check-master-data`
+  const admin = await open(adminName, '/?view=datasets')
+  await admin.getByLabel('Name of the new dataset').fill(dataset)
+  await admin.getByRole('button', { name: 'Make a dataset' }).click()
+  await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+  await admin.goto(list)
+  await save(admin, text)
+  await expect(admin.locator('.bx--inline-notification--success')).toHaveCount(1)
+
+  const max = await open(maxName, address)
+  const start = max.getByRole('button', { name: 'Start the workflow', exact: true })
+  await test.step('a new workflow has no permissions, also if the user has them', async () => {
+    await expect(max.getByText('This workflow has no permissions.')).toBeVisible()
+    await expect(max.getByRole('region', { name: 'Missing permissions' })).toContainText('The workflow check-master-data has no permissions in this dataset.')
+    await expect(max.getByText('The workflow does not have all necessary permissions.')).toBeVisible()
+    await expect(start).toHaveCount(0)
+    await expect(max.getByRole('button', { name: 'Approve this definition' })).toHaveCount(0)
+  })
+  const approve = admin.getByRole('button', { name: 'Approve this definition' })
+  /** The other tests change the permissions at the same time. The server then rejects one change. */
+  const approveIt = () => expect(async () => {
+    await admin.goto(address)
+    await expect(admin.getByText('approved this version of the definition.')).toBeVisible()
+    if (await approve.count()) await approve.click({ timeout: 1000 })
+    await expect(admin.getByText('An administrator approved this version of the definition.')).toBeVisible({ timeout: 2000 })
+  }).toPass()
+  await test.step('an administrator adds the permission and approves the definition', async () => {
+    await admin.goto(address)
+    await expect(approve).toBeDisabled()
+    await admin.getByRole('link', { name: 'Add a permission for this workflow' }).click()
+    await expect(admin.getByLabel('Short name of the workflow')).toHaveValue('check-master-data')
+    await expect(admin.getByLabel('Applies to the dataset')).toHaveValue(dataset)
+    await expect(admin.getByText('Approve own changes')).toHaveCount(0)
+    const add = admin.getByRole('button', { name: 'Add the permission' })
+    const row = admin.getByRole('region', { name: 'Permissions of all users' }).getByRole('row').filter({ hasText: dataset })
+    await expect(async () => {
+      if (!await row.count() && await add.isEnabled()) await add.click()
+      await expect(row).toContainText('workflow check-master-data', { timeout: 2000 })
+    }).toPass()
+    await approveIt()
+    await admin.goto('/?view=permissions')
+    await expect(admin.getByRole('region', { name: 'History of the permissions' })).toContainText(`Definition approved: workflow check-master-data in ${dataset}`)
+  })
+  await test.step('the user can start it', async () => {
+    await max.reload()
+    await expect(max.getByRole('region', { name: 'Permissions of the workflow' })).toContainText('read')
+    await start.click()
+    await expect(max.getByRole('heading', { name: 'Examine the master data', level: 1 })).toBeVisible()
+    await expect(max.locator('.facts')).toContainText(maxName)
+    // The dataset is empty, thus the validation cannot be successful.
+    await expect(max.locator('.facts')).toContainText('failed', { timeout: 60_000 })
+  })
+  await test.step('a changed definition needs a new approval', async () => {
+    await admin.goto(list)
+    await save(admin, text.replace('Rules of the profiles', 'All rules'))
+    const dialog = admin.getByRole('dialog', { name: 'Replace this workflow?' })
+    await expect(dialog).toContainText('The new version cannot run before an administrator approves it.')
+    await dialog.getByRole('button', { name: 'Replace' }).click()
+    await expect(admin.locator('.bx--inline-notification--success')).toHaveCount(1)
+    await max.goto(address)
+    await expect(max.getByText('An administrator must approve this version of the definition first.')).toBeVisible()
+    await expect(start).toHaveCount(0)
+    await approveIt()
+    await max.reload()
+    await expect(start).toBeVisible()
+  })
 })

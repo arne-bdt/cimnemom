@@ -179,8 +179,8 @@ class WorkflowTest extends GridTestBase {
     }
 
     // [utest->dsn~workflow-start~1]
-    // [utest->dsn~workflow-tasks~1]
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-interface~2]
     // [utest->dsn~scenario-copy~5]
     // [utest->dsn~calculations~7]
     @Test
@@ -257,8 +257,8 @@ class WorkflowTest extends GridTestBase {
         assertThat(count("SELECT count(*) FROM workflow_run")).isEqualTo(before);
     }
 
-    // [utest->dsn~workflow-cancel~1]
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-cancel~2]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void aCorrectionAndContinueExamineTheNewData() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "bad"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ));
@@ -291,8 +291,8 @@ class WorkflowTest extends GridTestBase {
         assertProblem(send("POST", "/runs/" + id + "/continue", "{\"from\":\"none\"}", "Content-Type", JSON), 400, "invalid");
     }
 
-    // [utest->dsn~workflow-step-sequence~1]
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-step-sequence~2]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void lostAnswersMakeNoSecondCommit() throws Exception {
         hours();
@@ -324,7 +324,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** The commit is in the store, but the service does not know it when the user cancels the run. */
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void aCancelAfterTheCopyCompletesTheScenario() throws Exception {
         hours();
@@ -383,7 +383,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** The text for one hour, the titles of the inputs, and the run that has the branch. */
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-interface~2]
     @Test
     void theAnswerHasTheTextsForThePage() throws Exception {
         hours();
@@ -403,7 +403,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** The store can be busy with a large import. A calculation of one hour must not start again. */
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void aSlowMergeDoesNotRepeatTheCalculation() throws Exception {
         hours();
@@ -426,8 +426,8 @@ class WorkflowTest extends GridTestBase {
     }
 
     // [utest->dsn~workflow-leases~1]
-    // [utest->dsn~workflow-tasks~1]
-    // [utest->dsn~calculation-keys~3]
+    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~calculation-keys~4]
     @Test
     void theSignsOfAStopStartTheCalculationAgain() throws Exception {
         hours();
@@ -445,7 +445,7 @@ class WorkflowTest extends GridTestBase {
         assertClosed(name);
     }
 
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void aShortStopOfTheModuleIsNoFailure() throws Exception {
         hours();
@@ -459,7 +459,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(step(run, "flow").get("attempt").asInt()).isEqualTo(1);
     }
 
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void aStepNeedsAllTimesOrOne() throws Exception {
         hours();
@@ -482,7 +482,7 @@ class WorkflowTest extends GridTestBase {
         assertClosed(second);
     }
 
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void outagesMakeNoCommit() throws Exception {
         hours();
@@ -499,7 +499,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(json(send("GET", "/" + name + "/calculations/" + calculation, null)).get("status").asString()).isEqualTo("DONE");
     }
 
-    // [utest->dsn~workflow-cancel~1]
+    // [utest->dsn~workflow-cancel~2]
     @Test
     void aCancelStopsTheCalculation() throws Exception {
         hours();
@@ -521,7 +521,7 @@ class WorkflowTest extends GridTestBase {
 
     /** A user edits the scenario during the calculation. */
     // [utest->dsn~workflow-start~1]
-    // [utest->dsn~workflow-step-sequence~1]
+    // [utest->dsn~workflow-step-sequence~2]
     @Test
     void aConflictIsAResult() throws Exception {
         hours();
@@ -548,7 +548,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(json(send("GET", "/" + name + "/version/refs", null)).toString()).doesNotContain("temporary-");
     }
 
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-interface~2]
     // [utest->dsn~delete-data~3]
     @Test
     void theDeletionOfADatasetStopsItsRuns() throws Exception {
@@ -571,7 +571,7 @@ class WorkflowTest extends GridTestBase {
 
     /** A project of the master data is a branch. */
     // [utest->dsn~workflow-types~1]
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void examinesABranchOfTheMasterData() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -594,7 +594,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** A rule set without shapes for the data must not look like a success. */
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void aValidationNeedsDataAndShapes() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -616,7 +616,7 @@ class WorkflowTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~workflow-interface~1]
+    // [utest->dsn~workflow-interface~2]
     @Test
     void aUserHasALimitOfOpenRuns() throws Exception {
         hours();
@@ -661,7 +661,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** A week with quarter hours. */
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void calculatesAWeekWithQuarterHours() throws Exception {
         var start = Instant.parse("2026-01-01T00:00:00Z");
@@ -678,7 +678,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** Hourly and quarter-hourly data together, a gap, and equipment that changes. */
-    // [utest->dsn~workflow-tasks~1]
+    // [utest->dsn~workflow-tasks~2]
     @Test
     void eachChangeOfAnInputIsOneTime() throws Exception {
         var start = Instant.parse("2026-01-01T00:00:00Z");

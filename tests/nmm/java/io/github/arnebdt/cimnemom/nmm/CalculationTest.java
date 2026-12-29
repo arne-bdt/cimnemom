@@ -141,7 +141,7 @@ class CalculationTest extends PermissionTestBase {
     }
 
     // [utest->dsn~calculations~7]
-    // [utest->dsn~calculation-interface~5]
+    // [utest->dsn~calculation-interface~6]
     @Test
     void eachCalculationHasItsOwnBranch() throws Exception {
         var commit = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
@@ -265,8 +265,8 @@ class CalculationTest extends PermissionTestBase {
     }
 
     // [utest->dsn~calculations~7]
-    // [utest->dsn~calculation-interface~5]
-    // [utest->dsn~calculation-keys~3]
+    // [utest->dsn~calculation-interface~6]
+    // [utest->dsn~calculation-keys~4]
     @Test
     void aStoppedCalculationStaysInTheList() throws Exception {
         var calculation = startTimes(2);
@@ -341,7 +341,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(as(BOSS, "GET", "/" + dataset + "/version/branches/" + ended.get("branch").asString(), null).statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~calculation-interface~5]
+    // [utest->dsn~calculation-interface~6]
     @Test
     void theOverviewContainsAllDatasets() throws Exception {
         var first = dataset;
@@ -388,7 +388,7 @@ class CalculationTest extends PermissionTestBase {
     }
 
     // [utest->dsn~calculations~7]
-    // [utest->dsn~calculation-keys~3]
+    // [utest->dsn~calculation-keys~4]
     @Test
     void outagesHaveNoBranch() throws Exception {
         var body = "{\"module\":\"test\",\"function\":\"OUTAGES\"}";
@@ -418,7 +418,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(waitFor(BOSS, calculation.get("id").asString(), "FAILED").get("branch").isNull()).isTrue();
     }
 
-    // [utest->dsn~calculation-interface~5]
+    // [utest->dsn~calculation-interface~6]
     @Test
     void rejectsACalculationThatCannotStart() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -435,7 +435,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(json(as(BOSS, "GET", path, null))).isEmpty();
     }
 
-    // [utest->dsn~calculation-keys~3]
+    // [utest->dsn~calculation-keys~4]
     @Test
     void aKeyPermitsOnlyOneCalculation() throws Exception {
         var calculation = start(ANNA);

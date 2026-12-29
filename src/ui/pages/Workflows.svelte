@@ -1,5 +1,6 @@
 <script>
   import { Button, InlineLoading, InlineNotification, Modal, Select, SelectItem } from 'carbon-components-svelte'
+  import * as access from '../lib/access.js'
   import { may } from '../lib/access.js'
   import { save } from '../lib/files.js'
   import * as model from '../lib/model.js'
@@ -28,6 +29,8 @@
   let results = $state.raw([])
   /** The files that replace a workflow, until the user agrees */
   let waiting = $state.raw([])
+  /** The names of the workflows whose present definition has an approval */
+  let approved = $state.raw([])
   let deleting = $state.raw(null)
   let isDeleting = $state(false)
   /** The list for the other type of data is open. After the user added such a workflow, it opens. */
@@ -54,6 +57,7 @@
     const correct = read.filter(({ problems }) => !problems.length)
     results = read.filter(({ problems }) => problems.length)
     waiting = correct.filter(isPresent)
+    approved = present.filter((item) => item.access?.isApproved).map(({ name }) => name)
     const next = correct.filter((item) => !isPresent(item))
     if (next.some(({ definition }) => definition.appliesTo !== type)) hasOthers = true
     if (next.length) await add(next)
@@ -74,6 +78,13 @@
     turn++
     reload()
   })
+  const approve = (item) => task.run('Approve the definition', async () => {
+    try {
+      await workflows.approveWorkflow(data.base, item)
+    } finally { turn++ }
+  })
+  const all = (value) => value === '*' ? 'all' : value
+  const operations = (grant) => access.OPERATIONS.filter(([id]) => grant.operations.includes(id)).map(([, text]) => text.toLowerCase()).join(', ')
   const keep = (item) => save(`${item.name}.json`, `${typeof item.definition === 'string' ? item.definition : JSON.stringify(item.definition, null, 2)}\n`, 'application/json')
   const saved = $derived(results.filter(({ problems }) => !problems.length))
   const wrong = $derived(results.filter(({ problems }) => problems.length))
@@ -96,6 +107,34 @@
         <td class="text">{item.problems?.length ? '' : type === item.definition.appliesTo ? workflows.startText(item) : 'not in this dataset'}</td><td><code>{item.name}</code></td></tr>
     {/each}
   </Table>
+{/snippet}
+
+{#snippet rights(item)}
+  {const { access: own } = $derived(item)}
+  {const missing = $derived(workflows.missingFor(item))}
+  <section>
+    <h2>Permissions of the workflow</h2>
+    <p>A run uses only these permissions, and not those of the person who starts it.</p>
+    {#if own.permissions.length}
+      <Table label="Permissions of the workflow" columns={['Dataset', 'Authority', 'Profile', 'Operations']}>
+        {#each own.permissions as grant, number (number)}<tr><td class="text">{all(grant.dataset)}</td><td class="text">{grant.mas === '*' ? 'all' : model.showAuthority(grant.mas)}</td><td>{all(grant.profile)}</td><td class="text">{operations(grant)}</td></tr>{/each}
+      </Table>
+    {:else if !own.hasMore}<p role="status">This workflow has no permissions.</p>{/if}
+    {#if own.hasMore}<p>The workflow has more permissions, for data that you cannot read.</p>{/if}
+    {#if missing.length}
+      <Table label="Missing permissions" columns={['Step', 'Missing', 'Necessary']}>
+        {#each missing as { step, text, isNecessary }, number (number)}<tr><th scope="row">{step ? workflows.stepText(step, item.definition) : 'All steps'}</th><td class="text wide">{text}</td><td>{isNecessary ? 'yes' : 'only for some grids'}</td></tr>{/each}
+      </Table>
+    {/if}
+    <p role="status">{own.isApproved ? 'An administrator approved this version of the definition.' : 'No administrator approved this version of the definition. Each change of a definition needs a new approval.'}</p>
+    {#if may('GRANT')}
+      <div class="row">
+        {#if !own.isApproved}<Button size="small" disabled={Boolean(task.text) || !own.permissions.length} on:click={() => approve(item)}>Approve this definition</Button>
+          {#if !own.permissions.length}<span class="reason">Add the permissions first.</span>{/if}{/if}
+        <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'permissions', group: item.name })}>Add a permission for this workflow</a>
+      </div>
+    {/if}
+  </section>
 {/snippet}
 
 <Loader {load} title="The workflows did not load">
@@ -123,6 +162,7 @@
                 <td class="text wide">{#each workflows.settingsOf(step, workflows.inputsOf(item)) as [name, value] (name)}<div>{name}: {value}</div>{/each}</td></tr>
             {/each}
           </Table>
+          {#if item.access}{@render rights(item)}{/if}
           <h2>Start</h2>
           {#if reason}<p role="status">{reason}{#if type === 'MASTER_DATA' && workflows.forNewScenario(answer).includes(item)}{' '}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'scenarios' })}>Make a scenario</a>{/if}</p>
           {:else if !may('EDIT')}<p role="status">You do not have the right to start a workflow.</p>
@@ -183,6 +223,7 @@
 <Modal size="sm" open={waiting.length > 0} modalHeading={waiting.length === 1 ? 'Replace this workflow?' : 'Replace these workflows?'} primaryButtonText="Replace" secondaryButtonText="Keep the present version"
   on:click:button--secondary={() => { waiting = [] }} on:close={() => { waiting = [] }} on:submit={() => { const chosen = waiting; waiting = []; if (chosen.length) add(chosen) }}>
   <p>The dataset already contains {waiting.map(({ name }) => name).join(', ')}. Runs that exist keep their own copy of the definition. The history keeps the old version.</p>
+  {#if waiting.some(({ name }) => approved.includes(name))}<p>The new version cannot run before an administrator approves it. After this approval, open runs of the old version stop.</p>{/if}
 </Modal>
 <Modal danger size="sm" bind:open={isDeleting} modalHeading="Delete this workflow?" primaryButtonText="Delete the workflow" secondaryButtonText="Keep it"
   on:click:button--secondary={() => { isDeleting = false }} on:submit={() => { isDeleting = false; remove(deleting) }}>

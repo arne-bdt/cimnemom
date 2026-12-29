@@ -1,7 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
-import io.github.arnebdt.cimnemom.nmm.access.Right;
+import io.github.arnebdt.cimnemom.nmm.access.User;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.calculation.Calculations;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
@@ -12,23 +12,25 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
-/** Selects the task of a step, and does it with the permissions of the person. */
-// [impl->dsn~workflow-tasks~1]
-// [impl->dsn~workflow-rights~1]
+/** Selects the task of a step, and does it with the permissions of the workflow. */
+// [impl->dsn~workflow-tasks~2]
+// [impl->dsn~workflow-rights~2]
 @Component
 class Tasks implements Work {
 
-    private static final String WITHOUT_LOGIN = "Somebody started this run without a login, and the server has a login now. Continue the run with your own permissions.";
+    private static final String WITHOUT_LOGIN = "Somebody started this run without a login, and the server has a login now. Continue the run after the workflow has its permissions.";
 
     private final Users users;
+    private final WorkflowRights rights;
     private final StepData data;
     private final CopyTask copy;
     private final ValidateTask validate;
     private final ModuleTask module;
     private final Calculations calculations;
 
-    Tasks(Users users, StepData data, CopyTask copy, ValidateTask validate, ModuleTask module, Calculations calculations) {
+    Tasks(Users users, WorkflowRights rights, StepData data, CopyTask copy, ValidateTask validate, ModuleTask module, Calculations calculations) {
         this.users = users;
+        this.rights = rights;
         this.data = data;
         this.copy = copy;
         this.validate = validate;
@@ -38,12 +40,14 @@ class Tasks implements Work {
 
     @Override
     public Report execute(Call call) throws Exception {
-        var person = call.attempt().person();
-        if (person.isLocal() && users.hasLogin()) {
+        var attempt = call.attempt();
+        if (attempt.person().isLocal() && users.hasLogin()) {
             return Report.known(Kind.RESULT, WITHOUT_LOGIN);
         }
         try {
-            return Users.callAs(person.user(), () -> executeAsPerson(call));
+            // The service reads the permissions of the workflow again for each action.
+            var problem = rights.problem(attempt);
+            return problem != null ? Report.known(Kind.RESULT, problem) : Users.callAs(user(attempt), () -> executeAsWorkflow(call));
         } catch (InterruptedException | DatabaseException e) {
             throw e;
         } catch (Exception e) {
@@ -53,13 +57,15 @@ class Tasks implements Work {
         }
     }
 
-    // [impl->dsn~workflow-step-sequence~1]
-    private Report executeAsPerson(Call call) throws Exception {
+    /** The workflow does the work, and the person is only the author. Thus a person cannot approve the own changes with a workflow. */
+    // [impl->dsn~workflow-rights~2]
+    private User user(Work.Attempt attempt) {
+        return User.ofWorkflow(attempt.name(), attempt.author(), attempt.person().isLocal() || !users.hasLogin());
+    }
+
+    // [impl->dsn~workflow-step-sequence~2]
+    private Report executeAsWorkflow(Call call) throws Exception {
         var attempt = call.attempt();
-        // The service reads the table of the permissions again for each action. The roles are from the start of the run.
-        if (!users.current().has(Right.EDIT)) {
-            return Report.known(Kind.RESULT, attempt.person().name() + " does not have the right " + Right.EDIT + ".");
-        }
         var found = data.open(attempt);
         if (attempt.work() != null) {
             clean(attempt.dataset(), attempt.work());
@@ -75,14 +81,14 @@ class Tasks implements Work {
         };
     }
 
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     @Override
     public void complete(Call call, UUID commit) throws Exception {
         var attempt = call.attempt();
         if (attempt.person().isLocal() && users.hasLogin()) {
             throw new VersionException(Code.FORBIDDEN, WITHOUT_LOGIN);
         }
-        Users.callAs(attempt.person().user(), () -> data.exists(attempt.dataset(), commit) ? task(attempt).complete(call, commit) : null);
+        Users.callAs(user(attempt), () -> data.exists(attempt.dataset(), commit) ? task(attempt).complete(call, commit) : null);
     }
 
     @Override

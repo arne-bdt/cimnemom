@@ -20,15 +20,19 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * The permissions for the data of datasets, authorities and profiles.
  *
  * @param grants     each entry adds a permission. Without an entry, there is no permission.
  * @param rulesRoles the roles that also have the right RULES. The model administrator always has it, thus it is not in the list.
+ * @param approvals  the definitions of workflows that can use the permissions of their workflow
  */
-// [impl->dsn~grants~5]
-public record Grants(List<Grant> grants, List<String> rulesRoles) {
+// [impl->dsn~grants~6]
+public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval> approvals) {
+
+    private static final String WORKFLOW = "workflow:";
 
     static final String ANY = "*";
     private static final Pattern PROFILE = Pattern.compile("[A-Za-z0-9._-]+");
@@ -43,12 +47,22 @@ public record Grants(List<Grant> grants, List<String> rulesRoles) {
     static final Grants DEFAULT = new Grants(List.of(new Grant("role:" + Role.MODEL_USER.id(), ANY, ANY, ANY, ONLY_READ, false),
             new Grant("role:" + Role.MODELER.id(), ANY, ANY, ANY, EVERYTHING, false),
             new Grant("role:" + Role.MODEL_MANAGER.id(), ANY, ANY, ANY, EVERYTHING, true),
-            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ANY, ONLY_READ, false)), List.of());
+            new Grant("role:" + Role.MODEL_ADMINISTRATOR.id(), ANY, ANY, ANY, ONLY_READ, false)), List.of(), List.of());
+
+    /**
+     * An administrator read this definition of a workflow, and it can use the permissions of the workflow.
+     *
+     * @param dataset    the dataset with the definition. The approval also applies to the copies in its scenarios.
+     * @param definition the hash of the definition
+     */
+    // [impl->dsn~workflow-approval~1]
+    public record Approval(String dataset, String workflow, String definition) {
+    }
 
     /**
      * One permission.
      *
-     * @param subject role:NAME, group:PATH or user:NAME
+     * @param subject role:NAME, group:PATH, user:NAME or workflow:NAME
      * @param dataset    the name of the dataset, or a star for all. It also applies to the scenarios of the dataset.
      * @param mas        the authority, or a star for all
      * @param profile    the short name of the profile, or a star for all
@@ -57,8 +71,8 @@ public record Grants(List<Grant> grants, List<String> rulesRoles) {
     public record Grant(String subject, String dataset, String mas, String profile, Set<Operation> operations, Boolean approveOwn) {
 
         public Grant {
-            if (subject == null || !subject.matches("(?s)(role|group|user):.+") || subject.length() > 300) {
-                throw invalid("The subject must have the form role:NAME, group:PATH or user:NAME, and not " + subject);
+            if (subject == null || !subject.matches("(?s)(role|group|user|workflow):.+") || subject.length() > 300) {
+                throw invalid("The subject must have the form role:NAME, group:PATH, user:NAME or workflow:NAME, and not " + subject);
             }
             if (subject.startsWith("role:")) {
                 role(subject.substring(5));
@@ -80,6 +94,10 @@ public record Grants(List<Grant> grants, List<String> rulesRoles) {
             }
             operations = Set.copyOf(operations);
             approveOwn = approveOwn != null && approveOwn;
+            // [impl->dsn~workflow-rights~2]
+            if (approveOwn && subject.startsWith(WORKFLOW)) {
+                throw invalid("A workflow cannot approve changes.");
+            }
             if (approveOwn && operations.size() < 2) {
                 throw invalid("A user who can only read data has no own changes to approve.");
             }
@@ -87,6 +105,11 @@ public record Grants(List<Grant> grants, List<String> rulesRoles) {
 
         public boolean appliesTo(User user) {
             var name = subject.substring(subject.indexOf(':') + 1);
+            // Nothing of a person applies to a workflow, and nothing of a workflow applies to a person.
+            // [impl->dsn~workflow-rights~2]
+            if (user.workflow() != null || subject.startsWith(WORKFLOW)) {
+                return subject.startsWith(WORKFLOW) && name.equals(user.workflow());
+            }
             return switch (subject.charAt(0)) {
                 case 'r' -> user.roles().stream().anyMatch(role -> role.id().equals(name));
                 case 'g' -> user.groups().contains(name);
@@ -100,6 +123,40 @@ public record Grants(List<Grant> grants, List<String> rulesRoles) {
         // A version from before this function has no value. Only the model administrator had the right then.
         // [impl->dsn~rules-right~2]
         rulesRoles = rulesRoles == null ? List.of() : rulesRoles.stream().map(Grants::role).filter(role -> !role.has(Right.RULES)).map(Role::id).distinct().sorted().toList();
+        // A version from before the permissions of workflows has no value.
+        approvals = approvals == null ? List.of() : List.copyOf(approvals);
+    }
+
+    private boolean names(String workflow) {
+        return grants.stream().anyMatch(grant -> grant.subject().equals(WORKFLOW + workflow));
+    }
+
+    /**
+     * New permissions with the present approvals. A workflow that loses its last permission also loses its approvals. Thus later permissions
+     * need a new approval.
+     */
+    // [impl->dsn~workflow-approval~1]
+    public Grants withApprovals(Grants present) {
+        return new Grants(grants, rulesRoles, present.approvals.stream().filter(approval -> names(approval.workflow())).toList());
+    }
+
+    /** Only one definition of a workflow in a dataset has an approval. */
+    // [impl->dsn~workflow-approval~1]
+    public Grants approve(Approval approval) {
+        var others = approvals.stream().filter(other -> !other.workflow().equals(approval.workflow()) || !other.dataset().equalsIgnoreCase(approval.dataset()));
+        return new Grants(grants, rulesRoles, Stream.concat(others, Stream.of(approval)).toList());
+    }
+
+    /**
+     * Test if one entry permits all of these operations.
+     *
+     * @param profile the short name, or null if some profile is sufficient
+     * @param mas     the authority, or null if some authority is sufficient
+     */
+    // [impl->dsn~workflow-rights~2]
+    public boolean permits(String profile, String mas, Set<Operation> operations) {
+        return grants.stream().anyMatch(grant -> (profile == null || grant.profile().equals(ANY) || grant.profile().equals(profile))
+                && (mas == null || grant.mas().equals(ANY) || Part.owner(grant.mas()).equals(Part.owner(mas))) && grant.operations().containsAll(operations));
     }
 
     private static Role role(String id) {
@@ -122,7 +179,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles) {
         var own = grants.stream().filter(grant -> grant.appliesTo(user)).toList();
         // The search for the source of a scenario needs a request to the store. Most users do not need it.
         var name = own.stream().allMatch(grant -> grant.dataset().equals(ANY)) ? null : dataset.get();
-        return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equalsIgnoreCase(name)).toList(), rulesRoles);
+        return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equalsIgnoreCase(name)).toList(), rulesRoles, List.of());
     }
 
     /**

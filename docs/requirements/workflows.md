@@ -140,15 +140,49 @@ Covers:
 Needs: dsn
 
 ### Rights of a Workflow
-`req~workflow-rights~1`
+`req~workflow-rights~2`
 
 Status: approved
 
-Only a user with the right "Configure" can change a definition. Only a user with the right "Edit" can start a run. If the workflow saves results of a power flow, the user must also have a permission to change the data.
+Each workflow must have its own permissions for authorities and profiles. A new workflow must have none. Only a user with the right "Grant" can change them.
 
-A step must have the permissions of the person who started or continued the run, and no more. A change of the permissions must apply from the next step.
+Each step must have only the permissions of its workflow. This includes the reading, the validation, the commits, the temporary branches and the calls of modules. The permissions of the person who started or continued the run must have no effect on the steps. A change of the permissions must apply from the next step.
 
-A user must see only the runs of datasets that this user can see. The texts of a run must not name data that the user cannot read. The inputs must be visible only to the person who entered them and to users who can read all data.
+Only a user with the right "Configure" can change a definition. Only a user with the right "Edit" can start a run. If the workflow saves results of a power flow, the user must also have a permission to change data of the dataset.
+
+A person must not be able to approve the own changes with a workflow.
+
+Rationale: A workflow is a process of the system. It can need data that the person who starts it must not see.
+
+Covers:
+- `feat~workflows~1`
+- `feat~permissions~1`
+
+Needs: dsn
+
+### Approval of a Definition
+`req~workflow-approval~1`
+
+Status: approved
+
+With a login, a workflow must run only after a user with the right "Grant" approved its definition. Each change of the definition must need a new approval. A workflow with a new name, and a workflow that somebody deleted and made again, must not get an old approval.
+
+Rationale: Without this rule, a person who can change definitions could use all permissions of a workflow.
+
+Covers:
+- `feat~workflows~1`
+- `feat~permissions~1`
+
+Needs: dsn
+
+### Details of a Run
+`req~workflow-details~1`
+
+Status: approved
+
+A user must see only the runs of datasets that this user can see. A person must not get data through a workflow that this person cannot read. This applies to results, errors, reports, calculations and lists, and also to the person who started the run.
+
+The inputs must be visible only to the person who entered them and to users who can read all data.
 
 Covers:
 - `feat~workflows~1`

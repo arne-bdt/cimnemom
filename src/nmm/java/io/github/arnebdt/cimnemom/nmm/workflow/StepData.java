@@ -7,13 +7,14 @@ import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Operation;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Component;
 
 /** Reads the input of a step, and saves its result one time only. */
-// [impl->dsn~workflow-step-sequence~1]
+// [impl->dsn~workflow-step-sequence~2]
 @Component
 class StepData {
 
@@ -132,12 +133,13 @@ class StepData {
         }
     }
 
-    /** The commit has the person as its author, and it names the step. */
+    /** The commit has the person of the start as its author, and it names the workflow and the step. */
     static Commit.Info info(Attempt attempt, String text) {
-        return new Commit.Info(attempt.person().name(), text + " (" + origin(attempt) + ")");
+        return new Commit.Info(attempt.author(), text + " (" + origin(attempt) + ")");
     }
 
     static String origin(Attempt attempt) {
-        return "workflow " + attempt.workflow() + ", run " + attempt.runId() + ", step " + attempt.step().id();
+        return "workflow " + attempt.workflow() + ", run " + attempt.runId() + ", step " + attempt.step().id()
+                + (Objects.equals(attempt.person().name(), attempt.author()) ? "" : ", continued by " + attempt.person().name());
     }
 }

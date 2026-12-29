@@ -21,7 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// [utest->dsn~workflow-definitions~1]
+// [utest->dsn~workflow-definitions~2]
 class DefinitionTest {
 
     private static final Set<String> MODULES = Set.of("powsybl");
@@ -129,7 +129,7 @@ class DefinitionTest {
 
     // [utest->dsn~workflow-types~1]
     /** A small definition must not make a large answer. */
-    // [utest->dsn~workflow-definitions~1]
+    // [utest->dsn~workflow-definitions~2]
     @Test
     void theNumberOfProblemsHasALimit() {
         var unknown = IntStream.range(0, 5000).mapToObj(i -> "\"x" + i + "\":1").collect(Collectors.joining(","));

@@ -95,7 +95,7 @@ describe('the user', () => {
     expect(fetch.mock.calls[0]).toMatchObject(['/logout', { method: 'POST' }])
     expect(assign).toHaveBeenCalledWith('https://login/end')
   })
-  // [utest->dsn~ui-permissions~6]
+  // [utest->dsn~ui-permissions~7]
   it('saves permissions only on top of the version that the page shows', async () => {
     serve(answer({ number: 7, grants: [] }), answer([{ number: 7 }, { number: 6 }]), answer({ code: 'precondition_failed', detail: 'old' }, 412))
     const version = await readPermissions()

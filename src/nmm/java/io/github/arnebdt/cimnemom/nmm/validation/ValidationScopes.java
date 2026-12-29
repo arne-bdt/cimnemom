@@ -72,7 +72,7 @@ public class ValidationScopes {
     public record Readable(List<Scope> scopes, boolean isLimited) {
     }
 
-    // [impl->dsn~workflow-rights~1]
+    // [impl->dsn~workflow-rights~2]
     public Readable readable(String dataset, UUID commit, Access access) {
         var all = workingData.of(dataset, commit);
         var readable = all.entrySet().stream().filter(entry -> access.canRead(entry.getValue().part().model())).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));

@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.access;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -15,11 +16,26 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
  * @param displayName the name for the web interface
  * @param isLocal     true if the service has no login. Then the user has all rights.
  * @param isModule    true if a module for calculations works for the user. It never gets internal data.
+ * @param workflow    the name of the workflow that works, or null for a person. The name of the user is then the person who started it.
+ *                    This person is only the author. The permissions come only from the workflow.
  */
 // [impl->dsn~login~1]
-public record User(String name, String displayName, Set<Role> roles, List<String> groups, boolean isLocal, boolean isModule) {
+public record User(String name, String displayName, Set<Role> roles, List<String> groups, boolean isLocal, boolean isModule, String workflow) {
 
-    static final User LOCAL = new User(null, null, Set.of(), List.of(), true, false);
+    static final User LOCAL = new User(null, null, Set.of(), List.of(), true, false, null);
+    /** A workflow can never approve a change, and it cannot change a setting. */
+    // [impl->dsn~workflow-rights~2]
+    private static final Set<Right> OF_WORKFLOWS = Collections.unmodifiableSet(EnumSet.of(Right.READ, Right.EDIT));
+
+    /**
+     * The user of a workflow. It has no role and no group.
+     *
+     * @param starter the login name of the person who started the run, or null without a login
+     */
+    // [impl->dsn~workflow-rights~2]
+    public static User ofWorkflow(String workflow, String starter, boolean isLocal) {
+        return new User(starter, starter, Set.of(), List.of(), isLocal, false, workflow);
+    }
 
     /** Read the claims of an access token. */
     static User of(Map<String, Object> claims) {
@@ -29,12 +45,12 @@ public record User(String name, String displayName, Set<Role> roles, List<String
         if (claims.get("realm_access") instanceof Map<?, ?> realm) {
             texts(realm.get("roles")).forEach(role -> Role.of(role).ifPresent(roles::add));
         }
-        return new User(name, text(claims, "name", name), roles, texts(claims.get("groups")), false, false);
+        return new User(name, text(claims, "name", name), roles, texts(claims.get("groups")), false, false, null);
     }
 
     /** The same user for a module that calculates. */
     User asModule() {
-        return new User(name, displayName, roles, groups, isLocal, true);
+        return new User(name, displayName, roles, groups, isLocal, true, workflow);
     }
 
     private static String text(Map<String, Object> claims, String name, String other) {
@@ -49,6 +65,9 @@ public record User(String name, String displayName, Set<Role> roles, List<String
     Set<Right> rights() {
         if (isLocal) {
             return EnumSet.allOf(Right.class);
+        }
+        if (workflow != null) {
+            return OF_WORKFLOWS;
         }
         var rights = EnumSet.noneOf(Right.class);
         roles.forEach(role -> rights.addAll(role.rights()));

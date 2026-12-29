@@ -78,7 +78,7 @@ class UsersTest {
         try {
             var grants = new GrantLog.Memory();
             // The service must ask the store for the source of the dataset, because the entry is only for one dataset.
-            grants.add(0, "admin", new Grants(List.of(new Grant("user:anna", "grid", "*", "*", ALL, false)), List.of()));
+            grants.add(0, "admin", new Grants(List.of(new Grant("user:anna", "grid", "*", "*", ALL, false)), List.of(), List.of()));
             var users = users(LOGIN, grants, "http://localhost:" + server.getAddress().getPort());
             login(user("anna", List.of("modeler")));
             assertThatThrownBy(() -> users.canSee("study")).isInstanceOf(StoreClient.StoreException.class);
@@ -111,7 +111,7 @@ class UsersTest {
         }
     }
 
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void anEntryAppliesOnlyToItsSubject() {
         var user = user("anna", List.of("modeler"), "/north");
@@ -127,10 +127,10 @@ class UsersTest {
     }
 
     private static io.github.arnebdt.cimnemom.web.Access access(String subject, User user) {
-        return new Grants(List.of(new Grant(subject, "*", "*", "*", ALL, false)), List.of()).access(user, grant -> true, List.of());
+        return new Grants(List.of(new Grant(subject, "*", "*", "*", ALL, false)), List.of(), List.of()).access(user, grant -> true, List.of());
     }
 
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void anIncorrectEntryIsAnError() {
         var read = EnumSet.of(Operation.READ);

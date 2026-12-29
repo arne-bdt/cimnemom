@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BinaryOperator;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
@@ -38,7 +38,7 @@ public class RunLog {
      * @param branch    the branch that the run operates on
      * @param source    the dataset with the definition
      * @param reason    why the run failed or stopped
-     * @param person    the login name of the person whose permissions apply, or null without a login
+     * @param person    the login name of the person who started or continued the run, or null without a login
      * @param deadline  the time when the run fails at the latest
      * @param done      the number of steps that ended
      * @param current   the titles of the steps that operate now
@@ -47,12 +47,12 @@ public class RunLog {
      * @param inputTitles the titles of the inputs from the definition
      * @param waitsFor  the run that operates on the branch now, if this one waits for it
      * @param starter   the login name of the person who started the run and gave the inputs. "Continue" does not change it.
-     * @param reasonReader the only person who can read the reason, or null for all
+     * @param isReasonOpen true if each user of the run can read the reason
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Run(UUID id, String workflow, String title, DatasetType appliesTo, String dataset, String branch, String source, String status, String reason, String person, Instant created,
                       Instant started, Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history,
-                      Map<String, String> inputTitles, Other waitsFor, String starter, @JsonIgnore String reasonReader) {
+                      Map<String, String> inputTitles, Other waitsFor, String starter, @JsonIgnore boolean isReasonOpen) {
 
         @JsonIgnore
         public boolean isOpen() {
@@ -60,23 +60,23 @@ public class RunLog {
         }
 
         private Run withoutDetails() {
-            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null, null, null, starter, reasonReader);
+            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null, null, null, starter, isReasonOpen);
         }
 
         /**
          * The run for a user.
          *
-         * @param text       gives the text for the user, from the only person who can read it and the text
+         * @param text       gives the text for the user. Its first parameter is true if each user of the run can read the text.
          * @param hasResults true if the user can see the numbers of the results
          * @param hasInputs  true if the user can see the inputs
          * @param hasWork    true if the user can see the identifiers of the calculation
          */
-        // [impl->dsn~workflow-rights~1]
-        Run with(BinaryOperator<String> text, boolean hasResults, boolean hasInputs, boolean hasWork, Other waitsFor) {
-            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, text.apply(reasonReader, reason), person, created, started, ended, deadline, done, total, current,
+        // [impl->dsn~workflow-details~1]
+        Run with(BiFunction<Boolean, String, String> text, boolean hasResults, boolean hasInputs, boolean hasWork, Other waitsFor) {
+            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, text.apply(isReasonOpen, reason), person, created, started, ended, deadline, done, total, current,
                     hasInputs ? inputs : null, hasInputs ? scenario : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
-                    history == null ? null : history.stream().map(entry -> entry.with(text.apply(entry.reader(), entry.message()))).toList(),
-                    hasInputs ? inputTitles : null, waitsFor, starter, reasonReader);
+                    history == null ? null : history.stream().map(entry -> entry.with(text.apply(entry.isOpen(), entry.message()))).toList(),
+                    hasInputs ? inputTitles : null, waitsFor, starter, isReasonOpen);
         }
     }
 
@@ -92,17 +92,17 @@ public class RunLog {
      * @param input      the commit that the step reads
      * @param commit     the commit of the step
      * @param work       the identifiers of the calculation
-     * @param progressReader the only person who can read the progress, or null for all
-     * @param errorReader the only person who can read the error, or null for all
+     * @param isProgressOpen true if each user of the run can read the progress
+     * @param isErrorOpen true if each user of the run can read the error
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Step(String id, String title, String task, List<String> after, String status, String statusName, String progress, String error, int attempt, int failures,
                        int interruptions, int round, Instant due, Instant started, Instant ended, UUID input, UUID commit, JsonNode result, JsonNode work,
-                       @JsonIgnore String progressReader, @JsonIgnore String errorReader) {
+                       @JsonIgnore boolean isProgressOpen, @JsonIgnore boolean isErrorOpen) {
 
-        private Step with(BinaryOperator<String> text, boolean hasResults, boolean hasWork) {
-            return new Step(id, title, task, after, status, statusName, text.apply(progressReader, progress), text.apply(errorReader, error), attempt, failures, interruptions, round, due, started, ended, input, commit,
-                    hasResults ? result : limited(result), hasWork ? work : null, progressReader, errorReader);
+        private Step with(BiFunction<Boolean, String, String> text, boolean hasResults, boolean hasWork) {
+            return new Step(id, title, task, after, status, statusName, text.apply(isProgressOpen, progress), text.apply(isErrorOpen, error), attempt, failures, interruptions, round, due, started, ended, input, commit,
+                    hasResults ? result : limited(result), hasWork ? work : null, isProgressOpen, isErrorOpen);
         }
     }
 
@@ -111,12 +111,12 @@ public class RunLog {
         return result == null || !result.path(Report.LIMITED).asBoolean(false) ? null : JsonMapper.shared().createObjectNode().put(Report.LIMITED, true);
     }
 
-    /** @param reader the only person who can read the message, or null for all */
+    /** @param isOpen true if each user of the run can read the message */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Entry(long number, String step, Integer attempt, String type, String statusName, String person, String message, Instant at, @JsonIgnore String reader) {
+    public record Entry(long number, String step, Integer attempt, String type, String statusName, String person, String message, Instant at, @JsonIgnore boolean isOpen) {
 
         private Entry with(String text) {
-            return new Entry(number, step, attempt, type, statusName, person, text, at, reader);
+            return new Entry(number, step, attempt, type, statusName, person, text, at, isOpen);
         }
     }
 
@@ -177,7 +177,7 @@ public class RunLog {
     private static List<Entry> history(Connection connection, long run, long after) throws SQLException {
         return query(connection, "SELECT id, step, attempt, type, status_name, person, message, reader, at FROM workflow_event WHERE run = ? AND id > ? ORDER BY id", row ->
                 new Entry(row.getLong("id"), row.getString("step"), row.getObject("attempt", Integer.class), row.getString("type"), row.getString("status_name"), row.getString("person"),
-                        row.getString("message"), time(row, "at"), row.getString("reader")), run, after);
+                        row.getString("message"), time(row, "at"), row.getString("reader") == null), run, after);
     }
 
     /** The run that has the branch now. */
@@ -196,24 +196,24 @@ public class RunLog {
             var name = status == Status.DONE ? step.status().get(Outcome.DONE) : status == Status.FAILED ? step.status().get(Outcome.FAILED) : null;
             var progress = row.getString("progress");
             // Only a task writes this text during its work.
-            var reader = found.person == null ? "" : found.person;
+            var isOpen = false;
             if (row.getBoolean("is_late")) {
                 progress = "The server does the steps of other runs now.";
-                reader = null;
+                isOpen = true;
             }
             if (row.getInt("closing") == 2 && !found.status.equals("DONE")) {
                 progress = "The server ends an attempt that possibly continues. Until then, no step starts on this branch.";
-                reader = null;
+                isOpen = true;
             }
             return new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(), status.name(), name, progress, row.getString("error"),
                     row.getInt("attempt"), row.getInt("failures"), row.getInt("interruptions"), row.getInt("round"), status == Status.READY ? time(row, "due") : null, time(row, "started_at"),
                     time(row, "ended_at"), row.getObject("input_commit", UUID.class), row.getObject("result_commit", UUID.class), json(row, "result_text"), json(row, "work_text"),
-                    progress == null ? null : reader, row.getString("error_reader"));
+                    isOpen, row.getString("error_reader") == null);
         }, LATE_SECONDS, found.number));
         if (steps.isEmpty() && found.definition != null) {
             // The run waits for its branch.
             found.definition.steps().forEach(step -> steps.add(new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(),
-                    found.status.equals("QUEUED") ? Status.WAITING.name() : Status.STOPPED.name(), null, null, null, 0, 0, 0, 0, null, null, null, null, null, null, null, null, null)));
+                    found.status.equals("QUEUED") ? Status.WAITING.name() : Status.STOPPED.name(), null, null, null, 0, 0, 0, 0, null, null, null, null, null, null, null, true, true)));
         }
         return steps;
     }
@@ -225,19 +225,19 @@ public class RunLog {
 
     /** @param definition null if this version of the service cannot read it */
     private record Found(long number, UUID id, String name, String dataset, String branch, String source, String status, String reason, String person, Instant created, Instant started,
-                         Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode scenario, String starter, String reasonReader) {
+                         Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode scenario, String starter, boolean isReasonOpen) {
 
         private Run run(List<Step> steps, List<Entry> history) {
             var titles = definition == null ? null : definition.inputs().stream().collect(Collectors.toMap(Definition.Input::name, Definition.Input::title, (one, two) -> one, LinkedHashMap::new));
             return new Run(id, name, definition == null ? name : definition.title(), definition == null ? null : definition.appliesTo(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
                     (int) steps.stream().filter(step -> Status.valueOf(step.status()).isEnd()).count(), steps.size(),
-                    steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, scenario, steps, history, titles, null, starter, reasonReader);
+                    steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, scenario, steps, history, titles, null, starter, isReasonOpen);
         }
     }
 
     private static Found found(ResultSet row) throws SQLException {
         return new Found(row.getLong("id"), row.getObject("public_id", UUID.class), row.getString("name"), row.getString("dataset"), row.getString("branch"), row.getString("source"),
                 row.getString("status"), row.getString("reason"), row.getString("person"), time(row, "created_at"), time(row, "started_at"), time(row, "ended_at"), time(row, "deadline"),
-                Runs.definition(row), json(row, "inputs"), json(row, "scenario"), row.getString("starter"), row.getString("reason_reader"));
+                Runs.definition(row), json(row, "inputs"), json(row, "scenario"), row.getString("starter"), row.getString("reason_reader") == null);
     }
 }

@@ -26,6 +26,22 @@ describe('the workflows of a dataset', () => {
     expect(workflows.reasonAgainstStart(onlyNew, 'SCENARIO')).toContain('together with a new scenario')
     expect([workflows.startText(onlyNew), workflows.startText(scenario)]).toEqual(['with a new scenario', 'by a user, with a new scenario'])
   })
+  // [utest->dsn~ui-workflow-rights~1]
+  it('tell which permissions are missing', async () => {
+    const access = { definition: 'abc', isApproved: true, permissions: [], hasMore: false, missing: [] }
+    const reason = (change) => workflows.reasonAgainstStart({ ...master, access: { ...access, ...change } }, 'MASTER_DATA')
+    expect(reason({})).toBe('')
+    expect(reason({ isApproved: false })).toBe('An administrator must approve this version of the definition first.')
+    expect(reason({ isApproved: false, missing: [{ text: 'x', isNecessary: true }] })).toBe('The workflow does not have all necessary permissions.')
+    // Only some grids need this permission.
+    expect(reason({ missing: [{ step: 'flow', text: 'x', isNecessary: false }] })).toBe('')
+    expect([workflows.missingFor(master), workflows.missingFor({ access: { missing: ['x'] } })]).toEqual([[], ['x']])
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    await workflows.approveWorkflow('/demo', { ...master, access })
+    expect(fetch.mock.calls[0][0]).toBe('/demo/workflows/check-master-data/approval')
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: '{"definition":"abc"}' })
+  })
   it('show their steps in words', () => {
     const steps = workflows.stepsOf(scenario)
     expect(steps.map(({ task }) => workflows.taskText(task))).toEqual(['Copy of the data', 'Validation', 'Power flow (powsybl)'])
@@ -196,7 +212,7 @@ describe('the steps of a run', () => {
   it('tell their numbers', () => {
     expect(workflows.resultText({ validations: 2, violations: 0, warnings: 1284, infos: 0 })).toBe('2 validations, 0 violations, 1,284 warnings')
     expect(workflows.resultText({ times: 672, calculated: 671, violatedLimits: 1, highestLoading: 126.72 })).toBe('671 of 672 scenario times with a result, 1 violated limit, highest loading 126.7 %')
-    expect(workflows.resultText({ limited: true })).toBe('examined only the data that the person of the run can read')
+    expect(workflows.resultText({ limited: true })).toBe('examined only the data that the workflow can read')
     expect(workflows.resultText(undefined)).toBe('')
     expect([workflows.attemptText(step('a', 'DONE')), workflows.attemptText({ attempt: 0 }), workflows.attemptText({ attempt: 3, failures: 1, interruptions: 2 })]).toEqual(['1', '', '1 failure, 2 interruptions'])
   })

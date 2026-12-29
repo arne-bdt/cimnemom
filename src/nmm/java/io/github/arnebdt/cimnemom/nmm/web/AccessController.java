@@ -160,7 +160,10 @@ class AccessController {
         return log.completeHistory(limit);
     }
 
-    /** Replace all permissions. The header If-Match contains the number of the version that the administrator changed. */
+    /**
+     * Replace all permissions. The header If-Match contains the number of the version that the administrator changed. This request cannot approve
+     * a workflow, thus the service ignores such a member.
+     */
     @Needs(value = Right.GRANT, action = "permission-change")
     @PutMapping("/permissions")
     ResponseEntity<GrantLog.Version> put(@RequestBody Grants grants, HttpServletRequest request) {
@@ -169,7 +172,7 @@ class AccessController {
             throw new VersionException(Code.INVALID, "The header If-Match must contain the version of the permissions, for example \"3\".");
         }
         var user = users.current();
-        var version = log.add(Long.parseLong(match.strip().replace("\"", "")), user.isLocal() ? "anonymous" : user.name(), grants);
+        var version = log.add(Long.parseLong(match.strip().replace("\"", "")), user.isLocal() ? "anonymous" : user.name(), grants.withApprovals(log.newest().grants()));
         return response(version);
     }
 

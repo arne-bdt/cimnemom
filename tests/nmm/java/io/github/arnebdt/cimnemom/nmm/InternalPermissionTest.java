@@ -37,7 +37,7 @@ class InternalPermissionTest extends PermissionTestBase {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(OP, "Operation", NORTH, T1, 1, "top secret", EQ));
     }
 
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void aChangeNeedsAPermissionThatNamesTheProfile() throws Exception {
         assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
@@ -56,7 +56,7 @@ class InternalPermissionTest extends PermissionTestBase {
         assertDenied(update(ANNA, "main", insert(INTERNAL, UUID.randomUUID().toString())));
     }
 
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void aUserWithoutTheRightToReadGetsNoHint() throws Exception {
         assertThat(as(READER, "POST", "/" + dataset + "/sparql", ALL_DATA, "Content-Type", SPARQL).body()).contains("\"eq\"").doesNotContain("top secret");
@@ -108,7 +108,7 @@ class InternalPermissionTest extends PermissionTestBase {
         assertThat(complete.headers().firstValue(HEADER)).isEmpty();
     }
 
-    // [utest->dsn~calculation-keys~3]
+    // [utest->dsn~calculation-keys~4]
     @Test
     void aModuleGetsLessThanItsUser() throws Exception {
         MODULE.started.clear();

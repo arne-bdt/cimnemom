@@ -28,7 +28,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Calculates all scenario times with a module, and merges the results. */
-// [impl->dsn~workflow-tasks~1]
+// [impl->dsn~workflow-tasks~2]
 @Component
 class ModuleTask implements Task {
 

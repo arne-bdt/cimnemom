@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.calculation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.CalculationKeys;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Function;
@@ -79,9 +80,11 @@ public class Calculations implements DisposableBean {
      * @param branch  the temporary branch with the results, or null if there is no result for the model
      * @param message the description of the calculation for the history
      * @param change  the number of changes of the status. A client uses it to wait for the next one.
+     * @param workflow the name of the workflow whose permissions the calculation has, or null
      */
     public record Calculation(UUID id, String dataset, Request request, String version, String author, Instant created, Instant started, Instant ended, String from, UUID commit,
-                              String branch, String message, Status status, int change, List<Run> runs) {
+                              String branch, String message, Status status, int change, List<Run> runs,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) String workflow) {
 
         /** The end of a run is final. Thus a late answer of the module does not replace the status STOPPED. */
         private Calculation with(Run next) {
@@ -102,13 +105,13 @@ public class Calculations implements DisposableBean {
             var next = together(all);
             var hasStarted = all.stream().anyMatch(run -> run.status() != Status.WAITING && run.status() != Status.STOPPED);
             return new Calculation(id, dataset, request, version, author, created, started == null && hasStarted ? Instant.now() : started, ended == null && next.isDone() ? Instant.now() : ended,
-                    from, commit, nextBranch, message, next, change + 1, all);
+                    from, commit, nextBranch, message, next, change + 1, all, workflow);
         }
 
         /** The reports of many times are large, and a client asks for the status frequently. */
         private Calculation withoutReports() {
             return new Calculation(id, dataset, request, version, author, created, started, ended, from, commit, branch, message, status, change,
-                    runs.stream().map(run -> run.result() == null ? run : new Run(run.id(), run.scenarioTime(), run.status(), run.problem(), run.result().withoutReport())).toList());
+                    runs.stream().map(run -> run.result() == null ? run : new Run(run.id(), run.scenarioTime(), run.status(), run.problem(), run.result().withoutReport())).toList(), workflow);
         }
 
         private int size() {
@@ -304,7 +307,7 @@ public class Calculations implements DisposableBean {
         var runs = request.scenarioTimes().stream().map(time -> new Run(UUID.randomUUID(), time, Status.WAITING, null, null)).toList();
         var now = Instant.now();
         return new Calculation(Uuid7.create(now), dataset, request, module.version(), user.name(), now, null, null, from == null ? commit.toString() : from,
-                commit, branch, note + message(module, commit, request), Status.WAITING, 0, runs);
+                commit, branch, note + message(module, commit, request), Status.WAITING, 0, runs, user.workflow());
     }
 
     private String makeKey(Calculation calculation) {
@@ -327,7 +330,7 @@ public class Calculations implements DisposableBean {
      * @param keeper gets the identifiers before the module knows the calculation
      */
     // [impl->dsn~calculations~7]
-    // [impl->dsn~workflow-tasks~1]
+    // [impl->dsn~workflow-tasks~2]
     public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper) throws InterruptedException {
         var module = await(request.module());
         var calculation = prepare(dataset, from, commit, request, module, note);
@@ -416,7 +419,7 @@ public class Calculations implements DisposableBean {
      *
      * @param traces the identifiers from the start
      */
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     public void clean(String dataset, Traces traces) {
         endKey(traces.calculation());
         var known = all.get(traces.calculation());
@@ -593,7 +596,13 @@ public class Calculations implements DisposableBean {
     }
 
     private boolean isOwn(Calculation calculation, String dataset) {
-        return calculation != null && calculation.dataset().equals(dataset) && Objects.equals(calculation.author(), users.current().name());
+        return calculation != null && calculation.dataset().equals(dataset) && Objects.equals(calculation.author(), users.current().name()) && canRead(calculation);
+    }
+
+    /** A workflow can read data that the person who started it cannot read. */
+    // [impl->dsn~workflow-details~1]
+    private boolean canRead(Calculation calculation) {
+        return calculation.workflow() == null || users.canReadAll(calculation.dataset());
     }
 
     private Calculation own(String dataset, UUID id) {
@@ -617,7 +626,7 @@ public class Calculations implements DisposableBean {
         var author = users.current().name();
         var own = all.list().stream().filter(item -> Objects.equals(item.author(), author)).toList();
         var visible = own.stream().map(Calculation::dataset).distinct().filter(users::canSee).collect(Collectors.toSet());
-        return own.stream().filter(item -> visible.contains(item.dataset())).map(Summary::of).toList();
+        return own.stream().filter(item -> visible.contains(item.dataset()) && canRead(item)).map(Summary::of).toList();
     }
 
     /** Stop the calculation, and keep its entry. If it ended, this has no effect. */

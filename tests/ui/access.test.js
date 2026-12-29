@@ -34,12 +34,12 @@ test('the name of a new branch is free and simple', () => {
   expect(problemOfBranch('work-1', refs)).toBe('')
 })
 
-// [utest->dsn~ui-permissions~6]
+// [utest->dsn~ui-permissions~7]
 test('a permission always contains the operation Read', () => {
   const form = { type: 'group', name: ' /Planning ', dataset: '', mas: '', profile: 'SSH', operations: ['DELETE'], approveOwn: false }
   expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', dataset: '*', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'], approveOwn: false })
   expect(access.problemOfGrant(form, [])).toBe('')
-  expect(access.problemOfGrant(form, [access.grantOf(form)])).toMatch(/same user/)
+  expect(access.problemOfGrant(form, [access.grantOf(form)])).toMatch(/same name/)
   expect(access.problemOfGrant({ ...form, name: 'Planning' }, [])).toMatch(/slash/)
   expect(access.problemOfGrant({ ...form, name: ' ' }, [])).toMatch(/Enter/)
   expect(access.problemOfGrant({ ...form, profile: 'http://a' }, [])).toMatch(/short name/)
@@ -50,13 +50,30 @@ test('the form can change an entry', () => {
   expect(access.formOfGrant(first)).toEqual({ type: 'user', name: 'a:b', dataset: '', mas: 'http://a', profile: 'SSH', operations: ['READ'], approveOwn: false })
   expect(access.grantOf(access.formOfGrant(first))).toEqual(first)
   expect(access.problemOfGrant(access.formOfGrant(first), [first, second], first)).toBe('')
-  expect(access.problemOfGrant(access.formOfGrant(second), [first, second], first)).toMatch(/same user/)
+  expect(access.problemOfGrant(access.formOfGrant(second), [first, second], first)).toMatch(/same name/)
 })
 
 test('a name that nobody uses gets a warning', () => {
   const known = { datasets: ['demo'], authorities: ['http://a'], profiles: ['EQ'] }
   expect(access.unknownNames({ dataset: ' Demo', mas: '', profile: '*' }, known)).toEqual([])
   expect(access.unknownNames({ dataset: 'dmo', mas: 'http://b', profile: 'EG' }, known)).toHaveLength(3)
+})
+
+// [utest->dsn~workflow-rights~2]
+test('a workflow has permissions, but it cannot approve changes', () => {
+  const form = { ...access.grantOfWorkflow('prepare-scenario', 'demo'), profile: 'SV', approveOwn: true }
+  expect(access.grantOf(form)).toEqual({ subject: 'workflow:prepare-scenario', dataset: 'demo', mas: '*', profile: 'SV', operations: ['READ'], approveOwn: false })
+  expect(access.problemOfGrant(form, [])).toBe('')
+  expect(access.problemOfGrant({ ...form, name: 'Prepare a scenario' }, [])).toMatch(/short name of the workflow/)
+  expect(access.subjectText('workflow:prepare-scenario')).toBe('workflow prepare-scenario')
+})
+
+// [utest->dsn~workflow-approval~1]
+test('the history shows new and ended approvals', () => {
+  const approval = (workflow, definition) => ({ dataset: 'demo', workflow, definition })
+  expect(access.approvalsOf({ approvals: [approval('a', '2'), approval('b', '1')] }, { approvals: [approval('a', '1'), approval('b', '1'), approval('c', '1')] })).toEqual({ approved: ['workflow a in demo'], ended: ['workflow c in demo'] })
+  // A version from before the approvals
+  expect(access.approvalsOf({}, {})).toEqual({ approved: [], ended: [] })
 })
 
 test('the history shows what changed', () => {

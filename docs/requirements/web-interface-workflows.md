@@ -15,6 +15,19 @@ Covers:
 
 Needs: dsn
 
+### Permissions of a Workflow in the Browser
+`req~ui-workflow-rights~1`
+
+Status: approved
+
+The page of a workflow must show its permissions, and tell if its definition has an approval. Before a start, it must tell in clear words what is missing for each step. A user with the right "Grant" must be able to approve the definition there.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~workflows~1`
+
+Needs: dsn
+
 ### Runs in the Browser
 `req~ui-workflow-runs~1`
 

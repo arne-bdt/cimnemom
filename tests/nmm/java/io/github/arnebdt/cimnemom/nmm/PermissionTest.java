@@ -100,7 +100,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Reading
 
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void onlyAnEntryForTheProfileOrForAllProfilesShowsIt() throws Exception {
         loadSecret();
@@ -315,7 +315,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Changes
 
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void aGrantIsForOneAuthority() throws Exception {
         loadSecret();
@@ -439,7 +439,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
     }
 
-    // [utest->dsn~scenario-permissions~1]
+    // [utest->dsn~scenario-permissions~2]
     @Test
     void aScenarioBelongsToItsUser() throws Exception {
         loadSecret();
@@ -458,7 +458,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~grant-history~2]
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void eachChangeOfThePermissionsHasAVersion() throws Exception {
         for (var user : List.of(BOSS, ANNA, READER)) {
@@ -730,7 +730,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", body, "Content-Type", JSON).statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~grants~5]
+    // [utest->dsn~grants~6]
     @Test
     void anEntryWithoutADatasetAppliesToAll() throws Exception {
         var grants = json(as(ADMIN, "GET", "/permissions", null)).get("grants").get("grants");

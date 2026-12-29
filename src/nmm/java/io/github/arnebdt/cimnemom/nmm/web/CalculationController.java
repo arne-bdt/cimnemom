@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Calculations with external modules. */
-// [impl->dsn~calculation-interface~5]
+// [impl->dsn~calculation-interface~6]
 @RestController
 class CalculationController {
 

@@ -354,7 +354,7 @@ class Worker implements Runs.Listener {
     }
 
     /** End the old attempts. This has no open transaction during a call of the store or of a module. */
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     private void close() {
         // Runs wait for this, but not for the cleaning.
         for (var closing : runs.closings(CLOSINGS)) {
@@ -389,7 +389,7 @@ class Worker implements Runs.Listener {
     }
 
     /** The step ended after its commit, but possibly before the actions that follow it. @return a problem, or null */
-    // [impl->dsn~workflow-cancel~1]
+    // [impl->dsn~workflow-cancel~2]
     private String complete(Closing closing) {
         var text = "The server did not do all actions after the commit " + closing.commit() + ".";
         if (closing.attempt() == null) {

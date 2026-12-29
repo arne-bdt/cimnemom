@@ -73,7 +73,7 @@ class NmmErrors extends Errors {
     }
 
     /** Each problem of a workflow has its step, thus a page can show all of them. */
-    // [impl->dsn~workflow-definitions~1]
+    // [impl->dsn~workflow-definitions~2]
     @ExceptionHandler
     ResponseEntity<Object> workflow(Definition.ProblemsException e, HttpServletResponse response) {
         var problem = problem(HttpStatus.BAD_REQUEST, "invalid", e.getMessage());

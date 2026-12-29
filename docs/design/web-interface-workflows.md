@@ -22,6 +22,24 @@ Covers:
 
 Needs: impl, utest
 
+### Permissions on the Page of a Workflow
+`dsn~ui-workflow-rights~1`
+
+Status: approved
+
+With a login, the page of a workflow has the section "Permissions of the workflow". It shows what the service sends in the member [`access`](workflows.md#interface-for-workflows):
+
+- The table of the permissions. If the user cannot read some of the data, a text tells that there are more.
+- The table of the missing permissions, with the step and a text. The column "Necessary" distinguishes the permissions that only some grids need.
+- The state of the approval. A user with the right "Grant" has the button "Approve this definition", and a link to the page [Permissions](web-interface.md#permissions-page). The link fills in the workflow and the dataset.
+
+If a necessary permission or the approval is missing, the page shows the reason in the place of the start form. The form for a new scenario then shows the reason, and it cannot start. Before the page replaces a definition with an approval, it tells that the new version needs a new one.
+
+Covers:
+- `req~ui-workflow-rights~1`
+
+Needs: impl, utest
+
 ### Pages for Runs
 `dsn~ui-workflow-runs~1`
 
