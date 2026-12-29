@@ -11,11 +11,11 @@ WHERE {
     ?t1 cim:Terminal.ConnectivityNode ?node ;
       cim:Terminal.ConductingEquipment ?l .
     ?l a cim:ACLineSegment ; cim:IdentifiedObject.name ?line .
-    ?t2 cim:Terminal.ConductingEquipment ?l .
+    ?t2 cim:Terminal.ConductingEquipment ?l ;
+      cim:Terminal.ConnectivityNode ?end .
     FILTER (?t2 != ?t1)
     OPTIONAL {
-      ?t2 cim:Terminal.ConnectivityNode
-          /cim:ConnectivityNode.ConnectivityNodeContainer
+      ?end cim:ConnectivityNode.ConnectivityNodeContainer
           /cim:VoltageLevel.Substation/cim:IdentifiedObject.name ?to .
     }
   }
