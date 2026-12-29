@@ -456,21 +456,36 @@ The [converter](../design/conversion.md) operates in both directions, as a libra
 |---|---|
 | MicroGrid, 2.4.15 to 3.0 and back, with the record | 4,294 statements, no difference |
 | RealGrid, the same test | 855,751 statements, no difference |
-| 41 variants of MicroGrid, MiniGrid and SmallGrid, also with switches and nodes, the same test | No difference. SV, DL and GL are not a part of the test |
+| 31 official grids of version 2.4.15 (MicroGrid, MiniGrid and SmallGrid), also with switches and nodes, the same test with and without new nodes | No difference. SV, DL and GL are not a part of the test |
+| 20 official sets of version 3.0, to 2.4.15 and back, with the record. One set contains 24 hours, and some have no topological node at the boundary | No difference |
 | RealGrid with changes in 3.0: 40 machines with a new power, one out of service, three limits | Only these 44 values and the headers are different after the way back |
 | Svedala and a second ReliCapGrid model, 3.0 to 2.4.15 and back, with the record | 77,334 statements, no difference |
 | Power flow of MicroGrid in PowSyBl: source, 3.0 with nodes, and 2.4.15 without the record | Equal flows and voltages |
 | Power flow of RealGrid, the same test | The largest difference is 0.000012 MW and 0.000001 kV |
-| Memory for RealGrid | A Java heap of 250 MB is sufficient |
-| Time for RealGrid (61 MB in four files), up to eight threads | 8 s to 3.0, 10 s back. Other work used the computer at the same time |
+| Memory for RealGrid (61 MB in three files) | A Java heap of 150 MB is sufficient to 3.0, and 200 MB back with the record |
+| One made EQ of 250 MB | 35 s with a heap of 600 MB. A heap of 400 MB is also sufficient |
+| One made EQ of 800 MB | 124 s to 3.0 with a heap of 1.8 GB, 175 s back with 2.5 GB. A heap of 1.2 GB is not sufficient |
 
-In the way back without a record, RealGrid loses 1,347 values of `initialP`. With connectivity nodes, 245 ends of lines without a flow have no voltage in the result of PowSyBl.
+The next table shows the time for RealGrid after the start phase of Java. Much other work used the computer with 12 threads at the same time. Thus the times are an upper limit.
 
-The step did not test files of daily operation and files of 800 MB. The Sparlectra module did not calculate files of this converter.
+| Conversion | One thread | Eight threads |
+|---|---|---|
+| One grid to 3.0 | 15 to 18 s | 14 to 15 s |
+| One grid back, with the record | 13 to 18 s | 9 s |
+| Eight grids to 3.0 at the same time | – | 13 s, with a heap of 2.4 GB |
+| 35 grids to 3.0, calculated | 10 minutes | 1 minute |
+| 35 grids with an EQ of 250 MB, calculated | 20 to 40 minutes | 4 minutes, with a heap of 5 GB |
+
+More threads do not help much for one grid, because one thread converts the EQ. They help for many grids and hours. The converter is much slower than the [throwaway program](#speed) without rules. Step C4 must decrease the time.
+
+In the way back without a record, RealGrid loses 1,347 values of `initialP`, and three compensators get the target of their control as set point. With connectivity nodes, 245 ends of lines without a flow have no voltage in the result of PowSyBl.
+
+The step did not test files of daily operation. The large files are copies of a small grid, thus real files of this size can need more memory. The Sparlectra module did not calculate files of this converter.
 
 These parts of the concept changed during the work:
 
 - The terminals decide about `inService`, and the converter does not compare them with SV.
+- A lost value returns only if nobody changed the same property. For the state of equipment, nobody must have changed one of its values ([rule H16](../conversion-rules.md#header-namespaces-and-profile-iris)).
 - One boundary node keeps one identifier in all grids. Thus two grids join.
 - EQ takes nothing from TP in the working data ([rules V3 and V4](../conversion-rules.md#base-voltages-and-equivalent-injections)).
 - Some SHACL rules do not apply to converted files. The document of the rules [lists them](../conversion-rules.md#official-shacl-rules-that-converted-files-violate).
