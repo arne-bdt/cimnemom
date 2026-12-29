@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This concept describes tables, diagrams and forms that show and change the values of a study at all its times. An agent wrote it. It is not a specification. Step VT1 is [complete](../design/web-interface-data.md#critical-times), and nothing else is in the code. All other content is a **proposal**, except the [idea of the project owner](#the-idea-of-the-project-owner).
+This concept describes tables, diagrams and forms that show and change the values of a study at all its times. An agent wrote it. It is not a specification. Step VT1 is [complete](../design/web-interface-data.md#critical-times). The page [Loadings and voltages](../design/web-interface-data.md#loadings-and-voltages) replaces step VT8. Nothing else is in the code. All other content is a **proposal**, except the [idea of the project owner](#the-idea-of-the-project-owner).
 
 "Study" is the new name of a scenario. See the concept for [master data and studies](master-data-and-scenarios.md).
 
@@ -41,7 +41,7 @@ This view is available. Its [design](../design/web-interface-data.md#critical-ti
 - The table of the key figures starts at the worst time and not at midnight.
 - The key figure for the duration is in hours. A number of times would change its meaning between hours and quarter hours.
 - The result of a module contains [50 violated limits at most](../design/power-flow.md) for each time. If a time has more of them, the page must tell that a bar can be incomplete.
-- No bar does not mean "low loading". The result contains no loading below the limit. Step VT8 closes this gap.
+- No bar does not mean "low loading". The list of a module contains no loading below the limit. The page [Loadings and voltages](../design/web-interface-data.md#loadings-and-voltages) shows them from the data.
 
 ### B. Object over time
 
@@ -83,7 +83,7 @@ This is a second view of the page with many objects as a table. The first view s
 
 - The first part answers if the grid is better: the highest loading and the duration of violated limits for the two versions, with two lines. Two versions can have the same highest loading, but a different duration.
 - The second part shows which data is different, and at which times. After that, one row for each property tells the number of objects and the largest difference.
-- The first part needs a calculation of each version. Today, a calculation is [only in the memory](../design/power-flow.md) of the service, and only its author sees it. If one is absent, the page tells it and offers the calculation.
+- The first part reads the loadings of each version from its [present data](../design/web-interface-data.md#loadings-and-voltages). Thus no stored report is necessary, and each user who can read the two versions sees it. If the results (SV) of a version are absent or outdated, the page tells the times and offers a calculation.
 
 ## Rules for all views
 
@@ -189,7 +189,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | VT5 | View E with bars and the dialog for a period | See and enter outages | M | VT3, VT4 |
 | VT6 | View E for editing, with rules for large changes | Reduce a power station, or paste a curve | L | VT3, VT4 |
 | VT7 | View F | See if a version is better, and when | M | VT1, VT4 |
-| VT8 | The modules also report the 50 highest loadings below the limit | See which object is near its limit | M | VT1 |
+| VT8 (complete) | The page [Loadings and voltages](../design/web-interface-data.md#loadings-and-voltages) reads all loadings from the data. The modules do not change | See which object is near its limit | M | VT1 |
 
 VT1 to VT3 have the largest benefit for their size. The absence of time controls in master data belongs to step TY4 of the concept for [master data and studies](master-data-and-scenarios.md#steps).
 
@@ -204,8 +204,8 @@ VT1 to VT3 have the largest benefit for their size. The absence of time controls
 | 5 | Must the deletion of an object in a study also delete its values at all times? This changes the approved item `dsn~ui-form-changes~1` | Yes. Today, the values of the other times stay without their object |
 | 6 | Does an outage also open switches, or set a power to zero? | No. A rule can report a machine that is not in service but has a power |
 | 7 | Is a planned outage always in SSH in your work, or also in a schedule of the network code profiles? | Start with SSH. Show the schedules when there is real data |
-| 8 | Must the modules report loadings below the limit? | Yes, the 50 highest for each time |
-| 9 | Must the results of a calculation stay after a restart, and can other users see them? A comparison of two versions needs both results | Not in the first version. The page tells which result is absent |
+| 8 | Must the modules report loadings below the limit? | No. A page reads them from the data |
+| 9 | Must the results of a calculation stay after a restart, and can other users see them? | The project owner told that a report comes only from SV, thus it is not necessary to store it. The agent decided that the pages read the data when they open. Only outages and the capacity need a new calculation |
 | 10 | Is an operation "change to a given sum" necessary, for example all loads of a region to 500 MW? | Only if you need it. It is small after VT6 |
 
 These defaults apply if there is no other wish:

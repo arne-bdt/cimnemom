@@ -82,7 +82,7 @@ export function criticalTimes(runs) {
     // The module tells the number of all violated limits. Without it, a full list is possibly not complete.
     const all = numberOf(run, COUNT)
     return { run, index, time: run.scenarioTime, state: stateOf(run), length: lengths[i], hasGap: i < starts.length - 1 && (!hasHours || lengths[i] < starts[i + 1] - starts[i]),
-      loading: run.result?.converged ? numberOf(run, LOADING) : null, count: found && Math.max(all ?? 0, found.length), isShort: Boolean(found) && (all === null ? found.length >= LARGEST : all > found.length) }
+      loading: run.result?.converged ? numberOf(run, LOADING) : null, count: found && Math.max(all ?? 0, found.length), isShort: Boolean(run.result?.isShort) || Boolean(found) && (all === null ? found.length >= LARGEST : all > found.length) }
   })
   place(times)
   const solved = times.filter(({ state }) => state === 'solved')

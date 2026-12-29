@@ -18,6 +18,19 @@ function run(time, problems, loading, count = problems?.length) {
 }
 const periods = ({ objects }, name = 'a') => objects.find((item) => item.name === name).periods.map((period) => [critical.periodText(period, '2030-01-01', 'UTC'), period.percent])
 
+// [utest->dsn~ui-state~1]
+describe('a list that is not complete', () => {
+  it('gives no certain duration, also if it is short', () => {
+    const runs = [run(0, [problem('a', 110)], 110), run(60, [problem('b', 120)], 120), run(120, [], 90)]
+    runs[1].result.isShort = true
+    // Without a violated limit, the last time has no list.
+    runs[2].result = { converged: true, isShort: true, values: [] }
+    const { isShort, objects, solved, unexamined } = critical.criticalTimes(runs)
+    expect([isShort, solved, unexamined.length]).toEqual([true, 2, 1])
+    expect(objects.map((item) => [item.name, critical.durationOf(item)])).toEqual([['b', '≥ 1'], ['a', '≥ 1']])
+  })
+})
+
 // [utest->dsn~ui-critical-times~1]
 describe('the length of each time', () => {
   it('is the distance to the next time', () => {

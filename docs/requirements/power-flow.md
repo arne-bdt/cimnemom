@@ -307,6 +307,22 @@ Covers:
 
 Needs: dsn
 
+### Loadings and Voltages in the Data
+`req~grid-state~1`
+
+Status: approved
+
+The user must see the loadings, the violated limits, the voltages and the losses of the grid at one time or at many times. The web interface must read them from the present data. Each user who can read the data must see them, also for results that came from a file.
+
+If the results of a power flow are absent or outdated at some times, the user must see these times. The user must never see such a time as a time without a violated limit. The same applies if the results contain no value for one of the limits, or if the user cannot read all data.
+
+Rationale: The results are in the data. A separate report is an old copy after each change, and other users do not see it.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Overview of the Calculations
 `req~calculation-overview~1`
 

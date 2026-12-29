@@ -133,10 +133,13 @@ export const reasonsAgainstStart = ({ hasProblem, needsOwner, needsPermission })
 const dayOf = (time) => showTime(time).slice(0, 10)
 /** The choices for the times: the selected time, one day, or all times. */
 export function timeChoices(selection, entries) {
-  const all = scenarioTimes(entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas)))
+  return choicesOfTimes(timesOf(selection, entries), withTime(selection, entries).scenarioTime)
+}
+export const timesOf = (selection, entries) => scenarioTimes(entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas)))
+export function choicesOfTimes(all, selected) {
   if (all.length < 2) return []
   const days = Object.entries(Object.groupBy(all, dayOf)).filter(([, times]) => times.length > 1 && times.length < all.length)
-  return [{ text: `Only ${showTime(withTime(selection, entries).scenarioTime)}`, times: [] }, ...days.map(([day, times]) => ({ text: `The ${times.length} times of ${day}`, times })), { text: `All ${all.length} times`, times: all }]
+  return [{ text: `Only ${showTime(selected)}`, times: [] }, ...days.map(([day, times]) => ({ text: `The ${times.length} times of ${day}`, times })), { text: `All ${all.length} times`, times: all }]
 }
 /** The values of many times. A value that is the same for all times needs no column. */
 export function valuesOfRuns(runs) {

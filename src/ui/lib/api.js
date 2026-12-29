@@ -51,6 +51,19 @@ export async function query(base, parameters, sparql, signal) {
   return (await response.json()).results.bindings
 }
 
+/** The rows of a text in the format CSV, without the first line. Most answers contain no quotation marks, and then the function is quick. */
+export function readTable(text) {
+  if (text.includes('"')) return [...text.matchAll(/((?:"(?:[^"]|"")*"|[^",\r\n]*)(?:,(?:"(?:[^"]|"")*"|[^",\r\n]*))*)\r?\n/g)].slice(1)
+    .map(([, line]) => [...`,${line}`.matchAll(/,(?:"((?:[^"]|"")*)"|([^",]*))/g)].map(([, quoted, plain]) => quoted?.replaceAll('""', '"') ?? plain))
+  const lines = text.split(/\r?\n/)
+  return lines.slice(1, lines.at(-1) ? undefined : -1).map((line) => line.split(','))
+}
+/** Execute a query with many rows. Each row is a list of texts, without the types of the values. This is much smaller than JSON. */
+export async function queryTable(base, parameters, sparql, signal) {
+  const response = await send(`${base}/sparql?${parameters}`, { method: 'POST', body: sparql, signal, headers: { 'Content-Type': 'application/sparql-query', Accept: 'text/csv' } })
+  return readTable(await response.text())
+}
+
 /** Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file. */
 export async function change(path, { method = 'POST', body, type, author, message, expected } = {}) {
   const headers = {}

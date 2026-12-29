@@ -275,7 +275,9 @@ If there is no solution, the page shows the reason. If the data has many scenari
 
 After a power flow for many times, a second question is: how long? A line shows the highest loading at each time. Below it, each object with a violated limit has bars from the start to the end of the problem, with the worst value. The table of the times begins with the worst one, not with midnight. Click on the line, or move with the arrow keys, and open the grid at this time.
 
-Two warnings. An object without a bar is not necessarily far from its limit: the result names only what is above it. And if a time has more than 50 problems, only the largest ones are in the list. The page then says that the bars are not complete.
+One warning. If a time has more than 50 problems, only the largest ones are in the list. The page then says that the bars are not complete.
+
+And what is *near* its limit? An object without a bar can still be at 99 %. Below the bars, "Highest loadings" lists the equipment from the top, also below 100 %. "Voltages" and the losses are there too. You do not need a calculation of your own for this: the page "Loadings and voltages" reads the same values from the data, also if the results came with a file from somebody else. No result for a time, or only an old one? The page tells you which times these are. No violated limit and no result are very different things. For the same reason, the page counts the objects that it could not compare, for example a line without a flow in the file.
 
 A whole day needs some time, and you do not have to wait on this page. The tab "Your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
 

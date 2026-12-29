@@ -1,5 +1,5 @@
-import { available, explain, foundQuery, knownQuery, profileOf, rank, readFound, readKnown } from '@cimnemom/cim'
-import { query, read } from './api.js'
+import { available, explain, foundQuery, knownQuery, profileOf, rank, readFound, readKnown, sourcesOf } from '@cimnemom/cim'
+import { query, queryTable, read } from './api.js'
 import * as model from './model.js'
 import { nameFrom } from './names.js'
 import { brokenLinksQuery } from './changes.js'
@@ -11,7 +11,19 @@ export async function openContext(data, selection, signal) {
   const parameters = model.contextParameters(model.withTime(selection, data.entries))
   const [report, classes] = await Promise.all([read(`${data.base}/context?${parameters}`, signal), data.schema()])
   const graphs = [...new Set(report.models.map((item) => item.graph))]
-  return { report, classes, graphs, ask: (sparql) => query(data.base, parameters, sparql, signal) }
+  /** In the view of the files, each model has a graph of its own. */
+  const files = new URLSearchParams([...parameters, ['view', 'files']])
+  return { report, classes, graphs, ask: (sparql) => query(data.base, parameters, sparql, signal), askFiles: (sparql) => query(data.base, files, sparql, signal),
+    table: (sparql) => queryTable(data.base, parameters, sparql, signal), tableOfFiles: (sparql) => queryTable(data.base, files, sparql, signal) }
+}
+/** The name of a model in the view of the files. */
+export const fileOf = ({ data }) => data.replace(/^cgmes:(boundary|common):/, 'cgmes:$1-file:').replace(/^cgmes:model:/, 'cgmes:file:')
+// [impl->dsn~ui-results~4]
+/** The models of the context with the results of a power flow, the newest one first. The identifier of a commit starts with its time. */
+export function resultModels({ report, classes, graphs }) {
+  const sources = new Set(['SvPowerFlow', 'SvVoltage'].flatMap((name) => sourcesOf(classes, graphs, name).flatMap((source) => source.graphs)))
+  const compare = (a, b) => a < b ? 1 : a > b ? -1 : 0
+  return report.models.filter((item) => sources.has(item.graph)).sort((a, b) => compare(a.revision, b.revision) || compare(b.data, a.data))
 }
 
 const profileNames = new WeakMap()

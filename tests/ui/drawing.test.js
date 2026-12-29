@@ -71,7 +71,7 @@ describe('the color of a voltage', () => {
   })
 })
 
-// [utest->dsn~ui-results~3]
+// [utest->dsn~ui-results~4]
 describe('the results of a power flow', () => {
   it('give the loading for the lowest permanent limit', () => {
     const { results } = electric.readResults(rows(...LIMIT, ...flow('l1', 300, 40), ...flow('l2', -298, -30), ...voltage('ta', 400, 0), ...voltage('tb', 398, -2)), structure())
@@ -86,6 +86,26 @@ describe('the results of a power flow', () => {
     const empty = electric.readResults(rows(...LIMIT), structure())
     expect([empty.results.size, empty.hasFlows, empty.hasVoltages]).toEqual([0, false, false])
     expect(electric.readResults(rows(...LIMIT.filter(([s]) => s !== 'patl'), ...flow('l1', 300, 40)), structure()).results.get('line').loading).toBeNull()
+  })
+  it('use a limit for the active power too', () => {
+    const active = [['power', 'OperationalLimit.OperationalLimitSet', 'set'], ['power', 'OperationalLimit.OperationalLimitType', 'patl'], ['power', 'ActivePowerLimit.normalValue', 250], ['power', 'ActivePowerLimit.value', 200]]
+    const { loading } = electric.readResults(rows(...LIMIT, ...active, ...flow('l1', -300, 40), ...voltage('ta', 400, 0)), structure()).results.get('line')
+    expect(loading).toMatchObject({ percent: 150, value: 300, limit: 200, unit: 'MW' })
+  })
+  it('come from the newest SV of each terminal, with its own voltage', () => {
+    const inGraph = (graph, ...facts) => rows(...facts).map((row) => ({ ...row, graph: uri(graph) }))
+    // The two files have different flows and voltages, but the same identifiers.
+    const [old, next] = [inGraph('old', ...flow('l1', 900, 0), ...voltage('ta', 100, 0), ...flow('l2', -500, 0), ...voltage('tb', 400, 0)), inGraph('next', ...flow('l1', 300, 40), ...voltage('ta', 400, 0))]
+    for (const list of [[...old, ...next], [...next, ...old]]) {
+      const { results, voltageAt } = electric.readResults([...rows(...LIMIT), ...list], structure(), ['next', 'old'])
+      expect(results.get('line').flows.map(({ p }) => p)).toEqual([300, -500])
+      expect(results.get('line').loading.percent).toBeCloseTo(43.68, 1)
+      expect(voltageAt('a')).toBeCloseTo(400 / 380, 6)
+    }
+  })
+  it('find the node of the same SV if a terminal has two nodes', () => {
+    const grid = structure(['l1', 'Terminal.TopologicalNode', 'older'], ['l1', 'Terminal.TopologicalNode', 'ta'])
+    expect(electric.readResults(rows(...LIMIT, ...flow('l1', 300, 40), ...voltage('ta', 400, 0)), grid).results.get('line').loading).toMatchObject({ isNominal: false })
   })
   it('supply the flow of a line from the voltages', () => {
     const { results, voltageAt } = electric.readResults(rows(...voltage('ta', 380, 0), ...voltage('tb', 380, -5), ['line', 'ACLineSegment.r', 0], ['line', 'ACLineSegment.x', 20]), structure())
@@ -122,7 +142,7 @@ describe('the results of a power flow', () => {
   })
 })
 
-// [utest->dsn~ui-results~3]
+// [utest->dsn~ui-results~4]
 describe('the parts of a drawing', () => {
   const colors = new Map([[380, 'v2'], [110, 'v6']])
   const item = (object, symbol, more) => ({ id: object, object, symbol, points: [[0, 0]], ...more })

@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest'
+import { evaluate, flowsQuery, readEquipment, voltagesQuery } from '@cimnemom/drawing'
+import { readClasses } from '@cimnemom/cim'
+import { readTable } from '../../src/ui/lib/api.js'
+import { choicesOfTimes } from '../../src/ui/lib/calculations.js'
+import * as grid from '../../src/ui/lib/gridstate.js'
+import { fileOf, resultModels } from '../../src/ui/lib/view.js'
+
+const CIM = 'http://iec.ch/TC57/CIM100#'
+/** A line between two levels of 380 kV, a transformer to 110 kV, and a second line without a flow. */
+const LIMITS = [['patl', 'OperationalLimitType.isInfiniteDuration', 'true'], ['tatl', 'OperationalLimitType.isInfiniteDuration', 'false'], ['up', 'OperationalLimitType.kind', `${CIM}LimitKind.highVoltage`], ['down', 'OperationalLimitType.limitType', `${CIM}LimitTypeKind.lowVoltage`],
+  ...[['i1', 'l1', 'CurrentLimit', 1000, 'patl'], ['i2', 'l1', 'CurrentLimit', 10, 'tatl'], ['s1', 'x1', 'ApparentPowerLimit', 200, 'patl'], ['v1', 'l2', 'VoltageLimit', 410, 'up'], ['v2', 'l2', 'VoltageLimit', 370, 'down']]
+    .flatMap(([id, terminal, name, value, type]) => [[id, `${name}.normalValue`, value], [id, 'OperationalLimit.OperationalLimitType', type], [id, 'OperationalLimit.OperationalLimitSet', `set-${id}`], [`set-${id}`, 'OperationalLimitSet.Terminal', terminal]])]
+const FACTS = [...LIMITS, ['line', 'ACLineSegment.x', 20], ['dead', 'ACLineSegment.x', 20], ['w1', 'PowerTransformerEnd.PowerTransformer', 'trafo'], ['w2', 'PowerTransformerEnd.PowerTransformer', 'trafo'],
+  ['b380', 'BaseVoltage.nominalVoltage', 380], ['b110', 'BaseVoltage.nominalVoltage', 110], ['one', 'VoltageLevel.BaseVoltage', 'b380'], ['two', 'VoltageLevel.BaseVoltage', 'b380'], ['low', 'VoltageLevel.BaseVoltage', 'b110'], ['low', 'VoltageLevel.highVoltageLimit', 123], ['low', 'VoltageLevel.lowVoltageLimit', 100]]
+const TERMINALS = [['l1', 'line'], ['l2', 'line'], ['x1', 'trafo'], ['x2', 'trafo'], ['d1', 'dead'], ['d2', 'dead'], ['load1', 'load'], ['edge', 'tie']]
+const NODES = [['l1', 'n1'], ['l2', 'n2'], ['x1', 'n2'], ['x2', 'n3'], ['d1', 'n1'], ['d2', 'n2'], ['edge', 'border']]
+const text = (rows) => rows.map((row) => row.map(String))
+const facts = (rows) => text(rows).map(([s, p, o]) => ['cgmes:model:EQ', s, CIM + p, o])
+const equipment = (more = []) => readEquipment({ facts: facts([...FACTS, ...more]), terminals: TERMINALS, border: [['edge']] })
+const TABLES = { flows: text([['l1', 300, 40], ['l2', -298, -30], ['x1', 250, 0], ['x2', -249.5, 3], ['load1', 249.5, 0]]), voltages: text([['n1', 400], ['n2', 412], ['n3', 95], ['border', 999], ['dark', 0]]),
+  nodes: NODES, containers: [['n1', 'one'], ['n2', 'two'], ['n3', 'low'], ['border', 'one'], ['dark', 'one']], changed: [] }
+const state = (change = {}, more = []) => evaluate(equipment(more), { ...TABLES, ...change })
+
+// [utest->dsn~ui-state~1]
+describe('the state of the grid', () => {
+  it('contains the loading of each object with a flow and a permanent limit', () => {
+    const { loadings } = state()
+    expect(loadings.map(({ object, unit }) => [object, unit])).toEqual([['line', 'A'], ['trafo', 'MVA']])
+    expect(loadings[0].percent).toBeCloseTo(Math.hypot(300, 40) * 1000 / (Math.sqrt(3) * 400) / 10, 6)
+    expect(loadings[1].percent).toBe(125)
+  })
+  it('uses the operating value of a limit', () => {
+    const changed = text([['s1', `${CIM}ApparentPowerLimit.value`, 500], ['v1', `${CIM}VoltageLimit.value`, 420]])
+    const found = state({ changed })
+    expect(found.loadings.map(({ limit }) => limit)).toEqual([1000, 500])
+    expect(found.voltages.find(({ object }) => object === 'two').high).toBe(420)
+  })
+  it('never makes a loading without a voltage or a flow', () => {
+    expect(state({ voltages: [['n1', '0']] }).loadings.map(({ object }) => object)).toEqual(['trafo'])
+    expect(state({ flows: [] })).toMatchObject({ loadings: [], losses: null, hasFlows: false })
+  })
+  it('counts the losses only where each end has a flow', () => {
+    const { losses, withoutFlow } = state()
+    expect(losses).toBeCloseTo(2.5, 9)
+    expect(withoutFlow).toBe(1)
+    const half = state({ flows: TABLES.flows.filter(([terminal]) => terminal !== 'l2') })
+    expect([half.losses, half.withoutFlow]).toEqual([0.5, 2])
+  })
+  it('contains the voltages of each level with the strictest limits, without the border and without zero', () => {
+    const { voltages } = state({}, [['two', 'VoltageLevel.highVoltageLimit', 420]])
+    expect(voltages).toEqual([{ object: 'one', nominal: 380, lowest: 400, highest: 400 }, { object: 'two', nominal: 380, low: 370, high: 410, lowest: 412, highest: 412 }, { object: 'low', nominal: 110, low: 100, high: 123, lowest: 95, highest: 95 }])
+  })
+  it('finds the voltage level of a node in a bay', () => {
+    const bay = state({ containers: TABLES.containers.map(([node, level]) => [node, node === 'n3' ? 'bay' : level]) }, [['bay', 'Bay.VoltageLevel', 'low']])
+    expect(bay).toEqual(state())
+  })
+  it('uses only the newest SV of a terminal', () => {
+    const flows = [...TABLES.flows.map((row) => [...row, 'old']), ['l1', '600', '0', 'new']]
+    const voltages = [...TABLES.voltages.map((row) => [...row, 'old']), ['n1', '380', 'new']]
+    const { loadings } = evaluate(equipment(), { ...TABLES, flows, voltages }, ['new', 'old'])
+    expect(loadings[0].percent).toBeCloseTo(600 * 1000 / (Math.sqrt(3) * 380) / 10, 6)
+  })
+  it('does not mix the voltages of an old and a new topology', () => {
+    const flows = TABLES.flows.map((row) => [...row, 'new'])
+    const nodes = [...NODES, ['l1', 'before1'], ['x2', 'before3']]
+    const containers = [...TABLES.containers, ['before1', 'one'], ['before3', 'low']]
+    const voltages = [...TABLES.voltages.map((row) => [...row, 'new']), ['before1', '430', 'old'], ['before3', '125', 'old']]
+    const found = (more) => evaluate(equipment(), { ...TABLES, flows, nodes, containers, voltages: more }, ['new', 'old'])
+    expect(found(voltages).voltages.map(({ object, lowest, highest }) => [object, lowest, highest])).toEqual([['one', 400, 400], ['two', 412, 412], ['low', 95, 95]])
+    // The old topology is there, but its results are not.
+    expect(found(voltages.filter(([, , graph]) => graph === 'new')).notCompared).toBe(0)
+  })
+  it('counts each object with a limit that the results do not reach', () => {
+    const without = (table, ...keys) => ({ [table]: TABLES[table].filter(([key]) => !keys.includes(key)) })
+    const counts = (...parts) => { const { limited, notCompared } = state(...parts); return [notCompared, limited] }
+    // The line, the transformer and the levels "two" and "low"
+    expect(counts()).toEqual([0, 4])
+    expect(counts(without('flows', 'l1'))).toEqual([1, 4])
+    // Without the voltage, nobody knows the current of the line. The power of the transformer needs no voltage.
+    expect(counts(without('voltages', 'n1'))).toEqual([1, 4])
+    expect(counts(without('voltages', 'n2'))).toEqual([1, 4])
+    // An end out of service: the flow is zero, and no voltage is necessary.
+    expect(counts({ ...without('voltages', 'n1'), flows: [['l1', '0', '0']] })).toEqual([1, 4])
+    expect(counts({ flows: [['l1', '0', '0'], ['x1', '0', '0']], voltages: [['n1', '0'], ['n2', '0'], ['n3', '0']] })).toEqual([0, 4])
+    // The level without a node, and the limit whose terminal has no level
+    expect(counts(without('containers', 'n3'))).toEqual([1, 4])
+    expect(counts({ nodes: [] })).toEqual([2, 3])
+  })
+  it('tells if only the voltage at the border is absent', () => {
+    const limit = [['z', 'CurrentLimit.normalValue', 5], ['z', 'OperationalLimit.OperationalLimitSet', 'zs'], ['z', 'OperationalLimit.OperationalLimitType', 'patl'], ['zs', 'OperationalLimitSet.Terminal', 'edge']]
+    const flows = [...TABLES.flows, ['edge', '1', '0']]
+    const voltages = TABLES.voltages.filter(([node]) => node !== 'border')
+    expect(state({ flows, voltages }, limit)).toMatchObject({ limited: 5, notCompared: 1, atBorder: 1 })
+    expect(state({ voltages }, limit)).toMatchObject({ notCompared: 1, atBorder: 0 })
+    expect(state({ flows }, limit)).toMatchObject({ notCompared: 0, atBorder: 0 })
+  })
+  it('counts a limit whose type is not known, and a limit of an equipment', () => {
+    const limit = (type, place) => [['z', 'CurrentLimit.normalValue', 5], ['z', 'OperationalLimit.OperationalLimitSet', 'zs'], ['z', 'OperationalLimit.OperationalLimitType', type], ['zs', 'OperationalLimitSet.Equipment', place]]
+    const counts = (more, change) => { const { limited, notCompared } = state(change, more); return [notCompared, limited] }
+    expect(counts(limit('hidden', 'dead'))).toEqual([1, 5])
+    expect(counts(limit('patl', 'dead'))).toEqual([1, 5])
+    expect(counts(limit('tatl', 'dead'))).toEqual([0, 4])
+    expect(counts(limit('patl', 'dead'), { flows: [...TABLES.flows, ['d1', '1', '0'], ['d2', '-1', '0']] })).toEqual([0, 5])
+  })
+  it('has no losses if only the loads and the generators have a flow', () => {
+    expect(state({ flows: TABLES.flows.filter(([terminal]) => terminal === 'load1') })).toMatchObject({ losses: null, hasFlows: false, loadings: [] })
+  })
+  it('needs the graph in a query only with more than one SV', () => {
+    const source = { namespace: CIM, graphs: [] }
+    for (const query of [flowsQuery, voltagesQuery]) expect([['a:b:c:d'], ['a:b:c:d', 'a:b:c:e']].map((files) => /SELECT[^{]*\?graph/.test(query(source, files)))).toEqual([false, true])
+  })
+})
+
+// [utest->dsn~ui-state~1]
+describe('the violated limits of the data', () => {
+  it('have the form of a calculation', () => {
+    const run = grid.runOf({ time: 't1', problem: '', ...state() })
+    expect(run.result.violations.map(({ object, kind, percent }) => [object, kind, Math.round(percent)])).toEqual([['trafo', 'OVERLOAD', 125], ['two', 'HIGH_VOLTAGE', 100], ['low', 'LOW_VOLTAGE', 95]])
+    expect(run.result.values.map(({ name, value }) => [name, value])).toEqual([['Violated limits', '3'], ['Highest loading', '125.0'], ['Losses', '2.5']])
+  })
+  it('are not known if there was nothing to compare', () => {
+    const empty = { time: '', problem: '', loadings: [], voltages: [{ object: 'one', lowest: 400, highest: 400 }], losses: null }
+    expect(grid.runOf(empty)).toEqual({ id: '', scenarioTime: null, status: 'DONE', result: { converged: true, isShort: false, values: [] } })
+    expect(grid.runOf({ time: 't1', problem: 'No data' })).toMatchObject({ status: 'FAILED', problem: 'No data' })
+  })
+  it('are absent only if the results contain a value for each limit', () => {
+    const good = { ...state({ flows: text([['l1', 300, 40], ['l2', -298, -30], ['x1', 150, 0], ['x2', -149.5, 3]]), voltages: text([['n1', 400], ['n2', 405], ['n3', 110]]) }), time: 't1', problem: '' }
+    expect(grid.runOf(good).result).toMatchObject({ isShort: false, violations: [] })
+    for (const change of [{ notCompared: 1 }, { isPartial: true }, { limited: 0 }]) expect(grid.runOf({ ...good, ...change }).result).not.toHaveProperty('violations')
+    expect(grid.runOf({ ...good, notCompared: 3 }).result.values).toContainEqual({ name: grid.NOT_COMPARED, value: '3' })
+    // A violated limit is always in the list, and the list is then marked.
+    expect(grid.runOf({ time: 't1', problem: '', ...state({ flows: [['x1', '250', '0']] }) }).result).toMatchObject({ isShort: true, violations: [{ object: 'trafo' }, { object: 'two' }, { object: 'low' }] })
+  })
+})
+
+// [utest->dsn~ui-state~1]
+describe('the summary of many times', () => {
+  it('keeps the worst value and its time', () => {
+    const summary = grid.emptySummary()
+    const add = (time, percent, voltage, change) => grid.addTime(summary, { time, problem: '', loadings: [{ object: 'line', percent }], voltages: [{ object: 'one', nominal: 380, low: 370, high: 410, lowest: voltage, highest: voltage }], losses: percent / 10, withoutFlow: 0, hasFlows: true, leftOut: [], limited: 9, notCompared: 0, isPartial: false, sources: ['a'], ...change })
+    add('t1', 80, 400)
+    add('t2', 95, 390, { withoutFlow: 3, notCompared: 2, atBorder: 1, sources: ['a', 'b'] })
+    add('t3', 60, 415, { leftOut: ['x'] })
+    add('t4', 0, 401, { loadings: [], losses: null, hasFlows: false })
+    grid.addTime(summary, { time: 't5', problem: 'No data' })
+    expect(grid.highestLoadings(summary)).toEqual([{ object: 'line', percent: 95, time: 't2' }])
+    expect(grid.worstVoltages(summary)).toEqual([{ object: 'one', nominal: 380, lowest: 390, low: 370, lowTime: 't2', highest: 415, high: 410, highTime: 't3' }])
+    expect(summary).toMatchObject({ losses: { value: 9.5, time: 't2' }, withoutFlow: { count: 3, time: 't2' }, withoutFlows: ['t4'], leftOut: ['t3'], notCompared: { count: 2, all: 9, atBorder: 1, time: 't2' }, isPartial: false, sources: new Set(['a', 'b']) })
+    add('t6', 1, 400, { isPartial: true })
+    expect(summary.isPartial).toBe(true)
+  })
+  it('puts violated voltages first', () => {
+    const level = (object, highest, high) => [object, { object, nominal: 380, lowest: 380, highest, high }]
+    expect(grid.worstVoltages({ voltages: new Map([level('a', 381), level('b', 450), level('c', 401, 400)]) }).map(({ object }) => object)).toEqual(['c', 'b', 'a'])
+  })
+  it('names the times in a short text', () => {
+    expect([[], [''], ['2030-01-01T00:00:00Z'], ['2030-01-01T00:00:00Z', '2030-01-01T01:00:00Z'], ['c', 'b', '2030-01-01T00:00:00Z']].map((times) => grid.timesText(times).replace(/^2030\S* \S+/, 'T'))).toEqual(['', '', 'T', 'T and 1 more time', 'T and 2 more times'])
+  })
+  it('reads all times, or one day if there are many', () => {
+    const times = (count) => Array.from({ length: count }, (_, i) => new Date(Date.parse('2030-01-01T12:00:00Z') + i * 3600e3).toISOString())
+    const chosen = (all, selected) => grid.usualChoice(choicesOfTimes(all, selected), all, selected).times
+    expect(chosen(times(48), times(1)[0])).toHaveLength(48)
+    const week = chosen(times(168), times(40).at(-1))
+    expect(week.length).toBeLessThan(26)
+    expect(week).toContain(times(40).at(-1))
+    // One time for each month: there is no day with more than one time.
+    const months = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2030, i, 1, 12)).toISOString())
+    expect(chosen(months, months[3])).toEqual([])
+  })
+})
+
+const uri = (value) => ({ value })
+const classes = readClasses([['EQ', 'OperationalLimitSet'], ['EQ', 'Terminal'], ['TP', 'TopologicalNode'], ['SV', 'SvPowerFlow'], ['SV', 'SvVoltage']].map(([profile, name]) => ({ graph: uri(`cgmes:schema:${profile}`), class: uri(CIM + name), concrete: uri('true'), described: uri('false') })))
+const item = (profile, revision = '1', change = {}) => ({ graph: `cgmes:model:${profile}`, data: `cgmes:model:${profile}:a:${change.time ?? 't'}`, revision, outdated: false, ...change })
+/** A service that counts the queries. */
+function service(models, leftOut = [], limited = false) {
+  const asked = []
+  let failures = 0
+  const table = async (sparql) => { asked.push(sparql); if (failures-- > 0) throw new Error('No answer'); return [] }
+  const open = async (_, { scenarioTime }) => { const report = { models: models(scenarioTime), leftOut, limited }; return { report, classes, graphs: [...new Set(report.models.map(({ graph }) => graph))], table, tableOfFiles: table } }
+  return { asked, fail: (value) => { failures = value }, read: grid.makeReader({ entries: [] }, { mas: [], scenarioTime: '' }, undefined, open) }
+}
+
+// [utest->dsn~ui-state~1]
+describe('the reader of the times', () => {
+  it('tells that a result is absent or outdated, and asks nothing more', async () => {
+    const absent = service(() => [item('EQ')])
+    expect(await absent.read('t1')).toEqual({ time: 't1', problem: 'There are no results of a power flow (SV).' })
+    expect(absent.asked).toEqual([])
+    expect((await service(() => [item('EQ')], [{ data: 'cgmes:model:SV:a:t', reason: 'It uses an old SSH.' }]).read('t1')).problem).toBe('The results of the power flow (SV) are not in this context: It uses an old SSH.')
+    expect((await service(() => [item('EQ'), item('SV', '1', { outdated: true })]).read('t1')).problem).toBe('The results of the power flow (SV) are not up to date.')
+  })
+  it('does not tell a user more than the service permits', async () => {
+    const { read } = service(() => [item('EQ')], [], true)
+    expect((await read('t1')).problem).toBe('There are no results of a power flow (SV) that you can read and that are up to date.')
+    expect((await service(() => [item('EQ'), item('SV')], [], true).read('t1')).isPartial).toBe(true)
+  })
+  it('asks again after an error', async () => {
+    const { read, fail } = service((time) => [item('EQ'), item('TP'), item('SV', time)])
+    fail(Infinity)
+    await expect(read('t1')).rejects.toThrow('No answer')
+    // Only one query fails. The second try reads the time.
+    fail(1)
+    expect((await read('t1')).problem).toBe('')
+    fail(0)
+    expect((await read('t2')).problem).toBe('')
+  })
+  it('names the authorities of the results', async () => {
+    expect((await service(() => [item('EQ'), item('SV', '1', { mas: 'a' }), item('SV', '2', { mas: 'b', time: 'x' }), item('SV', '3', { mas: 'c', time: 'y', outdated: true })]).read('t1')).sources).toEqual(['b', 'a'])
+  })
+  it('reads the limits only one time, also if the other profiles change', async () => {
+    const { asked, read } = service((time) => [item('EQ'), item('SSH', time), item('TP', 'static'), item('SV', time)])
+    await read('t1')
+    const first = asked.length
+    await read('t2')
+    // The flows, the voltages and the changed limits. The topology is the same for the two times.
+    expect([first, asked.length - first]).toEqual([7, 3])
+    expect(asked.filter((sparql) => sparql.includes('ACLineSegment.x'))).toHaveLength(1)
+  })
+  it('reads the limits again if the equipment is different', async () => {
+    const { asked, read } = service((time) => [item('EQ', time), item('SV', time)])
+    await read('t1')
+    await read('t2')
+    expect(asked.filter((sparql) => sparql.includes('ACLineSegment.x'))).toHaveLength(2)
+  })
+  it('sorts more than one SV, and names their files', () => {
+    const models = [item('SV', '01a', { time: 'x' }), item('SV', '01c', { time: 'y' }), item('SV', '01b', { time: 'z' }), item('EQ')]
+    expect(resultModels({ report: { models }, classes, graphs: ['cgmes:model:SV', 'cgmes:model:EQ'] }).map(fileOf)).toEqual(['cgmes:file:SV:a:y', 'cgmes:file:SV:a:z', 'cgmes:file:SV:a:x'])
+    expect(['cgmes:boundary:EQ:b', 'cgmes:common:EQ:c'].map((data) => fileOf({ data }))).toEqual(['cgmes:boundary-file:EQ:b', 'cgmes:common-file:EQ:c'])
+  })
+})
+
+// [utest->dsn~ui-state~1]
+describe('a table of the service', () => {
+  it('is a list of texts', () => {
+    expect(readTable('a,b\r\nurn:1,2.5\r\nurn:2,\r\n')).toEqual([['urn:1', '2.5'], ['urn:2', '']])
+    expect(readTable('a\n')).toEqual([])
+    expect(readTable('a,b\r\n"x,""y""",1\r\n,2\r\n')).toEqual([['x,"y"', '1'], ['', '2']])
+  })
+})

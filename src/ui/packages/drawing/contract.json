@@ -33,7 +33,7 @@
       "title": "Loading",
       "needs": [
         {"any": ["SvPowerFlow.p", "SvVoltage.v"], "profiles": ["SV"]},
-        {"any": ["CurrentLimit.value", "CurrentLimit.normalValue", "ApparentPowerLimit.value", "ApparentPowerLimit.normalValue"], "profiles": ["EQ", "SSH"]}
+        {"any": ["CurrentLimit.value", "CurrentLimit.normalValue", "ApparentPowerLimit.value", "ApparentPowerLimit.normalValue", "ActivePowerLimit.value", "ActivePowerLimit.normalValue"], "profiles": ["EQ", "SSH"]}
       ],
       "uses": [
         {"profiles": ["SV"], "names": ["SvPowerFlow.Terminal", "SvPowerFlow.q", "SvVoltage.TopologicalNode", "SvVoltage.angle"]},
@@ -48,6 +48,16 @@
       ],
       "uses": [
         {"profiles": ["SV"], "names": ["SvVoltage.TopologicalNode", "SvVoltage.angle"]}
+      ]
+    },
+    "state": {
+      "title": "Loadings, voltages and losses of all equipment",
+      "needs": [
+        {"any": ["SvPowerFlow.p", "SvVoltage.v"], "profiles": ["SV"]}
+      ],
+      "uses": [
+        {"profiles": ["EQ"], "names": ["VoltageLevel.lowVoltageLimit", "VoltageLevel.highVoltageLimit", "SeriesCompensator.x"]},
+        {"profiles": ["EQ", "SSH"], "names": ["VoltageLimit.normalValue", "VoltageLimit.value"]}
       ]
     },
     "supply": {

@@ -5,8 +5,8 @@
   import { showTime } from '../lib/model.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The values of all times. After the end of a power flow, the worst time is the first one. */
-  let { calculation, critical, columns, onopen, oncompare } = $props()
+  /** The values of all times. After the end of a power flow, the worst time is the first one. The text "absent" replaces the status of a failure if there was no calculation. */
+  let { calculation, critical, columns, onopen, oncompare = null, absent = '' } = $props()
   // Also a day with 25 hours is complete.
   const FIRST = 25
   let chosen = $state('')
@@ -22,9 +22,9 @@
 {/if}
 <Table label="Results of the times" columns={['Time', 'Status', ...columns.map(({ name, unit, isNumber }) => ({ text: unit ? `${name} (${unit})` : name, isNumber })), '']}>
   {#each rows as { item, index } (item.id)}
-    <tr><th scope="row"><Time time={item.scenarioTime} /></th><td><span class={calculations.statusKind(item)}>{calculations.statusText(item)}</span>{item.problem ? ` – ${item.problem}` : ''}</td>
+    <tr><th scope="row"><Time time={item.scenarioTime} /></th><td><span class={calculations.statusKind(item)}>{absent && item.status === 'FAILED' ? absent : calculations.statusText(item)}</span>{item.problem ? ` – ${item.problem}` : ''}</td>
       {#each columns as { name, isNumber } (name)}<td class={{ number: isNumber }}>{calculations.valueOfRun(item, name)}</td>{/each}
-      <td>{#if item.status === 'DONE' && calculation.branch}<button type="button" class="plain" onclick={() => onopen(item)}>Open<span class="hidden"> the result of {showTime(item.scenarioTime)}</span></button>{:else if item.status === 'FAILED' && index}<button type="button" class="plain" onclick={() => oncompare(item)}>Compare<span class="hidden"> {showTime(item.scenarioTime)}</span> with the time before</button>{/if}</td></tr>
+      <td>{#if item.status === 'DONE' && calculation.branch}<button type="button" class="plain" onclick={() => onopen(item)}>Open<span class="hidden"> the result of {showTime(item.scenarioTime)}</span></button>{:else if item.status === 'FAILED' && index && oncompare}<button type="button" class="plain" onclick={() => oncompare(item)}>Compare<span class="hidden"> {showTime(item.scenarioTime)}</span> with the time before</button>{/if}</td></tr>
   {/each}
 </Table>
 {#if sorted.length > rows.length}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {sorted.length} times</Button>{/if}

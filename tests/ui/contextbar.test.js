@@ -31,7 +31,7 @@ describe('the bar with the selected data', () => {
   })
   it('is on each page with data of a context', () => {
     const shown = (more) => hasContext({ ...selection, object: '', type: '', report: '', ...more })
-    expect(Object.keys(VIEWS).filter((view) => shown({ view }))).toEqual(['objects', 'structure', 'object', 'table', 'edit', 'series', 'diagrams', 'diagram', 'map', 'draw', 'calculation', 'differences', 'validation', 'context'])
+    expect(Object.keys(VIEWS).filter((view) => shown({ view }))).toEqual(['objects', 'structure', 'object', 'table', 'edit', 'series', 'diagrams', 'diagram', 'results', 'map', 'draw', 'calculation', 'differences', 'validation', 'context'])
     // The object already decides the data, and a report has a selection of its own.
     expect([shown({ view: 'edit', object: 'urn:x' }), shown({ view: 'validation', report: '1' })]).toEqual([false, false])
   })

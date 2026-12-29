@@ -299,7 +299,7 @@ The calculation is in the list before the module gets the first run. Thus the us
 3. The service deletes the temporary branch. The values of the complete runs stay.
 4. The service tells the module in the background. The user does not wait for a module that does not answer.
 
-The list is only in memory, thus a restart of the service deletes it. At a planned end, the service stops all open calculations. It tells the modules in parallel, and waits 5 seconds at most. Then it deletes the temporary branches of these calculations, with a limit of 3 seconds. The branches of complete calculations stay until the store [deletes them](versions.md#temporary-branches). After a crash of the service, a module continues its open runs.
+The list is only in memory, thus a restart of the service deletes it. This is not a loss for a power flow with a stored result. Each user can read its loadings, violated limits and voltages [from the data](web-interface-data.md#loadings-and-voltages). Only the reports about outages and the capacity need a new calculation. At a planned end, the service stops all open calculations. It tells the modules in parallel, and waits 5 seconds at most. Then it deletes the temporary branches of these calculations, with a limit of 3 seconds. The branches of complete calculations stay until the store [deletes them](versions.md#temporary-branches). After a crash of the service, a module continues its open runs.
 
 If somebody deletes a dataset, the service also deletes its calculations.
 

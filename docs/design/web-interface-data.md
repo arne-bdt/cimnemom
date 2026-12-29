@@ -412,6 +412,54 @@ Covers:
 
 Needs: impl, utest
 
+### Loadings and Voltages
+`dsn~ui-state~1`
+
+Status: approved
+
+The page "Loadings and voltages" reads the present data with usual queries when it opens. There is no report function and no stored report. The page does not use the memory of the service for calculations.
+
+**Times:** the user selects one time, one day or all times. With 48 times or fewer, the page starts with all of them. With more times, it starts with the day of the selected time. The page shows the values while it reads the other times.
+
+**Steps for each time:**
+
+1. The page reads the [report of the context](contexts.md#report). If there are no results, or if they are outdated, the page tells the reason and asks no more. An empty answer is not a reason, because it has more than one cause.
+2. The page reads small tables as CSV: the flows, the voltages, the node of each terminal, and the container of each node. It also reads the limits whose operating value is different. It reads the limits and the terminals again only if the version of the equipment changes. The same rule applies to the topology, because each profile has its own times.
+3. The browser joins the tables. This was 2 times quicker than a join in the store.
+
+**Values:**
+
+- **Loading:** the function is the same as for the [drawing](web-interface-diagrams.md#loading-and-voltage). An end without a flow gives no loading. A limit for the current also needs the voltage in the results. The page does not calculate flows from voltages. In a test, a simple model of a transformer was incorrect by more than 10 percentage points.
+- **Voltage:** the lowest and the highest value of each voltage level, with the strictest limits. These come from the level itself and from single limits of its equipment. A node in a bay belongs to the voltage level of the bay. Nodes of a boundary and nodes without a voltage do not count. An old topology with its results can stay next to a newer one. If a newer SV contains a different node for the same terminal, the old node does not count.
+- **Losses:** the sum of the active power at all ends of the lines, transformers and series compensators. If an end has no flow, the object does not count, and the page tells the number of these objects. If no object has a flow at each end, the losses are not known.
+- **Not compared:** the number of objects with a limit that has no value in the results. A limit for the current needs a flow and a voltage at its end, but the flow zero is sufficient. A limit for the voltage needs a voltage at each terminal of the level. A limit whose type is not known also counts. A module does not always supply the voltage at the border. The page tells how many lines miss only this voltage.
+
+**No violated limit:** the page tells this only if the results contain a value for each limit. The user must also be able to read all data of the context. In all other cases, the page tells that it did not compare all limits. Such a time has a number of violated limits only if the page found one. The bars over time then have a note that they are not complete. 
+
+**Source:** the page names the authorities of the SV. If the user selects only one authority, the service can select its own older SV instead of a newer common one. The two agree with the inputs, but their values can be different.
+
+**What the user sees:** the same parts as after a calculation. These are the key figures, the [critical times](#critical-times), the violated limits and the values of each time. Two more tables show the highest loadings, also below the limit, and the voltages. They contain 20 rows, or 200 rows after a click. The page of a calculation shows the losses and these two tables for its stored result.
+
+| Case | What the page shows |
+|---|---|
+| Some times have no usable results | Their number, their periods with the reason, and a link to a calculation |
+| The results of one authority are outdated | A text with the times |
+| The results contain no flows of lines and transformers, or only those of loads and generators | The voltages, a text that the loadings and the losses are not known, and a link to a calculation |
+| Some limits have no value in the results | The number of these objects, and no statement that all limits are satisfied |
+| The user cannot read all data of the context | A text that the page is not complete |
+| The data contains no limits | No statement about violated limits |
+
+A line to a different grid has its second end at the border. The page uses the two ends if the results contain a voltage at the border, but the PowSyBl module uses only one of them. Thus the page can show a higher loading for such a line. The differences for all other objects were smaller than the rounding.
+
+Outages (N-1) and the capacity are not in the data. They stay results of a calculation.
+
+**Known limit:** the complete tables go to the browser. For a grid with 26,000 terminals, this is approximately 5 MB for each time.
+
+Covers:
+- `req~grid-state~1`
+
+Needs: impl, utest
+
 ### Overview of the Calculations
 `dsn~ui-calculation-overview~1`
 

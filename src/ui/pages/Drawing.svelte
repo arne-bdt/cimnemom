@@ -12,7 +12,7 @@
   import * as model from '../lib/model.js'
   import { counted, readable } from '../lib/names.js'
   import { branchOf, isEdit } from '../lib/session.js'
-  import { openContext, readAvailable, readNames, reasonOf } from '../lib/view.js'
+  import { fileOf, openContext, readAvailable, readNames, reasonOf, resultModels } from '../lib/view.js'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
@@ -59,14 +59,15 @@
   }
 
   /** The results of a power flow. Many diagrams do not need them, thus they load only for the modes that show them. */
-  const RESULT_PROFILES = ['SvPowerFlow', 'SvVoltage']
   const loaded = new WeakMap()
   function resultsOf(result) {
     if (!loaded.has(result)) loaded.set(result, (async () => {
-      const { context: { classes, graphs, ask, report } } = result
-      const sources = new Set(RESULT_PROFILES.flatMap((name) => sourcesOf(classes, graphs, name).flatMap((source) => source.graphs)))
-      const outdated = report.models.filter((item) => sources.has(item.graph) && item.outdated)
-      return { ...drawing.readResults(await ask(drawing.resultsQuery(classes, graphs)), result.structure), outdated }
+      const { context } = result
+      const { classes, graphs, ask, askFiles, report } = context
+      const models = resultModels(context)
+      // Two results can contain the same terminal. Only the view of the files tells them apart.
+      const rows = models.length > 1 ? askFiles(drawing.resultsQuery(classes, report.models.map(fileOf))) : ask(drawing.resultsQuery(classes, graphs))
+      return { ...drawing.readResults(await rows, result.structure, models.map(fileOf)), outdated: models.filter((item) => item.outdated) }
     })())
     return loaded.get(result)
   }
@@ -137,7 +138,7 @@
         </Select>
         <Checkbox labelText="Direction of the power flow" disabled={!selection.flow && !result.functions.flow.isAvailable} checked={Boolean(selection.flow)} on:check={(event) => event.detail !== Boolean(selection.flow) && navigate({ flow: event.detail ? '1' : '' })} />
       </div>
-      {const absent = $derived(Object.entries(result.functions).filter(([name, item]) => !item.isAvailable && name !== mode))}
+      {const absent = $derived(Object.entries(result.functions).filter(([name, item]) => !item.isAvailable && name !== mode && name !== 'state'))}
       {#if absent.length}<details class="quiet"><summary>Not available with this data: {absent.map(([, item]) => item.title).join(', ')}</summary>
         <ul>{#each absent as [name, item] (name)}<li>{item.title}: {reasonOf(item, result.report)}</li>{/each}</ul></details>{/if}
       <p role="status">{counted(result.items.length, 'part')}.{isMap && !result.hasDegrees ? ` The map has no longitude and latitude, because the program does not know the coordinate system ${result.system || 'without a name'}.` : ''}{result.hidden ? ` ${result.hidden} locations use a different coordinate system and are not visible.` : ''}{result.skipped ? ` ${result.skipped} points have no correct numbers.` : ''}</p>

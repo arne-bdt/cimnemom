@@ -16,18 +16,19 @@ export const valuesQuery = (classes, graphs, names) => {
 export const structureQuery = (classes, graphs) => valuesQuery(classes, graphs, STRUCTURE)
 export const resultsQuery = (classes, graphs) => valuesQuery(classes, graphs, RESULTS)
 
-/** A map from the property to a map from the subject to the value. Two profiles can repeat a statement. */
-function read(rows) {
+/** A map from the property to a map from the subject to the value. Two profiles can repeat a statement. A fact is [subject, property, value]. */
+export function readFacts(facts) {
   const values = new Map()
-  for (const row of rows) {
-    const name = localName(row.p.value)
+  for (const [subject, property, value] of facts) {
+    const name = localName(property)
     if (!values.has(name)) values.set(name, new Map())
-    if (!values.get(name).has(row.s.value)) values.get(name).set(row.s.value, row.o.value)
+    if (!values.get(name).has(subject)) values.get(name).set(subject, value)
   }
   const none = new Map()
   return (name) => values.get(name) ?? none
 }
-const number = (text) => { const value = text === undefined || !`${text}`.trim() ? NaN : Number(text); return Number.isFinite(value) ? value : undefined }
+const read = (rows) => readFacts(rows.map((row) => [row.s.value, row.p.value, row.o.value]))
+export const number = (text) => { const value = text === undefined || !`${text}`.trim() ? NaN : Number(text); return Number.isFinite(value) ? value : undefined }
 const isTrue = (text) => text === 'true' || text === '1'
 /** Turn a map around: the value gives the list of the subjects. */
 function reverse(map) {
@@ -43,12 +44,15 @@ export function readStructure(rows) {
   const levelOf = (container) => of('VoltageLevel.BaseVoltage').has(container) || of('VoltageLevel.Substation').has(container) ? container : of('Bay.VoltageLevel').get(container)
   const nodeContainer = (node) => of('ConnectivityNode.ConnectivityNodeContainer').get(node) ?? of('TopologicalNode.ConnectivityNodeContainer').get(node) ?? of('DCNode.DCEquipmentContainer').get(node)
   const substationOf = (container) => of('VoltageLevel.Substation').get(levelOf(container)) ?? of('DCConverterUnit.Substation').get(container)
+  // After a new power flow, an old topology of a different authority can stay. Then a terminal has more than one node.
+  const topologicals = new Map()
+  for (const row of rows) if (localName(row.p.value) === 'Terminal.TopologicalNode') topologicals.set(row.s.value, [...new Set([...topologicals.get(row.s.value) ?? [], row.o.value])])
   const terminals = new Map()
   const equipment = new Map()
   for (const [id, object] of [...of('Terminal.ConductingEquipment'), ...of('DCTerminal.DCConductingEquipment'), ...of('ACDCConverterDCTerminal.DCConductingEquipment')]) {
     const connectivity = of('Terminal.ConnectivityNode').get(id)
     const terminal = { id, object, number: number(of('ACDCTerminal.sequenceNumber').get(id)) ?? 1, isConnected: of('ACDCTerminal.connected').get(id) !== 'false',
-      node: connectivity ?? of('Terminal.TopologicalNode').get(id) ?? of('DCBaseTerminal.DCNode').get(id), topological: of('Terminal.TopologicalNode').get(id) ?? of('ConnectivityNode.TopologicalNode').get(connectivity) }
+      node: connectivity ?? of('Terminal.TopologicalNode').get(id) ?? of('DCBaseTerminal.DCNode').get(id), topological: of('Terminal.TopologicalNode').get(id) ?? of('ConnectivityNode.TopologicalNode').get(connectivity), topologicals: topologicals.get(id) ?? [of('ConnectivityNode.TopologicalNode').get(connectivity)].filter(Boolean) }
     terminals.set(id, terminal)
     equipment.has(object) ? equipment.get(object).push(terminal) : equipment.set(object, [terminal])
   }
@@ -112,42 +116,95 @@ export function lineFlow(from, to, { r, x, b = 0, g = 0 }) {
   return [end(from, to), end(to, from)]
 }
 
-// [impl->dsn~ui-results~3]
+// [impl->dsn~ui-results~4]
+/**
+ * The flow and the voltage at each terminal. A context can contain more than one SV with the same terminal, for example after a new power flow.
+ * Then only the newest SV of this terminal applies, and its voltage comes from the same SV.
+ * @param flows    rows of [terminal, p, q, graph]
+ * @param voltages rows of [node, v, graph, angle]
+ * @param order    the graphs of the SV, the newest one first
+ */
+export function readState(flows, voltages, order = []) {
+  const ranks = new Map(order.map((graph, i) => [graph, i]))
+  const isNewer = (graph, other) => (ranks.get(graph) ?? order.length) < (ranks.get(other) ?? order.length)
+  const flowOf = new Map()
+  for (const [terminal, active, reactive, graph] of flows) {
+    const [p, known] = [number(active), flowOf.get(terminal)]
+    if (p !== undefined && (!known || isNewer(graph, known.graph))) flowOf.set(terminal, { p, q: number(reactive) ?? 0, graph })
+  }
+  const atNode = new Map()
+  for (const [node, value, graph, angle] of voltages) {
+    const v = number(value)
+    if (v === undefined) continue
+    if (!atNode.has(node)) atNode.set(node, [])
+    atNode.get(node).push({ v, angle: number(angle), graph })
+  }
+  const newest = (list) => list.reduce((a, b) => !a || isNewer(b.graph, a.graph) ? b : a, undefined)
+  const voltageOf = (nodes, graph) => newest(nodes.flatMap((node) => atNode.get(node) ?? []).filter((item) => graph === undefined || item.graph === graph))
+  return { flowOf, nodes: atNode, voltageOfNode: (node) => voltageOf([node]), voltageOfNodes: (nodes) => voltageOf(nodes), voltageOfTerminal: (terminal, nodes) => voltageOf(nodes, flowOf.get(terminal)?.graph) }
+}
+
+const UNITS = { CurrentLimit: 'A', ApparentPowerLimit: 'MVA', ActivePowerLimit: 'MW' }
+export const FLOW_LIMITS = Object.keys(UNITS)
+const kindOfType = (of, type) => of('OperationalLimitType.kind').get(type) ?? of('OperationalLimitType.limitType').get(type) ?? ''
+/** The limits of one class: { id, value, type, place }. The operating value has priority over the normal value. */
+export function limitsOf(of, kind) {
+  const values = new Map([...of(`${kind}.normalValue`), ...of(`${kind}.value`)])
+  return [...values].flatMap(([id, text]) => {
+    const [value, set, type] = [number(text), of('OperationalLimit.OperationalLimitSet').get(id), of('OperationalLimit.OperationalLimitType').get(id)]
+    const place = of('OperationalLimitSet.Terminal').get(set) ?? of('OperationalLimitSet.Equipment').get(set)
+    return value > 0 && place ? [{ id, value, place, type: kindOfType(of, type), isKnown: of('OperationalLimitType.isInfiniteDuration').has(type) || kindOfType(of, type) !== '', isPermanent: isTrue(of('OperationalLimitType.isInfiniteDuration').get(type)) || /\.patl$/i.test(kindOfType(of, type)) }] : []
+  })
+}
+/** The lowest permanent limit of each terminal or equipment, for each class. More than one set can exist, for example for the seasons. */
+export const readLimits = (of) => new Map(FLOW_LIMITS.map((kind) => {
+  const found = new Map()
+  for (const { value, place, isPermanent } of limitsOf(of, kind)) {
+    if (!isPermanent) continue
+    if (!found.has(place)) found.set(place, { value, count: 0 })
+    const entry = found.get(place)
+    entry.value = Math.min(entry.value, value)
+    entry.count++
+  }
+  return [kind, found]
+}))
+/**
+ * The highest loading of an object. This is the only definition of the loading.
+ * @param ends the ends with a flow: { id, p, q, v, isNominal }. Without a voltage, a limit for the current gives no loading.
+ */
+export function loadingOf(object, ends, limits) {
+  let loading = null
+  for (const { id, p, q, v, isNominal = false } of ends) {
+    const power = Math.hypot(p, q)
+    const values = { CurrentLimit: v > 0 ? power * 1000 / (ROOT3 * v) : NaN, ApparentPowerLimit: power, ActivePowerLimit: Math.abs(p) }
+    for (const [kind, places] of limits) {
+      const limit = places.get(id) ?? places.get(object)
+      const percent = limit ? values[kind] / limit.value * 100 : NaN
+      if (Number.isFinite(percent) && (!loading || percent > loading.percent)) loading = { percent, value: values[kind], limit: limit.value, unit: UNITS[kind], count: limit.count, isNominal: isNominal && kind === 'CurrentLimit' }
+    }
+  }
+  return loading
+}
+
 /**
  * The results of a power flow for each object, and the loading. The function never makes a value if a part of the data is absent.
+ * @param order the graphs of the SV, the newest one first. It is only necessary if there is more than one.
  */
-export function readResults(rows, structure) {
+export function readResults(rows, structure, order = []) {
   const of = read(rows)
-  const voltages = new Map()
-  for (const [id, node] of of('SvVoltage.TopologicalNode')) {
-    const v = number(of('SvVoltage.v').get(id))
-    if (v !== undefined) voltages.set(node, { v, angle: number(of('SvVoltage.angle').get(id)) })
+  const [flowRows, voltageRows] = [[], []]
+  // Each SV has its own objects, thus the function does not mix them.
+  for (const [graph, own] of Map.groupBy(rows.filter((row) => localName(row.p.value).startsWith('Sv')), (row) => row.graph?.value)) {
+    const sv = read(own)
+    for (const [id, terminal] of sv('SvPowerFlow.Terminal')) flowRows.push([terminal, sv('SvPowerFlow.p').get(id), sv('SvPowerFlow.q').get(id), graph])
+    for (const [id, node] of sv('SvVoltage.TopologicalNode')) voltageRows.push([node, sv('SvVoltage.v').get(id), graph, sv('SvVoltage.angle').get(id)])
   }
-  const flows = new Map()
-  for (const [id, terminal] of of('SvPowerFlow.Terminal')) {
-    const p = number(of('SvPowerFlow.p').get(id))
-    if (p !== undefined) flows.set(terminal, { p, q: number(of('SvPowerFlow.q').get(id)) ?? 0 })
-  }
-  const isPermanent = (type) => isTrue(of('OperationalLimitType.isInfiniteDuration').get(type)) || /\.patl$/i.test(of('OperationalLimitType.kind').get(type) ?? of('OperationalLimitType.limitType').get(type) ?? '')
-  /** The lowest permanent limit of each terminal or equipment. More than one set can exist, for example for the seasons. */
-  const limits = (kind) => {
-    const found = new Map()
-    const values = new Map([...of(`${kind}.normalValue`), ...of(`${kind}.value`)])
-    for (const [id, text] of values) {
-      const value = number(text)
-      const set = of('OperationalLimit.OperationalLimitSet').get(id)
-      const place = of('OperationalLimitSet.Terminal').get(set) ?? of('OperationalLimitSet.Equipment').get(set)
-      if (!(value > 0) || !place || !isPermanent(of('OperationalLimit.OperationalLimitType').get(id))) continue
-      if (!found.has(place)) found.set(place, { value, count: 0 })
-      const entry = found.get(place)
-      entry.value = Math.min(entry.value, value)
-      entry.count++
-    }
-    return found
-  }
-  const [currents, powers] = [limits('CurrentLimit'), limits('ApparentPowerLimit')]
+  const state = readState(flowRows, voltageRows, order)
+  const flows = state.flowOf
+  const voltageAtEnd = (terminal) => state.voltageOfTerminal(terminal.id, terminal.topologicals)
+  const limits = readLimits(of)
   const perUnitOf = (terminal, object = terminal.object) => {
-    const v = voltages.get(terminal.topological)?.v
+    const v = voltageAtEnd(terminal)?.v
     const nominal = structure.voltagesOf(terminal.id)[0] ?? structure.voltagesOf(object)[0]
     return v > 0 && nominal > 0 ? v / nominal : undefined
   }
@@ -164,7 +221,7 @@ export function readResults(rows, structure) {
     let origin = ''
     if (terminals.length === 2 && own.every((flow) => !flow)) {
       const [r, x, b, g] = ['r', 'x', 'bch', 'gch'].map((name) => number(of(`ACLineSegment.${name}`).get(object)))
-      const [from, to] = terminals.map((terminal) => voltages.get(terminal.topological))
+      const [from, to] = terminals.map(voltageAtEnd)
       const balance = x === undefined ? [] : terminals.map(balanceAt)
       // A line can be out of operation behind an open switch, and its two ends still have voltages. Only the flows show this.
       if (balance.some(Boolean)) { own = balance; origin = 'calculated from the flows next to it' }
@@ -173,36 +230,25 @@ export function readResults(rows, structure) {
         if (flow) { own = flow; origin = 'calculated from the voltages' }
       }
     }
-    let loading = null
-    terminals.forEach((terminal, i) => {
-      if (!own[i]) return
-      const power = Math.hypot(own[i].p, own[i].q)
-      const nominal = structure.voltagesOf(terminal.id)[0]
-      const measured = voltages.get(terminal.topological)?.v
-      const v = measured > 0 ? measured : nominal
-      const consider = (value, limit, unit) => {
-        const percent = value / limit.value * 100
-        if (Number.isFinite(percent) && (!loading || percent > loading.percent)) loading = { percent, value, limit: limit.value, unit, count: limit.count, isNominal: unit === 'A' && !(measured > 0) }
-      }
-      const current = currents.get(terminal.id) ?? currents.get(object)
-      const apparent = powers.get(terminal.id) ?? powers.get(object)
-      if (current && v > 0) consider(power * 1000 / (ROOT3 * v), current, 'A')
-      if (apparent) consider(power, apparent, 'MVA')
-    })
+    const loading = loadingOf(object, terminals.flatMap((terminal, i) => {
+      if (!own[i]) return []
+      const measured = voltageAtEnd(terminal)?.v
+      return [{ id: terminal.id, p: own[i].p, q: own[i].q, v: measured > 0 ? measured : structure.voltagesOf(terminal.id)[0], isNominal: !(measured > 0) }]
+    }), limits)
     const perUnit = terminals.map((terminal) => perUnitOf(terminal)).filter((value) => value !== undefined)
     // At a transformer, the value with the largest distance from 1 is important.
     const voltage = perUnit.sort((a, b) => Math.abs(b - 1) - Math.abs(a - 1))[0]
-    if (own.some(Boolean) || voltage !== undefined) results.set(object, { flows: own, origin, loading, voltage, kilovolts: terminals.map((terminal) => voltages.get(terminal.topological)?.v) })
+    if (own.some(Boolean) || voltage !== undefined) results.set(object, { flows: own, origin, loading, voltage, kilovolts: terminals.map((terminal) => voltageAtEnd(terminal)?.v) })
   }
   /** The voltage at a terminal or a node. */
   const voltageAt = (id) => {
     const terminal = structure.terminals.get(id)
     if (terminal) return perUnitOf(terminal)
     const nominal = structure.voltagesOf(id)[0]
-    const v = voltages.get(structure.topologicalOf(id))?.v
+    const v = state.voltageOfNode(structure.topologicalOf(id))?.v
     return v > 0 && nominal > 0 ? v / nominal : undefined
   }
-  return { results, voltageAt, hasFlows: flows.size > 0 || [...results.values()].some((item) => item.origin), hasVoltages: voltages.size > 0, hasLimits: currents.size + powers.size > 0 }
+  return { results, voltageAt, hasFlows: flows.size > 0 || [...results.values()].some((item) => item.origin), hasVoltages: state.nodes.size > 0, hasLimits: [...limits.values()].some((places) => places.size > 0) }
 }
 
 // [impl->dsn~ui-supply~1]

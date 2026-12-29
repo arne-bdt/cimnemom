@@ -1966,6 +1966,14 @@ test('a user can find the critical times of a calculation', async ({ page, brows
     await page.getByLabel('Sequence').selectOption({ label: 'By time' })
     await expect(times.first()).toHaveText('2030-01-01 01:00')
   })
+  // [utest->dsn~ui-state~1]
+  await test.step('see the loadings below the limits, with the same highest value', async () => {
+    const highest = /Highest loading \(%\)\s*([\d.]+)/.exec(await result.locator('.figures').innerText())[1]
+    const loadings = table('Highest loadings').getByRole('row')
+    await expect(loadings.nth(1).getByRole('cell').nth(1)).toHaveText(Number(highest).toFixed(1))
+    await expect(loadings).toHaveCount(21)
+    await expect(result.getByText(/^Losses, highest value: \d+\.\d MW/)).toBeVisible()
+  })
   await test.step('select a time with the keyboard', async () => {
     const line = page.getByRole('slider', { name: 'Time in the diagram' })
     await line.focus()
@@ -2019,6 +2027,80 @@ test('the critical times of invented results', async ({ page }) => {
   const { x, width } = await row.locator('.bars').boundingBox()
   expect(x + width).toBeLessThanOrEqual(390)
   await expect(row.getByRole('rowheader')).toContainText('Overload')
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-state~1]
+test('a user sees the loadings and voltages of an imported result', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table } = start(page, `state-${browserName}`)
+  const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
+  const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
+  const withId = (text, last) => text.replace(/(FullModel rdf:about=")[^"]*/, `$1urn:uuid:60000000-0000-4000-8000-00000000000${last}`)
+  const open = (more = '') => page.goto(`/?dataset=${dataset}&view=results${more}`)
+  const SVEDALA = `&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`
+  const first = table('Highest loadings').getByRole('row').nth(1)
+  await test.step('load two grids with results, and a time without a result', async () => {
+    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+    for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
+    await send('POST', `/${dataset}/cimxml?kind=common`, zip('common'), 'application/zip')
+    await send('POST', `/${dataset}/cimxml`, zip('grids'), 'application/zip')
+    await send('POST', `/${dataset}/cimxml`, withId(unzip(zip('grids'), 'Svedala_SSH'), 1).replace(/(Model\.scenarioTime>)[^<]*/, '$12030-01-01T00:00:00Z'), 'application/xml')
+  })
+  await test.step('see the present values, and which time has no result', async () => {
+    await open()
+    await expect(heading('Loadings and voltages')).toBeVisible()
+    await expect(page.getByText('Times without usable results: 1 of 2.')).toBeVisible()
+    await expect(page.getByText(/^No result: 2030-01-01 01:00.* There are no results of a power flow \(SV\)\.$/)).toBeVisible()
+    await expect(first).toContainText('CT31_T401')
+    await expect(first).toContainText('129.6')
+    await expect(page.getByText(/^Losses, highest value: 289\.8 MW at 2022-06-17 01:30/)).toBeVisible()
+    await expect(table('Voltages').getByRole('row')).toHaveCount(21)
+    await expect(table('Results of the times').getByRole('row').last()).toContainText('no usable results')
+    await page.getByRole('button', { name: /^Show all \d+ loadings$/ }).click()
+    await expect(table('Highest loadings').getByRole('row')).toHaveCount(159)
+    await expect(table('Highest loadings')).not.toContainText('…')
+  })
+  await test.step('select one time, and open an object', async () => {
+    await page.getByLabel('Period').selectOption({ label: 'Only 2030-01-01 01:00' })
+    await expect(page.getByText('There are no usable results.')).toBeVisible()
+    await expect(table('Highest loadings')).toHaveCount(0)
+    await open('&scenarioTime=2022-06-16T23:30:00Z')
+    await page.getByLabel('Period').selectOption({ label: 'Only 2022-06-17 01:30' })
+    await expect(page.getByText('Times without usable results')).toHaveCount(0)
+    await expect(page.getByText(/^Not all limits were compared\. 9 of 172 objects with a limit/)).toBeVisible()
+    await expect(table('Violated limits').getByRole('row')).toHaveCount(3)
+    await first.getByRole('link', { name: 'CT31_T401', exact: true }).click()
+    await expect(heading('CT31_T401')).toBeVisible()
+  })
+  await test.step('results without flows give voltages, but no loading', async () => {
+    await send('POST', `/${dataset}/cimxml`, withId(unzip(zip('grids'), 'Svedala_SV'), 2).replace(/<cim:SvPowerFlow [\s\S]*?<\/cim:SvPowerFlow>/g, ''), 'application/xml')
+    await open(SVEDALA)
+    await expect(page.getByText(/^Loadings and losses are not known\. The results contain no flows at the ends of the lines and transformers: 2022-06-17 01:30\./)).toBeVisible()
+    await expect(page.getByText('No equipment has a flow and a permanent limit (PATL).')).toBeVisible()
+    await expect(table('Voltages').getByRole('row')).toHaveCount(21)
+  })
+  await test.step('outdated results give no values', async () => {
+    await send('POST', `/${dataset}/cimxml`, withId(unzip(zip('grids'), 'Svedala_SSH'), 3).replace(/(<cim:EnergyConsumer\.p>)([^<]*)/, (_, tag, value) => `${tag}${Number(value) + 1}`), 'application/xml')
+    await open(SVEDALA)
+    await expect(page.getByText(/There are no usable results\.|Times without usable results: 2 of 2\./)).toBeVisible()
+    await expect(page.getByText(/^The results of the power flow \(SV\) are not in this context: /).first()).toBeVisible()
+    await expect(table('Voltages')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Calculate a power flow' })).toBeVisible()
+  })
+  await test.step('satisfied limits need a value for each limit', async () => {
+    const good = page.getByText('The result agrees with all limits in the data.')
+    await open(`&mas=${encodeURIComponent('http://belgovia.bo/CGMES')}`)
+    await expect(good).toBeVisible()
+    await expect(page.getByText(/^The values come from the results \(SV\) of belgovia\.bo\/CGMES\./)).toBeVisible()
+    // The other grid has outdated results, and no limit of Belgovia is violated.
+    await open('&scenarioTime=2022-06-16T23:30:00Z')
+    await page.getByLabel('Period').selectOption({ label: 'Only 2022-06-17 01:30' })
+    await expect(page.getByText(/^Some results are absent\./)).toBeVisible()
+    await expect(page.getByText(/^Not all limits were compared\. 152 of 172 objects with a limit/)).toBeVisible()
+    await expect(first).toContainText('74.2')
+    await expect(page.locator('.figures')).not.toContainText('Violated limits')
+    await expect(good).toHaveCount(0)
+  })
   expect(problems).toEqual([])
 })
 
