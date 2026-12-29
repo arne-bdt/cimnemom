@@ -35,6 +35,11 @@ import org.apache.jena.graph.Triple;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -57,7 +62,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
 
     @Override
     EventLogs logs() {
-        database = Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 4, null), "store")
+        database = Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 4), "store")
                 .orElseThrow();
         database.write(connection -> connection.createStatement()
                 .execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch"));
@@ -253,7 +258,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
                         + "\",\"target\":" + parts[2] + "}')");
             }
         }
-        try (var migrated = Database.open(new Database.Settings(url, POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null), "store").orElseThrow()) {
+        try (var migrated = Database.open(Database.Settings.of(url, POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "store").orElseThrow()) {
             assertThat(new PostgresEventLogs(migrated).loaded()).isEqualTo(Map.of("grid", Set.of("main", "study")));
             var changes = new PostgresEventLogs(migrated).open("grid").changes(UUID.fromString("01a2aa12-4837-7883-adf1-3bdf5c63ee8d"));
             assertThat(changes.graphs().get(OLD.getSubject()).additions()).containsExactly(OLD);
@@ -368,7 +373,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         });
     }
 
-    // [utest->dsn~database-setting~2]
+    // [utest->dsn~database-setting~3]
     @Test
     void aStatementHasATimeLimit() {
         var limit = database.read(connection -> {
@@ -378,19 +383,50 @@ class PostgresVersionStoreTest extends VersionStoreTest {
             }
         });
         assertThat(limit).isEqualTo("5min");
-        assertThatThrownBy(() -> Database.open(new Database.Settings(url(), user(), password(), 1, Duration.ZERO), "store")).hasMessageContaining("The setting store.database.timeout has the value 0s. It must be from 1ms to 1d.");
-        try (var fast = Database.open(new Database.Settings(url(), user(), password(), 1, java.time.Duration.ofMillis(300)), "store").orElseThrow()) {
+        assertThatThrownBy(() -> Database.open(Database.Settings.of(url(), user(), password(), 1, Duration.ZERO), "store")).hasMessageContaining("The setting store.database.timeout has the value 0s. It must be from 1ms to 1d.");
+        try (var fast = Database.open(Database.Settings.of(url(), user(), password(), 1, java.time.Duration.ofMillis(300)), "store").orElseThrow()) {
             assertThatThrownBy(() -> fast.read(connection -> connection.createStatement().execute("SELECT pg_sleep(20)"))).hasMessageContaining("timeout");
             // The connection stays usable.
             assertThat(fast.isReady()).isTrue();
         }
     }
 
-    // [utest->dsn~database-setting~2]
+    // [utest->dsn~database-setting~3]
+    @Test
+    void aRequestWaitsForAFreeConnection() {
+        var values = Map.of("d.url", url(), "d.user", user(), "d.password", password(), "d.pool", "1", "d.pool-wait", "300ms", "d.min-idle", "0", "d.idle", "10s", "d.connect-timeout", "3s");
+        var settings = new Binder(new MapConfigurationPropertySource(values)).bind("d", Database.Settings.class).get();
+        assertThat(settings.timeout()).isEqualTo(Duration.ofMinutes(5));
+        try (var small = Database.open(settings, "store").orElseThrow()) {
+            var start = System.nanoTime();
+            small.read(first -> {
+                assertThatThrownBy(small::isReady).hasMessageContaining("not available");
+                return null;
+            });
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofMillis(250), Duration.ofSeconds(10));
+            assertThat(small.isReady()).isTrue();
+        }
+    }
+
+    // [utest->dsn~database-limits~1]
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void theLogTellsThatTheDatabaseHasTooFewConnections(CapturedOutput output) {
+        Database.open(Database.Settings.of(url(), user(), password(), 20), "store").orElseThrow().close();
+        assertThat(output).doesNotContain("max_connections");
+        // The pool opens its connections in the background, thus this pool does not open many of them.
+        var settings = Database.Settings.of(url(), user(), password(), 1);
+        var large = new Database.Settings(settings.url(), settings.user(), settings.password(), 101, settings.timeout(), settings.connectTimeout(), settings.answerReserve(), settings.poolWait(), 0,
+                settings.idle(), settings.lifetime(), settings.readyTimeout());
+        Database.open(large, "store").orElseThrow().close();
+        assertThat(output).contains("The setting store.database.pool permits 101 connections").contains("Increase max_connections");
+    }
+
+    // [utest->dsn~database-setting~3]
     @Test
     void aLostConnectionHasATimeLimit() throws Exception {
         try (var proxy = new SilentProxy(POSTGRES.getHost(), POSTGRES.getMappedPort(5432));
-             var lost = Database.open(new Database.Settings(url().replaceFirst("//[^/]+/", "//localhost:" + proxy.port() + "/") + "&socketTimeout=1", user(), password(), 1, null), "store").orElseThrow()) {
+             var lost = Database.open(Database.Settings.of(url().replaceFirst("//[^/]+/", "//localhost:" + proxy.port() + "/") + "&socketTimeout=1", user(), password(), 1), "store").orElseThrow()) {
             assertThat(lost.isReady()).isTrue();
             proxy.silence();
             var start = System.nanoTime();

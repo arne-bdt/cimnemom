@@ -82,6 +82,7 @@ public record NmmSettings(
         Range.number("nmm.max-calculations", maxCalculations, 1, Range.MANY);
         Range.number("nmm.max-queries", maxQueries, 1, Range.MANY);
         Range.number("nmm.workflow-threads", workflowThreads, 1, Range.MANY);
+        database = database == null ? null : database.withPool(Math.max(Database.SMALLEST_POOL, workflowThreads / 2));
         Range.time("nmm.workflow-lease", workflowLease, Duration.ofSeconds(1), Range.DAY);
         Range.time("nmm.workflow-retention", workflowRetention, Duration.ZERO, LONGEST_RETENTION);
         Range.number("nmm.max-workflow-runs", maxWorkflowRuns, 1, Range.MANY);

@@ -55,7 +55,7 @@ class SettingsFilesTest {
     /** The log contains the effective values. Thus it also shows which source has priority. */
     @Test
     void theFileOfAServiceHasPriorityOverTheCommonFile() throws Exception {
-        assertThat(start(Map.of(), Map.of())).contains(STARTED).contains("store.max-queries=32,").contains("access.max-body-size=1MB,").contains("java-memory=");
+        assertThat(start(Map.of(), Map.of())).contains(STARTED).contains("store.max-queries=32,").contains("access.max-body-size=1MB,").contains("java-memory=").contains("work.threads=").contains("store.database.pool=").contains("store.database.pool-wait=30s,");
         var common = "store.max-queries=33\naccess.max-body-size=2MB\n";
         assertThat(start(Map.of("common.properties", common), Map.of())).contains(STARTED).contains("store.max-queries=33,").contains("access.max-body-size=2MB,");
         var files = Map.of("common.properties", common, "store.properties", "store.max-queries=34\nstore.client-secret=unknown-to-all\n");
@@ -71,6 +71,8 @@ class SettingsFilesTest {
         // Tomcat would read this as "no limit".
         assertThat(start(Map.of(), Map.of("SERVER_TOMCAT_MAX_SWALLOW_SIZE", "-1"))).doesNotContain(STARTED)
                 .contains("The setting server.tomcat.max-swallow-size has the value -1B. It must be from 1B to ");
+        assertThat(start(Map.of("store.properties", "store.database.pool=5\nstore.database.min-idle=6\n"), Map.of())).doesNotContain(STARTED)
+                .contains("The setting store.database.min-idle has the value 6. It must be from 0 to 5.");
         assertThat(start(Map.of("store.properties", "server.servlet.session.timeout=-1\n"), Map.of())).doesNotContain(STARTED)
                 .contains("The setting server.servlet.session.timeout has the value -1s. It must be from 1s to 365d.");
     }

@@ -27,7 +27,7 @@ class ExchangeLogTest {
         var two = new Entry(2, Instant.EPOCH, Type.EXPORT, Result.DONE, "Ada", UUID.randomUUID(), List.of("m1", "m2"), null, "Centre");
         var three = new Entry(4, Instant.EPOCH, Type.EXPORT, Result.DONE, "Ada", null, List.of("m3"), null, "Centre");
         var failed = new Entry(5, Instant.EPOCH, Type.EXPORT, Result.FAILED, "Ada", null, List.of("m4"), "x", "Centre");
-        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
+        var settings = Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2);
         try (var database = Database.open(settings, "nmm").orElseThrow()) {
             new ExchangeLog.Postgres(database).add("Grid", one);
         }

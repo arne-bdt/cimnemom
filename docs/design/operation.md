@@ -3,7 +3,7 @@
 The requirements are in [operation.md](../requirements/operation.md).
 
 ### Database
-`dsn~database-setting~2`
+`dsn~database-setting~3`
 
 Status: approved
 
@@ -11,15 +11,32 @@ Each service has its own PostgreSQL schema, `store` or `nmm`, and updates its ta
 
 A lost connection must not stop a dataset. Thus these limits apply:
 
-- The database stops a statement after the time in `store.database.timeout` or `nmm.database.timeout`. The default is 5 minutes.
-- If the connection gives no answer, the service closes it 15 seconds after this time.
-- A new connection has a limit of 10 seconds.
+- The database stops a statement after the time in `store.database.timeout` or `nmm.database.timeout`.
+- If the connection gives no answer, the service closes it some time later (`*.database.answer-reserve`).
+- A new connection has a limit (`*.database.connect-timeout`), and also a request that waits for a free connection (`*.database.pool-wait`).
 - A request that must read new events waits for a different change of the same dataset for one minute. Then it gets the status 503 and the code `busy`.
 
 The update of the tables at the start has no limit, because it can copy all data. A parameter in the JDBC address has priority over these limits.
 
 Covers:
 - `req~database~1`
+
+Needs: impl, utest
+
+### Connections of the Database
+`dsn~database-limits~1`
+
+Status: approved
+
+The container of PostgreSQL starts with the file `src/database/postgresql.conf`. This file includes the one that PostgreSQL made for the new database, and then `config/postgresql.conf`. Thus an existing database continues with its values, and the values of the administrator have priority. PostgreSQL itself examines them. Its message contains the setting and the value.
+
+The pools of all services together must not be larger than the database permits. A thread for large graphs calculates for more than half of its time. Thus the default for the pool of the store is half of these threads, but not less than 10. At its start, a service counts the connections of the other programs. If its pool and these connections are too many, it writes a warning.
+
+No thread waits for a different thread while it has a connection or a lock of a content. Thus a pool that is smaller than the number of threads makes the work slower, but does not block it.
+
+Covers:
+- `req~database~1`
+- `req~limit-settings~1`
 
 Needs: impl, utest
 

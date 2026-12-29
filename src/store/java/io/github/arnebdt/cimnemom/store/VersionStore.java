@@ -185,7 +185,7 @@ public final class VersionStore {
 
     /** Get the events that other servers wrote. A change that waits for the database must not stop the readers without end. */
     // [impl->dsn~more-servers~2]
-    // [impl->dsn~database-setting~2]
+    // [impl->dsn~database-setting~3]
     public void refresh() {
         try {
             if (!lock.tryLock(patience.toMillis(), TimeUnit.MILLISECONDS)) {

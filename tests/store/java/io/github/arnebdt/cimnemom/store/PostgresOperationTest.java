@@ -32,7 +32,7 @@ class PostgresOperationTest extends OperationTest {
 
     @Override
     EventLogs logs() {
-        database = Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 8, null), "store").orElseThrow();
+        database = Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 8), "store").orElseThrow();
         database.write(connection -> connection.createStatement().execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch, operation"));
         return new PostgresEventLogs(database);
     }

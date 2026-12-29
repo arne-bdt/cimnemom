@@ -1138,7 +1138,7 @@ class VersionStoreTest {
         assertThat(store.deleteBranch("study", true, "Bob")).hasSize(1);
     }
 
-    // [utest->dsn~database-setting~2]
+    // [utest->dsn~database-setting~3]
     @Test
     void aLongChangeDoesNotStopTheReadersWithoutEnd() throws Exception {
         var own = new VersionStore(logs.open("grid"), clock, "", java.time.Duration.ofMillis(50));
@@ -1216,7 +1216,7 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 3");
     }
 
-    // [utest->dsn~database-setting~2]
+    // [utest->dsn~database-setting~3]
     @Test
     void aStopOfTheServerEndsTheWait() {
         Thread.currentThread().interrupt();

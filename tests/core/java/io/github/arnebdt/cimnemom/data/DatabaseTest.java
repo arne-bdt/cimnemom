@@ -8,14 +8,14 @@ import org.junit.jupiter.api.Test;
 class DatabaseTest {
 
     /** Without this message, a service with an incomplete configuration would lose its data at the next stop. */
-    // [utest->dsn~database-setting~2]
+    // [utest->dsn~database-setting~3]
     @Test
     void theOperatorMustSelectADatabase() {
         for (var url : new String[] {null, " "}) {
-            assertThatThrownBy(() -> Database.open(new Database.Settings(url, null, null, null, null), "store")).isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> Database.open(Database.Settings.of(url, null, null, 10), "store")).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("database.url is missing").hasMessageContaining("memory:");
         }
         assertThatThrownBy(() -> Database.open(null, "store")).hasMessageContaining("database.url is missing");
-        assertThat(Database.open(new Database.Settings("memory:", null, null, null, null), "store")).isEmpty();
+        assertThat(Database.open(Database.Settings.of("memory:", null, null, 10), "store")).isEmpty();
     }
 }

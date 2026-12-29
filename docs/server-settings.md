@@ -40,8 +40,26 @@ A service does not start with a value that is not in the permitted range. The me
 | `nmm.database.url` | NMM | The JDBC address of the database. `memory:` keeps no data. | none |  |
 | `*.database.user` | store, NMM | The name of the user in the database | none |  |
 | `*.database.password` | store, NMM | The password of this user. Supply it as a file in `/run/secrets`. | none |  |
-| `*.database.pool` | store, NMM | The number of connections to the database at the same time | `10` | 1 to 10000 |
+| `store.database.pool` | store | The number of connections to the database at the same time. The examples below tell the sum for the database. | half of `work.threads`, but not less than 10 | 1 to 10000 |
+| `nmm.database.pool` | NMM | The same for the NMM service | half of `nmm.workflow-threads`, but not less than 10 | 1 to 10000 |
 | `*.database.timeout` | store, NMM | The time limit for one statement in the database | `5m` | 1ms to 1d |
+| `*.database.connect-timeout` | store, NMM | The time limit for a new connection | `10s` | 1s to 1h |
+| `*.database.answer-reserve` | store, NMM | The service closes a connection without an answer after the time limit of a statement plus this time. | `15s` | 1s to 1h |
+| `*.database.pool-wait` | store, NMM | The time that a request waits for a free connection | `30s` | 250ms to 1h |
+| `*.database.min-idle` | store, NMM | The number of connections that stay open without work | the value of `*.database.pool` | 0 to `*.database.pool` |
+| `*.database.idle` | store, NMM | The time after which the service closes a connection without work, if there are more than `*.database.min-idle` | `10m` | 10s to 1d |
+| `*.database.lifetime` | store, NMM | The time after which the service replaces a connection | `30m` | 30s to 1d |
+| `*.database.ready-timeout` | store, NMM | The time limit for the examination if the service is ready | `2s` | 1s to 1m |
+
+## PostgreSQL
+
+Write these settings into `config/postgresql.conf`. There are no environment variables for them. The documentation of PostgreSQL contains all other settings.
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `max_connections` | PostgreSQL | The largest number of connections. All pools together, with 5 more for a backup and your own work, must not be larger. If more than one store or NMM service uses the database, count each one. | `100`, but 3 are only for the administrator of the database |  |
+| `shared_buffers` | PostgreSQL | The memory for data that PostgreSQL keeps. A quarter of the memory for the database is usual. | `128MB` |  |
+| `max_wal_size` | PostgreSQL | The size of the log of changes. A small value makes large imports slower. | `1GB` |  |
 
 ## Threads and memory for large graphs
 

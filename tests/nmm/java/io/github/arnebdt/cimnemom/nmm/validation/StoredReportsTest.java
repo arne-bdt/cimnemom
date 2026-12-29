@@ -28,7 +28,7 @@ class StoredReportsTest {
     private static final UUID SECOND = UUID.randomUUID();
 
     private static Database database() {
-        return Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null), "nmm").orElseThrow();
+        return Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "nmm").orElseThrow();
     }
 
     /** @param second gives the sequence of the reports */

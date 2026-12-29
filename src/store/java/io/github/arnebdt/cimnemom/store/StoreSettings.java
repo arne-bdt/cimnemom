@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.settings.Compared;
 import io.github.arnebdt.cimnemom.settings.Range;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -43,6 +44,8 @@ public record StoreSettings(
 
     // [impl->dsn~limit-settings~1]
     public StoreSettings {
+        // Each thread for large graphs can read from the database. But a thread calculates for more than half of its time.
+        database = database == null ? null : database.withPool(Math.max(Database.SMALLEST_POOL, GraphTasks.settings().threads() / 2));
         Range.time("store.query-timeout", queryTimeout, Range.SHORT, Range.DAY);
         Range.time("store.refresh-interval", refreshInterval, Range.SHORT, Range.DAY);
         Range.time("store.snapshot-retention", snapshotRetention, Duration.ZERO, LONGEST_RETENTION);

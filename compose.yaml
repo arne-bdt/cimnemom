@@ -22,7 +22,10 @@ services:
       POSTGRES_DB: cimnemom
       POSTGRES_PASSWORD_FILE: /run/secrets/database-password
     secrets: [database-password]
-    volumes: ["database:/var/lib/postgresql"]
+    # Write other values, for example max_connections, into config/postgresql.conf.
+    # [impl->dsn~database-limits~1]
+    command: ["-c", "config_file=/etc/cimnemom/postgresql.conf"]
+    volumes: ["database:/var/lib/postgresql", "./src/database/postgresql.conf:/etc/cimnemom/postgresql.conf:ro", "${CIMNEMOM_CONFIG:-./config}:/config:ro"]
     networks: [internal]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "cimnemom", "-h", "127.0.0.1"]

@@ -26,7 +26,7 @@ class ValidationLogTest {
     private static final UUID COMMIT = UUID.fromString("01970000-0000-7000-8000-0000000000aa");
 
     private static Database open() {
-        return Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null), "nmm").orElseThrow();
+        return Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "nmm").orElseThrow();
     }
 
     private static Report report(int id, Status status, String branch, String... mas) {

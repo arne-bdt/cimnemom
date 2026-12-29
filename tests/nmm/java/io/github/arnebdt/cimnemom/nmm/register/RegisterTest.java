@@ -30,7 +30,7 @@ class RegisterTest {
         var one = entry("urn:uuid:1", "1", ExchangeLog.Type.IMPORT);
         var two = entry("urn:uuid:2", "2", ExchangeLog.Type.EXPORT);
         var none = entry("urn:uuid:3", null, ExchangeLog.Type.IMPORT);
-        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
+        var settings = Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2);
         try (var database = Database.open(settings, "nmm").orElseThrow()) {
             new Register.Postgres(database).add("Grid", List.of(one, two, none));
         }
@@ -53,7 +53,7 @@ class RegisterTest {
     // [utest->dsn~delete-steps~1]
     @Test
     void aDeletionKeepsTheModelsOfOtherCommitsAndDatasets() {
-        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
+        var settings = Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2);
         try (var database = Database.open(settings, "nmm").orElseThrow()) {
             for (var register : List.of(new Register.Memory(), new Register.Postgres(database))) {
                 var models = List.of("urn:uuid:a", "urn:uuid:b", "urn:uuid:c");
@@ -77,7 +77,7 @@ class RegisterTest {
     // [utest->dsn~newer-tables~1]
     @Test
     void anOldVersionDoesNotUseTheTablesOfANewVersion() {
-        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
+        var settings = Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2);
         // The other test uses the same database, thus this one uses the tables of a different service.
         try (var database = Database.open(settings, "future").orElseThrow()) {
             database.<Integer>write(connection -> connection.createStatement().executeUpdate("INSERT INTO future.flyway_schema_history SELECT 2, '2', 'newer', 'SQL', 'V2__newer.sql', 1, installed_by, now(), 1, true FROM future.flyway_schema_history WHERE version = '1'"));

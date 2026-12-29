@@ -93,7 +93,7 @@ abstract class EngineTestBase {
         }
 
         Engine(int threads, Function<Database, Runs> maker) {
-            database = Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 6, Duration.ofSeconds(20)), "nmm").orElseThrow();
+            database = Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 6, Duration.ofSeconds(20)), "nmm").orElseThrow();
             runs = maker.apply(database);
             worker = threads == 0 ? null : new Worker(runs, this, LEASE, threads);
             engines.add(this);

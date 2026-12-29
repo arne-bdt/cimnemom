@@ -29,7 +29,7 @@ class SavingLogTest {
         var log = new ExchangeLog.Memory();
         var register = new Register.Memory();
         test.accept(new Logs(log, register, new SavingLog.Memory(log, register)));
-        var settings = new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2, null);
+        var settings = Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2);
         try (var database = Database.open(settings, "nmm").orElseThrow()) {
             test.accept(new Logs(new ExchangeLog.Postgres(database), new Register.Postgres(database), new SavingLog.Postgres(database)));
         }
