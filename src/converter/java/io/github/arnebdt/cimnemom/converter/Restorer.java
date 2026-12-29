@@ -23,14 +23,16 @@ final class Restorer {
     private final Set<String> written = new HashSet<>();
     private final UnaryOperator<String> identifiers;
     private final boolean always;
+    private final Set<String> changedStates;
     private final Recorder notes;
 
     /**
      * @param identifiers gives the identifier in the output for one in the rules
      * @param always      true for the TPBD: its original always replaces the calculated values
      * @param ignored     objects of the record that must not come back
+     * @param changedStates objects whose original state must not come back, because a user changed a part of it
      */
-    Restorer(ConversionRecord record, UnaryOperator<String> identifiers, boolean always, Set<String> ignored, Recorder notes) {
+    Restorer(ConversionRecord record, UnaryOperator<String> identifiers, boolean always, Set<String> ignored, Set<String> changedStates, Recorder notes) {
         for (var entry : record.restore()) {
             if (ignored.contains(entry.object())) {
                 continue;
@@ -42,6 +44,7 @@ final class Restorer {
         }
         this.identifiers = identifiers;
         this.always = always;
+        this.changedStates = changedStates;
         this.notes = notes;
     }
 
@@ -55,6 +58,15 @@ final class Restorer {
         written.add(object.id);
         var entry = restore.get(object.id);
         if (entry == null) {
+            out.accept(object);
+            return;
+        }
+        boolean newState = changedStates.contains(object.id);
+        if (newState && !sameStatements(StateGroups.state(entry.original()), StateGroups.state(entry.computed()))) {
+            notes.item(Rule.H16, EntryKind.CHANGED, "The state of the equipment is not the same as at the time of the record. "
+                    + "Thus its original values of inService, open, locked and connected do not return", object.id, null, null, null);
+        }
+        if (newState && entry.type() == null) {
             out.accept(object);
             return;
         }
@@ -74,6 +86,9 @@ final class Restorer {
             object.properties.forEach(property -> names.add(property.name()));
         }
         for (var name : names) {
+            if (newState && Rules.STATE.contains(name)) {
+                continue;
+            }
             var original = named(entry.original(), name);
             var computed = named(entry.computed(), name);
             if (name.equals(TYPE)) {
@@ -105,8 +120,15 @@ final class Restorer {
             if (written.contains(entry.object())) {
                 continue;
             }
+            var properties = new ArrayList<>(entry.original());
+            if (changedStates.contains(entry.object())) {
+                properties.removeIf(property -> Rules.STATE.contains(property.name()));
+                if (properties.isEmpty()) {
+                    continue;
+                }
+            }
             notes.fact(Rule.H16, EntryKind.CHANGED, "An object comes from the record");
-            out.accept(new ModelObject(entry.type(), entry.object(), entry.defined(), new ArrayList<>(entry.original())));
+            out.accept(new ModelObject(entry.type(), entry.object(), entry.defined(), properties));
         }
     }
 

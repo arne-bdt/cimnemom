@@ -10,6 +10,8 @@ import static io.github.arnebdt.cimnemom.converter.Cim.object;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -123,7 +125,7 @@ class StateRulesTest {
     @Test
     void r4_theLimitsOfATargetValueAreLost() {
         var back = convert(ssh(V3, object("about cim:RegulatingControl c", "cim:RegulatingControl.targetValue 5",
-                "cim:RegulatingControl.maxAllowedTargetValue 6")), V2, eq(V3));
+                "cim:RegulatingControl.maxAllowedTargetValue 6")), V2, file(V3, ModelKind.EQ, object("cim:RegulatingControl c")));
         assertThat(back.objects().get(id("c"))).containsOnlyKeys("type", "cim:RegulatingControl.targetValue");
         assertThat(back.count(Rule.R4, EntryKind.LOST)).isEqualTo(1);
     }
@@ -161,5 +163,160 @@ class StateRulesTest {
     void h15_sshNeedsEq() {
         assertThatThrownBy(() -> convert(ssh(V2), V3)).hasMessageContaining("needs EQ").extracting("rule").isEqualTo(Rule.H15);
         assertThatThrownBy(() -> convert(ssh(V3), V2)).hasMessageContaining("needs EQ").extracting("rule").isEqualTo(Rule.H15);
+    }
+
+    private static final String OPEN = "cim:Switch.open";
+    private static final String LOCKED = "cim:Switch.locked";
+    private static final String IN_SERVICE = "cim:Equipment.inService";
+
+    private static String breaker(boolean open, boolean locked, boolean inService) {
+        return object("about cim:Breaker switch", OPEN + " " + open, LOCKED + " " + locked, IN_SERVICE + " " + inService);
+    }
+
+    private static String without(String text, String id) {
+        return text.replaceAll("(?s)  <cim:\\w+ rdf:about=\"#_" + id(id) + "\">.*?</cim:(Terminal|Breaker|Equipment)>\n", "");
+    }
+
+    private static FileIndex with(Cim.Result result, String before, String after) {
+        assertThat(result.text()).contains(before);
+        return Cim.index("SSH.xml", result.text().replace(before, after));
+    }
+
+    private static String written(String id, String property, boolean value) {
+        return id(id) + "\">\n    <" + property + ">" + value;
+    }
+
+    /** The user connects the terminal and leaves the switch open. The original value "closed" must not return. */
+    @Test
+    void h16_aConnectedTerminalDoesNotCloseTheSwitch() {
+        var file = ssh(V2, object("about cim:Breaker switch", "cim:Switch.open false"), terminal("s1", true), terminal("s2", false));
+        var next = convert(file, V3, eq(V2));
+        var changed = with(next, written("s2", "cim:ACDCTerminal.connected", false), written("s2", "cim:ACDCTerminal.connected", true));
+        var back = back(changed, V2, next.record(), eq(V3));
+        assertThat(back.value("s2", "cim:ACDCTerminal.connected")).isEqualTo("true");
+        assertThat(back.value("switch", OPEN)).isEqualTo("true");
+        assertThat(back.count(Rule.H16, EntryKind.CHANGED)).isEqualTo(1);
+        // Without a change, all original values return.
+        assertThat(back(next.file(), V2, next.record(), eq(V3)).value("switch", OPEN)).isEqualTo("false");
+    }
+
+    /** SSH has no data for the switch. The way back must then write its new state, and not remove it. */
+    @Test
+    void h16_theNewStateOfASwitchWithoutDataStays() {
+        var next = convert(ssh(V2, terminal("s1", true), terminal("s2", false)), V3, eq(V2));
+        assertThat(next.value("switch", OPEN)).isEqualTo("true");
+        assertThat(back(next.file(), V2, next.record(), eq(V3)).contains("switch")).isFalse();
+        var changed = with(next, written("s2", "cim:ACDCTerminal.connected", false), written("s2", "cim:ACDCTerminal.connected", true));
+        assertThat(back(changed, V2, next.record(), eq(V3)).value("switch", OPEN)).isEqualTo("true");
+    }
+
+    @Test
+    void h16_oneConnectedEndDoesNotConnectTheOtherOne() {
+        var file = ssh(V3, object("about cim:Equipment line", IN_SERVICE + " false"), terminal("l1", true), terminal("l2", true));
+        var old = convert(file, V2, eq(V3));
+        var changed = with(old, written("l1", "cim:ACDCTerminal.connected", false), written("l1", "cim:ACDCTerminal.connected", true));
+        var back = back(changed, V3, old.record(), eq(V2));
+        assertThat(back.value("l1", "cim:ACDCTerminal.connected")).isEqualTo("true");
+        assertThat(back.value("l2", "cim:ACDCTerminal.connected")).isEqualTo("false");
+        assertThat(back.value("line", IN_SERVICE)).isEqualTo("true");
+        var same = back(old.file(), V3, old.record(), eq(V2));
+        assertThat(same.value("l2", "cim:ACDCTerminal.connected")).isEqualTo("true");
+        assertThat(same.value("line", IN_SERVICE)).isEqualTo("false");
+    }
+
+    /** The first line: out of service. The second line: locked and open. In both cases, the user closes the switch in version 2.4.15. */
+    @ParameterizedTest
+    @CsvSource({"false, false, false", "true, true, true"})
+    void h16_aSwitchThatTheUserClosedIsClosed(boolean open, boolean locked, boolean inService) {
+        var old = convert(ssh(V3, breaker(open, locked, inService), terminal("s1", true), terminal("s2", true)), V2, eq(V3));
+        var back = back(with(old, written("switch", OPEN, true), written("switch", OPEN, false)), V3, old.record(), eq(V2));
+        assertThat(back.value("switch", OPEN)).isEqualTo("false");
+        assertThat(back.value("switch", LOCKED)).isEqualTo("false");
+        assertThat(back.value("switch", IN_SERVICE)).isEqualTo("true");
+        assertThat(convert(back.file(), V2, eq(V3)).value("switch", OPEN)).isEqualTo("false");
+        var same = back(old.file(), V3, old.record(), eq(V2));
+        assertThat(same.value("switch", LOCKED)).isEqualTo(String.valueOf(locked));
+        assertThat(same.value("switch", IN_SERVICE)).isEqualTo(String.valueOf(inService));
+    }
+
+    /** A unit with two machines is out of service. The user connects one machine, and the other one must stay out of service. */
+    @Test
+    void h16_theMachinesOfAUnitBelongTogether() {
+        String[] objects = {object("cim:GeneratingUnit unit"), object("cim:SynchronousMachine a", "cim:RotatingMachine.GeneratingUnit #unit"),
+            object("cim:SynchronousMachine b", "cim:RotatingMachine.GeneratingUnit #unit"), object("cim:Terminal ta", "cim:Terminal.ConductingEquipment #a"),
+            object("cim:Terminal tb", "cim:Terminal.ConductingEquipment #b")};
+        var machine = "cim:RotatingMachine.p 5";
+        var file = ssh(V3, object("about cim:GeneratingUnit unit", IN_SERVICE + " false"), object("about cim:SynchronousMachine a", machine, IN_SERVICE + " true"),
+                object("about cim:SynchronousMachine b", machine, IN_SERVICE + " true"), terminal("ta", true), terminal("tb", true));
+        var old = convert(file, V2, file(V3, ModelKind.EQ, objects));
+        var changed = with(old, written("ta", "cim:ACDCTerminal.connected", false), written("ta", "cim:ACDCTerminal.connected", true));
+        var back = back(changed, V3, old.record(), file(V2, ModelKind.EQ, objects));
+        assertThat(back.value("tb", "cim:ACDCTerminal.connected")).isEqualTo("false");
+        assertThat(back.value("b", IN_SERVICE)).isEqualTo("false");
+        assertThat(back.value("a", IN_SERVICE)).isEqualTo("true");
+        assertThat(back.value("unit", IN_SERVICE)).isEqualTo("true");
+    }
+
+    /** The record of an unchanged group must not have an effect on other equipment, and a removed terminal is a change, too. */
+    @Test
+    void h16_onlyTheChangedEquipmentKeepsItsNewState() {
+        var file = ssh(V2, object("about cim:Breaker switch", "cim:Switch.open false"), terminal("s1", true), terminal("s2", false));
+        var next = convert(file, V3, eq(V2));
+        var other = Cim.index("SSH.xml", next.text().replace(id("line") + "\">\n", id("line") + "\">\n    <own:note xmlns:own=\"http://example.org/own#\">x</own:note>\n"));
+        assertThat(back(other, V2, next.record(), eq(V3)).value("switch", OPEN)).isEqualTo("false");
+        assertThat(back(Cim.index("SSH.xml", without(next.text(), "s2")), V2, next.record(), eq(V3)).value("switch", OPEN)).isEqualTo("true");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "false, false", "1, true", "'', false"})
+    void e3_aSwitchWithoutAStateHasItsNormalState(String normal, String expected) {
+        var equipment = file(V2, ModelKind.EQ, normal.isEmpty() ? object("cim:Breaker s") : object("cim:Breaker s", "cim:Switch.normalOpen " + normal));
+        for (var file : List.of(ssh(V2), ssh(V2, object("about cim:Breaker s")))) {
+            var next = convert(file, V3, equipment);
+            assertThat(next.value("s", OPEN)).isEqualTo(expected);
+            assertThat(next.record().entries()).filteredOn(entry -> entry.rule() == Rule.E3).singleElement().satisfies(entry ->
+                    assertThat(entry.message()).contains(normal.isEmpty() ? "is closed" : "normal state from EQ"));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0", "' false '", "false"})
+    void m9_allFormsOfABooleanValueHaveTheSameEffect(String no) {
+        var next = convert(ssh(V2, object("about cim:Terminal t", CONNECTED + no)), V3, eq(V2));
+        assertThat(next.value("load", IN_SERVICE)).isEqualTo("false");
+        assertThat(next.value("t", "cim:ACDCTerminal.connected")).isEqualTo(no);
+        var back = convert(ssh(V3, object("about cim:Breaker switch", IN_SERVICE + " " + no, OPEN + " " + no),
+                object("about cim:Equipment line", IN_SERVICE + " " + no)), V2, eq(V3));
+        assertThat(back.value("switch", OPEN)).isEqualTo("true");
+        assertThat(back.value("l1", "cim:ACDCTerminal.connected")).isEqualTo("false");
+    }
+
+    @Test
+    void m9_aTextThatIsNoBooleanValueGivesAWarning() {
+        assertThat(convert(ssh(V2, object("about cim:Terminal t", CONNECTED + "no")), V3, eq(V2)).count(Rule.M9, EntryKind.WARNING)).isEqualTo(1);
+    }
+
+    @Test
+    void i5_anObjectThatIsNotInEqIsInTheRecord() {
+        for (var version : CgmesVersion.values()) {
+            var state = ssh(version, object("about cim:EnergyConsumer load", "cim:EnergyConsumer.p 5"), object("about cim:EnergyConsumer stranger",
+                    "cim:EnergyConsumer.p 500"));
+            var result = convert(state, version.other(), eq(version));
+            assertThat(result.value("stranger", "cim:EnergyConsumer.p")).isEqualTo("500");
+            assertThat(result.record().entries()).filteredOn(entry -> entry.rule() == Rule.I5).singleElement().satisfies(entry ->
+                    assertThat(entry.items()).singleElement().satisfies(item -> assertThat(item.object()).isEqualTo(id("stranger"))));
+            assertThatThrownBy(() -> convert(ssh(version, object("about cim:EnergyConsumer stranger", "cim:EnergyConsumer.p 500")), version.other(), eq(version)))
+                    .hasMessageContaining("different grid").extracting("rule").isEqualTo(Rule.H15);
+        }
+    }
+
+    @Test
+    void h15_twoEqFilesMustNotContradict() {
+        var files = new java.util.ArrayList<FileIndex>();
+        for (var value : List.of("600", "600.0", "999")) {
+            files.add(Cim.index(value, Cim.document(V2, Cim.header(value, Cim.profile(V2, ModelKind.EQ)), object("cim:CurrentLimit l", "cim:CurrentLimit.value " + value))));
+        }
+        assertThat(convert(ssh(V2), V3, files.get(0), files.get(1)).values("l", "cim:CurrentLimit.value")).containsExactly("600");
+        assertThatThrownBy(() -> convert(ssh(V2), V3, files.get(0), files.get(2))).hasMessageContaining(id("l")).extracting("rule").isEqualTo(Rule.H15);
     }
 }

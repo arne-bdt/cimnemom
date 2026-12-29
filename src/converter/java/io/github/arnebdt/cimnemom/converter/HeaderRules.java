@@ -1,8 +1,9 @@
 package io.github.arnebdt.cimnemom.converter;
 
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,7 +14,7 @@ import java.util.regex.Pattern;
 /** The rules for the header, H4 to H14. */
 // [impl->dsn~conversion-header~1]
 final class HeaderRules {
-    private static final Pattern LOCAL_TIME = Pattern.compile("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?");
+    private static final Pattern TIME = Pattern.compile("(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d)(:\\d\\d(\\.\\d+)?)?(Z?)");
     private final FileIndex own;
     private final ModelKind kind;
     private final CgmesVersion target;
@@ -39,6 +40,29 @@ final class HeaderRules {
     /** @return the identifier of the TPBD for an EQBD of version 3.0 */
     static String boundaryTopology(String model) {
         return Identifiers.uuid("model 2.4.15 rules " + Rule.VERSION + " TPBD " + model);
+    }
+
+    /** @return the time in UTC with seconds, or null if the text is not a time. A time without a zone is in UTC */
+    static String utc(String text) {
+        var parts = TIME.matcher(text);
+        if (parts.matches()) {
+            return parts.group(1) + (parts.group(2) == null ? ":00" : parts.group(2)) + "Z";
+        }
+        try {
+            return DateTimeFormatter.ISO_INSTANT.format(OffsetDateTime.parse(text));
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    /** @return the same text for each form of one time */
+    static String comparable(String text) {
+        var utc = utc(text.strip());
+        try {
+            return utc == null ? text : Instant.parse(utc).toString();
+        } catch (DateTimeException e) {
+            return text;
+        }
     }
 
     /** The rule H10: each value from a different file gives a different identifier. */
@@ -143,19 +167,13 @@ final class HeaderRules {
     /** The rule H12: a time without a zone is in UTC. */
     private Property time(Property property) {
         var text = property.value().strip();
-        String result;
-        if (text.endsWith("Z")) {
+        var result = utc(text);
+        if (result == null) {
+            notes.item(Rule.H12, EntryKind.WARNING, "A time in the header is not correct", own.model(), property.name(), text, text);
             return property;
         }
-        if (LOCAL_TIME.matcher(text).matches()) {
-            result = text + "Z";
-        } else {
-            try {
-                result = OffsetDateTime.parse(text).withOffsetSameInstant(ZoneOffset.UTC).toString();
-            } catch (DateTimeException e) {
-                notes.item(Rule.H12, EntryKind.WARNING, "A time in the header is not correct", own.model(), property.name(), text, text);
-                return property;
-            }
+        if (result.equals(text)) {
+            return property;
         }
         notes.item(Rule.H12, EntryKind.ASSUMED, "A time in the header is in UTC", own.model(), property.name(), text, result);
         return property.withValue(result);
@@ -178,6 +196,33 @@ final class HeaderRules {
             var records = dependencies.records().stream().filter(record -> record.target() != null && record.target().model().equals(file.model())).toList();
             return given == null || records.isEmpty() || records.stream().anyMatch(record -> record.source().model().equals(given));
         });
+    }
+
+    /** The rule H15: tells that EQ is not the one that the header names. The rule H10: tells that its new identifier is not known. */
+    private void equipment() {
+        if (kind != ModelKind.SSH && kind != ModelKind.TP) {
+            return;
+        }
+        var equipment = dependencies.all(ModelKind.EQ, null);
+        var given = dependencies.files().stream().map(FileIndex::model).toList();
+        boolean named = dependencies.files().stream().filter(file -> file.kind == ModelKind.EQ || kind == ModelKind.TP && file.kind == ModelKind.SSH)
+                .anyMatch(file -> own.dependentOn().contains(file.model()));
+        if (!named && !equipment.isEmpty() && own.dependentOn().stream().anyMatch(model -> !given.contains(model))) {
+            notes.item(Rule.H15, EntryKind.WARNING, "The header names an EQ that is not in the given files. The conversion used a different EQ, "
+                    + "thus the values of the equipment and of the limits can be incorrect", own.model(), Header.DEPENDENT_ON,
+                    own.dependentOn().stream().filter(model -> !given.contains(model)).findFirst().orElseThrow(), equipment.getFirst().model());
+        }
+        if (!(target == CgmesVersion.V2_4_15 || options.connectivityNodes()) || !allowed().contains(ModelKind.EQ)) {
+            return;
+        }
+        for (var file : equipment) {
+            boolean known = dependencies.models().containsKey(file.model()) || dependencies.records().stream().anyMatch(record -> record.target() != null
+                    && record.target().model().equals(file.model()) && record.from().equals(target.toString()));
+            if (!known) {
+                notes.item(Rule.H10, EntryKind.MISSING, "The identifier of the converted EQ also depends on other files, and the caller did not give it",
+                        own.model(), Header.DEPENDENT_ON, file.model(), reference(file.model()));
+            }
+        }
     }
 
     /** The rule H11: which kinds of models each kind names. */
@@ -203,6 +248,7 @@ final class HeaderRules {
                         Header.DEPENDENT_ON, model, null);
             }
         }
+        equipment();
         if (kind != ModelKind.EQBD) {
             for (var file : dependencies.files()) {
                 // For version 2.4.15, a TP can get more than one TP and SSH, but only its own EQ.

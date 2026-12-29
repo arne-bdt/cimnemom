@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * Compares the source with the way back, object by object. It keeps only the differences in the memory.
@@ -13,6 +14,8 @@ import java.util.Map;
 final class WayBack {
     private final Map<String, ConversionRecord.Restore> differences = new LinkedHashMap<>();
     private final Map<String, ModelObject> absent = new LinkedHashMap<>();
+    /** The objects that only the way back gives, until the source also contains them. */
+    private final Map<String, ModelObject> extras = new LinkedHashMap<>();
 
     /** @param back all objects that the way back gives for this object */
     void compare(ModelObject source, List<ModelObject> back) {
@@ -25,6 +28,9 @@ final class WayBack {
             } else {
                 same.properties.addAll(object.properties);
             }
+        }
+        if (same == null) {
+            same = extras.remove(source.id);
         }
         if (same == null) {
             absent.put(source.id, source);
@@ -41,7 +47,10 @@ final class WayBack {
             differences.remove(object.id);
             difference(source, object);
         } else {
-            differences.put(object.id, new ConversionRecord.Restore(object.id, null, object.defined, false, List.of(), List.copyOf(object.properties)));
+            extras.merge(object.id, object, (one, two) -> {
+                one.properties.addAll(two.properties);
+                return one;
+            });
         }
     }
 
@@ -75,7 +84,46 @@ final class WayBack {
         return one.stream().anyMatch(property -> property.name().equals(name)) || two.stream().anyMatch(property -> property.name().equals(name));
     }
 
+    private static boolean hasState(ConversionRecord.Restore entry) {
+        return Stream.concat(entry.original().stream(), entry.computed().stream()).anyMatch(property -> Rules.STATE.contains(property.name()));
+    }
+
+    /** @return the objects with a difference in their state, for example inService. result() must come before */
+    List<String> differentStates() {
+        return differences.values().stream().filter(WayBack::hasState).map(ConversionRecord.Restore::object).toList();
+    }
+
+    /**
+     * Adds the equal values of a state. The way back uses the original state of equipment only if the complete state did not
+     * change. Thus the record needs all values of it.
+     */
+    void addState(ModelObject source) {
+        var state = source.properties.stream().filter(property -> Rules.STATE.contains(property.name())).toList();
+        if (state.isEmpty()) {
+            return;
+        }
+        var entry = differences.get(source.id);
+        if (entry == null) {
+            differences.put(source.id, new ConversionRecord.Restore(source.id, source.type, source.defined, false, state, state));
+            return;
+        }
+        if (entry.absent()) {
+            return;
+        }
+        var original = new ArrayList<>(entry.original());
+        var computed = new ArrayList<>(entry.computed());
+        for (var property : state) {
+            if (!names(entry.original(), entry.computed(), property.name())) {
+                original.add(property);
+                computed.add(property);
+            }
+        }
+        differences.put(source.id, new ConversionRecord.Restore(source.id, entry.type(), entry.defined(), false, List.copyOf(original), List.copyOf(computed)));
+    }
+
     List<ConversionRecord.Restore> result() {
+        extras.forEach((id, object) -> differences.put(id, new ConversionRecord.Restore(id, null, object.defined, false, List.of(), List.copyOf(object.properties))));
+        extras.clear();
         return List.copyOf(differences.values());
     }
 }

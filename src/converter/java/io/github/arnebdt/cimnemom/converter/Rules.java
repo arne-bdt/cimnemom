@@ -25,10 +25,13 @@ abstract class Rules {
     static final String CONNECTED = "cim:ACDCTerminal.connected";
     static final String IN_SERVICE = "cim:Equipment.inService";
     static final String OPEN = "cim:Switch.open";
+    static final String LOCKED = "cim:Switch.locked";
+    /** The values that together tell the state of one piece of equipment (rules E1 to E5). */
+    static final Set<String> STATE = Set.of(CONNECTED, IN_SERVICE, OPEN, LOCKED);
     /** The six names of the two ends of a boundary point (rule B1). */
     static final List<String> END_VALUES = List.of("fromEndIsoCode", "fromEndName", "fromEndNameTso", "toEndIsoCode", "toEndName", "toEndNameTso");
-    /** The values of an energy source that are in EQ or in SSH (rule P3). */
-    static final Set<String> SOURCE = Set.of("cim:EnergySource.voltageAngle", "cim:EnergySource.voltageMagnitude");
+    /** The values of an energy source that are in EQ or in SSH (rule P3). A list, because a set has a different sequence in each start of Java. */
+    static final List<String> SOURCE = List.of("cim:EnergySource.voltageAngle", "cim:EnergySource.voltageMagnitude");
 
     final FileIndex own;
     final CgmesVersion target;
@@ -38,6 +41,8 @@ abstract class Rules {
     final boolean check;
     /** The identifiers of the output. The rules themselves always use the identifiers of the source. */
     UnaryOperator<String> identifiers = UnaryOperator.identity();
+    /** The records of earlier conversions. */
+    final List<ConversionRecord> records;
     final List<FileIndex> equipmentFiles;
     final List<FileIndex> stateFiles;
     final List<FileIndex> topologyFiles;
@@ -51,6 +56,7 @@ abstract class Rules {
         this.options = options;
         this.notes = notes;
         this.check = check;
+        this.records = dependencies.records();
         this.equipmentFiles = dependencies.all(ModelKind.EQ, own);
         this.stateFiles = dependencies.all(ModelKind.SSH, own);
         this.topologyFiles = dependencies.all(ModelKind.TP, own);
@@ -70,6 +76,17 @@ abstract class Rules {
 
     ConversionException error(Rule rule, String message) {
         return new ConversionException(rule, own.name(), message);
+    }
+
+    /** The rule H15: SSH and TP have a meaning only with their EQ. */
+    final void needEquipment() {
+        if (equipmentFiles.isEmpty()) {
+            throw error(Rule.H15, "the conversion of " + own.kind + " to version " + target + " needs EQ");
+        }
+        if (!check && own.describesObjects() && java.util.stream.Stream.of(equipmentFiles, boundaryFiles, boundaryTopologyFiles).flatMap(List::stream)
+                .noneMatch(file -> file.definesObjectOf(own))) {
+            throw error(Rule.H15, "the given EQ contains no object of this file. It is probably from a different grid");
+        }
     }
 
     /** Tells that the output contains an object that the source does not contain. */
@@ -95,6 +112,9 @@ abstract class Rules {
             } else {
                 value(object, property);
             }
+        }
+        if (!check && !object.defined && (own.kind == ModelKind.SSH || own.kind == ModelKind.TP) && !exists(object.id)) {
+            notes.item(Rule.I5, EntryKind.MISSING, own.kind + " describes an object that is not in the given files", object.id, null, object.type, object.type);
         }
         identifier(object);
         out.accept(object);
@@ -155,8 +175,14 @@ abstract class Rules {
             }
         } else if (property.kind() == Property.Kind.OBJECT && !check && !exists(property.value())) {
             notes.fact(Rule.I5, EntryKind.MISSING, property.name() + " refers to an object that is not in the given files");
-        } else if (property.kind() == Property.Kind.TEXT && target == CgmesVersion.V2_4_15) {
-            length(object, property);
+        } else if (property.kind() == Property.Kind.TEXT) {
+            if (STATE.contains(property.name()) && ModelObject.truth(property.value()) == null) {
+                notes.item(Rule.M9, EntryKind.WARNING, "The text is neither true nor false. The rules use it as a missing value", object.id, property.name(),
+                        property.value(), property.value());
+            }
+            if (target == CgmesVersion.V2_4_15) {
+                length(object, property);
+            }
         }
     }
 
@@ -310,6 +336,32 @@ abstract class Rules {
         // Only for the way back of a TP from version 2.4.15.
         boundaryTopologyFiles.forEach(file -> nodes.addAll(file.nodeOf.keySet()));
         return nodes;
+    }
+
+    /** @return the target of a voltage control in kV, or null */
+    static String targetVoltage(FileIndex.Control control) {
+        var value = control == null ? null : number(control.target());
+        if (value == null) {
+            return null;
+        }
+        var multiplier = control.multiplier();
+        // Without a multiplier, the unit is volt.
+        int power = switch (multiplier == null ? "none" : multiplier.substring(multiplier.lastIndexOf('.') + 1)) {
+            case "k" -> 0;
+            case "M" -> 3;
+            case "G" -> 6;
+            case "m" -> -6;
+            default -> -3;
+        };
+        return plain(value.movePointRight(power));
+    }
+
+    static boolean isReactive(FileIndex.Control control) {
+        return control != null && control.mode() != null && control.mode().endsWith(".reactivePower");
+    }
+
+    static String plain(BigDecimal value) {
+        return value.signum() == 0 ? "0" : value.stripTrailingZeros().toPlainString();
     }
 
     static BigDecimal number(String text) {

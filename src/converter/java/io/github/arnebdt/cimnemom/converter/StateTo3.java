@@ -16,8 +16,33 @@ final class StateTo3 extends Rules {
 
     @Override
     void start() {
-        if (equipmentFiles.isEmpty()) {
-            throw error(Rule.H15, "the conversion of SSH to version 3.0 needs EQ");
+        needEquipment();
+        for (var file : equipmentFiles) {
+            for (var other : equipmentFiles.subList(0, equipmentFiles.indexOf(file))) {
+                file.limits.forEach((id, limit) -> {
+                    var second = other.limits.get(id);
+                    if (second != null && !sameNumber(limit.value(), second.value())) {
+                        throw error(Rule.H15, "the files " + other.name() + " and " + file.name() + " contain different values for the limit " + id);
+                    }
+                });
+            }
+        }
+        if (!check) {
+            setPoints();
+        }
+    }
+
+    /** The rule R6. The way back needs this entry: it shows that nobody changed the target in version 3.0. */
+    private void setPoints() {
+        for (var file : equipmentFiles) {
+            file.compensators.forEach((id, compensator) -> {
+                var known = compensator.control() == null ? null : file.controls.get(compensator.control());
+                var target = known == null || isReactive(known) ? null : targetVoltage(own.controls.get(compensator.control()));
+                if (target != null && compensator.setPoint() != null && !sameNumber(target, compensator.setPoint())) {
+                    notes.item(Rule.R6, EntryKind.WARNING, "The voltage set point of a compensator in EQ is different from the target of its control in SSH. "
+                            + "Version 3.0 uses only the target", id, "cim:StaticVarCompensator.voltageSetPoint", compensator.setPoint(), target);
+                }
+            });
         }
     }
 
@@ -62,6 +87,12 @@ final class StateTo3 extends Rules {
                     }
                 }
             }
+            for (var name : SOURCE) {
+                if (isNegative(object.value(name))) {
+                    notes.item(Rule.P3, EntryKind.WARNING, "The voltage or the angle of an energy source is negative, and version 3.0 does not permit this",
+                            object.id, name, object.value(name), object.value(name));
+                }
+            }
         }
         if (!object.has(IN_SERVICE)) {
             boolean inService = inService(object.id, object.type);
@@ -71,9 +102,16 @@ final class StateTo3 extends Rules {
                             : "Equipment is out of service, because all its terminals are disconnected");
         }
         if (Items.isA(object.type, "cim:Switch")) {
-            if (!object.has("cim:Switch.locked")) {
-                object.text("cim:Switch.locked", "false");
+            if (!object.has(LOCKED)) {
+                object.text(LOCKED, "false");
                 notes.fact(Rule.E4, EntryKind.ASSUMED, "No switch is locked");
+            }
+            if (!object.has(OPEN)) {
+                var equipment = equipment(object.id);
+                var normal = equipment == null ? null : ModelObject.truth(equipment.normalOpen());
+                object.text(OPEN, String.valueOf(Boolean.TRUE.equals(normal)));
+                notes.item(Rule.E3, EntryKind.ASSUMED, normal == null ? "SSH has no state for a switch, and EQ has no normal state. The switch is closed"
+                        : "SSH has no state for a switch. It has the normal state from EQ", object.id, OPEN, null, object.value(OPEN));
             }
             if (!object.isTrue(OPEN) && terminalsOf(object.id).stream().anyMatch(own.disconnected::contains)) {
                 notes.item(Rule.E5, EntryKind.CHANGED, "A closed switch has a disconnected terminal, thus it is open", object.id, OPEN,
@@ -93,7 +131,7 @@ final class StateTo3 extends Rules {
         if (!equipment.regulating()) {
             object.remove("cim:EquivalentInjection.regulationStatus");
             object.remove("cim:EquivalentInjection.regulationTarget");
-            if ("true".equals(status) || !isZero(goal)) {
+            if (Boolean.TRUE.equals(ModelObject.truth(status)) || !isZero(goal)) {
                 notes.item(Rule.V5, EntryKind.LOST, "The control of an injection has no effect, because the injection cannot control the voltage", object.id,
                         null, status + ", " + goal, null);
             } else if (status != null || goal != null) {
@@ -125,20 +163,23 @@ final class StateTo3 extends Rules {
                     notes.fact(Rule.E1, EntryKind.MISSING, "SSH contains no data for equipment of the class " + equipment.type());
                 }
                 equipment(object);
-                if (equipment.isSwitch() && !object.has(OPEN)) {
-                    object.text(OPEN, "false");
-                    notes.item(Rule.E3, EntryKind.ASSUMED, "A switch without data in SSH is closed", id, OPEN, null, "false");
-                }
                 finish(object, out);
             });
         }
         for (var file : equipmentFiles) {
+            var earlier = equipmentFiles.subList(0, equipmentFiles.indexOf(file));
             file.limits.forEach((id, limit) -> {
-                if (limit.value() != null) {
-                    notes.fact(Rule.L1, EntryKind.MOVED, "SSH gets the value of each limit in EQ");
-                    finish(new ModelObject(limit.type(), id, false).text((limit.type() + ".value").intern(), limit.value()), out);
+                if (limit.value() == null || earlier.stream().anyMatch(other -> other.limits.containsKey(id))) {
+                    return;
                 }
+                limit(limit, id, out);
+                LimitSets.terminals(file, limit.set()).stream().skip(1).forEach(terminal -> limit(limit, expect(LimitSets.copy(id, terminal)), out));
             });
         }
+    }
+
+    private void limit(FileIndex.Limit limit, String id, Consumer<ModelObject> out) {
+        notes.fact(Rule.L1, EntryKind.MOVED, "SSH gets the value of each limit in EQ");
+        finish(new ModelObject(limit.type(), id, false).text((limit.type() + ".value").intern(), limit.value()), out);
     }
 }

@@ -46,6 +46,9 @@ final class ModelReader {
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         factory.setProperty(XMLInputFactory.IS_COALESCING, true);
+        // Without a document type, the only entities are such as &amp;. The parser counts them, and stops after 100,000 of them.
+        factory.setProperty("jdk.xml.maxGeneralEntitySizeLimit", "0");
+        factory.setProperty("jdk.xml.totalEntitySizeLimit", "0");
         XMLStreamReader xml = null;
         try {
             xml = factory.createXMLStreamReader(input);
@@ -113,8 +116,10 @@ final class ModelReader {
 
     private void prefixes(XMLStreamReader xml) {
         for (int i = 0; i < xml.getNamespaceCount(); i++) {
-            if (xml.getNamespacePrefix(i) != null && xml.getNamespaceURI(i) != null) {
-                prefixes.putIfAbsent(xml.getNamespaceURI(i), xml.getNamespacePrefix(i));
+            if (xml.getNamespaceURI(i) != null) {
+                // A default namespace has no prefix. The writer then makes one.
+                prefixes.merge(xml.getNamespaceURI(i), xml.getNamespacePrefix(i) == null ? "" : xml.getNamespacePrefix(i),
+                        (one, two) -> one.isEmpty() ? two : one);
             }
         }
     }
@@ -126,6 +131,12 @@ final class ModelReader {
         var about = xml.getAttributeValue(RDF, "about");
         if (id == null && about == null) {
             throw damaged(xml, "an object without rdf:ID and rdf:about");
+        }
+        for (int i = 0; i < xml.getAttributeCount(); i++) {
+            var local = xml.getAttributeLocalName(i);
+            if (!RDF.equals(xml.getAttributeNamespace(i)) || !local.equals(id == null ? "about" : "ID")) {
+                throw damaged(xml, "the attribute " + local + " of an object of the class " + type + " is not possible in CIMXML");
+            }
         }
         if (id == null ? !about.startsWith("#_") && !type.startsWith("md:") : !id.startsWith("_")) {
             otherForms++;
@@ -175,7 +186,13 @@ final class ModelReader {
         if (resource == null) {
             return new Property(name, Property.Kind.TEXT, more == null ? text : more.toString(), attribute);
         }
-        if (resource.startsWith("#") || resource.startsWith("urn:uuid:")) {
+        if (!(more == null ? text : more.toString()).isBlank()) {
+            throw damaged(xml, "a text and a reference in the property " + name);
+        }
+        if (!resource.contains(":") && !resource.contains("#") && !resource.startsWith("_")) {
+            throw damaged(xml, "the reference " + resource + " of the property " + name + " is not possible in CIMXML");
+        }
+        if (resource.startsWith("#") || resource.startsWith("urn:uuid:") || resource.startsWith("_")) {
             if (!resource.startsWith("#_") && !name.startsWith("md:")) {
                 otherForms++;
             }

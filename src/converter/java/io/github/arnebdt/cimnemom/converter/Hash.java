@@ -31,7 +31,7 @@ final class Hash {
         first += mix(one + of(object.type));
         second += mix(two + of(object.type, 77));
         for (var property : object.properties) {
-            long name = of(property.name()) * 31 + property.kind().ordinal();
+            long name = of(property.name()) * 31 + property.kind().ordinal() + (property.attribute() == null ? 0 : mix(of(property.attribute())));
             first += mix(one ^ mix(name + of(property.value())));
             second += mix(two ^ mix(name + of(property.value(), 77)));
         }

@@ -18,6 +18,18 @@ final class BoundaryTopologyTo2 extends Rules {
         return topologyFiles.stream().map(file -> file.nodeOf.get(node)).filter(java.util.Objects::nonNull).sorted().findFirst().orElse(null);
     }
 
+    /** @return the node in the TPBD for a boundary point. TP and TPBD must find the same one, also if no TP contains the point */
+    static String anyNode(String node, List<FileIndex> topologyFiles, List<ConversionRecord> records, java.util.function.UnaryOperator<String> identifiers) {
+        var found = topologicalNode(node, topologyFiles);
+        if (found != null) {
+            return found;
+        }
+        var id = identifiers.apply(node);
+        return records.stream().filter(record -> record.kind() == ModelKind.TPBD && record.from().equals(CgmesVersion.V2_4_15.toString()))
+                .flatMap(record -> record.restore().stream()).filter(entry -> entry.object().equals(id)).flatMap(entry -> entry.original().stream())
+                .filter(property -> property.name().equals(NODE_LINK)).map(Property::value).findFirst().orElseGet(() -> Identifiers.derived(Rule.B5, node));
+    }
+
     @Override
     void object(ModelObject object, Consumer<ModelObject> out) {
         // The objects of the EQBD are in a different file.

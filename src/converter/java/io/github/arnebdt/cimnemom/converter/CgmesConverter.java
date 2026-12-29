@@ -20,6 +20,14 @@ import java.util.function.UnaryOperator;
  * var state = converter.index(Source.of(ssh));
  * var record = converter.convert(state, CgmesVersion.V3_0, Dependencies.of(equipment), output);
  * </pre>
+ *
+ * To version 2.4.15, the identifier of EQ also depends on SSH. Thus SSH and TP need it from the conversion of EQ:
+ *
+ * <pre>
+ * var first = converter.convert(equipment, CgmesVersion.V2_4_15, Dependencies.of(state, topology, boundary), output);
+ * var models = Map.of(first.source().model(), first.target().model());
+ * converter.convert(state, CgmesVersion.V2_4_15, new Dependencies(List.of(equipment), List.of(), models), other);
+ * </pre>
  */
 // [impl->dsn~conversion-files~1]
 public final class CgmesConverter {
@@ -49,6 +57,18 @@ public final class CgmesConverter {
     }
 
     /**
+     * Gives the identifier that a converted model gets, without the conversion. A caller that converts single files puts it into
+     * {@link Dependencies#models()} for the files that refer to this one. It is important for EQ: its identifier also depends on
+     * SSH (to version 2.4.15) or on TP (with connectivity nodes). If a record gives the original header, the identifier is different:
+     * then use the one in the result of the conversion.
+     *
+     * @param dependencies the same as for the conversion of the file
+     */
+    public String targetModel(FileIndex file, CgmesVersion target, Dependencies dependencies) {
+        return new HeaderRules(file, file.kind, target, dependencies, options, Recorder.NONE).identifier();
+    }
+
+    /**
      * Makes the TPBD of version 2.4.15.
      *
      * @param boundary     the EQBD of version 3.0
@@ -72,6 +92,7 @@ public final class CgmesConverter {
         private final Map<String, String> mapped = new HashMap<>();
         private final Map<String, String> pairs = new LinkedHashMap<>();
         private final ConversionRecord record;
+        private java.util.Set<String> changedStates;
 
         Conversion(FileIndex file, ModelKind kind, CgmesVersion target, Dependencies dependencies) {
             this.file = file;
@@ -107,7 +128,7 @@ public final class CgmesConverter {
                 } else {
                     var header = new Header("", candidate.header());
                     found = header.value(Header.AUTHORITY).equals(file.authority()) && (kind == ModelKind.EQ || kind == ModelKind.EQBD
-                            || time(header.value(Header.SCENARIO_TIME)).equals(time(file.scenarioTime()))) ? 1 : 0;
+                            || HeaderRules.comparable(header.value(Header.SCENARIO_TIME)).equals(file.time())) ? 1 : 0;
                 }
                 if (found > quality) {
                     quality = found;
@@ -115,10 +136,6 @@ public final class CgmesConverter {
                 }
             }
             return best;
-        }
-
-        private static String time(String text) {
-            return text.endsWith("Z") ? text.substring(0, text.length() - 1) : text;
         }
 
         private Rules rules(FileIndex own, CgmesVersion to, Dependencies files, Recorder recorder, boolean check, Restorer restorer) {
@@ -153,6 +170,9 @@ public final class CgmesConverter {
             if (file.otherForms > 0) {
                 notes.add(Rule.I3, EntryKind.CHANGED, "An identifier did not start with #_", file.otherForms, null);
             }
+            if (file.onlyDescribed() > 0) {
+                notes.add(Rule.I3, EntryKind.CHANGED, "The file defines an object with rdf:about. The output has rdf:ID", file.onlyDescribed(), null);
+            }
             if (file.repeated > 0) {
                 notes.add(Rule.I8, EntryKind.WARNING, "An object has more than one element in the file. The record for the way back can be incomplete",
                         file.repeated, null);
@@ -180,7 +200,7 @@ public final class CgmesConverter {
             if (noFile) {
                 pass(recorder, content::add, index);
             } else {
-                var writer = new ModelWriter(out, target, file.prefixes);
+                var writer = new ModelWriter(out, target, prefixes(header));
                 writer.header(header);
                 pass(recorder, object -> {
                     content.add(object);
@@ -209,6 +229,31 @@ public final class CgmesConverter {
                     used, file.header.properties(), notes.entries(), java.util.Collections.unmodifiableMap(pairs), restore);
         }
 
+        /** @return the prefixes of all namespaces that the output can contain. Some objects and values come from other files or from the record */
+        private Map<String, String> prefixes(Header header) {
+            var result = new java.util.TreeMap<>(file.prefixes);
+            var names = new java.util.TreeSet<String>();
+            header.properties().forEach(property -> names.add(property.name()));
+            for (var other : dependencies.files()) {
+                if (other.kind != ModelKind.SSH && other.kind != ModelKind.EQ) {
+                    other.names.stream().filter(name -> name.startsWith("{")).forEach(name -> {
+                        var namespace = name.substring(1, name.indexOf('}'));
+                        result.putIfAbsent(namespace, other.prefixes.getOrDefault(namespace, ""));
+                    });
+                }
+            }
+            if (record != null) {
+                for (var entry : record.restore()) {
+                    entry.original().forEach(property -> names.add(property.name()));
+                    if (entry.type() != null) {
+                        names.add(entry.type());
+                    }
+                }
+            }
+            names.stream().filter(name -> name.startsWith("{")).forEach(name -> result.putIfAbsent(name.substring(1, name.indexOf('}')), ""));
+            return result;
+        }
+
         /** Without the nodes that the converter removes, a bus-branch grid has no data of the profile Operation. */
         private java.util.Set<String> names() {
             if (target == CgmesVersion.V3_0 || kind != ModelKind.EQ) {
@@ -225,8 +270,26 @@ public final class CgmesConverter {
 
         /** Reads the source and applies all rules. */
         private void pass(Recorder recorder, Consumer<ModelObject> sink, FileIndex.Builder index) throws IOException {
+            var restorer = record == null ? null : new Restorer(record, this::identifier, kind == ModelKind.TPBD, removedPoints(), changedStates(), recorder);
+            apply(recorder, restorer, sink, index);
+        }
+
+        /** The rule H16: finds the equipment whose state is not the same as at the time of the record. */
+        private java.util.Set<String> changedStates() throws IOException {
+            if (changedStates == null) {
+                var groups = kind == ModelKind.SSH ? new StateGroups(record, dependencies.all(ModelKind.EQ, null), this::identifier) : null;
+                if (groups == null || groups.isEmpty()) {
+                    changedStates = java.util.Set.of();
+                } else {
+                    apply(Recorder.NONE, null, groups::compare, null);
+                    changedStates = groups.changedObjects();
+                }
+            }
+            return changedStates;
+        }
+
+        private void apply(Recorder recorder, Restorer restorer, Consumer<ModelObject> sink, FileIndex.Builder index) throws IOException {
             UnaryOperator<String> identifiers = this::identifier;
-            var restorer = record == null ? null : new Restorer(record, identifiers, kind == ModelKind.TPBD, removedPoints(), recorder);
             var rules = rules(file, target, dependencies, recorder, false, restorer);
             rules.identifiers = identifiers;
             rules.start();
@@ -265,6 +328,7 @@ public final class CgmesConverter {
         }
 
         private void read(Consumer<ModelObject> consumer) throws IOException {
+            var defined = new java.util.HashSet<String>();
             try (var input = file.open()) {
                 ModelReader.read(file.source, input, new ModelReader.Visitor() {
                     @Override
@@ -276,7 +340,10 @@ public final class CgmesConverter {
 
                     @Override
                     public void object(ModelObject object) {
-                        consumer.accept(object);
+                        // The first element of an object that the file defines only with rdf:about.
+                        boolean first = !object.defined && file.onlyDescribes(object.id)
+                                && dependencies.files().stream().noneMatch(other -> other.kind != file.kind && other.defines(object.id)) && defined.add(object.id);
+                        consumer.accept(first ? new ModelObject(object.type, object.id, true, object.properties) : object);
                     }
                 });
             } catch (java.io.UncheckedIOException e) {
@@ -355,15 +422,33 @@ public final class CgmesConverter {
                 backward.end(back::add);
             }
             back.forEach(result::extra);
+            var differences = result.result();
+            var groups = new java.util.HashSet<String>();
+            var equipment = dependencies.all(ModelKind.EQ, null);
+            if (kind == ModelKind.SSH) {
+                result.differentStates().forEach(id -> equipment.forEach(other -> groups.add(StateGroups.group(other, id))));
+                groups.remove(null);
+            }
+            if (groups.isEmpty()) {
+                return differences;
+            }
+            read(object -> {
+                if (equipment.stream().anyMatch(other -> groups.contains(StateGroups.group(other, object.id)))) {
+                    result.addState(object);
+                }
+            });
             return result.result();
         }
 
         /** The nodes that leave the TP. The rules for the way back expect them in a TPBD. */
         private List<FileIndex> boundaryTopologies() {
             var result = new ArrayList<FileIndex>();
+            var files = new ArrayList<>(dependencies.files());
+            files.remove(file);
+            files.addFirst(file);
             for (var boundary : dependencies.all(ModelKind.EQBD, null)) {
                 var builder = new FileIndex.Builder(boundary.name(), boundary.header);
-                var rules = new BoundaryTopologyTo2(boundary, new Dependencies(List.of(file), List.of(), Map.of()), options, Recorder.NONE, null);
+                var rules = new BoundaryTopologyTo2(boundary, new Dependencies(files, List.of(), Map.of()), options, Recorder.NONE, null);
                 rules.end(builder::object);
                 result.add(FileIndex.of(builder, boundary, ModelKind.TPBD));
             }

@@ -38,6 +38,14 @@ class TopologyRulesTest {
             node("cim:TopologicalNode btn", "eu:TopologicalNode.", "cim:IdentifiedObject.name Border TN", "cim:IdentifiedObject.description D",
                     "eu:IdentifiedObject.shortName S", "cim:TopologicalNode.ConnectivityNodeContainer #line"),
             object("about cim:ConnectivityNode cn", "cim:ConnectivityNode.TopologicalNode #btn"));
+    /** A boundary node of version 3.0, and one line that ends there. TP contains no topological node for the point. */
+    private static final FileIndex POINT = file(V3, ModelKind.EQBD, object("cim:ConnectivityNode cn", "cim:IdentifiedObject.name Border"),
+            object("eu:BoundaryPoint p", "eu:BoundaryPoint.ConnectivityNode #cn"));
+    private static final FileIndex ONE_LINE = file(V3, ModelKind.EQ, object("cim:BaseVoltage bv"), object("cim:ACLineSegment l",
+            "cim:ConductingEquipment.BaseVoltage #bv"), object("cim:Terminal t1", "cim:Terminal.ConductingEquipment #l"),
+            object("cim:Terminal t2", "cim:Terminal.ConductingEquipment #l", "cim:Terminal.ConnectivityNode #cn"));
+    private static final FileIndex ONE_NODE = file(V3, ModelKind.TP, object("cim:TopologicalNode tn"),
+            object("about cim:Terminal t1", "cim:Terminal.TopologicalNode #tn"));
     private static final FileIndex EQ = file(V2, ModelKind.EQ, object("cim:ACLineSegment l"), object("cim:EquivalentInjection i",
             "cim:EquivalentInjection.regulationCapability true"),
             object("cim:Terminal t1", "cim:Terminal.ConductingEquipment #l"), object("cim:Terminal t2", "cim:Terminal.ConductingEquipment #l"),
@@ -139,7 +147,7 @@ class TopologyRulesTest {
         var node = tpbd.value("cn", "cim:ConnectivityNode.TopologicalNode");
         int changed = 0;
         for (var file : files) {
-            var back = convert(file, V2, boundary, files.get(0), files.get(1));
+            var back = convert(file, V2, boundary, files.get(0), files.get(1), file(V3, ModelKind.EQ, object("cim:Terminal t" + file.name())));
             assertThat(back.value("t" + file.name(), "cim:Terminal.TopologicalNode")).isEqualTo(node);
             changed += back.count(Rule.B5, EntryKind.CHANGED);
         }
@@ -220,7 +228,7 @@ class TopologyRulesTest {
         var equipment = file(V3, ModelKind.EQ, object("cim:ConnectivityNode n"), object("cim:Terminal with", "cim:Terminal.ConnectivityNode #n"),
                 object("cim:Terminal without"));
         assertThat(convert(equipment, V2).count(Rule.T4, EntryKind.MISSING)).isEqualTo(1);
-        assertThat(convert(file(V2, ModelKind.TP, object("about cim:ConnectivityNode n")), V3).count(Rule.T5, EntryKind.MISSING)).isEqualTo(1);
+        assertThat(convert(file(V2, ModelKind.TP, object("about cim:ConnectivityNode n")), V3, file(V2, ModelKind.EQ, object("cim:ConnectivityNode n"))).count(Rule.T5, EntryKind.MISSING)).isEqualTo(1);
     }
 
     @Test
@@ -277,5 +285,71 @@ class TopologyRulesTest {
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
+    }
+
+    @Test
+    void b5_aTerminalAtAPointWithoutATopologicalNodeGetsTheNodeOfTheTpbd() {
+        var back = convert(ONE_NODE, V2, ONE_LINE, POINT);
+        var node = back.value("t2", "cim:Terminal.TopologicalNode");
+        var tpbd = tpbd(POINT, List.of(), ONE_NODE, ONE_LINE);
+        assertThat(node).isEqualTo(tpbd.value("cn", "cim:ConnectivityNode.TopologicalNode"));
+        assertThat(tpbd.value(node, "cim:TopologicalNode.BaseVoltage")).isEqualTo(id("bv"));
+        assertThat(back.count(Rule.B5, EntryKind.ASSUMED)).isEqualTo(1);
+        assertThat(back.count(Rule.I5, EntryKind.MISSING)).isZero();
+        var equipment = convert(ONE_LINE, V2, ONE_NODE, POINT).file();
+        assertThat(back(back.file(), V3, back.record(), equipment, convert(POINT, V2).file(), tpbd.file()).objects()).isEqualTo(source(ONE_NODE));
+        // A node of a different grid for the same point is better than a new one.
+        var neighbor = Cim.index("other.xml", Cim.document(V3, Cim.header("other", Cim.profile(V3, ModelKind.TP)), object("cim:TopologicalNode x"),
+                object("about cim:ConnectivityNode cn", "cim:ConnectivityNode.TopologicalNode #x")));
+        assertThat(convert(ONE_NODE, V2, ONE_LINE, POINT, neighbor).value("t2", "cim:Terminal.TopologicalNode")).isEqualTo(id("x"));
+        // Other terminals still need a node.
+        var inside = file(V3, ModelKind.EQ, object("cim:Terminal t1", "cim:Terminal.ConductingEquipment #l", "cim:Terminal.ConnectivityNode #inside"),
+                object("cim:ACLineSegment l"), object("cim:ConnectivityNode inside"));
+        assertThatThrownBy(() -> convert(file(V3, ModelKind.TP), V2, inside, POINT)).extracting("rule").isEqualTo(Rule.T1);
+    }
+
+    /** The record of the TPBD contains the original node. TP and TPBD must use the same one. */
+    @Test
+    void b5_theRecordGivesTheNodeOfThePoint() {
+        var first = convert(TPBD, V3);
+        var boundary = convert(EQBD, V3, TPBD).file();
+        var back = convert(Options.WORKING_DATA, ONE_NODE, V2, Dependencies.of(ONE_LINE, boundary).with(List.of(first.record())));
+        assertThat(back.value("t2", "cim:Terminal.TopologicalNode")).isEqualTo(id("btn"));
+        assertThat(tpbd(boundary, List.of(first.record()), ONE_NODE).contains("btn")).isTrue();
+    }
+
+    @Test
+    void b4_twoBoundaryFilesGiveOneNode() {
+        var second = Cim.index("second.xml", Cim.document(V2, Cim.header("second", Cim.profile(V2, ModelKind.TPBD)),
+                object("cim:TopologicalNode btn", "cim:IdentifiedObject.name Different"), object("about cim:ConnectivityNode cn",
+                        "cim:ConnectivityNode.TopologicalNode #btn")));
+        var next = convert(TP, V3, EQ, EQBD, TPBD, second);
+        assertThat(next.values("btn", "cim:IdentifiedObject.name")).containsExactly("Border TN");
+        assertThat(next.values("cn", "cim:ConnectivityNode.TopologicalNode")).hasSize(1);
+        assertThat(next.count(Rule.B4, EntryKind.WARNING)).isEqualTo(1);
+    }
+
+    @Test
+    void h15_tpNeedsEqAndTellsAMissingBoundary() {
+        assertThatThrownBy(() -> convert(TP, V3)).hasMessageContaining("needs EQ").extracting("rule").isEqualTo(Rule.H15);
+        assertThatThrownBy(() -> convert(ONE_NODE, V2)).hasMessageContaining("needs EQ").extracting("rule").isEqualTo(Rule.H15);
+        assertThat(convert(TP, V3, EQ).count(Rule.H15, EntryKind.WARNING)).isEqualTo(1);
+        assertThat(convert(TP, V3, EQ, EQBD, TPBD).count(Rule.H15, EntryKind.WARNING)).isZero();
+        var next = convert(TP, V3, EQ, EQBD, TPBD).file();
+        var equipment = convert(EQ, V3).file();
+        assertThat(convert(next, V2, equipment).count(Rule.H15, EntryKind.WARNING)).isEqualTo(1);
+        assertThat(convert(next, V2, equipment, convert(EQBD, V3, TPBD).file()).count(Rule.H15, EntryKind.WARNING)).isZero();
+    }
+
+    /** A changed name of a line that has the same identifier as the line of rule T6. The source contains the line after its segment. */
+    @Test
+    void t6_anOriginalNameOfALineReturns() {
+        var line = Identifiers.derived(Rule.T6, id("l"));
+        var file = Cim.index("EQ.xml", Cim.document(V3, Cim.header("EQ", Cim.profile(V3, ModelKind.EQ)), "<cim:ACLineSegment rdf:ID=\"_" + id("l")
+                + "\"><cim:IdentifiedObject.name>S</cim:IdentifiedObject.name><cim:Equipment.EquipmentContainer rdf:resource=\"#_" + line + "\"/></cim:ACLineSegment>",
+                "<cim:Line rdf:ID=\"_" + line + "\"><cim:IdentifiedObject.name>Better</cim:IdentifiedObject.name></cim:Line>"));
+        var old = convert(file, V2);
+        assertThat(old.contains(line)).isFalse();
+        assertThat(back(old.file(), V3, old.record()).value(line, "cim:IdentifiedObject.name")).isEqualTo("Better");
     }
 }

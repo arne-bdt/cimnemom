@@ -124,9 +124,9 @@ Needs: impl, utest
 
 Status: approved
 
-The converter reads each file two times. The first time gives a `FileIndex`. It contains only the values that other files need, and hash values of the content. An index does not change, and more than one thread can use it. The second time converts one object after the other and writes it immediately. If an object has more than one element in the file, the record contains a warning (rule I8).
+The converter reads each file more than one time, because it keeps only a small part of it in the memory. The first time gives a `FileIndex`. It contains only the values that other files need, and hash values of the content. An index does not change, and more than one thread can use it. The second time converts one object after the other and writes it immediately. The third time calculates the [way back](#way-back). With a record, one more time finds out if the content changed. SSH can need one more time for the state of the equipment. If an object has more than one element in the file, the record contains a warning (rule I8).
 
-The XML parser does not read external entities or a document type. If a file is damaged, the error contains the file and the line.
+The XML parser does not read external entities or a document type. A text or an attribute that CIMXML does not permit gives an error, thus it cannot disappear. If a file is damaged, the error contains the file and the line.
 
 Covers:
 - `req~conversion-streams~1`
@@ -148,7 +148,11 @@ The class `CgmesConverter` converts one file with its dependencies. The header o
 | EQ 2.4.15 | EQ, EQBD and SSH. For the nodes of rule T3, also TP |
 | SSH 2.4.15 | SSH and EQ |
 | TP 2.4.15 | TP, EQ and EQBD |
-| TPBD 2.4.15 | EQBD, and the TP of all grids |
+| TPBD 2.4.15 | EQBD, and the TP and EQ of all grids |
+
+Without EQ, SSH and TP give an error. Without the boundary, the record contains a warning (rule H15).
+
+The new identifier of an EQ in version 2.4.15 also depends on its SSH, and with connectivity nodes on its TP. A caller that converts single files must thus put this identifier into `Dependencies.models` for SSH and TP. It comes from the result of the conversion of EQ, or from `CgmesConverter.targetModel`. Without it, the record contains an entry of the kind `missing` (rule H10).
 
 Covers:
 - `req~conversion~1`
@@ -160,9 +164,9 @@ Needs: impl, utest
 
 Status: approved
 
-The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. It converts the files in parallel, and the result does not depend on the number of threads.
+The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. If more than one EQ is then possible, it stops (rule H15). It converts the files in parallel, and the result does not depend on the number of threads.
 
-To 2.4.15, the hours of one grid can have different limits. Hours with equal values then get one EQ together. Each SSH refers to the EQ of its hour.
+To 2.4.15, the hours of one grid can have different limits. Hours with equal numbers then get one EQ together. Each SSH refers to the EQ of its hour.
 
 Covers:
 - `req~conversion-limits~1`
@@ -218,7 +222,11 @@ Status: approved
 
 During a conversion, the converter also calculates the way back for each object, and compares it with the source. The part `restore` of the record contains each difference. Thus a defect in a rule also comes into the record, and does not cause a loss.
 
-On the way back, an original value returns only if the rules give the same value as at the time of the record. If a user changed the value, the changed value stays. Rules B5 and G1 are different: for these values, the original always applies.
+On the way back, an original value returns only if the rules give the same value as at the time of the record. If a user changed the value, the changed value stays.
+
+The state of equipment is in more than one object. The class `StateGroups` compares all values of a state together. The record contains each value of such a state, also the equal ones (rule H16).
+
+Rules B5 and G1 are different: for these values, the original always applies.
 
 Covers:
 - `req~conversion-way-back~1`
@@ -241,6 +249,7 @@ java -jar dist/converter/cimnemom-converter-0.1.0-SNAPSHOT-app.jar convert --to 
 | Part | Meaning |
 |---|---|
 | `convert --to VERSION --output DIRECTORY FILE...` | Converts XML files, ZIP files and directories. The output directory must be new or empty |
+| `FILE...` | A directory includes its subdirectories. The report names each file that is not in the output: files of other types, copies, and ZIP files in a ZIP file |
 | `--nodes` | Adds connectivity nodes to a bus-branch grid. Only for version 3.0 |
 | `--record FILE` | Uses the record of an earlier conversion. More than one record is possible |
 | `report FILE` | Shows a record as text |
@@ -252,7 +261,7 @@ The output contains the converted files, `conversion-record.json` and `conversio
 | 0 | All files are converted. The report can contain lost values |
 | 1 | An error. There is no output |
 | 2 | The arguments are incorrect |
-| 3 | The output is complete, but the converter has no rules for some files, for example SV |
+| 3 | The output is complete, but some models are not in it: files without rules, for example SV, or a ZIP file in a ZIP file |
 
 The command writes into a hidden directory and changes its name at the end. Thus an output directory is always complete.
 

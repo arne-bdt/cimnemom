@@ -30,15 +30,16 @@ public final class Delivery {
     /**
      * @param records the record of each converted file, in a fixed sequence
      * @param skipped the files with a profile that the converter does not support, with the reason
+     * @param copies  the files with the same content as an earlier one, with the name of that one. They have no output
      */
-    public record Result(List<ConversionRecord> records, Map<String, String> skipped) {
+    public record Result(List<ConversionRecord> records, Map<String, String> skipped, Map<String, String> copies) {
     }
 
     /** One EQ of the output, and the hours that use it. */
     private record Variant(FileIndex equipment, List<FileIndex> states, List<FileIndex> topologies) {
     }
 
-    private static final Comparator<FileIndex> SEQUENCE = Comparator.comparing(FileIndex::scenarioTime).thenComparing(FileIndex::name)
+    private static final Comparator<FileIndex> SEQUENCE = Comparator.comparing(FileIndex::time).thenComparing(FileIndex::name)
             .thenComparing(FileIndex::model);
 
     private final CgmesConverter converter;
@@ -48,6 +49,7 @@ public final class Delivery {
     private final Target out;
     private final ExecutorService executor;
     private final Map<String, String> skipped = new LinkedHashMap<>();
+    private final Map<String, String> copies = new LinkedHashMap<>();
     private final Map<ModelKind, List<FileIndex>> files = new java.util.EnumMap<>(ModelKind.class);
     private final Map<String, String> models = new HashMap<>();
     private final Set<String> names = new HashSet<>();
@@ -73,7 +75,8 @@ public final class Delivery {
                 var delivery = new Delivery(target, options, earlier, out, executor);
                 delivery.read(sources);
                 delivery.convert();
-                return new Result(List.copyOf(delivery.records), java.util.Collections.unmodifiableMap(delivery.skipped));
+                return new Result(List.copyOf(delivery.records), java.util.Collections.unmodifiableMap(delivery.skipped),
+                        java.util.Collections.unmodifiableMap(delivery.copies));
             } catch (IOException | RuntimeException e) {
                 executor.shutdownNow();
                 throw e;
@@ -117,6 +120,8 @@ public final class Delivery {
                 files.computeIfAbsent(file.kind(), key -> new ArrayList<>()).add(file);
             } else if (!same.checksum.equals(file.checksum)) {
                 throw new ConversionException(Rule.H15, file.name(), "the file " + same.name() + " has the same model identifier, but a different content");
+            } else {
+                copies.put(file.name(), same.name());
             }
         }
         files.values().forEach(list -> list.sort(SEQUENCE));
@@ -168,7 +173,7 @@ public final class Delivery {
                 needed.add(state);
             }
             needed.addAll(boundaryOf(needed.getFirst()));
-            needed.addAll(all(ModelKind.TPBD));
+            needed.addAll(boundaryTopologyOf(topology, needed));
             if (target == CgmesVersion.V2_4_15) {
                 needed.addAll(all(ModelKind.TP));
             }
@@ -182,7 +187,7 @@ public final class Delivery {
     private void boundary() throws IOException {
         var tasks = new ArrayList<Future<ConversionRecord>>();
         for (var boundary : all(ModelKind.EQBD)) {
-            tasks.add(submit(boundary, all(ModelKind.TPBD), Map.of()));
+            tasks.add(submit(boundary, boundaryTopologyOf(boundary, List.of(boundary)), Map.of()));
             if (target == CgmesVersion.V2_4_15) {
                 var needed = new ArrayList<>(all(ModelKind.TP));
                 needed.addAll(all(ModelKind.EQ));
@@ -253,6 +258,10 @@ public final class Delivery {
         }
         if (named.isEmpty()) {
             named = all(ModelKind.EQ).stream().filter(equipment -> equipment.authority().equals(file.authority())).toList();
+            if (named.size() > 1) {
+                throw new ConversionException(Rule.H15, file.name(), "the header names no given EQ, and more than one EQ has the same authority: "
+                        + String.join(", ", named.stream().map(FileIndex::name).toList()));
+            }
         }
         if (named.isEmpty()) {
             throw new ConversionException(Rule.H15, file.name(), "the files contain no EQ for this file");
@@ -263,7 +272,7 @@ public final class Delivery {
     private FileIndex stateOf(FileIndex topology) {
         var states = all(ModelKind.SSH);
         return states.stream().filter(state -> topology.dependentOn().contains(state.model())).findFirst()
-                .orElseGet(() -> states.stream().filter(state -> state.scenarioTime().equals(topology.scenarioTime())
+                .orElseGet(() -> states.stream().filter(state -> state.time().equals(topology.time())
                         && equipmentOf(state).equals(equipmentOf(topology))).findFirst().orElse(null));
     }
 
@@ -272,9 +281,18 @@ public final class Delivery {
         return named.isEmpty() ? all(ModelKind.EQBD) : named;
     }
 
+    /** The header names the TPBD. If not, the TPBD that names one of the given EQBD files belongs to the file. */
+    private List<FileIndex> boundaryTopologyOf(FileIndex file, List<FileIndex> needed) {
+        var named = all(ModelKind.TPBD).stream().filter(boundary -> file.dependentOn().contains(boundary.model())).toList();
+        if (named.isEmpty()) {
+            named = all(ModelKind.TPBD).stream().filter(boundary -> needed.stream().anyMatch(other -> boundary.dependentOn().contains(other.model()))).toList();
+        }
+        return named.isEmpty() ? all(ModelKind.TPBD) : named;
+    }
+
     private List<FileIndex> equipmentFiles(Variant variant) {
         var needed = new ArrayList<>(boundaryOf(variant.equipment()));
-        needed.addAll(all(ModelKind.TPBD));
+        needed.addAll(boundaryTopologyOf(variant.topologies().isEmpty() ? variant.equipment() : variant.topologies().getFirst(), needed));
         if (target == CgmesVersion.V2_4_15) {
             needed.addAll(variant.topologies());
             variant.states().stream().findFirst().ifPresent(needed::add);
@@ -326,16 +344,22 @@ public final class Delivery {
         var hash = new Hash();
         equipment.limits.forEach((id, limit) -> {
             var value = state.limitValues.get(id);
-            if (value != null && !value.equals(limit.value())) {
-                hash.add(new ModelObject("", id, false).text("", value));
+            if (value != null && !Rules.sameNumber(value, limit.value())) {
+                hash.add(new ModelObject("", id, false).text("", number(value)));
             }
         });
         equipment.equipment.forEach((id, item) -> {
             if (state.sources.containsKey(id)) {
-                hash.add(new ModelObject("", id, false, state.sources.get(id)));
+                hash.add(new ModelObject("", id, false, state.sources.get(id).stream().map(value -> value.withValue(number(value.value()))).toList()));
             }
         });
         return hash.toString();
+    }
+
+    /** Two texts such as 600 and 600.0 are the same number. */
+    private static String number(String text) {
+        var number = Rules.number(text);
+        return number == null ? text : Rules.plain(number);
     }
 
     private static String nodeValues(FileIndex equipment, FileIndex topology) {

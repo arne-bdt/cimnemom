@@ -31,7 +31,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class DeliveryTest {
     private static final Path TWO_AREAS = Path.of("tests/converter/resources/two-areas");
 
-    private record Output(Map<String, String> files, List<ConversionRecord> records, Map<String, String> skipped) {
+    private record Output(Map<String, String> files, List<ConversionRecord> records, Map<String, String> skipped, Map<String, String> copies) {
         List<Source> sources() {
             return files.entrySet().stream().map(file -> Source.of(file.getKey(), file.getValue().getBytes(StandardCharsets.UTF_8))).toList();
         }
@@ -40,7 +40,7 @@ class DeliveryTest {
             var changed = new TreeMap<>(files);
             assertThat(changed.get(name)).contains(before);
             changed.put(name, changed.get(name).replace(before, after));
-            return new Output(changed, records, skipped);
+            return new Output(changed, records, skipped, copies);
         }
 
         Map<String, Map<String, List<String>>> objects(String name) {
@@ -73,7 +73,7 @@ class DeliveryTest {
         }, threads);
         var texts = new TreeMap<String, String>();
         files.forEach((name, bytes) -> texts.put(name, bytes.toString(StandardCharsets.UTF_8)));
-        return new Output(texts, result.records(), result.skipped());
+        return new Output(texts, result.records(), result.skipped(), result.copies());
     }
 
     private static Output convert(List<Source> sources, CgmesVersion target, List<ConversionRecord> earlier) throws IOException {
@@ -271,5 +271,82 @@ class DeliveryTest {
 
         var again = convert(old.sources(), V3, old.records());
         assertThat(content(again.sources())).isEqualTo(content(sources.stream().filter(source -> !source.name().contains("_SV_")).toList()));
+    }
+
+    private static List<Source> changed(String name, java.util.function.UnaryOperator<String> change, String copy) throws IOException {
+        var sources = new ArrayList<>(twoAreas());
+        var text = Files.readString(TWO_AREAS.resolve(name));
+        assertThat(change.apply(text)).isNotEqualTo(text);
+        if (copy == null) {
+            sources.removeIf(source -> source.name().equals(name));
+        }
+        sources.add(Source.of(copy == null ? name : copy, change.apply(text).getBytes(StandardCharsets.UTF_8)));
+        return sources;
+    }
+
+    /** The header of SSH names an EQ that is not in the delivery. */
+    @Test
+    void h15_anEqOnlyBecauseOfTheAuthorityGivesAWarningOrAnError() throws IOException {
+        var other = convert(changed("A_SSH.xml", text -> text.replace("DependentOn rdf:resource=\"urn:uuid:aaaaaaaa", "DependentOn rdf:resource=\"urn:uuid:cccccccc"), null), V3, List.of());
+        assertThat(other.record("A_SSH.xml", ModelKind.SSH).entries()).anySatisfy(entry -> {
+            assertThat(entry.rule()).isEqualTo(Rule.H15);
+            assertThat(entry.kind()).isEqualTo(EntryKind.WARNING);
+            assertThat(entry.items().getFirst().after()).isEqualTo("aaaaaaaa-0000-4000-8000-000000000001");
+        });
+        assertThat(other.record("A_SSH_2.xml", ModelKind.SSH).entries()).noneMatch(entry -> entry.rule() == Rule.H15);
+
+        var sources = changed("A_EQ.xml", text -> text.replace("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000011")
+                .replace("CurrentLimit.value>600", "CurrentLimit.value>999"), "A_EQ_v2.xml");
+        // The header selects one of the two versions.
+        assertThat(convert(sources, V3, List.of()).objects("A_SSH.xml").get(Identifiers.uuid("A_CL1")).get("cim:CurrentLimit.value")).containsExactly("600");
+        sources.removeIf(source -> source.name().equals("A_SSH.xml"));
+        sources.add(Source.of("A_SSH.xml", Files.readString(TWO_AREAS.resolve("A_SSH.xml")).replaceAll("<md:Model.DependentOn.*", "")
+                .getBytes(StandardCharsets.UTF_8)));
+        assertThatThrownBy(() -> convert(sources, V3, List.of())).hasMessageContaining("A_EQ_v2.xml").extracting("rule").isEqualTo(Rule.H15);
+    }
+
+    @Test
+    void b4_theHeaderSelectsTheBoundary() throws IOException {
+        var next = convert(changed("BD_TP.xml", text -> text.replace("11111111-0000-4000-8000-000000000002", "11111111-0000-4000-8000-000000000009")
+                .replace("Border 1<", "Other<"), "AA_new.xml"), V3, List.of());
+        assertThat(next.objects("A_TP.xml").get(Identifiers.uuid("BD_TN")).get("cim:IdentifiedObject.name")).containsExactly("Border 1");
+    }
+
+    @Test
+    void l6_twoTextsOfOneNumberNeedOnlyOneEq() throws IOException {
+        var next = convert(twoAreas(), V3, List.of()).with("A_SSH_2.xml", ">720</cim:CurrentLimit.value>", ">720.0</cim:CurrentLimit.value>");
+        assertThat(convert(next.sources(), V2, next.records()).files()).containsKey("A_EQ.xml").doesNotContainKey("A_EQ_2.xml");
+    }
+
+    @Test
+    void aFileWithTheSameContentIsInTheResult() throws IOException {
+        var sources = new ArrayList<>(twoAreas());
+        sources.add(Source.of("copy.xml", Files.readAllBytes(TWO_AREAS.resolve("A_SSH.xml"))));
+        var next = convert(sources, V3, List.of());
+        assertThat(next.copies()).containsExactly(Map.entry("copy.xml", "A_SSH.xml"));
+        assertThat(next.files()).doesNotContainKey("copy.xml");
+    }
+
+    /** One EQ, SSH and TP of version 3.0 with only the boundary, as the official grids for one operator. TP has no node for the boundary point. */
+    @Test
+    void b5_oneGridOfVersion3WithoutANodeForTheBoundaryPoint() throws IOException {
+        var all = convert(twoAreas(), V3, Options.EXCHANGE, List.of(), 4);
+        var files = new TreeMap<>(all.files());
+        files.keySet().removeIf(name -> name.startsWith("B_") || name.endsWith("_2.xml"));
+        var node = Identifiers.uuid("BD_TN");
+        var topology = files.get("A_TP.xml").replaceAll("(?s)  <cim:TopologicalNode rdf:ID=\"_" + node + "\">.*?</cim:TopologicalNode>\n", "")
+                .replaceAll("(?s)  <cim:(Terminal|ConnectivityNode) rdf:about=\"[^\"]*\">\\s*<[^>]*#_" + node + "\"/>\\s*</cim:\\w+>\n", "");
+        assertThat(topology).doesNotContain(node).isNotEqualTo(files.get("A_TP.xml"));
+        files.put("A_TP.xml", topology);
+        var one = new Output(files, List.of(), Map.of(), Map.of());
+
+        var old = convert(one.sources(), V2, List.of());
+        var made = old.objects("BD_EQ_TPBD.xml").get(Identifiers.uuid("BD_CN")).get("cim:ConnectivityNode.TopologicalNode").getFirst();
+        assertThat(old.objects("BD_EQ_TPBD.xml")).containsKey(made);
+        for (var terminal : List.of("A_T_L2", "A_T_X")) {
+            assertThat(old.objects("A_TP.xml").get(Identifiers.uuid(terminal)).get("cim:Terminal.TopologicalNode")).containsExactly(made);
+        }
+        var again = convert(old.sources(), V3, Options.EXCHANGE, old.records(), 4);
+        assertThat(content(again.sources())).isEqualTo(content(one.sources()));
     }
 }

@@ -13,6 +13,8 @@ import java.util.function.Consumer;
 /** EQ from version 3.0 to 2.4.15. SSH gives the values that are in EQ in version 2.4.15. */
 // [impl->dsn~conversion-equipment~1]
 final class EquipmentTo2 extends Rules {
+    private static final String CONTROL_MODE = "cim:StaticVarCompensator.sVCControlMode";
+    private static final String SET_POINT = "cim:StaticVarCompensator.voltageSetPoint";
     private static final String INITIAL_POWER = "cim:GeneratingUnit.initialP";
     /** The kinds of limits that version 2.4.15 does not know (rule L2). */
     private static final Set<String> NEW_LIMITS = Set.of("alarmVoltage", "warningVoltage", "operationalVoltageLimit", "stability");
@@ -29,6 +31,7 @@ final class EquipmentTo2 extends Rules {
     private final Set<String> removedSets = new HashSet<>();
     private final Set<String> boundary;
     private final boolean busBranch;
+    private final LimitSets.Found limitSets;
 
     EquipmentTo2(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check, Restorer originals) {
         super(own, CgmesVersion.V2_4_15, dependencies, options, notes, check);
@@ -47,6 +50,7 @@ final class EquipmentTo2 extends Rules {
             }
         });
         busBranch = madeNodes.containsAll(own.connectivityNodes);
+        limitSets = LimitSets.find(own, stateFiles);
     }
 
     /** Stops for data that has no place in version 2.4.15, but that changes the power flow. */
@@ -80,6 +84,8 @@ final class EquipmentTo2 extends Rules {
                 notes.fact(Rule.T3, EntryKind.WARNING, "No TP is given. Connectivity nodes that the converter made can stay in the file");
             }
         }
+        limitSets.different().forEach(id -> notes.item(Rule.L5, EntryKind.WARNING,
+                "The terminals of the equipment have different limits now. Thus each terminal keeps its own limit set", id, null, null, null));
         own.limitSets.forEach((id, set) -> {
             var equipment = set.equipment() == null ? null : equipment(set.equipment());
             if (equipment != null && Items.isA(equipment.type(), "cim:AuxiliaryEquipment")) {
@@ -98,6 +104,13 @@ final class EquipmentTo2 extends Rules {
         if (type.equals("cim:Line") && madeLines.contains(object.id)) {
             notes.fact(Rule.T6, EntryKind.CHANGED, "A line that the converter made is not in the output");
             return;
+        }
+        if (limitSets.copies().contains(object.id)) {
+            notes.fact(Rule.L5, EntryKind.CHANGED, "A copy of a limit or of a limit set is not in the output, because the set is for the complete equipment");
+            return;
+        }
+        if (limitSets.complete().contains(object.id)) {
+            object.remove("cim:OperationalLimitSet.Terminal");
         }
         if (VALUES.contains(type)) {
             lost(object, Rule.D2, "A measurement value has no number in version 3.0");
@@ -253,49 +266,57 @@ final class EquipmentTo2 extends Rules {
     private void compensator(ModelObject object) {
         var id = object.value("cim:RegulatingCondEq.RegulatingControl");
         var control = id == null ? null : own.controls.get(id);
-        boolean reactive = control != null && control.mode() != null && control.mode().endsWith(".reactivePower");
-        if (!object.has("cim:StaticVarCompensator.sVCControlMode")) {
-            var mode = "cim:SVCControlMode." + (reactive ? "reactivePower" : "voltage");
-            object.add(Property.name("cim:StaticVarCompensator.sVCControlMode", mode));
-            notes.item(Rule.R6, EntryKind.ASSUMED, "The control mode of a compensator comes from its control", object.id,
-                    "cim:StaticVarCompensator.sVCControlMode", null, mode);
+        boolean reactive = isReactive(control);
+        var oldMode = object.value(CONTROL_MODE);
+        var mode = "cim:SVCControlMode." + (reactive ? "reactivePower" : "voltage");
+        if (oldMode == null) {
+            object.add(Property.name(CONTROL_MODE, mode));
+            notes.item(Rule.R6, EntryKind.ASSUMED, "The control mode of a compensator comes from its control", object.id, CONTROL_MODE, null, mode);
+        } else if (control != null && control.mode() != null && !oldMode.equals(mode)) {
+            object.set(CONTROL_MODE, mode);
+            notes.item(Rule.R6, EntryKind.CHANGED, "The control mode of a compensator was different from its control. The control applies", object.id,
+                    CONTROL_MODE, oldMode, mode);
         }
-        if (!object.has("cim:StaticVarCompensator.voltageSetPoint") && !check) {
-            String value = null;
-            for (var state : stateFiles) {
-                var target = id == null || reactive ? null : state.controls.get(id);
-                if (value == null && target != null && number(target.target()) != null) {
-                    value = kilovolt(number(target.target()), target.multiplier());
-                }
+        if (check) {
+            return;
+        }
+        String target = null;
+        for (var state : stateFiles) {
+            target = target == null && id != null && !reactive ? targetVoltage(state.controls.get(id)) : target;
+        }
+        var old = object.value(SET_POINT);
+        if (old != null) {
+            if (target == null || sameNumber(old, target)) {
+                return;
             }
-            if (value == null) {
-                var voltage = object.value("cim:ConductingEquipment.BaseVoltage");
-                value = nominalVoltage(voltage == null ? baseVoltage(object.value(CONTAINER)) : voltage);
+            if (isOriginal(object.id, target)) {
+                notes.item(Rule.R6, EntryKind.WARNING, "The voltage set point of a compensator is different from the target of its control, "
+                        + "as in the original file", object.id, SET_POINT, old, old);
+                return;
             }
-            if (value == null) {
-                notes.item(Rule.R6, EntryKind.MISSING, "A compensator has no voltage set point", object.id, "cim:StaticVarCompensator.voltageSetPoint", null, null);
-            } else {
-                object.text("cim:StaticVarCompensator.voltageSetPoint", value);
-                notes.item(Rule.R6, EntryKind.ASSUMED, "The voltage set point of a compensator is calculated", object.id,
-                        "cim:StaticVarCompensator.voltageSetPoint", null, value);
-            }
+            object.set(SET_POINT, target);
+            notes.item(Rule.R6, EntryKind.CHANGED, "The voltage set point of a compensator was different from the target of its control. The control applies",
+                    object.id, SET_POINT, old, target);
+            return;
+        }
+        if (target == null) {
+            var voltage = object.value("cim:ConductingEquipment.BaseVoltage");
+            target = nominalVoltage(voltage == null ? baseVoltage(object.value(CONTAINER)) : voltage);
+        }
+        if (target == null) {
+            notes.item(Rule.R6, EntryKind.MISSING, "A compensator has no voltage set point", object.id, SET_POINT, null, null);
+        } else {
+            object.text(SET_POINT, target);
+            notes.item(Rule.R6, EntryKind.ASSUMED, "The voltage set point of a compensator is calculated", object.id, SET_POINT, null, target);
         }
     }
 
-    /** @param multiplier for example cim:UnitMultiplier.k. Without it, the unit is volt */
-    private static String kilovolt(BigDecimal value, String multiplier) {
-        int power = switch (multiplier == null ? "none" : multiplier.substring(multiplier.lastIndexOf('.') + 1)) {
-            case "k" -> 0;
-            case "M" -> 3;
-            case "G" -> 6;
-            case "m" -> -6;
-            default -> -3;
-        };
-        return plain(value.movePointRight(power));
-    }
-
-    static String plain(BigDecimal value) {
-        return value.signum() == 0 ? "0" : value.stripTrailingZeros().toPlainString();
+    /** @return true if the source of the record had the same difference between the two values. Then nobody changed the target */
+    private boolean isOriginal(String compensator, String target) {
+        var id = identifiers.apply(compensator);
+        return records.stream().filter(record -> record.kind() == ModelKind.SSH && record.to().equals(CgmesVersion.V3_0.toString()))
+                .flatMap(record -> record.entries().stream()).filter(entry -> entry.rule() == Rule.R6 && entry.kind() == EntryKind.WARNING)
+                .flatMap(entry -> entry.items().stream()).anyMatch(item -> item.object().equals(id) && sameNumber(item.after(), target));
     }
 
     private void varistor(ModelObject object) {

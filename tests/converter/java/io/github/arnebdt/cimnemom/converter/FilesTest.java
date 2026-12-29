@@ -48,7 +48,8 @@ class FilesTest {
     // The header
 
     @ParameterizedTest
-    @CsvSource({"2026-01-01T10:30:00, 2026-01-01T10:30:00Z", "2026-01-01T10:30:00.000, 2026-01-01T10:30:00.000Z", "2026-01-01T12:30:00+02:00, 2026-01-01T10:30Z",
+    @CsvSource({"2026-01-01T10:30:00, 2026-01-01T10:30:00Z", "2026-01-01T10:30:00.000, 2026-01-01T10:30:00.000Z", "2026-01-01T12:30:00+02:00, 2026-01-01T10:30:00Z", "2026-01-01T10:30, 2026-01-01T10:30:00Z",
+        "2026-01-01T12:30:15.5+02:00, 2026-01-01T10:30:15.500Z",
         "2026-01-01T10:30:00Z, 2026-01-01T10:30:00Z", "yesterday, yesterday"})
     void h12_aTimeWithoutAZoneIsInUtc(String time, String expected) {
         var next = convert(withHeader(V2, Cim.header("m", EQ2).replace("2026-01-01T10:30:00Z", time)), V3);
@@ -60,10 +61,11 @@ class FilesTest {
     void i8_anObjectWithTwoElementsGivesAWarning() {
         var twice = file(V2, ModelKind.TP, object("cim:TopologicalNode n"), object("about cim:TopologicalNode n", "cim:IdentifiedObject.name N"),
                 object("about cim:Terminal t"), object("about cim:Terminal t"));
-        var next = convert(twice, V3);
+        var equipment = file(V2, ModelKind.EQ, object("cim:Terminal t"));
+        var next = convert(twice, V3, equipment);
         assertThat(next.count(Rule.I8, EntryKind.WARNING)).isEqualTo(2);
         assertThat(next.value("n", "cim:IdentifiedObject.name")).isEqualTo("N");
-        assertThat(convert(file(V2, ModelKind.TP, object("cim:TopologicalNode n")), V3).count(Rule.I8, EntryKind.WARNING)).isZero();
+        assertThat(convert(file(V2, ModelKind.TP, object("cim:TopologicalNode n")), V3, equipment).count(Rule.I8, EntryKind.WARNING)).isZero();
     }
 
     @Test
@@ -130,9 +132,9 @@ class FilesTest {
         var uuid = "0A8C4B2E-1111-4111-8111-000000000001";
         var next = convert(withHeader(V2, Cim.header("m", EQ2), "<cim:Line rdf:ID=\"_" + uuid + "\"/><cim:Line rdf:ID=\"_Line-1\"/><cim:Line rdf:about=\"urn:uuid:"
                 + id("x") + "\"/>", "<cim:ACLineSegment rdf:ID=\"_s\"><cim:Equipment.EquipmentContainer rdf:resource=\"#_Line-1\"/></cim:ACLineSegment>"), V3);
-        assertThat(next.text()).contains("rdf:ID=\"_" + uuid + "\"").contains("rdf:about=\"#_" + id("x") + "\"").doesNotContain("Line-1");
+        assertThat(next.text()).contains("rdf:ID=\"_" + uuid + "\"").contains("rdf:ID=\"_" + id("x") + "\"").doesNotContain("Line-1");
         assertThat(next.count(Rule.I2, EntryKind.CHANGED)).isEqualTo(2);
-        assertThat(next.count(Rule.I3, EntryKind.CHANGED)).isEqualTo(1);
+        assertThat(next.count(Rule.I3, EntryKind.CHANGED)).isEqualTo(2);
         var changed = next.record().identifiers().entrySet().stream().filter(entry -> entry.getValue().equals("Line-1")).findFirst().orElseThrow().getKey();
         assertThat(Identifiers.isUuid(changed)).isTrue();
         assertThat(changed).isEqualTo(Identifiers.uuid("Line-1")).isNotEqualTo(Identifiers.uuid("line-1"));
@@ -242,5 +244,146 @@ class FilesTest {
         var back = convert(file, V2);
         assertThat(back.text()).contains("\"_" + id + "\"");
         assertThat(back(back.file(), V3, back.record()).text()).contains("rdf:ID=\"_" + id + "\"").contains(">" + id + "<");
+    }
+
+    /** The three forms of an identifier, for EQ files that use rdf:about for their objects. */
+    @ParameterizedTest
+    @ValueSource(strings = {"#_", "urn:uuid:", "_"})
+    void i3_anEqWithRdfAboutIsComplete(String form) {
+        String[] objects = {object("cim:EnergyConsumer c"), object("cim:Terminal t", "cim:Terminal.ConductingEquipment #c"),
+            object("cim:ACLineSegment l"), object("cim:Terminal l1", "cim:Terminal.ConductingEquipment #l")};
+        for (var version : CgmesVersion.values()) {
+            var normal = file(version, ModelKind.EQ, objects);
+            var other = Cim.index("EQ.xml", Cim.document(version, Cim.header("EQ", Cim.profile(version, ModelKind.EQ)), objects)
+                    .replace("rdf:ID=\"_", "rdf:about=\"" + form));
+            var next = convert(other, version.other());
+            assertThat(next.objects()).isEqualTo(convert(normal, version.other()).objects());
+            assertThat(next.text()).contains("rdf:ID").doesNotContain("rdf:about=\"#");
+            assertThat(next.count(Rule.I5, EntryKind.MISSING)).isZero();
+            var state = version == V2 ? file(V2, ModelKind.SSH, object("about cim:Terminal t", "cim:ACDCTerminal.connected false"))
+                    : file(V3, ModelKind.SSH, object("about cim:EnergyConsumer c", "cim:Equipment.inService false"));
+            var result = convert(state, version.other(), other);
+            assertThat(result.objects()).isEqualTo(convert(state, version.other(), normal).objects());
+            assertThat(version == V2 ? result.value("c", "cim:Equipment.inService") : result.value("t", "cim:ACDCTerminal.connected")).isEqualTo("false");
+        }
+    }
+
+    @Test
+    void i3_aReferenceWithoutANumberSignIsAnIdentifier() {
+        var line = "<cim:Line rdf:ID=\"_l\"><cim:Line.Region rdf:resource=\"%s\"/></cim:Line><cim:SubGeographicalRegion rdf:ID=\"_r\"/>";
+        var next = convert(withHeader(V2, Cim.header("m", EQ2), line.formatted("_r")), V3);
+        assertThat(next.value(Identifiers.uuid("l"), "cim:Line.Region")).isEqualTo(Identifiers.uuid("r"));
+        assertThat(next.count(Rule.I3, EntryKind.CHANGED)).isEqualTo(1);
+        assertThat(error(Cim.document(V2, Cim.header("m", EQ2), line.formatted("r")))).hasMessageContaining("Line.Region").hasMessageContaining("line ");
+    }
+
+    @Test
+    void i8_theValueOfALimitInASecondElementGoesToSsh() {
+        var equipment = file(V2, ModelKind.EQ, object("cim:CurrentLimit l", "cim:IdentifiedObject.name L"),
+                object("about cim:CurrentLimit l", "cim:CurrentLimit.value 600"), object("cim:EnergyConsumer c"),
+                object("cim:Terminal t", "cim:Terminal.ConductingEquipment #c"), object("about cim:Terminal t", "cim:ACDCTerminal.sequenceNumber 1"));
+        var state = convert(file(V2, ModelKind.SSH, object("about cim:Terminal t", "cim:ACDCTerminal.connected false")), V3, equipment);
+        assertThat(state.value("l", "cim:CurrentLimit.value")).isEqualTo("600");
+        assertThat(state.value("c", "cim:Equipment.inService")).isEqualTo("false");
+    }
+
+    @Test
+    void contentThatCimxmlDoesNotPermitStopsTheConversion() {
+        var header = Cim.header("m", EQ2);
+        assertThat(error(Cim.document(V2, header, "<cim:Line rdf:ID=\"_a\" cim:IdentifiedObject.description=\"important\"/>")))
+                .hasMessageContaining("IdentifiedObject.description").hasMessageContaining("cim:Line").hasMessageContaining("line ");
+        assertThat(error(Cim.document(V2, header, "<cim:Line rdf:ID=\"_a\" xml:lang=\"de\"/>"))).hasMessageContaining("lang");
+        assertThat(error(Cim.document(V2, header, "<cim:Line rdf:ID=\"_a\"><cim:Line.Region rdf:resource=\"#_b\">text</cim:Line.Region></cim:Line>")))
+                .hasMessageContaining("Line.Region");
+        Cim.index("test.xml", Cim.document(V2, header, "<cim:Line rdf:ID=\"_a\"><cim:Line.Region rdf:resource=\"#_b\">\n </cim:Line.Region></cim:Line>"));
+    }
+
+    @Test
+    void h3_eachForeignNamespaceHasAPrefix() {
+        var file = withHeader(V2, Cim.header("m", EQ2), "<Extra xmlns=\"http://example.org/x#\" rdf:ID=\"_e\"><note>hi</note></Extra>",
+                "<cim:Line rdf:ID=\"_" + id("l") + "\"><size xmlns=\"http://example.org/y#\">5</size></cim:Line>");
+        var next = convert(file, V3);
+        assertThat(next.value(Identifiers.uuid("e"), "http://example.org/x#note")).isEqualTo("hi");
+        assertThat(next.value("l", "http://example.org/y#size")).isEqualTo("5");
+        // The record contains an object from a namespace that the new file does not declare.
+        var without = Cim.index("EQ.xml", Cim.document(V3, "", object("cim:Line l")).replace("xmlns:own=\"http://example.org/own#\"", "")
+                .replace("<cim:Line", next.text().substring(next.text().indexOf("<md:FullModel"), next.text().indexOf("</md:FullModel>")) + "</md:FullModel><cim:Line"));
+        var changed = new ConversionRecord(next.record().file(), next.record().kind(), next.record().from(), next.record().to(), next.record().options(),
+                next.record().rules(), next.record().source(), next.record().target(), next.record().dependencies(), next.record().header(), next.record().entries(),
+                next.record().identifiers(), List.of(new ConversionRecord.Restore("new", "{http://example.org/z#}Thing", true, true,
+                        List.of(Property.text("{http://example.org/z#}note", "back")), List.of())));
+        assertThat(back(without, V2, changed).text()).contains(":note>back<");
+    }
+
+    @Test
+    void h3_theNodeOfTheBoundaryKeepsItsOwnStatements() {
+        var tpbd = Cim.index("TPBD.xml", Cim.document(V2, Cim.header("TPBD", Cim.profile(V2, ModelKind.TPBD)), object("cim:TopologicalNode n", "own:note hello"),
+                object("about cim:ConnectivityNode c", "cim:ConnectivityNode.TopologicalNode #n")).replace("xmlns:own", "xmlns:foo").replace("own:note", "foo:note"));
+        var topology = Cim.index("TP.xml", Cim.document(V2, Cim.header("TP", Cim.profile(V2, ModelKind.TP)), object("about cim:Terminal t",
+                "cim:Terminal.TopologicalNode #n")).replace(" xmlns:own=\"http://example.org/own#\"", ""));
+        var next = convert(topology, V3, tpbd, file(V2, ModelKind.EQ, object("cim:Terminal t")));
+        assertThat(next.value("n", "http://example.org/own#note")).isEqualTo("hello");
+    }
+
+    @Test
+    void aFileCanContainManyEntities() throws Exception {
+        var names = "<cim:IdentifiedObject.name>R &amp; D</cim:IdentifiedObject.name>".repeat(100_001);
+        var file = withHeader(V2, Cim.header("m", EQ2), "<cim:Line rdf:ID=\"_a\">" + names + "</cim:Line>");
+        var out = new ByteArrayOutputStream();
+        new CgmesConverter(Options.WORKING_DATA).convert(file, V3, Dependencies.NONE, out);
+        assertThat(out.toString(java.nio.charset.StandardCharsets.UTF_8).split(">R &amp; D<", -1)).hasSize(100_002);
+        // The protection against entities that a file defines does not depend on the limits of the parser.
+        var bomb = Cim.document(V2, Cim.header("m", EQ2), "<cim:Line rdf:ID=\"_a\"><cim:IdentifiedObject.name>&b;</cim:IdentifiedObject.name></cim:Line>")
+                .replace("<rdf:RDF", "<!DOCTYPE a [<!ENTITY a \"xxxxxxxxxx\"><!ENTITY b \"&a;&a;&a;\">]>\n<rdf:RDF");
+        assertThat(error(bomb)).hasMessageContaining("damaged");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://iec.ch/TC57/2012/CIM-schema-cim15#", "http://iec.ch/TC57/CIM101#", "http://entsoe.eu/CIM/SchemaExtension/3/2#"})
+    void h9_dataOfADifferentVersionOfCimStopsTheConversion(String namespace) {
+        var error = error(Cim.document(V2, Cim.header("m", EQ2), object("own:Line l", "own:note x")).replace("http://example.org/own#", namespace));
+        assertThat(error).hasMessageContaining(namespace);
+        assertThat(error.rule()).isEqualTo(Rule.H9);
+    }
+
+    /** The identifier of an EQ also depends on SSH. The caller must give it for the files that refer to EQ. */
+    @Test
+    void h10_theCallerCanGiveTheIdentifierOfEq() {
+        var equipment = file(V3, ModelKind.EQ, object("cim:EnergyConsumer c"));
+        var state = withHeader(V3, Cim.header("SSH", Cim.profile(V3, ModelKind.SSH), "EQ"));
+        var converter = new CgmesConverter(Options.WORKING_DATA);
+        var model = converter.targetModel(equipment, V2, Dependencies.of(state));
+        assertThat(convert(equipment, V2, state).record().target().model()).isEqualTo(model);
+
+        assertThat(convert(state, V2, equipment).count(Rule.H10, EntryKind.MISSING)).isEqualTo(1);
+        var result = convert(Options.WORKING_DATA, state, V2, new Dependencies(List.of(equipment), List.of(), java.util.Map.of(equipment.model(), model)));
+        assertThat(result.header().get("Model.DependentOn")).containsExactly(model);
+        assertThat(result.count(Rule.H10, EntryKind.MISSING)).isZero();
+        // To version 3.0 without nodes, the identifier depends only on EQ.
+        assertThat(convert(file(V2, ModelKind.SSH), V3, file(V2, ModelKind.EQ)).count(Rule.H10, EntryKind.MISSING)).isZero();
+    }
+
+    @Test
+    void h10_aDifferentLanguageIsAChange() {
+        var name = "<cim:IdentifiedObject.name>N</cim:IdentifiedObject.name>";
+        var file = withHeader(V2, Cim.header("m", EQ2), "<cim:Line rdf:ID=\"_l\">" + name + "</cim:Line>");
+        var next = convert(file, V3);
+        var changed = Cim.index("test.xml", next.text().replace(name, name.replace("name>N", "name xml:lang=\"de\">N")));
+        assertThat(back(changed, V2, next.record()).record().target().model()).isNotEqualTo(file.model());
+    }
+
+    @Test
+    void aDamagedRecordGivesAnError() throws Exception {
+        var next = convert(file(V2, ModelKind.EQ, object("cim:GeneratingUnit u", "cim:GeneratingUnit.initialP 41")), V3);
+        var out = new ByteArrayOutputStream();
+        RecordFile.write(List.of(next.record()), out);
+        var text = out.toString(java.nio.charset.StandardCharsets.UTF_8);
+        for (var wrong : List.of("{\"format\":\"cimnemom conversion record 1\",\"records\":[null]}", text.replace("\"kind\":\"EQ\",", ""),
+                text.replaceAll("\"identifiers\":\\{[^}]*}", "\"identifiers\":null"), text.replaceFirst("\"header\":\\[", "\"header\":[null,"),
+                text.replace("\"value\":\"41\",", ""))) {
+            assertThat(wrong).isNotEqualTo(text);
+            assertThatThrownBy(() -> RecordFile.read("record.json", new ByteArrayInputStream(wrong.getBytes()))).isInstanceOf(ConversionException.class)
+                    .hasMessageContaining("record.json");
+        }
     }
 }

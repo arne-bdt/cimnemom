@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.converter;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,11 +43,11 @@ final class EquipmentTo3 extends Rules {
 
     @Override
     void object(ModelObject object, Consumer<ModelObject> out) {
-        ModelObject extra = null;
+        var extra = new ArrayList<ModelObject>();
         switch (object.type) {
-            case "cim:CurrentLimit", "cim:VoltageLimit", "cim:ActivePowerLimit", "cim:ApparentPowerLimit" -> limit(object);
+            case "cim:CurrentLimit", "cim:VoltageLimit", "cim:ActivePowerLimit", "cim:ApparentPowerLimit" -> limit(object, extra);
             case "cim:OperationalLimitType" -> limitType(object);
-            case "cim:OperationalLimitSet" -> limitSet(object);
+            case "cim:OperationalLimitSet" -> limitSet(object, extra);
             case "cim:EnergySource" -> source(object);
             case "eu:EnergySchedulingType" -> object.type = "cim:EnergySchedulingType";
             case "cim:RatioTapChanger" -> ratioTapChanger(object);
@@ -89,17 +90,19 @@ final class EquipmentTo3 extends Rules {
         }
         if (Items.isA(object.type, "cim:TapChanger")) {
             neutralVoltage(object);
+            reactance(object);
         }
         if (Items.isA(object.type, "cim:RotatingMachine") && !object.has("cim:RotatingMachine.ratedS")) {
             notes.item(Rule.G4, EntryKind.MISSING, "A machine has no rated power", object.id, "cim:RotatingMachine.ratedS", null, null);
         }
         if (Items.isA(object.type, "cim:Equipment")) {
-            extra = equipmentObject(object);
+            var line = equipmentObject(object);
+            if (line != null) {
+                extra.add(line);
+            }
         }
         finish(object, out);
-        if (extra != null) {
-            finish(extra, out);
-        }
+        extra.forEach(other -> finish(other, out));
     }
 
     @Override
@@ -114,8 +117,26 @@ final class EquipmentTo3 extends Rules {
         }
     }
 
-    private void limit(ModelObject object) {
+    private void limit(ModelObject object, List<ModelObject> extra) {
         var value = object.value(object.type + ".value");
+        limitValue(object, value);
+        var set = own.limits.get(object.id).set();
+        for (var terminal : LimitSets.terminals(own, set).stream().skip(1).toList()) {
+            var copy = copy(object, terminal);
+            if (copy.has("cim:OperationalLimit.OperationalLimitSet")) {
+                copy.set("cim:OperationalLimit.OperationalLimitSet", expect(LimitSets.copy(set, terminal)));
+            }
+            extra.add(copy);
+        }
+    }
+
+    private ModelObject copy(ModelObject object, String terminal) {
+        var copy = new ModelObject(object.type, expect(LimitSets.copy(object.id, terminal)), object.defined, new ArrayList<>(object.properties));
+        copy.remove(MRID);
+        return copy;
+    }
+
+    private void limitValue(ModelObject object, String value) {
         if (value == null) {
             return;
         }
@@ -170,22 +191,25 @@ final class EquipmentTo3 extends Rules {
         }
     }
 
-    private void limitSet(ModelObject object) {
-        if (object.has("cim:OperationalLimitSet.Terminal")) {
+    private void limitSet(ModelObject object, List<ModelObject> extra) {
+        if (own.limitSets.get(object.id).terminal() != null) {
             return;
         }
-        var equipment = object.value("cim:OperationalLimitSet.Equipment");
-        var terminals = equipment == null ? List.<String>of() : terminalsOf(equipment);
+        var terminals = LimitSets.terminals(own, object.id);
         if (terminals.isEmpty()) {
             notes.item(Rule.L5, EntryKind.MISSING, "A limit set has no terminal", object.id, "cim:OperationalLimitSet.Terminal", null, null);
             return;
         }
-        var terminal = terminals.stream().filter(id -> "1".equals(terminal(id).number())).findFirst()
-                .orElse(terminals.stream().sorted().findFirst().orElseThrow());
-        object.object("cim:OperationalLimitSet.Terminal", terminal);
-        notes.item(Rule.L5, terminals.size() > 1 ? EntryKind.WARNING : EntryKind.ASSUMED,
-                terminals.size() > 1 ? "A limit set got the first of more than one terminal" : "A limit set got the terminal of its equipment",
-                object.id, "cim:OperationalLimitSet.Terminal", null, terminal);
+        object.object("cim:OperationalLimitSet.Terminal", terminals.getFirst());
+        notes.item(Rule.L5, EntryKind.ASSUMED, "A limit set got the terminal of its equipment", object.id, "cim:OperationalLimitSet.Terminal", null,
+                terminals.getFirst());
+        for (var terminal : terminals.subList(1, terminals.size())) {
+            var copy = copy(object, terminal);
+            copy.set("cim:OperationalLimitSet.Terminal", terminal);
+            extra.add(copy);
+            notes.item(Rule.L5, EntryKind.ADDED, "A limit set for complete equipment got a copy for each additional terminal", object.id,
+                    "cim:OperationalLimitSet.Terminal", null, terminal);
+        }
     }
 
     private void source(ModelObject object) {
@@ -255,6 +279,16 @@ final class EquipmentTo3 extends Rules {
         if (found != null && neutral != null && !sameNumber(neutral, found.ratedU())) {
             notes.item(Rule.R11, EntryKind.WARNING, "neutralU is not equal to the rated voltage of the transformer end", object.id,
                     "cim:TapChanger.neutralU", neutral, neutral);
+        }
+    }
+
+    /** The rule R15. */
+    private void reactance(ModelObject object) {
+        var name = object.type + ".xMin";
+        var found = own.ends.get(object.value("cim:PhaseTapChanger.TransformerEnd"));
+        if (found != null && found.x() != null && object.has(name) && !sameNumber(object.value(name), found.x())) {
+            notes.item(Rule.R15, EntryKind.WARNING, "xMin is different from x of the transformer end. Version 3.0 uses x, and version 2.4.15 does not tell which one",
+                    object.id, name, object.value(name), found.x());
         }
     }
 

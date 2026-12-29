@@ -44,6 +44,11 @@ final class Identifiers {
         return uuid("rule " + rule + " " + forVersion3(id));
     }
 
+    /** @return the identifier of an object that a rule makes from two different objects */
+    static String derived(Rule rule, String id, String other) {
+        return uuid("rule " + rule + " " + forVersion3(id) + " " + forVersion3(other));
+    }
+
     /** @return a UUID of version 5 */
     static String uuid(String name) {
         try {

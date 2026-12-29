@@ -104,7 +104,11 @@ final class ModelWriter {
             return name;
         }
         int end = name.indexOf('}');
-        return prefixes.get(name.substring(1, end)) + ":" + name.substring(end + 1);
+        var prefix = prefixes.get(name.substring(1, end));
+        if (prefix == null) {
+            throw new IllegalStateException("no prefix for " + name);
+        }
+        return prefix + ":" + name.substring(end + 1);
     }
 
     private void escape(String text, boolean attribute) throws IOException {

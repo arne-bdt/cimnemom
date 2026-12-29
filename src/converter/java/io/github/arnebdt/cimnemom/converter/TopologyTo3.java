@@ -20,14 +20,15 @@ final class TopologyTo3 extends Rules {
 
     @Override
     void start() {
+        needEquipment();
         if (nodes != null) {
-            if (equipmentFiles.isEmpty()) {
-                throw error(Rule.H15, "connectivity nodes for TP need EQ");
-            }
             nodes.findUsed();
         }
         if (check) {
             return;
+        }
+        if (boundaryTopologyFiles.isEmpty() && !own.topologicalNodes.keySet().containsAll(own.terminalNodes.values())) {
+            notes.fact(Rule.H15, EntryKind.WARNING, "No TPBD is given, but some terminals are at nodes that are not in TP. The output does not contain these nodes");
         }
         switches();
         controls();
@@ -64,7 +65,7 @@ final class TopologyTo3 extends Rules {
     private void switches() {
         for (var file : equipmentFiles) {
             file.equipment.forEach((id, equipment) -> {
-                if (!equipment.isSwitch() || equipment.retained() || stateFiles.stream().noneMatch(state -> "false".equals(state.open.get(id)))) {
+                if (!equipment.isSwitch() || equipment.retains() || stateFiles.stream().noneMatch(state -> ModelObject.isFalse(state.open.get(id)))) {
                     return;
                 }
                 if (terminalsOf(id).stream().map(own.terminalNodes::get).filter(java.util.Objects::nonNull).distinct().count() > 1) {
@@ -85,10 +86,19 @@ final class TopologyTo3 extends Rules {
     @Override
     void end(Consumer<ModelObject> out) {
         Set<String> used = new LinkedHashSet<>(own.terminalNodes.values());
+        var written = new java.util.HashMap<String, ModelObject>();
         for (var file : boundaryTopologyFiles) {
             file.nodeOf.forEach((node, topological) -> {
                 var origin = file.topologicalNodes.get(topological);
                 if (origin == null || !used.contains(topological) || own.topologicalNodes.containsKey(topological)) {
+                    return;
+                }
+                var earlier = written.putIfAbsent(topological, origin);
+                if (earlier != null) {
+                    if (!Restorer.sameStatements(earlier.properties, origin.properties)) {
+                        notes.item(Rule.B4, EntryKind.WARNING, "Two TPBD files have different values for one node. The converter uses the first file",
+                                topological, null, null, null);
+                    }
                     return;
                 }
                 var copy = origin.copy();

@@ -45,8 +45,25 @@ final class ModelObject {
         return get(name) != null;
     }
 
+    /** The rule M9: XML has two texts for each of the two values, and permits spaces. @return null for a different text */
+    static Boolean truth(String text) {
+        return switch (text == null ? "" : text.strip()) {
+            case "true", "1" -> Boolean.TRUE;
+            case "false", "0" -> Boolean.FALSE;
+            default -> null;
+        };
+    }
+
+    static boolean isFalse(String text) {
+        return Boolean.FALSE.equals(truth(text));
+    }
+
     boolean isTrue(String name) {
-        return "true".equals(value(name));
+        return Boolean.TRUE.equals(truth(value(name)));
+    }
+
+    boolean isFalseValue(String name) {
+        return isFalse(value(name));
     }
 
     ModelObject add(Property property) {

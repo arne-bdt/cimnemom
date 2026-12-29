@@ -20,6 +20,7 @@ final class TopologyTo2 extends Rules {
 
     @Override
     void start() {
+        needEquipment();
         for (var node : boundary) {
             var mine = own.nodeOf.get(node);
             if (mine == null) {
@@ -35,6 +36,11 @@ final class TopologyTo2 extends Rules {
         }
         if (check) {
             return;
+        }
+        if (boundaryFiles.isEmpty() && own.nodeOf.keySet().stream().anyMatch(node -> !own.defines(node)
+                && equipmentFiles.stream().noneMatch(file -> file.defines(node)))) {
+            notes.fact(Rule.H15, EntryKind.WARNING, "No EQBD is given, but TP refers to connectivity nodes that are not in EQ. "
+                    + "The topological nodes of the boundary stay in TP");
         }
         var missing = new ArrayList<String>();
         for (var file : equipmentFiles) {
@@ -52,9 +58,29 @@ final class TopologyTo2 extends Rules {
 
     private String node(String id) {
         var node = own.terminalNodes.get(id);
-        var terminal = node == null ? terminal(id) : null;
-        node = terminal == null || terminal.node() == null ? node : own.nodeOf.get(terminal.node());
+        var point = connectivityNode(id);
+        if (node == null && point != null) {
+            node = own.nodeOf.get(point);
+            if (node == null && !check && boundary.contains(point)) {
+                return expect(BoundaryTopologyTo2.anyNode(point, topologyFiles, records, identifiers));
+            }
+        }
         return node == null ? null : replaced.getOrDefault(node, node);
+    }
+
+    private String connectivityNode(String terminal) {
+        var found = terminal(terminal);
+        return found == null ? null : found.node();
+    }
+
+    /** Tells where the topological node of a terminal comes from. */
+    private void assumed(String terminal) {
+        if (own.nodeOf.containsKey(connectivityNode(terminal))) {
+            notes.fact(Rule.T1, EntryKind.ASSUMED, "The topological node of a terminal comes from its connectivity node");
+        } else {
+            notes.item(Rule.B5, EntryKind.ASSUMED, "TP contains no topological node for a terminal at a boundary point. The node is in the TPBD", terminal,
+                    TOPOLOGICAL_NODE, null, node(terminal));
+        }
     }
 
     @Override
@@ -77,7 +103,7 @@ final class TopologyTo2 extends Rules {
                 var node = node(object.id);
                 if (!object.has(TOPOLOGICAL_NODE) && node != null) {
                     object.object(TOPOLOGICAL_NODE, node);
-                    notes.fact(Rule.T1, EntryKind.ASSUMED, "The topological node of a terminal comes from its connectivity node");
+                    assumed(object.id);
                 } else if (node != null && !node.equals(object.value(TOPOLOGICAL_NODE))) {
                     object.set(TOPOLOGICAL_NODE, node);
                 }
@@ -94,7 +120,7 @@ final class TopologyTo2 extends Rules {
         for (var file : equipmentFiles) {
             file.terminals.forEach((id, terminal) -> {
                 if (terminal.type().equals("cim:Terminal") && !described.contains(id) && node(id) != null) {
-                    notes.fact(Rule.T1, EntryKind.ASSUMED, "The topological node of a terminal comes from its connectivity node");
+                    assumed(id);
                     finish(new ModelObject("cim:Terminal", id, false).object(TOPOLOGICAL_NODE, node(id)), out);
                 }
             });

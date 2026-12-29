@@ -112,4 +112,57 @@ class MainTest {
             assertThat(out).contains("Exit codes");
         }
     }
+
+    @Test
+    void eachFileThatIsNotInTheOutputHasALine() throws IOException {
+        var input = directory.resolve("input");
+        Files.createDirectories(input.resolve("sub"));
+        Files.copy(Path.of(TWO_AREAS, "BD_EQ.xml"), input.resolve("sub/BD_EQ.xml"));
+        Files.copy(Path.of(TWO_AREAS, "BD_EQ.xml"), input.resolve("sub/copy.xml"));
+        Files.writeString(input.resolve("note.txt"), "a note");
+        assertThat(run("convert", "--to", "3.0", "--output", path("first"), input.toString())).isEqualTo(Main.COMPLETE);
+        assertThat(names(directory.resolve("first"))).contains("BD_EQ.xml").hasSize(3);
+        assertThat(out).contains("Ignored: note.txt").contains("Ignored: copy.xml has the same content as BD_EQ.xml");
+
+        try (var zip = new ZipOutputStream(Files.newOutputStream(input.resolve("all.zip")))) {
+            for (var name : List.of("inner/more.zip", "readme.md")) {
+                zip.putNextEntry(new ZipEntry(name));
+            }
+        }
+        assertThat(run("convert", "--to", "3.0", "--output", path("second"), input.toString())).isEqualTo(Main.INCOMPLETE);
+        assertThat(out).contains("Not converted: all.zip/inner/more.zip").contains("Ignored: all.zip/readme.md");
+        assertThat(Files.readString(directory.resolve("second/conversion-report.txt"))).contains("Not converted: all.zip/inner/more.zip").contains("note.txt");
+    }
+
+    /** Some collections of Java have a different sequence in each process. Thus one process cannot find a dependency on it. */
+    @Test
+    void eachProcessGivesTheSameRecord() throws Exception {
+        var input = Files.createDirectory(directory.resolve("input"));
+        Files.writeString(input.resolve("EQ.xml"), Cim.document(Cim.V2, Cim.header("EQ", Cim.profile(Cim.V2, ModelKind.EQ)), Cim.object("cim:EnergySource e",
+                "cim:EnergySource.voltageMagnitude 110", "cim:EnergySource.voltageAngle 0", "cim:EnergySource.r 1", "cim:EnergySource.x0 1")));
+        Files.writeString(input.resolve("SSH.xml"), Cim.document(Cim.V2, Cim.header("SSH", Cim.profile(Cim.V2, ModelKind.SSH), "EQ"),
+                Cim.object("about cim:EnergySource e", "cim:EnergySource.activePower 5")));
+        var processes = new java.util.ArrayList<Process>();
+        for (int i = 0; i < 5; i++) {
+            for (var step : List.of("a", "b")) {
+                if (step.equals("b")) {
+                    processes.getLast().waitFor();
+                }
+                processes.add(new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx128m", "-cp",
+                        System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")), Main.class.getName(), "convert", "--to",
+                        step.equals("a") ? "3.0" : "2.4.15", "--output", path(step + i), step.equals("a") ? input.toString() : path("a" + i))
+                        .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start());
+            }
+        }
+        for (var process : processes) {
+            process.waitFor();
+        }
+        for (var step : List.of("a", "b")) {
+            for (var name : List.of("EQ.xml", "SSH.xml", "conversion-record.json", "conversion-report.txt")) {
+                for (int i = 1; i < 5; i++) {
+                    assertThat(directory.resolve(step + i).resolve(name)).hasSameBinaryContentAs(directory.resolve(step + "0").resolve(name));
+                }
+            }
+        }
+    }
 }

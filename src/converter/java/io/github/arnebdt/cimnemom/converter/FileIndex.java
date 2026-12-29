@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.LongStream;
 
 /**
  * The values of one file that the conversion of other files needs. It has the same form for both versions, and it never
@@ -25,7 +27,15 @@ import java.util.TreeSet;
 // [impl->dsn~conversion-files~1]
 public final class FileIndex {
     /** @param unit the generating unit of a machine */
-    record Equipment(String type, String container, String unit, boolean retained, boolean regulating) {
+    record Equipment(String type, String container, String unit, String retained, String regulation, String normalOpen) {
+        boolean retains() {
+            return !ModelObject.isFalse(retained);
+        }
+
+        boolean regulating() {
+            return Boolean.TRUE.equals(ModelObject.truth(regulation));
+        }
+
         boolean isSwitch() {
             return Items.isA(type, "cim:Switch");
         }
@@ -41,7 +51,11 @@ public final class FileIndex {
     record LimitSet(String equipment, String terminal) {
     }
 
-    record TransformerEnd(String terminal, String number, String ratedU) {
+    /** @param setPoint the voltage in kV that only version 2.4.15 uses (rule R6) */
+    record Compensator(String control, String setPoint) {
+    }
+
+    record TransformerEnd(String terminal, String number, String ratedU, String x) {
     }
 
     record Container(String type, String parent, String baseVoltage) {
@@ -49,6 +63,27 @@ public final class FileIndex {
 
     /** @param target the target value, if the file is an SSH */
     record Control(String mode, String terminal, String target, String multiplier) {
+    }
+
+    private static final Pattern OTHER_VERSION = Pattern.compile(
+            "\\{http://(iec\\.ch/TC57/(\\d{4}/CIM-schema-cim\\d+|CIM\\d+(-European)?)|entsoe\\.eu/CIM/SchemaExtension/[\\d/]+)#}");
+
+    /** A list of hash values that needs only eight bytes for each object. */
+    private static final class Hashes {
+        private long[] values = new long[64];
+        private int size;
+
+        void add(long value) {
+            if (size == values.length) {
+                values = Arrays.copyOf(values, size * 2);
+            }
+            values[size++] = value;
+        }
+
+        /** @return each value one time, in ascending order */
+        long[] sorted() {
+            return Arrays.stream(values, 0, size).sorted().distinct().toArray();
+        }
     }
 
     final Source source;
@@ -64,6 +99,10 @@ public final class FileIndex {
     final Set<String> names;
     /** The hash values of the identifiers that the file defines, in ascending order. */
     private final long[] defined;
+    /** The objects that the file defines, but only with rdf:about (rule I3). */
+    private final long[] onlyDescribed;
+    /** The objects of SSH and TP that a different file defines. */
+    private final long[] described;
 
     // EQ
     final Map<String, Equipment> equipment;
@@ -79,6 +118,7 @@ public final class FileIndex {
     final Map<String, Container> containers;
     final Map<String, String> baseVoltages;
     final Map<String, Control> controls;
+    final Map<String, Compensator> compensators;
     final Map<String, String> controlAreas;
     /** The base voltage of each line segment. */
     final Map<String, String> segmentVoltages;
@@ -115,11 +155,17 @@ public final class FileIndex {
         this.corrected = corrected;
         this.otherForms = otherForms;
         this.names = builder.names;
-        this.defined = Arrays.copyOf(builder.defined, builder.count);
-        Arrays.sort(this.defined);
-        this.repeated = builder.repeated();
+        var definitions = builder.defined.sorted();
+        this.onlyDescribed = Arrays.stream(builder.definitions.sorted()).filter(hash -> Arrays.binarySearch(definitions, hash) < 0).toArray();
+        this.defined = onlyDescribed.length == 0 ? definitions
+                : LongStream.concat(Arrays.stream(definitions), Arrays.stream(onlyDescribed)).sorted().toArray();
+        this.described = kind == ModelKind.SSH || kind == ModelKind.TP
+                ? Arrays.stream(builder.described.sorted()).filter(hash -> Arrays.binarySearch(defined, hash) < 0).toArray() : new long[0];
+        this.repeated = builder.defined.size + builder.described.size
+                - (int) LongStream.concat(Arrays.stream(definitions), Arrays.stream(builder.described.sorted())).distinct().count();
         this.equipment = builder.equipment;
         this.terminals = builder.terminals;
+        terminals.values().removeIf(terminal -> terminal.equipment() == null);
         this.terminalsOf = new HashMap<>();
         terminals.forEach((id, terminal) -> {
             if (terminal.equipment() != null) {
@@ -141,6 +187,7 @@ public final class FileIndex {
         this.containers = builder.containers;
         this.baseVoltages = builder.baseVoltages;
         this.controls = builder.controls;
+        this.compensators = builder.compensators;
         this.controlAreas = builder.controlAreas;
         this.segmentVoltages = builder.segmentVoltages;
         this.sources = builder.sources;
@@ -178,6 +225,7 @@ public final class FileIndex {
                 throw new ConversionException(Rule.H9, source.name(),
                         "the profile is from version " + version + ", but the data uses the namespace of version " + version.other());
             }
+            version(builder.names, version, source.name());
             var parts = new TreeSet<String>();
             profiles.forEach(profile -> parts.add(profile.part()));
             return new FileIndex(builder, source, version, profiles.iterator().next().kind(), parts,
@@ -185,6 +233,16 @@ public final class FileIndex {
                     reader.corrected, reader.otherForms);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** Data of a different version of CIM would otherwise be unknown data, and the output would be almost empty. */
+    private static void version(Set<String> names, CgmesVersion version, String file) {
+        for (var name : names) {
+            if (name.startsWith("{") && OTHER_VERSION.matcher(name).lookingAt()) {
+                throw new ConversionException(Rule.H9, file, "the profile is from version " + version + ", but the data uses the namespace "
+                        + name.substring(1, name.indexOf('}')));
+            }
         }
     }
 
@@ -196,6 +254,24 @@ public final class FileIndex {
     /** @return true if the file defines an object with this identifier */
     boolean defines(String id) {
         return Arrays.binarySearch(defined, Hash.of(id)) >= 0;
+    }
+
+    /** @return true if the file defines the object, but does not contain it with rdf:ID */
+    boolean onlyDescribes(String id) {
+        return onlyDescribed.length > 0 && Arrays.binarySearch(onlyDescribed, Hash.of(id)) >= 0;
+    }
+
+    int onlyDescribed() {
+        return onlyDescribed.length;
+    }
+
+    boolean describesObjects() {
+        return described.length > 0;
+    }
+
+    /** @return true if one or more objects that the other file describes are in this file */
+    boolean definesObjectOf(FileIndex other) {
+        return Arrays.stream(other.described).anyMatch(hash -> Arrays.binarySearch(defined, hash) >= 0);
     }
 
     public String name() {
@@ -223,6 +299,11 @@ public final class FileIndex {
         return header.value(Header.SCENARIO_TIME);
     }
 
+    /** @return the scenario time in one form, so that two files are comparable */
+    String time() {
+        return HeaderRules.comparable(scenarioTime());
+    }
+
     /** @return the identifiers of the models that this model names in Model.DependentOn */
     public List<String> dependentOn() {
         return header.values(Header.DEPENDENT_ON);
@@ -237,10 +318,10 @@ public final class FileIndex {
         private final String file;
         private Header header;
         private final Set<String> names = new HashSet<>();
-        private long[] defined = new long[64];
-        private int count;
-        private long[] described = new long[64];
-        private int describedCount;
+        /** The objects with rdf:ID, all objects with rdf:about, and those of them that this kind of file defines. */
+        private final Hashes defined = new Hashes();
+        private final Hashes described = new Hashes();
+        private final Hashes definitions = new Hashes();
         private final Map<String, Equipment> equipment = new LinkedHashMap<>();
         private final Map<String, Terminal> terminals = new LinkedHashMap<>();
         private final Map<String, Limit> limits = new LinkedHashMap<>();
@@ -250,6 +331,7 @@ public final class FileIndex {
         private final Map<String, Container> containers = new HashMap<>();
         private final Map<String, String> baseVoltages = new LinkedHashMap<>();
         private final Map<String, Control> controls = new HashMap<>();
+        private final Map<String, Compensator> compensators = new LinkedHashMap<>();
         private final Map<String, String> controlAreas = new HashMap<>();
         private final Map<String, String> segmentVoltages = new HashMap<>();
         private final Map<String, List<Property>> sources = new LinkedHashMap<>();
@@ -266,6 +348,8 @@ public final class FileIndex {
         private final Map<String, String> limitValues = new LinkedHashMap<>();
         private final Map<String, String> open = new HashMap<>();
         private boolean boundary;
+        /** true for EQ and EQBD. They define all their objects. */
+        private boolean equipmentFile;
 
         Builder(String file) {
             this.file = file;
@@ -279,22 +363,10 @@ public final class FileIndex {
         @Override
         public void header(Header header) {
             this.header = header;
-            boundary = header.values(Header.PROFILE).stream().anyMatch(iri -> iri.contains("EquipmentBoundary"));
             // An unknown profile gives an error before the program reads a large file.
-            ModelKind.of(header, file);
-        }
-
-        private int repeated() {
-            var all = Arrays.copyOf(defined, count + describedCount);
-            System.arraycopy(described, 0, all, count, describedCount);
-            Arrays.sort(all);
-            int result = 0;
-            for (int i = 1; i < all.length; i++) {
-                if (all[i] == all[i - 1]) {
-                    result++;
-                }
-            }
-            return result;
+            var kind = ModelKind.of(header, file).iterator().next().kind();
+            boundary = kind == ModelKind.EQBD;
+            equipmentFile = boundary || kind == ModelKind.EQ;
         }
 
         @Override
@@ -307,16 +379,14 @@ public final class FileIndex {
                     names.add(property.value());
                 }
             }
+            long hash = Hash.of(object.id);
             if (object.defined) {
-                if (count == defined.length) {
-                    defined = Arrays.copyOf(defined, count * 2);
-                }
-                defined[count++] = Hash.of(object.id);
+                defined.add(hash);
             } else {
-                if (describedCount == described.length) {
-                    described = Arrays.copyOf(described, describedCount * 2);
+                described.add(hash);
+                if (equipmentFile || type.equals("cim:TopologicalNode") || type.equals("cim:DCTopologicalNode")) {
+                    definitions.add(hash);
                 }
-                described[describedCount++] = Hash.of(object.id);
             }
             if (Items.isA(type, "cim:OperationalLimit")) {
                 limit(object);
@@ -331,10 +401,12 @@ public final class FileIndex {
 
         private void limit(ModelObject object) {
             var type = object.type;
-            if (object.defined || object.has("cim:OperationalLimit.OperationalLimitSet")) {
+            if (equipmentFile || object.defined || object.has("cim:OperationalLimit.OperationalLimitSet")) {
                 var value = object.value(type + ".normalValue");
-                limits.put(object.id, new Limit(type, value == null ? object.value(type + ".value") : value,
-                        object.value("cim:OperationalLimit.OperationalLimitSet"), object.value("cim:OperationalLimit.OperationalLimitType")));
+                limits.merge(object.id, new Limit(type, value == null ? object.value(type + ".value") : value,
+                        object.value("cim:OperationalLimit.OperationalLimitSet"), object.value("cim:OperationalLimit.OperationalLimitType")),
+                        (one, two) -> new Limit(one.type(), either(one.value(), two.value()), either(one.set(), two.set()),
+                                either(one.limitType(), two.limitType())));
             } else if (object.has(type + ".value")) {
                 limitValues.put(object.id, object.value(type + ".value"));
             }
@@ -345,11 +417,12 @@ public final class FileIndex {
             for (var name : List.of("cim:DCTerminal.DCConductingEquipment", "cim:ACDCConverterDCTerminal.DCConductingEquipment")) {
                 equipment = equipment == null ? object.value(name) : equipment;
             }
-            if (equipment != null) {
-                terminals.put(object.id, new Terminal(object.type, equipment, object.value("cim:Terminal.ConnectivityNode"),
-                        object.value("cim:ACDCTerminal.sequenceNumber")));
+            if (equipmentFile || equipment != null) {
+                terminals.merge(object.id, new Terminal(object.type, equipment, object.value("cim:Terminal.ConnectivityNode"),
+                        object.value("cim:ACDCTerminal.sequenceNumber")), (one, two) -> new Terminal(one.type(), either(one.equipment(), two.equipment()),
+                        either(one.node(), two.node()), either(one.number(), two.number())));
             }
-            if ("false".equals(object.value("cim:ACDCTerminal.connected"))) {
+            if (object.isFalseValue(Rules.CONNECTED)) {
                 disconnected.add(object.id);
             }
             var node = object.value("cim:Terminal.TopologicalNode");
@@ -359,15 +432,22 @@ public final class FileIndex {
         }
 
         private void equipment(ModelObject object) {
-            if (object.defined) {
-                equipment.put(object.id, new Equipment(object.type, object.value("cim:Equipment.EquipmentContainer"),
-                        object.value("cim:RotatingMachine.GeneratingUnit"), !"false".equals(object.value("cim:Switch.retained")),
-                        object.isTrue("cim:EquivalentInjection.regulationCapability")));
+            if (equipmentFile) {
+                equipment.merge(object.id, new Equipment(object.type, object.value("cim:Equipment.EquipmentContainer"),
+                        object.value("cim:RotatingMachine.GeneratingUnit"), object.value("cim:Switch.retained"),
+                        object.value("cim:EquivalentInjection.regulationCapability"), object.value("cim:Switch.normalOpen")),
+                        (one, two) -> new Equipment(one.type(), either(one.container(), two.container()), either(one.unit(), two.unit()),
+                                either(one.retained(), two.retained()), either(one.regulation(), two.regulation()), either(one.normalOpen(), two.normalOpen())));
+                if (object.type.equals("cim:StaticVarCompensator")) {
+                    compensators.merge(object.id, new Compensator(object.value("cim:RegulatingCondEq.RegulatingControl"),
+                            object.value("cim:StaticVarCompensator.voltageSetPoint")),
+                            (one, two) -> new Compensator(either(one.control(), two.control()), either(one.setPoint(), two.setPoint())));
+                }
             }
             if (object.type.equals("cim:ACLineSegment") && object.has("cim:ConductingEquipment.BaseVoltage")) {
                 segmentVoltages.put(object.id, object.value("cim:ConductingEquipment.BaseVoltage"));
             }
-            if ("false".equals(object.value("cim:Equipment.inService"))) {
+            if (object.isFalseValue(Rules.IN_SERVICE)) {
                 outOfService.add(object.id);
             }
             var power = object.value("cim:RotatingMachine.p");
@@ -386,10 +466,15 @@ public final class FileIndex {
             }
         }
 
+        private static String either(String one, String two) {
+            return one == null ? two : one;
+        }
+
         private void other(ModelObject object) {
             switch (object.type) {
-                case "cim:OperationalLimitSet" -> limitSets.put(object.id, new LimitSet(object.value("cim:OperationalLimitSet.Equipment"),
-                        object.value("cim:OperationalLimitSet.Terminal")));
+                case "cim:OperationalLimitSet" -> limitSets.merge(object.id, new LimitSet(object.value("cim:OperationalLimitSet.Equipment"),
+                        object.value("cim:OperationalLimitSet.Terminal")),
+                        (one, two) -> new LimitSet(either(one.equipment(), two.equipment()), either(one.terminal(), two.terminal())));
                 case "cim:OperationalLimitType" -> {
                     var kind = object.value("eu:OperationalLimitType.kind");
                     kind = kind == null ? object.value("eu:OperationalLimitType.limitType") : kind;
@@ -398,7 +483,8 @@ public final class FileIndex {
                     }
                 }
                 case "cim:PowerTransformerEnd" -> ends.put(object.id, new TransformerEnd(object.value("cim:TransformerEnd.Terminal"),
-                        object.value("cim:TransformerEnd.endNumber"), object.value("cim:PowerTransformerEnd.ratedU")));
+                        object.value("cim:TransformerEnd.endNumber"), object.value("cim:PowerTransformerEnd.ratedU"),
+                        object.value("cim:PowerTransformerEnd.x")));
                 case "cim:VoltageLevel", "cim:Bay", "cim:Substation" -> {
                     containers.put(object.id, new Container(object.type, switch (object.type) {
                         case "cim:Bay" -> object.value("cim:Bay.VoltageLevel");
@@ -418,7 +504,7 @@ public final class FileIndex {
                 case "cim:ConnectivityNode" -> {
                     if (boundary) {
                         boundaryNodes.put(object.id, object.copy());
-                    } else if (object.defined) {
+                    } else if (equipmentFile) {
                         connectivityNodes.add(object.id);
                     }
                     var node = object.value("cim:ConnectivityNode.TopologicalNode");

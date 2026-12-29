@@ -16,9 +16,7 @@ final class StateTo2 extends Rules {
 
     @Override
     void start() {
-        if (equipmentFiles.isEmpty()) {
-            throw error(Rule.H15, "the conversion of SSH to version 2.4.15 needs EQ");
-        }
+        needEquipment();
         if (!check) {
             EquipmentTo2.examine(own);
         }
@@ -61,7 +59,7 @@ final class StateTo2 extends Rules {
             equipment(object);
         }
         if (Items.isA(object.type, "cim:ACDCTerminal")) {
-            if (disconnected.remove(object.id) && !"false".equals(object.value(CONNECTED))) {
+            if (disconnected.remove(object.id) && !object.isFalseValue(CONNECTED)) {
                 notes.item(Rule.E1, EntryKind.CHANGED, "A terminal is disconnected, because its equipment is out of service", object.id, CONNECTED,
                         object.value(CONNECTED), "false");
                 object.set(CONNECTED, "false");
@@ -93,15 +91,15 @@ final class StateTo2 extends Rules {
             notes.fact(Rule.E1, EntryKind.CHANGED, "inService is not in version 2.4.15. The terminals and switches show the state");
         }
         if (Items.isA(object.type, "cim:Switch")) {
-            if ("false".equals(service) && !object.isTrue(OPEN)) {
+            if (ModelObject.isFalse(service) && !object.isTrue(OPEN)) {
                 notes.item(Rule.E3, EntryKind.CHANGED, "A switch that is out of service is open", object.id, OPEN, object.value(OPEN), "true");
                 object.set(OPEN, "true");
             }
-            if (object.isTrue("cim:Switch.locked")) {
-                notes.item(Rule.E4, EntryKind.LOST, "A locked switch is open, and version 2.4.15 does not show the lock", object.id, "cim:Switch.locked", "true", null);
+            if (object.isTrue(LOCKED)) {
+                notes.item(Rule.E4, EntryKind.LOST, "A locked switch is open, and version 2.4.15 does not show the lock", object.id, LOCKED, "true", null);
                 object.set(OPEN, "true");
             }
-            object.remove("cim:Switch.locked");
+            object.remove(LOCKED);
         }
         if (EquipmentTo2.REPLACED.containsKey(object.type)) {
             object.type = EquipmentTo2.REPLACED.get(object.type);

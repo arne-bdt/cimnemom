@@ -133,7 +133,7 @@ class EquipmentRulesTest {
     }
 
     @Test
-    void l5_aLimitSetGetsTheFirstTerminal() {
+    void l5_aLimitSetGetsItsTerminals() {
         var file = eq(V2, object("cim:Junction j"), object("cim:Terminal t2", "cim:Terminal.ConductingEquipment #j", "cim:ACDCTerminal.sequenceNumber 2"),
                 object("cim:Terminal t1", "cim:Terminal.ConductingEquipment #j", "cim:ACDCTerminal.sequenceNumber 1"),
                 object("cim:OperationalLimitSet s", "cim:OperationalLimitSet.Equipment #j"), object("cim:OperationalLimitSet empty"),
@@ -142,7 +142,8 @@ class EquipmentRulesTest {
                 object("cim:OperationalLimitType patl", "eu:OperationalLimitType.limitType eu:LimitTypeKind.patl"));
         var next = convert(file, V3);
         assertThat(next.value("s", "cim:OperationalLimitSet.Terminal")).isEqualTo(id("t1"));
-        assertThat(next.count(Rule.L5, EntryKind.WARNING)).isEqualTo(1);
+        assertThat(next.value(LimitSets.copy(id("s"), id("t2")), "cim:OperationalLimitSet.Terminal")).isEqualTo(id("t2"));
+        assertThat(next.count(Rule.L5, EntryKind.ADDED)).isEqualTo(1);
         assertThat(next.count(Rule.L5, EntryKind.MISSING)).isEqualTo(1);
         assertThat(next.value("high", "cim:OperationalLimitType.direction")).isEqualTo("cim:OperationalLimitDirectionKind.high");
         assertThat(next.value("low", "cim:OperationalLimitType.direction")).isEqualTo("cim:OperationalLimitDirectionKind.low");
@@ -476,5 +477,114 @@ class EquipmentRulesTest {
         var next = convert(eq(V2, object("cim:Line l", "cim:Line.Region #nobody")), V3);
         assertThat(next.value("l", "cim:Line.Region")).isEqualTo(id("nobody"));
         assertThat(next.count(Rule.I5, EntryKind.MISSING)).isEqualTo(1);
+    }
+
+    private static final FileIndex COMPLETE_LINE = eq(V2, object("cim:ACLineSegment line"), object("cim:Terminal t1", "cim:Terminal.ConductingEquipment #line",
+            "cim:ACDCTerminal.sequenceNumber 1"), object("cim:Terminal t2", "cim:Terminal.ConductingEquipment #line", "cim:ACDCTerminal.sequenceNumber 2"),
+            object("cim:OperationalLimitSet s", "cim:OperationalLimitSet.Equipment #line"),
+            object("cim:OperationalLimitType p", "eu:OperationalLimitType.limitType eu:LimitTypeKind.patl", "cim:OperationalLimitType.direction "
+                    + "cim:OperationalLimitDirectionKind.absoluteValue"),
+            object(LIMIT + " l", LIMIT + ".value 600", "cim:OperationalLimit.OperationalLimitSet #s", "cim:OperationalLimit.OperationalLimitType #p"));
+
+    @Test
+    void l5_aLimitOfCompleteEquipmentAppliesToEachTerminal() {
+        var set = LimitSets.copy(id("s"), id("t2"));
+        var limit = LimitSets.copy(id("l"), id("t2"));
+        var next = convert(COMPLETE_LINE, V3);
+        assertThat(next.value("s", "cim:OperationalLimitSet.Terminal")).isEqualTo(id("t1"));
+        assertThat(next.value(set, "cim:OperationalLimitSet.Terminal")).isEqualTo(id("t2"));
+        assertThat(next.value(set, "cim:OperationalLimitSet.Equipment")).isEqualTo(id("line"));
+        assertThat(next.value(limit, "cim:OperationalLimit.OperationalLimitSet")).isEqualTo(set);
+        assertThat(next.value(limit, LIMIT + ".normalValue")).isEqualTo("600");
+        assertThat(next.value(limit, "cim:IdentifiedObject.mRID")).isEqualTo(limit);
+        assertThat(next.count(Rule.I5, EntryKind.MISSING)).isZero();
+        var state = convert(ssh(V2), V3, COMPLETE_LINE);
+        assertThat(state.value("l", LIMIT + ".value")).isEqualTo("600");
+        assertThat(state.value(limit, LIMIT + ".value")).isEqualTo("600");
+        // Also without the record, the limit set is again for the complete line.
+        assertThat(convert(next.file(), V2, state.file()).objects()).isEqualTo(originals(COMPLETE_LINE));
+        assertThat(convert(state.file(), V2, next.file()).objects()).isEqualTo(java.util.Map.of());
+        sameAfterBothWays(COMPLETE_LINE);
+        // Version 3.0 is the same after both ways, too.
+        var old = convert(next.file(), V2, state.file());
+        assertThat(back(old.file(), V3, old.record()).objects()).isEqualTo(next.objects());
+    }
+
+    @Test
+    void l5_aDifferentLimitAtOneTerminalStays() {
+        var next = convert(COMPLETE_LINE, V3);
+        var limit = LimitSets.copy(id("l"), id("t2"));
+        var state = convert(ssh(V2), V3, COMPLETE_LINE);
+        var changed = Cim.index("SSH.xml", state.text().replaceAll("(?s)(" + limit + "\">.*?<" + LIMIT + ".value>)600", "$1450"));
+        var back = back(next.file(), V2, next.record(), changed);
+        assertThat(back.value("l", LIMIT + ".value")).isEqualTo("600");
+        assertThat(back.value("s", "cim:OperationalLimitSet.Terminal")).isEqualTo(id("t1"));
+        assertThat(back.value(limit, LIMIT + ".value")).isEqualTo("450");
+        assertThat(back.value(LimitSets.copy(id("s"), id("t2")), "cim:OperationalLimitSet.Terminal")).isEqualTo(id("t2"));
+        assertThat(back.count(Rule.L5, EntryKind.WARNING)).isEqualTo(1);
+    }
+
+    private static final String POINT = "cim:StaticVarCompensator.voltageSetPoint";
+
+    private static FileIndex compensator(String mode) {
+        return eq(V2, object("cim:RegulatingControl c", "cim:RegulatingControl.mode cim:RegulatingControlModeKind." + mode),
+                object("cim:StaticVarCompensator s", "cim:RegulatingCondEq.RegulatingControl #c", POINT + " 110",
+                        "cim:StaticVarCompensator.sVCControlMode cim:SVCControlMode.voltage", "cim:StaticVarCompensator.slope 0"));
+    }
+
+    private static FileIndex target(CgmesVersion version, String value) {
+        return ssh(version, object("about cim:RegulatingControl c", "cim:RegulatingControl.targetValue " + value,
+                "cim:RegulatingControl.targetValueUnitMultiplier cim:UnitMultiplier.k"));
+    }
+
+    @Test
+    void r6_aNewTargetIsAlsoTheSetPointOfTheCompensator() {
+        var next = convert(compensator("voltage"), V3);
+        for (var records : List.of(List.<ConversionRecord>of(), List.of(next.record()))) {
+            var back = convert(Options.WORKING_DATA, next.file(), V2, Dependencies.of(target(V3, "113")).with(records));
+            assertThat(back.value("s", POINT)).isEqualTo("113");
+            assertThat(back.count(Rule.R6, EntryKind.CHANGED)).isEqualTo(1);
+        }
+        assertThat(back(next.file(), V2, next.record(), target(V3, "110.0")).value("s", POINT)).isEqualTo("110");
+    }
+
+    @Test
+    void r6_aSetPointThatWasAlwaysDifferentStays() {
+        var next = convert(compensator("voltage"), V3);
+        var state = convert(target(V2, "112"), V3, compensator("voltage"));
+        assertThat(state.count(Rule.R6, EntryKind.WARNING)).isEqualTo(1);
+        var records = List.of(next.record(), state.record());
+        var back = convert(Options.WORKING_DATA, next.file(), V2, Dependencies.of(state.file()).with(records));
+        assertThat(back.value("s", POINT)).isEqualTo("110");
+        assertThat(back.count(Rule.R6, EntryKind.WARNING)).isEqualTo(1);
+        var changed = convert(Options.WORKING_DATA, next.file(), V2, Dependencies.of(target(V3, "113")).with(records));
+        assertThat(changed.value("s", POINT)).isEqualTo("113");
+    }
+
+    @Test
+    void r6_theModeOfTheControlIsTheModeOfTheCompensator() {
+        var next = convert(compensator("voltage"), V3);
+        var changed = Cim.index("EQ.xml", next.text().replace("RegulatingControlModeKind.voltage", "RegulatingControlModeKind.reactivePower"));
+        var name = "cim:StaticVarCompensator.sVCControlMode";
+        assertThat(back(changed, V2, next.record()).value("s", name)).isEqualTo("cim:SVCControlMode.reactivePower");
+        // An original difference returns, if nobody changed the control.
+        sameAfterBothWays(compensator("reactivePower"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Linear, 20, 1", "NonLinear, 20, 1", "Linear, 14.50, 0"})
+    void r15_xMinMustAgreeWithTheTransformerEnd(String type, String value, int warnings) {
+        var next = convert(eq(V2, object("cim:PowerTransformerEnd e", "cim:PowerTransformerEnd.x 14.5"), object("cim:PhaseTapChanger" + type + " p",
+                "cim:PhaseTapChanger.TransformerEnd #e", "cim:PhaseTapChanger" + type + ".xMin " + value)), V3);
+        assertThat(next.value("p", "cim:PhaseTapChanger" + type + ".xMin")).isEqualTo(value);
+        assertThat(next.count(Rule.R15, EntryKind.WARNING)).isEqualTo(warnings);
+    }
+
+    @Test
+    void p3_aNegativeAngleGivesAWarning() {
+        var file = eq(V2, object("cim:EnergySource e", "cim:EnergySource.voltageMagnitude 110", "cim:EnergySource.voltageAngle -0.1"));
+        var state = convert(ssh(V2), V3, file);
+        assertThat(state.value("e", "cim:EnergySource.voltageAngle")).isEqualTo("-0.1");
+        assertThat(state.count(Rule.P3, EntryKind.WARNING)).isEqualTo(1);
     }
 }

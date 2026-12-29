@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
+import java.util.Objects;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.MapperFeature;
@@ -41,7 +42,27 @@ public final class RecordFile {
         if (content == null || !FORMAT.equals(content.format()) || content.records() == null) {
             throw new ConversionException(null, name, "the file is not a conversion record, or a different version wrote it");
         }
+        if (!content.records().stream().allMatch(RecordFile::isComplete)) {
+            throw new ConversionException(null, name, "the conversion record is damaged: a value is missing");
+        }
         return content.records();
+    }
+
+    private static boolean isComplete(ConversionRecord record) {
+        return record != null && record.file() != null && record.kind() != null && record.from() != null && record.to() != null && record.options() != null
+                && record.source() != null && record.source().model() != null && (record.target() == null || record.target().model() != null)
+                && record.dependencies() != null && record.dependencies().stream().noneMatch(Objects::isNull)
+                && areComplete(record.header())
+                && record.entries() != null && record.entries().stream().allMatch(entry -> entry != null && entry.rule() != null && entry.kind() != null
+                        && entry.message() != null && entry.items() != null && entry.items().stream().allMatch(item -> item != null && item.object() != null))
+                && record.identifiers() != null && record.identifiers().values().stream().noneMatch(Objects::isNull)
+                && record.restore() != null && record.restore().stream().allMatch(entry -> entry != null && entry.object() != null
+                        && (entry.type() != null || !entry.absent()) && areComplete(entry.original()) && areComplete(entry.computed()));
+    }
+
+    private static boolean areComplete(List<Property> properties) {
+        return properties != null && properties.stream().allMatch(property -> property != null && property.name() != null && property.kind() != null
+                && property.value() != null);
     }
 
     /** @return the text for people: for each file, first what is lost */

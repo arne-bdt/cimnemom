@@ -32,7 +32,8 @@ public final class Main {
               report FILE   print a conversion record as text
               help          print this text
 
-            FILE is a CIMXML file, a ZIP file or a directory. VERSION is 2.4.15 or 3.0.
+            FILE is a CIMXML file, a ZIP file or a directory with all its subdirectories.
+            VERSION is 2.4.15 or 3.0.
             --output  a directory that is new or empty. It also gets the files
                       conversion-record.json and conversion-report.txt
             --nodes   add connectivity nodes, for files in version 3.0 that go to others
@@ -40,7 +41,8 @@ public final class Main {
                       identifiers and values
 
             Exit codes: 0 all files are converted. 1 an error, and no output. 2 wrong arguments.
-            3 the output is complete, but some files have a profile without rules, for example SV.
+            3 the output is complete, but some models are not in it: files with a profile without
+            rules, for example SV, or a ZIP file in a ZIP file.
             """;
 
     private Main() {
@@ -156,8 +158,10 @@ public final class Main {
         var part = Files.createDirectory(output.resolveSibling("." + output.getFileName() + "-" + ProcessHandle.current().pid()));
         try {
             var sources = new ArrayList<Source>();
+            var ignored = new ArrayList<String>();
+            var nested = new ArrayList<String>();
             for (var input : inputs) {
-                add(input, sources, archives);
+                add(input, sources, archives, ignored, nested);
             }
             if (sources.isEmpty()) {
                 throw new IOException("the input contains no XML file");
@@ -168,13 +172,16 @@ public final class Main {
             try (var stream = new BufferedOutputStream(Files.newOutputStream(part.resolve(RECORD)))) {
                 RecordFile.write(result.records(), stream);
             }
-            var text = new StringBuilder(RecordFile.text(result.records()));
-            result.skipped().forEach((name, reason) -> text.append("Not converted: ").append(reason).append('\n'));
-            Files.writeString(part.resolve(REPORT), text);
+            var others = new ArrayList<String>();
+            result.skipped().forEach((name, reason) -> others.add("Not converted: " + reason));
+            nested.forEach(name -> others.add("Not converted: " + name + " is a ZIP file in a ZIP file"));
+            result.copies().forEach((name, same) -> others.add("Ignored: " + name + " has the same content as " + same));
+            ignored.forEach(name -> others.add("Ignored: " + name + " is not an XML file"));
+            Files.writeString(part.resolve(REPORT), RecordFile.text(result.records()) + String.join("", others.stream().map(line -> line + "\n").toList()));
             Files.deleteIfExists(output);
             Files.move(part, output);
-            summary(result, output, out);
-            return result.skipped().isEmpty() ? COMPLETE : INCOMPLETE;
+            summary(result, others, output, out);
+            return result.skipped().isEmpty() && nested.isEmpty() ? COMPLETE : INCOMPLETE;
         } finally {
             for (var archive : archives) {
                 archive.close();
@@ -183,7 +190,7 @@ public final class Main {
         }
     }
 
-    private static void summary(Delivery.Result result, Path output, PrintStream out) {
+    private static void summary(Delivery.Result result, List<String> others, Path output, PrintStream out) {
         for (var record : result.records()) {
             var counts = new ArrayList<String>();
             for (var kind : List.of(EntryKind.LOST, EntryKind.MISSING, EntryKind.UNKNOWN, EntryKind.UNSUPPORTED, EntryKind.WARNING, EntryKind.ASSUMED)) {
@@ -193,18 +200,24 @@ public final class Main {
             }
             out.println(record.kind() + " " + record.file() + ": " + (counts.isEmpty() ? "no remarks" : String.join(", ", counts)));
         }
-        result.skipped().forEach((name, reason) -> out.println("Not converted: " + reason));
+        others.forEach(out::println);
         out.println("The details are in " + output.resolve(REPORT));
     }
 
-    private static void add(Path input, List<Source> sources, List<ZipFile> archives) throws IOException {
+    /**
+     * @param ignored the files that are no XML files
+     * @param nested  the ZIP files in a ZIP file. They can contain models, but the command does not read them
+     */
+    private static void add(Path input, List<Source> sources, List<ZipFile> archives, List<String> ignored, List<String> nested) throws IOException {
         var name = input.getFileName() == null ? "" : input.getFileName().toString().toLowerCase(Locale.ROOT);
         if (Files.isDirectory(input)) {
-            try (var list = Files.list(input)) {
-                for (var file : list.sorted().toList()) {
+            try (var list = Files.walk(input)) {
+                for (var file : list.filter(Files::isRegularFile).sorted().toList()) {
                     var lower = file.getFileName().toString().toLowerCase(Locale.ROOT);
-                    if (Files.isRegularFile(file) && (lower.endsWith(".xml") || lower.endsWith(".zip"))) {
-                        add(file, sources, archives);
+                    if (lower.endsWith(".xml") || lower.endsWith(".zip")) {
+                        add(file, sources, archives, ignored, nested);
+                    } else if (!lower.equals(RECORD) && !lower.equals(REPORT)) {
+                        ignored.add(input.relativize(file).toString());
                     }
                 }
             }
@@ -219,8 +232,14 @@ public final class Main {
             for (var entry : archive.stream().sorted(Comparator.comparing(java.util.zip.ZipEntry::getName)).toList()) {
                 // Only the last part of the name. A path in an archive must not select the place of the output.
                 var last = entry.getName().substring(Math.max(entry.getName().lastIndexOf('/'), entry.getName().lastIndexOf('\\')) + 1);
-                if (!entry.isDirectory() && last.toLowerCase(Locale.ROOT).endsWith(".xml")) {
+                var lower = last.toLowerCase(Locale.ROOT);
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                if (lower.endsWith(".xml")) {
                     sources.add(Source.of(last, () -> archive.getInputStream(entry)));
+                } else {
+                    (lower.endsWith(".zip") ? nested : ignored).add(input.getFileName() + "/" + entry.getName());
                 }
             }
         } else {
