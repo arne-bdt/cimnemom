@@ -9,6 +9,6 @@
   <section class="problem">
     <h2>Possibly more results of the validation</h2>
     <p>This page did not read all reports. Thus it possibly does not show all results for this object.</p>
-    <ul>{#each absent as item (`${item.reason} ${item.report}`)}<li>{#if item.report}<a href={writeSelection({ ...selection, ...NO_DETAILS, view: 'validation', report: item.report })}>{item.title}</a>: {/if}{absentText(item)}</li>{/each}</ul>
+    <ul>{#each absent as item (`${item.reason} ${item.report}`)}<li>{#if item.report}<a href={writeSelection({ ...selection, ...NO_DETAILS, view: 'validation', report: item.report })}>{item.title}</a>:{' '}{/if}{absentText(item)}</li>{/each}</ul>
   </section>
 {/if}

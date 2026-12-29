@@ -95,6 +95,7 @@ class EndpointTest extends PermissionTestBase {
             mM   POST   /{d}/projects/{id}/update           application/json {}
             umMa POST   /{d}/projects/grid                  application/json {"date":"2030-01-01"}
             umMa GET    /modules
+            umMa GET    /limits
             umMa GET    /calculations
             umMa GET    /{d}/calculations
             umMa GET    /{d}/calculations/{id}
