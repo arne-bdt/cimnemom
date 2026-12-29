@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -306,21 +307,19 @@ public class SavingImports implements DisposableBean {
         if (item == null) {
             return true;
         }
-        var result = result(item, patience);
-        if (result == null) {
-            throw StoreException.busy("The database does not contain the commit " + commit + " now. Nothing changed. Try again later.");
-        }
-        return result;
+        return result(item, patience).orElseThrow(() ->
+                StoreException.busy("The database does not contain the commit " + commit + " now. Nothing changed. Try again later."));
     }
 
-    private static Boolean result(Import item, Duration time) {
+    /** @return true if the commit is saved, false if it is lost, or empty if the wait was too short */
+    private static Optional<Boolean> result(Import item, Duration time) {
         try {
-            return item.end.get(time.toMillis(), TimeUnit.MILLISECONDS);
+            return Optional.of(item.end.get(time.toMillis(), TimeUnit.MILLISECONDS));
         } catch (TimeoutException e) {
-            return null;
+            return Optional.empty();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
+            return Optional.empty();
         } catch (ExecutionException e) {
             throw new IllegalStateException(e);
         }
@@ -342,7 +341,7 @@ public class SavingImports implements DisposableBean {
     // [impl->dsn~saving-state~1]
     public StoreClient.Saving state(String dataset, UUID commit, String user, Duration wait) {
         var item = imports.get(commit);
-        if (item != null && item.saving.dataset().equalsIgnoreCase(dataset) && result(item, wait) == null) {
+        if (item != null && item.saving.dataset().equalsIgnoreCase(dataset) && result(item, wait).isEmpty()) {
             return new StoreClient.Saving(commit, SavingState.SAVING, isAuthor(item.saving.author(), user) ? item.problem : null);
         }
         var entry = log.find(dataset, commit).orElse(null);

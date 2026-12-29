@@ -57,7 +57,7 @@ class StepDataTest {
         }
     };
 
-    // [utest->dsn~workflow-saved~1]
+    // [utest->dsn~workflow-saved~2]
     @Test
     void waitsUntilTheCommitIsPermanent() throws Exception {
         when(store.head("d", "main")).thenReturn(FIRST);
@@ -67,7 +67,7 @@ class StepDataTest {
         assertThat(inputs).containsExactly(FIRST);
     }
 
-    // [utest->dsn~workflow-saved~1]
+    // [utest->dsn~workflow-saved~2]
     @Test
     void readsTheNewestCommitAgainAfterALoss() throws Exception {
         when(store.head("d", "main")).thenReturn(FIRST, SECOND);
@@ -77,7 +77,7 @@ class StepDataTest {
         assertThat(inputs).containsExactly(SECOND);
     }
 
-    // [utest->dsn~workflow-saved~1]
+    // [utest->dsn~workflow-saved~2]
     @Test
     void anOldAttemptDoesNotWait() {
         when(store.head("d", "main")).thenReturn(FIRST);

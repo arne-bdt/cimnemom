@@ -123,7 +123,7 @@ public final class SaveQueue {
     private final Map<UUID, String> failures = Collections.synchronizedMap(new LinkedHashMap<>() {
         @Override
         protected boolean removeEldestEntry(Map.Entry<UUID, String> eldest) {
-            return size() > MAX_FAILURES;
+            return super.size() > MAX_FAILURES;
         }
     });
     /** The commits whose requests the server did not finish. */
@@ -476,8 +476,7 @@ public final class SaveQueue {
                 if (left <= 0) {
                     return;
                 }
-                changed.awaitNanos(left);
-                if (isStopping) {
+                if (changed.awaitNanos(left) <= 0 || isStopping) {
                     return;
                 }
             }

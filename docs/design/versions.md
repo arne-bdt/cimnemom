@@ -782,7 +782,7 @@ To open an operation, the store uses only this table. It does not wait for a dif
 
 **Temporary branches:** the header is an error for a change in a temporary branch, and for a commit beside a branch. A [mandatory rule set](validation.md#validation-before-an-action) needs a commit beside the branch before the branch moves. Then only the move has the header.
 
-**Permanent commits:** the store answers a request with an operation only after the database contains the commit and all commits before it. This must stay the same if the store saves other commits later in the background.
+**Permanent commits:** the store answers a request with an operation only after the database contains the commit and all commits before it. Thus such a request waits for the [saves in the background](#save-in-the-background), and it cannot have the parameter `save=background`.
 
 The row stays if somebody deletes the commit or the dataset. If not, an old attempt could make the dataset again. The store deletes a row one year after its last change. A client must never use a name for a second purpose. The NMM service sends the header to the store, but it rejects the header from other clients.
 

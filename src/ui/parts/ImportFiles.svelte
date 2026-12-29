@@ -29,7 +29,7 @@
       <InlineNotification kind="error" role="alert" lowContrast hideCloseButton focusOnOpen={false} title={name} subtitle={error.message} />
       {#if error.problems.length}
         <Table label={`Incorrect files in ${name}`} columns={['Incorrect file', 'Problem']}>
-          {#each error.problems as problem}<tr><th scope="row">{problem.file}</th><td class="text wide">{problem.message}</td></tr>{/each}
+          {#each error.problems as problem, i (i)}<tr><th scope="row">{problem.file}</th><td class="text wide">{problem.message}</td></tr>{/each}
         </Table>
         {#if error.problemCount > error.problems.length}<p class="quiet">The table shows {error.problems.length} of {counted(error.problemCount, 'problem')}.</p>{/if}
       {/if}

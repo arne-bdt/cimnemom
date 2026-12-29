@@ -30,11 +30,12 @@
   <Match><Class name="io.github.arnebdt.cimnemom.converter.Main"/><Method name="~add|convert"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
   <Match><Class name="io.github.arnebdt.cimnemom.converter.Source"/><Method name="of"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
   <!-- The constructor accepts only an SQLException as the cause. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.data.Database$DatabaseException"/><Method name="~isReference|isDuplicate"/><Bug pattern="BC_UNCONFIRMED_CAST_OF_RETURN_VALUE"/></Match>
+  <Match><Class name="io.github.arnebdt.cimnemom.data.Database$DatabaseException"/><Method name="~isReference|isDuplicate|isAboutData"/><Bug pattern="BC_UNCONFIRMED_CAST_OF_RETURN_VALUE"/></Match>
   <!-- The filter compares the origin with the permitted ones before it writes the header. -->
   <Match><Class name="io.github.arnebdt.cimnemom.web.AccessFilter"/><Method name="doFilterInternal"/><Bug pattern="HRS_REQUEST_PARAMETER_TO_HTTP_HEADER"/></Match>
   <!-- All changes of lastEvent hold the lock of the store. SpotBugs does not follow the lock into other methods. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.store.VersionStore"/><Method name="~append|refresh"/><Bug pattern="VO_VOLATILE_INCREMENT,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/></Match>
+  <Match><Class name="io.github.arnebdt.cimnemom.store.VersionStore"/><Method name="~append|read"/><Bug pattern="VO_VOLATILE_INCREMENT,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/></Match>
+  <Match><Class name="io.github.arnebdt.cimnemom.store.VersionStore$1"/><Method name="saved"/><Bug pattern="VO_VOLATILE_INCREMENT,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/></Match>
   <!-- The block "finally" opens the lock again. -->
   <Match><Class name="io.github.arnebdt.cimnemom.store.VersionStore"/><Method name="state"/><Bug pattern="CWO_CLOSED_WITHOUT_OPENED"/></Match>
   <!-- The XML reader throws a checked exception that its caller does not declare. -->
@@ -46,6 +47,9 @@
   <!-- The nested classes call this private method of the interface. -->
   <Match><Class name="~io\.github\.arnebdt\.cimnemom\.nmm\.access\.(DatasetSources|OfficialDatasets)"/><Method name="key"/><Bug pattern="UPM_UNCALLED_PRIVATE_METHOD"/></Match>
   <Match><Class name="io.github.arnebdt.cimnemom.nmm.validation.ValidationLog"/><Method name="scope"/><Bug pattern="UPM_UNCALLED_PRIVATE_METHOD"/></Match>
+  <Match><Class name="io.github.arnebdt.cimnemom.nmm.register.SavingLog"/><Method name="~result|row"/><Bug pattern="UPM_UNCALLED_PRIVATE_METHOD"/></Match>
+  <!-- No thread changes the bytes after the assignment. -->
+  <Match><Class name="io.github.arnebdt.cimnemom.nmm.exchange.FileReading$Place$Entry"/><Field name="content"/><Bug pattern="VO_VOLATILE_REFERENCE_TO_ARRAY"/></Match>
   <!-- The search assigns exactly this maximum. -->
   <Match><Class name="io.github.arnebdt.cimnemom.powsybl.Capacities$Search"/><Method name="run"/><Bug pattern="FE_FLOATING_POINT_EQUALITY"/></Match>
   <!-- This method examines "old" before its use. -->

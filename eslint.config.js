@@ -9,7 +9,7 @@ const LISTS = [
   'parts/{BrokenLinks,CsvFiles,ExternalNames,Findings,GateTimes,ProposalList,StepResults,Table,Values}',
 ].map((name) => `src/ui/${name}.svelte`)
 /** These files replace a Set or a Map after each change, or no page shows it directly. Thus they do not need the reactive classes. */
-const COLLECTIONS = ['src/ui/lib/terms.svelte.js', 'src/ui/pages/{Drawing,Edit,Generate,History,Many,Structure,Validation}.svelte', 'src/ui/parts/{Card,GridState}.svelte']
+const COLLECTIONS = ['src/ui/lib/{imports,terms}.svelte.js', 'src/ui/pages/{Drawing,Edit,Generate,History,Many,Structure,Validation}.svelte', 'src/ui/parts/{Card,GridState}.svelte']
 /** The pages where the text of a field must stay after a reload. */
 const FIELDS = ['src/ui/pages/{Many,Objects}.svelte', 'src/ui/parts/ChangeTable.svelte']
 

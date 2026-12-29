@@ -293,6 +293,8 @@ class StoreServiceTest {
         var type = "text/rdf-patch";
         var commits = "/" + dataset + "/version/commits";
         assertProblem(send("POST", commits + "?branch=main&save=later", type, patch), 400, "invalid", "background");
+        // The client finds the commit with the operation. Thus the commit must not disappear.
+        assertProblem(send("POST", commits + "?branch=main&save=background", type, patch, "SPARQL-VC-Operation", "run/1;attempt=1"), 400, "invalid", "operation");
         var response = send("POST", commits + "?branch=main&save=background", type, patch);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
         var id = json(response).get("id").asString();

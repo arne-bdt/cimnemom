@@ -49,7 +49,7 @@ class StepData {
     }
 
     /** The newest commit of the branch. The step can depend on it, because it cannot disappear. */
-    // [impl->dsn~workflow-saved~1]
+    // [impl->dsn~workflow-saved~2]
     UUID newest(Call call) throws InterruptedException {
         var attempt = call.attempt();
         while (true) {
@@ -62,7 +62,7 @@ class StepData {
     }
 
     /** @return false if the commit does not exist */
-    // [impl->dsn~workflow-saved~1]
+    // [impl->dsn~workflow-saved~2]
     boolean waitFor(Call call, String dataset, UUID commit) throws InterruptedException {
         for (boolean isFirst = true; ; isFirst = false) {
             switch (saved.state(dataset, commit)) {

@@ -214,7 +214,7 @@ Covers:
 Needs: impl, utest
 
 ### Wait for Permanent Data
-`dsn~workflow-saved~1`
+`dsn~workflow-saved~2`
 
 Status: approved
 
@@ -226,7 +226,7 @@ A step must not depend on a commit that can disappear. Thus the engine asks the 
 | `WAITING` | The step waits. Its page shows "The server saves the data". |
 | `LOST` | The step starts again and reads the newest commit. This does not count as an attempt. |
 
-At this time, the store answers a change only after the database contains it. Thus the class always returns `SAVED` for a commit that exists. If the store learns to save an import in the background, only this class changes.
+The class uses the [state of the save](versions.md#save-in-the-background). Only an import in the background can give `WAITING`. The answer `LOST` also applies to a commit that does not exist.
 
 Covers:
 - `req~workflow-data~1`

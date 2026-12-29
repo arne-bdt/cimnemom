@@ -13,6 +13,7 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -239,6 +240,22 @@ class BackgroundSaveTest {
         assertThat(edit.get().parents()).containsExactly(second.id());
         assertThat(other().branches()).containsEntry(MAIN, edit.get().id());
         assertThat(next.get().parents()).containsExactly(edit.get().id());
+    }
+
+    /** A client finds the commit with the name of its operation. Thus the commit must not disappear later. */
+    // [utest->dsn~named-operations~1]
+    @Test
+    void aChangeWithAnOperationWaitsForAllImportsBeforeIt() throws Exception {
+        var before = later(MAIN, 1);
+        var operation = new Operation("run/1", 1);
+        assertThat(logs.openOperation("one", operation)).isEmpty();
+        var change = threads.submit(() -> store.commit(MAIN, null, VersionStore.NewCommit.DEFAULT, INFO, operation, state -> add(2)).orElseThrow());
+        assertWaits(change);
+        // The save of the import does not get the operation.
+        permits.release(1);
+        assertThat(change.get().parents()).containsExactly(before.id());
+        assertThat(logs.openOperation("one", new Operation("run/1", 2))).contains(change.get().id());
+        assertThat(later(MAIN, 3).parents()).containsExactly(change.get().id());
     }
 
     @Test
