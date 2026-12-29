@@ -29,11 +29,11 @@ Covers:
 Needs: dsn
 
 ### An Import Overrides
-`req~import-overrides~1`
+`req~import-overrides~2`
 
 Status: approved
 
-When a client imports newer data into a branch, this data must apply. This is also the case if it does not contain the changes that a user made in the data before it. The server must keep the changes in the history. The user documentation must explain how a user keeps such changes: in a branch or a project, with the imports in the parent branch.
+When a client imports newer data into a branch, this data must apply. This is also the case if it does not contain the changes that a user made in the data before it. The rule applies to full models and to difference models. The server must keep the changes in the history. The user documentation must explain how a user keeps such changes: in a branch or a project, with the imports in the parent branch.
 
 Rationale: The project owner decided this. To track the changes of users is complex and not always reliable, and it can make the imports slower.
 
@@ -83,11 +83,11 @@ Covers:
 Needs: dsn
 
 ### Combine a Difference with Newer Data
-`req~combine-differences~1`
+`req~combine-differences~2`
 
 Status: approved
 
-If the data has newer changes than the base of a difference model, a user must be able to combine the two. The system must show each property that both sides changed in different ways. It must not change the branch before the user saves.
+The data can contain imported changes of a different source that a difference model does not contain. A user must be able to combine the two. The system must show each property that both sides changed in different ways. It must not change the branch before the user saves.
 
 Rationale: The user must not need knowledge about branches to import the work of two sources.
 

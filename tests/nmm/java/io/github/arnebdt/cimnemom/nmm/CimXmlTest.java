@@ -136,6 +136,11 @@ public class CimXmlTest {
             public boolean contains(UUID commit) {
                 return store.contains(Selector.DEFAULT, commit);
             }
+
+            @Override
+            public boolean contains(UUID commit, UUID older) {
+                return store.contains(new Selector(null, commit, null, null), older);
+            }
         };
     }
 
@@ -370,7 +375,7 @@ public class CimXmlTest {
         });
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     @Test
     void theNewestVersionOfAnArchiveGoesToTheBranch() {
         var plan = load(version(M3, "c", 3, M2), version(M1, "a", 1), version(M2, "b", 2, M1)).orElseThrow();
@@ -384,7 +389,7 @@ public class CimXmlTest {
         }
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     @Test
     void anOlderModelDoesNotReplaceTheNewerData() {
         load(version(M2, "b", 2));
@@ -396,18 +401,21 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'c'")).isTrue();
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     @Test
-    void aDifferenceModelDoesNotDeleteTheChangesOfAPerson() {
+    void anImportReplacesTheChangesOfAPerson() {
         load(full(M1, "a", false));
         edit("x");
-        assertCode(() -> load(difference(M2, M1, "a", "b")), Code.MODEL_CONFLICT);
-        // A full model contains everything. Thus it replaces the changes.
-        load(full(M2, "b", false));
+        load(difference(M2, M1, "a", "b"));
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'b'")).isTrue();
+        assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'x'")).isFalse();
+        edit("y");
+        load(full(M3, "c", false));
+        assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'c'")).isTrue();
+        assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'y'")).isFalse();
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     // [utest->dsn~model-register~3]
     @Test
     void aKnownModelDoesNotDeleteTheChangesOfAPerson() {
@@ -418,7 +426,7 @@ public class CimXmlTest {
         assertCode(() -> load(full(M1, "x", false)), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     // [utest->dsn~working-data~1]
     @Test
     void theLinksReferToTheCommitsOfTheDependencies() {
@@ -435,7 +443,7 @@ public class CimXmlTest {
         assertThat(plan.data()).containsExactlyInAnyOrder(PART.model(), part.model());
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void appliesADifferenceModel() {
         load(full(M1, "a", false));
@@ -449,7 +457,7 @@ public class CimXmlTest {
     }
 
     /** The datatypes come from the schemas, also if the difference model does not name its profile. */
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void aDifferenceModelCanOmitTheProfile() {
         load(full(M1, "a", true));
@@ -459,7 +467,7 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:Switch.normalOpen true")).isFalse();
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void rejectsADifferenceModelThatDoesNotFit() {
         assertCode(() -> load(difference(M2, M1, "a", "b")), Code.MODEL_CONFLICT);
@@ -468,7 +476,7 @@ public class CimXmlTest {
         assertCode(() -> load(difference(M2, M1, "x", "b")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void theChangesOfTwoDifferencesDoNotDisappear() {
         var other = "33333333-3333-4333-8333-333333333333";
@@ -597,7 +605,7 @@ public class CimXmlTest {
         assertThat(store.state(Selector.DEFAULT).graphNames()).isEmpty();
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void aDifferenceModelNeedsItsOwnIri() {
         load(full(M1, "a", false));
@@ -616,7 +624,7 @@ public class CimXmlTest {
         assertCode(() -> load(document.replace("&#10;y", "&#10;z")), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     // [utest->dsn~full-model-import~5]
     @Test
     void aModelCanHaveAnIdentifierThatIsNoUuid() {
@@ -738,7 +746,7 @@ public class CimXmlTest {
     }
 
     // [utest->dsn~header-forms~1]
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     // [utest->dsn~difference-model-export~5]
     @Test
     void appliesAndWritesADifferenceSet() {

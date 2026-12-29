@@ -279,18 +279,18 @@ Covers:
 Needs: impl, utest
 
 ### Combine a Difference with Newer Data
-`dsn~ui-combine-differences~1`
+`dsn~ui-combine-differences~2`
 
 Status: approved
 
-If the answer to an import contains the member [`start`](model-exchange.md#import-of-a-difference-model), the page offers to combine the changes. It makes a temporary branch at this commit and imports the file there. Then it opens this branch as an [edit](web-interface-editing.md) of the selected branch.
+If a difference and the data come from two sources, or if a difference between them is missing, the import is an error. If the answer contains the member [`start`](model-exchange.md#import-of-a-difference-model), the page offers to combine the changes. For the changes of a user, there is no such offer, because an import [overrides](model-exchange.md#commits-of-an-import) them. It makes a temporary branch at this commit and imports the file there. Then it opens this branch as an [edit](web-interface-editing.md) of the selected branch.
 
 Thus the page with the changes shows what the file contains. "Save" merges the two sides, and the user selects a value for each conflict. The merged data is working data. The next export gives it a new identifier.
 
 If the user has other changes for this branch that nobody saved, the page asks the user to save or discard them first.
 
 Covers:
-- `req~combine-differences~1`
+- `req~combine-differences~2`
 
 Needs: impl, utest
 

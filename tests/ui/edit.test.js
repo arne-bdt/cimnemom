@@ -270,7 +270,7 @@ describe('the temporary branch of an edit', () => {
     await session.discardEdit('g', edit.branch)
     expect([session.readEdits(), branches.has(edit.branch)]).toEqual([[], false])
   })
-  // [utest->dsn~ui-combine-differences~1]
+  // [utest->dsn~ui-combine-differences~2]
   it('can start at an earlier commit, and gets the changes before the user sees it', async () => {
     const filled = []
     const edit = await session.startEditAt('g', 'main', 'c1', async (name) => { filled.push([name, session.readEdits().length]) })

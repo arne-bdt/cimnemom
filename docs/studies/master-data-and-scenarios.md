@@ -75,7 +75,7 @@ flowchart LR
 The first fact also causes two errors:
 
 - **An old link hides a new EQ.** ER or CO refers to the old EQ graph by its name. A link is more important than a time, thus the context leaves out the new EQ.
-- **A difference model with a later time loses changes of a person.** The [protection](../design/model-exchange.md#import-of-a-difference-model) compares only models with the same graph name.
+- **A difference model with a later time does not contain the changes of a person.** You decided later that this is not an error: an import [overrides](../design/model-exchange.md#commits-of-an-import).
 
 Without a time in the name, the two errors cannot occur in master data. They stay possible in datasets with times.
 

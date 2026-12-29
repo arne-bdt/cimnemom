@@ -48,7 +48,7 @@ import org.apache.jena.graph.NodeFactory;
  * <p>The newest version of each model goes to the branch. Older versions go to commits beside the branch. Thus the register can
  * refer to each version, and the branch gets a maximum of one commit.
  */
-// [impl->dsn~model-import~4]
+// [impl->dsn~model-import~5]
 public final class Importer {
 
     /** Reads from the dataset. */
@@ -67,6 +67,9 @@ public final class Importer {
 
         /** Test if the history of the branch contains a commit. */
         boolean contains(UUID commit);
+
+        /** Test if the history of a commit contains an older one. */
+        boolean contains(UUID commit, UUID older);
 
         /** What the user can do in the branch. */
         default Access access() {
@@ -272,9 +275,6 @@ public final class Importer {
                 problems.attempt(i, () -> {
                     var base = inputs.get(i).base();
                     var model = made.get(i);
-                    if (base != null) {
-                        requireNoEdit(base, model);
-                    }
                     add(model);
                     if (base != null) {
                         bases.put(model.model().toString(), base.model().toString());
@@ -343,24 +343,6 @@ public final class Importer {
         return current != null && current.revision().equals(entry.revision()) ? state.graph(graph) : reader.read(entry.revision(), graph);
     }
 
-    /** A difference model does not contain the changes that a person made after its base. They must not disappear. */
-    private void requireNoEdit(Model base, Model model) {
-        var current = newest.get(base.part().model());
-        var entry = register.model(base.model().toString());
-        if (current == null || entry == null || !base.part().equals(model.part()) || current.revision().equals(entry.revision())) {
-            return;
-        }
-        // The branch contained this model before, for example after a user combined it with newer data.
-        var known = register.model(model.model().toString());
-        if (known != null && reader.contains(known.revision())) {
-            return;
-        }
-        if (current.isChanged() && isNewer(model, current)) {
-            throw combinable("The working data " + current.part().model() + " changed after the import of the model "
-                    + base.model() + ". The difference model does not contain these changes. Make a branch at the commit of this model, import the difference model there, and merge the branches.", start());
-        }
-    }
-
     private VersionException combinable(String text, UUID start) {
         return VersionException.combinable(start == null && documents.size() > 1 ? text + " You can also send each file separately." : text, start);
     }
@@ -369,7 +351,7 @@ public final class Importer {
      * The commit at which a client can import the complete request. All its difference models must change the data of this commit. Otherwise a part of
      * the request would have no effect.
      *
-     * @return null if the branch has no such commit. It is also null for full models, because they replace data and do not contain changes.
+     * @return null if the branch has no such commit, or if the request contains a full model. A full model replaces data and does not contain changes.
      */
     private UUID start() {
         var sent = documents.stream().map(document -> CimXml.model(document).toString()).collect(Collectors.toSet());
@@ -456,7 +438,7 @@ public final class Importer {
     }
 
     /** Sort the versions of the same working data from old to new. The links are more important than the versions and the times in the headers. */
-    // [impl->dsn~model-import~4]
+    // [impl->dsn~model-import~5]
     private List<Candidate> sort(List<Candidate> group) {
         if (group.size() < 2) {
             return group;
@@ -550,14 +532,14 @@ public final class Importer {
     }
 
     /** Two difference models can change the same model. Each one contains only its own changes, and the changes of the other one would disappear. */
-    // [impl->dsn~difference-model-import~9]
+    // [impl->dsn~difference-model-import~10]
     private void requireNothingLost(Candidate last, List<Candidate> group, WorkingData current) {
         var id = last.model.model().toString();
         if (!bases.containsKey(id)) {
             return;
         }
-        var others = Stream.concat(group.stream().map(other -> other.model.model().toString()).filter(bases::containsKey),
-                current == null ? Stream.empty() : Stream.ofNullable(current.imported())).filter(other -> !other.equals(id) && !other.equals(bases.get(id))).toList();
+        var present = current == null ? Set.<String>of() : importedInto(current, newestKnownBase(id));
+        var others = Stream.concat(group.stream().map(other -> other.model.model().toString()).filter(bases::containsKey), present.stream()).distinct().filter(other -> !other.equals(id) && !other.equals(bases.get(id))).toList();
         // Usually, a difference model changes the present version. Then the service does not read the history.
         if (others.isEmpty()) {
             return;
@@ -569,8 +551,40 @@ public final class Importer {
                 .filter(other -> !Collections.disjoint(previousVersions(other), before)).findFirst().ifPresent(other -> {
                     throw combinable("The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
                             + " also comes from an earlier version, and its changes would disappear. If the sender knows this model, ask for the differences from it. Otherwise make a branch at the commit of the earlier version, import the difference model there, and merge the branches.",
-                            current != null && other.equals(current.imported()) ? start() : null);
+                            present.contains(other) ? start() : null);
                 });
+    }
+
+    /** The nearest model before a difference model that the server knows. The models between them are in the request. It can be null. */
+    private Register.Entry newestKnownBase(String id) {
+        var base = bases.get(id);
+        while (base != null && register.model(base) == null) {
+            base = bases.get(base);
+        }
+        return base == null ? null : register.model(base);
+    }
+
+    /**
+     * The imported models in the working data: the last one, and the models from other sources that somebody merged with it. An import replaces the changes
+     * of users, but not the changes of a different source.
+     *
+     * @param base the start of the new difference model, or null
+     */
+    private Set<String> importedInto(WorkingData current, Register.Entry base) {
+        var result = new LinkedHashSet<String>();
+        if (current.imported() == null) {
+            return result;
+        }
+        result.add(current.imported());
+        // Without a change after the last import, there was no merge. This is the usual case.
+        if (current.isChanged()) {
+            var sides = Stream.of(Optional.ofNullable(register.model(current.imported())), Optional.ofNullable(base)).flatMap(Optional::stream).map(Register.Entry::revision).distinct().toList();
+            // An import that one of the sides replaced, or that somebody cancelled later, is before or after it. A merged one is beside it.
+            reader.exchanged(current.part().model()).stream().filter(entry -> entry.type() == ExchangeLog.Type.IMPORT && reader.contains(entry.revision()))
+                    .filter(entry -> sides.stream().noneMatch(side -> reader.contains(side, entry.revision()) || reader.contains(entry.revision(), side)))
+                    .forEach(entry -> result.add(entry.model()));
+        }
+        return result;
     }
 
     private String versionOf(String id) {

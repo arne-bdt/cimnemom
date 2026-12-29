@@ -350,7 +350,7 @@ class ExportTest extends GridTestBase {
         return result;
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     // [utest->dsn~scenario-export~3]
     @ParameterizedTest
     @ValueSource(strings = {"", T1, T2, T3})
@@ -374,7 +374,7 @@ class ExportTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void aNewerArchiveReplacesAnEditOfTheReceiver() throws Exception {
         scenario();
@@ -391,7 +391,7 @@ class ExportTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void twoDifferencesFromADifferentTimeNeedDifferentVersions() throws Exception {
         scenario();

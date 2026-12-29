@@ -101,15 +101,19 @@ Covers:
 Needs: impl, utest
 
 ### Import of a Difference Model
-`dsn~difference-model-import~9`
+`dsn~difference-model-import~10`
 
 Status: approved
 
 The service finds the superseded model in the same request or in the register, and reads its content from its commit. All reverse differences and preconditions must be in this content, and no forward difference can be in it. The new version gets the IRI of the difference model, which must be different from the IRI of the old model. If the difference model has no authority, no profile, no scenario time or no dependencies, the value of the old header stays. Without a profile, the property alone gives the datatype of a value. For a `dcatcim:DifferenceSet`, this also applies to the keyword, the publisher and the area.
 
-A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The same applies if a person changed the data after the import of the earlier version, and to two difference models in one request. A full model always replaces the data, because it is complete.
+A difference model can replace the data of a branch only if it starts from this data or from a later version. Thus the service follows the previous versions of the two models. If they only have an earlier version in common, the import is an error, and the text describes the solution. The user makes a branch at the commit of the earlier version, imports the difference model there, and merges. The merge combines the changes and shows the conflicts. The same applies to two difference models in one request. A full model always replaces the data, because it is complete.
 
-In a [series](scenarios.md#archive-of-a-scenario), the base of a difference model is other working data, for example the data of an earlier hour. The base and the difference then give the complete content. If the version number is higher than the number of the last imported model, such a model replaces the data as a full model does. This also applies after a change of a person. With the same number or without a number, the two models can come from two sources. The rules above then apply.
+**Changes of users.** The start of the calculation is the content of the earlier version as the service imported it. Thus later changes of a user in this data [do not apply any more](#commits-of-an-import). This is not an error.
+
+**After a merge of two sources**, the data contains the changes of both. The next difference model starts from the data of only one source. With its import, the changes of the other source would disappear. Thus it is also an error. The service finds the import of the other source in the history of the branch. This import is beside the start of the difference model and beside the last import: it is neither before nor after them. The service examines this only if the data changed after the last import. The next full model replaces all data and ends this condition.
+
+In a [series](scenarios.md#archive-of-a-scenario), the base of a difference model is other working data, for example the data of an earlier hour. The base and the difference then give the complete content. If the version number is higher than the number of the last imported model, such a model replaces the data as a full model does. With the same number or without a number, the two models can come from two sources. The rules above then apply.
 
 The header names only one earlier version. Thus the service cannot know if the difference also contains the changes of the versions between. In this case, the sender can make a [difference from the version](#receivers-of-exports) that the receiver has.
 
@@ -124,12 +128,12 @@ Covers:
 - `req~import-difference~2`
 - `req~difference-fits~2`
 - `req~difference-keeps-changes~1`
-- `req~combine-differences~1`
+- `req~combine-differences~2`
 
 Needs: impl, utest
 
 ### Commits of an Import
-`dsn~model-import~4`
+`dsn~model-import~5`
 
 Status: approved
 
@@ -137,12 +141,10 @@ An archive can contain more than one version of the same working data. The newes
 
 The service changes the dependencies in the header into links with commits. It writes the commits beside the branch first, then the commit on the branch, and then the register. If it stops before the last step, the received header in the commit contains the necessary data.
 
-If a person changed the working data after its last import, a difference model for this model and the same time is an error. Otherwise, the changes of the person would disappear. A full model replaces the changes, and the history keeps them.
-
-**An import overrides.** The new data applies, also if it does not contain the changes that a person made in the data before it. This is also the case for a full model or a difference model of a later time. The service does not compare such data with the changes and does not tell the user about them. A user prepares changes in a branch or in a [project](projects.md#transfer-of-changes), and the imports go into the parent. In a branch without a project, a change stays at the time of the data that the user changed. This applies until [master data has no times](../studies/master-data-and-scenarios.md#names-of-graphs).
+**An import overrides.** The new data applies, also if it does not contain the changes that a person made in the data before it. This is the case for full models and for difference models, for the same time and for a later time. After the import, the data is the same as if no person had changed it. The history keeps the changes. Only the changes of a different source [do not disappear](#import-of-a-difference-model). The service does not compare such data with the changes and does not tell the user about them. A user prepares changes in a branch or in a [project](projects.md#transfer-of-changes), and the imports go into the parent. In a branch without a project, a change stays at the time of the data that the user changed. This applies until [master data has no times](../studies/master-data-and-scenarios.md#names-of-graphs).
 
 Covers:
-- `req~import-overrides~1`
+- `req~import-overrides~2`
 - `req~late-import~1`
 - `req~import-archive~2`
 - `req~links~1`

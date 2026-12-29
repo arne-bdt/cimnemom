@@ -54,7 +54,7 @@ export async function startEdit(dataset, into) {
   return edit
 }
 
-// [impl->dsn~ui-combine-differences~1]
+// [impl->dsn~ui-combine-differences~2]
 /**
  * Make changes from an earlier commit of the branch, for example with a file that somebody made for this earlier version. Save then combines them with the newer data.
  * @param fill sends the changes to the temporary branch

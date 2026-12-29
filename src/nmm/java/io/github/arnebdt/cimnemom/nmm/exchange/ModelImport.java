@@ -215,6 +215,11 @@ public class ModelImport {
             }
 
             @Override
+            public boolean contains(UUID commit, UUID older) {
+                return store.contains(dataset, commit, older);
+            }
+
+            @Override
             public Access access() {
                 return access;
             }

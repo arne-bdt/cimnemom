@@ -73,7 +73,7 @@ class ExchangeTest extends GridTestBase {
         return find(send("GET", "/" + dataset + "/version/branches/main", null).body(), "\"commit\":\"([^\"]*)\"");
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     // [utest->dsn~model-register~3]
     @Test
     void anOldModelDoesNotReplaceNewerChanges() throws Exception {
@@ -175,7 +175,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The register knew the lost model, but nobody has its content. A difference that only adds data must not replace the grid. */
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void aDifferenceCannotStartFromAModelThatDisappeared() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -200,12 +200,12 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** One model of the archive starts from an earlier version, and the other one fits. No change of the two must disappear. */
-    // [utest->dsn~difference-model-import~9]
+    // [utest->dsn~difference-model-import~10]
     @Test
     void aUserCanCombineACompleteArchive() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ).replace("</rdf:RDF>", OLD + "</rdf:RDF>"));
-        edit("EQ", "mine");
+        load(version(CimXmlTest.difference(id('9'), EQ, "eq", "mine"), 2).replaceAll("<cim:Breaker (?s:.*?)</cim:Breaker>", ""));
         var eq = version(CimXmlTest.difference(id('7'), EQ, "eq", "eq"), 2).replaceAll("(?s)<rdf:Description.*?</rdf:Description>", "");
         var ssh = version(CimXmlTest.difference(id('8'), SSH1, "a", "b"), 2).replaceAll("(?s)<dm:reverseDifferences.*</dm:forwardDifferences>",
                 "<dm:reverseDifferences rdf:parseType=\"Statements\">" + OLD + "</dm:reverseDifferences><dm:forwardDifferences rdf:parseType=\"Statements\"/>");
@@ -221,10 +221,33 @@ class ExchangeTest extends GridTestBase {
         assertThat(load(zip(eq, ssh), "application/zip").statusCode()).isEqualTo(204);
 
         // With a full model, or with two earlier versions from different times, there is no such commit.
-        edit("SSH", "ssh 2");
+        load(version(CimXmlTest.difference(id('c'), id('8'), "ssh", "ssh 2"), 3).replaceAll("<cim:Breaker (?s:.*?)</cim:Breaker>", ""));
         var full = model(id('a'), "CoreEquipment", NORTH, T1, 9, "nine");
         var late = version(CimXmlTest.difference(id('b'), id('8'), "a", "b"), 3).replaceAll("(?s)<rdf:Description.*?</rdf:Description>", "");
         assertThat(load(zip(full, late), "application/zip").body()).doesNotContain("\"start\"").contains("send each file separately");
+    }
+
+    private static String rename(char id, String base, int version, String oldName, String newName) {
+        return version(CimXmlTest.difference(id(id), base, oldName, newName), version).replaceAll("<cim:Breaker (?s:.*?)</cim:Breaker>", "");
+    }
+
+    /** After a user combined two sources, the next file of one source must not remove the changes of the other one. */
+    // [utest->dsn~difference-model-import~10]
+    @Test
+    void theChangesOfASourceStayAfterACombination() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq").replace("</rdf:RDF>", OLD + "</rdf:RDF>"));
+        load(rename('7', EQ, 2, "eq", "one"));
+        var other = version(CimXmlTest.difference(id('8'), EQ, "a", "b"), 2).replaceAll("(?s)<dm:reverseDifferences.*</dm:forwardDifferences>",
+                "<dm:reverseDifferences rdf:parseType=\"Statements\">" + OLD + "</dm:reverseDifferences><dm:forwardDifferences rdf:parseType=\"Statements\"/>");
+        var problem = load(zip(other), "application/zip");
+        assertProblem(problem, 409, "model_conflict");
+        createBranch("combine", find(problem.body(), "\"start\":\"([^\"]*)\""));
+        assertThat(load(zip(other), "application/zip", "branch=combine").statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/" + dataset + "/version/merge", "{\"into\":\"main\",\"from\":\"combine\"}", "Content-Type", "application/json").statusCode()).isLessThan(300);
+        assertThat(export("EQ")).contains(">one<").doesNotContain("old object");
+        assertThat(load(zip(rename('9', id('7'), 3, "one", "two")), "application/zip").body()).contains("its changes would disappear", id('8'), "\"start\"");
+        assertThat(load(zip(rename('a', id('8'), 3, "eq", "three")), "application/zip").body()).contains("its changes would disappear", id('7'), "\"start\"");
+        assertThat(export("EQ")).contains(">one<").doesNotContain("old object");
     }
 
     private static String modelOf(String xml) {
@@ -249,7 +272,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("EQ")).contains("Supersedes rdf:resource=\"urn:uuid:" + EQ).doesNotContain(id('9'));
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     @Test
     void theSequenceInAnArchiveIsNotImportant() throws Exception {
         var first = head();
@@ -270,7 +293,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&branch=mixed").body()).contains("v2");
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     @Test
     void twoAuthoritiesWithTheSameShortNameAreAnError() throws Exception {
         var none = "<md:Model.modelingAuthoritySet>" + NORTH + "</md:Model.modelingAuthoritySet>";
@@ -282,7 +305,7 @@ class ExchangeTest extends GridTestBase {
                 "application/zip"), 409, "model_conflict");
     }
 
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     // [utest->dsn~revision-update~2]
     @Test
     void anIncorrectTimeDoesNotEnterTheDataset() throws Exception {

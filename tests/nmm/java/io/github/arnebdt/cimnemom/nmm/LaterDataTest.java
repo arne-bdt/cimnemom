@@ -34,7 +34,7 @@ class LaterDataTest extends GridTestBase {
     }
 
     /** An import overrides. The change stays in the data of its own time, and nobody gets a message. */
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     @Test
     void newerEquipmentAppliesWithoutAChangeOfAUser() throws Exception {
         resolutions("\"EQ\":\"global\",\"SSH\":\"hourly\"");
@@ -50,7 +50,7 @@ class LaterDataTest extends GridTestBase {
     }
 
     /** A chain of hours is the usual form of a delivery. A change of one hour must not stop it. */
-    // [utest->dsn~model-import~4]
+    // [utest->dsn~model-import~5]
     @Test
     void aChangeOfAnHourDoesNotStopTheNextHours() throws Exception {
         resolutions("\"EQ\":\"global\",\"SSH\":\"hourly\"");
@@ -64,7 +64,42 @@ class LaterDataTest extends GridTestBase {
         assertThat(select("SSH", "&scenarioTime=" + T1).body()).contains("c").doesNotContain("mine");
     }
 
-    // [utest->dsn~model-import~4]
+    /** The result is the same as if nobody had changed the data. The history keeps the change. */
+    // [utest->dsn~model-import~5]
+    // [utest->dsn~difference-model-import~10]
+    @Test
+    void aDifferenceForTheSameTimeReplacesTheChangesOfAUser() throws Exception {
+        resolutions("\"EQ\":\"global\",\"SSH\":\"hourly\"");
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
+        edit("EQ", T1, "my grid");
+        var added = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'added' } }";
+        assertThat(send("POST", "/" + dataset + "/update?scenarioTime=" + T1, added, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
+        edit("SSH", T1, "my value");
+        load(difference('7', EQ, T1, "eq", "eq 2"), difference('8', SSH1, T1, "a", "b"));
+        assertThat(select("EQ", "&scenarioTime=" + T1).body()).contains("eq 2").doesNotContain("my grid", "added");
+        assertThat(select("SSH", "&scenarioTime=" + T1).body()).contains("b").doesNotContain("my value");
+        // This is also the case after an export of the change. The next difference starts from the model that the sender knows.
+        edit("EQ", T1, "my grid 2");
+        send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&scenarioTime=" + T1, null);
+        load(difference('9', id('7'), T1, "eq 2", "eq 3").replace("<md:Model.scenarioTime>", "<md:Model.version>9</md:Model.version><md:Model.scenarioTime>"));
+        assertThat(select("EQ", "&scenarioTime=" + T1).body()).contains("eq 3").doesNotContain("my grid 2");
+    }
+
+    /** A client cancels an import. Its model is in the history, but not in the data. */
+    // [utest->dsn~difference-model-import~10]
+    @Test
+    void aCancelledImportDoesNotStopTheNextDifference() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        load(difference('7', EQ, T1, "eq", "wrong"));
+        var wrong = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body()).get(0).get("commit").asString();
+        var answer = send("POST", "/" + dataset + "/version/revert", "{\"commit\":\"" + wrong + "\"}", "Content-Type", "application/json");
+        assertThat(answer.statusCode()).as(answer.body()).isLessThan(300);
+        assertThat(select("EQ", "").body()).contains("eq").doesNotContain("wrong");
+        load(difference('8', EQ, T1, "eq", "right"));
+        assertThat(select("EQ", "").body()).contains("right");
+    }
+
+    // [utest->dsn~model-import~5]
     @Test
     void anExportedChangeIsInTheNextDifference() throws Exception {
         resolutions("\"EQ\":\"global\"");

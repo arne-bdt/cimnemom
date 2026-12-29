@@ -677,7 +677,7 @@ test('a user can filter and sort the changes', async ({ page, browserName }) => 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-combine-differences~1]
+// [utest->dsn~ui-combine-differences~2]
 test('a user can combine two differences that start from the same version', async ({ page, browserName }) => {
   const { problems, dataset, table, done, files } = start(page, `combine-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
