@@ -100,6 +100,14 @@ class EndpointTest extends PermissionTestBase {
             mM   POST   /{d}/calculations                   application/json {"module":"test"}
             mM   POST   /{d}/calculations/{id}/stop
             mM   DELETE /{d}/calculations/{id}
+            umMa GET    /{d}/workflows
+            a    PUT    /{d}/workflows/check                application/json {"format":1,"name":"check","title":"x","appliesTo":"MASTER_DATA","triggers":[{"type":"MANUAL"}],"steps":[{"id":"a","title":"x","task":"service/VALIDATE","parameters":{"ruleSet":"x"}}]}
+            a    DELETE /{d}/workflows/check
+            mM   POST   /{d}/runs                           application/json {"workflow":"check"}
+            umMa GET    /runs
+            umMa GET    /runs/{id}
+            mMa  POST   /runs/{id}/stop
+            mM   POST   /runs/{id}/continue
             *    GET    /session
             *    GET    /notice
             *    POST   /session/notice                     application/json {"text":""}
@@ -125,6 +133,8 @@ class EndpointTest extends PermissionTestBase {
             400 a PUT    /{d}/rule-sets                     application/json {"rules":[null]}
             400 a PUT    /{d}/rule-sets                     application/json {"rules":[{"name":"a","shapes":["none"]}]}
             400 a PUT    /{d}/time-resolutions              application/json {"profiles":{"EQ":null}}
+            400 a PUT    /{d}/workflows/check               application/json {"format":1,"steps":[null]}
+            404 a DELETE /{d}/workflows/none
             400 a PUT    /{d}/time-resolutions              application/json {"timeZone":"Mars","profiles":{"EQ":"daily"}}
             400 a PUT    /settings/names/default            application/json {"value":null,"canChange":true}
             400 a PUT    /datasets/{d}/content              application/json "SCENARIO"

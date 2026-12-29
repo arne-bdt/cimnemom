@@ -94,6 +94,10 @@ public class Workflows {
 
     // [impl->dsn~workflow-start~1]
     public Run start(String dataset, Start request) {
+        if (!runs.isAvailable()) {
+            // A missing dataset gives the same error as in all other functions.
+            store.head(dataset, Selector.MAIN);
+        }
         runs.database();
         var known = known(dataset, request.key());
         if (known.isPresent()) {
