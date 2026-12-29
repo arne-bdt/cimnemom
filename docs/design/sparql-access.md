@@ -64,6 +64,7 @@ The store permits this step only if all these conditions are true:
 - One of them is never a literal, or the filter uses `sameTerm`. The numbers 1 and 1.0 are equal, but a join does not find them.
 - No other filter inside the pattern uses one of them, and no part with `OPTIONAL` is the only place of one of them.
 - The pattern contains no query inside, no `BIND` and no `VALUES`.
+- In an `EXISTS` or `NOT EXISTS`, no pattern outside uses one of them. Jena puts the values from outside into the pattern. After the step, the pattern calculates the same variable again, and the query fails.
 
 In all other cases, Jena compares each pair of solutions. This applies to queries, updates and SHACL rules with SPARQL. A test compares 5,000 random queries with the slow reference engine of Jena.
 

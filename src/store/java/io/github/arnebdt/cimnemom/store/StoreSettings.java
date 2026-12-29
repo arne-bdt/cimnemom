@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.settings.Range;
 import io.github.arnebdt.cimnemom.version.GraphTasks;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -61,13 +62,11 @@ public record StoreSettings(
     // [impl->dsn~container-limits~1]
     @Override
     public List<String> disagreements() {
-        return stopTime == null || stopTimeout.compareTo(stopTime) < 0 ? List.of()
-                : List.of("The setting store.stop-timeout is not shorter than store.stop-time. Then the platform can stop the store before it saved all imports.");
-    }
-
-    @Override
-    public DataSize memory() {
-        return unsavedLimit;
+        var result = new ArrayList<>(Range.disagreements("store.unsaved-limit", unsavedLimit));
+        if (stopTime != null && stopTimeout.compareTo(stopTime) >= 0) {
+            result.add("The setting store.stop-timeout is not shorter than store.stop-time. Then the platform can stop the store before it saved all imports.");
+        }
+        return result;
     }
 
     /**

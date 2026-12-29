@@ -15,7 +15,7 @@ import org.springframework.util.unit.DataSize;
  */
 // [impl->dsn~graph-tasks~2]
 @ConfigurationProperties("work")
-public record WorkSettings(Integer threads, Integer backgroundThreads, Integer freeThreads, Integer requests, DataSize resultMemory, Tuning tuning) implements Compared {
+public record WorkSettings(Integer threads, Integer backgroundThreads, Integer freeThreads, Integer requests, DataSize resultMemory, Tuning tuning) {
 
     /**
      * @param openParts the number of parts of one result that are open at the same time
@@ -46,10 +46,5 @@ public record WorkSettings(Integer threads, Integer backgroundThreads, Integer f
     /** The number of parts of results that the threads make at the same time */
     public int parts() {
         return Math.max(1, threads - freeThreads);
-    }
-
-    @Override
-    public DataSize memory() {
-        return resultMemory;
     }
 }

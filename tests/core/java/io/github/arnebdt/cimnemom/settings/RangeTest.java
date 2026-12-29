@@ -29,8 +29,8 @@ class RangeTest {
 
     @Test
     void anOperatorCanReadTheValues() {
-        assertThat(List.of(Duration.ZERO, Duration.ofMillis(1500), Duration.ofSeconds(90), Duration.ofMinutes(5), Duration.ofHours(1), Duration.ofDays(7), Duration.ofNanos(1)).stream()
-                .map(Range::text)).containsExactly("0s", "1500ms", "90s", "5m", "1h", "7d", "PT0.000000001S");
+        assertThat(List.of(Duration.ZERO, Duration.ofMillis(1500), Duration.ofSeconds(90), Duration.ofMinutes(5), Duration.ofHours(1), Duration.ofDays(7), Duration.ofNanos(1), Duration.ofDays(999_999_999_999L)).stream()
+                .map(Range::text)).containsExactly("0s", "1500ms", "90s", "5m", "1h", "7d", "PT0.000000001S", "999999999999d");
         assertThat(List.of(DataSize.ofBytes(0), DataSize.ofBytes(1025), DataSize.ofKilobytes(64), DataSize.ofTerabytes(2048)).stream().map(Range::text))
                 .containsExactly("0B", "1025B", "64KB", "2048TB");
     }

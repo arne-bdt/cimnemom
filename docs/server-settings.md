@@ -30,7 +30,7 @@ Some values in `compose.yaml` are environment variables, for example the address
 
 Start the service again after a change. A star in a name below is `store` or `nmm`. The unit of a time is `ms`, `s`, `m`, `h` or `d`, and the unit of a size is `B`, `KB`, `MB`, `GB` or `TB`.
 
-A service does not start with a value that is not in the permitted range. The message contains the setting, the value and the range. A limit of a service has no value for "no limit". At its start, each service writes its limits into the log, but no texts and thus no passwords. If two settings do not agree, the log contains a warning.
+A service does not start with a value that is not in the permitted range. The message contains the setting, the value and the range. If the text is not a number, a time or a size, the message can omit the range. A limit of a service has no value for "no limit". At its start, each service writes its limits into the log, but no texts and thus no passwords. If two settings do not agree, the log contains a warning.
 
 ## Database
 
@@ -66,11 +66,11 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | Setting | Service | Meaning | Default | Permitted |
 |---|---|---|---|---|
 | `work.threads` | store, NMM | The number of threads that read, compare and write large graphs | the number of processors | 1 to 10000 |
-| `work.background-threads` | store, NMM | The number of more threads for work that no user waits for, for example the save in the background | half of the processors, but not more than `work.threads` | 1 to `work.threads` |
-| `work.free-threads` | store, NMM | The number of these threads that exports leave free for other work | `1` | 0 to `work.threads` |
-| `work.requests` | store, NMM | The number of requests to the store that are open at the same time, for all exports together | the value of `work.threads` | 1 to 10000 |
-| `work.result-memory` | store, NMM | The memory for results that wait for the result before them | a quarter of the Java memory | 1B to the Java memory |
-| `work.tuning.open-parts` | store, NMM | The number of results that can wait. Usually, do not change this value. | 4 times `work.threads` | 1 to 1000000 |
+| `work.background-threads` | store | The number of more threads for work that no user waits for, for example the save in the background | half of the processors, but not more than `work.threads` | 1 to `work.threads` |
+| `work.free-threads` | NMM | The number of these threads that exports leave free for other work | `1` | 0 to `work.threads` |
+| `work.requests` | NMM | The number of requests to the store that are open at the same time, for all exports together | the value of `work.threads` | 1 to 10000 |
+| `work.result-memory` | NMM | The memory for results that wait for the result before them | a quarter of the Java memory | 1B to the Java memory |
+| `work.tuning.open-parts` | NMM | The number of results that can wait. Usually, do not change this value. | 4 times `work.threads` | 1 to 1000000 |
 | `work.tuning.locks` | store | The number of locks for the files of graphs and for their contents. Usually, do not change this value. | 8 times `work.threads`, but not less than 64 | 1 to 1000000 |
 
 ## Store
@@ -136,11 +136,11 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 
 | Setting | Service | Meaning | Default | Permitted |
 |---|---|---|---|---|
-| `access.max-body-size` | store, NMM, PowSyBl | The size limit for a query, for shapes and for JSON. Use the same value for all services. | `1MB` | 1B to 2147483647B |
-| `access.max-update-size` | store, NMM, PowSyBl | The size limit for an update, a revert, and the update of a project. Use the same value for all services. | `64MB` | 1B to 2147483647B |
-| `access.query-origins` | store, NMM, PowSyBl | The web sites that can send queries from a browser | the book |  |
+| `access.max-body-size` | store, NMM | The size limit for a query, for shapes and for JSON. Use the same value for the two services. | `1MB` | 1B to 2147483647B |
+| `access.max-update-size` | store, NMM | The size limit for an update, a revert, and the update of a project. Use the same value for the two services. | `64MB` | 1B to 2147483647B |
+| `access.query-origins` | store, NMM | The web sites that can send queries from a browser | the book |  |
 | `access.allowed-hosts` | store, NMM, PowSyBl | More host names for the service | none |  |
-| `security-log.syslog` | store, NMM, PowSyBl | The host and the port of a syslog server for the [security log](operator-guide.md#read-the-security-log). In `compose.yaml`, only the NMM service gets the variable. | only the standard output |  |
+| `security-log.syslog` | store, NMM | The host and the port of a syslog server for the [security log](operator-guide.md#read-the-security-log). In `compose.yaml`, only the NMM service gets the variable. | only the standard output |  |
 | `server.port` | store, NMM, PowSyBl | The port of the service | `8081` store, `8080` NMM, `8082` PowSyBl |  |
 | `server.servlet.session.timeout` | NMM | The time without activity after which a session ends | `30m` | 1s to 365d |
 | `server.max-http-request-header-size` | store, NMM, PowSyBl | The size limit for the header of a request. The keys of the NMM service are in the header for the store. | `256KB` store, `64KB` NMM, `8KB` PowSyBl | 1B to 2147483647B |
@@ -157,7 +157,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `powsybl.nmm-url` | PowSyBl | The address of the NMM service | `http://localhost:8080` |  |
 | `powsybl.timeout` | PowSyBl | The time limit for an answer of the NMM service | `5m` | 1ms to 1d |
 | `powsybl.calculations` | PowSyBl | The number of power flows at the same time. It is also the number of threads for outages and for the free capacity. Each thread needs its own model of the grid in memory. The module makes one such report at a time, together with the power flows. `0` selects the default. | a third of the processors, but not less than 2 | 0 to 10000 |
-| `powsybl.networks` | PowSyBl | The number of networks that stay in memory for the next calculation | `2` | 0 to 10000 |
+| `powsybl.networks` | PowSyBl | The number of networks that stay in memory for the next calculation. The module keeps at least as many as `powsybl.calculations`. | `2` | 0 to 10000 |
 
 ## Module Sparlectra
 
@@ -223,8 +223,8 @@ All numbers of threads stay at their defaults. The services then calculate these
 ### Settings that must agree
 
 - **Memory of the containers:** the sum must be smaller than the memory of the computer. PostgreSQL also needs memory.
-- **Memory in a service:** `store.unsaved-limit` with `work.result-memory`, and `nmm.import-memory` with `work.result-memory`, must not be more than three quarters of the Java memory. The service warns about this.
+- **Memory in a service:** `store.unsaved-limit` must not be more than three quarters of the Java memory of the store. `nmm.import-memory` and `work.result-memory` together must not be more than three quarters of the Java memory of the NMM service. The service warns about this.
 - **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
 - **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.
 - **Stop:** `STORE_STOP_TIMEOUT` is shorter than `STORE_STOP_TIME`. The store warns about this.
-- **Sizes of requests:** use the same `access.*` values for all services, thus write them into `config/common.properties`. `server.tomcat.max-swallow-size` must not be smaller than `access.max-update-size`. The service warns about this.
+- **Sizes of requests:** use the same `access.*` values for the store and the NMM service, thus write them into `config/common.properties`. `server.tomcat.max-swallow-size` must not be smaller than `access.max-update-size`. The service warns about this.

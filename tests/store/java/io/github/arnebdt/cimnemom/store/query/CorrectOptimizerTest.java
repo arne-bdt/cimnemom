@@ -93,6 +93,10 @@ class CorrectOptimizerTest {
         // Jena does not replace the variable in the filter inside.
         "SELECT * { ?d :v ?a OPTIONAL { ?c :v ?d FILTER(?a = ?d) } FILTER(?a = ?d) }",
         "SELECT * { ?c :k ?d . ?a :k ?d { ?d :v ?d OPTIONAL { ?b :v ?c . ?a :k ?d } } UNION { ?a :k ?c } FILTER(sameTerm(?c, ?a)) }",
+        // Jena puts the value of ?a into the pattern, and after the step of the optimizer the pattern also calculates it. Then the query failed.
+        "SELECT * { ?a :v ?c OPTIONAL { ?b :v ?a FILTER NOT EXISTS { ?a :k ?x . ?b :k ?y FILTER(?a = ?b) } } }",
+        "SELECT * { ?a :v ?c OPTIONAL { ?a :k ?b FILTER NOT EXISTS { ?a :k ?x . ?z :v ?q FILTER(?a = ?z) } } }",
+        "SELECT * { ?a :v ?c OPTIONAL { ?b :v ?a FILTER EXISTS { ?b :k ?y OPTIONAL { ?a :k ?x FILTER(?a = ?b) } } } }",
         "SELECT * { ?s a :T FILTER EXISTS { ?t :k ?b OPTIONAL { ?s :v ?a } FILTER(?a = ?b) } }"
     })
     void aFilterAgreesWithTheReference(String query) {
@@ -103,7 +107,8 @@ class CorrectOptimizerTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "SELECT * { ?a :v ?x . ?s :k ?b FILTER(?a = ?b) }",
-        "SELECT * { ?s :v ?v OPTIONAL { ?a :k ?x FILTER(?a = ?v) } }"
+        "SELECT * { ?s :v ?v OPTIONAL { ?a :k ?x FILTER(?a = ?v) } }",
+        "SELECT * { ?s a :T FILTER EXISTS { ?a :v ?x . ?t :k ?b FILTER(?a = ?b) } }"
     })
     void theOptimizerKeepsTheCorrectSteps(String query) {
         assertThat(Algebra.optimize(Algebra.compile(QueryFactory.create("PREFIX : <urn:x:> " + query))).toString()).doesNotContain("(= ");
@@ -138,8 +143,9 @@ class CorrectOptimizerTest {
         private String group(int depth) {
             var result = new StringBuilder(triples());
             for (int i = random.nextInt(3); depth > 0 && i > 0; i--) {
-                result.append(switch (random.nextInt(5)) {
+                result.append(switch (random.nextInt(6)) {
                     case 0, 1, 2 -> " OPTIONAL { " + group(depth - 1) + " }";
+                    case 5 -> " FILTER " + (random.nextBoolean() ? "NOT " : "") + "EXISTS { " + group(depth - 1) + " }";
                     case 3 -> " { " + group(depth - 1) + " } UNION { " + group(depth - 1) + " }";
                     default -> " GRAPH ?" + "abg".charAt(random.nextInt(3)) + " { " + group(depth - 1) + " }";
                 });

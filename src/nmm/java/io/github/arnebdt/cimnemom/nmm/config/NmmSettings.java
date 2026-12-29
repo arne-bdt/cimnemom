@@ -3,9 +3,11 @@ package io.github.arnebdt.cimnemom.nmm.config;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.settings.Compared;
 import io.github.arnebdt.cimnemom.settings.Range;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -111,14 +113,13 @@ public record NmmSettings(
     }
 
     @Override
-    public DataSize memory() {
-        return importMemory;
-    }
-
-    @Override
     public List<String> disagreements() {
-        return calculationTimeout.compareTo(storeTimeout) >= 0 ? List.of()
-                : List.of("The setting nmm.calculation-timeout is shorter than nmm.store-timeout. Then a calculation can fail while the store still answers.");
+        var result = new ArrayList<>(Range.disagreements("nmm.import-memory together with work.result-memory",
+                DataSize.ofBytes(importMemory.toBytes() + GraphTasks.settings().resultMemory().toBytes())));
+        if (calculationTimeout.compareTo(storeTimeout) < 0) {
+            result.add("The setting nmm.calculation-timeout is shorter than nmm.store-timeout. Then a calculation can fail while the store still answers.");
+        }
+        return result;
     }
 
     /**

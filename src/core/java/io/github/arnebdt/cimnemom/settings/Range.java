@@ -1,11 +1,12 @@
 package io.github.arnebdt.cimnemom.settings;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Function;
 import org.springframework.util.unit.DataSize;
 
 /**
- * Examines the values of settings at the start of a service. The range of each setting is in docs/settings.md. No range contains a value for "no
+ * Examines the values of settings at the start of a service. The range of each setting is in docs/server-settings.md. No range contains a value for "no
  * limit".
  */
 // [impl->dsn~limit-settings~1]
@@ -17,6 +18,8 @@ public final class Range {
     public static final Duration DAY = Duration.ofDays(1);
     /** The shortest time. Zero would mean "no limit" in some libraries. */
     public static final Duration SHORT = Duration.ofMillis(1);
+    /** A longer time has no number of milliseconds. */
+    private static final Duration LONGEST = Duration.ofMillis(Long.MAX_VALUE);
     public static final DataSize BYTE = DataSize.ofBytes(1);
 
     private Range() {
@@ -57,6 +60,17 @@ public final class Range {
         return examine(name, value, minimum, maximum, Range::text);
     }
 
+    /**
+     * Two limits for memory together must leave memory for the data and for other work.
+     *
+     * @param names the settings with this sum
+     * @return the text for the log, or nothing if the sum is not too large
+     */
+    public static List<String> disagreements(String names, DataSize sum) {
+        return sum.toBytes() <= javaMemory().toBytes() / 4 * 3 ? List.of() : List.of("The setting " + names + " permits " + text(sum) + ". It must not be more than three "
+                + "quarters of the Java memory of " + text(javaMemory()) + ". Otherwise the service possibly has no free memory.");
+    }
+
     /** The largest memory that this process can have. A limit for memory above this value would not protect the process. */
     public static DataSize javaMemory() {
         return DataSize.ofBytes(Runtime.getRuntime().maxMemory());
@@ -69,6 +83,9 @@ public final class Range {
 
     /** The value as an operator writes it, for example 90s. */
     static String text(Duration value) {
+        if (value.abs().compareTo(LONGEST) > 0) {
+            return value.toDays() + "d";
+        }
         long milliseconds = value.toMillis();
         if (milliseconds == 0) {
             return value.isZero() ? "0s" : value.toString();

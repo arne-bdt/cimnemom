@@ -70,4 +70,13 @@ class SettingsTest {
         assertThat(bind("nmm", NmmSettings.class, Map.of()).disagreements()).isEmpty();
         assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.calculation-timeout", "1m")).disagreements()).singleElement().asString().contains("nmm.store-timeout");
     }
+
+    // [utest->dsn~limit-settings~1]
+    @Test
+    void theImportsLeaveMemoryForOtherWork() {
+        // The parts of results need another quarter.
+        var most = Runtime.getRuntime().maxMemory() / 10 * 6 + "B";
+        assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.import-memory", most)).disagreements()).singleElement().asString()
+                .contains("nmm.import-memory together with work.result-memory");
+    }
 }

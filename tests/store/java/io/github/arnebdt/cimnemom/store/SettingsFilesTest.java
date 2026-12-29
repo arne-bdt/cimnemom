@@ -75,6 +75,16 @@ class SettingsFilesTest {
                 .contains("The setting store.database.min-idle has the value 6. It must be from 0 to 5.");
         assertThat(start(Map.of("store.properties", "server.servlet.session.timeout=-1\n"), Map.of())).doesNotContain(STARTED)
                 .contains("The setting server.servlet.session.timeout has the value -1s. It must be from 1s to 365d.");
+        assertThat(start(Map.of("store.properties", "server.servlet.session.timeout=soon\n"), Map.of())).doesNotContain(STARTED)
+                .contains("The setting server.servlet.session.timeout has the value soon, which is not a time. It must be from 1s to 365d.");
+    }
+
+    /** Docker Compose supplies such a variable if the operator writes only its name into the file .env. */
+    // [utest->dsn~limit-settings~1]
+    @Test
+    void aVariableWithoutAValueSelectsTheDefault() throws Exception {
+        assertThat(start(Map.of(), Map.of("SERVER_SERVLET_SESSION_TIMEOUT", "", "STORE_STOP_TIMEOUT", "", "STORE_STOP_TIME", "", "WORK_THREADS", ""))).contains(STARTED)
+                .contains("store.stop-timeout=2m,").contains("work.threads=");
     }
 
     // [utest->dsn~limit-settings~1]
@@ -82,7 +92,7 @@ class SettingsFilesTest {
     void theLogTellsThatTwoSettingsDoNotAgree() throws Exception {
         assertThat(start(Map.of("common.properties", "access.max-update-size=200MB\n"), Map.of())).contains(STARTED)
                 .contains("The setting server.tomcat.max-swallow-size is smaller than access.max-update-size.");
-        var small = start(Map.of("store.properties", "store.unsaved-limit=100MB\nwork.result-memory=80MB\nstore.stop-timeout=150s\n"), Map.of("STORE_STOP_TIME", "150s"));
-        assertThat(small).contains(STARTED).contains("have a sum of 180MB").contains("store.stop-timeout is not shorter than store.stop-time");
+        var small = start(Map.of("store.properties", "store.unsaved-limit=180MB\nstore.stop-timeout=150s\n"), Map.of("STORE_STOP_TIME", "150s"));
+        assertThat(small).contains(STARTED).contains("store.unsaved-limit permits 180MB").contains("store.stop-timeout is not shorter than store.stop-time");
     }
 }

@@ -18,6 +18,7 @@ import io.github.arnebdt.cimnemom.nmm.register.SavingLog;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.settings.SettingsConfiguration;
+import io.github.arnebdt.cimnemom.settings.WorkConfiguration;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.BodyLimits;
@@ -39,7 +40,7 @@ import org.springframework.core.Ordered;
 
 /** The NMM service: CIM models, their headers and their files, on top of the store. */
 @SpringBootApplication
-@Import({SecurityLogConfiguration.class, SettingsConfiguration.class})
+@Import({SecurityLogConfiguration.class, SettingsConfiguration.class, WorkConfiguration.class})
 @EnableConfigurationProperties({NmmSettings.class, AccessSettings.class, LoginSettings.class})
 public class NmmApplication {
 
