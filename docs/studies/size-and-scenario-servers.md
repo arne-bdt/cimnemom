@@ -314,7 +314,7 @@ Each step gives a user something usable. The sizes are rough: S, M or L. Each st
 | SZ4. Demonstration and numbers | Scripts that make the 35 copies with 24 hours, the large file and the node-breaker grids. A repeatable measurement, also with chains and with 24 full models. The approved quality requirements | M | SZ1, SZ2, SZ3, SZ7, SZ9 |
 | SZ5. Servers for groups of datasets | The master data and a large scenario on different servers, and links between them in the list of the datasets | M | SZ2 |
 | SZ6. Several servers for one scenario | The queue and the clean-up through the database, and a server name for each validation. Files for Compose and the proxy, with a tested stop. A test with 300 users | L | SZ1, SZ5 |
-| SZ7. Quick import of 24 hours | Complete, without the sequence of several imports. See [below](#quick-import-of-24-hours) | M | – |
+| SZ7. Quick import of 24 hours | Complete, also with the [sequence of several imports](#results-of-the-sequence-of-imports). See [below](#quick-import-of-24-hours) | M | – |
 | SZ8. Drafts | A failure, an update or a stop of a server causes no loss of work | M to L | The decision of the project owner |
 | SZ9. Differences in files | 35 grids with 24 hours on a computer with 16 GB, if the test shows it. The compact files also contain added and deleted statements | M | SZ2 |
 | SZ10. Direct reader for CIMXML | A reader without a graph, in the external library. SZ7 did not reach its target, thus we [recommend](#next-steps-for-the-speed) this step | M | SZ7 |
@@ -331,7 +331,7 @@ The import is approximately 2.5 times faster than before, but it does not reach 
 | Chains, missing models, circles and each sequence of the files | [Links](../design/model-exchange.md#links-between-the-files) |
 | A difference model stays a difference. The last time of each group is complete | [Differences](../design/model-exchange.md#differences-stay-differences), [new graphs](../design/versions.md#new-graphs-with-a-base) |
 | Data is readable before it is saved | [ADR 33](../adr/0033-save-imports-in-the-background.md), [queue](../design/versions.md#save-in-the-background) |
-| Import of several grids at the same time. This is not built | [Sequence of imports](../design/model-exchange.md#sequence-of-several-imports) |
+| Import of several grids at the same time, in the sequence of the client | [Sequence of imports](../design/model-exchange.md#sequence-of-several-imports) |
 
 **Second reading.** The store reads each encoded content again and compares it. For 35 grids, this costs approximately 30 s to 45 s. It stays, and it occurs in the background.
 
@@ -367,13 +367,30 @@ The [data and the computer](delivery-archive.md#method) are the same as for the 
 - **Memory with 35 grids:** the graphs needed 4.1 GB of Java memory in the store, with the complete graphs in files. The maximum of the process was 9.0 GB with a limit of 8 GB for Java. The NMM service needed 3.6 GB with a limit of 3 GB.
 - **The computer was not quiet.** The average load was 5 to 8 with one archive after the other, and 12 with four archives. Thus the repetitions differ by up to 12 %.
 
-**Several archives at the same time are slower now.** Each commit makes the calculations of the other three imports invalid, and they start again. The service needed three times more processor time. Thus send one archive after the other until the [sequence of imports](../design/model-exchange.md#sequence-of-several-imports) exists.
+**Several archives at the same time were slower.** Each commit made the calculations of the other three imports invalid, and they started again. The service needed three times more processor time. The [sequence of imports](#results-of-the-sequence-of-imports) corrects this.
+
+#### Results of the sequence of imports
+
+The data was 12 copies of two grids of ReliCapGrid with different names. Each archive had one EQ and 12 hours with full models of SSH, TP and SV, 44 MB without compression. The client used the save in the background. The table shows the median and the range until the database contained all data.
+
+| 12 archives | Repetitions | Time | Processor time |
+|---|---|---|---|
+| Before, one after the other | 4 | 14.7 s (13.2 s to 16.8 s) | 75 s (69 s to 88 s) |
+| After, one after the other | 4 | 14.0 s (13.4 s to 15.8 s) | 72 s (70 s to 82 s) |
+| After, 3 at the same time in their sequence | 4 | 12.0 s (11.8 s to 15.1 s) | 73 s (70 s to 85 s) |
+| Before, 3 at the same time | 2 | 19.2 s and 20.6 s | 137 s and 148 s |
+| Before, 4 at the same time | 2 | 18.9 s and 25.4 s | 143 s and 177 s |
+
+- **The data is the same.** In all repetitions, the export of all 444 models was equal, byte for byte.
+- **The gain is small here**, because the calculations and commits still go one after the other. More than 3 files at the same time gave no clear gain. The processor time does not increase any more.
+- **The computer was not quiet.** The load was 10 to 17 with 12 threads. The first three rows come from alternate runs. The last two rows come from a different series, thus compare them only approximately.
+- **Not measured:** a computer with many cores, a slow network, differences, and 35 grids. A test compares chains of differences with the import of one after the other, but not their speed.
 
 #### Next steps for the speed
 
 The import of 35 grids needed approximately 1,500 s of processor time. This computer has 12 threads. Thus 2 minutes are not possible here only with more parallel work, and the program must do less work. We recommend these steps:
 
-1. **Sequence of imports.** The service reads the next archive while the store calculates. The reading needs 2 s of the 8 s for each grid. The gain is approximately one minute for 35 grids (estimated).
+1. **Sequence of imports.** This step is [complete](#results-of-the-sequence-of-imports). The service reads the next archive while the store calculates. For 35 grids, we estimated a gain of one minute, and nobody measured it.
 2. **SZ10.** The reading uses half of the processor time of the NMM service and makes graphs that nobody needs later.
 3. **No second encoding.** The store encodes graphs again that it received in the same format.
 4. **More threads for the complete graphs.** In each import, one thread makes the graph of EQ after the other graphs. This costs 1 s to 2 s for each grid.
