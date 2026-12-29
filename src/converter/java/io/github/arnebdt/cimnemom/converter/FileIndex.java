@@ -82,7 +82,16 @@ public final class FileIndex {
 
         /** @return each value one time, in ascending order */
         long[] sorted() {
-            return Arrays.stream(values, 0, size).sorted().distinct().toArray();
+            // Without a stream, because distinct() makes an object for each number.
+            var result = Arrays.copyOf(values, size);
+            Arrays.sort(result);
+            int count = 0;
+            for (long value : result) {
+                if (count == 0 || result[count - 1] != value) {
+                    result[count++] = value;
+                }
+            }
+            return count == size ? result : Arrays.copyOf(result, count);
         }
     }
 
@@ -164,10 +173,11 @@ public final class FileIndex {
         this.onlyDescribed = Arrays.stream(builder.definitions.sorted()).filter(hash -> Arrays.binarySearch(definitions, hash) < 0).toArray();
         this.defined = onlyDescribed.length == 0 ? definitions
                 : LongStream.concat(Arrays.stream(definitions), Arrays.stream(onlyDescribed)).sorted().toArray();
+        var describedObjects = builder.described.sorted();
         this.described = kind == ModelKind.SSH || kind == ModelKind.TP
-                ? Arrays.stream(builder.described.sorted()).filter(hash -> Arrays.binarySearch(defined, hash) < 0).toArray() : new long[0];
-        this.repeated = builder.defined.size + builder.described.size
-                - (int) LongStream.concat(Arrays.stream(definitions), Arrays.stream(builder.described.sorted())).distinct().count();
+                ? Arrays.stream(describedObjects).filter(hash -> Arrays.binarySearch(defined, hash) < 0).toArray() : new long[0];
+        int both = (int) Arrays.stream(describedObjects).filter(hash -> Arrays.binarySearch(definitions, hash) >= 0).count();
+        this.repeated = builder.defined.size + builder.described.size - (definitions.length + describedObjects.length - both);
         this.located = builder.located.sorted();
         this.equipment = builder.equipment;
         this.terminals = builder.terminals;

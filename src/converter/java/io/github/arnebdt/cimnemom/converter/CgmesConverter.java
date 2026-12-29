@@ -361,9 +361,10 @@ public final class CgmesConverter {
 
         /** The rules I1 and I2. A record of an earlier conversion gives the original identifiers. */
         private String identifier(String id) {
-            if (earlier.isEmpty() && Identifiers.isUuid(id)) {
-                // Such an identifier stays. A large file must not fill the memory with them.
-                return id;
+            if (Identifiers.isUuid(id)) {
+                // Such an identifier stays, if no record has a different one. A large file must not fill the memory with them.
+                var original = earlier.isEmpty() ? null : earlier.get(id.toLowerCase(java.util.Locale.ROOT));
+                return original == null ? id : original;
             }
             var known = mapped.get(id);
             if (known == null) {

@@ -168,7 +168,7 @@ Needs: impl, utest
 
 Status: approved
 
-The converter reads each file more than one time, because it keeps only a small part of it in the memory. The first time gives a `FileIndex`. It contains only the values that other files need, and hash values of the content. An index does not change, and more than one thread can use it. The second time converts one object after the other and writes it immediately. The third time calculates the [way back](#way-back). With a record, one more time finds out if the content changed. SSH can need one more time for the state of the equipment. If an object has more than one element in the file, the record contains a warning (rule I8).
+The converter reads each file more than one time, because it keeps only a small part of it in the memory. The first time gives a `FileIndex`. It contains only the values that other files need, and hash values of the content. An identifier that is a UUID needs no other memory. An index does not change, and more than one thread can use it. The second time converts one object after the other and writes it immediately. The third time calculates the [way back](#way-back). With a record, one more time finds out if the content changed. SSH can need one more time for the state of the equipment. If an object has more than one element in the file, the record contains a warning (rule I8).
 
 The XML parser does not read external entities or a document type. A text or an attribute that CIMXML does not permit gives an error, thus it cannot disappear. If a file is damaged, the error contains the file and the line.
 

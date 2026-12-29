@@ -20,6 +20,7 @@ final class Restorer {
     static final String OTHER_VALUE = "The original TPBD has a different value. The converter uses the original one";
     private final Map<String, ConversionRecord.Restore> restore = new HashMap<>();
     private final List<ConversionRecord.Restore> absent = new ArrayList<>();
+    /** The objects of the record that the output contains. All other objects would fill the memory. */
     private final Set<String> written = new HashSet<>();
     private final UnaryOperator<String> identifiers;
     private final boolean always;
@@ -66,12 +67,12 @@ final class Restorer {
     }
 
     void object(ModelObject object, Consumer<ModelObject> out) {
-        written.add(object.id);
         var entry = restore.get(object.id);
         if (entry == null) {
             out.accept(object);
             return;
         }
+        written.add(object.id);
         boolean newState = changedStates.contains(object.id);
         if (newState && !sameStatements(StateGroups.state(entry.original()), StateGroups.state(entry.computed()))) {
             notes.item(Rule.H16, EntryKind.CHANGED, "The state of the equipment is not the same as at the time of the record. "

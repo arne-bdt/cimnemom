@@ -9,10 +9,11 @@ abstract class Variables extends Rules {
     static final String SWITCH = "cim:SvSwitch";
     static final String SWITCH_LINK = "cim:SvSwitch.Switch";
     static final String OPEN_RESULT = "cim:SvSwitch.open";
-    private References references;
+    private final References references;
 
     Variables(FileIndex own, CgmesVersion target, Dependencies dependencies, Recorder notes, boolean check) {
         super(own, target, dependencies, notes, check);
+        references = new References(this);
     }
 
     final References references() {
@@ -21,7 +22,6 @@ abstract class Variables extends Rules {
 
     /** SV has a meaning only with the other files. But a copy without them is better than no file. */
     final void examine() {
-        references = new References(this);
         if (!check && (equipmentFiles.isEmpty() || topologyFiles.isEmpty())) {
             notes.fact(Rule.H15, EntryKind.WARNING, "SV is without its EQ or its TP. The converter cannot examine the references");
         }

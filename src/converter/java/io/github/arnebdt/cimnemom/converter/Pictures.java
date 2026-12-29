@@ -3,15 +3,15 @@ package io.github.arnebdt.cimnemom.converter;
 /** The rules for the files about places that are equal for all of them. */
 // [impl->dsn~conversion-diagrams~1]
 abstract class Pictures extends Rules {
-    private References references;
+    private final References references;
 
     Pictures(FileIndex own, CgmesVersion target, Dependencies dependencies, Recorder notes, boolean check) {
         super(own, target, dependencies, notes, check);
+        references = new References(this);
     }
 
     @Override
     void start() {
-        references = new References(this);
         if (!check && equipmentFiles.isEmpty() && boundaryFiles.isEmpty()) {
             notes.fact(Rule.H15, EntryKind.WARNING, own.kind + " is without its EQ. The converter cannot examine the references");
         }

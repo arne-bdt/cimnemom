@@ -482,6 +482,15 @@ In the way back without a record, RealGrid loses 1,347 values of `initialP`, and
 
 The step did not test files of daily operation. The large files are copies of a small grid, thus real files of this size can need more memory. The Sparlectra module did not calculate files of this converter.
 
+SV, DL and GL came later, before step C2. They have these results:
+
+| Test | Result |
+|---|---|
+| 13 official grids of the PowSyBl test library, versions 2.4.15 and 3.0, to the other version and back, with and without the record. This is an automatic test | No difference with the record |
+| 21 official sets of version 3.0 with SV, DL and GL, to 2.4.15 and back, with the record | 19 sets: no difference, apart from dynamic data and difference models. The report names these files. FullGrid stops, because 2.4.15 has no place for some of its classes. One set has no EQ |
+| 9 grids of ReliCapGrid with SV, to 2.4.15 and back, with the record | 8 grids: no difference. One grid stops, because some of its terminals have no node ([rule T1](../conversion-rules.md#topology-and-containers)) |
+| SV, DL and GL with 7.5 million objects and 2 GB, to 3.0 and back, with 384 MB of memory | All objects are present. 81 seconds and 111 seconds with 4 cores |
+
 These parts of the concept changed during the work:
 
 - The terminals decide about `inService`, and the converter does not compare them with SV.
