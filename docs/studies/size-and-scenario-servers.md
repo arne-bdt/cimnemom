@@ -299,7 +299,7 @@ These numbers are proposals. "Reference" is a computer with 16 cores, 64 GB of m
 | 8 | Serve 300 open browsers with 100 intensive users of one scenario on several servers, with the times of 5 and 6 | Not measured |
 | 9 | Show a saved change on all servers of the group in 2 s | 1.0 s |
 | 10 | After the failure of one server, let its users continue in 1 minute, and without the loss of a complete step after SZ8 | Unsaved work is lost |
-| 11 | Build a scenario with 24 hours of 35 grids like RealGrid. All hours are readable after 2 minutes from files, and after 30 seconds from prepared data | 12 minutes, calculated. See the [measurements](delivery-archive.md#time-to-build-a-scenario) |
+| 11 | Build a scenario with 24 hours of 35 grids like RealGrid. All hours are readable after 2 minutes from files, and after 30 seconds from prepared data | 5 minutes from files. See the [results](#results-of-the-quick-import) |
 | 12 | Serve 12 intensive users of the master data on 4 cores with the times of 5 | Not measured |
 
 ## Steps
@@ -314,16 +314,16 @@ Each step gives a user something usable. The sizes are rough: S, M or L. Each st
 | SZ4. Demonstration and numbers | Scripts that make the 35 copies with 24 hours, the large file and the node-breaker grids. A repeatable measurement, also with chains and with 24 full models. The approved quality requirements | M | SZ1, SZ2, SZ3, SZ7, SZ9 |
 | SZ5. Servers for groups of datasets | The master data and a large scenario on different servers, and links between them in the list of the datasets | M | SZ2 |
 | SZ6. Several servers for one scenario | The queue and the clean-up through the database, and a server name for each validation. Files for Compose and the proxy, with a tested stop. A test with 300 users | L | SZ1, SZ5 |
-| SZ7. Quick import of 24 hours | See [below](#quick-import-of-24-hours) | M | – |
+| SZ7. Quick import of 24 hours | Complete, without the sequence of several imports. See [below](#quick-import-of-24-hours) | M | – |
 | SZ8. Drafts | A failure, an update or a stop of a server causes no loss of work | M to L | The decision of the project owner |
 | SZ9. Differences in files | 35 grids with 24 hours on a computer with 16 GB, if the test shows it. The compact files also contain added and deleted statements | M | SZ2 |
-| SZ10. Direct reader for CIMXML | A reader without a graph, in the external library. Only if SZ7 does not reach its target | M | SZ7 |
+| SZ10. Direct reader for CIMXML | A reader without a graph, in the external library. SZ7 did not reach its target, thus we [recommend](#next-steps-for-the-speed) this step | M | SZ7 |
 
 SZ1 to SZ4, SZ7 and SZ9 also help an installation with only one server. Examples for Kubernetes and a page with all servers can follow if an operator needs them.
 
 ### Quick import of 24 hours
 
-Today, the import makes a complete graph from each difference model, and the store calculates the same difference again. The design of SZ7 is complete, and its code follows. 24 hours are only the example of the measurement. The design accepts any number of times.
+The import is approximately 2.5 times faster than before, but it does not reach the target of 2 minutes. 24 hours are only the example of the measurement. The design accepts any number of times.
 
 | Subject | Design |
 |---|---|
@@ -331,19 +331,56 @@ Today, the import makes a complete graph from each difference model, and the sto
 | Chains, missing models, circles and each sequence of the files | [Links](../design/model-exchange.md#links-between-the-files) |
 | A difference model stays a difference. The last time of each group is complete | [Differences](../design/model-exchange.md#differences-stay-differences), [new graphs](../design/versions.md#new-graphs-with-a-base) |
 | Data is readable before it is saved | [ADR 33](../adr/0033-save-imports-in-the-background.md), [queue](../design/versions.md#save-in-the-background) |
-| Import of several grids at the same time | [Sequence of imports](../design/model-exchange.md#sequence-of-several-imports) |
+| Import of several grids at the same time. This is not built | [Sequence of imports](../design/model-exchange.md#sequence-of-several-imports) |
 
-**Second reading.** The store reads each encoded content again and compares it. For 35 grids, this costs approximately 30 s to 45 s. It stays, and it occurs in the background. SZ10 comes earlier only if a measurement shows that the reading of the files is too slow.
+**Second reading.** The store reads each encoded content again and compares it. For 35 grids, this costs approximately 30 s to 45 s. It stays, and it occurs in the background.
 
-**Large differences.** If more than one third of a graph changes, the time gets a complete graph, as today. The times before it then use this graph. For these times, the import is not quicker than today in the store. Nobody measured queries with larger differences.
+**Large differences.** If more than one third of a graph changes, the time gets a complete graph, as before SZ7. The times before it then use this graph. For these times, the import is probably not quicker in the store. Nobody measured queries with larger differences.
 
 **24 full models.** The service compares each full model with the last time. Only the differences go to the store. The reading of the larger files stays.
 
-**Reading alone.** A test read 4 and 8 grids with the reader of the product. With 8 threads, it was 3.7 to 3.9 times faster than with one thread. For 35 grids, this gives 36 s to 40 s (calculated), on a computer with other work. Thus 30 seconds for the complete import from files are not possible on this computer without SZ10.
+**Reading alone.** A test read 4 and 8 grids with the reader of the product. With 8 threads, it was 3.7 to 3.9 times faster than with one thread. For 35 grids, this gives 36 s to 40 s (calculated), on a computer with other work.
 
 **A test of the calculation.** A program made 20,000 random structures with chains, branches and several full models. The combined differences were always equal to the direct ones. The program used small sets of numbers, and not CIM data.
 
-**Acceptance test:** the usual data of the [measurement](delivery-archive.md#time-to-build-a-scenario) is readable for all hours in less than 2 minutes, with the second reading in the background. The client sends one archive for each grid, and four at the same time. The result is equal to that of the present import, also for a chain, and if more than one third of a graph changes. A second number tells when all data is saved.
+#### Results of the quick import
+
+The [data and the computer](delivery-archive.md#method) are the same as for the prototype. The client sent one archive for each grid through HTTP. Before SZ7, a client could only wait for the save. After SZ7, it used the save in the background.
+
+| One grid with 24 hours, in a service that already operates | Before SZ7 | After SZ7 |
+|---|---|---|
+| Differences from the last hour: all hours readable | 21.0 s and 22.7 s | 7.8 s and 8.6 s |
+| Differences from the last hour: all data saved | 21.0 s and 22.7 s | 11.2 s and 12.4 s |
+| Chain from the hour before: all hours readable | @CB | @CA |
+| Chain from the hour before: all data saved | @DB | @DA |
+
+| 35 grids with 24 hours, new process | All hours readable | All data saved |
+|---|---|---|
+| Before SZ7, one archive after the other | @OLD | @OLD |
+| After SZ7, one archive after the other | @U1 | @U1S |
+| After SZ7, chains, one archive after the other | @C1 | @C1S |
+| After SZ7, four archives at the same time | @U4 | @U4S |
+
+- **The last hour is not readable sooner than the others.** One import is one commit, thus all its hours become readable together. The first of the 35 grids was readable after 11 s.
+- **The data is correct.** For three grids, all 147 graphs were equal to those of the import before SZ7, for the two forms of the files. For 35 grids, we compared the number and the sum of the loads in each hour with the files.
+- **After a stop with `kill -9`** and a new start, all hours of the saved imports were correct. All answers came after 18 s.
+- **Memory with 35 grids:** the graphs needed 4.1 GB of Java memory in the store, with the complete graphs in files. The maximum of the process was 9.0 GB with a limit of 8 GB for Java. The NMM service needed 3.6 GB with a limit of 3 GB.
+- **The computer was not quiet.** The average load was 5 to 6 with one archive after the other.
+
+**Several archives at the same time are slower now.** Each commit makes the calculations of the other three imports invalid, and they start again. The service needed three times more processor time. Thus send one archive after the other until the [sequence of imports](../design/model-exchange.md#sequence-of-several-imports) exists.
+
+#### Next steps for the speed
+
+The import of 35 grids needed approximately 1,500 s of processor time. This computer has 12 threads. Thus 2 minutes are not possible here only with more parallel work, and the program must do less work. We recommend these steps:
+
+1. **Sequence of imports.** The service reads the next archive while the store calculates. The reading needs 2 s of the 8 s for each grid. The gain is approximately one minute for 35 grids (estimated).
+2. **SZ10.** The reading uses half of the processor time of the NMM service and makes graphs that nobody needs later.
+3. **No second encoding.** The store encodes graphs again that it received in the same format.
+4. **More threads for the complete graphs.** In each import, one thread makes the graph of EQ after the other graphs. This costs 1 s to 2 s for each grid.
+
+A computer with more cores is probably quicker. Nobody measured this. [Prepared data](delivery-archive.md#prepared-data) does not need this import.
+
+**Not measured:** 24 full models, large differences, a week or quarter hours, and real deliveries.
 
 ## Effects on other subjects
 

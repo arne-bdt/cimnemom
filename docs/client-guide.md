@@ -131,7 +131,7 @@ curl -i -X POST -H "Content-Type: application/zip" --data-binary @models.zip "ht
 curl "http://localhost:8080/grid/version/commits/COMMIT/saving?wait=60"
 ```
 
-Keep the files until the state is `SAVED`. With `FAILED`, the data does not exist any more. Then send the files again. Some imports also give the status 201 with this parameter. The [design](design/model-exchange.md#save-an-import-in-the-background) contains the rules.
+Keep the files until the state is `SAVED`. With `FAILED`, the data does not exist any more. Then send the files again. Send one archive after the other. Several archives at the same time are [slower](studies/size-and-scenario-servers.md#results-of-the-quick-import). Some imports also give the status 201 with this parameter. The [design](design/model-exchange.md#save-an-import-in-the-background) contains the rules.
 
 ## Get a message after a change
 

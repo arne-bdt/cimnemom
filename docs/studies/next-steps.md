@@ -68,7 +68,7 @@ The blocks A to F are in their order, with one exception that the project owner 
 |---|---|:-:|---|---|
 | SZ2 | [Large graphs in files](size-and-scenario-servers.md#all-large-graphs-in-files) as the default | S | – | 35 test grids on a computer with 16 GB |
 | SZ9 | Differences between hours in files | M | SZ2 | 24 hours of 35 grids on the same computer, if the test shows it |
-| SZ7 | [Quick import of 24 hours](size-and-scenario-servers.md#quick-import-of-24-hours) | M | – | A scenario from files in approximately 2 minutes, and not in 12. The data is readable before the database contains it |
+| SZ7 | [Quick import of 24 hours](size-and-scenario-servers.md#quick-import-of-24-hours) | M | – | Complete. A scenario from files in [approximately 5 minutes](size-and-scenario-servers.md#results-of-the-quick-import), and not in 12. The data is readable before the database contains it |
 | SZ3 | Quick search in all grids | S to M | – | A search in 35 grids needs some seconds |
 | SZ1 | Quick saves with many users | M | – | No long wait after "Save" |
 | SZ4 | Demonstration with 35 grids, 24 hours and node-breaker grids, and numbers for the quality | M | SZ1, SZ2, SZ3, SZ7, SZ9 | Anybody can repeat the proof |
@@ -170,7 +170,7 @@ The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and
 | Converter | C6 (DC, Dynamics) |
 | Time series | TS7 (interface of a provider and TimescaleDB), TS8 (other selections of time), TS9 (connect an area) |
 | Notebooks | NB3 (more help, reload of single queries, bars and maps) |
-| Servers | SZ8 (drafts of unsaved work), SZ10 (direct reader for CIMXML, if SZ7 is not sufficient) |
+| Servers | SZ8 (drafts of unsaved work), SZ10 (direct reader for CIMXML, because SZ7 did not reach 2 minutes) |
 | Frames | F3 (list of frames, S). Then the [edge models](network-equivalents.md#steps): F4a (injections) and F4b (quality test). F4c (module for better equivalents), F4d (24 hours) and F4e (short circuit) follow |
 
 ## Common rules of the concepts

@@ -651,7 +651,7 @@ The summary is a part of the event in the database and of the commit in memory. 
 | Operation | Cost |
 |---|---|
 | Commit of a form | Less than 1 ms |
-| Import with one million statements | One more pass over the changes in memory, approximately 1 s |
+| Import with one million statements | One more pass over the changes in memory, approximately 1 s with one thread. Several graphs use several threads |
 | Memory and database | Approximately 200 bytes for a usual commit. The maximum is 200 entries |
 | List of 100 commits | No access to the database. The answer usually becomes 20 KB to 50 KB larger |
 

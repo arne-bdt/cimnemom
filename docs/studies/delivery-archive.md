@@ -409,8 +409,9 @@ The computer was a laptop with 6 cores, 12 threads and 23 GB of memory. Other pr
 
 | Way for 35 grids and 24 hours | All hours saved |
 |---|---|
-| Present import, calculated from 3 grids with approximately 20 s each | 12 minutes |
-| Present import of 24 full models for each grid, calculated from 2 grids | 29 minutes |
+| Import before SZ7, calculated from 3 grids with approximately 20 s each | 12 minutes |
+| Import before SZ7 of 24 full models for each grid, calculated from 2 grids | 29 minutes |
+| Present import | See the [results of SZ7](size-and-scenario-servers.md#results-of-the-quick-import) |
 | Prototype from files, reader of the product, with the second reading of the store | 90 s to 103 s |
 | The same without the second reading | 57 s to 72 s |
 | Prototype with a direct reader for CIMXML, without the second reading, new process | 32 s to 66 s |
@@ -423,10 +424,10 @@ The computer was a laptop with 6 cores, 12 threads and 23 GB of memory. Other pr
 
 Our conclusions:
 
-- **Less than 2 minutes from files is probable** with SZ7, but it is close to the limit on this computer. A server with more cores is probably quicker. Nobody measured this.
+- **Less than 2 minutes from files is not possible now.** We expected it from SZ7, but the product needs more processor time than the prototype. The study about the size contains the [next steps](size-and-scenario-servers.md#next-steps-for-the-speed).
 - **30 seconds need prepared data.** The prototype opened the last hour after 1.1 s to 4.5 s and all 1,715 graphs after 4 s to 6.5 s. It has no HTTP, no SPARQL and no permissions, thus the product will be slower.
 - **The differences of this test start from the full model.** Usual deliveries are [chains](#chains-of-differences). In the second prototype, chains were not slower at the arrival.
-- The present time has one main cause. The import makes a complete graph from each difference model, and the store calculates the difference again. For one grid and one thread, this costs 15.4 s, and the direct way costs 0.5 s.
+- Before SZ7, the time had one main cause. The import made a complete graph from each difference model, and the store calculated the difference again. For one grid and one thread, this costs 15.4 s, and the direct way costs 0.5 s.
 - `COPY` of PostgreSQL gave no clear gain over `INSERT`.
 
 **The conversion from CGMES 2.4.15** is not in these times. It adds at least [7 s with differences or 39 s with full models](frames-and-conversion.md#speed) (calculated).
