@@ -498,7 +498,7 @@ The page "Loadings and voltages" reads the present data with usual queries when 
 | The user cannot read all data of the context | A text that the page is not complete |
 | The data contains no limits | No statement about violated limits |
 
-A line to a different grid has its second end at the border. The page uses the two ends if the results contain a voltage at the border, but the PowSyBl module uses only one of them. Thus the page can show a higher loading for such a line. The differences for all other objects were smaller than the rounding.
+A line to a different grid has its second end at the border. The page uses the two ends if the results contain a voltage at the border. The PowSyBl module uses only one of them for its own list of violated limits. Thus the page can show a higher loading for such a line. The differences for all other objects were smaller than the rounding.
 
 Outages (N-1) and the capacity are not in the data. They stay results of a calculation.
 

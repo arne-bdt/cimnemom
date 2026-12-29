@@ -22,7 +22,7 @@ import org.apache.jena.vocabulary.RDF;
  *
  * <p>There is no XML text at any time. An unknown call is an error, because a lost statement is worse than no result.
  */
-// [impl->dsn~powsybl-results~3]
+// [impl->dsn~powsybl-results~4]
 final class TripleWriter implements InvocationHandler {
 
     private static final String RDF_NS = RDF.getURI();

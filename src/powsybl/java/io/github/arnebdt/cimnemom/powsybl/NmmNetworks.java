@@ -325,7 +325,7 @@ public final class NmmNetworks {
     }
 
     /** Send the state of the network after a power flow. If a different user changed the inputs, the service keeps the result, but its contexts do not contain it. */
-    // [impl->dsn~powsybl-results~3]
+    // [impl->dsn~powsybl-results~4]
     public void sendResults(LoadedNetwork loaded, String authority, String message) {
         client.send(loaded.selection(), List.of(results(loaded, authority)), message);
     }
@@ -368,6 +368,7 @@ public final class NmmNetworks {
             used = Stream.concat(inputs.stream(), Stream.of(topology)).toList();
         }
         var values = statements(states, CgmesSubset.STATE_VARIABLES, owner, used, context, (writer, model) -> StateVariablesExport.write(loaded.network(), writer, context, model));
+        values = BorderVoltages.correct(values, nodes, loaded.network(), context);
         if (given != null) {
             var translation = given.translate(nodes, loaded.memory().hypothesis().values(), loaded.memory().service().terminals());
             nodes = given.isComplete() ? List.of() : translation.topology(nodes);

@@ -5,7 +5,9 @@ import com.powsybl.cgmes.conversion.Conversion;
 import com.powsybl.cgmes.model.triplestore.CgmesModelTripleStore;
 import com.powsybl.commons.datasource.ReadOnlyDataSource;
 import com.powsybl.commons.report.ReportNode;
+import com.powsybl.iidm.network.BoundaryLine;
 import com.powsybl.iidm.network.Network;
+import com.powsybl.iidm.network.TieLine;
 import com.powsybl.iidm.serde.ExportOptions;
 import com.powsybl.iidm.serde.NetworkSerDe;
 import com.powsybl.loadflow.LoadFlow;
@@ -22,11 +24,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.apache.jena.query.DatasetFactory;
+import org.apache.jena.query.QueryExecution;
+import org.apache.jena.query.ResultSetFormatter;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.assertj.core.data.Offset;
@@ -121,7 +128,7 @@ class NmmNetworksTest {
         assertSame(Cgmes3Catalog.microGrid().dataSource());
     }
 
-    // [utest->dsn~powsybl-results~3]
+    // [utest->dsn~powsybl-results~4]
     @Test
     void theResultOfAPowerFlowIsInTheContext() throws Exception {
         var dataset = datasetWith(Cgmes3Catalog.svedala().dataSource());
@@ -151,12 +158,7 @@ class NmmNetworksTest {
     @Test
     void theBoundaryConnectsTheGridsAlsoWithADifferentHeader() throws Exception {
         // The boundaries of the demo have a header with DCAT, and it does not contain the profile.
-        var dataset = SERVICES.dataset();
-        for (var name : List.of("cimxml?kind=common common", "cimxml grids")) {
-            var parts = name.split(" ");
-            var response = send("POST", "/" + dataset + "/" + parts[0], Files.readAllBytes(Path.of("src/demo", parts[1] + ".zip")), "application/zip");
-            assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-        }
+        var dataset = demo();
         var service = service(dataset);
         var one = service.load(new NmmClient.Selection(null, List.of("http://svedala.sd/CGMES"), null, false)).network();
         assertThat(one.getBoundaryLineCount()).isPositive();
@@ -164,6 +166,100 @@ class NmmNetworksTest {
         assertThat(both.getTieLineCount()).isPositive();
         assertThat(both.getBusView().getBusStream().map(bus -> bus.getConnectedComponent().getNum()).filter(number -> number == 0).count())
                 .isGreaterThan(one.getBusView().getBusStream().count());
+    }
+
+    private static String demo() throws Exception {
+        var dataset = SERVICES.dataset();
+        for (var name : List.of("cimxml?kind=common common", "cimxml grids")) {
+            var parts = name.split(" ");
+            var response = send("POST", "/" + dataset + "/" + parts[0], Files.readAllBytes(Path.of("src/demo", parts[1] + ".zip")), "application/zip");
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        }
+        return dataset;
+    }
+
+    private static List<String[]> rows(byte[] result, String pattern) {
+        var data = DatasetGraphFactory.create();
+        RDFParser.source(new ByteArrayInputStream(result)).lang(JellyLanguage.JELLY).parse(data);
+        var query = "PREFIX cim: <http://iec.ch/TC57/CIM100#> SELECT ?node ?value { " + pattern + " }";
+        try (var execution = QueryExecution.dataset(DatasetFactory.wrap(data)).query(query).build()) {
+            return ResultSetFormatter.toList(execution.execSelect()).stream()
+                    .map(row -> new String[]{row.get("node").toString(), row.contains("value") ? row.getLiteral("value").getLexicalForm() : null}).toList();
+        }
+    }
+
+    private static String anyAuthority(NmmNetworks.LoadedNetwork loaded) {
+        return loaded.memory().report().models().stream().filter(NmmClient.Item::isGrid).map(NmmClient.Item::mas).sorted().findFirst().orElseThrow();
+    }
+
+    private static final String VOLTAGES = "GRAPH ?sv { ?v cim:SvVoltage.TopologicalNode ?node ; cim:SvVoltage.v ?value }";
+
+    /** The nodes at the two halves of the line. A CGMES 3.0 boundary has no topological nodes, thus PowSyBl makes one node for the two halves. */
+    private static Set<String> borderNodes(byte[] result, TieLine line) {
+        return Stream.of(line.getBoundaryLine1(), line.getBoundaryLine2()).flatMap(half -> {
+            var terminal = TripleWriter.identifier(half.getAliasFromType("CGMES.Terminal_Boundary").orElseThrow());
+            return rows(result, "GRAPH ?tp { <" + terminal + "> cim:Terminal.TopologicalNode ?node }").stream();
+        }).map(row -> row[0]).collect(Collectors.toSet());
+    }
+
+    private static List<Double> voltages(byte[] result, String node) {
+        return rows(result, VOLTAGES).stream().filter(row -> row[0].equals(node)).map(row -> Double.valueOf(row[1])).toList();
+    }
+
+    // [utest->dsn~powsybl-results~4]
+    @Test
+    void eachNodeAtABorderHasTheCalculatedVoltage() throws Exception {
+        // Without TP, the data contains no topological node for the border.
+        var dataset = datasetWith(Cgmes3Catalog.microGrid().dataSource(), ".*(EQ|SSH).*xml");
+        var service = service(dataset);
+        var loaded = service.load(ALL);
+        assertThat(LoadFlow.run(loaded.network()).isFullyConverged()).isTrue();
+        var result = service.results(loaded, anyAuthority(loaded));
+        assertThat(loaded.network().getTieLines()).isNotEmpty().allSatisfy(line -> {
+            var nodes = borderNodes(result, line);
+            assertThat(nodes).as(line.getId()).hasSize(1);
+            assertThat(voltages(result, nodes.iterator().next())).as(line.getId()).singleElement().satisfies(voltage ->
+                    assertThat(voltage).isCloseTo(line.getBoundaryLine1().getBoundary().getV(), Offset.offset(0.01)));
+        });
+        assertThat(rows(result, VOLTAGES + " FILTER NOT EXISTS { GRAPH ?tp { ?node a cim:TopologicalNode } }")).as("voltages of an unknown node").isEmpty();
+        assertThat(rows(result, "GRAPH ?sv { ?island cim:TopologicalIsland.TopologicalNodes ?node } FILTER NOT EXISTS { GRAPH ?tp { ?node a cim:TopologicalNode } }"))
+                .as("unknown nodes in an island").isEmpty();
+
+        // The next calculation finds the node in the first result.
+        service.sendResults(loaded, anyAuthority(loaded), "Power flow");
+        var again = service.load(ALL);
+        assertThat(LoadFlow.run(again.network()).isFullyConverged()).isTrue();
+        var next = service.results(again, anyAuthority(again));
+        assertThat(again.network().getTieLines()).isNotEmpty().allSatisfy(line ->
+                assertThat(borderNodes(next, line)).as(line.getId()).singleElement().satisfies(node -> assertThat(voltages(next, node)).hasSize(1)));
+    }
+
+    /** Open the end of each line in its own grid. */
+    private static void disconnect(String dataset, NmmNetworks.LoadedNetwork loaded, List<BoundaryLine> halves) throws Exception {
+        var terminals = halves.stream().map(half -> TripleWriter.identifier(half.getAliasFromType("CGMES.Terminal1").orElseThrow())).map(node -> "<" + node + ">").collect(Collectors.joining(" "));
+        var update = loaded.used().stream().filter(link -> link.startsWith("cgmes:model:SSH:")).map(link -> "WITH <" + link.replaceFirst("#.*", "") + "> DELETE { ?t cim:ACDCTerminal.connected ?old } "
+                + "INSERT { ?t cim:ACDCTerminal.connected false } WHERE { VALUES ?t { " + terminals + " } ?t cim:ACDCTerminal.connected ?old }")
+                .collect(Collectors.joining(" ; ", "PREFIX cim: <http://iec.ch/TC57/CIM100#> ", ""));
+        var response = send("POST", "/" + dataset + "/update", update.getBytes(StandardCharsets.UTF_8), "application/sparql-update");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    }
+
+    // [utest->dsn~powsybl-results~4]
+    @Test
+    void aBorderGetsAVoltageOnlyFromACalculatedLine() throws Exception {
+        var dataset = datasetWith(Cgmes3Catalog.microGrid().dataSource(), ".*(EQ|SSH).*xml");
+        var service = service(dataset);
+        var before = service.load(ALL);
+        var lines = before.network().getTieLineStream().sorted(Comparator.comparing(TieLine::getId)).toList();
+        assertThat(lines).hasSizeGreaterThan(1);
+        disconnect(dataset, before, List.of(lines.getFirst().getBoundaryLine1(), lines.getLast().getBoundaryLine1(), lines.getLast().getBoundaryLine2()));
+        var loaded = service.load(ALL);
+        assertThat(LoadFlow.run(loaded.network()).isFullyConverged()).isTrue();
+        var result = service.results(loaded, anyAuthority(loaded));
+        // The connected half supplies the voltage.
+        assertThat(voltages(result, borderNodes(result, lines.getFirst()).iterator().next())).singleElement().satisfies(voltage ->
+                assertThat(voltage).isCloseTo(loaded.network().getTieLine(lines.getFirst().getId()).getBoundaryLine2().getBoundary().getV(), Offset.offset(0.01)));
+        assertThat(voltages(result, borderNodes(result, lines.getLast()).iterator().next())).as("no calculated voltage").isEmpty();
     }
 
     // [utest->dsn~powsybl-queries~3]

@@ -168,7 +168,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Sends Its Results
-`dsn~powsybl-results~3`
+`dsn~powsybl-results~4`
 
 Status: approved
 
@@ -177,6 +177,10 @@ PowSyBl writes its results only with the Java interface for XML documents. The c
 The module sends the SV model. If the grid contains connectivity nodes, PowSyBl calculates the topological nodes, and the module also sends the TP model. In a grid without them, the voltages refer to the nodes of the input, and the module sends no TP. The two models are in one Jelly document, thus the branch gets one commit. The headers name the EQ, SSH and TP data that the module read.
 
 PowSyBl gives a new random identifier to each object of the SV model. The module replaces it with an identifier that depends on the class and on the object with this state, for example the terminal. Thus only the values change between two results, and the services write approximately half of the statements.
+
+**Voltage at a border:** the data does not always contain a topological node for the point between two grids. PowSyBl then makes one node in TP for the two halves of the line. But in SV, each half gets its own node, and TP does not contain these nodes. The class `BorderVoltages` puts the node of TP into SV.
+
+Each node at a border gets the voltage that PowSyBl calculated for the end of the line there. If one half has no connection, the other half supplies the voltage. If PowSyBl calculated no voltage, the SV contains none for this node.
 
 PowSyBl cannot read its injections for slack nodes again in such a grid. Thus the module does not write them.
 
