@@ -189,7 +189,8 @@
                 <!-- It sets the property argLine, which Surefire uses. -->
                 <goals><goal>prepare-agent</goal></goals>
                 <configuration>
-                  <includes><include>io.github.arnebdt.*</include></includes>
+                  <!-- Flyway finds the updates of the database in the package db. -->
+                  <includes><include>io.github.arnebdt.*</include><include>db.*</include></includes>
                 </configuration>
               </execution>
             </executions>
