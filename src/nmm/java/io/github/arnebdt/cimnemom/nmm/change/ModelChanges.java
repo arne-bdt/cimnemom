@@ -11,6 +11,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -576,6 +577,7 @@ public class ModelChanges {
         var head = new RemoteState(store, dataset, trial.commit());
         var infos = ModelHeaders.revert(graphs, new RemoteState(store, dataset, request.commit()), head,
                 new RemoteState(store, dataset, UUID.fromString(trial.header(VersionHeaders.FROM))), changes, RevertChoice.of(request.choices()));
+        changes.graphs().computeIfPresent(WorkflowTexts.GRAPH, (name, change) -> WorkflowTexts.withNewVersions(change));
         var scenario = changes.graphs().get(Scenario.GRAPH);
         if (scenario != null && head.size(Scenario.GRAPH) > 0 && head.size(Scenario.GRAPH) + scenario.additions().size() == scenario.deletions().size()) {
             throw new VersionException(Code.INVALID, "This commit is the start of the scenario. You cannot revert it, but you can delete the scenario.");

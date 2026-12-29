@@ -299,7 +299,7 @@ Status: approved
 
 A workflow is a user of its own. Its [permissions](login.md#permissions) have the subject `workflow:NAME`. It has no role and no group. Thus a new workflow can read and change nothing. It has the rights "Read" and "Edit", and never "Approve". Thus a workflow cannot change a protected branch.
 
-The person who starts the run is only the author of its commits. Thus the rule for the [approval of own changes](login.md#approval-of-own-changes) also applies to changes that a person makes with a workflow. "Continue" by a different person does not change the author.
+The person who starts the run is only the author of its commits. Thus the rule for the [approval of own changes](login.md#approval-of-own-changes) also applies to changes that a person makes with a workflow. "Continue" by a different person does not change the author. In the [security log](security-log.md), the requests of a module name the workflow and this person.
 
 | Action | Right |
 |---|---|
@@ -339,7 +339,7 @@ Needs: impl, utest
 
 Status: approved
 
-An approval contains the dataset, the name of the workflow and a hash. The hash is the SHA-256 of the name, the version identifier and the text of the definition. Thus an approval ends with each change. A workflow with a new name, or with the name of a deleted one, has no approval. If a user saves the same text again, the version identifier and the approval stay.
+An approval contains the dataset, the name of the workflow and a hash. The hash is the SHA-256 of the name, the version identifier and the text of the definition. Thus an approval ends with each change. A workflow with a new name, or with the name of a deleted one, has no approval. If a user saves the same text again, the version identifier and the approval stay. If a user cancels a change or a deletion with "Undo", the old text gets a new version identifier. Thus it also needs a new approval.
 
 The approvals are a part of the [versions of the permissions](login.md#versions-of-the-permissions). Thus the history shows who gave them. These rules apply:
 
@@ -367,6 +367,8 @@ A user sees a run if this user can see its dataset. Before the copy, the source 
 | Texts of a module, of a validation and of the store | Users who can read all data. These texts can name equipment and authorities. All others see one general text. |
 | Texts of the engine, for example about a time limit | All users of the run. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). |
 | Numbers of a result | Users who can read all data |
+| Authorities and parameters of a calculation | The same users as for the inputs. Each reader of the dataset sees the messages of the commits, thus these messages do not contain the values. |
+| Progress of a step | Users who can read all data, except for the texts of the engine. All others see only the status, because this is not a problem. |
 | Identifiers of the calculation | The person who started the run, if this person can read all data |
 | Reports and entries about imports | Each user who can read their data. The author is "workflow NAME, started by PERSON". Thus the rule that an author always sees the own report does not apply. |
 

@@ -48,6 +48,12 @@ public record User(String name, String displayName, Set<Role> roles, List<String
         return new User(name, text(claims, "name", name), roles, texts(claims.get("groups")), false, false, null);
     }
 
+    /** The name for reports and for the security log. The person who started a workflow is not alone responsible for its actions. */
+    // [impl->dsn~workflow-rights~2]
+    String nameWithWorkflow(String person) {
+        return workflow == null || isLocal ? person : "workflow " + workflow + ", started by " + person;
+    }
+
     /** The same user for a module that calculates. */
     User asModule() {
         return new User(name, displayName, roles, groups, isLocal, true, workflow);

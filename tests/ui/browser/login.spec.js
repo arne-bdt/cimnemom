@@ -457,7 +457,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   await test.step('a new workflow has no permissions, also if the user has them', async () => {
     await expect(max.getByText('This workflow has no permissions.')).toBeVisible()
     await expect(max.getByRole('region', { name: 'Missing permissions' })).toContainText('The workflow check-master-data has no permissions in this dataset.')
-    await expect(max.getByText('The workflow does not have all necessary permissions.')).toBeVisible()
+    await expect(max.getByText('The workflow does not have all necessary permissions. An administrator can add them.')).toBeVisible()
     await expect(start).toHaveCount(0)
     await expect(max.getByRole('button', { name: 'Approve this definition' })).toHaveCount(0)
   })

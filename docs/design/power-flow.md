@@ -284,7 +284,7 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~7`
+`dsn~calculations~8`
 
 Status: approved
 
@@ -292,7 +292,7 @@ The service makes a [temporary branch](versions.md) from the commit of the input
 
 A calculation has one run for each scenario time, with a maximum of 1000. All runs use the same commit, the same branch and the same key. Each run has a status, a result, and a reason for a failure. One result is sufficient for the status `DONE` of the calculation.
 
-The message of the commit contains the module, its version, the commit of the inputs, the times, the authorities and the changed parameters. To accept a result, the user merges the temporary branch.
+The message of the commit contains the module, its version, the commit of the inputs, the times, the authorities and the changed parameters. For a workflow, it does not contain the [inputs](workflows.md#visible-details-of-a-run). To accept a result, the user merges the temporary branch.
 
 A run fails if the module does not answer three times, if it does not know the run, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch.
 

@@ -32,7 +32,7 @@ describe('the workflows of a dataset', () => {
     const reason = (change) => workflows.reasonAgainstStart({ ...master, access: { ...access, ...change } }, 'MASTER_DATA')
     expect(reason({})).toBe('')
     expect(reason({ isApproved: false })).toBe('An administrator must approve this version of the definition first.')
-    expect(reason({ isApproved: false, missing: [{ text: 'x', isNecessary: true }] })).toBe('The workflow does not have all necessary permissions.')
+    expect(reason({ isApproved: false, missing: [{ text: 'x', isNecessary: true }] })).toBe('The workflow does not have all necessary permissions. An administrator can add them.')
     // Only some grids need this permission.
     expect(reason({ missing: [{ step: 'flow', text: 'x', isNecessary: false }] })).toBe('')
     expect([workflows.missingFor(master), workflows.missingFor({ access: { missing: ['x'] } })]).toEqual([[], ['x']])

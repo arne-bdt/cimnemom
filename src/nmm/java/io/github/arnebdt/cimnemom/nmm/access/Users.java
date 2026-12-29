@@ -97,8 +97,7 @@ public class Users {
      */
     // [impl->dsn~workflow-rights~2]
     public String ownerOf(String author) {
-        var workflow = current().workflow();
-        return workflow == null || current().isLocal() ? author : "workflow " + workflow + ", started by " + author;
+        return current().nameWithWorkflow(author);
     }
 
     /** Test if an administrator approved this definition. An approval of the source also applies to the copy in a scenario. */

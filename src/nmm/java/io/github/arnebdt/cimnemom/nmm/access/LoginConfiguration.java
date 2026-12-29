@@ -284,7 +284,7 @@ class LoginConfiguration implements WebMvcConfigurer {
                 return;
             }
             var author = VersionHeaders.encode(user.name());
-            request.setAttribute(SecurityEvents.USER, user.name());
+            request.setAttribute(SecurityEvents.USER, user.nameWithWorkflow(user.name()));
             chain.doFilter(new HttpServletRequestWrapper(request) {
                 @Override
                 public String getHeader(String name) {

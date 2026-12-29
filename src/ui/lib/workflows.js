@@ -44,7 +44,7 @@ export const missingFor = ({ access }) => access?.missing ?? []
 /** Why the permissions of the workflow do not permit a start, or an empty text. The page shows the details in a table. */
 export function reasonOfRights({ access }) {
   if (!access) return ''
-  if (access.missing.some(({ isNecessary }) => isNecessary)) return 'The workflow does not have all necessary permissions.'
+  if (access.missing.some(({ isNecessary }) => isNecessary)) return 'The workflow does not have all necessary permissions. An administrator can add them.'
   return access.isApproved ? '' : 'An administrator must approve this version of the definition first.'
 }
 export const approveWorkflow = (base, { name, access }) => change(`${base}/workflows/${encodeURIComponent(name)}/approval`, { method: 'PUT', type: 'application/json', body: JSON.stringify({ definition: access.definition }) })

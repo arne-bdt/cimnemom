@@ -1,8 +1,10 @@
 package io.github.arnebdt.cimnemom.nmm.model;
 
+import io.github.arnebdt.cimnemom.version.GraphChange;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
@@ -10,6 +12,7 @@ import java.util.UUID;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
 import org.apache.jena.sparql.graph.GraphFactory;
 import org.apache.jena.vocabulary.RDF;
 
@@ -61,6 +64,20 @@ public record WorkflowTexts(Map<String, Text> texts) {
             values.merge(t.getSubject().toString().replaceFirst("^" + START, ""), text, (a, b) -> a.compareTo(b) < 0 ? a : b);
         });
         return values;
+    }
+
+    /**
+     * "Undo" can bring back an old definition. This gives it a new version, thus its old approval does not apply again.
+     *
+     * @param revert the change that brings the old statements back
+     */
+    // [impl->dsn~workflow-approval~1]
+    public static GraphChange withNewVersions(GraphChange revert) {
+        var result = new GraphChange(new HashSet<>(revert.additions()), revert.deletions());
+        result.additions().removeIf(triple -> triple.getPredicate().equals(VERSION));
+        revert.additions().stream().filter(triple -> triple.getPredicate().equals(DEFINITION)).map(Triple::getSubject).distinct()
+                .forEach(node -> result.additions().add(Triple.create(node, VERSION, NodeFactory.createLiteralString(UUID.randomUUID().toString()))));
+        return result;
     }
 
     public Graph graph() {

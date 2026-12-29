@@ -100,8 +100,9 @@ public class RunLog {
                        int interruptions, int round, Instant due, Instant started, Instant ended, UUID input, UUID commit, JsonNode result, JsonNode work,
                        @JsonIgnore boolean isProgressOpen, @JsonIgnore boolean isErrorOpen) {
 
+        /** The progress is not a problem. Thus a user who cannot read it gets no text about this. */
         private Step with(BiFunction<Boolean, String, String> text, boolean hasResults, boolean hasWork) {
-            return new Step(id, title, task, after, status, statusName, text.apply(isProgressOpen, progress), text.apply(isErrorOpen, error), attempt, failures, interruptions, round, due, started, ended, input, commit,
+            return new Step(id, title, task, after, status, statusName, isProgressOpen || hasResults ? text.apply(isProgressOpen, progress) : null, text.apply(isErrorOpen, error), attempt, failures, interruptions, round, due, started, ended, input, commit,
                     hasResults ? result : limited(result), hasWork ? work : null, isProgressOpen, isErrorOpen);
         }
     }

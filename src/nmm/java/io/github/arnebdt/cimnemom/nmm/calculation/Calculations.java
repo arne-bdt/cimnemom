@@ -47,7 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A calculation has one run for each scenario time. The module decides how many runs operate at the same time.
  */
-// [impl->dsn~calculations~7]
+// [impl->dsn~calculations~8]
 @Component
 public class Calculations implements DisposableBean {
 
@@ -307,7 +307,7 @@ public class Calculations implements DisposableBean {
         var runs = request.scenarioTimes().stream().map(time -> new Run(UUID.randomUUID(), time, Status.WAITING, null, null)).toList();
         var now = Instant.now();
         return new Calculation(Uuid7.create(now), dataset, request, module.version(), user.name(), now, null, null, from == null ? commit.toString() : from,
-                commit, branch, note + message(module, commit, request), Status.WAITING, 0, runs, user.workflow());
+                commit, branch, message(module, commit, request, note), Status.WAITING, 0, runs, user.workflow());
     }
 
     private String makeKey(Calculation calculation) {
@@ -329,7 +329,7 @@ public class Calculations implements DisposableBean {
      * @param note   the start of the message for the commits
      * @param keeper gets the identifiers before the module knows the calculation
      */
-    // [impl->dsn~calculations~7]
+    // [impl->dsn~calculations~8]
     // [impl->dsn~workflow-tasks~2]
     public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper) throws InterruptedException {
         var module = await(request.module());
@@ -437,7 +437,7 @@ public class Calculations implements DisposableBean {
     }
 
     /** The start of many runs needs some time. The user can stop the calculation before its end. */
-    // [impl->dsn~calculations~7]
+    // [impl->dsn~calculations~8]
     private synchronized boolean add(Calculation calculation) {
         long open = all.list().stream().filter(item -> !item.status().isDone() && !ofWorkflows.contains(item.id()) && Objects.equals(item.author(), calculation.author())).count();
         return open < maxCalculations && all.add(calculation.id(), calculation);
@@ -494,10 +494,17 @@ public class Calculations implements DisposableBean {
         }
     }
 
-    /** All facts that a person needs to repeat the calculation. */
-    private static String message(ModuleClient.Module module, UUID commit, Request request) {
-        var text = request.function().title() + " with " + module.title() + " (" + module.version() + ") for the commit " + commit;
-        if (!request.authorities().isEmpty()) {
+    /**
+     * All facts that a person needs to repeat the calculation. Each reader of the dataset can read this text. Thus it does not contain the
+     * authorities and the parameters of a workflow, because a person possibly entered them. The run contains them.
+     *
+     * @param note the start of the message for a workflow, or an empty text
+     */
+    // [impl->dsn~workflow-details~1]
+    private static String message(ModuleClient.Module module, UUID commit, Request request, String note) {
+        var isOfWorkflow = !note.isEmpty();
+        var text = note + request.function().title() + " with " + module.title() + " (" + module.version() + ") for the commit " + commit;
+        if (!isOfWorkflow && !request.authorities().isEmpty()) {
             text += ", authorities " + String.join(", ", request.authorities());
         }
         var times = request.scenarioTimes();
@@ -506,13 +513,13 @@ public class Calculations implements DisposableBean {
         } else if (times.getFirst() != null) {
             text += ", time " + times.getFirst();
         }
-        if (request.authority() != null) {
+        if (!isOfWorkflow && request.authority() != null) {
             text += ", result of " + request.authority();
         }
         if (request.incomplete()) {
             text += ", without missing models";
         }
-        return request.parameters().isEmpty() ? text : text + ", parameters " + new TreeMap<>(request.parameters()).entrySet().stream()
+        return isOfWorkflow || request.parameters().isEmpty() ? text : text + ", parameters " + new TreeMap<>(request.parameters()).entrySet().stream()
                 .map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(", "));
     }
 

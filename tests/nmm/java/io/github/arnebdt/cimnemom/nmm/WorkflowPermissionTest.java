@@ -227,6 +227,61 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertThat(access(ADMIN, dataset, "w").get("isApproved").asBoolean()).isFalse();
     }
 
+    /** "Undo" brings the old text back. An administrator possibly deleted or changed it because it was not safe. */
+    // [utest->dsn~workflow-approval~1]
+    @Test
+    void undoBringsNoApprovalBack() throws Exception {
+        for (var isDeleted : List.of(true, false)) {
+            var response = isDeleted ? as(ADMIN, "DELETE", "/" + dataset + "/workflows/w", null) : save("w", WORKFLOW.replace("Prepare", "Changed"));
+            json(as(ADMIN, "POST", "/" + dataset + "/version/revert", "{\"branch\":\"main\",\"commit\":\"" + id(response) + "\"}", "Content-Type", JSON));
+            assertThat(json(as(ADMIN, "GET", "/" + dataset + "/workflows", null)).toString()).contains("Prepare").doesNotContain("Changed");
+            assertThat(access(ADMIN, dataset, "w").get("isApproved").asBoolean()).isFalse();
+            assertDenied(request(BOSS));
+            approve("w");
+        }
+    }
+
+    /** Each reader of the scenario can read the messages of its commits. */
+    // [utest->dsn~workflow-details~1]
+    // [utest->dsn~calculations~8]
+    @Test
+    void theCommitsDoNotContainTheInputs() throws Exception {
+        json(save("w", WORKFLOW.replace("\"after\"", "\"authorities\":[\"" + NORTH + "\"],\"parameters\":{\"note\":{\"input\":\"note\"}},\"after\"")));
+        approve("w");
+        var name = "s-" + UUID.randomUUID();
+        var id = start(BOSS, name).get("id").asString();
+        assertThat(wait(BOSS, id, "DONE|FAILED").get("status").asString()).isEqualTo("DONE");
+        assertThat(MODULE.started.getFirst().toString()).contains("private note");
+        // The second parent of the merge is the commit with the results of the module.
+        var merge = json(as(READER, "GET", "/" + name + "/version/history?branch=main", null)).get(0);
+        var results = as(READER, "GET", "/" + name + "/version/history?commit=" + merge.get("parents").get(1).asString(), null);
+        assertThat(json(results).get(0).get("message").asString()).contains("run " + id, "Test (1)").doesNotContain("private note", "authorities");
+    }
+
+    /** A person must not be responsible in the log for an action that only the workflow did. */
+    // [utest->dsn~workflow-rights~2]
+    @Test
+    void theLogNamesTheWorkflow() throws Exception {
+        var latch = new CountDownLatch(1);
+        MODULE.behavior = request -> {
+            try {
+                latch.await(60, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Behavior.DONE;
+        };
+        var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
+        while (MODULE.started.isEmpty()) {
+            Thread.sleep(50);
+        }
+        grant(MANAGER, OTHERS, workflow("w", "*", "[\"READ\"]"));
+        assertThat(events(() -> {
+            latch.countDown();
+            wait(BOSS, id, "FAILED");
+        })).anyMatch(event -> event.startsWith("access-denied failure workflow w, started by boss ")).noneMatch(event -> event.contains(" failure boss "));
+    }
+
     /** A scenario has a copy of the definition. Nobody must approve each copy. */
     // [utest->dsn~workflow-approval~1]
     @Test
@@ -356,6 +411,8 @@ class WorkflowPermissionTest extends PermissionTestBase {
         }
         assertThat(as(BOSS, "GET", "/runs/" + id, null).body()).contains("Calculation of 1 scenario time");
         assertThat(as(READER, "GET", "/runs/" + id, null).body()).doesNotContain("Calculation of 1");
+        // A step that operates has no problem. Thus the page must not show the text about hidden data.
+        assertThat(json(as(READER, "GET", "/runs/" + id, null)).get("steps").get(1).has("progress")).isFalse();
         json(as(BOSS, "POST", "/runs/" + id + "/stop", null));
         // A text of the engine is for all.
         assertThat(as(READER, "GET", "/runs/" + id, null).body()).contains("Canceled by boss");
