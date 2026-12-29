@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** The interface that each module for calculations has. */
-// [impl->dsn~calculation-module-interface~7]
+// [impl->dsn~calculation-module-interface~8]
 @RestController
 class CalculationController {
 

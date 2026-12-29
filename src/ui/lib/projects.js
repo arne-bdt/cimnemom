@@ -95,6 +95,8 @@ const TEXTS = {
   GRAPH: 'The parent and the project changed this complete model.',
   MISSING_OBJECT: 'The project refers to an object that the parent deleted.',
   STILL_USED: 'The project deletes this object, and the parent refers to it.',
+  MISSING_NOT_EXAMINED: 'The service did not examine if the parent deleted objects that this project uses, because the project uses too many objects. An administrator can increase the setting nmm.project-references.',
+  USED_NOT_EXAMINED: 'The service did not examine if the parent uses objects that this project deletes, because the project deletes too many objects. An administrator can increase the setting nmm.project-references.',
   NEWER_MODEL: 'The parent has a newer model.',
   COMPLETE_MODEL: 'The project contains a complete model. The service uses only its differences to the model of the parent.',
   COMPLETE_MODEL_OLD: 'The parent changed this model. The complete model of the project does not contain these changes.',

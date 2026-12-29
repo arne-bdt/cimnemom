@@ -81,7 +81,7 @@ class CalculationTest {
         return values.valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow().get("value");
     }
 
-    // [utest->dsn~calculation-module-interface~7]
+    // [utest->dsn~calculation-module-interface~8]
     // [utest->dsn~powsybl-networks~3]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {
@@ -149,7 +149,7 @@ class CalculationTest {
         assertThat(value(after, "Highest loading").asDouble()).isCloseTo(value(before, "Highest loading").asDouble(), within(0.1));
     }
 
-    // [utest->dsn~powsybl-capacity~2]
+    // [utest->dsn~powsybl-capacity~3]
     @Test
     void theCapacityIsAReport() throws Exception {
         var state = calculate("", ",\"function\":\"CAPACITY\",\"parameters\":{\"capacityKind\":\"GENERATION\",\"capacityMinNominalVoltage\":\"100\"}");
@@ -254,7 +254,7 @@ class CalculationTest {
     @Test
     void anIncorrectResultHasNoEffectOnTheOthers() throws Exception {
         var server = proxy();
-        var module = new Calculations(new PowsyblSettings(URI.create("http://localhost:" + server.getAddress().getPort()), Duration.ofMinutes(1), 3, 3, "test"));
+        var module = new Calculations(new PowsyblSettings(URI.create("http://localhost:" + server.getAddress().getPort()), Duration.ofMinutes(1), 3, 3, 100, "test"));
         try {
             var commit = send("GET", "/" + dataset + "/version/branches/main", "", 200).get("commit").asString();
             var branch = send("POST", "/" + dataset + "/version/branches", "{\"temporary\":true}", 201).get("name").asString();

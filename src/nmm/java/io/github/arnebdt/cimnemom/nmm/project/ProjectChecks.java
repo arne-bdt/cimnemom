@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** Compares the open projects with their parents and with each other, in the background. */
-// [impl->dsn~project-checks~2]
+// [impl->dsn~project-checks~3]
 @Component
 public class ProjectChecks {
 

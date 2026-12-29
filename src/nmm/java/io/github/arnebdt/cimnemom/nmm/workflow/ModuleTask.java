@@ -176,10 +176,10 @@ class ModuleTask implements Task {
         }
         violations.stream().filter(violation -> violation.kind().equals("OVERLOAD")).mapToDouble(ModuleClient.Violation::percent).max().ifPresent(value -> json.put("highestLoading", value));
         if (results.stream().anyMatch(result -> result.outages() != null)) {
-            json.put("outagesWithProblem", results.stream().filter(result -> result.outages() != null).mapToInt(result -> result.outages().size()).sum());
+            json.put("outagesWithProblem", results.stream().mapToLong(ModuleClient.Result::allOutages).sum());
         }
         if (results.stream().anyMatch(result -> result.capacities() != null)) {
-            json.put("places", results.stream().filter(result -> result.capacities() != null).mapToInt(result -> result.capacities().size()).sum());
+            json.put("places", results.stream().mapToLong(ModuleClient.Result::allPlaces).sum());
         }
         return json;
     }

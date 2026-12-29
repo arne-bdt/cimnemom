@@ -43,11 +43,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Finds how much power a new connection can have at each place of the grid, until a limit is violated. */
-// [impl->dsn~powsybl-capacity~2]
+// [impl->dsn~powsybl-capacity~3]
 final class Capacities {
 
-    /** The answer must stay small. */
-    static final int MAXIMUM = 2000;
     /** The search ends if the error is less than this part of the power, or less than this power in MW. */
     private static final double ERROR = 0.02;
     private static final double ERROR_POWER = 0.1;
@@ -111,8 +109,10 @@ final class Capacities {
 
     /**
      * Calculate each place. The network must contain a solution. During the calculation, it contains more objects. After an exception, nobody can use it.
+     *
+     * @param most the largest number of places in the report. The places with the smallest capacity have priority.
      */
-    static Report examine(Network network, LoadFlowParameters parameters, Options options, SharedThreads threads, Outages.Progress progress) {
+    static Report examine(Network network, LoadFlowParameters parameters, Options options, int most, SharedThreads threads, Outages.Progress progress) {
         Limits.selectAll(network);
         // Each place needs an object that OpenLoadFlow can change.
         var places = new LinkedHashMap<String, Place>();
@@ -138,7 +138,7 @@ final class Capacities {
             var result = found.get(entry.getKey());
             return new Capacity(place.object(), place.name(), place.nominalVoltage(), result.capacity(), result.limit(), result.reason());
         }).sorted(Comparator.comparing(Capacity::capacity).thenComparing(Capacity::name)).toList();
-        return new Report(capacities.stream().limit(MAXIMUM).toList(), List.of(
+        return new Report(capacities.stream().limit(most).toList(), List.of(
                 value("Examined places", capacities.size()),
                 value("Places without capacity", capacities.stream().filter(item -> item.capacity() == 0).count()),
                 value("Places with the largest power", capacities.stream().filter(item -> item.reason() == Reason.LARGEST_POWER).count())));

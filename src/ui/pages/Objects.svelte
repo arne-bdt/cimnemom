@@ -1,5 +1,6 @@
 <script>
   import { Button, Checkbox, Search, Select, SelectItem } from 'carbon-components-svelte'
+  import { limits } from '../lib/limits.js'
   import * as model from '../lib/model.js'
   import * as edit from '../lib/edit.js'
   import { withFirstData } from '../lib/firstdata.js'
@@ -60,8 +61,9 @@
           const found = await readNames(context, [iri])
           return { report, mode: 'search', objects: [...found.values()], isComplete: true }
         }
-        const [rows, others] = await Promise.all([ask(searchQuery(wanted.search, graphs, classes, type ? membersOf(type).types : wanted.type)), ask(external.findQuery(wanted.search, graphs))])
-        const result = readSearch(rows, classes)
+        const most = limits().maxFound
+        const [rows, others] = await Promise.all([ask(searchQuery(wanted.search, graphs, classes, type ? membersOf(type).types : wanted.type, most)), ask(external.findQuery(wanted.search, graphs))])
+        const result = readSearch(rows, classes, most)
         const found = external.readFound(others)
         const more = await readNames(context, [...found.keys()].filter((object) => !result.objects.some(({ iri }) => iri === object)))
         return { report, mode: 'search', found, types: wanted.type ? [] : findTypes(types, wanted.search), isComplete: result.isComplete && others.length < external.LIMIT,

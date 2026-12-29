@@ -4,6 +4,7 @@
   import { sendChanges } from '../lib/changes.js'
   import * as edit from '../lib/edit.js'
   import { withFirstData, withInformation } from '../lib/firstdata.js'
+  import { limits } from '../lib/limits.js'
   import * as model from '../lib/model.js'
   import { keyProperties } from '../lib/keys.js'
   import { counted, choiceName, namesOfProperties, readable } from '../lib/names.js'
@@ -68,7 +69,10 @@
       const kinds = withSubclasses(classes, wanted.type).filter((type) => edit.targetsFor(targetsOfUser, classes, type).length)
       if (!homes.length && !kinds.length) return { context, isEmpty: true }
       const version = new URLSearchParams(model.versionParameters(wanted.at))
-      const all = !known?.total || !homes.length ? [] : wanted.search ? readSearch(await ask(searchQuery(wanted.search, graphs, classes, types)), classes).objects.map((object) => object.iri)
+      const most = limits().maxFound
+      const isSearch = Boolean(known?.total && homes.length && wanted.search)
+      const found = isSearch ? readSearch(await ask(searchQuery(wanted.search, graphs, classes, types, most)), classes, most) : null
+      const all = !known?.total || !homes.length ? [] : isSearch ? found.objects.map((object) => object.iri)
         : (await ask(allObjectsQuery(types, [...new Set(targets.map((item) => item.graph))], classes, table.MAX_ROWS + 1))).filter((row) => row.object).map((row) => row.object.value)
       const objects = all.slice(0, table.MAX_ROWS)
       const fields = new Map()
@@ -111,7 +115,7 @@
       const links = [...new Set(rows.flatMap((row) => [...row.cells.values()].filter(({ field }) => field.kind === 'link').flatMap(({ field }) => field.before.map((value) => value.value))))]
       const [choices, names] = await Promise.all([readChoices(columns), readNames(context, [...links, ...rows.map((row) => row.object)])])
       await terms.load(columns.map((column) => column.property))
-      return { context: later, hasTypes: types.length > 1, kinds, objects, isComplete: all.length <= table.MAX_ROWS, rows, columns, choices, names, readRows, readChoices, readPatterns, patternOf, fields }
+      return { context: later, hasTypes: types.length > 1, kinds, objects, absent: table.absentText({ shown: objects.length, all: all.length, isSearch, isCut: found?.isComplete === false }), rows, columns, choices, names, readRows, readChoices, readPatterns, patternOf, fields }
     }
   })
 
@@ -138,7 +142,7 @@
     if (identifier(text)) return (await findProposals(data, { ...selection, type: '' }, text, signal)).filter(({ object }) => allowed.has(object?.type))
     const types = result.context.types.filter((item) => item.count && allowed.has(item.type)).map((item) => item.type)
     if (!types.length) return []
-    return readSearch(await query(data.base, result.context.key, searchQuery(text, result.context.graphs, result.context.classes, types, 50), signal), result.context.classes).objects.slice(0, 8).map((object) => ({ object }))
+    return readSearch(await query(data.base, result.context.key, searchQuery(text, result.context.graphs, result.context.classes, types, 50), signal), result.context.classes, 50).objects.slice(0, 8).map((object) => ({ object }))
   }
   /** The names of the objects that the user selected in a cell */
   let selected = $state.raw(new Map())
@@ -215,7 +219,8 @@
       {:else if !result.objects.length}
         <p>{selection.search ? 'No object was found.' : 'This context contains no objects of this type.'} To add many objects, save the empty file, fill it in a spreadsheet, and import it.</p>
       {:else}
-      <p role="status">{result.isComplete ? '' : 'More than '}{counted(result.objects.length, 'object')}.</p>
+      <p role="status">{result.absent ? 'More than ' : ''}{counted(result.objects.length, 'object')}.</p>
+      {#if result.absent}<p class="problem">{result.absent}</p>{/if}
       <Table label="Objects as a table" columns={['Object', ...result.hasTypes ? ['Type'] : [], ...columns.map((column) => ({ header: columnHeader, property: column.property, source: [...new Set(result.rows.map((row) => row.cells.get(column.property)?.key).filter(Boolean).map(profileOf))], title: labels.get(column.property), scale: scaleFor(result.rows, column), isNumber: isNumeric(column.datatype) }))]}>
         {#each result.rows as row, i (row.object)}
           {const nameField = $derived(canEdit && nameColumn ? row.cells.get(nameColumn.property)?.field : undefined)}

@@ -103,6 +103,29 @@ Covers:
 
 Needs: impl, utest
 
+### Limits of the Pages
+`dsn~page-limits~1`
+
+Status: approved
+
+A page reads its data into the memory of the browser. `GET /limits` supplies the limits that the administrator set for this. The user needs the right "Read". The settings are in the group [NMM service](../server-settings.md#nmm-service).
+
+| Member | Setting | Limit |
+|---|---|---|
+| `maxFound` | `nmm.ui.max-found` | The objects that a page reads for one search |
+| `maxFindings` | `nmm.ui.max-findings` | The results in a report that the page of an object reads |
+| `maxReports` | `nmm.ui.max-reports` | The reports that the page of an object reads |
+
+A page reads the limits one time at its start and does not wait for them. Until the answer arrives, the defaults of the service apply. They also apply if there is no answer, or if a value is not a positive integer.
+
+If a limit has an effect, the page tells what is absent, and what the user or the administrator can do. Other limits of the pages do not have a setting yet.
+
+Covers:
+- `req~limit-settings~1`
+- `req~visible-limits~1`
+
+Needs: impl, utest
+
 ### Limits of the Containers
 `dsn~container-limits~1`
 

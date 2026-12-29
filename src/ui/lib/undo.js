@@ -2,8 +2,9 @@ import { inGraphs } from '@cimnemom/cim'
 import { change, query, read, tryRevert } from './api.js'
 import { may } from './access.js'
 import { versionParameters } from './model.js'
-import { manyFactsQuery } from './table.js'
-import { changesSince, MAX_STATEMENTS } from './changes.js'
+import { counted } from './names.js'
+import { BLOCK, manyFactsQuery } from './table.js'
+import { inParallel } from './tasks.js'
 
 /** Undo a saved commit with a new commit, or delete steps that nobody saved. */
 
@@ -59,7 +60,7 @@ export const messageFor = (commit) => `Undo: ${commit.message || `the commit ${c
 /** Make the new commit. The result is null if there is nothing to change. */
 export const saveUndo = (base, request, options) => change(`${base}/version/revert`, { ...INFO, ...options, body: JSON.stringify(request) })
 
-// [impl->dsn~ui-undo-conflicts~1]
+// [impl->dsn~ui-undo-conflicts~2]
 export const keyOf = ({ graph, subject, predicate }) => [graph, subject, predicate].filter(Boolean).join(' ')
 /** An entry for a complete object also decides about its properties. Two entries for the same data are an error. */
 const isPart = (choice, of) => choice.graph === of.graph && (!of.subject || choice.subject === of.subject && (!of.predicate || choice.predicate === of.predicate))
@@ -71,15 +72,34 @@ export const withDecisions = (choices, conflicts, decisions) => [...choices.filt
   ...conflicts.map(({ graph, subject, predicate }) => ({ graph, ...subject && { subject }, ...predicate && { predicate }, keep: decisions[keyOf({ graph, subject, predicate })] }))]
 
 /**
- * The decisions that are still correct after somebody changed the branch: all for data that did not change since then.
+ * The decisions that are still correct after somebody changed the branch: all for data that did not change since then. The page compares only the
+ * data of the decisions. Thus the size of the new commits is not important.
  * @param before the newest commit at the time of the decisions
  */
 export async function validChoices(base, branch, before, choices, signal) {
   if (!choices.length) return choices
-  const { changes } = await changesSince(base, branch, before, signal)
-  if (!changes || changes.length > MAX_STATEMENTS) return []
-  return choices.filter((choice) => !changes.some((item) => isPart({ graph: item.graph, subject: item.subject, predicate: item.property }, choice)))
+  const { commit: now } = await read(`${base}/version/branches/${encodeURIComponent(branch)}`, signal)
+  // If somebody deleted steps, the old version has commits that the branch does not have now.
+  const between = await Promise.all([[now, before], [before, now]].map(([commit, since]) => read(`${base}/version/commits?${new URLSearchParams({ commit, since })}`, signal)))
+  const changed = new Set(between.flat().flatMap(({ graphs }) => graphs))
+  const open = choices.filter(({ graph, subject }) => subject && changed.has(graph))
+  const subjects = [...new Set(open.map(({ subject }) => subject))]
+  const graphs = [...new Set(open.map(({ graph }) => graph))]
+  const blocks = Array.from({ length: Math.ceil(subjects.length / BLOCK) }, (_, i) => subjects.slice(i * BLOCK, (i + 1) * BLOCK))
+  const answers = await inParallel(blocks.flatMap((block) => [before, now].map((commit) => () => query(base, new URLSearchParams({ commit }), manyFactsQuery(block, graphs), signal))))
+  const failed = answers.find(({ error }) => error)
+  if (failed) throw failed.error
+  /** The facts of each object in each graph at one of the two versions */
+  const factsAt = (side) => Map.groupBy(answers.flatMap(({ value }, i) => i % 2 === side ? value : []), (row) => `${row.graph.value} ${row.object.value}`)
+  const [old, present] = [factsAt(0), factsAt(1)]
+  const textOf = (facts, { graph, subject, predicate }) => (facts.get(`${graph} ${subject}`) ?? []).filter(({ property }) => !predicate || property.value === predicate)
+    .map(({ property, value }) => JSON.stringify([property.value, value.type, value.value, value.datatype, value['xml:lang']])).sort().join('\n')
+  return choices.filter((choice) => !changed.has(choice.graph) || choice.subject && textOf(old, choice) === textOf(present, choice))
 }
+/** What the page tells about the decisions that the user must repeat. */
+export const lostText = (before, after, isKnown = true) => before === after ? '' : isKnown
+  ? ` The new version has different data for ${counted(before - after, 'decision')} of you. The preview asks for ${before - after === 1 ? 'it' : 'them'} again, if it is still necessary.`
+  : ' The page could not examine if your decisions still apply. Thus the preview asks for all of them again.'
 
 const countQuery = (graphs) => `SELECT ?graph (COUNT(DISTINCT ?s) AS ?count) WHERE { ${inGraphs(graphs, '?s a ?type')} } GROUP BY ?graph`
 /**

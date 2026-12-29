@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** The interface of the store for changes that a client saves only one time. */
 // [utest->dsn~named-operations~1]
-// [utest->dsn~version-interface~8]
+// [utest->dsn~version-interface~9]
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class StoreOperationTest extends ServerTestBase {
 

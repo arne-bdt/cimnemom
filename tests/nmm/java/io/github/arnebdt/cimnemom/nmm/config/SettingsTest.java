@@ -44,11 +44,24 @@ class SettingsTest {
     void aLimitHasARange() {
         var wrong = Map.ofEntries(Map.entry("nmm.max-import-size", "-1"), Map.entry("nmm.import-memory", "1000TB"), Map.entry("nmm.parallel-imports", "0"), Map.entry("nmm.max-queries", "0"), Map.entry("nmm.import-threads", "0"), Map.entry("nmm.import-largest-file", "3GB"),
                 Map.entry("nmm.store-timeout", "0s"), Map.entry("nmm.workflow-retention", "331d"), Map.entry("nmm.workflow-lease", "10ms"), Map.entry("nmm.max-calculations", "20000"),
-                Map.entry("nmm.import-sequence-wait", "0s"), Map.entry("nmm.import-sequence-kept", "2d"), Map.entry("nmm.page-imports", "0"));
+                Map.entry("nmm.import-sequence-wait", "0s"), Map.entry("nmm.import-sequence-kept", "2d"), Map.entry("nmm.page-imports", "0"),
+                Map.entry("nmm.calculation-entries", "999"), Map.entry("nmm.project-references", "0"));
         wrong.forEach((name, value) -> assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of(name, value))).rootCause()
                 .hasMessageStartingWith("The setting " + name + " has the value ").hasMessageContaining("It must be from "));
         assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of("nmm.workflow-retention", "331d"))).rootCause()
                 .hasMessage("The setting nmm.workflow-retention has the value 331d. It must be from 0s to 330d.");
+    }
+
+    // [utest->dsn~page-limits~1]
+    // [utest->dsn~limit-settings~1]
+    @Test
+    void aLimitOfThePagesHasARange() {
+        assertThat(bind("nmm.ui", PageLimits.class, Map.of())).isEqualTo(new PageLimits(10_000, 5000, 20));
+        assertThat(bind("nmm.ui", PageLimits.class, Map.of("nmm.ui.max-found", "7", "nmm.ui.max-findings", "8", "nmm.ui.max-reports", "9"))).isEqualTo(new PageLimits(7, 8, 9));
+        for (var name : new String[] {"max-found", "max-findings", "max-reports"}) {
+            assertThatThrownBy(() -> bind("nmm.ui", PageLimits.class, Map.of("nmm.ui." + name, "0"))).rootCause()
+                    .hasMessageStartingWith("The setting nmm.ui." + name + " has the value 0. It must be from 1 to ");
+        }
     }
 
     // [utest->dsn~import-reading~2]

@@ -243,7 +243,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
 
     /** Each reader of the scenario can read the messages of its commits. */
     // [utest->dsn~workflow-details~1]
-    // [utest->dsn~calculations~8]
+    // [utest->dsn~calculations~9]
     @Test
     void theCommitsDoNotContainTheInputs() throws Exception {
         json(save("w", WORKFLOW.replace("\"after\"", "\"authorities\":[\"" + NORTH + "\"],\"parameters\":{\"note\":{\"input\":\"note\"}},\"after\"")));

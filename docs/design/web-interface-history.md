@@ -158,7 +158,7 @@ Covers:
 Needs: impl, utest
 
 ### Decisions for an Undo
-`dsn~ui-undo-conflicts~1`
+`dsn~ui-undo-conflicts~2`
 
 Status: approved
 
@@ -173,7 +173,9 @@ If one side made or deleted the object, the question is about the complete objec
 
 No choice is selected at the start. Two buttons apply one choice to all rows, because an import can cause many conflicts. The table shows 50 rows on each page and tells how many decisions are missing. On a narrow screen, each row becomes a block, thus both choices are visible. After the last decision, "Show the preview" sends them as [`choices`](versions.md#choices-for-a-revert) with the next trial.
 
-If the branch changes before the save, the page asks only the new questions. A decision stays if the new commits did not change its data. For this, the page reads the changes since the last preview.
+If the branch changes before the save, the page asks only the new questions. A decision stays if the new commits did not change its data. For this, the page reads the names of the graphs that the new commits changed. For the decisions about these graphs, it compares the values in the two versions with small queries. Thus the size of the new commits is not important. A decision about a complete graph stays only if no new commit changed this graph.
+
+The page tells how many decisions do not apply any more. If it cannot compare the versions, it asks for all decisions again and tells the reason.
 
 If the header of a model also changed later, its present values stay. The page tells for how many models this applies.
 

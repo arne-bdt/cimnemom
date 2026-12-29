@@ -47,7 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A calculation has one run for each scenario time. The module decides how many runs operate at the same time.
  */
-// [impl->dsn~calculations~8]
+// [impl->dsn~calculations~9]
 @Component
 public class Calculations implements DisposableBean {
 
@@ -206,9 +206,6 @@ public class Calculations implements DisposableBean {
 
     private static final Logger LOG = LoggerFactory.getLogger(Calculations.class);
     private static final int MAX_TIMES = 1000;
-    /** The entries of all reports in memory. One entry needs less than 1 kB. */
-    private static final int MAX_ENTRIES = 200_000;
-    private static final int MIN_ENTRIES = 100;
     /** A module can be busy for a moment. */
     private static final int ATTEMPTS = 3;
     /** A workflow waits for the restart of a module. */
@@ -227,11 +224,13 @@ public class Calculations implements DisposableBean {
     private final CalculationKeys keys;
     private final Duration timeout;
     private final int maxCalculations;
+    /** The entries of all reports in memory. One entry needs less than 1 kB. */
+    private final int maxEntries;
     /** The keys of the open calculations. They are not in the status, because a client gets the status. */
     private final Map<UUID, String> openKeys = new ConcurrentHashMap<>();
     /** The open calculations of workflows. The limit of the user does not apply to them. */
     private final Set<UUID> ofWorkflows = ConcurrentHashMap.newKeySet();
-    private final Tasks<Calculation> all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size, MAX_ENTRIES);
+    private final Tasks<Calculation> all;
 
     Calculations(ModuleClient modules, StoreClient store, Users users, CalculationKeys keys, NmmSettings settings, SavingImports imports) {
         this.imports = imports;
@@ -241,6 +240,8 @@ public class Calculations implements DisposableBean {
         this.keys = keys;
         this.timeout = settings.calculationTimeout();
         this.maxCalculations = settings.maxCalculations();
+        this.maxEntries = settings.calculationEntries();
+        this.all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size, maxEntries);
     }
 
     /** @param from the name of the branch, or null if the user selected a commit */
@@ -329,7 +330,7 @@ public class Calculations implements DisposableBean {
      * @param note   the start of the message for the commits
      * @param keeper gets the identifiers before the module knows the calculation
      */
-    // [impl->dsn~calculations~8]
+    // [impl->dsn~calculations~9]
     // [impl->dsn~workflow-tasks~2]
     public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper) throws InterruptedException {
         var module = await(request.module());
@@ -437,7 +438,7 @@ public class Calculations implements DisposableBean {
     }
 
     /** The start of many runs needs some time. The user can stop the calculation before its end. */
-    // [impl->dsn~calculations~8]
+    // [impl->dsn~calculations~9]
     private synchronized boolean add(Calculation calculation) {
         long open = all.list().stream().filter(item -> !item.status().isDone() && !ofWorkflows.contains(item.id()) && Objects.equals(item.author(), calculation.author())).count();
         return open < maxCalculations && all.add(calculation.id(), calculation);
@@ -583,7 +584,7 @@ public class Calculations implements DisposableBean {
                     }
                 }
                 // Also the reports of one calculation with many times must fit into the memory.
-                var result = state.result() == null ? null : state.result().limited(Math.max(MIN_ENTRIES, MAX_ENTRIES / calculation.runs().size()));
+                var result = state.result() == null ? null : state.result().limited(Math.max(1, maxEntries / calculation.runs().size()));
                 run = new Run(run.id(), run.scenarioTime(), state.status(), state.message(), result);
                 var next = run;
                 all.change(calculation.id(), old -> old.with(next));

@@ -6,6 +6,7 @@
   import * as deletion from '../lib/deletion.js'
   import * as edit from '../lib/edit.js'
   import { withFirstData, withInformation } from '../lib/firstdata.js'
+  import { limits } from '../lib/limits.js'
   import * as model from '../lib/model.js'
   import { readFindings } from '../lib/findings.js'
   import { counted, namesOfProperties, readable } from '../lib/names.js'
@@ -21,6 +22,7 @@
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import ProjectHint from '../parts/ProjectHint.svelte'
+  import AbsentReports from '../parts/AbsentReports.svelte'
   import Findings from '../parts/Findings.svelte'
   import SeriesFields from '../parts/SeriesFields.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
@@ -74,14 +76,14 @@
       const fields = byType.get(type)
       const all = [...byType.values()].flatMap((profiles) => [...profiles.values()]).flatMap((profile) => [...profile.values()])
       const enumerations = [...new Set(all.filter((field) => field.kind === 'choice').map((field) => field.range))]
-      const [choiceRows, findings, names, users, profileNames] = await Promise.all([
+      const [choiceRows, { findings, absent }, names, users, profileNames] = await Promise.all([
         enumerations.length ? query(now.base, version, edit.choicesQuery(enumerations), signal) : [],
-        wanted.object ? readFindings(now.base, context.report.commit, { mas: wanted.mas, scenarioTime: context.report.scenarioTime ?? '' }, wanted.object, signal) : [],
+        wanted.object ? readFindings(now.base, context.report.commit, { mas: wanted.mas, scenarioTime: context.report.scenarioTime ?? '' }, wanted.object, signal) : { findings: [], absent: [] },
         readNames(context, [...new Set([...[...facts, ...series.targets.flatMap((target) => target.facts)].filter((fact) => fact.value.type === 'uri').map((fact) => fact.value.value), ...wanted.object ? [] : edit.readGiven(wanted.with).map(({ value }) => value)])]),
         wanted.object && graphs.length ? ask(linkCountsQuery(wanted.object, graphs)) : [], readProfileNames(now, wanted)])
       await terms.load([...new Set(all.map((field) => field.property))])
       const choices = new Map(enumerations.map((name) => [name, choiceRows.filter((row) => row.enumeration.value === name).map((row) => row.choice.value).sort()]))
-      return { context, version, classes, models, facts, type, targets, series, fields, choices, names, findings, profileNames, kept, name: readFacts(rows, classes).name,
+      return { context, version, classes, models, facts, type, targets, series, fields, choices, names, findings, absent, profileNames, kept, name: readFacts(rows, classes).name,
         links: users.reduce((sum, row) => sum + Number(row.count?.value ?? 0), 0) }
     }
   })
@@ -92,7 +94,8 @@
     const context = graph ? { ...result.context, graphs: [graph], ask: (sparql) => query(data.base, result.version, sparql) } : result.context
     const iri = identifier(text)
     if (iri) return { objects: [...(await readNames(context, [iri])).values()].filter((object) => allowed.has(object.type)), isComplete: true }
-    return readSearch(await context.ask(searchQuery(text, context.graphs, result.classes, [...allowed])), result.classes)
+    const most = limits().maxFound
+    return readSearch(await context.ask(searchQuery(text, context.graphs, result.classes, [...allowed], most)), result.classes, most)
   }
 
   /** The objects that the user selected in this form */
@@ -183,6 +186,7 @@
         {const labels = $derived(namesOfProperties(form.list.flatMap((section) => section.fields.map((field) => field.property)), terms.mode))}
         {const general = $derived(result.findings.filter(({ path }) => !path.length || !labels.has(path[0])))}
         {#if general.length}<section class="problem"><h2>Results of the validation</h2><Findings findings={general} {selection} /></section>{/if}
+        <AbsentReports absent={result.absent} {selection} />
         {const changedIn = $derived((section) => isNew ? 0 : section.fields.filter((field) => edit.isDifferent(field, form.inputOf(section, field))).length)}
         {const parts = $derived([...form.list.map((section, i) => ({ id: `profile-${i}`, profile: section.profile, count: counted(section.fields.length, 'property', 'properties'), changed: changedIn(section) })),
           ...form.series.isVisible ? [{ id: 'series', profile: form.series.profile, count: counted(form.series.targets.length, 'target'), changed: form.series.changed }] : []])}

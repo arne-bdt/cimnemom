@@ -400,7 +400,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Interface" begin
-        # [utest->dsn~calculation-module-interface~7]
+        # [utest->dsn~calculation-module-interface~8]
         nmm, nmm_address, received = Example.service()
         engine = Calculations.Engine(2)
         server = HTTP.serve!(handler(engine, Settings(nmm_address, 60, 2, 0)), "127.0.0.1", 0)
@@ -516,7 +516,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Errors and stop" begin
-        # [utest->dsn~calculation-module-interface~7]
+        # [utest->dsn~calculation-module-interface~8]
         input = Example.document(Example.EQUIPMENT; change = line -> line[2] == "ConnectivityNode" ? nothing : line[2] == "Terminal" ? line[[1:3; 5]] : line)
         for (graphs, message) in ((Dict("EQ" => input, "SSH" => Example.document(Example.STATE)), "no TP model"), (Dict("EQ" => input), "The selected data contains no SSH model."))
             nmm, nmm_address, _ = Example.service(; graphs)

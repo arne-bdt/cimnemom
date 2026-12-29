@@ -1517,6 +1517,11 @@ public final class VersionStore {
         return search.contains(List.of(resolve(version).id()), id);
     }
 
+    /** Test if a commit is in the history of one of the branches. */
+    public boolean isInBranch(UUID id) {
+        return search.contains(branches.values(), id);
+    }
+
     private HashSet<UUID> ancestors(UUID start) {
         var found = new HashSet<UUID>();
         addAncestors(start, found);

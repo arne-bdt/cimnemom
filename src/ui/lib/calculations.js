@@ -1,10 +1,11 @@
 import { change, read } from './api.js'
+import { adviceFor } from './limits.js'
 import { counted } from './names.js'
 import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } from './model.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~9]
+// [impl->dsn~ui-calculation~10]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => ['DONE', 'FAILED', 'STOPPED'].includes(status)
@@ -106,17 +107,15 @@ export const secondsText = (milliseconds) => `${(milliseconds / 1000).toLocaleSt
  * a tag, or the result of a different calculation, because this result disappears.
  */
 export const targetOf = ({ from }, edits = []) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(from) || from.startsWith('temporary-') && !edits.some((edit) => edit.branch === from) ? null : from
-const BRANCHES = 20
 /**
  * Why the user cannot adopt a result, or an empty text. A merge of the result also brings its inputs. If the user deleted a step after the
  * start of the calculation, the merge would bring this step back.
  */
-export async function reasonAgainstAdopt(base, { from, commit }, target, refs) {
+export async function reasonAgainstAdopt(base, { from, commit }, target) {
   if (!from.startsWith('temporary-')) return ''
-  // After a save, a usual branch contains the inputs.
-  const branches = target ? [target] : refs.filter((ref) => ref.type === 'branch' && ref.loaded !== false).map((ref) => ref.name).slice(0, BRANCHES)
-  const answers = await Promise.all(branches.map((branch) => read(`${base}/version/contains?${new URLSearchParams({ branch, id: commit })}`)))
-  return answers.some(({ contains }) => contains) ? '' : 'The inputs of this calculation contain changes that do not exist any more. With this result, they would come back. Calculate again.'
+  // After a save, a usual branch contains the inputs. The service examines all of them in one request.
+  const { contains } = await read(`${base}/version/contains?${new URLSearchParams({ ...target ? { branch: target } : { anyBranch: true }, id: commit })}`)
+  return contains ? '' : 'The inputs of this calculation contain changes that do not exist any more. With this result, they would come back. Calculate again.'
 }
 /**
  * The authority of the result, if the grid contains more than one: the selection of the user, then the authority of the newest calculation,
@@ -165,10 +164,29 @@ export function limitsOfRuns(runs) {
   return Object.values(Object.groupBy(all, (item) => `${item.kind} ${item.object}`)).map((items) => ({ ...items.reduce((a, b) => size(b) > size(a) ? b : a), times: items.length }))
     .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind) || size(b) - size(a) || a.name.localeCompare(b.name))
 }
-/** A module does not send all entries of a large report, and the service keeps fewer entries for many times. The values contain the number of all entries. */
-const hasMore = (runs, list, name) => runs.some((run) => run.result?.[list] && Number(valueOfRun(run, name)) > run.result[list].length)
-export const hasMoreOutages = (runs) => hasMore(runs, 'outages', 'Outages with a problem')
-export const hasMorePlaces = (runs) => hasMore(runs, 'capacities', 'Examined places')
+/**
+ * The entries of a large report that are absent, for the time with the most of them. The module does not send all entries, and the service keeps
+ * fewer entries for many times. The values contain the number of all entries.
+ */
+function absentIn(runs, list, name) {
+  const own = runs.filter((run) => run.result?.[list]).map(({ result, ...run }) => ({ kept: result[list].length, service: result.leftOut ?? 0, all: Number(valueOfRun({ ...run, result }, name)) || 0 }))
+  return { service: Math.max(0, ...own.map(({ service }) => service)), module: Math.max(0, ...own.map(({ kept, service, all }) => all - kept - service)) }
+}
+const upTo = (runs, count, noun) => `${runs.length > 1 ? 'For a time, up to ' : ''}${counted(count, noun)}`
+const ofService = (runs, count, noun, other) => `${upTo(runs, count, noun)} ${count === 1 ? 'is' : 'are'} absent, because the service keeps a limited number of entries. ${runs.length > 1 ? 'Calculate fewer times together. ' : other}${adviceFor('nmm.calculation-entries')}`
+/** Why the list of the outages is not complete: one text for each reason. */
+export function absentOutages(runs) {
+  const { service, module } = absentIn(runs, 'outages', 'Outages with a problem')
+  return [...module > 0 ? [`${upTo(runs, module, 'less serious outage')} ${module === 1 ? 'is' : 'are'} absent, because the module sends only the most serious ones.`] : [],
+    ...service > 0 ? [ofService(runs, service, 'less serious outage', '')] : []]
+}
+/** Why the list of the places is not complete. The user usually searches for a place with much capacity, and these places are absent. */
+export function absentPlaces(runs) {
+  const { service, module } = absentIn(runs, 'capacities', 'Examined places')
+  const other = 'Use the nominal voltages in the parameters to examine fewer places. '
+  return [...module > 0 ? [`${upTo(runs, module, 'place')} with the most capacity ${module === 1 ? 'is' : 'are'} absent, because the module sends a limited number of places. ${other}${adviceFor('powsybl.places')}`] : [],
+    ...service > 0 ? [ofService(runs, service, 'place', other).replace(/ (is|are) absent/, ' with the most capacity $1 absent')] : []]
+}
 /** The list of the service contains no reports, because they can be large. The page then reads the calculation again. */
 export const needsReport = (calculation) => isReport(calculation) && isDone(calculation) && calculation.runs.some((run) => run.status === 'DONE') && !calculation.runs.some((run) => run.result?.outages || run.result?.capacities)
 export const readCalculation = (base, { id }, signal) => read(`${base}/calculations/${id}`, signal)

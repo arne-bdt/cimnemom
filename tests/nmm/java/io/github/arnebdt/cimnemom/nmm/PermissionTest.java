@@ -173,6 +173,7 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/scenario/cimxml", List.of());
         paths.put("/datasets", List.of());
         paths.put("/modules", List.of());
+        paths.put("/limits", List.of());
         // WorkflowPermissionTest examines these paths, because they need a database.
         paths.put("/runs", List.of());
         paths.put("/runs/{id}", List.of());
@@ -934,5 +935,12 @@ class PermissionTest extends PermissionTestBase {
                 .contains("The server does not know the model").doesNotContain("cgmes:");
         assertThat(as(SAM, "GET", "/" + dataset + "/data?branch=sam&graph=" + encode(OWN.replace("003000", "013000")), null).statusCode()).isEqualTo(404);
         assertThat(load(zip(permitted), "application/zip", "branch=sam").statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~page-limits~1]
+    @Test
+    void eachUserCanReadTheLimitsOfThePages() throws Exception {
+        assertThat(json(as(READER, "GET", "/limits", null)).toString()).isEqualTo("{\"maxFound\":10000,\"maxFindings\":5000,\"maxReports\":20}");
+        assertThat(as(null, "GET", "/limits", null).statusCode()).isEqualTo(401);
     }
 }

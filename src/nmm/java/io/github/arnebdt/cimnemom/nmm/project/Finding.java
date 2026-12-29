@@ -20,7 +20,7 @@ import org.apache.jena.graph.Node;
  * @param message the text of a rule, or null
  * @param rules   the title of the rule set, or null
  */
-// [impl->dsn~project-checks~2]
+// [impl->dsn~project-checks~3]
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Finding(Kind kind, String graph, String from, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other,
                UUID with, String message, String rules) {
@@ -53,6 +53,10 @@ public record Finding(Kind kind, String graph, String from, String subject, Stri
         MISSING_OBJECT(Check.PARENT, Severity.WARNING),
         /** The project deletes an object, and the parent has a new reference to it. */
         STILL_USED(Check.PARENT, Severity.WARNING),
+        /** The project refers to too many objects. The service did not search for MISSING_OBJECT. */
+        MISSING_NOT_EXAMINED(Check.PARENT, Severity.WARNING),
+        /** The project deletes too many objects. The service did not search for STILL_USED. */
+        USED_NOT_EXAMINED(Check.PARENT, Severity.WARNING),
         /** The parent has a newer model. The change of the project is in the older one. */
         NEWER_MODEL(Check.MODEL, Severity.WARNING),
         /** The project contains a complete model. The service uses only its differences. */
@@ -115,6 +119,11 @@ public record Finding(Kind kind, String graph, String from, String subject, Stri
 
     static Finding ofGraph(Kind kind, Node graph, Node from, UUID with) {
         return new Finding(kind, graph.toString(), from == null || from.equals(graph) ? null : from.toString(), null, null, null, null, null, with);
+    }
+
+    /** A finding about the complete project. Each user can read it. */
+    static Finding ofProject(Kind kind) {
+        return ofDates(kind, null);
     }
 
     static Finding ofDates(Kind kind, UUID with) {

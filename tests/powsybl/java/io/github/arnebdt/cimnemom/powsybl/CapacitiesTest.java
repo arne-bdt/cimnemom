@@ -29,10 +29,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Compares the free capacity with separate power flows. */
-// [utest->dsn~powsybl-capacity~2]
+// [utest->dsn~powsybl-capacity~3]
 class CapacitiesTest {
 
     private static final double MAXIMUM = 200;
+    private static final int ALL = 20_000;
     private final LoadFlowParameters parameters = Parameters.of(Map.of());
     private Network network;
 
@@ -46,7 +47,7 @@ class CapacitiesTest {
 
     private Capacities.Report examine(boolean isGeneration, double lowest, double highest, int count) {
         try (var threads = new SharedThreads(count)) {
-            return Capacities.examine(network, parameters, new Capacities.Options(isGeneration, MAXIMUM, 0.95, lowest, highest), threads, (done, all) -> { });
+            return Capacities.examine(network, parameters, new Capacities.Options(isGeneration, MAXIMUM, 0.95, lowest, highest), ALL, threads, (done, all) -> { });
         }
     }
 
@@ -140,7 +141,7 @@ class CapacitiesTest {
     void theLargestPowerDoesNotChangeTheResult(boolean isGeneration) {
         var results = Stream.of(150, 300, 500, 800).map(maximum -> {
             try (var threads = new SharedThreads(4)) {
-                return Capacities.examine(network, parameters, new Capacities.Options(isGeneration, maximum, 1, 0, 1000), threads, (done, all) -> { }).capacities().stream()
+                return Capacities.examine(network, parameters, new Capacities.Options(isGeneration, maximum, 1, 0, 1000), ALL, threads, (done, all) -> { }).capacities().stream()
                         .collect(Collectors.toMap(item -> item.object() + item.name(), item -> item));
             }
         }).toList();
@@ -172,10 +173,23 @@ class CapacitiesTest {
         assertThat(examine(false, 380, 500, 1).capacities()).hasSizeLessThan(before.size()).noneMatch(item -> item.object().equals(before.getFirst().object()));
     }
 
+    /** The report tells the number of all places. Thus a client sees that the places with the most capacity are absent. */
+    @Test
+    void aLongReportContainsThePlacesWithTheSmallestCapacity() {
+        var all = examine(false, 0, 1000, 4);
+        try (var threads = new SharedThreads(4)) {
+            var some = Capacities.examine(network, parameters, new Capacities.Options(false, MAXIMUM, 0.95, 0, 1000), 3, threads, (done, count) -> { });
+            assertThat(some.capacities()).hasSize(3);
+            assertThat(some.capacities().getLast().capacity()).isLessThanOrEqualTo(all.capacities().get(3).capacity() + 0.2);
+            assertThat(some.values()).filteredOn(value -> value.name().equals("Examined places")).singleElement()
+                    .satisfies(value -> assertThat(value.value()).isEqualTo(String.valueOf(all.capacities().size())));
+        }
+    }
+
     @Test
     void canStop() {
         try (var threads = new SharedThreads(2)) {
-            assertThatThrownBy(() -> Capacities.examine(network, parameters, new Capacities.Options(false, MAXIMUM, 1, 0, 1000), threads, (done, all) -> {
+            assertThatThrownBy(() -> Capacities.examine(network, parameters, new Capacities.Options(false, MAXIMUM, 1, 0, 1000), ALL, threads, (done, all) -> {
                 throw new CancellationException();
             })).isInstanceOf(CancellationException.class);
         }

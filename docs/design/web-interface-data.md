@@ -167,13 +167,13 @@ Covers:
 Needs: impl, utest
 
 ### Search
-`dsn~ui-search~1`
+`dsn~ui-search~2`
 
 Status: approved
 
 A text without wildcards can be at each position in the name. With `*` or `?`, the pattern must agree with the complete name. Upper case and lower case are equal. If the text is a UUID or an IRI, the page looks for the object with this identifier. A search on the page of a type finds only objects of this type.
 
-If objects have the same name, the parts of diagrams and maps are after the other objects. The page shows 200 objects at most, and it tells the user if there are more.
+If objects have the same name, the parts of diagrams and maps are after the other objects. The page shows 200 objects at most, and it tells the user if there are more. The setting `nmm.ui.max-found` limits the number of objects that a page [reads for one search](operation.md#limits-of-the-pages).
 
 Covers:
 - `req~ui-search~2`
@@ -359,7 +359,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~9`
+`dsn~ui-calculation~10`
 
 Status: approved
 
@@ -401,7 +401,9 @@ For outages, the page shows a table with the element that fails, the problem, th
 
 For the capacity, the page shows a table with the voltage level, the free capacity, and the object with the first violated limit. The table also tells why more power is not possible. The user can find a place by its name, and change the sequence. For many times, each place has one row with its smallest capacity.
 
-The list of calculations contains no reports, because they can be large. The page reads a report when the user looks at it. If a list is not complete, the page tells it.
+The list of calculations contains no reports, because they can be large. The page reads a report when the user looks at it.
+
+If outages or places are absent, a text above the table tells their number and the reason. There are two reasons: the module sends a limited number, or the service [keeps a limited number](power-flow.md#calculations-in-the-nmm-service). For the capacity, the places with the most capacity are absent, and a user usually searches for them. The text tells what the user can do: calculate fewer times together, or select the nominal voltages. It also names the setting for the administrator.
 
 The page follows only the calculation that the user sees, because a browser permits only some open requests to one service. A hidden window does not ask for news. Before a comparison with the previous result, the page reads the list again. Thus it also finds a result that ended while the user looked at a different calculation.
 

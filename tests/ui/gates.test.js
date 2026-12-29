@@ -192,7 +192,7 @@ describe('input that is not saved', () => {
   })
 })
 
-// [utest->dsn~ui-findings~2]
+// [utest->dsn~ui-findings~3]
 describe('the results of an object', () => {
   const text = `_:b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${SH}ValidationResult> .\n_:b <${SH}focusNode> <urn:a> .\n_:b <${SH}resultSeverity> <${SH}Violation> .\n_:b <${SH}sourceShape> <urn:s> .\n_:b <https://arne-bdt.github.io/cimnemom/vocabulary#shapes> <cgmes:shapes:Names> .\n`
   /** A service with reports of this commit, and with reports about the same data. */
@@ -211,15 +211,15 @@ describe('the results of an object', () => {
   const context = { mas: ['urn:m'], scenarioTime: 't' }
   it('have the severity of the rule set', async () => {
     serve([report], null)
-    expect(await readFindings('/g', '1', context, 'urn:a')).toMatchObject([{ severity: 'WARNING', published: 'VIOLATION', report: '1' }])
+    expect((await readFindings('/g', '1', context, 'urn:a')).findings).toMatchObject([{ severity: 'WARNING', published: 'VIOLATION', report: '1' }])
     expect(findingsOf([], 'urn:a', '1')).toEqual([])
   })
   it('come from a report of an older commit, if the data is the same', async () => {
     const asked = serve([], [{ report: '7', sets: 1, ...numbers }, { report: null, sets: null }])
-    expect(await readFindings('/g', '2', context, 'urn:a')).toMatchObject([{ severity: 'INFO', published: 'VIOLATION', report: '7' }])
+    expect((await readFindings('/g', '2', context, 'urn:a')).findings).toMatchObject([{ severity: 'INFO', published: 'VIOLATION', report: '7' }])
     expect(asked).toContain('/g/gates?commit=2&ruleSets=all&mas=urn%3Am&scenarioTime=t')
     // The same rule set is not visible two times.
     serve([report], [{ report: '7', sets: 1, ...numbers }])
-    expect(await readFindings('/g', '2', context, 'urn:a')).toHaveLength(1)
+    expect((await readFindings('/g', '2', context, 'urn:a')).findings).toHaveLength(1)
   })
 })

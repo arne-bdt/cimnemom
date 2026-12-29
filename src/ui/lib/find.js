@@ -47,7 +47,7 @@ export async function findProposals(data, selection, text, signal) {
   const ask = (sparql) => query(data.base, context.key, sparql, signal)
   const iri = identifier(text)
   if (iri) return [...(await readNames({ ...context, ask }, [iri])).values()].map((object) => ({ object }))
-  const found = readSearch(await ask(searchQuery(text, context.graphs, context.classes, type ? membersOf(type).types : '', READ)), context.classes).objects
+  const found = readSearch(await ask(searchQuery(text, context.graphs, context.classes, type ? membersOf(type).types : '', READ)), context.classes, READ).objects
   const start = text.trim().toLowerCase()
   const isStart = ({ name }) => name.toLowerCase().startsWith(start)
   return [...selection.type ? [] : findTypes(context.types, text).map((item) => ({ type: item })), ...found.toSorted((a, b) => isStart(b) - isStart(a)).slice(0, MOST_OBJECTS).map((object) => ({ object }))]

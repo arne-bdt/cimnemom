@@ -182,7 +182,7 @@ class WorkflowTest extends GridTestBase {
     // [utest->dsn~workflow-tasks~2]
     // [utest->dsn~workflow-interface~2]
     // [utest->dsn~scenario-copy~5]
-    // [utest->dsn~calculations~8]
+    // [utest->dsn~calculations~9]
     @Test
     void aNewScenarioIsComplete() throws Exception {
         hours();

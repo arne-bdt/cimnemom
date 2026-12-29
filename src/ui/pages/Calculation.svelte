@@ -138,7 +138,7 @@
       with: item.branch && run.status === 'DONE' ? writeOther({ at: previous ? `branch=${previous.branch}` : `commit=${item.commit}`, scenarioTime: run.scenarioTime ?? '', mas: [] }) : '' })
   })
   const adopt = (item, into, isNew) => task.run('Adopt', async () => {
-    const reason = await calculations.reasonAgainstAdopt(data.base, item, calculations.targetOf(item, readEdits()), data.refs)
+    const reason = await calculations.reasonAgainstAdopt(data.base, item, calculations.targetOf(item, readEdits()))
     if (reason) throw new Error(reason)
     if (isNew) await createBranch(selection.dataset, into, item.from.startsWith('temporary-') ? item.commit : item.from)
     const { commit } = await merge(data.base, into, item.branch, { message: item.message }).catch(async (error) => {
@@ -220,7 +220,7 @@
 {#if task.problem}<Problem error={task.problem} />{/if}
 {#if followProblem}<Problem error={followProblem} title="The state of the calculation did not load" />{/if}
 
-{#if selection.calculation && list && !shown}<p role="status">This calculation does not exist any more. The server keeps calculations only until its next start.</p>{/if}
+{#if selection.calculation && list && !shown}<p role="status">This calculation does not exist any more. The server keeps calculations only until its next start. If there are too many or too large ones, it deletes the oldest ones earlier.</p>{/if}
 {#if shown}
   {const target = $derived(calculations.targetOf(shown, readEdits()))}
   {const isEdit = $derived(target?.startsWith('temporary-'))}
@@ -287,7 +287,7 @@
       </dl>
     </details>
     {#if outages}<Outages runs={shown.runs} linkOf={inputs} {drawing} />{/if}
-    {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} hasMore={calculations.hasMorePlaces(shown.runs)} linkOf={inputs} />{/if}
+    {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} absent={calculations.absentPlaces(shown.runs)} linkOf={inputs} />{/if}
     {#if critical}
       <!-- The selection of a time belongs to one calculation. -->
       {#key shown.id}

@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~9]
+// [utest->dsn~ui-calculation~10]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -92,8 +92,19 @@ describe('the calculations', () => {
     expect(['POWER_FLOW', 'CAPACITY', undefined].map((name) => calculations.isReport({ request: { function: name } }))).toEqual([false, true, false])
   })
   it('tell that a report is not complete', () => {
-    const run = (number, capacities) => ({ status: 'DONE', result: { values: [{ name: 'Examined places', value: String(number) }], capacities } })
-    expect([[run(2, [{}, {}])], [run(3, [{}, {}])], [run(3, undefined)]].map(calculations.hasMorePlaces)).toEqual([false, true, false])
+    const run = (number, capacities, leftOut) => ({ status: 'DONE', result: { values: [{ name: 'Examined places', value: String(number) }], capacities, leftOut } })
+    expect([[run(2, [{}, {}])], [run(3, undefined)], [run(3, null, 1)], []].map(calculations.absentPlaces)).toEqual([[], [], [], []])
+    const [ofModule, ...others] = calculations.absentPlaces([run(5, [{}, {}])])
+    expect(ofModule).toMatch(/^3 places with the most capacity are absent, because the module .* nominal voltages .* powsybl\.places\.$/)
+    expect(others).toEqual([])
+    // The two reasons need different advice.
+    const two = calculations.absentPlaces([run(5, [{}, {}], 2), run(2, [{}, {}])])
+    expect(two[0]).toMatch(/^For a time, up to 1 place with the most capacity is absent, because the module/)
+    expect(two[1]).toMatch(/^For a time, up to 2 places with the most capacity are absent, because the service .* fewer times together\. .* nmm\.calculation-entries\.$/)
+    const outages = (number, count, leftOut) => ({ result: { values: [{ name: 'Outages with a problem', value: String(number) }], outages: Array.from({ length: count }, () => ({})), leftOut } })
+    expect(calculations.absentOutages([outages(2, 2)])).toEqual([])
+    expect(calculations.absentOutages([outages(120, 100)])).toEqual(['20 less serious outages are absent, because the module sends only the most serious ones.'])
+    expect(calculations.absentOutages([outages(100, 10, 90)])).toEqual(['90 less serious outages are absent, because the service keeps a limited number of entries. An administrator can increase the setting nmm.calculation-entries.'])
     // The list of the service has no reports.
     const calculation = (name, status, runs) => ({ request: { function: name }, status, runs })
     expect([calculation('CAPACITY', 'DONE', [run(3, null)]), calculation('CAPACITY', 'DONE', [run(0, [])]), calculation('CAPACITY', 'CALCULATING', [run(3, null)]), calculation('POWER_FLOW', 'DONE', [run(3, null)]),

@@ -1,5 +1,5 @@
 # Executes the calculations, and keeps their status in memory.
-# [impl->dsn~calculation-module-interface~7]
+# [impl->dsn~calculation-module-interface~8]
 module Calculations
 
 using ..Client

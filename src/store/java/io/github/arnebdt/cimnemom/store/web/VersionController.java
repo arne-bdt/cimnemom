@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Branches, tags, commits and merges. */
-// [impl->dsn~version-interface~8]
+// [impl->dsn~version-interface~9]
 @RestController
 @RequestMapping("/{dataset}/version")
 class VersionController {
@@ -215,10 +215,15 @@ class VersionController {
                         && (graphs == null || graphs.stream().anyMatch(commit.graphs()::contains)), limit).stream().map(access::visible).toList();
     }
 
-    /** Test if the history of the selected version contains a commit. */
+    /**
+     * Test if the history of the selected version contains a commit.
+     *
+     * @param anyBranch true to examine the histories of all branches. Thus a client does not need one request for each branch.
+     */
     @GetMapping("/contains")
-    Contains contains(@PathVariable String dataset, HttpServletRequest request, @RequestParam UUID id) {
-        return new Contains(datasets.get(dataset).contains(Version.of(dataset, request).selector(), id));
+    Contains contains(@PathVariable String dataset, HttpServletRequest request, @RequestParam UUID id, @RequestParam(defaultValue = "false") boolean anyBranch) {
+        var store = datasets.get(dataset);
+        return new Contains(anyBranch ? store.isInBranch(id) : store.contains(Version.of(dataset, request).selector(), id));
     }
 
     /**

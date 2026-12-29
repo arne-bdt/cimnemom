@@ -111,7 +111,7 @@ it('finds the object that contains an object', () => {
   expect(containerOf(facts.slice(1))).toBeNull()
 })
 
-// [utest->dsn~ui-findings~2]
+// [utest->dsn~ui-findings~3]
 it('connects the results of a validation with the fields of an object', () => {
   const result = (object, ...path) => ({ object: uri(object), path, message: 'x' })
   const found = findingsOf([result('urn:a', 'urn:p'), result('urn:b', 'urn:p'), result('urn:a')], 'urn:a', 'r1')

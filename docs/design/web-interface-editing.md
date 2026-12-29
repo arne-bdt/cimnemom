@@ -231,11 +231,11 @@ Covers:
 Needs: impl, utest
 
 ### Table with Many Objects
-`dsn~ui-table~4`
+`dsn~ui-table~5`
 
 Status: approved
 
-Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 50,000 objects at most and shows 50 on each page. It shows eight of the [usual columns](web-interface-names.md#usual-columns), and the user can select different ones.
+Each row uses the same sections and the same rules as the [form](#form). Thus a cell changes the same graphs. The page reads 50,000 objects at most and shows 50 on each page. After a search, the limit is also the setting [`nmm.ui.max-found`](operation.md#limits-of-the-pages). If objects are absent, a text above the table tells this and what the user can do. It shows eight of the [usual columns](web-interface-names.md#usual-columns), and the user can select different ones.
 
 The columns stay the same when the user starts to edit. The user changes the name in the first column. A table of a type also contains the objects of its [subtypes](web-interface-data.md#list-of-the-types).
 
@@ -251,7 +251,7 @@ Covers:
 Needs: impl, utest
 
 ### CSV Files
-`dsn~ui-csv~5`
+`dsn~ui-csv~6`
 
 Status: approved
 
@@ -267,7 +267,7 @@ The buttons and the options for CSV files are together in one group above the ta
 
 **Type:** a new object needs a value in `Type` only if no profile creates objects of the type of the table. The type of an object that exists cannot change.
 
-**Export:** the file contains the columns that the user selected, or all columns with values. It contains the mRID only if one is different from its identifier. With an option, the second line contains the units, and the import ignores it. The empty file has the columns of all types that the table can contain. The necessary properties are first.
+**Export:** the file contains the columns that the user selected, or all columns with values. It contains the mRID only if one is different from its identifier. With an option, the second line contains the units, and the import ignores it. The empty file has the columns of all types that the table can contain. The necessary properties are first. If the table does not contain all objects, the page also tells after the export that the file is not complete.
 
 **Internal data:** the user selects the type and sees the columns, thus the file can contain data of an [internal profile](login.md#internal-profiles). The page names these profiles beside the button.
 

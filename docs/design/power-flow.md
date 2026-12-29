@@ -233,7 +233,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~7`
+`dsn~calculation-module-interface~8`
 
 Status: approved
 
@@ -258,7 +258,7 @@ If the module examines limits, the result also contains the list `violations` wi
 
 For outages, the result also contains the list `outages` with a maximum of 100 entries, the most serious ones first. An entry has the members `object` (the IRI), `name`, `kind`, `status`, `lostLoad`, `lostGeneration`, `count` and `violations`. The status is `SOLVED` or `NO_SOLUTION`. The list `violations` contains a maximum of 10 of the `count` violations. The violations of the result are those without an outage.
 
-For the capacity, the result also contains the list `capacities` with a maximum of 2000 entries, the smallest ones first. An entry has the members `object` (the IRI of the voltage level), `name`, `nominalVoltage`, `capacity`, `limit` and `reason`. The member `limit` is the first violation with more power. The member `reason` tells why more power is not possible:
+For the capacity, the result also contains the list `capacities`, the smallest ones first. A setting of the module can limit its length. An entry has the members `object` (the IRI of the voltage level), `name`, `nominalVoltage`, `capacity`, `limit` and `reason`. The member `limit` is the first violation with more power. The member `reason` tells why more power is not possible:
 
 | Reason | Meaning |
 |---|---|
@@ -268,7 +268,7 @@ For the capacity, the result also contains the list `capacities` with a maximum 
 | `NO_SOLUTION` | The power flow has no solution with more power. |
 | `LARGEST_POWER` | The place can carry the largest examined power. |
 
-The result contains the number of all entries as a value, because a list can be shorter.
+The result contains the number of all entries as a value, because a list can be shorter. For outages, the name of this value is "Outages with a problem". For the capacity, it is "Examined places".
 
 A module must never write a TP for an authority whose topology is an input, and never an empty TP. The [report of the context](contexts.md#interface-for-contexts) contains `result` with the value false for such a topology. The voltages must refer to its nodes. The server does not examine this.
 
@@ -284,7 +284,7 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~8`
+`dsn~calculations~9`
 
 Status: approved
 
@@ -311,7 +311,9 @@ The step of a [workflow](workflows.md#tasks) uses the same class. It waits up to
 
 A user can have 50 open calculations (`nmm.max-calculations`). The next start gets the status 429 and the code `too_many`. Each module also has a limit for the runs at the same time, and the other runs wait.
 
-The service keeps the last 1000 calculations in memory. Their reports together have a maximum of 200,000 entries, and the oldest calculations go away first. In a calculation with many times, each time gets an equal part of these entries.
+The service keeps the last 1000 calculations in memory. The setting `nmm.calculation-entries` limits the entries of all reports together, and the oldest calculations go away first. In a calculation with many times, each time gets an equal part of these entries.
+
+If the report of a time is longer than its part, the service keeps the first entries. The member `leftOut` of the result contains the number of the outages or places that the service did not keep. Without this member, the service kept all entries of the module.
 
 Covers:
 - `req~calculations~1`
@@ -323,7 +325,7 @@ Covers:
 Needs: impl, utest
 
 ### HTTP Interface for Calculations
-`dsn~calculation-interface~6`
+`dsn~calculation-interface~7`
 
 Status: approved
 
@@ -333,7 +335,7 @@ Status: approved
 | `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `function`, `authority`, `incomplete` and `parameters`. Without `function`, it is a power flow. For more than one time, it contains the list `scenarioTimes`. If the address selects one authority, `authority` is not necessary. |
 | `GET /calculations` | READ | The overview: the calculations of the user in all datasets that the user can see, from new to old |
 | `GET /{dataset}/calculations` | READ | The calculations of the user in one dataset, from new to old, without the lists `outages` and `capacities` |
-| `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The lists `outages` and `capacities` are available after the end of all runs. The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
+| `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The lists `outages` and `capacities` are available after the end of all runs. The member `leftOut` tells [how many entries are absent](#calculations-in-the-nmm-service). The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
 | `POST /{dataset}/calculations/{id}/stop` | EDIT | Stop the calculation. The answer is the calculation with its new status. If the calculation ended before, this has no effect. |
 | `DELETE /{dataset}/calculations/{id}` | EDIT | Stop the calculation, and delete its entry and its temporary branch |
 
@@ -454,7 +456,7 @@ Covers:
 Needs: impl, utest
 
 ### Capacity with PowSyBl
-`dsn~powsybl-capacity~2`
+`dsn~powsybl-capacity~3`
 
 Status: approved
 
@@ -466,6 +468,7 @@ The search starts from below, because with more power, a violation can disappear
 - **Balance:** the generators compensate the new power, as they do in the power flow.
 - **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. A limit that is already violated only ends the search if the value becomes worse. The tolerance is 1 % for a loading and 0.1 % for a voltage.
 - **Places:** only the largest synchronous part of the grid. If an open switch divides a voltage level, each part is a place. The name then contains the busbars, or without them a maximum of three connected elements. A level that only PowSyBl made, for example for a boundary point, is not a place.
+- **Length of the report:** the report contains the places with the smallest capacity, up to the number in the setting `powsybl.places`. The value "Examined places" is the number of all places. Thus a client can see that the places with the most capacity are absent.
 - **Threads:** the search uses the threads and the prepared equations of the examination of [outages](#outages-with-powsybl).
 
 The result applies to one new connection at a time. Two new connections can have less power together. The calculation does not examine the failure of an element.

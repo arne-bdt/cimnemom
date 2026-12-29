@@ -55,13 +55,15 @@ Covers:
 Needs: impl, utest
 
 ### Results on the Object Page
-`dsn~ui-findings~2`
+`dsn~ui-findings~3`
 
 Status: approved
 
-The page reads the newest complete report of each rule set about the data of its context. The [service](validation.md#interface-for-quality-gates) also finds a report of an older commit with the same data, for example after a changed severity. If there is none, the page uses the newest report about the commit. It does not read a report with more than 5,000 results, and it reads 8 reports at most. It shows the results for the object, with the severity and the message. The severity is the [own one](validation.md#own-severities) of the rule set. If the published one is different, the page adds it. A result with a path is at its property. All other results are at the top of the page.
+The page reads the newest complete report of each rule set about the data of its context. The [service](validation.md#interface-for-quality-gates) also finds a report of an older commit with the same data, for example after a changed severity. If there is none, the page uses the newest report about the commit. It shows the results for the object, with the severity and the message. The severity is the [own one](validation.md#own-severities) of the rule set. If the published one is different, the page adds it. A result with a path is at its property. All other results are at the top of the page.
 
-If there is no such report, the page shows nothing. It does not start a validation.
+Two [limits](operation.md#limits-of-the-pages) protect the browser. The page does not read a report with more results than `nmm.ui.max-findings`, and it reads `nmm.ui.max-reports` reports at most. If the page did not read a report, for one of these limits or for a problem, it shows the results of all other reports. A list at the top of the page then contains a link to each absent report, the reason, and what the user can do.
+
+If there is no report with results, the page shows nothing. It does not start a validation.
 
 Covers:
 - `req~ui-findings~1`

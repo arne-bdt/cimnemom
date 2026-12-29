@@ -51,7 +51,7 @@ const deleteWith = (results) => {
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.subject.slice(9, 10)} ${c.property.split('#')[1].replace(/^.*\./, '')} ${c.value.value.replace(CIM, '')}`)
 const equal = { added: 0, changed: 0, deleted: 0, equal: 2, values: 0 }
 
-// [utest->dsn~ui-csv~5]
+// [utest->dsn~ui-csv~6]
 describe('a CSV file', () => {
   it('has all separators, quotation marks and line ends', () => {
     expect(readTable('\ufeffa;"b;1"\r\n"c ""d""";"e\nf"\r\n\r\n')).toEqual([['a', 'b;1'], ['c "d"', 'e\nf']])
@@ -91,7 +91,7 @@ describe('a CSV file', () => {
   })
 })
 
-// [utest->dsn~ui-csv~5]
+// [utest->dsn~ui-csv~6]
 describe('the import of a CSV file', () => {
   it('makes a new object from a line without an identifier', () => {
     const { changes, counts, missing, notes } = read('Identifier,IdentifiedObject.name,Load.Place,Load.p,Load.kind\n,new,South,3,city\n,,,,\n,other,,,')

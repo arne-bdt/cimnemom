@@ -118,6 +118,11 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.max-queries` | NMM | The number of queries and validations of one user at the same time | `16` | 1 to 10000 |
 | `nmm.max-calculations` | NMM | The number of open calculations of one user | `50` | 1 to 10000 |
 | `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` | 1ms to 30d |
+| `nmm.calculation-entries` | NMM | The number of entries in the reports of all [calculations](design/power-flow.md#calculations-in-the-nmm-service) in memory together. One entry is a violated limit, an outage or a place, and needs less than 1 KB. All times of one calculation share this number, and the browser reads one complete calculation. | `200000` | 1000 to 100000000 |
+| `nmm.project-references` | NMM | The number of objects for which the service searches the [links between a project and its parent](design/projects.md#transfer-of-changes). With more objects, the project gets a warning and no search. | `20000` | 1 to 10000000 |
+| `nmm.ui.max-found` | NMM | The number of objects that a [page](design/operation.md#limits-of-the-pages) reads for one search. A large number needs memory in the browser. | `10000` | 1 to 1000000 |
+| `nmm.ui.max-findings` | NMM | The page of an object does not read a report of a validation with more results. | `5000` | 1 to 1000000 |
+| `nmm.ui.max-reports` | NMM | The number of reports that the page of an object reads | `20` | 1 to 1000 |
 | `nmm.validation-threads` | NMM | The number of validations at the same time | a quarter of the processors, but not less than 2 | 1 to 10000 |
 | `nmm.workflow-threads` | NMM | The number of steps of [workflows](design/workflows.md) at the same time | half of the processors, but not less than 8 | 1 to 10000 |
 | `nmm.workflow-lease` | NMM | A step starts again if its server gives no sign of life during this time | `30s` | 1s to 1d |
@@ -161,6 +166,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `powsybl.timeout` | PowSyBl | The time limit for an answer of the NMM service | `5m` | 1ms to 1d |
 | `powsybl.calculations` | PowSyBl | The number of power flows at the same time. It is also the number of threads for outages and for the free capacity. Each thread needs its own model of the grid in memory. The module makes one such report at a time, together with the power flows. `0` selects the default. | a third of the processors, but not less than 2 | 0 to 10000 |
 | `powsybl.networks` | PowSyBl | The number of networks that stay in memory for the next calculation. The module keeps at least as many as `powsybl.calculations`. | `2` | 0 to 10000 |
+| `powsybl.places` | PowSyBl | The number of places in a report about the [free capacity](design/power-flow.md#capacity-with-powsybl). The places with the most capacity are absent if there are more. | `20000` | 1 to 1000000 |
 
 ## Module Sparlectra
 

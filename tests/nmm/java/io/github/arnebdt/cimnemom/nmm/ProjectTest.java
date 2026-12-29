@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Projects in branches: their status, their comparison with the parent and with other projects, and the grid of the future. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
-        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "nmm.project-interval=300ms"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "nmm.project-interval=300ms", "nmm.project-references=5"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ProjectTest extends GridTestBase {
 
     private static final String OLD = "cgmes:model:EQ:example.org_north:20260101T003000Z";
@@ -163,9 +163,9 @@ class ProjectTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/projects/" + a, null).statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     // [utest->dsn~project-update~1]
-    // [utest->dsn~project-checks~2]
+    // [utest->dsn~project-checks~3]
     @Test
     void theChangesGoIntoANewerModelOfTheParent() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -196,7 +196,7 @@ class ProjectTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T2 + "&mas=" + encode(NORTH)).toString()).contains(head("main"));
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     // [utest->dsn~project-update~1]
     @Test
     void aPersonDecidesAboutConflicts() throws Exception {
@@ -229,7 +229,7 @@ class ProjectTest extends GridTestBase {
         assertThat(merge("wind").statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void theParentDeletesWhatTheProjectUses() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -242,8 +242,37 @@ class ProjectTest extends GridTestBase {
         assertThat(merge("wind").statusCode()).isEqualTo(200);
     }
 
+    /** Without these findings, a planner thinks that the check found no problem. */
+    // [utest->dsn~project-transfer~3]
+    // [utest->dsn~project-checks~3]
+    @Test
+    void theServiceTellsThatItDidNotExamineTheReferences() throws Exception {
+        var others = new StringBuilder();
+        for (int i = 0; i < 6; i++) {
+            others.append(station("urn:uuid:bbbbbbbb-0000-4000-8000-00000000000" + i, "Other " + i));
+        }
+        update("main", insert(OLD, others.toString()));
+        var uses = project("uses", "2030-01-01", "");
+        var deletes = project("deletes", "2030-01-01", "");
+        update("uses", insert(OLD, station(WIND, "Wind")));
+        for (int i = 0; i < 6; i++) {
+            assertThat(kinds(get(uses))).doesNotContain("MISSING_NOT_EXAMINED");
+            assertThat(kinds(get(deletes))).doesNotContain("USED_NOT_EXAMINED");
+            update("uses", insert(OLD, "<" + WIND + "> cim:Test.uses <urn:uuid:bbbbbbbb-0000-4000-8000-00000000000" + i + "> ."));
+            update("deletes", delete(OLD, "urn:uuid:bbbbbbbb-0000-4000-8000-00000000000" + i));
+        }
+        assertThat(kinds(get(uses))).contains("MISSING_NOT_EXAMINED").doesNotContain("MISSING_OBJECT");
+        var view = get(deletes);
+        assertThat(kinds(view)).contains("USED_NOT_EXAMINED");
+        var finding = view.get("checks").get("findings").get(kinds(view).indexOf("USED_NOT_EXAMINED"));
+        assertThat(finding.get("severity").asString()).isEqualTo("WARNING");
+        assertThat(finding.get("check").asString()).isEqualTo("PARENT");
+        // The finding does not stop a merge.
+        assertThat(merge("uses").statusCode()).isEqualTo(200);
+    }
+
     // [utest->dsn~project-comparison~1]
-    // [utest->dsn~project-checks~2]
+    // [utest->dsn~project-checks~3]
     @Test
     void openProjectsAreComparedWithEachOther() throws Exception {
         var a = project("a", "2030-01-01", "");
@@ -281,7 +310,7 @@ class ProjectTest extends GridTestBase {
         assertThat(kinds(get(b))).contains("DUE");
     }
 
-    // [utest->dsn~project-checks~2]
+    // [utest->dsn~project-checks~3]
     @Test
     void theServiceExaminesProjectsInTheBackground() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -446,7 +475,7 @@ class ProjectTest extends GridTestBase {
     /** An address is a blank node, because it has no identifier in the file. */
     private static final String POSTAL_CODES = "SELECT ?c { GRAPH <" + OLD + "> { <" + STATION + "> <" + CIM + "Test.address> ?a . ?a <" + CIM + "Test.code> ?c } } ORDER BY ?c";
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void theUpdateReplacesAValueOfABlankNode() throws Exception {
         update("main", insert(OLD, "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] ."));
@@ -460,7 +489,7 @@ class ProjectTest extends GridTestBase {
         assertThat(query(POSTAL_CODES, "&branch=address")).isEqualTo("c\nnew\n");
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void theUpdateDeletesABlankNode() throws Exception {
         update("main", insert(OLD, "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] ."));
@@ -511,7 +540,7 @@ class ProjectTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void aBlankNodeInANewerModelIsAConflict() throws Exception {
         var address = "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] .";
@@ -544,7 +573,7 @@ class ProjectTest extends GridTestBase {
         return query("SELECT ?o { GRAPH <" + graph + "> { ?s ?p ?o } } ORDER BY ?o", "&branch=" + branch).replace("\n", " ").strip();
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     // [utest->dsn~project-update~1]
     @Test
     void aGraphThatIsNotAModelIsOneConflict() throws Exception {
@@ -583,7 +612,7 @@ class ProjectTest extends GridTestBase {
         assertThat(send("DELETE", "/" + dataset + "/data?branch=" + branch + "&graph=" + encode(OLD), null).statusCode()).isBetween(200, 204);
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void theDeletionOfAChangedModelIsAConflict() throws Exception {
         var keep = project("keep", "2030-01-01", "");
@@ -609,7 +638,7 @@ class ProjectTest extends GridTestBase {
         assertThat(names(OLD, "main")).isEqualTo("n");
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void aProjectCanRestoreAModelThatTheParentDeleted() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -623,7 +652,7 @@ class ProjectTest extends GridTestBase {
         assertThat(names(OLD, "main")).isEqualTo("n Station A Station B Wind eq");
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void theTwoSidesCanMakeTheSameData() throws Exception {
         var graph = OLD.replace(":EQ:", ":SSH:");
@@ -642,7 +671,7 @@ class ProjectTest extends GridTestBase {
         return model(id(id), "CoreEquipment", NORTH, T1, version, "eq").replace("</md:FullModel>", "<md:Model.description>" + description + "</md:Model.description></md:FullModel>");
     }
 
-    // [utest->dsn~project-transfer~2]
+    // [utest->dsn~project-transfer~3]
     @Test
     void theDescriptionOfAModelCanHaveAConflict() throws Exception {
         var info = OLD.replace("model:", "model-info:");
@@ -706,7 +735,7 @@ class ProjectTest extends GridTestBase {
         assertProblem(post("/projects/grid", "{'projects':['" + unknown + "']}"), 404, "not_found");
     }
 
-    // [utest->dsn~project-checks~2]
+    // [utest->dsn~project-checks~3]
     @Test
     void aBranchThatIsNotLoadedHasAReasonAndNotAResult() throws Exception {
         var a = project("a", "2030-01-01", "");

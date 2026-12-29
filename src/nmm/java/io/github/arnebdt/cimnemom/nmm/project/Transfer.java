@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.project;
 
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Content;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -36,14 +37,12 @@ import org.springframework.stereotype.Component;
  *
  * <p>The calculation reads only the objects that the project changes, and not the complete graphs.
  */
-// [impl->dsn~project-transfer~2]
+// [impl->dsn~project-transfer~3]
 @Component
 public class Transfer {
 
     private static final Node TYPE = RDF.type.asNode();
     private static final int OBJECTS_IN_QUERY = 1000;
-    /** A project that imports a complete model refers to very many objects. */
-    private static final int MAX_REFERENCES = 5000;
 
     /** The side that a person selected for a conflict. */
     public enum Side {
@@ -71,8 +70,11 @@ public class Transfer {
     private final WorkingDataCache workingData;
     private final CompleteModels models;
     private final Roles roles;
+    /** A project that imports a complete model refers to very many objects. */
+    private final int maxReferences;
 
-    Transfer(StoreClient store, WorkingDataCache workingData, CompleteModels models, Roles roles) {
+    Transfer(StoreClient store, WorkingDataCache workingData, CompleteModels models, Roles roles, NmmSettings settings) {
+        this.maxReferences = settings.projectReferences();
         this.models = models;
         this.store = store;
         this.workingData = workingData;
@@ -505,7 +507,10 @@ public class Transfer {
                 }
             });
             uses.keySet().removeAll(made);
-            if (!uses.isEmpty() && uses.size() <= MAX_REFERENCES) {
+            if (uses.size() > maxReferences) {
+                // Without this finding, a planner thinks that all objects exist.
+                findings.add(Finding.ofProject(Kind.MISSING_NOT_EXAMINED));
+            } else if (!uses.isEmpty()) {
                 var missing = new HashSet<>(uses.keySet());
                 missing.removeAll(existing(target, graphs(target, now), uses.keySet()));
                 // An enumeration value was never an object of the grid.
@@ -514,7 +519,9 @@ public class Transfer {
                             List.of(object), null, null)));
                 }
             }
-            if (!deleted.isEmpty() && deleted.size() <= MAX_REFERENCES) {
+            if (deleted.size() > maxReferences) {
+                findings.add(Finding.ofProject(Kind.USED_NOT_EXAMINED));
+            } else if (!deleted.isEmpty()) {
                 var known = new HashSet<>(references(project.base(), graphs(project.base(), workingData.of(dataset, project.base()))).keySet());
                 references(target, graphs(target, now)).forEach((t, graph) -> {
                     boolean isGone = changes.graphs().containsKey(graph) && changes.in(graph).deletions().contains(t);

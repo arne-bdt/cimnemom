@@ -91,8 +91,10 @@
   }
   /** Somebody changed the branch. Decisions about other data stay, and the text of the user too. */
   async function again(content) {
-    choices = await undo.validChoices(data.base, branch, content.head, choices).catch(() => [])
-    notice = 'The branch changed in the meantime. This is a new preview. Examine it, and save again.'
+    const before = choices.length
+    const valid = await undo.validChoices(data.base, branch, content.head, choices).catch(() => null)
+    choices = valid ?? []
+    notice = `The branch changed in the meantime. This is a new preview. Examine it, and save again.${undo.lostText(before, choices.length, Boolean(valid))}`
     attempt++
     // The other parts of the page also need the new version.
     reload()

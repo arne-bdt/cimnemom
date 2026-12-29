@@ -50,7 +50,7 @@ Covers:
 Needs: impl, utest
 
 ### Transfer of Changes
-`dsn~project-transfer~2`
+`dsn~project-transfer~3`
 
 Status: approved
 
@@ -64,6 +64,8 @@ The usual [merge](versions.md#three-way-merge) compares graphs with the same nam
 If one side deleted an object that the other side changed, the complete object is one conflict. A graph that is not a model is one conflict for the complete graph.
 
 If a project deletes an object, the service searches for references to it in all inputs of the parent. An [input topology](contexts.md#role-of-a-topology) is one of them.
+
+This search needs many queries for a project with a complete new model. The setting `nmm.project-references` is the largest number of objects for one search. If the project refers to more objects, the service does not search for missing ones. If it deletes more objects, the service does not search for references to them. For each of the two cases, there is a finding with the severity `WARNING`, because without it, a planner thinks that there is no problem.
 
 The service reads only the changed objects and not the complete graphs. If one of these objects refers to a blank node or is a blank node, it reads the complete graph. The identifiers of the objects must stay the same in the newer model.
 
@@ -91,7 +93,7 @@ Covers:
 Needs: impl, utest
 
 ### Checks in the Background
-`dsn~project-checks~2`
+`dsn~project-checks~3`
 
 Status: approved
 
@@ -101,7 +103,7 @@ A finding has a kind, a severity and the values of all sides. The severity `CONF
 
 | Check | Findings |
 |---|---|
-| `PARENT` | [Conflicts of the transfer](#transfer-of-changes), and links to objects that the other side deleted |
+| `PARENT` | [Conflicts of the transfer](#transfer-of-changes), and links to objects that the other side deleted. The kinds `MISSING_NOT_EXAMINED` and `USED_NOT_EXAMINED` tell that the service did not examine these links |
 | `MODEL` | The parent has a newer model |
 | `PROJECTS` | [Conflicts with other projects](#comparison-of-projects) |
 | `RULES` | [Results of the rule sets](#rules-for-the-future-grids) |

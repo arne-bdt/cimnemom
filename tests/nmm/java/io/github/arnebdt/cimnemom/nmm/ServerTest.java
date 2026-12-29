@@ -382,7 +382,7 @@ class ServerTest extends ServerTestBase {
         return send("POST", "/" + dataset + "/version" + path, body, "Content-Type", "application/json");
     }
 
-    // [utest->dsn~version-interface~8]
+    // [utest->dsn~version-interface~9]
     @Test
     void managesBranchesAndTags() throws Exception {
         var one = put(":a :p 1 . :b :p 1");
@@ -397,20 +397,28 @@ class ServerTest extends ServerTestBase {
         var contains = "/" + dataset + "/version/contains?id=";
         assertThat(send("GET", contains + id(one) + "&branch=work", null).body()).isEqualTo("{\"contains\":true}");
         assertThat(send("GET", contains + id(two) + "&branch=work", null).body()).isEqualTo("{\"contains\":false}");
+        assertThat(send("GET", contains + id(two) + "&anyBranch=true", null).body()).isEqualTo("{\"contains\":true}");
         assertProblem(send("GET", contains + "00000000-0000-0000-0000-000000000000", null), 404, "not_found");
+        assertProblem(send("GET", contains + "00000000-0000-0000-0000-000000000000&anyBranch=true", null), 404, "not_found");
         assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "&branch=work")).isEqualTo("o\n2\n1\n");
         assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "&tag=v1")).isEqualTo("o\n1\n1\n");
         var merged = json("/merge", "{\"into\":\"main\",\"from\":\"work\"}");
         assertThat(merged.body()).contains("\"result\":\"NEW_COMMIT\"");
         assertThat(query("SELECT ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?s", "")).isEqualTo("o\n2\n2\n");
         assertThat(send("GET", "/" + dataset + "/version/refs", null).body()).contains("\"name\":\"work\"", "\"type\":\"tag\"");
+        // A commit that only the branch "work" contains
+        var three = id(send("PUT", "/" + dataset + G + "&branch=work", "PREFIX : <http://example.org/> :a :p 3 . :b :p 2", "Content-Type", TURTLE));
+        assertThat(send("GET", contains + three, null).body()).isEqualTo("{\"contains\":false}");
+        assertThat(send("GET", contains + three + "&anyBranch=true", null).body()).isEqualTo("{\"contains\":true}");
+        assertThat(json("/tags", "{\"name\":\"v3\",\"from\":\"" + three + "\"}").statusCode()).isEqualTo(201);
         assertThat(send("DELETE", "/" + dataset + "/version/branches/work", null).statusCode()).isEqualTo(204);
+        assertThat(send("GET", contains + three + "&anyBranch=true", null).body()).isEqualTo("{\"contains\":false}");
         assertProblem(send("DELETE", "/" + dataset + "/version/branches/main", null), 400, "invalid");
         assertThat(send("GET", "/" + dataset + "/version/history?limit=2", null).body().split("\"id\"")).hasSize(3);
         assertProblem(send("GET", "/" + dataset + "/version/history?limit=0", null), 400, "invalid");
     }
 
-    // [utest->dsn~version-interface~8]
+    // [utest->dsn~version-interface~9]
     // [utest->dsn~error-responses~1]
     @Test
     void reportsTheConflictsOfAMerge() throws Exception {
@@ -455,7 +463,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("GET", "/" + dataset + "/version/changes?branch=work", null), 400, "invalid");
     }
 
-    // [utest->dsn~version-interface~8]
+    // [utest->dsn~version-interface~9]
     @Test
     void transfersACommitAsRdfPatch() throws Exception {
         var commit = put(":a :p 1");

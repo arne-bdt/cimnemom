@@ -1,6 +1,7 @@
 <script>
   import { Content, Header, HeaderUtilities, SkipToContent, Select, SelectItem, Loading, Modal } from 'carbon-components-svelte'
   import { canRetry, query, read, readWithCommit } from './lib/api.js'
+  import { readLimits } from './lib/limits.js'
   import * as model from './lib/model.js'
   import { CLASSES, readClasses } from '@cimnemom/cim'
   import { MARKS, readMarks } from './lib/references.js'
@@ -144,6 +145,7 @@
       next.session = await readSession(dataset, signal)
       setSession(next.session)
       session = next.session
+      readLimits()
       // A later request could be faster than a change of the user. Thus the page reads the settings only one time.
       if (!settingList) {
         const list = await readSettings(session.login, storage)

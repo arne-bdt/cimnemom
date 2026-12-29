@@ -18,6 +18,7 @@
   import { readSeriesOf, isWhole } from '../lib/series.js'
   import { openContext, readNames, readProfileNames } from '../lib/view.js'
   import Copy from '../parts/Copy.svelte'
+  import AbsentReports from '../parts/AbsentReports.svelte'
   import Findings from '../parts/Findings.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -49,14 +50,14 @@
         .sort((a, b) => localName(a.property).localeCompare(localName(b.property), 'en'))
       const iris = [...new Set([...factRows.filter((row) => row.value.type === 'uri').map((row) => row.value.value), ...linkRows.filter((row) => row.s.type === 'uri').map((row) => row.s.value)])]
       const isUsedBy = (name) => users.some((item) => localName(item.property) === name)
-      const [names, findings, places, links, external, profileNames, series] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, { mas: wanted.mas, scenarioTime: report.scenarioTime ?? '' }, wanted.object, signal),
+      const [names, { findings, absent }, places, links, external, profileNames, series] = await Promise.all([readNames(context, [...iris, wanted.object]), readFindings(now.base, report.commit, { mas: wanted.mas, scenarioTime: report.scenarioTime ?? '' }, wanted.object, signal),
         isUsedBy('DiagramObject.IdentifiedObject') ? Promise.all(sourcesOf(classes, graphs, 'DiagramObject').map((source) => ask(placesQuery(source, wanted.object)))) : [],
         isEdit(wanted) && object.isCreated ? ask(NECESSARY_LINKS).then(readLinks) : [], ask(namesOfObjectQuery(wanted.object)).then(readNamesOfObject), readProfileNames(now, wanted), readSeriesOf(context, wanted.object)])
       const results = new Set(now.entries.filter((entry) => entry.result).map((entry) => entry.data.data))
       await terms.load([...new Set([...factRows.map((row) => row.property.value), ...series.map(({ property }) => property)])].filter(Boolean))
       const voltage = factRows.some((row) => needsVoltage(terms.get(row.property.value)?.unit)) ? await findBaseVoltage(factRows, ask, graphs) : null
       title = object.name || names.get(wanted.object)?.label || localName(wanted.object)
-      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, changeable(withFirstData(report.models, now.entries, classes)).filter((item) => !results.has(item.data)), classes, object.type), names, findings, external, voltage, profileNames, series,
+      return { report, context, object: factRows.length ? object : null, users, possible: possibleParts(links, changeable(withFirstData(report.models, now.entries, classes)).filter((item) => !results.has(item.data)), classes, object.type), names, findings, absent, external, voltage, profileNames, series,
         diagrams: places.flat().map((row) => ({ id: row.diagram.value, name: row.name?.value || 'without a name' })), isOnMap: isUsedBy('Location.PowerSystemResources') }
     }
   })
@@ -65,7 +66,7 @@
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
 
 <Loader {load} title="The object did not load">
-  {#snippet children({ report, context, object, users, names, findings, diagrams, isOnMap, possible, external, voltage, profileNames, series })}
+  {#snippet children({ report, context, object, users, names, findings, absent, diagrams, isOnMap, possible, external, voltage, profileNames, series })}
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
@@ -99,6 +100,7 @@
       {/if}
       {const general = $derived(findings.filter(({ path }) => !path.length || !labels.has(path[0])))}
       {#if general.length}<section class="problem"><h2>Results of the validation</h2><Findings findings={general} {selection} /></section>{/if}
+      <AbsentReports {absent} {selection} />
       {#snippet relative({ property, values })}
         {const text = $derived(values.length === 1 ? perUnit(values[0].value, terms.get(property)?.unit, power, voltage) : '')}
         {#if text}{' '}<span class="quiet" title={`Per unit, with the base power ${power} MVA${needsVoltage(terms.get(property).unit) ? ` and the base voltage ${voltage} kV` : ''}`}>{text}</span>{/if}

@@ -1,5 +1,6 @@
 import { formChanges, identityOf, problemOf, sections, termsOf } from './edit.js'
 import { inGraphs, iri, localName } from '@cimnemom/cim'
+import { adviceFor } from './limits.js'
 import { identifier } from './objects.js'
 import { propertyIn, shortOf } from './references.js'
 
@@ -10,6 +11,17 @@ const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 export const MAX_ROWS = 50000
 export const BLOCK = 200
 
+/**
+ * Why the table and the export do not contain all objects, or an empty text.
+ * @param isCut the search found more objects than the limit of the administrator permits
+ */
+export function absentText({ shown, all, isSearch, isCut }) {
+  if (!isCut && all <= shown) return ''
+  const start = `The table and the export contain only ${shown.toLocaleString('en')} of them.`
+  if (!isSearch) return `${start} Search for a name to select fewer objects.`
+  return `${start} Enter a longer part of the name to find fewer objects.${isCut ? ` ${adviceFor('nmm.ui.max-found')}` : ''}`
+}
+
 export const manyFactsQuery = (objects, graphs) => `SELECT ?object ?graph ?property ?value WHERE {
   VALUES ?object { ${objects.map(iri).join(' ')} }
   ${inGraphs(graphs, '?object ?property ?value')}
@@ -17,7 +29,7 @@ export const manyFactsQuery = (objects, graphs) => `SELECT ?object ?graph ?prope
 
 const rowOf = (object, type, list, facts) => ({ object, type, facts, sections: list, cells: new Map(list.flatMap((section) => section.fields.map((field) => [field.property, { key: `${section.graph} ${field.property}`, field }]))) })
 
-// [impl->dsn~ui-table~4]
+// [impl->dsn~ui-table~5]
 /**
  * One row for each object. A row has the same sections as the form of this object, thus the two pages change the same graphs.
  *
@@ -100,7 +112,7 @@ export function tableChanges(rows, texts, choices) {
   return { changes, problems }
 }
 
-// [impl->dsn~ui-csv~5]
+// [impl->dsn~ui-csv~6]
 /**
  * The lines of a CSV file or of cells from a spreadsheet. The separator is the one of the characters comma, semicolon and tab that the first line contains.
  * A line has the same number as in a spreadsheet, thus an empty line also counts.

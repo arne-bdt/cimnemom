@@ -15,6 +15,7 @@
 
 {#if found?.length}
   <h3>Outages with a problem</h3>
+  {#each calculations.absentOutages(runs) as text (text)}<p class="problem">{text}</p>{/each}
   <Table label="Outages with a problem" columns={['Element that fails', 'Diagram', 'Type', 'Problem', 'Worst violation', { text: 'Value / limit (%)', isNumber: true }, { text: 'Lost load (MW)', isNumber: true },
     ...isMany ? ['Worst time', { text: 'Number of times', isNumber: true }] : []]}>
     {#each rows as item (item.object)}
@@ -29,5 +30,4 @@
     {/each}
   </Table>
   {#if found.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
-  {#if calculations.hasMoreOutages(runs)}<p class="quiet">For each time, the list contains only the most serious outages.</p>{/if}
 {/if}

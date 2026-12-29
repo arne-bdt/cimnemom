@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFindings } from '../../src/ui/lib/findings.js'
+import { absentText, readFindings } from '../../src/ui/lib/findings.js'
+import { setLimits } from '../../src/ui/lib/limits.js'
 import * as rules from '../../src/ui/lib/rules.js'
 
 const rule = rules.newRule([])
@@ -130,7 +131,7 @@ describe('the requests about rules', () => {
   })
 })
 
-// [utest->dsn~ui-findings~2]
+// [utest->dsn~ui-findings~3]
 describe('the findings of one object', () => {
   const SH = 'http://www.w3.org/ns/shacl#'
   const report = (id, ruleSet, hour, more) => ({ id, ruleSet, status: 'VIOLATIONS', created: `2030-01-01T0${hour}:00:00Z`, violations: 1, warnings: 0, infos: 0, ...more })
@@ -139,12 +140,34 @@ describe('the findings of one object', () => {
   const find = () => readFindings('/g', 'c1', { mas: [], scenarioTime: '' }, 'urn:1')
   it('come from the newest complete report of each rule set', async () => {
     serve([report('old', 'a', 1), report('new', 'a', 2), report('runs', 'a', 3, { status: 'RUNNING' }), report('other', 'b', 1), report('good', 'c', 1, { violations: 0 }), report('huge', 'd', 1, { infos: 5000 })], () => new Response(result('x', 'urn:1') + result('y', 'urn:2')))
-    const found = await find()
-    expect(found.map(({ object, report: id }) => [object.value, id])).toEqual([['urn:1', 'new'], ['urn:1', 'other']])
+    const { findings, absent } = await find()
+    expect(findings.map(({ object, report: id }) => [object.value, id])).toEqual([['urn:1', 'new'], ['urn:1', 'other']])
+    expect(absent).toEqual([{ report: 'huge', title: 'd', reason: 'LONG', count: 5001, most: 5000 }])
+    expect(absentText(absent[0])).toContain('5,001 results')
+    expect(absentText(absent[0])).toContain('5,000 at most')
+    expect(absentText(absent[0])).toContain('nmm.ui.max-findings')
+  })
+  it('tell which reports are absent', async () => {
+    setLimits({ maxFindings: 3, maxReports: 2 })
+    try {
+      serve(['a', 'b', 'c', 'd'].map((name) => report(name, name, 1, name === 'a' ? { warnings: 3 } : {})), (path) => new Response(result('x', 'urn:1'), { status: path.includes('/b/') ? 500 : 200 }))
+      const { findings, absent } = await find()
+      // The report with a problem does not hide the results of the other one.
+      expect(findings.map(({ report: id }) => id)).toEqual(['c'])
+      expect(absent.map(({ report: id, reason }) => [id, reason])).toEqual([['a', 'LONG'], ['d', 'MANY'], ['b', 'FAILED']])
+      expect(absentText(absent[1])).toContain('only 2 reports')
+    expect(absentText(absent[1])).toContain('nmm.ui.max-reports')
+      expect(absentText(absent[2])).toContain('could not read this report')
+      expect(absentText({ reason: 'LARGE' })).toContain('too large')
+    } finally {
+      setLimits(null)
+    }
   })
   it('do not stop the page of the object, but a page that the user left stops', async () => {
-    serve([report('new', 'a', 2)], () => new Response('', { status: 500 }))
-    expect(await find()).toEqual([])
+    vi.stubGlobal('fetch', async () => new Response('', { status: 500 }))
+    const { findings, absent } = await find()
+    expect(findings).toEqual([])
+    expect(absent.map(absentText)).toEqual(['The page could not read the list of the reports. Load the page again.'])
     serve([report('new', 'a', 2)], () => { throw new DOMException('left', 'AbortError') })
     await expect(find()).rejects.toMatchObject({ name: 'AbortError' })
   })

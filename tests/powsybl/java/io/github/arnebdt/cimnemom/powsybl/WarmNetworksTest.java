@@ -279,7 +279,7 @@ class WarmNetworksTest {
                 if (isOutage) {
                     Outages.examine(entry.loaded().network(), parameters, Parameters.outages(Map.of("outageMinNominalVoltage", "380")), threads, (done, all) -> { });
                 } else {
-                    Capacities.examine(entry.loaded().network(), parameters, Parameters.capacities(Map.of("capacityMinNominalVoltage", "380")), threads, (done, all) -> { });
+                    Capacities.examine(entry.loaded().network(), parameters, Parameters.capacities(Map.of("capacityMinNominalVoltage", "380")), 20_000, threads, (done, all) -> { });
                 }
                 entry.setResult(null, null);
                 networks.giveBack(entry);

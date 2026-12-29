@@ -92,6 +92,20 @@ Covers:
 
 Needs: dsn
 
+### Visible Limits
+`req~visible-limits~1`
+
+Status: approved
+
+If a limit hides a part of a result, or if the system omits a check because of a limit, the user must see it. The message must tell what is absent, and what the user or the administrator can do.
+
+Rationale: A result that looks complete, but is not complete, causes incorrect decisions.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
 ### Backup
 `req~backup~1`
 

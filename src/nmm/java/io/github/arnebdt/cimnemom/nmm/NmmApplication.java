@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.SecurityEvents;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.config.PageLimits;
 import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
 import io.github.arnebdt.cimnemom.nmm.exchange.ImportSequence;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
@@ -43,7 +44,7 @@ import org.springframework.core.Ordered;
 /** The NMM service: CIM models, their headers and their files, on top of the store. */
 @SpringBootApplication
 @Import({SecurityLogConfiguration.class, SettingsConfiguration.class, WorkConfiguration.class})
-@EnableConfigurationProperties({NmmSettings.class, AccessSettings.class, LoginSettings.class})
+@EnableConfigurationProperties({NmmSettings.class, AccessSettings.class, LoginSettings.class, PageLimits.class})
 public class NmmApplication {
 
     /** The database of this service, if there is one. */

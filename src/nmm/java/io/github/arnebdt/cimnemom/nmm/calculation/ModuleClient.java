@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.calculation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -119,17 +120,46 @@ public class ModuleClient {
      * @param violations null if the module does not examine limits
      * @param outages    null for a different function
      * @param capacities null for a different function
+     * @param leftOut    the number of outages or places that this service did not keep, or null if it kept all
      */
-    public record Result(boolean converged, List<Value> values, List<Violation> violations, List<Outage> outages, List<Capacity> capacities, Map<String, Long> milliseconds) {
+    public record Result(boolean converged, List<Value> values, List<Violation> violations, List<Outage> outages, List<Capacity> capacities, Map<String, Long> milliseconds,
+                         @JsonInclude(JsonInclude.Include.NON_NULL) Integer leftOut) {
 
         /** The result without the lists that can be large. */
         Result withoutReport() {
-            return outages == null && capacities == null ? this : new Result(converged, values, violations, null, null, milliseconds);
+            return outages == null && capacities == null ? this : new Result(converged, values, violations, null, null, milliseconds, leftOut);
         }
 
         /** Keep only the first entries. The module sends the most important ones first. An outage contains a maximum of ten violations. */
         Result limited(int entries) {
-            return size() <= entries ? this : new Result(converged, values, violations, first(outages, Math.max(1, entries / 10)), first(capacities, entries), milliseconds);
+            if (size() <= entries) {
+                return this;
+            }
+            var keptOutages = first(outages, Math.max(1, entries / 10));
+            var keptCapacities = first(capacities, entries);
+            int absent = length(outages) - length(keptOutages) + length(capacities) - length(keptCapacities);
+            return new Result(converged, values, violations, keptOutages, keptCapacities, milliseconds, absent == 0 ? leftOut : Integer.valueOf(absent));
+        }
+
+        /** The number of all outages with a problem, also of the absent ones. */
+        public long allOutages() {
+            return all("Outages with a problem", outages);
+        }
+
+        /** The number of all places, also of the absent ones. */
+        public long allPlaces() {
+            return all("Examined places", capacities);
+        }
+
+        /** A module does not send each entry of a large report, but its values contain the number of all entries. */
+        private long all(String name, List<?> list) {
+            long kept = length(list) + (leftOut == null ? 0L : leftOut);
+            return list == null ? 0 : values.stream().filter(value -> value.name().equals(name) && value.value().matches("\\d{1,9}")).mapToLong(value -> Long.parseLong(value.value()))
+                    .reduce(kept, Math::max);
+        }
+
+        private static int length(List<?> list) {
+            return list == null ? 0 : list.size();
         }
 
         private static <T> List<T> first(List<T> list, int entries) {
@@ -138,8 +168,8 @@ public class ModuleClient {
 
         /** The number of entries. It tells approximately how much memory the result needs. */
         int size() {
-            return (violations == null ? 0 : violations.size()) + (outages == null ? 0 : outages.stream().mapToInt(item -> 1 + item.violations().size()).sum())
-                    + (capacities == null ? 0 : capacities.size());
+            return length(violations) + (outages == null ? 0 : outages.stream().mapToInt(item -> 1 + item.violations().size()).sum())
+                    + length(capacities);
         }
     }
 

@@ -738,11 +738,11 @@ Covers:
 Needs: impl, utest
 
 ### Version Interface
-`dsn~version-interface~8`
+`dsn~version-interface~9`
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `reverts`, `copies`, `history`, `contains`, `operations`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `reverts` returns the [reverted commits](#reverted-commit). `branches/{name}/commits/{id}` permits only the [deletion of steps](#deletion-of-steps). `revert` accepts [choices](#choices-for-a-revert). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). It uses `operations` to [save a change only one time](#named-operations). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
+The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `reverts`, `copies`, `history`, `contains`, `operations`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `reverts` returns the [reverted commits](#reverted-commit). `branches/{name}/commits/{id}` permits only the [deletion of steps](#deletion-of-steps). `revert` accepts [choices](#choices-for-a-revert). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. With `anyBranch=true`, it examines the histories of all branches together, but not of the temporary branches. Thus a client needs only one request. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). It uses `operations` to [save a change only one time](#named-operations). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`

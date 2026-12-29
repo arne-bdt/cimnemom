@@ -48,7 +48,7 @@
     return { hasComma, unitOf: hasUnits ? ({ property }) => terms.get(property)?.unit?.text ?? '' : null }
   }
   /** The user selects one type for this file, and sees its columns. Thus the file can contain internal data, but the page tells it. */
-  // [impl->dsn~ui-csv~5]
+  // [impl->dsn~ui-csv~6]
   const internal = $derived(internalOf(result.rows.flatMap((row) => row.sections.filter((section) => section.fields.some((field) => field.before.length)).map((section) => section.profile))))
   const exportFile = () => run('Export', async () => {
     const source = result
@@ -61,7 +61,7 @@
     task.text = 'Export: names of the links'
     const names = await readNames(source.context, targets)
     save(`${typeName}.csv`, csv.writeCsv(rows, list, { ...await options(list), nameOf: (iri) => names.get(iri)?.name ?? '', hasTypes: rows.some((row) => row.type !== selection.type) }), 'text/csv')
-    onready(source.isComplete ? `The file contains ${counted(rows.length, 'object')}.` : `The file contains only the first ${rows.length.toLocaleString('en')} objects. Search for a name to select fewer objects.`)
+    onready(source.absent ? `The file does not contain all objects. ${source.absent}` : `The file contains ${counted(rows.length, 'object')}.`)
   })
   const exportEmpty = () => run('Make the empty file', async () => {
     const source = result

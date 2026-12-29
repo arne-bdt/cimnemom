@@ -43,7 +43,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /** Executes the calculations, and keeps their status in memory. */
-// [impl->dsn~calculation-module-interface~7]
+// [impl->dsn~calculation-module-interface~8]
 @Component
 class Calculations implements DisposableBean {
 
@@ -255,13 +255,13 @@ class Calculations implements DisposableBean {
 
     /** Calculate many cases of the grid. The result contains only a report. */
     // [impl->dsn~powsybl-outages~4]
-    // [impl->dsn~powsybl-capacity~2]
+    // [impl->dsn~powsybl-capacity~3]
     private Result examine(UUID id, Function function, Network network, LoadFlowParameters parameters, Map<String, String> values, Result base) {
         if (function == Function.OUTAGES) {
             var report = Outages.examine(network, parameters, Parameters.outages(values), cases, progress(id, "outages"));
             return new Result(true, withBase(report.values(), base, " without an outage"), base.violations(), report.outages(), null, base.milliseconds());
         }
-        var report = Capacities.examine(network, parameters, Parameters.capacities(values), cases, progress(id, "places"));
+        var report = Capacities.examine(network, parameters, Parameters.capacities(values), settings.places(), cases, progress(id, "places"));
         return new Result(true, withBase(report.values(), base, " without a new connection"), base.violations(), null, report.capacities(), base.milliseconds());
     }
 

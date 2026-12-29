@@ -6,7 +6,6 @@ import { unitOf } from './units.js'
 /** Queries for objects, and functions that change the results into the content of the pages. */
 
 export const ROWS = 50
-const SEARCH_LIMIT = 1000
 export const LINK_LIMIT = 300
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 
@@ -180,18 +179,20 @@ export function identifier(search) {
   return uuid ? `urn:uuid:${uuid[1].toLowerCase()}` : /^(https?|urn):\S+$/.test(search.trim()) ? search.trim() : null
 }
 
-// [impl->dsn~ui-search~1]
-export const searchQuery = (search, graphs, classes, type = '', limit = SEARCH_LIMIT) => `SELECT ?graph ?object ?type ?name WHERE {
+// [impl->dsn~ui-search~2]
+/** One more row than the limit tells if there are more objects. A caller uses one limit for the query and for its rows, because the limits can arrive between them. */
+export const searchQuery = (search, graphs, classes, type, limit) => `SELECT ?graph ?object ?type ?name WHERE {
   ${inGraphs(graphs, `VALUES ?np { ${list(commonProperties(classes, 'name'))} } ?object ?np ?name . FILTER(${nameFilter(search.trim())}) ?object a ?type .`)}
   ${type.length ? `FILTER(?type IN (${[type].flat().map(iri).join(', ')}))` : ''}
 }
-LIMIT ${limit}`
+LIMIT ${limit + 1}`
 
 /** The symbol of a breaker has the same name as the breaker. The user usually wants the breaker. */
 const isPicture = ({ graph }) => ['DL', 'GL'].includes(profileOf(graph))
-export function readSearch(rows, classes) {
-  const objects = readObjects(rows, classes)
-  return { objects: [...objects.values()].sort((a, b) => compare(a.name, b.name) || isPicture(a) - isPicture(b) || compare(a.iri, b.iri)), isComplete: rows.length < SEARCH_LIMIT }
+/** @param limit the same value as in the query */
+export function readSearch(rows, classes, limit) {
+  const objects = readObjects(rows.slice(0, limit), classes)
+  return { objects: [...objects.values()].sort((a, b) => compare(a.name, b.name) || isPicture(a) - isPicture(b) || compare(a.iri, b.iri)), isComplete: rows.length <= limit }
 }
 
 export const namesQuery = (iris, graphs, classes) => `SELECT ?graph ?object ?type ?name WHERE {

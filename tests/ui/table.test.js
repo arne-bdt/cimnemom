@@ -25,7 +25,7 @@ const choices = new Map([[`${CIM}Kind`, [`${CIM}Kind.oil`, `${CIM}Kind.air`]]])
 const cell = (object, name) => `${object} ${CIM}${name}`
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.property.split('#')[1].replace(/^.*\./, '')} ${c.value.value.replace(CIM, '')}`)
 
-// [utest->dsn~ui-table~4]
+// [utest->dsn~ui-table~5]
 describe('the table', () => {
   it('has one row for each object that exists, and the name first', () => {
     expect(rows.map(({ object }) => object)).toEqual([A, B])
@@ -77,4 +77,15 @@ it('a wide table tells only the changes of its sides, until the page closes', ()
   scroll(500)
   expect([tell.mock.calls.length, observer.disconnect.mock.calls.length]).toEqual([2, 1])
   vi.unstubAllGlobals()
+})
+
+// [utest->dsn~ui-table~5]
+// [utest->dsn~ui-csv~6]
+it('tells why a table does not contain all objects', () => {
+  const text = (shown, all, isSearch, isCut) => table.absentText({ shown, all, isSearch, isCut })
+  expect([text(3, 3, false, false), text(3, 3, true, false)]).toEqual(['', ''])
+  expect(text(50000, 50001, false, false)).toBe('The table and the export contain only 50,000 of them. Search for a name to select fewer objects.')
+  // The search found more than the limit of the administrator permits.
+  expect(text(10000, 10000, true, true)).toBe('The table and the export contain only 10,000 of them. Enter a longer part of the name to find fewer objects. An administrator can increase the setting nmm.ui.max-found.')
+  expect(text(50000, 60000, true, false)).not.toContain('administrator')
 })

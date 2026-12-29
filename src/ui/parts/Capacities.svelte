@@ -4,8 +4,8 @@
   import { showNumber } from '../lib/units.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The free capacity of each place, the smallest one first. The function linkOf gives the address of an object. */
-  let { places, isMany, hasMore, linkOf } = $props()
+  /** The free capacity of each place, the smallest one first. The texts in "absent" tell why places are missing. The function linkOf gives the address of an object. */
+  let { places, isMany, absent, linkOf } = $props()
   const FIRST = 20
   let search = $state('')
   let isAll = $state(false)
@@ -16,6 +16,7 @@
 </script>
 
 <h3>Free capacity</h3>
+{#each absent as text (text)}<p class="problem">{text}</p>{/each}
 {#if places.length > FIRST}<div class="row"><TextInput size="sm" labelText="Find a place" bind:value={search} /></div>{/if}
 <Table label="Free capacity" sort="capacity" {isDown} onsort={(name, next) => { isDown = next }}
   columns={['Voltage level', { text: 'Nominal voltage (kV)', isNumber: true }, { text: 'Free capacity (MW)', isNumber: true, sort: 'capacity' }, 'Reason for the limit', 'Object', ...isMany ? ['Worst time'] : []]}>
@@ -26,4 +27,3 @@
   {:else}<tr><td colspan={isMany ? 6 : 5}>{places.length ? 'No place has this name.' : 'No voltage level agrees with the parameters.'}</td></tr>{/each}
 </Table>
 {#if sorted.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {sorted.length}</Button>{/if}
-{#if hasMore}<p class="quiet">For each time, the list contains only the places with the smallest capacity. Use the nominal voltages in the parameters to find other places.</p>{/if}

@@ -98,7 +98,7 @@ it('shows no HTML in a description', () => {
   expect(objects.readComment('Open: &lt;ul&gt; &lt;li&gt;a &lt; b&lt;/li&gt; &lt;/ul&gt;')).toBe('Open: • a < b')
 })
 
-// [utest->dsn~ui-search~1]
+// [utest->dsn~ui-search~2]
 describe('the search', () => {
   it('supports wildcards and does not permit other queries', () => {
     expect(objects.nameFilter('Ab')).toBe('CONTAINS(LCASE(STR(?name)), "ab")')
@@ -114,8 +114,16 @@ describe('the search', () => {
   })
   it('takes the name from the profile that creates the object', () => {
     const found = (graph, name) => ({ graph: uri(graph), object: uri('urn:b'), type: uri(`${CIM}Breaker`), name: literal(name) })
-    expect(objects.readSearch([found(SSH, 'old'), found(EQ, 'new')], classes)).toEqual({ isComplete: true, objects: [{ iri: 'urn:b', type: `${CIM}Breaker`, graph: EQ, name: 'new' }] })
+    expect(objects.readSearch([found(SSH, 'old'), found(EQ, 'new')], classes, 10)).toEqual({ isComplete: true, objects: [{ iri: 'urn:b', type: `${CIM}Breaker`, graph: EQ, name: 'new' }] })
     expect(commonProperties(classes, 'name')).toEqual([NAME])
+  })
+  it('tells if there are more objects than the limit', () => {
+    const rows = ['a', 'b', 'c'].map((name) => ({ graph: uri(EQ), object: uri(`urn:${name}`), type: uri(`${CIM}Breaker`), name: literal(name) }))
+    expect(objects.readSearch(rows, classes, 3)).toMatchObject({ isComplete: true, objects: [{}, {}, {}] })
+    const cut = objects.readSearch(rows, classes, 2)
+    expect([cut.isComplete, cut.objects.length]).toEqual([false, 2])
+    // One more row shows that there are more objects.
+    expect(objects.searchQuery('a', [EQ], classes, '', 2)).toMatch(/LIMIT 3$/)
   })
   it('never sends the name of a graph with gaps, but the exact name of a stored graph', () => {
     const query = objects.namesQuery(['urn:b'], [EQ, 'cgmes:model:EQ:north:20260101T000000Z'], classes)

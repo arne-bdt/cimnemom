@@ -484,7 +484,7 @@ test('a user can see and undo a saved commit', async ({ page, browserName }) => 
     await list()
     await expect(row('A new resistance').first()).not.toContainText('undone by')
   })
-  // [utest->dsn~ui-undo-conflicts~1]
+  // [utest->dsn~ui-undo-conflicts~2]
   await test.step('decide if a later commit changed the same value', async () => {
     await change('ACLineSegment.r', float(3), 'A later value')
     await change('IdentifiedObject.name', '"Line 1 south"', 'A later name')
@@ -502,6 +502,18 @@ test('a user can see and undo a saved commit', async ({ page, browserName }) => 
     await decisions.getByText('Use the value before the commit').click()
     await button('Show the preview').click()
     await expect(table('Changes').getByRole('row').nth(1)).toContainText(/3\s*1\.5\s*-1\.5/)
+  })
+  await test.step('a decision stays until its data changes', async () => {
+    await change('IdentifiedObject.name', '"Line 1 west"', 'A name during the undo')
+    await button('Save the undo').click()
+    await expect(page.getByText('The branch changed in the meantime.')).toBeVisible()
+    await expect(page.getByText('The preview contains 1 decision of you.')).toBeVisible()
+    await expect(page.getByText('different data for')).toHaveCount(0)
+    await change('ACLineSegment.r', float(4), 'A value during the undo')
+    await button('Save the undo').click()
+    await expect(page.getByText('The new version has different data for 1 decision of you. The preview asks for it again')).toBeVisible()
+    await expect(table('Decisions')).toContainText('Keep the present value: 4 Ω')
+    await change('ACLineSegment.r', float(3), 'The value from before')
   })
   await test.step('a user who cannot change the branch gets a new branch for a review', async () => {
     await page.route('**/session?*', async (route) => {
@@ -1110,7 +1122,44 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-csv~5]
+// [utest->dsn~page-limits~1]
+// [utest->dsn~ui-table~5]
+// [utest->dsn~ui-findings~3]
+test('a page tells that a limit hides a part of the result', async ({ page, browserName }) => {
+  const { problems, dataset, table, files } = start(page, `limits-${browserName}`)
+  expect(await (await page.request.get('/limits')).json()).toEqual({ maxFound: 10000, maxFindings: 5000, maxReports: 20 })
+  await files()
+  const answer = await page.request.post(`/${dataset}/update`, { headers: { 'Content-Type': 'application/sparql-update' },
+    data: 'PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:uuid:50000000-0000-4000-8000-000000000002> a cim:ACLineSegment ; cim:IdentifiedObject.name "Line 2" } }' })
+  expect(answer.status(), await answer.text()).toBe(201)
+  await page.route('**/limits', (route) => route.fulfill({ json: { maxFound: 1, maxFindings: 1, maxReports: 1 } }))
+  await test.step('in a table after a search, and in its file', async () => {
+    await page.goto(`/?dataset=${dataset}&view=table&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#ACLineSegment')}`)
+    await expect(table('Objects as a table').getByRole('row')).toHaveCount(3)
+    await page.getByRole('searchbox').last().fill('line')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(table('Objects as a table').getByRole('row')).toHaveCount(2)
+    await expect(page.getByText('More than 1 object.')).toBeVisible()
+    await expect(page.getByText('The table and the export contain only 1 of them.')).toContainText('nmm.ui.max-found')
+    await page.getByRole('button', { name: 'Export as CSV', exact: true }).click()
+    await expect(page.getByText('The file does not contain all objects.')).toBeVisible()
+  })
+  await test.step('on the page of an object', async () => {
+    const report = (id, violations) => ({ id, ruleSet: id, status: 'VIOLATIONS', created: '2030-01-01T00:00:00Z', violations, warnings: 0, infos: 0 })
+    await page.route('**/validations?*', (route) => route.fulfill({ json: [report('first', 1), report('long', 2), report('second', 1)] }))
+    await page.route('**/validations/first**', (route) => route.fulfill({ status: 500, json: { detail: 'broken' } }))
+    await page.goto(`/?dataset=${dataset}&view=object&object=${encodeURIComponent('urn:uuid:50000000-0000-4000-8000-000000000002')}`)
+    const absent = page.locator('section.problem').filter({ hasText: 'Possibly more results of the validation' })
+    await expect(absent.getByRole('listitem')).toHaveText([/^long: This report has 2 results/, /^second: This page reads only 1 report\./, /^first: The page could not read this report/])
+  })
+  // The page operates without the answer.
+  await page.route('**/limits', () => {})
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Line 2')
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-csv~6]
 test('a user can add, change and delete objects with a CSV file', async ({ page, browserName }) => {
   const { problems, dataset, table, files } = start(page, `csv-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
@@ -1694,7 +1743,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~9]
+// [utest->dsn~ui-calculation~10]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(150_000)
@@ -1905,6 +1954,17 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByLabel('Calculation', { exact: true })).toHaveValue('CAPACITY')
     await expect(page.getByRole('heading', { name: /^Result: Capacity for connections of \d{4}-/ })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText(/Module\s*powsybl/)
+    await expect(page.getByText('with the most capacity')).toHaveCount(0)
+    // The two limits have an effect only on a very large grid.
+    await page.route(`**/${dataset}/calculations/*`, async (route) => {
+      const answer = await (await route.fetch()).json()
+      for (const { result } of answer.runs) Object.assign(result, { leftOut: 7, values: result.values.map((item) => item.name === 'Examined places' ? { ...item, value: String(result.capacities.length + 12) } : item) })
+      await route.fulfill({ json: answer })
+    })
+    await page.reload()
+    await expect(page.getByText('5 places with the most capacity are absent, because the module')).toBeVisible()
+    await expect(page.getByText('7 places with the most capacity are absent, because the service')).toBeVisible()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
   await test.step('the progress is on one line with the status', async () => {
     // The calculation is complete. Here, the service tells that it still operates.
@@ -1926,7 +1986,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
 })
 
 // [utest->dsn~ui-calculation-overview~1]
-// [utest->dsn~ui-calculation~9]
+// [utest->dsn~ui-calculation~10]
 test('a user can stop and discard calculations in the overview', async ({ page }) => {
   const { problems, heading, table } = start(page, 'overview')
   const times = { all: 1000, waiting: 688, active: 0, done: 312, failed: 0, stopped: 0, first: '2026-01-01T00:30:00Z', last: '2026-02-11T15:30:00Z' }
@@ -2151,7 +2211,7 @@ test('a user sees the loadings and voltages of an imported result', async ({ pag
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-calculation~9]
+// [utest->dsn~ui-calculation~10]
 test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
   await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))
   await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))
