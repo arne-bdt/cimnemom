@@ -400,12 +400,15 @@ Each program shows its start value for the random numbers, thus a person can rep
 
 A step fails after its third interruption. If the stops are near to each other, this is correct behavior. The program counts these cases separately and continues the run.
 
-These are the results of the long tests on 2026-12-28. All conditions applied:
+These are the results of the long tests with containers. All conditions applied:
 
-| Start value | Duration | Longest pause between two stops | Stops | Runs | Continued runs |
-|---|---|---|---|---|---|
-| 20261228 | 20 minutes | 6 seconds | 176 | 16 | 6 |
-| 77 | 8 minutes | 25 seconds | 30 | 22 | 12 |
+| Date | Start value | Duration | Longest pause between two stops | Stops | Runs | Continued runs |
+|---|---|---|---|---|---|---|
+| 2026-12-28 | 20261228 | 20 minutes | 6 seconds | 176, none with a frozen container | 16 | 6 |
+| 2026-12-28 | 77 | 8 minutes | 25 seconds | 30, none with a frozen container | 22 | 12 |
+| 2026-12-29 | 20261229 | 20 minutes | 12 seconds | 107, and 36 of them froze a container | 42 | 18 |
+
+The unit test also operated two times for 15 minutes on 2026-12-29, with the start values 4711 and 90210. It made 4913 runs and 2278 stops, and all conditions applied.
 
 Covers:
 - `req~workflow-recovery~1`
