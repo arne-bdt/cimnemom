@@ -179,6 +179,11 @@ final class HeaderRules {
         return property.withValue(result);
     }
 
+    /** @return true if the header of a picture names the file, or if both have the same authority */
+    private boolean belongsTo(FileIndex equipment) {
+        return own.dependentOn().contains(equipment.model()) || !own.authority().isEmpty() && own.authority().equals(equipment.authority());
+    }
+
     /** @return the kinds of models that the header can name */
     private Set<ModelKind> allowed() {
         return switch (kind) {
@@ -187,7 +192,9 @@ final class HeaderRules {
             case TP -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.EQ)
                     : dependencies.all(ModelKind.SSH, null).isEmpty() ? Set.of(ModelKind.EQ, ModelKind.SSH) : Set.of(ModelKind.SSH);
             case SV -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.TP, ModelKind.TPBD, ModelKind.SSH) : Set.of(ModelKind.TP);
-            case GL -> Set.of(ModelKind.EQ, ModelKind.EQBD);
+            // The official rule for GL permits only two profiles, and one EQ can have two of them.
+            case GL -> target == CgmesVersion.V3_0 && dependencies.files().stream().anyMatch(file -> file.kind == ModelKind.EQ && belongsTo(file))
+                    ? Set.of(ModelKind.EQ) : Set.of(ModelKind.EQ, ModelKind.EQBD);
             case DL -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.EQ, ModelKind.EQBD, ModelKind.TP, ModelKind.TPBD) : Set.of(ModelKind.EQ, ModelKind.TP);
         };
     }
@@ -203,16 +210,19 @@ final class HeaderRules {
         return found.isEmpty() ? all.stream().filter(file -> isSameHour(variables, file)).toList() : found;
     }
 
-    /** @return the SSH files of an SV: those in its header, or those in the headers of its TP files, or those of the same time and authority */
+    /** @return the SSH files of an SV: those in its header, and for each other TP file those in its header or those of its time and authority */
     static List<FileIndex> statesOf(FileIndex variables, List<FileIndex> files) {
         var all = files.stream().filter(file -> file.kind == ModelKind.SSH).toList();
         var found = all.stream().filter(file -> variables.dependentOn().contains(file.model())).toList();
-        var topologies = topologiesOf(variables, files);
-        if (found.isEmpty()) {
-            found = all.stream().filter(file -> topologies.stream().anyMatch(topology -> topology.dependentOn().contains(file.model()))).toList();
+        var result = new LinkedHashSet<>(found);
+        for (var topology : topologiesOf(variables, files)) {
+            // The header can name the SSH of only some grids.
+            if (result.stream().noneMatch(file -> topology.dependentOn().contains(file.model()) || isSameHour(topology, file))) {
+                var named = all.stream().filter(file -> topology.dependentOn().contains(file.model())).toList();
+                result.addAll(named.isEmpty() ? all.stream().filter(file -> isSameHour(topology, file)).toList() : named);
+            }
         }
-        return found.isEmpty() ? all.stream().filter(file -> isSameHour(variables, file)
-                || topologies.stream().anyMatch(topology -> isSameHour(topology, file))).toList() : found;
+        return result.isEmpty() ? all.stream().filter(file -> isSameHour(variables, file)).toList() : List.copyOf(result);
     }
 
     /** An SV without an authority can be for several grids. */

@@ -204,13 +204,16 @@ public final class Delivery {
         }
         var topologies = new ArrayList<Future<ConversionRecord>>();
         for (var topology : all(ModelKind.TP)) {
-            var needed = new ArrayList<>(equipmentOf(topology));
-            var state = stateOf(topology);
-            if (state != null) {
-                needed.add(state);
+            var files = new LinkedHashSet<>(equipmentOf(topology));
+            for (var grid : equipmentOf(topology)) {
+                var state = stateOf(topology, grid);
+                if (state != null) {
+                    files.add(state);
+                }
+                files.addAll(boundaryOf(grid));
             }
-            needed.addAll(boundaryOf(needed.getFirst()));
-            needed.addAll(boundaryTopologyOf(topology, needed));
+            files.addAll(boundaryTopologyOf(topology, List.copyOf(files)));
+            var needed = new ArrayList<>(files);
             if (target == CgmesVersion.V2_4_15) {
                 needed.addAll(all(ModelKind.TP));
             }
@@ -231,7 +234,7 @@ public final class Delivery {
             tasks.add(submit(variables, variableFiles(variables), Map.of()));
         }
         // The files about places belong to no hour. They get all files, because a diagram can show more than one grid.
-        var needed = java.util.stream.Stream.of(ModelKind.EQ, ModelKind.EQBD, ModelKind.TP, ModelKind.TPBD).flatMap(kind -> all(kind).stream()).toList();
+        var needed = java.util.stream.Stream.of(ModelKind.EQ, ModelKind.EQBD, ModelKind.SSH, ModelKind.TP, ModelKind.TPBD).flatMap(kind -> all(kind).stream()).toList();
         for (var kind : ModelKind.values()) {
             for (var picture : kind.isPicture() ? all(kind) : List.<FileIndex>of()) {
                 tasks.add(submit(picture, needed, given(variants, given, picture)));
@@ -333,7 +336,9 @@ public final class Delivery {
     private List<FileIndex> equipmentOf(FileIndex file) {
         var named = all(ModelKind.EQ).stream().filter(equipment -> file.dependentOn().contains(equipment.model())).toList();
         if (named.isEmpty() && file.kind() == ModelKind.TP) {
-            named = all(ModelKind.SSH).stream().filter(state -> file.dependentOn().contains(state.model())).findFirst().map(this::equipmentOf).orElse(List.of());
+            // One TP can belong to several grids. It then names the SSH of each one.
+            named = all(ModelKind.SSH).stream().filter(state -> file.dependentOn().contains(state.model())).flatMap(state -> equipmentOf(state).stream())
+                    .distinct().toList();
         }
         if (named.isEmpty()) {
             named = all(ModelKind.EQ).stream().filter(equipment -> equipment.authority().equals(file.authority())).toList();
@@ -348,11 +353,12 @@ public final class Delivery {
         return named;
     }
 
-    private FileIndex stateOf(FileIndex topology) {
-        var states = all(ModelKind.SSH);
+    /** @return the SSH of a TP for one grid, or null */
+    private FileIndex stateOf(FileIndex topology, FileIndex equipment) {
+        var states = all(ModelKind.SSH).stream().filter(state -> equipmentOf(state).contains(equipment)).toList();
         return states.stream().filter(state -> topology.dependentOn().contains(state.model())).findFirst()
                 .orElseGet(() -> states.stream().filter(state -> state.time().equals(topology.time())
-                        && equipmentOf(state).equals(equipmentOf(topology))).findFirst().orElse(null));
+                        && equipmentOf(topology).containsAll(equipmentOf(state))).findFirst().orElse(null));
     }
 
     private List<FileIndex> boundaryOf(FileIndex equipment) {
@@ -397,7 +403,7 @@ public final class Delivery {
                 groups.computeIfAbsent(movedValues(equipment, state), key -> new Variant(equipment, new ArrayList<>(), new ArrayList<>())).states().add(state);
             }
             for (var topology : topologies) {
-                var state = stateOf(topology);
+                var state = stateOf(topology, equipment);
                 var group = state == null ? null : groups.get(movedValues(equipment, state));
                 (group == null ? groups.values().stream().findFirst().orElseGet(() -> groups.computeIfAbsent("", key ->
                         new Variant(equipment, new ArrayList<>(), new ArrayList<>()))) : group).topologies().add(topology);
@@ -409,7 +415,7 @@ public final class Delivery {
             for (var topology : topologies) {
                 var group = groups.computeIfAbsent(nodeValues(equipment, topology), key -> new Variant(equipment, new ArrayList<>(), new ArrayList<>()));
                 group.topologies().add(topology);
-                var state = stateOf(topology);
+                var state = stateOf(topology, equipment);
                 if (state != null) {
                     group.states().add(state);
                 }

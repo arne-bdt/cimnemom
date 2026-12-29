@@ -100,6 +100,67 @@ class PictureRulesTest {
                 .isEqualTo(Map.of("d1", line, "d2", node, "d3", id("p"), "d4", id("s")));
     }
 
+    /** A rule removes these objects because of their values, and not because of their class. */
+    @Test
+    void y4_anObjectWithAValueOfVersion3IsLostToo() {
+        var equipment = file(V3, ModelKind.EQ, object("cim:FossilFuel peat", "cim:FossilFuel.fossilFuelType cim:FuelType.peat"),
+                object("cim:FossilFuel gas", "cim:FossilFuel.fossilFuelType cim:FuelType.gas"),
+                object("cim:OperationalLimitType alarm", "eu:OperationalLimitType.kind eu:LimitKind.alarmVoltage"),
+                object("cim:OperationalLimitType patl", "eu:OperationalLimitType.kind eu:LimitKind.patl"),
+                object("cim:Breaker b"), object("cim:SurgeArrester s"), object("cim:OperationalLimitSet set", "cim:OperationalLimitSet.Equipment #b"),
+                object("cim:OperationalLimitSet old", "cim:OperationalLimitSet.Equipment #s"),
+                object("cim:VoltageLimit v1", "cim:OperationalLimit.OperationalLimitSet #set", "cim:OperationalLimit.OperationalLimitType #alarm"),
+                object("cim:CurrentLimit c1", "cim:OperationalLimit.OperationalLimitSet #set", "cim:OperationalLimit.OperationalLimitType #patl"),
+                object("cim:CurrentLimit c2", "cim:OperationalLimit.OperationalLimitSet #old", "cim:OperationalLimit.OperationalLimitType #patl"));
+        var names = List.of("peat", "gas", "alarm", "patl", "set", "old", "v1", "c1", "c2");
+        var diagram = file(V3, ModelKind.DL, names.stream().map(name -> shows("d" + name, name)).toArray(String[]::new));
+        var converted = convert(equipment, V2);
+        var old = convert(diagram, V2, equipment);
+        for (var name : names) {
+            assertThat(old.value("d" + name, SHOWS)).as(name).isEqualTo(converted.contains(name) ? id(name) : null);
+        }
+        assertThat(old.count(Rule.Y4, EntryKind.LOST)).isEqualTo(5);
+        assertThat(back(old.file(), V3, old.record()).value("dpeat", SHOWS)).isEqualTo(id("peat"));
+    }
+
+    /** Version 3.0 has one limit for each terminal. In version 2.4.15, the limit of the complete equipment takes their place. */
+    @Test
+    void y4_aCopyOfALimitBecomesTheLimitOfTheEquipment() {
+        var equipment = file(V2, ModelKind.EQ, object("cim:ACLineSegment l"),
+                object("cim:Terminal t1", "cim:Terminal.ConductingEquipment #l", "cim:ACDCTerminal.sequenceNumber 1"),
+                object("cim:Terminal t2", "cim:Terminal.ConductingEquipment #l", "cim:ACDCTerminal.sequenceNumber 2"),
+                object("cim:OperationalLimitSet set", "cim:OperationalLimitSet.Equipment #l"),
+                object("cim:CurrentLimit c", "cim:OperationalLimit.OperationalLimitSet #set", "cim:CurrentLimit.value 600"));
+        var state = file(V2, ModelKind.SSH, object("about cim:ACLineSegment l"));
+        var next = convert(equipment, V3, state);
+        var nextState = convert(state, V3, equipment);
+        var set = LimitSets.copy(id("set"), id("t2"));
+        var limit = LimitSets.copy(id("c"), id("t2"));
+        assertThat(next.contains(limit)).isTrue();
+        var diagram = Cim.index("DL", Cim.document(V3, Cim.header("DL", Cim.profile(V3, ModelKind.DL)), shows("d1", "@set"), shows("d2", "@limit"), shows("d3", "c"))
+                .replace(id("@set"), set).replace(id("@limit"), limit));
+        var old = convert(diagram, V2, next.file(), nextState.file());
+        assertThat(List.of(old.value("d1", SHOWS), old.value("d2", SHOWS), old.value("d3", SHOWS))).containsExactly(id("set"), id("c"), id("c"));
+        assertThat(back(old.file(), V3, old.record()).value("d2", SHOWS)).isEqualTo(limit);
+        // A user changed one of the two limits. Then both stay.
+        var changed = Cim.index("SSH", nextState.text().replaceFirst("(" + limit + "\"[^/]*value>)600", "$1500"));
+        assertThat(changed.limitValues).containsEntry(limit, "500");
+        assertThat(convert(diagram, V2, next.file(), changed).value("d2", SHOWS)).isEqualTo(limit);
+    }
+
+    /** The official rule for the header of GL permits two profiles, and an EQ alone can have two. EQ names the boundary. */
+    @Test
+    void h11_aPlaceNamesTheBoundaryOnlyWithoutAnEq() {
+        var own = file(V2, ModelKind.EQ, object("cim:Line l"));
+        var boundary = file(V2, ModelKind.EQBD, object("cim:Line b"));
+        var place = Cim.index("GL", Cim.document(V2, Cim.header("gl", Cim.profile(V2, ModelKind.GL), "EQBD", "EQ")));
+        var next = convert(place, V3, own, boundary);
+        assertThat(next.header().get("Model.DependentOn")).containsExactly(HeaderRules.version3(id("EQ"), Options.WORKING_DATA));
+        assertThat(next.count(Rule.H11, EntryKind.CHANGED)).isEqualTo(1);
+        var only = Cim.index("GL", Cim.document(V2, Cim.header("gl", Cim.profile(V2, ModelKind.GL), "EQBD")));
+        assertThat(convert(only, V3, boundary).header().get("Model.DependentOn")).containsExactly(HeaderRules.version3(id("EQBD"), Options.WORKING_DATA));
+    }
+
     @Test
     void c1_c2_c3_pointsAndCoordinateSystem() {
         var place = file(V2, ModelKind.GL, object("cim:CoordinateSystem c", "cim:CoordinateSystem.crsUrn urn:ogc:def:uom:EPSG::4326"),

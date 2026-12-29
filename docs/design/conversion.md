@@ -109,7 +109,7 @@ Needs: impl, utest
 
 Status: approved
 
-The class `Diagrams` converts DL in both directions. A diagram shows objects of the other files. If a rule removes such an object, the class `References` finds the one that takes its place. An example is the topological node for a connectivity node of rule T3. If there is none, the drawing stays without a reference, and the record contains the lost one.
+The class `Diagrams` converts DL in both directions. A diagram shows objects of the other files. If a rule removes such an object, the class `References` finds the one that takes its place. An example is the topological node for a connectivity node of rule T3. Some rules remove an object because of its values, for example a kind of limit that 2.4.15 does not know. The class also finds these objects. If there is no replacement, the drawing stays without a reference, and the record contains the lost one.
 
 A diagram belongs to no hour. Its header names EQ, and only the TP that its source names. A grid can have more than one diagram. Thus the authority alone does not select the record of a diagram. The model identifier must agree. If it does not, the name of the file and the authority must agree.
 
@@ -195,7 +195,7 @@ The class `CgmesConverter` converts one file with its dependencies. The header o
 | TPBD 2.4.15 | EQBD, and the TP and EQ of all grids |
 | SV 3.0 | SV, TP, SSH, EQ and TPBD |
 | SV 2.4.15 | SV, SSH, EQ, EQBD, and the TP of all grids |
-| DL and GL | The file, EQ, EQBD, TP and TPBD, for the references |
+| DL and GL | The file, EQ, EQBD, TP and TPBD, for the references. To 2.4.15 also SSH, for copies of limits |
 
 Without EQ, SSH and TP give an error. Without the boundary, the record contains a warning (rule H15). SV, DL and GL also give only a warning.
 
@@ -211,7 +211,7 @@ Needs: impl, utest
 
 Status: approved
 
-The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. If more than one EQ is then possible, it stops (rule H15). An SV can belong to more than one grid. If it has no authority, it belongs to all TP files of its time. SV converts after TP and SSH, because its header contains their new identifiers. DL and GL get the EQ, TP and boundary files of the complete delivery. The class converts the files in parallel, and the result does not depend on the number of threads.
+The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. If more than one EQ is then possible, it stops (rule H15). An SV or a TP can belong to more than one grid. If it has no authority, it belongs to all TP files of its time. SV converts after TP and SSH, because its header contains their new identifiers. DL and GL get the EQ, SSH, TP and boundary files of the complete delivery. The class converts the files in parallel, and the result does not depend on the number of threads.
 
 To 2.4.15, the hours of one grid can have different limits. Hours with equal numbers then get one EQ together. Each SSH refers to the EQ of its hour.
 

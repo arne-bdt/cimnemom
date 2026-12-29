@@ -27,6 +27,7 @@ final class References {
             mergedNodes(rules);
             if (rules.own.kind.isPicture()) {
                 madeObjects(rules);
+                limits(rules);
             }
         }
         for (var files : java.util.List.of(rules.equipmentFiles, rules.boundaryFiles)) {
@@ -75,6 +76,31 @@ final class References {
         }
         for (var file : rules.boundaryFiles) {
             file.boundaryPoints.forEach((node, point) -> changed.put(point.id, node));
+        }
+    }
+
+    /** The rules L2, L5 and E13. A copy of a limit was for one terminal, and the limit of the complete equipment takes its place. */
+    private void limits(Rules rules) {
+        for (var file : rules.equipmentFiles) {
+            var found = LimitSets.find(file, rules.stateFiles);
+            for (var id : found.complete()) {
+                copies(file, found, id, file.limitSets.get(id).equipment());
+            }
+            file.limits.forEach((id, limit) -> {
+                if (found.complete().contains(limit.set())) {
+                    copies(file, found, id, file.limitSets.get(limit.set()).equipment());
+                }
+            });
+            EquipmentTo2.removedObjects(file).forEach(id -> changed.put(id, null));
+        }
+    }
+
+    private void copies(FileIndex file, LimitSets.Found found, String id, String equipment) {
+        for (var terminal : file.terminalsOf.getOrDefault(equipment, java.util.List.of())) {
+            var copy = LimitSets.copy(id, terminal);
+            if (found.copies().contains(copy)) {
+                changed.put(copy, id);
+            }
         }
     }
 

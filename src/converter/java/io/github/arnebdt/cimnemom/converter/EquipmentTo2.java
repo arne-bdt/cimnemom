@@ -60,6 +60,36 @@ final class EquipmentTo2 extends Rules {
                 || version == CgmesVersion.V3_0 && VALUES.contains(type);
     }
 
+    /** @return the objects of EQ that the conversion to version 2.4.15 removes because of their values. The class alone does not tell it */
+    static Set<String> removedObjects(FileIndex equipment) {
+        var sets = new HashSet<String>();
+        equipment.limitSets.forEach((id, set) -> {
+            var item = set.equipment() == null ? null : equipment.equipment.get(set.equipment());
+            if (item != null && Items.isA(item.type(), "cim:AuxiliaryEquipment")) {
+                sets.add(id);
+            }
+        });
+        var result = new HashSet<>(sets);
+        equipment.limitKinds.forEach((id, kind) -> {
+            if (NEW_LIMITS.contains(kind)) {
+                result.add(id);
+            }
+        });
+        equipment.limits.forEach((id, limit) -> {
+            if (sets.contains(limit.set()) || result.contains(limit.limitType())) {
+                result.add(id);
+            }
+        });
+        return result;
+    }
+
+    /** @return true if version 2.4.15 has no name for the fuel (rule U3) */
+    static boolean isUnknownFuel(ModelObject object) {
+        var fuel = object.value("cim:FossilFuel.fossilFuelType");
+        var item = fuel == null || fuel.equals("cim:FuelType.brownCoalLignite") ? null : Items.value(fuel);
+        return item != null && !item.existsIn(CgmesVersion.V2_4_15);
+    }
+
     /** Stops for data that has no place in version 2.4.15, but that changes the power flow. */
     static void examine(FileIndex file) {
         var classes = new TreeSet<String>();
@@ -347,7 +377,7 @@ final class EquipmentTo2 extends Rules {
             object.set("cim:FossilFuel.fossilFuelType", "cim:FuelType.lignite");
             notes.item(Rule.U3, EntryKind.CHANGED, "The type of the fuel has a different name", object.id, "cim:FossilFuel.fossilFuelType", fuel,
                     "cim:FuelType.lignite");
-        } else if (fuel != null && Items.value(fuel) != null && !Items.value(fuel).existsIn(target)) {
+        } else if (isUnknownFuel(object)) {
             lost(object, Rule.U3, "Version 2.4.15 does not know the type of the fuel");
             return false;
         }

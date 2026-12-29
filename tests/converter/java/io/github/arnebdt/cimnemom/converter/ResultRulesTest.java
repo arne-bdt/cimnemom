@@ -189,6 +189,10 @@ class ResultRulesTest {
         assertThat(next.count(Rule.S6, EntryKind.MISSING)).isEqualTo(1);
         assertThat(next.text()).contains("cim:VsConverter rdf:about=");
         assertThat(back(next.file(), V2, next.record(), equipment).value("c", "cim:VsConverter.uf")).isEqualTo("124.4");
+
+        var old = convert(file(V3, ModelKind.SV, object("about cim:VsConverter c", "cim:VsConverter.uv 152")), V2, file(V3, ModelKind.EQ, object("cim:VsConverter c")));
+        assertThat(old.count(Rule.S6, EntryKind.LOST)).isEqualTo(1);
+        assertThat(old.count(Rule.S6, EntryKind.MISSING)).isEqualTo(1);
     }
 
     @Test

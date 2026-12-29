@@ -137,7 +137,7 @@ public final class FileIndex {
     /** Voltage angle and magnitude of the energy sources. In version 3.0, they are in SSH. */
     final Map<String, List<Property>> sources;
     final Set<String> connectivityNodes;
-    /** The objects of EQ or EQBD whose class exists only in the version of the file. */
+    /** The objects of EQ or EQBD whose class or fuel exists only in the version of the file. */
     final Set<String> oneVersion;
     /** The number of elements for an object that already has an element in the file. */
     final int repeated;
@@ -416,7 +416,8 @@ public final class FileIndex {
                     definitions.add(hash);
                 }
             }
-            if (equipmentFile && EquipmentTo2.isRemoved(type, version)) {
+            if (equipmentFile && (EquipmentTo2.isRemoved(type, version)
+                    || version == CgmesVersion.V3_0 && type.equals("cim:FossilFuel") && EquipmentTo2.isUnknownFuel(object))) {
                 oneVersion.add(object.id);
             }
             if (Items.isA(type, "cim:OperationalLimit")) {

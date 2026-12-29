@@ -166,6 +166,46 @@ class DeliveryTest {
         assertThat(switches(next, "AB_SV.xml")).containsOnlyKeys(Identifiers.uuid("A_SW"), Identifiers.uuid("B_SW"));
     }
 
+    /** Some files name all TP files, but not each SSH. The state must not come from normalOpen if the delivery contains the SSH. */
+    @Test
+    void s2_anSshThatTheHeaderDoesNotNameGivesItsStatesToo() throws IOException {
+        var sources = changed("AB_SV.xml", text -> text.replace("<md:Model.DependentOn rdf:resource=\"urn:uuid:bbbbbbbb-0000-4000-8000-000000000002\"/>", ""), null);
+        sources.removeIf(source -> source.name().equals("B_SSH.xml"));
+        for (var state : List.of("true", "false")) {
+            var given = new ArrayList<>(sources);
+            given.add(Source.of("B_SSH.xml", Files.readString(TWO_AREAS.resolve("B_SSH.xml")).replaceAll("Switch.open>(true|false)", "Switch.open>" + state)
+                    .getBytes(StandardCharsets.UTF_8)));
+            assertThat(switches(convert(given, V3, List.of()), "AB_SV.xml")).containsEntry(Identifiers.uuid("B_SW"), state);
+        }
+    }
+
+    /** The official merged grids of version 3.0 have one TP for all areas. It names the SSH of each area. */
+    @Test
+    void oneTpForTwoGridsBelongsToBothEqFiles() throws IOException {
+        var next = convert(twoAreas(), V3, List.of());
+        var body = next.files().get("B_TP.xml");
+        body = body.substring(body.indexOf("</md:FullModel>") + "</md:FullModel>".length());
+        // Both files contain the nodes of the boundary.
+        for (var name : List.of("BD_TN", "BD_CN")) {
+            body = body.replaceAll("(?s)<(cim:\\w+) rdf:\\w+=\"#?_" + Identifiers.uuid(name) + "\">.*?</\\1>", "");
+        }
+        var state = next.header("B_SSH.xml").get("id").getFirst();
+        var files = new TreeMap<>(next.files());
+        files.keySet().removeAll(List.of("A_TP.xml", "B_TP.xml", "A_TP_2.xml", "A_SSH_2.xml", "A_SV.xml", "AB_SV.xml"));
+        files.put("AB_TP.xml", next.files().get("A_TP.xml").replace("</md:FullModel>", "<md:Model.DependentOn rdf:resource=\"urn:uuid:" + state + "\"/></md:FullModel>")
+                .replace("</rdf:RDF>", body));
+        var back = convert(new Output(files, List.of(), Map.of(), Map.of()).sources(), V2, List.of());
+        assertThat(back.header("AB_TP.xml").get("Model.DependentOn")).containsExactlyInAnyOrder(back.header("A_EQ.xml").get("id").getFirst(),
+                back.header("B_EQ.xml").get("id").getFirst(), back.header("BD_EQ_TPBD.xml").get("id").getFirst());
+        assertThat(back.record("AB_TP.xml", ModelKind.TP).count(EntryKind.MISSING)).isZero();
+        var again = convert(back.sources(), V3, back.records());
+        assertThat(again.header("AB_TP.xml").get("Model.DependentOn")).hasSize(2);
+        assertThat(content(again.sources())).isEqualTo(content(new Output(files, List.of(), Map.of(), Map.of()).sources()));
+        var alone = convert(back.sources(), V3, List.of());
+        assertThat(alone.header("AB_TP.xml").get("Model.DependentOn")).containsExactlyInAnyOrder(alone.header("A_SSH.xml").get("id").getFirst(),
+                alone.header("B_SSH.xml").get("id").getFirst());
+    }
+
     private static Map<String, String> switches(Output output, String name) {
         var result = new TreeMap<String, String>();
         output.objects(name).values().stream().filter(object -> object.get("type").contains("cim:SvSwitch"))

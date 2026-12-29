@@ -25,6 +25,9 @@ final class VariablesTo2 extends Variables {
             switchResult(object);
             return;
         }
+        if (object.type.equals("cim:VsConverter") && !object.has("cim:VsConverter.uf")) {
+            notes.item(Rule.S6, EntryKind.MISSING, "The voltage at the filter has no value in version 3.0", object.id, "cim:VsConverter.uf", null, null);
+        }
         result(object, result -> {
             if (!result.type.equals("cim:SvVoltage") || isFirst(result)) {
                 out.accept(result);
