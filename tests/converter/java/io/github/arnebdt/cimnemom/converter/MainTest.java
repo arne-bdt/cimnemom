@@ -51,7 +51,7 @@ class MainTest {
         assertThat(out).contains("EQ A_EQ.xml: 1 lost").contains("conversion-report.txt");
         assertThat(err).isEmpty();
         assertThat(names(directory)).containsExactly("next");
-        assertThat(names(directory.resolve("next"))).hasSize(11).contains("A_EQ.xml", "conversion-record.json", "conversion-report.txt");
+        assertThat(names(directory.resolve("next"))).hasSize(13).contains("A_EQ.xml", "conversion-record.json", "conversion-report.txt");
         assertThat(run("convert", "--to", "2.4.15", "--record", path("next/conversion-record.json"), "--output", path("back"), path("next"))).isZero();
         assertThat(Files.readString(directory.resolve("back/A_EQ.xml"))).contains("rdf:ID=\"_A_VL110\"").contains("<cim:GeneratingUnit.initialP>41<");
         assertThat(run("report", path("next/conversion-record.json"))).isZero();
@@ -68,7 +68,7 @@ class MainTest {
             }
         }
         assertThat(run("convert", "--to", "3.0", "--nodes", "--output", path("a/b/next"), archive.toString())).isZero();
-        assertThat(names(directory.resolve("a/b/next"))).hasSize(11);
+        assertThat(names(directory.resolve("a/b/next"))).hasSize(13);
         assertThat(names(directory)).containsExactly("a", "grid.zip");
     }
 
@@ -76,11 +76,11 @@ class MainTest {
     void aFileWithoutRulesIsNotInTheOutput() throws IOException {
         var input = Files.createDirectory(directory.resolve("input"));
         Files.copy(Path.of(TWO_AREAS, "BD_EQ.xml"), input.resolve("BD_EQ.xml"));
-        Files.writeString(input.resolve("SV.xml"), Cim.document(Cim.V2, Cim.header("sv", "http://entsoe.eu/CIM/StateVariables/4/1")));
+        Files.writeString(input.resolve("DY.xml"), Cim.document(Cim.V2, Cim.header("dy", "http://entsoe.eu/CIM/Dynamics/3/1")));
         assertThat(run("convert", "--to", "3.0", "--output", path("next"), input.toString())).isEqualTo(Main.INCOMPLETE);
-        assertThat(out).contains("Not converted: SV.xml");
-        assertThat(Files.readString(directory.resolve("next/conversion-report.txt"))).contains("Not converted: SV.xml");
-        assertThat(names(directory.resolve("next"))).contains("BD_EQ.xml").doesNotContain("SV.xml");
+        assertThat(out).contains("Not converted: DY.xml");
+        assertThat(Files.readString(directory.resolve("next/conversion-report.txt"))).contains("Not converted: DY.xml");
+        assertThat(names(directory.resolve("next"))).contains("BD_EQ.xml").doesNotContain("DY.xml");
     }
 
     @Test

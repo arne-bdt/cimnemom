@@ -25,8 +25,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Complete deliveries: a grid of two areas and two hours that is only for these tests, and the grids of ReliCapGrid. */
-// [utest->dsn~conversion-delivery~1]
-// [utest->dsn~conversion-files~1]
+// [utest->dsn~conversion-delivery~2]
+// [utest->dsn~conversion-files~2]
 // [utest->dsn~conversion-way-back~1]
 class DeliveryTest {
     private static final Path TWO_AREAS = Path.of("tests/converter/resources/two-areas");
@@ -102,12 +102,13 @@ class DeliveryTest {
     @ValueSource(booleans = {false, true})
     void fromVersion2To3AndBackGivesTheSameFiles(boolean nodes) throws IOException {
         var next = convert(twoAreas(), V3, nodes ? Options.EXCHANGE : Options.WORKING_DATA, List.of(), 4);
-        assertThat(next.files()).containsOnlyKeys("BD_EQ.xml", "A_EQ.xml", "A_SSH.xml", "A_SSH_2.xml", "A_TP.xml", "A_TP_2.xml", "B_EQ.xml", "B_SSH.xml", "B_TP.xml");
+        assertThat(next.files()).containsOnlyKeys("BD_EQ.xml", "A_EQ.xml", "A_SSH.xml", "A_SSH_2.xml", "A_TP.xml", "A_TP_2.xml", "A_SV.xml", "AB_SV.xml",
+                "B_EQ.xml", "B_SSH.xml", "B_TP.xml");
         assertThat(next.files().values()).noneMatch(text -> text.contains("CIM-schema-cim16") || text.contains("SchemaExtension/3/1"));
         assertThat(next.files().get("A_EQ.xml").contains("cim:ConnectivityNode ")).isEqualTo(nodes);
 
         var back = convert(next.sources(), V2, next.records());
-        assertThat(back.files()).hasSize(10).containsKey("BD_TP.xml");
+        assertThat(back.files()).hasSize(12).containsKey("BD_TP.xml");
         assertThat(content(back.sources())).isEqualTo(content(twoAreas()));
     }
 
@@ -115,9 +116,9 @@ class DeliveryTest {
     void withoutARecordOnlyIdentifiersAndLostValuesAreDifferent() throws IOException {
         var next = convert(twoAreas(), V3, List.of());
         var back = convert(next.sources(), V2, List.of());
-        assertThat(back.files()).hasSize(10).containsKey("BD_EQ_TPBD.xml");
+        assertThat(back.files()).hasSize(12).containsKey("BD_EQ_TPBD.xml");
         var again = convert(back.sources(), V3, List.of());
-        for (var file : List.of("A_EQ.xml", "A_SSH.xml", "A_SSH_2.xml", "A_TP.xml", "B_EQ.xml", "B_SSH.xml", "BD_EQ.xml")) {
+        for (var file : List.of("A_EQ.xml", "A_SSH.xml", "A_SSH_2.xml", "A_TP.xml", "B_EQ.xml", "B_SSH.xml", "BD_EQ.xml", "A_SV.xml", "AB_SV.xml")) {
             assertThat(again.objects(file)).as(file).isEqualTo(next.objects(file));
         }
         var equipment = back.objects("A_EQ.xml");
@@ -148,13 +149,35 @@ class DeliveryTest {
         assertThat(back.header("A_TP.xml").get("Model.DependentOn")).containsExactlyInAnyOrder(back.header("A_EQ.xml").get("id").getFirst(),
                 back.header("BD_EQ_TPBD.xml").get("id").getFirst());
         assertThat(back.header("A_SSH.xml").get("Model.DependentOn")).isEqualTo(back.header("A_EQ.xml").get("id"));
+
+        assertThat(next.header("A_SV.xml").get("Model.DependentOn")).isEqualTo(next.header("A_TP.xml").get("id"));
+        assertThat(next.header("AB_SV.xml").get("Model.DependentOn")).containsExactlyInAnyOrder(next.header("A_TP.xml").get("id").getFirst(),
+                next.header("B_TP.xml").get("id").getFirst());
+        assertThat(back.header("A_SV.xml").get("Model.DependentOn")).containsExactlyInAnyOrder(back.header("A_TP.xml").get("id").getFirst(),
+                back.header("A_SSH.xml").get("id").getFirst(), back.header("BD_EQ_TPBD.xml").get("id").getFirst());
+        assertThat(back.header("AB_SV.xml").get("Model.DependentOn")).hasSize(5);
+    }
+
+    /** Each file of version 3.0 for the results has the state of the switches. An SV without an authority contains both grids. */
+    @Test
+    void s2_theStateOfTheSwitchesComesFromSsh() throws IOException {
+        var next = convert(twoAreas(), V3, List.of());
+        assertThat(switches(next, "A_SV.xml")).containsExactly(Map.entry(Identifiers.uuid("A_SW"), "false"));
+        assertThat(switches(next, "AB_SV.xml")).containsOnlyKeys(Identifiers.uuid("A_SW"), Identifiers.uuid("B_SW"));
+    }
+
+    private static Map<String, String> switches(Output output, String name) {
+        var result = new TreeMap<String, String>();
+        output.objects(name).values().stream().filter(object -> object.get("type").contains("cim:SvSwitch"))
+                .forEach(object -> result.put(object.get("cim:SvSwitch.Switch").getFirst(), object.get("cim:SvSwitch.open").getFirst()));
+        return result;
     }
 
     @Test
     void l6_hoursWithDifferentLimitsNeedMoreThanOneEq() throws IOException {
         var next = convert(twoAreas(), V3, List.of()).with("A_SSH_2.xml", ">720</cim:CurrentLimit.value>", ">650</cim:CurrentLimit.value>");
         var back = convert(next.sources(), V2, next.records());
-        assertThat(back.files()).hasSize(11).containsKeys("A_EQ.xml", "A_EQ_2.xml");
+        assertThat(back.files()).hasSize(13).containsKeys("A_EQ.xml", "A_EQ_2.xml");
         assertThat(back.objects("A_EQ.xml").get("A_CL2").get("cim:CurrentLimit.value")).containsExactly("720");
         assertThat(back.objects("A_EQ_2.xml").get("A_CL2").get("cim:CurrentLimit.value")).containsExactly("650");
         assertThat(back.header("A_EQ.xml").get("id")).containsExactly("aaaaaaaa-0000-4000-8000-000000000001");
@@ -181,7 +204,12 @@ class DeliveryTest {
         state.get(machine).put("cim:RotatingMachine.p", before.get(machine).get("cim:RotatingMachine.p"));
         assertThat(state).isEqualTo(before);
         expected.keySet().removeIf(key -> key.startsWith("aaaaaaaa-0000-4000-8000-000000000002"));
-        // All other files are equal, also their headers.
+        // SV names its SSH, thus it gets a new header, too. All other files are equal, also their headers.
+        for (var variables : List.of("aaaaaaaa-0000-4000-8000-000000000004 ", "cccccccc-0000-4000-8000-000000000004 ")) {
+            assertThat(actual).doesNotContainKey(variables);
+            expected.keySet().removeIf(key -> key.startsWith(variables));
+        }
+        assertThat(back.objects("A_SV.xml")).isEqualTo(Cim.read(Files.readAllBytes(TWO_AREAS.resolve("A_SV.xml")), new TreeMap<>()));
         expected.forEach((key, value) -> assertThat(actual.get(key)).as(key).isEqualTo(value));
     }
 
@@ -262,15 +290,15 @@ class DeliveryTest {
         }
         assertThat(sources).hasSize(8);
         var old = convert(sources, V2, List.of());
-        assertThat(old.skipped()).hasSize(2);
-        assertThat(old.files()).hasSize(6);
+        assertThat(old.skipped()).isEmpty();
+        assertThat(old.files()).hasSize(8);
         var svedala = "20220615T2230Z__Svedala_EQ_1.xml";
         assertThat(old.record(svedala, ModelKind.EQ).count(EntryKind.LOST)).isEqualTo(14);
         assertThat(old.record(svedala, ModelKind.EQ).entries()).noneMatch(entry -> entry.kind() == EntryKind.UNKNOWN);
         assertThat(old.header(svedala).get("Model.profile")).containsExactly("http://entsoe.eu/CIM/EquipmentCore/3/1", "http://entsoe.eu/CIM/EquipmentOperation/3/1");
 
         var again = convert(old.sources(), V3, old.records());
-        assertThat(content(again.sources())).isEqualTo(content(sources.stream().filter(source -> !source.name().contains("_SV_")).toList()));
+        assertThat(content(again.sources())).isEqualTo(content(sources));
     }
 
     private static List<Source> changed(String name, java.util.function.UnaryOperator<String> change, String copy) throws IOException {

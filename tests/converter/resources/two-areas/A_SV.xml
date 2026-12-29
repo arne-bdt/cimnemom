@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small grid for the tests of the converter. It is not a real grid. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#">
+  <md:FullModel rdf:about="urn:uuid:aaaaaaaa-0000-4000-8000-000000000004">
+    <md:Model.created>2026-01-01T12:00:00</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T10:30:00</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.description>Test grid of two areas</md:Model.description>
+    <md:Model.modelingAuthoritySet>http://example.org/A</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://entsoe.eu/CIM/StateVariables/4/1</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000003"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000002"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:11111111-0000-4000-8000-000000000002"/>
+  </md:FullModel>
+  <cim:SvVoltage rdf:ID="_A_V_A_TN1">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_A_TN1"/>
+    <cim:SvVoltage.v>111.3</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-0.2</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_A_V_A_TN2">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_A_TN2"/>
+    <cim:SvVoltage.v>111.3</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-0.2</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_A_V_A_TN3">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_A_TN3"/>
+    <cim:SvVoltage.v>20.6</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>0</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_A_V_BD_TN">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_BD_TN"/>
+    <cim:SvVoltage.v>110.9</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-0.7</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvPowerFlow rdf:ID="_A_PF_LOAD">
+    <cim:SvPowerFlow.Terminal rdf:resource="#_A_T_LOAD"/>
+    <cim:SvPowerFlow.p>30</cim:SvPowerFlow.p>
+    <cim:SvPowerFlow.q>10</cim:SvPowerFlow.q>
+  </cim:SvPowerFlow>
+  <cim:SvPowerFlow rdf:ID="_A_PF_GEN">
+    <cim:SvPowerFlow.Terminal rdf:resource="#_A_T_GEN"/>
+    <cim:SvPowerFlow.p>-38.4e+00</cim:SvPowerFlow.p>
+    <cim:SvPowerFlow.q>-12</cim:SvPowerFlow.q>
+  </cim:SvPowerFlow>
+  <cim:SvTapStep rdf:ID="_A_TS">
+    <cim:SvTapStep.TapChanger rdf:resource="#_A_RTC"/>
+    <cim:SvTapStep.position>0</cim:SvTapStep.position>
+  </cim:SvTapStep>
+  <cim:SvInjection rdf:ID="_A_INJ">
+    <cim:SvInjection.TopologicalNode rdf:resource="#_A_TN1"/>
+    <cim:SvInjection.pInjection>0.01</cim:SvInjection.pInjection>
+    <cim:SvInjection.qInjection>0</cim:SvInjection.qInjection>
+  </cim:SvInjection>
+  <cim:SvStatus rdf:ID="_A_ST">
+    <cim:SvStatus.ConductingEquipment rdf:resource="#_A_SW"/>
+    <cim:SvStatus.inService>true</cim:SvStatus.inService>
+  </cim:SvStatus>
+  <cim:TopologicalIsland rdf:ID="_A_IS">
+    <cim:IdentifiedObject.name>A_IS</cim:IdentifiedObject.name>
+    <cim:TopologicalIsland.AngleRefTopologicalNode rdf:resource="#_A_TN3"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_A_TN1"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_A_TN2"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_A_TN3"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_BD_TN"/>
+  </cim:TopologicalIsland>
+</rdf:RDF>

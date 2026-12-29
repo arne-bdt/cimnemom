@@ -32,7 +32,7 @@ The file [items.tsv](../../src/converter/resources/io/github/arnebdt/cimnemom/co
 If a name is not in the table, the converter copies the data and writes an entry `unknown`. If a name exists only in the other version, and no rule converts it, the entry is `lost` or `unsupported`. Thus nothing disappears without an entry.
 
 Covers:
-- `req~conversion~1`
+- `req~conversion~2`
 - `req~conversion-record~1`
 
 Needs: impl, utest
@@ -45,7 +45,7 @@ Status: approved
 A UUID stays the same. All other identifiers become a UUID of version 5, and so do those of new objects and models. The [document of the rules](../conversion-rules.md#calculated-identifiers) contains the calculation. It needs no table, thus each file can convert without the others. The record contains the pairs for the way back.
 
 Covers:
-- `req~conversion~1`
+- `req~conversion~2`
 - `req~conversion-streams~1`
 
 Needs: impl, utest
@@ -58,7 +58,7 @@ Status: approved
 These classes convert EQ: `EquipmentTo3` and `EquipmentTo2`. To 2.4.15, EQ takes the limits and some other values from an SSH.
 
 Covers:
-- `req~conversion~1`
+- `req~conversion~2`
 - `req~conversion-limits~1`
 
 Needs: impl, utest
@@ -71,7 +71,7 @@ Status: approved
 These classes convert SSH: `StateTo3` and `StateTo2`. To 3.0, SSH takes the limits, the class of each equipment and the terminals from EQ. An SSH without its EQ gives an error.
 
 Covers:
-- `req~conversion~1`
+- `req~conversion~2`
 - `req~conversion-limits~1`
 
 Needs: impl, utest
@@ -84,7 +84,23 @@ Status: approved
 These classes convert TP: `TopologyTo3` and `TopologyTo2`. The rules also report data that gives different results in different programs, for example a closed switch between two topological nodes.
 
 Covers:
-- `req~conversion~1`
+- `req~conversion~2`
+
+Needs: impl, utest
+
+### Rules for the Results
+`dsn~conversion-results~1`
+
+Status: approved
+
+These classes convert SV: `VariablesTo3` and `VariablesTo2`. Each file with results refers to the objects of the other files. The class `References` finds the objects that the conversion of EQ, TP or the boundary removes or replaces. It uses the same calculations as these conversions, and not their output. Thus SV can convert at the same time as the other files.
+
+To 3.0, each switch gets a result. Its state comes from SSH. To 2.4.15, these results are only in the record if they are different from SSH.
+
+SV without its EQ, TP or SSH gives no error, because the values themselves need no other file. The record then contains a warning.
+
+Covers:
+- `req~conversion~2`
 
 Needs: impl, utest
 
@@ -96,7 +112,7 @@ Status: approved
 2.4.15 has two boundary files, and 3.0 has one. To 3.0, the topological nodes of the boundary go into the TP of each grid that uses them, always with the same identifier. Thus two grids join at this node. To 2.4.15, a new TPBD contains these nodes. It needs EQBD and the TP of all grids.
 
 Covers:
-- `req~conversion~1`
+- `req~conversion~2`
 
 Needs: impl, utest
 
@@ -134,7 +150,7 @@ Covers:
 Needs: impl, utest
 
 ### Files and Their Profiles
-`dsn~conversion-files~1`
+`dsn~conversion-files~2`
 
 Status: approved
 
@@ -149,22 +165,24 @@ The class `CgmesConverter` converts one file with its dependencies. The header o
 | SSH 2.4.15 | SSH and EQ |
 | TP 2.4.15 | TP, EQ and EQBD |
 | TPBD 2.4.15 | EQBD, and the TP and EQ of all grids |
+| SV 3.0 | SV, TP, SSH, EQ and TPBD |
+| SV 2.4.15 | SV, SSH, EQ, EQBD, and the TP of all grids |
 
-Without EQ, SSH and TP give an error. Without the boundary, the record contains a warning (rule H15).
+Without EQ, SSH and TP give an error. Without the boundary, the record contains a warning (rule H15). SV also gives only a warning.
 
 The new identifier of an EQ in version 2.4.15 also depends on its SSH, and with connectivity nodes on its TP. A caller that converts single files must thus put this identifier into `Dependencies.models` for SSH and TP. It comes from the result of the conversion of EQ, or from `CgmesConverter.targetModel`. Without it, the record contains an entry of the kind `missing` (rule H10).
 
 Covers:
-- `req~conversion~1`
+- `req~conversion~2`
 
 Needs: impl, utest
 
 ### Files that Belong Together
-`dsn~conversion-delivery~1`
+`dsn~conversion-delivery~2`
 
 Status: approved
 
-The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. If more than one EQ is then possible, it stops (rule H15). It converts the files in parallel, and the result does not depend on the number of threads.
+The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. If more than one EQ is then possible, it stops (rule H15). An SV can belong to more than one grid. If it has no authority, it belongs to all TP files of its time. SV converts after TP and SSH, because its header contains their new identifiers. The class converts the files in parallel, and the result does not depend on the number of threads.
 
 To 2.4.15, the hours of one grid can have different limits. Hours with equal numbers then get one EQ together. Each SSH refers to the EQ of its hour.
 
@@ -175,7 +193,7 @@ Covers:
 Needs: impl, utest
 
 ### Header of a Converted Model
-`dsn~conversion-header~1`
+`dsn~conversion-header~2`
 
 Status: approved
 

@@ -111,7 +111,7 @@ abstract class Rules {
                 value(object, property);
             }
         }
-        if (!check && !object.defined && (own.kind == ModelKind.SSH || own.kind == ModelKind.TP) && !exists(object.id)) {
+        if (!check && !object.defined && (own.kind == ModelKind.SSH || own.kind == ModelKind.TP || own.kind == ModelKind.SV) && !exists(object.id)) {
             notes.item(Rule.I5, EntryKind.MISSING, own.kind + " describes an object that is not in the given files", object.id, null, object.type, object.type);
         }
         identifier(object);
@@ -135,6 +135,7 @@ abstract class Rules {
             }
             return false;
         }
+        foreign(item);
         if (item.in(target).contains(Items.ABSTRACT)) {
             notes.fact(Rule.M6, EntryKind.UNKNOWN, "The class " + object.type + " permits no objects. The converter copied it");
         }
@@ -160,7 +161,16 @@ abstract class Rules {
                     property.value(), null);
             return false;
         }
+        foreign(item);
         return true;
+    }
+
+    /** Reports an item that belongs to a different profile. The other rules do not examine it. */
+    private void foreign(Items.Item item) {
+        var kind = own.kind.name();
+        if (own.kind.isAddition() && !item.in24().contains(kind) && !item.in30().contains(kind)) {
+            notes.fact(Rule.M1, EntryKind.UNKNOWN, item.name() + " is not a part of the profile " + kind + ". The converter copied it");
+        }
     }
 
     private void value(ModelObject object, Property property) {

@@ -23,7 +23,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Headers, identifiers, the form of the files, damaged files and the record. */
-// [utest->dsn~conversion-header~1]
+// [utest->dsn~conversion-header~2]
 // [utest->dsn~conversion-identifiers~1]
 // [utest->dsn~conversion-streams~1]
 // [utest->dsn~conversion-way-back~1]
@@ -192,7 +192,7 @@ class FilesTest {
 
     @Test
     void h8_h9_wrongProfilesGiveAnError() {
-        var state = error(Cim.document(V2, Cim.header("m", "http://entsoe.eu/CIM/StateVariables/4/1")));
+        var state = error(Cim.document(V2, Cim.header("m", "http://entsoe.eu/CIM/Dynamics/3/1")));
         assertThat(state.rule()).isEqualTo(Rule.H8);
         assertThat(state.isUnsupportedProfile()).isTrue();
         assertThat(error(Cim.document(V2, Cim.header("m", "http://example.org/profile")))).hasMessageContaining("unknown profile http://example.org/profile")

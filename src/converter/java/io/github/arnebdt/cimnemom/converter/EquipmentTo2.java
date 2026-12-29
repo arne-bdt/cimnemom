@@ -53,6 +53,13 @@ final class EquipmentTo2 extends Rules {
         limitSets = LimitSets.find(own, stateFiles);
     }
 
+    /** @return true if the conversion from this version removes all objects of the class in EQ or EQBD */
+    static boolean isRemoved(String type, CgmesVersion version) {
+        var item = Items.type(type);
+        return item != null && !item.existsIn(version.other()) && !REPLACED.containsKey(type) && item.rule() != Rule.G3
+                || version == CgmesVersion.V3_0 && VALUES.contains(type);
+    }
+
     /** Stops for data that has no place in version 2.4.15, but that changes the power flow. */
     static void examine(FileIndex file) {
         var classes = new TreeSet<String>();

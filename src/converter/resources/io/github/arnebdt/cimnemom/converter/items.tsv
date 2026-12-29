@@ -1,4 +1,4 @@
-# The classes, properties and enumeration values of the profiles EQ, OP, SC, SSH, TP, EQBD and TPBD, and the rule of each.
+# The classes, properties and enumeration values of the profiles EQ, OP, SC, SSH, TP, EQBD, TPBD, SV, and the rule of each.
 # A class has the profiles in which it can have objects. "abstract" means that no profile permits objects.
 # kind	name	parent	2.4.15	3.0	rule
 class	cim:ACDCConverter	cim:ConductingEquipment	abstract	abstract	D1
@@ -42,7 +42,7 @@ class	cim:Connector	cim:ConductingEquipment	abstract	abstract	M6
 class	cim:Control	cim:IOPoint	abstract	abstract	M6
 class	cim:ControlArea	cim:PowerSystemResource	EQ SSH	EQ SSH	M1
 class	cim:ControlAreaGeneratingUnit	cim:IdentifiedObject	EQ	EQ	M1
-class	cim:CsConverter	cim:ACDCConverter	EQ SSH	EQ SSH	D1
+class	cim:CsConverter	cim:ACDCConverter	EQ SSH SV	EQ SSH SV	D1
 class	cim:CurrentLimit	cim:OperationalLimit	EQ	EQ SSH	L1
 class	cim:CurrentTransformer	cim:Sensor	-	EQ	E13
 class	cim:Curve	cim:IdentifiedObject	abstract	abstract	M6
@@ -64,6 +64,7 @@ class	cim:DCSeriesDevice	cim:DCConductingEquipment	EQ	EQ	D1
 class	cim:DCShunt	cim:DCConductingEquipment	EQ	EQ	D1
 class	cim:DCSwitch	cim:DCConductingEquipment	EQ	EQ	D1
 class	cim:DCTerminal	cim:DCBaseTerminal	EQ SSH TP	EQ SSH TP	D1
+class	cim:DCTopologicalIsland	cim:IdentifiedObject	SV	SV	D1
 class	cim:DCTopologicalNode	cim:IdentifiedObject	TP	TP	D1
 class	cim:DayType	cim:IdentifiedObject	OP	EQ	P1
 class	cim:DisconnectingCircuitBreaker	cim:Breaker	-	EQ SSH	E11
@@ -170,6 +171,13 @@ class	cim:SubGeographicalRegion	cim:IdentifiedObject	EQ EQBD	EQ EQBD	M1
 class	cim:SubLoadArea	cim:EnergyArea	OP	EQ	P1
 class	cim:Substation	cim:EquipmentContainer	EQ	EQ EQBD	P5
 class	cim:SurgeArrester	cim:AuxiliaryEquipment	-	EQ	E13
+class	cim:SvInjection	-	SV	SV	S3
+class	cim:SvPowerFlow	-	SV	SV	M1
+class	cim:SvShuntCompensatorSections	-	SV	SV	M1
+class	cim:SvStatus	-	SV	SV	M1
+class	cim:SvSwitch	-	-	SV	S2
+class	cim:SvTapStep	-	SV	SV	M1
+class	cim:SvVoltage	-	SV	SV	M1
 class	cim:Switch	cim:ConductingEquipment	EQ SSH	EQ SSH	M1
 class	cim:SwitchSchedule	cim:SeasonDayTypeSchedule	OP	EQ	P1
 class	cim:SynchronousMachine	cim:RotatingMachine	EQ SSH	EQ SC SSH	M1
@@ -180,6 +188,7 @@ class	cim:TapSchedule	cim:SeasonDayTypeSchedule	OP	EQ	P1
 class	cim:Terminal	cim:ACDCTerminal	EQ SSH TP EQBD	EQ SSH TP EQBD	M1
 class	cim:ThermalGeneratingUnit	cim:GeneratingUnit	EQ SSH	EQ SSH	M1
 class	cim:TieFlow	cim:IdentifiedObject	EQ	EQ	T9
+class	cim:TopologicalIsland	cim:IdentifiedObject	SV	SV	S5
 class	cim:TopologicalNode	cim:IdentifiedObject	TP TPBD	TP	B4
 class	cim:TransformerEnd	cim:IdentifiedObject	abstract	abstract	M6
 class	cim:ValueAliasSet	cim:IdentifiedObject	OP	OP	M1
@@ -187,7 +196,7 @@ class	cim:ValueToAlias	cim:IdentifiedObject	OP	OP	M1
 class	cim:VoltageLevel	cim:EquipmentContainer	EQ	EQ EQBD	P5
 class	cim:VoltageLimit	cim:OperationalLimit	EQ	EQ SSH	L1
 class	cim:VsCapabilityCurve	cim:Curve	EQ	EQ	D1
-class	cim:VsConverter	cim:ACDCConverter	EQ SSH	EQ SSH	D1
+class	cim:VsConverter	cim:ACDCConverter	EQ SSH SV	EQ SSH SV	D1
 class	cim:WaveTrap	cim:AuxiliaryEquipment	-	EQ	E13
 class	cim:WindGeneratingUnit	cim:GeneratingUnit	EQ SSH	EQ SSH	M1
 class	eu:BoundaryPoint	cim:PowerSystemResource	-	EQ EQBD	B1
@@ -196,6 +205,7 @@ class	eu:SolarPowerPlant	cim:PowerSystemResource	-	EQ	G2
 class	eu:WindPowerPlant	cim:PowerSystemResource	-	EQ	G2
 property	cim:ACDCConverter.PccTerminal	-	EQ	EQ	D1
 property	cim:ACDCConverter.baseS	-	EQ	EQ	D1
+property	cim:ACDCConverter.idc	-	SV	SV	D1
 property	cim:ACDCConverter.idleLoss	-	EQ	EQ	D1
 property	cim:ACDCConverter.maxP	-	-	EQ	D1
 property	cim:ACDCConverter.maxUdc	-	EQ	EQ	D1
@@ -203,12 +213,15 @@ property	cim:ACDCConverter.minP	-	-	EQ	D1
 property	cim:ACDCConverter.minUdc	-	EQ	EQ	D1
 property	cim:ACDCConverter.numberOfValves	-	EQ	EQ	D1
 property	cim:ACDCConverter.p	-	SSH	SSH	D1
+property	cim:ACDCConverter.poleLossP	-	SV	SV	D1
 property	cim:ACDCConverter.q	-	SSH	SSH	D1
 property	cim:ACDCConverter.ratedUdc	-	EQ	EQ	D1
 property	cim:ACDCConverter.resistiveLoss	-	EQ	EQ	D1
 property	cim:ACDCConverter.switchingLoss	-	EQ	EQ	D1
 property	cim:ACDCConverter.targetPpcc	-	SSH	SSH	D1
 property	cim:ACDCConverter.targetUdc	-	SSH	SSH	D1
+property	cim:ACDCConverter.uc	-	SV	SV	D1
+property	cim:ACDCConverter.udc	-	SV	SV	D1
 property	cim:ACDCConverter.valveU0	-	EQ	EQ	D1
 property	cim:ACDCConverterDCTerminal.DCConductingEquipment	-	EQ	EQ	D1
 property	cim:ACDCConverterDCTerminal.polarity	-	EQ	EQ	D1
@@ -289,6 +302,8 @@ property	cim:ControlArea.pTolerance	-	SSH	SSH	M1
 property	cim:ControlArea.type	-	EQ	EQ	M1
 property	cim:ControlAreaGeneratingUnit.ControlArea	-	EQ	EQ	M1
 property	cim:ControlAreaGeneratingUnit.GeneratingUnit	-	EQ	EQ	M1
+property	cim:CsConverter.alpha	-	SV	SV	D1
+property	cim:CsConverter.gamma	-	SV	SV	D1
 property	cim:CsConverter.maxAlpha	-	EQ	EQ	D1
 property	cim:CsConverter.maxGamma	-	EQ	EQ	D1
 property	cim:CsConverter.maxIdc	-	EQ	EQ	D1
@@ -335,6 +350,7 @@ property	cim:DCShunt.capacitance	-	EQ	EQ	D1
 property	cim:DCShunt.ratedUdc	-	EQ	-	D1
 property	cim:DCShunt.resistance	-	EQ	EQ	D1
 property	cim:DCTerminal.DCConductingEquipment	-	EQ	EQ	D1
+property	cim:DCTopologicalIsland.DCTopologicalNodes	-	SV	SV	D1
 property	cim:DCTopologicalNode.DCEquipmentContainer	-	TP	TP	D1
 property	cim:Discrete.ValueAliasSet	-	OP	OP	M1
 property	cim:DiscreteValue.Discrete	-	OP	OP	M1
@@ -447,8 +463,8 @@ property	cim:HydroPowerPlant.hydroPlantStorageType	-	EQ	EQ	M1
 property	cim:HydroPump.HydroPowerPlant	-	EQ	EQ	M1
 property	cim:HydroPump.RotatingMachine	-	EQ	EQ	M1
 property	cim:IdentifiedObject.description	-	EQ TP EQBD TPBD	EQ OP TP EQBD	M4
-property	cim:IdentifiedObject.mRID	-	EQ SSH TP EQBD TPBD	EQ OP SC SSH TP EQBD	I4
-property	cim:IdentifiedObject.name	-	EQ SSH TP EQBD TPBD	EQ OP TP EQBD	M5
+property	cim:IdentifiedObject.mRID	-	EQ SSH TP EQBD TPBD SV	EQ OP SC SSH TP EQBD SV	I4
+property	cim:IdentifiedObject.name	-	EQ SSH TP EQBD TPBD SV	EQ OP TP EQBD SV	M5
 property	cim:LimitSet.isPercentageLimits	-	OP	OP	M1
 property	cim:Line.Region	-	EQ EQBD	EQ EQBD	M1
 property	cim:LinearShuntCompensator.b0PerSection	-	SC	SC	M1
@@ -626,6 +642,23 @@ property	cim:StringMeasurementValue.value	-	OP	-	D2
 property	cim:SubGeographicalRegion.Region	-	EQ EQBD	EQ EQBD	M1
 property	cim:SubLoadArea.LoadArea	-	OP	EQ	P1
 property	cim:Substation.Region	-	EQ	EQ EQBD	P5
+property	cim:SvInjection.TopologicalNode	-	SV	SV	S1
+property	cim:SvInjection.pInjection	-	SV	SV	S3
+property	cim:SvInjection.qInjection	-	SV	SV	S3
+property	cim:SvPowerFlow.Terminal	-	SV	SV	S1
+property	cim:SvPowerFlow.p	-	SV	SV	M1
+property	cim:SvPowerFlow.q	-	SV	SV	M1
+property	cim:SvShuntCompensatorSections.ShuntCompensator	-	SV	SV	S1
+property	cim:SvShuntCompensatorSections.sections	-	SV	SV	M1
+property	cim:SvStatus.ConductingEquipment	-	SV	SV	S1
+property	cim:SvStatus.inService	-	SV	SV	M1
+property	cim:SvSwitch.Switch	-	-	SV	S2
+property	cim:SvSwitch.open	-	-	SV	S2
+property	cim:SvTapStep.TapChanger	-	SV	SV	S1
+property	cim:SvTapStep.position	-	SV	SV	M1
+property	cim:SvVoltage.TopologicalNode	-	SV	SV	S1
+property	cim:SvVoltage.angle	-	SV	SV	M1
+property	cim:SvVoltage.v	-	SV	SV	S4
 property	cim:Switch.locked	-	-	SSH	E4
 property	cim:Switch.normalOpen	-	EQ	EQ	M1
 property	cim:Switch.open	-	SSH	SSH	E3
@@ -680,6 +713,8 @@ property	cim:ThermalGeneratingUnit.CombinedCyclePlant	-	-	EQ	G2
 property	cim:TieFlow.ControlArea	-	EQ	EQ	M1
 property	cim:TieFlow.Terminal	-	EQ	EQ	M1
 property	cim:TieFlow.positiveFlowIn	-	EQ	EQ	M1
+property	cim:TopologicalIsland.AngleRefTopologicalNode	-	SV	SV	S1
+property	cim:TopologicalIsland.TopologicalNodes	-	SV	SV	S1
 property	cim:TopologicalNode.BaseVoltage	-	TP TPBD	TP	B4
 property	cim:TopologicalNode.ConnectivityNodeContainer	-	TP TPBD	TP	B4
 property	cim:TopologicalNode.ReportingGroup	-	TP	TP	B4
@@ -698,6 +733,7 @@ property	cim:VoltageLevel.lowVoltageLimit	-	EQ	EQ EQBD	P5
 property	cim:VoltageLimit.normalValue	-	-	EQ	L1
 property	cim:VoltageLimit.value	-	EQ	SSH	L1
 property	cim:VsConverter.CapabilityCurve	-	EQ	EQ	D1
+property	cim:VsConverter.delta	-	SV	SV	D1
 property	cim:VsConverter.droop	-	SSH	SSH	D1
 property	cim:VsConverter.droopCompensation	-	SSH	SSH	D1
 property	cim:VsConverter.maxModulationIndex	-	EQ	EQ	D1
@@ -710,6 +746,8 @@ property	cim:VsConverter.targetPhasePcc	-	-	SSH	D1
 property	cim:VsConverter.targetPowerFactorPcc	-	-	SSH	D1
 property	cim:VsConverter.targetQpcc	-	SSH	SSH	D1
 property	cim:VsConverter.targetUpcc	-	SSH	SSH	D1
+property	cim:VsConverter.uf	-	SV	-	S6
+property	cim:VsConverter.uv	-	-	SV	S6
 property	cim:WindGeneratingUnit.windGenUnitType	-	EQ	EQ	M1
 property	eu:BoundaryPoint.ConnectivityNode	-	-	EQ EQBD	B1
 property	eu:BoundaryPoint.fromEndIsoCode	-	-	EQ EQBD	B1

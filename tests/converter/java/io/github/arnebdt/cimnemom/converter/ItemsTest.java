@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 // [utest->dsn~conversion-items~1]
 class ItemsTest {
     private static final Map<String, String> VOCABULARIES = Map.of("Equipment", "EQ", "EquipmentBoundary", "EQBD", "Operation", "OP", "ShortCircuit", "SC",
-            "SteadyStateHypothesis", "SSH", "Topology", "TP");
+            "SteadyStateHypothesis", "SSH", "Topology", "TP", "StateVariables", "SV");
     private static final Node USED = NodeFactory.createURI("http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#AssociationUsed");
 
     private static Graph vocabulary(String name) {

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small grid for the tests of the converter. It is not a real grid. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#">
+  <md:FullModel rdf:about="urn:uuid:cccccccc-0000-4000-8000-000000000004">
+    <md:Model.created>2026-01-01T12:00:00</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T10:30:00</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.description>Test grid of two areas</md:Model.description>
+    <md:Model.profile>http://entsoe.eu/CIM/StateVariables/4/1</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000003"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000002"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:bbbbbbbb-0000-4000-8000-000000000003"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:bbbbbbbb-0000-4000-8000-000000000002"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:11111111-0000-4000-8000-000000000002"/>
+  </md:FullModel>
+  <cim:SvVoltage rdf:ID="_AB_V_A_TN1">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_A_TN1"/>
+    <cim:SvVoltage.v>111.3</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-0.2</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_AB_V_A_TN2">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_A_TN2"/>
+    <cim:SvVoltage.v>111.3</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-0.2</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_AB_V_A_TN3">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_A_TN3"/>
+    <cim:SvVoltage.v>20.6</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>0</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_AB_V_BD_TN">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_BD_TN"/>
+    <cim:SvVoltage.v>110.9</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-0.7</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_AB_V_B_TN1">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_B_TN1"/>
+    <cim:SvVoltage.v>110.4</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-1.4</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_AB_V_B_TN2">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_B_TN2"/>
+    <cim:SvVoltage.v>110.4</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-1.4</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:SvVoltage rdf:ID="_AB_V_B_TN3">
+    <cim:SvVoltage.TopologicalNode rdf:resource="#_B_TN3"/>
+    <cim:SvVoltage.v>20.1</cim:SvVoltage.v>
+    <cim:SvVoltage.angle>-3.05</cim:SvVoltage.angle>
+  </cim:SvVoltage>
+  <cim:TopologicalIsland rdf:ID="_AB_IS">
+    <cim:IdentifiedObject.name>AB_IS</cim:IdentifiedObject.name>
+    <cim:TopologicalIsland.AngleRefTopologicalNode rdf:resource="#_A_TN3"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_A_TN1"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_A_TN2"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_A_TN3"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_BD_TN"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_B_TN1"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_B_TN2"/>
+    <cim:TopologicalIsland.TopologicalNodes rdf:resource="#_B_TN3"/>
+  </cim:TopologicalIsland>
+</rdf:RDF>

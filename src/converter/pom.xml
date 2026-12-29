@@ -26,6 +26,19 @@
       <artifactId>jena-arq</artifactId>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <!-- Only the test grids of both versions. The tests use no class of PowSyBl. -->
+      <groupId>com.powsybl</groupId>
+      <artifactId>powsybl-cgmes-conformity</artifactId>
+      <version>${powsybl.version}</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
   </dependencies>
 
   <build>

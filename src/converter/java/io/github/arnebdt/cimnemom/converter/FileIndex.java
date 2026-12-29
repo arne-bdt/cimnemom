@@ -24,7 +24,7 @@ import java.util.stream.LongStream;
  * The values of one file that the conversion of other files needs. It has the same form for both versions, and it never
  * changes. Thus several conversions can use it at the same time, for example for all hours of a day.
  */
-// [impl->dsn~conversion-files~1]
+// [impl->dsn~conversion-files~2]
 public final class FileIndex {
     /** @param unit the generating unit of a machine */
     record Equipment(String type, String container, String unit, String retained, String regulation, String normalOpen) {
@@ -125,6 +125,8 @@ public final class FileIndex {
     /** Voltage angle and magnitude of the energy sources. In version 3.0, they are in SSH. */
     final Map<String, List<Property>> sources;
     final Set<String> connectivityNodes;
+    /** The objects of EQ or EQBD whose class exists only in the version of the file. */
+    final Set<String> oneVersion;
     /** The number of elements for an object that already has an element in the file. */
     final int repeated;
     // EQBD
@@ -192,6 +194,7 @@ public final class FileIndex {
         this.segmentVoltages = builder.segmentVoltages;
         this.sources = builder.sources;
         this.connectivityNodes = builder.connectivityNodes;
+        this.oneVersion = builder.oneVersion;
         this.boundaryNodes = builder.boundaryNodes;
         this.boundaryPoints = builder.boundaryPoints;
         this.boundaryContainers = builder.boundaryContainers;
@@ -336,6 +339,7 @@ public final class FileIndex {
         private final Map<String, String> segmentVoltages = new HashMap<>();
         private final Map<String, List<Property>> sources = new LinkedHashMap<>();
         private final Set<String> connectivityNodes = new HashSet<>();
+        private final Set<String> oneVersion = new HashSet<>();
         private final Map<String, ModelObject> boundaryNodes = new LinkedHashMap<>();
         private final Map<String, ModelObject> boundaryPoints = new LinkedHashMap<>();
         private final Map<String, ModelObject> boundaryContainers = new LinkedHashMap<>();
@@ -350,6 +354,8 @@ public final class FileIndex {
         private boolean boundary;
         /** true for EQ and EQBD. They define all their objects. */
         private boolean equipmentFile;
+        private boolean variables;
+        private CgmesVersion version;
 
         Builder(String file) {
             this.file = file;
@@ -364,7 +370,10 @@ public final class FileIndex {
         public void header(Header header) {
             this.header = header;
             // An unknown profile gives an error before the program reads a large file.
-            var kind = ModelKind.of(header, file).iterator().next().kind();
+            var profile = ModelKind.of(header, file).iterator().next();
+            var kind = profile.kind();
+            version = profile.version();
+            variables = kind == ModelKind.SV;
             boundary = kind == ModelKind.EQBD;
             equipmentFile = boundary || kind == ModelKind.EQ;
         }
@@ -384,9 +393,13 @@ public final class FileIndex {
                 defined.add(hash);
             } else {
                 described.add(hash);
-                if (equipmentFile || type.equals("cim:TopologicalNode") || type.equals("cim:DCTopologicalNode")) {
+                // SV describes the converters of direct current, and it defines all results and islands.
+                if (equipmentFile || variables && !Items.isA(type, "cim:Equipment") || type.equals("cim:TopologicalNode") || type.equals("cim:DCTopologicalNode")) {
                     definitions.add(hash);
                 }
+            }
+            if (equipmentFile && EquipmentTo2.isRemoved(type, version)) {
+                oneVersion.add(object.id);
             }
             if (Items.isA(type, "cim:OperationalLimit")) {
                 limit(object);

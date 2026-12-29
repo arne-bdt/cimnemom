@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +21,7 @@ import java.util.concurrent.Future;
  * Converts all files of a delivery together: the boundary, one or more grids, and any number of hours. It finds the files
  * that belong together, and it makes more than one EQ if the hours need different ones.
  */
-// [impl->dsn~conversion-delivery~1]
+// [impl->dsn~conversion-delivery~2]
 public final class Delivery {
     /** Gets the converted files. Several threads can call it at the same time. */
     public interface Target {
@@ -180,8 +181,40 @@ public final class Delivery {
             topologies.add(submit(topology, needed, given(variants, given, topology)));
         }
         for (var topology : topologies) {
-            records.add(result(topology));
+            var record = result(topology);
+            models.put(record.source().model(), record.target().model());
+            records.add(record);
         }
+        additions();
+    }
+
+    /** SV refers to TP and SSH, thus their new identifiers must be known. */
+    private void additions() throws IOException {
+        var tasks = new ArrayList<Future<ConversionRecord>>();
+        for (var variables : all(ModelKind.SV)) {
+            tasks.add(submit(variables, variableFiles(variables), Map.of()));
+        }
+        for (var task : tasks) {
+            records.add(result(task));
+        }
+    }
+
+    private List<FileIndex> variableFiles(FileIndex variables) {
+        var hour = new ArrayList<>(all(ModelKind.TP));
+        hour.addAll(all(ModelKind.SSH));
+        var states = HeaderRules.statesOf(variables, hour);
+        var topologies = HeaderRules.topologiesOf(variables, hour);
+        var needed = new LinkedHashSet<FileIndex>();
+        states.forEach(state -> needed.addAll(equipmentOf(state)));
+        topologies.forEach(topology -> needed.addAll(equipmentOf(topology)));
+        for (var equipment : List.copyOf(needed)) {
+            needed.addAll(boundaryOf(equipment));
+        }
+        needed.addAll(boundaryTopologyOf(topologies.isEmpty() ? variables : topologies.getFirst(), List.copyOf(needed)));
+        needed.addAll(states);
+        // To version 2.4.15, all TP files together decide about the node of a boundary point.
+        needed.addAll(target == CgmesVersion.V2_4_15 ? all(ModelKind.TP) : topologies);
+        return List.copyOf(needed);
     }
 
     private void boundary() throws IOException {

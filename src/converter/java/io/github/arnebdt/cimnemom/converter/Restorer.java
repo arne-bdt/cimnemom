@@ -54,6 +54,17 @@ final class Restorer {
         return entry == null ? null : entry.original().stream().filter(property -> property.name().equals(name)).findFirst().orElse(null);
     }
 
+    /** @return the value that the rules gave at the time of the record for an object of the output, or null */
+    Property computed(String id, String name) {
+        var entry = restore.get(id);
+        return entry == null ? null : entry.computed().stream().filter(property -> property.name().equals(name)).findFirst().orElse(null);
+    }
+
+    /** @return the objects that only the source of the record contains */
+    List<ConversionRecord.Restore> absent() {
+        return absent;
+    }
+
     void object(ModelObject object, Consumer<ModelObject> out) {
         written.add(object.id);
         var entry = restore.get(object.id);

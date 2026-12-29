@@ -29,7 +29,7 @@ import java.util.function.UnaryOperator;
  * converter.convert(state, CgmesVersion.V2_4_15, new Dependencies(List.of(equipment), List.of(), models), other);
  * </pre>
  */
-// [impl->dsn~conversion-files~1]
+// [impl->dsn~conversion-files~2]
 public final class CgmesConverter {
     private final Options options;
 
@@ -127,7 +127,7 @@ public final class CgmesConverter {
                     found = 2;
                 } else {
                     var header = new Header("", candidate.header());
-                    found = header.value(Header.AUTHORITY).equals(file.authority()) && (kind == ModelKind.EQ || kind == ModelKind.EQBD
+                    found = (!kind.isAddition() || !file.authority().isEmpty()) && header.value(Header.AUTHORITY).equals(file.authority()) && (kind == ModelKind.EQ || kind == ModelKind.EQBD
                             || HeaderRules.comparable(header.value(Header.SCENARIO_TIME)).equals(file.time())) ? 1 : 0;
                 }
                 if (found > quality) {
@@ -150,6 +150,7 @@ public final class CgmesConverter {
                     case TP -> new TopologyTo3(own, files, options, recorder, check);
                     case EQBD -> new BoundaryTo3(own, files, options, recorder, check);
                     case TPBD -> new NoOutput(own, files, options, recorder);
+                    case SV -> new VariablesTo3(own, files, recorder, check, restorer);
                 };
             }
             if (kind == ModelKind.TPBD) {
@@ -160,6 +161,7 @@ public final class CgmesConverter {
                 case SSH -> new StateTo2(own, files, options, recorder, check);
                 case TP -> new TopologyTo2(own, files, options, recorder, check);
                 case EQBD -> new BoundaryTo2(own, files, options, recorder, check);
+                case SV -> new VariablesTo2(own, files, recorder, check);
                 case TPBD -> throw new ConversionException(Rule.H9, own.name(), "version 3.0 has no TPBD");
             };
         }
@@ -234,7 +236,7 @@ public final class CgmesConverter {
             var result = new java.util.TreeMap<>(file.prefixes);
             var names = new java.util.TreeSet<String>();
             header.properties().forEach(property -> names.add(property.name()));
-            for (var other : dependencies.files()) {
+            for (var other : kind.isAddition() ? List.<FileIndex>of() : dependencies.files()) {
                 if (other.kind != ModelKind.SSH && other.kind != ModelKind.EQ) {
                     other.names.stream().filter(name -> name.startsWith("{")).forEach(name -> {
                         var namespace = name.substring(1, name.indexOf('}'));
@@ -353,6 +355,10 @@ public final class CgmesConverter {
 
         /** The rules I1 and I2. A record of an earlier conversion gives the original identifiers. */
         private String identifier(String id) {
+            if (earlier.isEmpty() && Identifiers.isUuid(id)) {
+                // Such an identifier stays. A large file must not fill the memory with them.
+                return id;
+            }
             var known = mapped.get(id);
             if (known == null) {
                 known = earlier.isEmpty() ? null : earlier.get(id.toLowerCase(java.util.Locale.ROOT));

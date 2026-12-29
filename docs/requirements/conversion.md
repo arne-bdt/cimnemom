@@ -3,13 +3,13 @@
 The [study about the conversion](../studies/frames-and-conversion.md#part-2-conversion-between-cgmes-2-4-15-and-3-0) describes the need.
 
 ### Conversion in Both Directions
-`req~conversion~1`
+`req~conversion~2`
 
 Status: approved
 
-The converter must convert the full models of a bus-branch grid from CGMES 2.4.15 to 3.0, and from 3.0 to 2.4.15. This applies to the profiles EQ, SSH and TP, and to the boundary. A power flow must give the same result before and after the conversion.
+The converter must convert full models from CGMES 2.4.15 to 3.0, and from 3.0 to 2.4.15. This applies to the profiles EQ, SSH, TP, SV, DL and GL, and to the boundary. A power flow must give the same result before and after the conversion. A conversion in both directions, one after the other, must keep all values that both versions know.
 
-Rationale: Many partners exchange models in CGMES 2.4.15.
+Rationale: Many partners exchange models in CGMES 2.4.15. They also exchange the results, the diagrams and the geographical data.
 
 Covers:
 - `feat~conversion~1`

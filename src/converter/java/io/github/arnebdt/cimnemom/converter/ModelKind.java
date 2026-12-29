@@ -7,7 +7,7 @@ import java.util.Set;
 
 /** The kinds of files that the converter knows, and the IRIs of their profiles (rules H4 to H9). */
 public enum ModelKind {
-    EQ, SSH, TP, EQBD, TPBD;
+    EQ, SSH, TP, EQBD, TPBD, SV;
 
     /** One IRI of a profile. The part tells the difference between the three profiles of EQ. */
     record Profile(CgmesVersion version, ModelKind kind, String part) {
@@ -19,13 +19,13 @@ public enum ModelKind {
             old("EquipmentCore/3/1", EQ, "EQ"), old("EquipmentOperation/3/1", EQ, "OP"), old("EquipmentShortCircuit/3/1", EQ, "SC"),
             old("SteadyStateHypothesis/1/1", SSH, "SSH"), old("Topology/4/1", TP, "TP"),
             old("EquipmentBoundary/3/1", EQBD, "EQBD"), old("EquipmentBoundaryOperation/3/1", EQBD, "EQBDOP"),
-            old("TopologyBoundary/3/1", TPBD, "TPBD"),
+            old("TopologyBoundary/3/1", TPBD, "TPBD"), old("StateVariables/4/1", SV, "SV"),
             next("CoreEquipment-EU/3.0", EQ, "EQ"), next("Operation-EU/3.0", EQ, "OP"), next("ShortCircuit-EU/3.0", EQ, "SC"),
             next("SteadyStateHypothesis-EU/3.0", SSH, "SSH"), next("Topology-EU/3.0", TP, "TP"),
-            next("EquipmentBoundary-EU/3.0", EQBD, "EQBD"));
+            next("EquipmentBoundary-EU/3.0", EQBD, "EQBD"), next("StateVariables-EU/3.0", SV, "SV"));
     /** Files with these profiles are correct, but the converter has no rules for them yet. */
-    static final List<String> UNSUPPORTED = List.of(OLD + "StateVariables/", OLD + "DiagramLayout/", OLD + "GeographicalLocation/",
-            OLD + "Dynamics/", NEW + "StateVariables-EU/", NEW + "DiagramLayout-EU/", NEW + "GeographicalLocation-EU/", NEW + "Dynamics-EU/");
+    static final List<String> UNSUPPORTED = List.of(OLD + "DiagramLayout/", OLD + "GeographicalLocation/",
+            OLD + "Dynamics/", NEW + "DiagramLayout-EU/", NEW + "GeographicalLocation-EU/", NEW + "Dynamics-EU/");
 
     private static Map.Entry<String, Profile> old(String name, ModelKind kind, String part) {
         return Map.entry(OLD + name, new Profile(CgmesVersion.V2_4_15, kind, part));
@@ -33,6 +33,11 @@ public enum ModelKind {
 
     private static Map.Entry<String, Profile> next(String name, ModelKind kind, String part) {
         return Map.entry(NEW + name, new Profile(CgmesVersion.V3_0, kind, part));
+    }
+
+    /** @return true for the files that only refer to the grid. They are not a part of EQ, SSH, TP or the boundary */
+    boolean isAddition() {
+        return this == SV;
     }
 
     static String iri(CgmesVersion version, String part) {

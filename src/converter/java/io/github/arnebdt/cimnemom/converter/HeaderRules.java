@@ -12,7 +12,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /** The rules for the header, H4 to H14. */
-// [impl->dsn~conversion-header~1]
+// [impl->dsn~conversion-header~2]
 final class HeaderRules {
     private static final Pattern TIME = Pattern.compile("(\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d)(:\\d\\d(\\.\\d+)?)?(Z?)");
     private final FileIndex own;
@@ -186,12 +186,53 @@ final class HeaderRules {
             case SSH -> Set.of(ModelKind.EQ);
             case TP -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.EQ)
                     : dependencies.all(ModelKind.SSH, null).isEmpty() ? Set.of(ModelKind.EQ, ModelKind.SSH) : Set.of(ModelKind.SSH);
+            case SV -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.TP, ModelKind.TPBD, ModelKind.SSH) : Set.of(ModelKind.TP);
         };
+    }
+
+    /** @return the TP files of an SV: those in its header, or those with its SSH, or those of the same time and authority */
+    static List<FileIndex> topologiesOf(FileIndex variables, List<FileIndex> files) {
+        var all = files.stream().filter(file -> file.kind == ModelKind.TP).toList();
+        var found = all.stream().filter(file -> variables.dependentOn().contains(file.model())).toList();
+        if (found.isEmpty()) {
+            var states = files.stream().filter(file -> file.kind == ModelKind.SSH && variables.dependentOn().contains(file.model())).map(FileIndex::model).toList();
+            found = all.stream().filter(file -> file.dependentOn().stream().anyMatch(states::contains)).toList();
+        }
+        return found.isEmpty() ? all.stream().filter(file -> isSameHour(variables, file)).toList() : found;
+    }
+
+    /** @return the SSH files of an SV: those in its header, or those in the headers of its TP files, or those of the same time and authority */
+    static List<FileIndex> statesOf(FileIndex variables, List<FileIndex> files) {
+        var all = files.stream().filter(file -> file.kind == ModelKind.SSH).toList();
+        var found = all.stream().filter(file -> variables.dependentOn().contains(file.model())).toList();
+        var topologies = topologiesOf(variables, files);
+        if (found.isEmpty()) {
+            found = all.stream().filter(file -> topologies.stream().anyMatch(topology -> topology.dependentOn().contains(file.model()))).toList();
+        }
+        return found.isEmpty() ? all.stream().filter(file -> isSameHour(variables, file)
+                || topologies.stream().anyMatch(topology -> isSameHour(topology, file))).toList() : found;
+    }
+
+    /** An SV without an authority can be for several grids. */
+    private static boolean isSameHour(FileIndex file, FileIndex other) {
+        return file.time().equals(other.time()) && (file.authority().isEmpty() || file.authority().equals(other.authority()));
+    }
+
+    /** @return the given files that the header names. An SV gets more TP files for its rules than it names */
+    private List<FileIndex> named() {
+        var allowed = allowed();
+        var files = dependencies.files().stream().filter(file -> file != own && allowed.contains(file.kind)).toList();
+        if (kind != ModelKind.SV) {
+            return files;
+        }
+        var used = new LinkedHashSet<>(topologiesOf(own, files));
+        used.addAll(statesOf(own, files));
+        return files.stream().filter(used::contains).toList();
     }
 
     /** @return false if a model that the header names got a new identifier. The original header is then not correct any more */
     boolean sameDependencies() {
-        return dependencies.files().stream().filter(file -> file != own && allowed().contains(file.kind)).allMatch(file -> {
+        return named().stream().allMatch(file -> {
             var given = dependencies.models().get(file.model());
             var records = dependencies.records().stream().filter(record -> record.target() != null && record.target().model().equals(file.model())).toList();
             return given == null || records.isEmpty() || records.stream().anyMatch(record -> record.source().model().equals(given));
@@ -250,15 +291,15 @@ final class HeaderRules {
         }
         equipment();
         if (kind != ModelKind.EQBD) {
-            for (var file : dependencies.files()) {
-                // For version 2.4.15, a TP can get more than one TP and SSH, but only its own EQ.
-                if (allowed.contains(file.kind) && result.add(reference(file.model()))) {
+            // For version 2.4.15, a TP can get more than one TP and SSH, but only its own EQ.
+            for (var file : named()) {
+                if (result.add(reference(file.model()))) {
                     notes.item(Rule.H11, EntryKind.ADDED, "The header names a file that the conversion used", own.model(), Header.DEPENDENT_ON, null,
                             reference(file.model()));
                 }
             }
         }
-        if (kind == ModelKind.TP && old) {
+        if ((kind == ModelKind.TP || kind == ModelKind.SV) && old) {
             for (var file : dependencies.all(ModelKind.EQBD, null)) {
                 var model = boundaryTopology(file.model());
                 result.add(dependencies.models().getOrDefault(model, model));
