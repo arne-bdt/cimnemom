@@ -10,14 +10,15 @@ The sizes are rough estimates and not measurements: S is small, M is medium, L i
 
 These decisions are of 2026-12-28:
 
-- Quality gates come first, then the notebooks. After them come the limits for each role, Jelly-SPARQL in the web interface, and the CIM Graph Explorer.
+- Quality gates come first. The quick import and the delivery archive (D1, D2, D8, D3) follow, and then the notebooks. After them come the limits for each role, Jelly-SPARQL in the web interface, and the CIM Graph Explorer.
+- The converter (C1, C2) starts at the same time as the archive, because the present deliveries are in CGMES 2.4.15.
 - The project supplies notebooks for CGMES 3.0 and for the network code profiles (NCP) from the start.
 - Time series come from files first.
 - A merge that leaves a link to a deleted object gives a warning. It does not stop.
 - A migration has rules before and after it. A failure changes nothing, and the data stays readable. A correction step and a correction branch are both necessary.
 - The profile TSM is available for other services.
 - The [targets](size-and-scenario-servers.md#targets-of-the-project-owner) for sizes, users and the time to build a scenario are known.
-- The order of the blocks B to F is correct.
+- The order of the blocks B to F is correct. The archive and the converter are the exception.
 - cimnemom receives **and** sends CGMES 2.4.15.
 - The present deliveries are bus-branch grids, and the test grids come from the conformity tests.
 - Edge models get equivalent injections, with a method from the literature.
@@ -26,12 +27,24 @@ These decisions are of 2026-12-28:
 - An export as CGMES 3.0 contains connectivity nodes, also for bus-branch grids. The working data does not need them.
 - We publish nothing that is made from RealGrid.
 - Master data and scenarios are two types of datasets, and a scenario gets the name "study". Only a study has a power flow. See the [rules](master-data-and-scenarios.md#rules-of-the-project-owner).
+- Some imports go only into the archive, and one study can [combine several of them](delivery-archive.md#combine-several-imports). The latest one is the default.
+- The last time is the full model, and each other time is one difference from it. The reason is quick access to the hours at the end of an import. This answers the earlier question 13.
 
 The steps in each block, their content and their sequence are a proposal.
 
 ## The sequence
 
-The blocks A to F are in their order. The blocks G and H have their own rules for their places. Each row is a release. Work without a common dependency can also occur at the same time.
+The blocks A to F are in their order, with one exception that the project owner decided. The blocks G and H have their own rules for their places. Each row is a release. Work without a common dependency can also occur at the same time.
+
+### The exception: the archive comes before the notebooks
+
+| Place | Steps | Reason |
+|---|---|---|
+| 1 | SZ7 | The archive uses its functions for chains and differences |
+| 2 | D1, D2, D8, D3 | Decision of the project owner |
+| At the same time as 2 | C1, C2 | D8 needs C2 for the present deliveries |
+| At the same time as 2, before D3 (proposal) | SZ2, SZ9 | A study with 35 grids and 24 hours needs them |
+| 3 | NB1 and the other steps of block A | – |
 
 ### A. Better daily work
 
@@ -92,16 +105,16 @@ The blocks A to F are in their order. The blocks G and H have their own rules fo
 |---|---|:-:|---|---|
 | C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) for bus-branch grids, both directions. Library and command line | L | – | Convert the present deliveries with a command |
 | C2 | Converter in the import and the export, also for difference models | M | C1 | Receive a day in 2.4.15, change it, and send the changes back |
-| D1 | [Archive](delivery-archive.md#steps) with the overview of a week | M | – | See who delivered which hour |
-| D2 | Connector with an own schedule | S | D1 | The archive fills itself |
-| D8 | [Prepared data](delivery-archive.md#prepared-data) after the arrival, converted | L | D1, C2, SZ7, SZ9 | The next step becomes quick |
-| D3 | Scenario from the archive, with a measurement of 35 grids | M | D8, WF1 | Start a scenario with selected hours and authorities in some seconds, if the measurement shows it |
+| D1 | [Archive](delivery-archive.md#steps) with overlapping imports and the overview of a week | L | – | See who delivered which hour in which import |
+| D2 | Connector with an own schedule, and automatic retention | M | D1 | The archive fills itself and does not grow for ever |
+| D8 | [Prepared data](delivery-archive.md#prepared-data) after the arrival, converted | L | D1, SZ7. C2 for files in 2.4.15 | The next step becomes quick |
+| D3 | Study from the master data and [several imports](delivery-archive.md#combine-several-imports), with a measurement of 35 grids | L | D8. SZ9 for 35 grids | Start a study with selected hours, authorities and imports in some seconds, if the measurement shows it |
 | C3 | Converter for node-breaker grids, other identifiers, SV, DL, GL | M | C2 | Exchange all usual 2.4.15 grids |
 | C4 | Speed of the converter | M | C2 | Files without preparation also reach the target time |
 | C5 | Replacements for classes that exist only in 3.0 | S | C2 | Send grids with batteries and edge models |
 | D5 | Import of own master data with a report | M | D3 | Costs and ramps are in the scenario, and missing links are visible |
 
-**First usable result:** C2. It does not need the archive or the workflow engine. Thus C1 and C2 can start at the same time as block C. The example also needs external modules for DL and for the optimization.
+**First usable results:** C2 and D1. They do not need each other or the workflow engine. The example also needs external modules for DL and for the optimization.
 
 ### F. Many users of one scenario
 
@@ -149,14 +162,12 @@ The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and
 | Large profile in smaller ones | F2 (joined official export, M), together with a migration package. Then F1 (move objects between authorities, M) |
 | Workflows | WF6 (times, commits, review), WF7 (webhooks), WF8 (`forEach`) |
 | Migration | MI5 (modules), MI6 (old files), MI7 (large models, several servers), MI8 (drafts of packages) |
-| Archive | D6 (validation, retention), D7 (registry) |
+| Archive | D6 (validation), D7 (registry) |
 | Converter | C6 (DC, Dynamics) |
 | Time series | TS7 (interface of a provider and TimescaleDB), TS8 (other selections of time), TS9 (connect an area) |
 | Notebooks | NB3 (more help, reload of single queries, bars and maps) |
 | Servers | SZ8 (drafts of unsaved work), SZ10 (direct reader for CIMXML, if SZ7 is not sufficient) |
 | Frames | F3 (list of frames, S). Then the [edge models](network-equivalents.md#steps): F4a (injections) and F4b (quality test). F4c (module for better equivalents), F4d (24 hours) and F4e (short circuit) follow |
-
-Retention (D6) becomes urgent when the connector operates each hour. Until then, a user deletes old files by hand.
 
 ## Common rules of the concepts
 
@@ -184,7 +195,7 @@ A workflow gets the newest uploaded file of a group. Another program can upload 
 
 ## Open questions for the project owner
 
-The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions). The questions about views over time are in the [concept](time-axis.md#open-questions) for these views.
+The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions). The questions about views over time are in the [concept](time-axis.md#open-questions) for these views. The questions about the archive are in its [concept](delivery-archive.md#open-questions), and number 12 moved there.
 
 | Number | Question | Recommendation |
 |---|---|---|
@@ -196,8 +207,6 @@ The numbers stay the same. A missing number has an answer, and [Decisions](#what
 | 8 | Who can open a correction branch? | The right "Approve". "Edit" is sufficient to work in it |
 | 9 | Must a second person always approve a migration package or a scheduled workflow that changes data? | No. The present rule for own changes applies |
 | 10 | Must files with old profile versions convert at import? | Only as an option for each dataset, and without losses |
-| 12 | How long must delivered files stay? | All versions 14 days, the newest version 90 days, and files of a scenario as long as it exists |
-| 13 | Why must the last hour be the full model: for the memory, or for an export? | For the memory, each hour is equally good. Only an export needs a rule |
 | 15 | Is the cut of the large profile by class and property, or by region and team? | By class and property. Then F2 is sufficient |
 | 16 | Must unsaved work survive the failure of a server? | Not at first. Decide again after SZ6 |
 | 18 | Can the [proposed terms](#proposed-terms) go into the glossary? | Yes, when the first step of a subject starts |

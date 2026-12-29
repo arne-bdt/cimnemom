@@ -177,7 +177,7 @@ The present moment is not suitable as the scenario time: each export would make 
 | Version of the master data: a branch, a tag, a commit, the branch of a project, or a [future grid](../design/projects.md#calculation-of-the-future-grid) | `main` |
 | Period | Each length, from one time to a week. The default is tomorrow in the time zone of the dataset, because the source has no times |
 | Authorities and structural profiles | All |
-| Origin of the operating data: files, [deliveries](delivery-archive.md#a-scenario-from-deliveries), [time series](time-series.md), a different study, or nothing | Nothing |
+| Origin of the operating data: files, [deliveries](delivery-archive.md#a-study-from-deliveries), [time series](time-series.md), a different study, or nothing | Nothing |
 
 **All structural profiles come from one version.** ER, CO and RA refer to EQ. Profiles from different versions can refer to objects that do not exist. To combine them, a user makes a branch in the master data and starts the study from it.
 

@@ -19,7 +19,7 @@ The numbers of the milestones are only names. They do not show an order, because
 
 ## Sequence of the next work
 
-The study [Sequence of the next work](studies/next-steps.md) contains all steps, their size and their dependencies. The project owner selected the sequence of block A and agreed to the order of the other blocks. Their steps are a proposal.
+The study [Sequence of the next work](studies/next-steps.md) contains all steps, their size and their dependencies. The project owner selected the sequence of block A and agreed to the order of the other blocks. The first steps of block E come [before the notebooks](studies/next-steps.md#the-exception-the-archive-comes-before-the-notebooks) of block A. Their steps are a proposal.
 
 | Block | Content | Concept |
 |---|---|---|

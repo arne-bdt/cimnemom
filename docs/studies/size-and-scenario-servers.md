@@ -341,7 +341,7 @@ For the clean-up in SZ6, one server with a lock in the database is sufficient, i
 
 - **Workflows and modules:** one server operates a [run](workflows-and-modules.md#restart-repetition-and-cancel). Its row in the database needs the name of the server.
 - **Events for other systems:** each server finds each commit. The [events of the runs](workflows-and-modules.md#events-for-other-systems) thus come from one table with numbers.
-- **Archive:** a scenario with 24 hours for 35 grids needs SZ7 and SZ9.
+- **Archive:** a study with 24 hours for 35 grids needs SZ7 and SZ9. It can combine [several imports](delivery-archive.md#combine-several-imports). With a common full model, the number of the imports has no effect on the memory. Without it, the files grow from 1.4 GB to 10.2 GB for 24 imports (calculated). The archive uses the [same limits](delivery-archive.md#parallel-work) for threads and memory as the quick import.
 - **Migration:** the study about [new profile versions](schema-migration.md#activation-during-work) contains the sequence for several servers.
 
 ## Open questions for the project owner
