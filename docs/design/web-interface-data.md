@@ -403,7 +403,7 @@ For the capacity, the page shows a table with the voltage level, the free capaci
 
 The list of calculations contains no reports, because they can be large. The page reads a report when the user looks at it.
 
-If outages or places are absent, a text above the table tells their number and the reason. There are two reasons: the module sends a limited number, or the service [keeps a limited number](power-flow.md#calculations-in-the-nmm-service). For the capacity, the places with the most capacity are absent, and a user usually searches for them. The text tells what the user can do: calculate fewer times together, or select the nominal voltages. It also names the setting for the administrator.
+If outages or places are absent, a text above the table tells their number and the reason. There are two reasons: the module sends a limited number, or the service [keeps a limited number](power-flow.md#calculations-in-the-nmm-service). For the capacity, the places with the most capacity are absent, and a user usually searches for them. With many times, the table shows the worst time of the entries that it has. Thus the text also tells that an absent entry can be worse. The text tells what the user can do: calculate fewer times together, or select the nominal voltages. It also names the setting for the administrator.
 
 The page follows only the calculation that the user sees, because a browser permits only some open requests to one service. A hidden window does not ask for news. Before a comparison with the previous result, the page reads the list again. Thus it also finds a result that ended while the user looked at a different calculation.
 

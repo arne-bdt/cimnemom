@@ -348,34 +348,40 @@ describe('the decisions for an undo', () => {
     const asked = []
     vi.stubGlobal('fetch', async (path) => {
       asked.push(path)
-      if (path.includes('/branches/')) return answer({ commit: 'new' })
       if (path.includes('/version/commits')) return answer(path.includes('commit=new') ? [{ graphs: [EQ] }] : [])
       const isNew = path.includes('commit=new')
       return answer({ results: { bindings: [fact('a', R, number(1)), fact('a', NAME, text(isNew ? 'x' : 'y')), ...isNew ? [] : [fact('b', NAME, text('x'))]] } })
     })
-    expect(await undo.validChoices('/g', 'main', 'old', choices)).toEqual([choices[0], choices[2]])
-    expect(await undo.validChoices('/g', 'main', 'old', [{ graph: EQ, subject: 'a', predicate: null }, { graph: EQ }])).toEqual([])
+    expect(await undo.validChoices('/g', 'old', 'new', choices)).toEqual([choices[0], choices[2]])
+    expect(await undo.validChoices('/g', 'old', 'new', [{ graph: EQ, subject: 'a', predicate: null }, { graph: EQ }])).toEqual([])
     // A decision about data that no new commit contains needs no query.
     asked.length = 0
-    expect(await undo.validChoices('/g', 'main', 'old', [choices[2]])).toEqual([choices[2]])
-    expect(asked).toHaveLength(3)
+    expect(await undo.validChoices('/g', 'old', 'new', [choices[2]])).toEqual([choices[2]])
+    expect(asked).toHaveLength(2)
     asked.length = 0
-    expect(await undo.validChoices('/g', 'main', 'old', [])).toEqual([])
+    expect(await undo.validChoices('/g', 'old', 'new', [])).toEqual([])
+    // A new load of the same version needs no request.
+    expect(await undo.validChoices('/g', 'old', 'old', choices)).toBe(choices)
     expect(asked).toEqual([])
+  })
+  it('do not stay for data with blank nodes, because their names are different in each answer', async () => {
+    const choices = [{ ...property, keep: 'NOW' }, { graph: EQ, subject: 'a', predicate: NAME, keep: 'NOW' }]
+    const facts = [[R, { type: 'bnode', value: 'b0' }], [NAME, text('x')]].map(([name, value]) => ({ object: uri('a'), graph: uri(EQ), property: uri(name), value }))
+    vi.stubGlobal('fetch', async (path) => answer(path.includes('/version/commits') ? [{ graphs: [EQ] }] : { results: { bindings: facts } }))
+    expect(await undo.validChoices('/g', 'old', 'new', choices)).toEqual([choices[1]])
   })
   it('stay after a very large change, and small queries compare many objects', async () => {
     const choices = Array.from({ length: 450 }, (_, i) => ({ graph: EQ, subject: `o${i}`, predicate: R, keep: 'NOW' }))
     let queries = 0
     vi.stubGlobal('fetch', async (path, { body } = {}) => {
-      if (path.includes('/branches/')) return answer({ commit: 'new' })
       if (path.includes('/version/commits')) return answer([{ graphs: [EQ], additions: 10_000_000 }])
       queries++
       return answer({ results: { bindings: [...body.matchAll(/<(o\d+)>/g)].map(([, name]) => ({ object: uri(name), graph: uri(EQ), property: uri(R), value: number(name === 'o7' && path.includes('new') ? 2 : 1) })) } })
     })
-    expect((await undo.validChoices('/g', 'main', 'old', choices)).map(({ subject }) => subject)).toEqual(choices.map(({ subject }) => subject).filter((name) => name !== 'o7'))
+    expect((await undo.validChoices('/g', 'old', 'new', choices)).map(({ subject }) => subject)).toEqual(choices.map(({ subject }) => subject).filter((name) => name !== 'o7'))
     expect(queries).toBe(6)
-    vi.stubGlobal('fetch', async (path) => path.includes('/branches/') ? answer({ commit: 'new' }) : path.includes('/version/commits') ? answer([{ graphs: [EQ] }]) : answer({}, 500))
-    await expect(undo.validChoices('/g', 'main', 'old', choices)).rejects.toThrow('500')
+    vi.stubGlobal('fetch', async (path) => path.includes('/version/commits') ? answer([{ graphs: [EQ] }]) : answer({}, 500))
+    await expect(undo.validChoices('/g', 'old', 'new', choices)).rejects.toThrow('500')
   })
   it('disappear only with a message', () => {
     expect(undo.lostText(3, 3)).toBe('')

@@ -510,9 +510,30 @@ test('a user can see and undo a saved commit', async ({ page, browserName }) => 
     await expect(page.getByText('The preview contains 1 decision of you.')).toBeVisible()
     await expect(page.getByText('different data for')).toHaveCount(0)
     await change('ACLineSegment.r', float(4), 'A value during the undo')
-    await button('Save the undo').click()
+    // The page can load the new version before the click. Then it also asks again.
+    await button('Save the undo').click({ timeout: 3000 }).catch(() => {})
     await expect(page.getByText('The new version has different data for 1 decision of you. The preview asks for it again')).toBeVisible()
     await expect(table('Decisions')).toContainText('Keep the present value: 4 Ω')
+  })
+  await test.step('a late reload does not use a decision for data that changed', async () => {
+    await table('Decisions').getByText('Use the value before the commit').click()
+    await button('Show the preview').click()
+    await expect(table('Changes').getByRole('row').nth(1)).toContainText(/4\s*1\.5\s*-2\.5/)
+    // After the first change, the page loads its other data again. This answer comes after the second change.
+    let release
+    const held = new Promise((resolve) => { release = resolve })
+    await page.route('**/version/refs', async (route) => { await held; await route.continue() })
+    await change('IdentifiedObject.name', '"Line 1 south"', 'A second name during the undo')
+    await button('Save the undo').click()
+    await expect(page.getByText('The branch changed in the meantime.')).toBeVisible()
+    await expect(page.getByText('The preview contains 1 decision of you.')).toBeVisible()
+    await change('ACLineSegment.r', float(5), 'A value before the reload')
+    release()
+    await expect(page.getByText('The new version has different data for 1 decision of you. The preview asks for it again')).toBeVisible()
+    await expect(table('Decisions')).toContainText('Keep the present value: 5 Ω')
+    await expect(button('Save the undo')).toHaveCount(0)
+    await page.unroute('**/version/refs')
+    expect(await resistance()).toBe('5')
     await change('ACLineSegment.r', float(3), 'The value from before')
   })
   await test.step('a user who cannot change the branch gets a new branch for a review', async () => {
@@ -1150,7 +1171,9 @@ test('a page tells that a limit hides a part of the result', async ({ page, brow
     await page.route('**/validations/first**', (route) => route.fulfill({ status: 500, json: { detail: 'broken' } }))
     await page.goto(`/?dataset=${dataset}&view=object&object=${encodeURIComponent('urn:uuid:50000000-0000-4000-8000-000000000002')}`)
     const absent = page.locator('section.problem').filter({ hasText: 'Possibly more results of the validation' })
-    await expect(absent.getByRole('listitem')).toHaveText([/^long: This report has 2 results/, /^second: This page reads only 1 report\./, /^first: The page could not read this report/])
+    await expect(absent.getByRole('listitem')).toHaveText([/^long: This report has 2 results/, /^This page reads only 1 report\. 1 other report with results is absent\./, /^first: The page could not read this report/])
+    await absent.getByText('The absent reports').click()
+    await expect(absent.getByRole('link', { name: 'second' })).toHaveAttribute('href', /report=second/)
   })
   // The page operates without the answer.
   await page.route('**/limits', () => {})

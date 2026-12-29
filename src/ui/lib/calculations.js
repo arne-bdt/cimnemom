@@ -173,19 +173,22 @@ function absentIn(runs, list, name) {
   return { service: Math.max(0, ...own.map(({ service }) => service)), module: Math.max(0, ...own.map(({ kept, service, all }) => all - kept - service)) }
 }
 const upTo = (runs, count, noun) => `${runs.length > 1 ? 'For a time, up to ' : ''}${counted(count, noun)}`
-const ofService = (runs, count, noun, other) => `${upTo(runs, count, noun)} ${count === 1 ? 'is' : 'are'} absent, because the service keeps a limited number of entries. ${runs.length > 1 ? 'Calculate fewer times together. ' : other}${adviceFor('nmm.calculation-entries')}`
+/** The table shows the worst time of the entries that it has. The absent entry of a different time can be worse. */
+const ofTimes = (runs, text) => runs.length > 1 ? `Thus ${text} than the table shows. ` : ''
+const WORSE = { place: 'a place can have less capacity', outage: 'an outage can be worse, or occur at more times,' }
+const ofService = (runs, count, noun, worse, other) => `${upTo(runs, count, noun)} ${count === 1 ? 'is' : 'are'} absent, because the service keeps a limited number of entries. ${ofTimes(runs, worse)}${runs.length > 1 ? 'Calculate fewer times together. ' : other}${adviceFor('nmm.calculation-entries')}`
 /** Why the list of the outages is not complete: one text for each reason. */
 export function absentOutages(runs) {
   const { service, module } = absentIn(runs, 'outages', 'Outages with a problem')
-  return [...module > 0 ? [`${upTo(runs, module, 'less serious outage')} ${module === 1 ? 'is' : 'are'} absent, because the module sends only the most serious ones.`] : [],
-    ...service > 0 ? [ofService(runs, service, 'less serious outage', '')] : []]
+  return [...module > 0 ? [`${upTo(runs, module, 'less serious outage')} ${module === 1 ? 'is' : 'are'} absent, because the module sends only the most serious ones. ${ofTimes(runs, WORSE.outage)}`.trim()] : [],
+    ...service > 0 ? [ofService(runs, service, 'less serious outage', WORSE.outage, '')] : []]
 }
 /** Why the list of the places is not complete. The user usually searches for a place with much capacity, and these places are absent. */
 export function absentPlaces(runs) {
   const { service, module } = absentIn(runs, 'capacities', 'Examined places')
   const other = 'Use the nominal voltages in the parameters to examine fewer places. '
-  return [...module > 0 ? [`${upTo(runs, module, 'place')} with the most capacity ${module === 1 ? 'is' : 'are'} absent, because the module sends a limited number of places. ${other}${adviceFor('powsybl.places')}`] : [],
-    ...service > 0 ? [ofService(runs, service, 'place', other).replace(/ (is|are) absent/, ' with the most capacity $1 absent')] : []]
+  return [...module > 0 ? [`${upTo(runs, module, 'place')} with the most capacity ${module === 1 ? 'is' : 'are'} absent, because the module sends a limited number of places. ${ofTimes(runs, WORSE.place)}${other}${adviceFor('powsybl.places')}`] : [],
+    ...service > 0 ? [ofService(runs, service, 'place', WORSE.place, other).replace(/ (is|are) absent/, ' with the most capacity $1 absent')] : []]
 }
 /** The list of the service contains no reports, because they can be large. The page then reads the calculation again. */
 export const needsReport = (calculation) => isReport(calculation) && isDone(calculation) && calculation.runs.some((run) => run.status === 'DONE') && !calculation.runs.some((run) => run.result?.outages || run.result?.capacities)

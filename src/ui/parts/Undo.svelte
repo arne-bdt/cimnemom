@@ -23,17 +23,22 @@
   const branch = $derived(undo.branchFor(selection.at))
   const isStep = $derived(isEdit(selection))
   let isRejected = $state(false)
+  const CHANGED = 'The branch changed in the meantime. This is a new preview. Examine it before you save.'
   const isDirect = $derived(isStep || mayChange(branch) && !isRejected)
   let author = $state(readAuthor())
   // svelte-ignore state_referenced_locally (the page starts again for a different commit)
   let message = $state(undo.messageFor(commit))
   let field = $state(null)
   let choices = $state.raw([])
+  /** The newest commit of the branch for which the decisions are correct. Each load can find a newer one, also a load that the user did not start. */
+  let decidedAt = ''
   /** A new number makes a new preview. */
   let attempt = $state(0)
   let isBusy = $state(false)
   let problem = $state.raw(null)
   let notice = $state('')
+  /** The text about lost decisions. It stays until the user decides again. */
+  let lost = $state('')
   let heading = $state(null)
 
   const kept = $derived(model.writeSelection({ ...selection, ...model.NO_FILTER }))
@@ -42,6 +47,20 @@
     void attempt
     return async (signal) => {
       const { head, conflicts, text, kept: models } = await undo.preview(now.base, { branch: name, commit: id, choices: decided }, signal)
+      if (decided.length && head !== decidedAt) {
+        // Without this check, a decision would replace the new value of a different user.
+        const valid = await undo.validChoices(now.base, decidedAt, head, decided, signal).catch((error) => { if (signal.aborted) throw error; return null })
+        signal.throwIfAborted()
+        decidedAt = head
+        if (valid?.length !== decided.length) {
+          notice = CHANGED
+          lost = undo.lostText(decided.length, valid?.length ?? 0, Boolean(valid))
+          // This starts a new load, which stops this one.
+          choices = valid ?? []
+          await tick()
+          signal.throwIfAborted()
+        }
+      }
       if (conflicts) {
         const objects = conflicts.map(({ graph, subject }) => ({ isAdded: true, graph, subject: subject ?? graph, property: '', value: { type: 'literal', value: '' } }))
         const described = await describeChanges(now, objects, { before: head, after: before, first: 'before' }, signal)
@@ -59,8 +78,9 @@
   })
 
   async function decide(content, decisions) {
+    decidedAt = content.head
     choices = undo.withDecisions(choices, content.conflicts, decisions)
-    notice = ''
+    notice = lost = ''
     await tick()
     heading?.focus()
   }
@@ -84,17 +104,14 @@
       else navigate({ ...model.NO_DETAILS, view: 'review', at: `branch=${into}`, into: '' })
       reload()
     } catch (error) {
-      if (error.code === 'precondition_failed') await again(content)
+      if (error.code === 'precondition_failed') await again()
       else problem = error
     }
     isBusy = false
   }
-  /** Somebody changed the branch. Decisions about other data stay, and the text of the user too. */
-  async function again(content) {
-    const before = choices.length
-    const valid = await undo.validChoices(data.base, branch, content.head, choices).catch(() => null)
-    choices = valid ?? []
-    notice = `The branch changed in the meantime. This is a new preview. Examine it, and save again.${undo.lostText(before, choices.length, Boolean(valid))}`
+  /** Somebody changed the branch. The next load examines the decisions. The text of the user stays. */
+  async function again() {
+    notice = CHANGED
     attempt++
     // The other parts of the page also need the new version.
     reload()
@@ -110,12 +127,13 @@
 <h2 bind:this={heading} tabindex="-1">Preview of the undo</h2>
 <p class="quiet">An undo makes a new commit with the opposite changes. The commit <code>{commit.id.slice(-8)}</code> stays in the history.</p>
 {#if commit.parents.length > 1}<p>This commit combined two versions. The undo cancels all changes that came from the other version. If you merge the same branch later, these changes do not come back. To get them back, undo the undo.</p>{/if}
-<div aria-live="polite">{#if isBusy}<InlineLoading description="Save the undo …" />{/if}{#if notice}<p class="problem">{notice}</p>{/if}</div>
+<div aria-live="polite">{#if isBusy}<InlineLoading description="Save the undo …" />{/if}{#if notice || lost}<p class="problem">{notice}{lost}</p>{/if}</div>
 {#if problem}<Problem error={problem} title="The undo was not saved" />{/if}
 <Loader {load} title="The preview of the undo did not load">
   {#snippet children(content)}
     {#if content.conflicts}
-      {#key content}<UndoConflicts {content} {isBusy} onready={(decisions) => decide(content, decisions)} />{/key}
+      <!-- A load of the same version does not remove the selections of the user. -->
+      {#key [content.head, ...content.conflicts.map(undo.keyOf)].join('\n')}<UndoConflicts {content} {isBusy} onready={(decisions) => decide(content, decisions)} />{/key}
     {:else if content.isEmpty}
       {@render keptHeaders(content)}
       <p role="status">{choices.length ? 'With these decisions, the undo changes nothing.' : content.kept ? 'There is nothing else to undo.' : 'Later commits already brought back all values. There is nothing to undo.'}{#if choices.length}{' '}<button type="button" class="plain" onclick={() => { choices = [] }}>Decide again</button>{/if}</p>

@@ -569,6 +569,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R897 | 2026-12-29 | After a change of the branch, the undo compares only the data of the decisions. This has no limit for the size of the change. | After a large import, all decisions of the user disappeared without a message. | `dsn~ui-undo-conflicts~2` |
 | R898 | 2026-12-29 | The page of an object names each report that it did not read. A report with a problem does not hide the other reports. | A user thought that the object has no results. | `dsn~ui-findings~3` |
 | R899 | 2026-12-29 | An agent approved the new and changed items for the visible limits. | The project owner agreed to the function. | `req~visible-limits~1`, `dsn~page-limits~1`, `dsn~ui-table~5`, `dsn~ui-csv~6`, `dsn~ui-search~2`, `dsn~calculation-interface~7`, `dsn~calculation-module-interface~8` |
+| R900 | 2026-12-29 | A second agent corrected the messages. The absent reports of many grids have one line together. With many times, the page tells that an absent place or outage can be worse. The undo examines the decisions at each load of the preview, and not only after a rejected save. | A context with many grids gave hundreds of equal lines. After a late load, an old decision replaced the new value of a different user without a question. The table could show more capacity than a place has, without a message. | `dsn~ui-findings~3`, `dsn~ui-calculation~10`, `dsn~ui-undo-conflicts~2` |
 
 ## Questions
 

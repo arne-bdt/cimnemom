@@ -101,10 +101,15 @@ describe('the calculations', () => {
     const two = calculations.absentPlaces([run(5, [{}, {}], 2), run(2, [{}, {}])])
     expect(two[0]).toMatch(/^For a time, up to 1 place with the most capacity is absent, because the module/)
     expect(two[1]).toMatch(/^For a time, up to 2 places with the most capacity are absent, because the service .* fewer times together\. .* nmm\.calculation-entries\.$/)
+    // A place can have less capacity at the time when it is absent.
+    const warning = 'a place can have less capacity than the table shows'
+    expect(two.filter((text) => text.includes(warning))).toHaveLength(2)
+    expect(ofModule).not.toContain(warning)
     const outages = (number, count, leftOut) => ({ result: { values: [{ name: 'Outages with a problem', value: String(number) }], outages: Array.from({ length: count }, () => ({})), leftOut } })
     expect(calculations.absentOutages([outages(2, 2)])).toEqual([])
     expect(calculations.absentOutages([outages(120, 100)])).toEqual(['20 less serious outages are absent, because the module sends only the most serious ones.'])
     expect(calculations.absentOutages([outages(100, 10, 90)])).toEqual(['90 less serious outages are absent, because the service keeps a limited number of entries. An administrator can increase the setting nmm.calculation-entries.'])
+    expect(calculations.absentOutages([outages(100, 10, 90), outages(1, 1)])[0]).toContain('an outage can be worse, or occur at more times, than the table shows')
     // The list of the service has no reports.
     const calculation = (name, status, runs) => ({ request: { function: name }, status, runs })
     expect([calculation('CAPACITY', 'DONE', [run(3, null)]), calculation('CAPACITY', 'DONE', [run(0, [])]), calculation('CAPACITY', 'CALCULATING', [run(3, null)]), calculation('POWER_FLOW', 'DONE', [run(3, null)]),

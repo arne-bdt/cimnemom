@@ -75,10 +75,10 @@ export const withDecisions = (choices, conflicts, decisions) => [...choices.filt
  * The decisions that are still correct after somebody changed the branch: all for data that did not change since then. The page compares only the
  * data of the decisions. Thus the size of the new commits is not important.
  * @param before the newest commit at the time of the decisions
+ * @param now the commit of the preview
  */
-export async function validChoices(base, branch, before, choices, signal) {
-  if (!choices.length) return choices
-  const { commit: now } = await read(`${base}/version/branches/${encodeURIComponent(branch)}`, signal)
+export async function validChoices(base, before, now, choices, signal) {
+  if (!choices.length || before === now) return choices
   // If somebody deleted steps, the old version has commits that the branch does not have now.
   const between = await Promise.all([[now, before], [before, now]].map(([commit, since]) => read(`${base}/version/commits?${new URLSearchParams({ commit, since })}`, signal)))
   const changed = new Set(between.flat().flatMap(({ graphs }) => graphs))
@@ -94,7 +94,9 @@ export async function validChoices(base, branch, before, choices, signal) {
   const [old, present] = [factsAt(0), factsAt(1)]
   const textOf = (facts, { graph, subject, predicate }) => (facts.get(`${graph} ${subject}`) ?? []).filter(({ property }) => !predicate || property.value === predicate)
     .map(({ property, value }) => JSON.stringify([property.value, value.type, value.value, value.datatype, value['xml:lang']])).sort().join('\n')
-  return choices.filter((choice) => !changed.has(choice.graph) || choice.subject && textOf(old, choice) === textOf(present, choice))
+  // Each answer gives blank nodes new names. Thus the page cannot compare them.
+  const hasBlank = ({ graph, subject, predicate }) => (present.get(`${graph} ${subject}`) ?? []).some(({ property, value }) => value.type === 'bnode' && (!predicate || property.value === predicate))
+  return choices.filter((choice) => !changed.has(choice.graph) || choice.subject && !hasBlank(choice) && textOf(old, choice) === textOf(present, choice))
 }
 /** What the page tells about the decisions that the user must repeat. */
 export const lostText = (before, after, isKnown = true) => before === after ? '' : isKnown
