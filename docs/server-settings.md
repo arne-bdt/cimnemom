@@ -7,12 +7,12 @@ This page contains all settings for the administrator. The settings of a user ar
 Each service reads its settings from these sources. The first source with a value has priority:
 
 1. An environment variable. Write the name in capital letters, and replace each point and each hyphen with `_`. For example, `store.query-timeout` becomes `STORE_QUERY_TIMEOUT`.
-2. A file in `/run/secrets`. The name of the file is the name of the setting. Use it for passwords. This is not possible for the modules.
-3. The file of the service in the folder `config`: `store.properties`, `nmm.properties`, `powsybl.properties` or `sparlectra.toml`.
-4. The file `config/common.properties`. The three Java services read it. Use it for the settings that must be equal, for example `access.max-body-size`.
+2. The file of the service in the folder `config`: `store.properties`, `nmm.properties`, `powsybl.properties` or `sparlectra.toml`.
+3. The file `config/common.properties`. The three Java services read it. Use it for the settings that must be equal, for example `access.max-body-size`.
+4. For the store and the NMM service: a file in `/run/secrets`. The name of the file is the name of the setting. Use it only for passwords, and do not write them into the other files.
 5. The default of the service.
 
-Docker Compose supplies the folder `config` to the containers. Set `CIMNEMOM_CONFIG` to use a different folder. Without a file, all defaults apply. An example for `config/store.properties`:
+Docker Compose supplies the folder `config` to the containers. Set `CIMNEMOM_CONFIG` to use a different folder, for example for the demo or for a test installation in the same directory. Without a file, all defaults apply. An example for `config/store.properties`:
 
 ```properties
 store.query-timeout=120s
@@ -30,7 +30,7 @@ Some values in `compose.yaml` are environment variables, for example the address
 
 Start the service again after a change. A star in a name below is `store` or `nmm`. The unit of a time is `ms`, `s`, `m`, `h` or `d`, and the unit of a size is `B`, `KB`, `MB`, `GB` or `TB`.
 
-A service does not start with a value that is not in the permitted range. The message contains the setting, the value and the range. No setting has a value for "no limit". At its start, each service writes its limits into the log, but no texts and thus no passwords. If two settings do not agree, the log contains a warning.
+A service does not start with a value that is not in the permitted range. The message contains the setting, the value and the range. A limit of a service has no value for "no limit". At its start, each service writes its limits into the log, but no texts and thus no passwords. If two settings do not agree, the log contains a warning.
 
 ## Database
 
@@ -40,7 +40,7 @@ A service does not start with a value that is not in the permitted range. The me
 | `nmm.database.url` | NMM | The JDBC address of the database. `memory:` keeps no data. | none |  |
 | `*.database.user` | store, NMM | The name of the user in the database | none |  |
 | `*.database.password` | store, NMM | The password of this user. Supply it as a file in `/run/secrets`. | none |  |
-| `store.database.pool` | store | The number of connections to the database at the same time. The examples below tell the sum for the database. | half of `work.threads`, but not less than 10 | 1 to 10000 |
+| `store.database.pool` | store | The number of connections to the database at the same time. The pools of all services [must agree with the database](#settings-that-must-agree). | half of `work.threads`, but not less than 10 | 1 to 10000 |
 | `nmm.database.pool` | NMM | The same for the NMM service | half of `nmm.workflow-threads`, but not less than 10 | 1 to 10000 |
 | `*.database.timeout` | store, NMM | The time limit for one statement in the database | `5m` | 1ms to 1d |
 | `*.database.connect-timeout` | store, NMM | The time limit for a new connection | `10s` | 1s to 1h |
@@ -89,6 +89,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `store.files.graphs` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |  |
 | `store.unsaved-limit` | store | The memory for the imports that the store [saves in the background](design/versions.md#save-in-the-background) | a quarter of the Java memory | 1B to the Java memory |
 | `store.stop-timeout` | store | The time to save these imports before a stop. The container needs a longer limit for its stop, thus also change [`STORE_STOP_TIME`](#containers). | `2m` | 0 to 1d |
+| `store.stop-time` | store | The time that the platform permits for the stop of the store. The store only compares it with `store.stop-timeout`. The file `compose.yaml` supplies it from `STORE_STOP_TIME`. | none | 1ms to 1d |
 
 ## NMM service
 
@@ -167,3 +168,63 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `sparlectra.calculations` | Sparlectra | The number of power flows at the same time, and of threads for outages. `0` selects the default. | a third of the threads of Julia, but not less than 2 | 0 to 10000 |
 | `sparlectra.port` | Sparlectra | The port of the module | `8083` | 0 to 65535 |
 
+## Containers
+
+Docker Compose reads these values from environment variables or from the file `.env` beside `compose.yaml`. The files in `config` have no effect on them. Docker examines the values. With a different platform, use its own settings.
+
+| Variable | Reader | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `STORE_MEMORY`, `NMM_MEMORY`, `POWSYBL_MEMORY`, `SPARLECTRA_MEMORY` | Docker | The memory of the container, for example `24g`. `0` is the memory of the computer. | `0` | 0, or 6m and more |
+| `STORE_PROCESSORS`, `NMM_PROCESSORS`, `POWSYBL_PROCESSORS`, `SPARLECTRA_PROCESSORS` | Docker | The processors of the container. The service then calculates its threads from this number. `0` is all processors. | `0` | 0 to the number of processors |
+| `STORE_JAVA_MEMORY`, `NMM_JAVA_MEMORY`, `POWSYBL_JAVA_MEMORY` | Docker | The part of this memory for the data of Java in percent. The threads and the native libraries need the other part. | `75` | 1 to 100 |
+| `SPARLECTRA_JULIA_MEMORY` | Docker | The same for Julia. Above this value, Julia deletes unused data more frequently. | `60` | 1 to 100 |
+| `SPARLECTRA_THREADS` | Docker | The number of threads of Julia for calculations | `auto`, one for each processor | `auto`, or 1 and more |
+| `SERVICE_TMP_SIZE` | Docker | The size of the directory `/tmp`, which is in the memory | `256m` | 1 and more |
+| `SERVICE_STOP_TIME` | Docker | The time that Docker gives the NMM service and the modules for their stop. It must be longer than `spring.lifecycle.timeout-per-shutdown-phase`. | `40s` | 1s and more |
+| `STORE_STOP_TIME` | Docker | The same for the store. It must be 30 s longer than `STORE_STOP_TIMEOUT`. Write it with one unit, for example `150s`. The store compares the two values at its start. | `150s` | 1ms to 1d |
+| `START_PERIOD` | Docker | The time until Docker reports that the NMM service or a module is not ready | `60s` | 0 and more |
+| `STORE_START_PERIOD` | Docker | The same for the store, which first reads its data | `10m` | 0 and more |
+| `DATABASE_START_PERIOD` | Docker | The same for the databases | `10m` | 0 and more |
+| `LOGIN_START_PERIOD`, `DEMO_START_PERIOD` | Docker | The same for the login server and for the data of the demo | `180s` | 0 and more |
+| `PROXY_START_PERIOD` | Docker | The same for the proxy | `30s` | 0 and more |
+| `DATABASE_SHM_SIZE` | Docker | The shared memory for PostgreSQL. Queries with more than one process need it. | `64m` | 1 and more |
+
+## Examples for large servers
+
+**These two examples are not measured.** They come from calculations and from measurements on a computer with 12 threads. Start with them, and then [watch the memory](operator-guide.md#watch-the-system). [Size the server](operator-guide.md#size-the-server) tells how to calculate the memory for your data.
+
+| Setting | File | 64 GB, 16 processors | 256 GB, 64 processors |
+|---|---|---|---|
+| `STORE_MEMORY` | `.env` | `24g` | `96g` |
+| `NMM_MEMORY` | `.env` | `8g` | `32g` |
+| `POWSYBL_MEMORY` | `.env` | `10g` | `48g` |
+| `SPARLECTRA_MEMORY` (only with this module) | `.env` | `6g` | `16g` |
+| `SERVICE_TMP_SIZE` | `.env` | default | `1g` |
+| `DATABASE_SHM_SIZE` | `.env` | `256m` | `1g` |
+| `shared_buffers` | `config/postgresql.conf` | `4GB` | `16GB` |
+| `max_wal_size` | `config/postgresql.conf` | `4GB` | `16GB` |
+| `max_connections` | `config/postgresql.conf` | default | `200` |
+| `store.files.limit` | `config/store.properties` | `100GB` | `500GB` |
+| Memory that stays for PostgreSQL, the files of the system and other programs | | 16 GB | 64 GB |
+
+All numbers of threads stay at their defaults. The services then calculate these values:
+
+| Value | 16 processors | 64 processors |
+|---|---|---|
+| `work.threads`, `nmm.import-threads` | 16 | 64 |
+| `work.background-threads` | 8 | 32 |
+| `store.database.pool` | 10 | 32 |
+| `nmm.workflow-threads` | 8 | 32 |
+| `nmm.database.pool` | 10 | 16 |
+| `nmm.parallel-imports` | 4 | 8 |
+| `nmm.validation-threads` | 4 | 16 |
+| `powsybl.calculations`, `sparlectra.calculations` | 5 | 21 |
+
+### Settings that must agree
+
+- **Memory of the containers:** the sum must be smaller than the memory of the computer. PostgreSQL also needs memory.
+- **Memory in a service:** `store.unsaved-limit` with `work.result-memory`, and `nmm.import-memory` with `work.result-memory`, must not be more than three quarters of the Java memory. The service warns about this.
+- **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
+- **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.
+- **Stop:** `STORE_STOP_TIMEOUT` is shorter than `STORE_STOP_TIME`. The store warns about this.
+- **Sizes of requests:** use the same `access.*` values for all services, thus write them into `config/common.properties`. `server.tomcat.max-swallow-size` must not be smaller than `access.max-update-size`. The service warns about this.

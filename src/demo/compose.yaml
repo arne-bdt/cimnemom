@@ -19,7 +19,7 @@ services:
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/ready"]
       interval: 10s
-      start_period: 180s
+      start_period: ${DEMO_START_PERIOD:-180s}
       start_interval: 1s
 
 # The same known password for all parts. The ports are open only for this computer.

@@ -49,16 +49,16 @@ SELECT (COUNT(*) AS ?statements) WHERE { GRAPH ?g { ?s ?p ?o } }
 
 An example: 10 grids with one million statements each need approximately 1.6 GB in the store. Imports, queries and unsaved work need more memory. Thus start with two times the value, and [watch the memory](#watch-the-system). The [test with many users](#test-with-many-users) shows that this is sufficient.
 
-Java uses a maximum of 75 % of the memory that a container can have. Without a limit, each of the three Java containers can take 75 % of the computer. Thus set a limit for each one, for example in a file `compose.limits.yaml`:
+Java uses a maximum of 75 % of the memory that a container can have. Without a limit, each of the three Java containers can take 75 % of the computer. Thus set a limit for each one in the file `.env` beside `compose.yaml`:
 
-```yaml
-services:
-  store: {mem_limit: 8g}
-  nmm: {mem_limit: 2g}
-  powsybl: {mem_limit: 4g, cpus: 4}
+```properties
+STORE_MEMORY=8g
+NMM_MEMORY=2g
+POWSYBL_MEMORY=4g
+POWSYBL_PROCESSORS=4
 ```
 
-Add this file to each command, as for the [other files](#add-the-module-for-sparlectra). In this example, the store has 6 GB for its data and its work.
+In this example, the store has 6 GB for its data and its work. The page with the settings contains [examples for large servers](server-settings.md#examples-for-large-servers) and all [variables of the containers](server-settings.md#containers).
 
 - **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit them. More threads also need more memory.
 - **Time of a calculation:** the study contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.

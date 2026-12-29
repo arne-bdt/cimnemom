@@ -103,6 +103,25 @@ Covers:
 
 Needs: impl, utest
 
+### Limits of the Containers
+`dsn~container-limits~1`
+
+Status: approved
+
+Each limit in the Compose files has a variable with a default. The operator writes other values into the file `.env`, thus an update of cimnemom does not replace them. The page with the settings contains [all variables](../server-settings.md#containers).
+
+- **Memory and processors:** without a value, a container has no limit, as before. No single default agrees with all computers.
+- **Memory of Java:** `compose.yaml` supplies the part of the memory in `JDK_JAVA_OPTIONS`. It has priority over the options in the image, and all other options in the image continue to apply. Java itself examines the value.
+- **Memory of Julia:** Julia has no variable for this. Thus the start command of the image reads `SPARLECTRA_JULIA_MEMORY` and `SPARLECTRA_THREADS`.
+- **Stop of the store:** the container gets the time in `STORE_STOP_TIME`. The store also gets this value and compares it with its own limit, `store.stop-timeout`. If its own limit is not shorter, it writes a warning.
+- **Start:** the store reads all loaded branches before it is ready, and PostgreSQL possibly reads its log of changes. Thus Docker waits longer for them before it reports a problem. A service that is ready earlier does not wait.
+
+Covers:
+- `req~container-images~1`
+- `req~limit-settings~1`
+
+Needs: impl, utest
+
 ### Backup
 `dsn~backup~1`
 

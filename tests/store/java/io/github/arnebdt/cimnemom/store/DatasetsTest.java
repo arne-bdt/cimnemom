@@ -35,7 +35,7 @@ class DatasetsTest {
     private final MemoryEventLogs logs = new MemoryEventLogs();
 
     private Datasets server(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null, null));
     }
 
     // [utest->dsn~datasets~5]
@@ -278,7 +278,7 @@ class DatasetsTest {
     }
 
     private static Datasets server(EventLogs logs, Clock clock) {
-        return new Datasets(logs, clock, new StoreSettings(null, null, null, Duration.ofHours(2), Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null));
+        return new Datasets(logs, clock, new StoreSettings(null, null, null, Duration.ofHours(2), Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null, null));
     }
 
     /** The server reads the complete history for each try. Thus the requests of the users must not start one each time. */

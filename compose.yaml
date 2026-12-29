@@ -1,14 +1,19 @@
 # The complete system on one computer. Write a password into the file secrets/database-password before the first start.
 name: cimnemom
 
+# The variables in this file have a default. Write other values into the file .env. The page docs/server-settings.md contains them.
+# [impl->dsn~container-limits~1]
+
 x-service: &service
   restart: unless-stopped
   read_only: true
   # The compression library unpacks its native code into this directory.
-  tmpfs: ["/tmp:exec,size=256m"]
+  tmpfs: ["/tmp:exec,size=${SERVICE_TMP_SIZE:-256m}"]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-  stop_grace_period: 40s
+  stop_grace_period: ${SERVICE_STOP_TIME:-40s}
+  # Docker reports a problem only if a service is not ready after this time.
+  healthcheck: {start_period: "${START_PERIOD:-60s}"}
   # The files of the administrator with the settings, for example store.properties. The folder can be empty.
   # [impl->dsn~settings~2]
   volumes: ["${CIMNEMOM_CONFIG:-./config}:/app/config:ro"]
@@ -27,20 +32,31 @@ services:
     command: ["-c", "config_file=/etc/cimnemom/postgresql.conf"]
     volumes: ["database:/var/lib/postgresql", "./src/database/postgresql.conf:/etc/cimnemom/postgresql.conf:ro", "${CIMNEMOM_CONFIG:-./config}:/config:ro"]
     networks: [internal]
+    # PostgreSQL uses it for queries with more than one process.
+    shm_size: ${DATABASE_SHM_SIZE:-64m}
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "cimnemom", "-h", "127.0.0.1"]
       interval: 5s
-      start_period: 60s
+      # After an interruption, PostgreSQL first reads its log of changes.
+      start_period: ${DATABASE_START_PERIOD:-10m}
       start_interval: 1s
 
   store:
     <<: *service
     build: {context: ., target: store}
     image: cimnemom-store
-    # At a stop, the store saves the imports that are only in its memory. Its own limit is store.stop-timeout.
+    # 0 is no limit for the container. Java uses a part of this memory, or of the memory of the computer.
+    mem_limit: ${STORE_MEMORY:-0}
+    cpus: ${STORE_PROCESSORS:-0}
+    # The store reads all loaded branches before it is ready.
+    healthcheck: {start_period: "${STORE_START_PERIOD:-10m}"}
+    # At a stop, the store saves the imports that are only in its memory. Its own limit is STORE_STOP_TIMEOUT, which must be shorter.
     # [impl->dsn~background-saving~2]
-    stop_grace_period: 150s
+    stop_grace_period: ${STORE_STOP_TIME:-150s}
     environment:
+      STORE_STOP_TIMEOUT:
+      STORE_STOP_TIME: ${STORE_STOP_TIME:-150s}
+      JDK_JAVA_OPTIONS: ${STORE_JAVA_MEMORY:+-XX:MaxRAMPercentage=${STORE_JAVA_MEMORY}}
       STORE_DATABASE_URL: jdbc:postgresql://database/cimnemom
       STORE_DATABASE_USER: cimnemom
       ACCESS_ALLOWED_HOSTS: store
@@ -59,7 +75,10 @@ services:
     <<: *service
     build: {context: ., target: nmm}
     image: cimnemom-nmm
+    mem_limit: ${NMM_MEMORY:-0}
+    cpus: ${NMM_PROCESSORS:-0}
     environment:
+      JDK_JAVA_OPTIONS: ${NMM_JAVA_MEMORY:+-XX:MaxRAMPercentage=${NMM_JAVA_MEMORY}}
       NMM_STORE_URL: http://store:8081
       NMM_DATABASE_URL: jdbc:postgresql://database/cimnemom
       NMM_DATABASE_USER: cimnemom
@@ -87,7 +106,10 @@ services:
     <<: *service
     build: {context: ., target: powsybl}
     image: cimnemom-powsybl
+    mem_limit: ${POWSYBL_MEMORY:-0}
+    cpus: ${POWSYBL_PROCESSORS:-0}
     environment:
+      JDK_JAVA_OPTIONS: ${POWSYBL_JAVA_MEMORY:+-XX:MaxRAMPercentage=${POWSYBL_JAVA_MEMORY}}
       POWSYBL_NMM_URL: http://nmm:8080
       ACCESS_ALLOWED_HOSTS: powsybl
     networks: [modules]

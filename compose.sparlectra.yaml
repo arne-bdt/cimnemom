@@ -7,10 +7,15 @@ services:
     extends: {file: compose.yaml, service: powsybl}
     build: {context: ., target: sparlectra}
     image: cimnemom-sparlectra
+    mem_limit: ${SPARLECTRA_MEMORY:-0}
+    cpus: ${SPARLECTRA_PROCESSORS:-0}
     environment: !override
       SPARLECTRA_NMM_URL: http://nmm:8080
       # The value comes from the shell. Without it, the module uses a third of the processors.
       SPARLECTRA_CALCULATIONS:
+      # The threads of Julia, and its part of the memory. The defaults are "auto" and 60 %.
+      SPARLECTRA_THREADS:
+      SPARLECTRA_JULIA_MEMORY:
 
   powsybl:
     environment:

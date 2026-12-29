@@ -44,6 +44,22 @@ class ServerSettings(unittest.TestCase):
         missing = {name for name in names if name not in rows and re.sub(r"^\w+\.database\.", "*.database.", name) not in rows}
         self.assertEqual(set(), missing)
 
+    # [utest->dsn~container-limits~1]
+    def test_page_contains_each_variable_of_the_containers(self):
+        page = (ROOT / "docs/server-settings.md").read_text(encoding="utf-8")
+        files = [*ROOT.glob("compose*.yaml"), ROOT / "src/demo/compose.yaml", ROOT / "Dockerfile"]
+        names = {name for file in files for name in re.findall(r"\$\{((?:STORE|NMM|POWSYBL|SPARLECTRA|SERVICE|DATABASE|LOGIN|PROXY|DEMO)_\w+|START_PERIOD)", file.read_text(encoding="utf-8"))}
+        self.assertGreater(len(names), 20)
+        self.assertEqual(set(), {name for name in names if f"`{name}`" not in page})
+
+    # [utest->dsn~container-limits~1]
+    def test_compose_files_have_no_fixed_limit(self):
+        """A limit in these files has a variable, so that an update of cimnemom does not replace the value of the administrator."""
+        limit = re.compile(r"\b(mem_limit|cpus|shm_size|stop_grace_period|start_period)\b[\"']?: *[\"']?(?!\$\{)[^\"'\s{]|size=(?!\$\{)\d")
+        for file in [*ROOT.glob("compose*.yaml"), ROOT / "src/demo/compose.yaml"]:
+            for line in file.read_text(encoding="utf-8").splitlines():
+                self.assertIsNone(limit.search(line), f"{file.name}: {line}")
+
 
 if __name__ == "__main__":
     unittest.main()

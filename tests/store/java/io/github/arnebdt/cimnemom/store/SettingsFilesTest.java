@@ -82,5 +82,7 @@ class SettingsFilesTest {
     void theLogTellsThatTwoSettingsDoNotAgree() throws Exception {
         assertThat(start(Map.of("common.properties", "access.max-update-size=200MB\n"), Map.of())).contains(STARTED)
                 .contains("The setting server.tomcat.max-swallow-size is smaller than access.max-update-size.");
+        var small = start(Map.of("store.properties", "store.unsaved-limit=100MB\nwork.result-memory=80MB\nstore.stop-timeout=150s\n"), Map.of("STORE_STOP_TIME", "150s"));
+        assertThat(small).contains(STARTED).contains("have a sum of 180MB").contains("store.stop-timeout is not shorter than store.stop-time");
     }
 }

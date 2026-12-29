@@ -137,7 +137,9 @@ USER 10001:10001
 EXPOSE 8083
 # The image has no program for HTTP requests.
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && read -r line <&3 && [[ $line == *' 200 '* ]]"]
-ENTRYPOINT ["julia", "--startup-file=no", "--project=/app", "--threads=auto,1", "--heap-size-hint=60%", "-m", "CimnemomSparlectra"]
+# Julia itself reads no variable for its memory.
+# [impl->dsn~container-limits~1]
+ENTRYPOINT ["bash", "-c", "exec julia --startup-file=no --project=/app --threads=${SPARLECTRA_THREADS:-auto},1 --heap-size-hint=${SPARLECTRA_JULIA_MEMORY:-60}% -m CimnemomSparlectra"]
 
 FROM base AS nmm
 LABEL org.opencontainers.image.title="cimnemom-nmm" \

@@ -24,6 +24,7 @@ import org.springframework.util.unit.DataSize;
  * @param maxQueries      the number of queries, updates and validations at the same time
  * @param unsavedLimit    the memory for the commits of all datasets that the store saves in the background, or null for one quarter of the Java memory
  * @param stopTimeout     the time to save these commits at the stop of the store
+ * @param stopTime        the time that the platform permits for the stop, or null. The file compose.yaml supplies it.
  * @param clientSecret    the secret that a client needs, or null if the store accepts all requests
  */
 @ConfigurationProperties("store")
@@ -38,6 +39,7 @@ public record StoreSettings(
         @DefaultValue("32") int maxQueries,
         DataSize unsavedLimit,
         @DefaultValue("2m") Duration stopTimeout,
+        Duration stopTime,
         String clientSecret) implements Compared {
 
     private static final Duration LONGEST_RETENTION = Duration.ofDays(3650);
@@ -53,6 +55,14 @@ public record StoreSettings(
         Range.number("store.max-queries", maxQueries, 1, Range.MANY);
         unsavedLimit = unsavedLimit == null ? Range.partOfJavaMemory(4) : Range.size("store.unsaved-limit", unsavedLimit, Range.BYTE, Range.javaMemory());
         Range.time("store.stop-timeout", stopTimeout, Duration.ZERO, Range.DAY);
+        Range.time("store.stop-time", stopTime, Range.SHORT, Range.DAY);
+    }
+
+    // [impl->dsn~container-limits~1]
+    @Override
+    public List<String> disagreements() {
+        return stopTime == null || stopTimeout.compareTo(stopTime) < 0 ? List.of()
+                : List.of("The setting store.stop-timeout is not shorter than store.stop-time. Then the platform can stop the store before it saved all imports.");
     }
 
     @Override
