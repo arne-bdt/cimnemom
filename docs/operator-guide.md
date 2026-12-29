@@ -19,6 +19,8 @@ Set these environment variables for the services in `compose.yaml`.
 | `STORE_FILES_DIRECTORY` | store | A directory for large graphs that are not in the memory of the store. Each store needs its own directory. The data in it is a copy of the data in the database, thus protect it equally. | all graphs in memory, but `compose.yaml` sets it |
 | `STORE_FILES_LIMIT` | store | The maximum size of this directory. One SV graph with 180,000 triples needs approximately 8 MB. | `20GB` |
 | `STORE_FILES_GRAPHS` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |
+| `STORE_UNSAVED_LIMIT` | store | The memory for the imports that the store [saves in the background](design/versions.md#save-in-the-background) | a quarter of the Java memory |
+| `STORE_STOP_TIMEOUT` | store | The time to save these imports before a stop. The container needs a longer limit for its stop. In `compose.yaml`, this is `stop_grace_period`. | `2m` |
 | `NMM_DATABASE_URL` | NMM service | The JDBC address of the database. `memory:` keeps no data. | none |
 | `NMM_STORE_URL` | NMM service | The address of the store | `http://localhost:8081` |
 | `NMM_STORE_TIMEOUT` | NMM service | The time limit for an answer of the store | `5m` |
@@ -330,6 +332,7 @@ docker stats --no-stream
 |---|---|---|
 | A service is not ready | `readiness`, or `docker compose ps` | Read the log with `docker compose logs`. Frequently, the database does not answer |
 | Memory of the store | `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with the id `G1 Old Gen`. With less than 2 GB for the container, the id is `Tenured Gen`. | If it stays above 70 % for some hours, [unload data](#delete-data-that-you-do-not-need) or give more memory |
+| Imports that the database does not contain | `cimnemom_commits_unsaved` and `cimnemom_commits_unsaved_age_seconds` of the store | If the age is more than some minutes, the database does not answer or its disk is full. A restart of the store then deletes these imports |
 | Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
 | Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
 | Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |

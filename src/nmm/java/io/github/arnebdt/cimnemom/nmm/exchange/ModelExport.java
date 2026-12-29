@@ -13,6 +13,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.OrderedTasks;
@@ -42,7 +43,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Writes the models of a context as CIMXML for other systems. */
-// [impl->dsn~cimxml-interface~13]
+// [impl->dsn~cimxml-interface~14]
 @Component
 public class ModelExport {
 
@@ -53,6 +54,7 @@ public class ModelExport {
 
     private final Users users;
     private final StoreClient store;
+    private final SavingImports imports;
     private final SchemaCache schemas;
     private final WorkingDataCache workingData;
     private final Contexts contexts;
@@ -60,7 +62,9 @@ public class ModelExport {
     private final ExchangeLog log;
     private final InternalData internal;
 
-    public ModelExport(StoreClient store, SchemaCache schemas, WorkingDataCache workingData, Contexts contexts, Exporter exporter, ExchangeLog log, Users users, InternalData internal) {
+    public ModelExport(StoreClient store, SchemaCache schemas, WorkingDataCache workingData, Contexts contexts, Exporter exporter, ExchangeLog log, Users users, InternalData internal,
+                       SavingImports imports) {
+        this.imports = imports;
         this.internal = internal;
         this.log = log;
         this.users = users;
@@ -118,6 +122,7 @@ public class ModelExport {
     public Prepared scenario(String dataset, Selector selector, Differences differences, Set<String> selected, Exchange record) {
         var access = internal.access(dataset, selected);
         var commit = store.resolve(dataset, selector);
+        imports.requireSaved(commit);
         record.commit = commit;
         var scenario = Scenario.of(dataset, store.graphOrEmpty(dataset, commit, Scenario.GRAPH));
         var exported = internal.of(dataset, contexts.period(dataset, selector, commit, List.of(), scenario.start(), scenario.end()), selected);
@@ -146,6 +151,7 @@ public class ModelExport {
             throw new VersionException(Code.INVALID, "The parameter until needs an earlier scenarioTime, and it does not operate with start, version or model.");
         }
         var commit = store.resolve(dataset, request.selector());
+        imports.requireSaved(commit);
         record.commit = commit;
         var access = internal.access(dataset, content.internal());
         var exported = internal.of(dataset, contexts.period(dataset, request.selector(), commit, request.authorities(), request.scenarioTime(), until.plusMillis(1)), content.internal());
@@ -170,6 +176,7 @@ public class ModelExport {
     public Prepared context(String dataset, ContextRequest request, List<String> graphs, Content content, Exchange record) {
         internal.access(dataset, content.internal());
         var all = contexts.resolve(dataset, request);
+        imports.requireSaved(all.commit());
         record.commit = all.commit();
         if (all.chosen().isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "The context contains no models.");

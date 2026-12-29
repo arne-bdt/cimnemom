@@ -315,11 +315,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~13`
+`dsn~cimxml-interface~14`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. If only the import of older models succeeds, the response contains the last commit beside the branch.
+`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). If only the import of older models succeeds, the response contains the last commit beside the branch.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
 
@@ -463,7 +463,7 @@ Needs: impl, utest
 ### Save an Import in the Background
 `dsn~import-saving~1`
 
-Status: proposed
+Status: approved
 
 The decision is in [ADR 33](../adr/0033-save-imports-in-the-background.md). With the parameter `save=background`, `POST /{dataset}/cimxml` answers with the status 202 when the data is readable. The header `Location` contains the address of the [state](versions.md#state-of-a-save). Without the parameter, nothing changes: the status 201 comes after the save, and nobody sees the data before.
 
@@ -472,6 +472,8 @@ The service waits for the database and answers with 201 in these cases, also wit
 - The branch has a [mandatory rule set](validation.md#validation-before-an-action).
 - The import is into a [temporary branch](versions.md#temporary-branches). Then nothing changes.
 - The import contains versions that go [beside the branch](#commits-of-an-import). After a restart, the service finds only the commit on the branch, and not these versions.
+
+If the files change nothing, the service waits for the save of the present data. Then the status is 204, as without the parameter.
 
 The sequence of the steps is:
 
@@ -500,11 +502,20 @@ Covers:
 Needs: impl, utest
 
 ### Exchange Log
-`dsn~exchange-log~3`
+`dsn~exchange-log~4`
 
 Status: approved
 
-The table `exchange` of the NMM service contains one row for each import and export, with the receiver if the user named it. `GET /{dataset}/cimxml/log` returns the newest entries. Each entry has a number, and a later entry has a higher number. If the service cannot write the row, it writes an error to its own log, but the import or export stays successful.
+The table `exchange` of the NMM service contains one row for each import and export, with the receiver if the user named it. `GET /{dataset}/cimxml/log` returns the newest entries. Each entry has a number, and a later entry has a higher number. The result of an entry is one of these:
+
+| Result | Meaning |
+|---|---|
+| `DONE` | The import or export is complete |
+| `NO_CHANGE` | The import changed nothing |
+| `FAILED` | The entry contains the reason |
+| `SAVING` | The database does not contain the import now. The result changes later |
+
+If the service cannot write the row, it writes an error to its own log, but the import or export stays successful. An import [in the background](#save-an-import-in-the-background) needs its row before the commit. Thus it fails without the row. An entry with the result `SAVING` cannot be the base of an export.
 
 Covers:
 - `req~exchange-log~1`

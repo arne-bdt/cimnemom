@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.Quad;
@@ -407,7 +408,7 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         @Override
-        public void append(long number, List<Entry> entries, Collection<UUID> deleted, Operation operation) {
+        public void append(LongSupplier number, List<Entry> entries, Collection<UUID> deleted, Operation operation) {
             var deltas = new HashMap<Event, Map<Node, Encoded>>();
             for (var entry : entries) {
                 if (entry.event().commit() != null) {
@@ -417,18 +418,21 @@ public final class PostgresEventLogs implements EventLogs {
             var created = entries.stream().flatMap(entry -> entry.created().values().stream()).map(GraphState::content).toList();
             boolean hasCopies = entries.stream().anyMatch(entry -> !entry.copies().isEmpty());
             try {
-                contents.write(created, !hasCopies && deleted.isEmpty(), (connection, ids) -> {
-                    long next = number;
-                    for (var entry : entries) {
-                        append(connection, next++, entry, deltas.getOrDefault(entry.event(), Map.of()), ids);
-                    }
-                    if (!deleted.isEmpty()) {
-                        deleteCommits(connection, "dataset = ? AND commit = ANY (?)", dataset, connection.createArrayOf("uuid", deleted.toArray()));
-                    }
-                    if (operation != null) {
-                        // This is the last statement, thus a newer attempt does not wait for a large commit.
-                        complete(connection, operation, entries.getLast().event().target());
-                    }
+                contents.write(created, !hasCopies && deleted.isEmpty(), () -> {
+                    long first = number.getAsLong();
+                    return (connection, ids) -> {
+                        long next = first;
+                        for (var entry : entries) {
+                            append(connection, next++, entry, deltas.getOrDefault(entry.event(), Map.of()), ids);
+                        }
+                        if (!deleted.isEmpty()) {
+                            deleteCommits(connection, "dataset = ? AND commit = ANY (?)", dataset, connection.createArrayOf("uuid", deleted.toArray()));
+                        }
+                        if (operation != null) {
+                            // This is the last statement, thus a newer attempt does not wait for a large commit.
+                            complete(connection, operation, entries.getLast().event().target());
+                        }
+                    };
                 });
             } catch (DatabaseException e) {
                 if (e.isReference() && hasCopies) {
@@ -626,7 +630,7 @@ public final class PostgresEventLogs implements EventLogs {
         // [impl->dsn~snapshots~3]
         @Override
         public void writeSnapshot(UUID commit, Node name, GraphState state) {
-            contents.write(List.of(state.content()), true, (connection, ids) -> execute(connection,
+            contents.write(List.of(state.content()), true, () -> (connection, ids) -> execute(connection,
                     "INSERT INTO snapshot (content, dataset, commit, graph) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", ids.get(state.content()), dataset, commit, name(name)));
         }
     }

@@ -172,7 +172,7 @@ Needs: dsn
 ### Save an Import in the Background
 `req~background-import~1`
 
-Status: proposed
+Status: approved
 
 A client must be able to select that the server saves an import in the background. Then all users can read the data before it is in the database. Without this selection, the server must answer only after it saved the data.
 
@@ -188,7 +188,7 @@ Needs: dsn
 ### Interrupted Import
 `req~interrupted-import~1`
 
-Status: proposed
+Status: approved
 
 If the server stops before it saved an import, no part of this import can be in the data after the restart. The server must tell the author which import to repeat.
 

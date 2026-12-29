@@ -14,6 +14,7 @@ import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -68,6 +69,7 @@ class ValidationController {
     private final Users users;
     private final Contexts contexts;
     private final StoreClient store;
+    private final SavingImports imports;
     private final ModelChanges changes;
     private final ProfileCache profiles;
     private final Validations validations;
@@ -75,7 +77,8 @@ class ValidationController {
     private final long maxBytes;
 
     ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, NmmSettings settings, Users users,
-                         Contexts contexts) {
+                         Contexts contexts, SavingImports imports) {
+        this.imports = imports;
         this.users = users;
         this.contexts = contexts;
         this.store = store;
@@ -220,6 +223,7 @@ class ValidationController {
             throw new VersionException(Code.INVALID, "A validation supports only the parameters mas and scenarioTime.");
         }
         var commit = store.resolve(dataset, version.selector());
+        imports.requireSaved(commit);
         // The background knows no user. Thus examine here if the user can read data of this context.
         // If the data has only one time, the report tells it.
         var time = contexts.resolve(dataset, context).scenarioTime();

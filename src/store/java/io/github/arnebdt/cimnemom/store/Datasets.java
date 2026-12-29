@@ -51,6 +51,9 @@ public class Datasets {
     private static final int MAX_ATTEMPTS = 3;
     /** A client must not use the name of an operation later. Thus this time only limits the size of the table. */
     private static final Duration OPERATIONS = Duration.ofDays(365);
+    /** The longest time to wait for other changes of the dataset. */
+    private static final Duration PATIENCE = Duration.ofMinutes(1);
+    private static final Duration TIME_BEFORE_NEXT_SAVE = Duration.ofSeconds(1);
 
     private static final class Open {
         private final VersionStore store;
@@ -64,6 +67,7 @@ public class Datasets {
     private final EventLogs logs;
     private final Clock clock;
     private final StoreSettings settings;
+    private final SaveLimit limit;
     private final ConcurrentSkipListMap<String, Open> stores = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
     /** Only the locks that a thread uses. */
     private final ConcurrentHashMap<String, Lock> locks = new ConcurrentHashMap<>();
@@ -74,6 +78,7 @@ public class Datasets {
         this.logs = logs;
         this.clock = clock;
         this.settings = settings;
+        this.limit = new SaveLimit(settings.unsavedLimit() == null ? Runtime.getRuntime().maxMemory() / 4 : settings.unsavedLimit().toBytes());
     }
 
     /** The lock of one dataset, and the number of the threads that use it or wait for it. */
@@ -119,7 +124,7 @@ public class Datasets {
 
     private Open open(String name, EventLog log) {
         try {
-            var open = new Open(new VersionStore(log, clock, settings.vocabulary()));
+            var open = new Open(new VersionStore(log, clock, settings.vocabulary(), PATIENCE, limit, TIME_BEFORE_NEXT_SAVE));
             stores.put(name, open);
             damaged.remove(name);
             return open;
@@ -149,6 +154,7 @@ public class Datasets {
                 // A different server deleted the dataset, or this server opened it a moment ago.
                 if (logs.newest(List.of(open.store.log())).isEmpty()) {
                     stores.remove(name, open);
+                    open.store.close();
                 }
                 return;
             }
@@ -157,7 +163,7 @@ public class Datasets {
             }
             open.store.load(find(loaded, name));
             open.store.discardUnused(settings.temporaryBranchTimeout());
-            if (open.store.loaded().isEmpty() && !open.store.hasTemporaryBranches() && System.nanoTime() - open.lastUse >= TIME_BEFORE_CLOSE.toNanos()) {
+            if (open.store.loaded().isEmpty() && !open.store.hasTemporaryBranches() && open.store.saves().size() == 0 && System.nanoTime() - open.lastUse >= TIME_BEFORE_CLOSE.toNanos()) {
                 stores.remove(name, open);
             }
         }));
@@ -279,7 +285,40 @@ public class Datasets {
                 throw new VersionException(Code.NOT_FOUND, "There is no dataset " + name);
             }
             damaged.remove(name);
-            return stores.remove(name);
+            var open = stores.remove(name);
+            if (open != null) {
+                // Not before the deletion. If the deletion fails, the imports must stay.
+                open.store.close();
+            }
+            return open;
+        });
+    }
+
+    /** The number of the commits that the database does not contain. */
+    // [impl->dsn~background-saving~1]
+    int unsaved() {
+        return stores.values().stream().mapToInt(open -> open.store.saves().size()).sum();
+    }
+
+    /** The age of the oldest one of these commits in seconds, or zero. */
+    // [impl->dsn~background-saving~1]
+    double unsavedAge() {
+        return stores.values().stream().map(open -> open.store.saves().age()).max(Duration::compareTo).orElse(Duration.ZERO).toMillis() / 1000.0;
+    }
+
+    /** Save all commits before the process ends. */
+    // [impl->dsn~background-saving~1]
+    void stop() {
+        var end = Instant.now().plus(settings.stopTimeout());
+        stores.forEach((name, open) -> {
+            int number = open.store.saves().size();
+            if (number > 0) {
+                LOG.info("The server saves {} commits of the dataset {} before it stops.", number, name);
+            }
+            var lost = open.store.saves().stop(end);
+            if (!lost.isEmpty()) {
+                LOG.error("The server stops, and the database does not contain these commits of the dataset {}: {}", name, lost);
+            }
         });
     }
 }

@@ -35,6 +35,10 @@ public final class GraphTasks {
     /** These threads only wait for answers. */
     private static final Executor READERS = Executors.newVirtualThreadPerTaskExecutor();
 
+    /** The save in the background must leave processors for the requests. */
+    private static final ForkJoinPool BACKGROUND = new ForkJoinPool(Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8), GraphTasks::thread, null, false);
+    private static final ThreadLocal<Boolean> IS_BACKGROUND = ThreadLocal.withInitial(() -> false);
+
     private GraphTasks() {
     }
 
@@ -43,6 +47,21 @@ public final class GraphTasks {
         // The default is the class loader of the system. It does not find the libraries in the JAR file of a service.
         thread.setContextClassLoader(GraphTasks.class.getClassLoader());
         return thread;
+    }
+
+    /** Do some work with a maximum of half of the processors. */
+    // [impl->dsn~background-saving~1]
+    public static void inBackground(Runnable work) {
+        IS_BACKGROUND.set(true);
+        try {
+            work.run();
+        } finally {
+            IS_BACKGROUND.remove();
+        }
+    }
+
+    private static ForkJoinPool threads() {
+        return IS_BACKGROUND.get() || ForkJoinTask.getPool() == BACKGROUND ? BACKGROUND : THREADS;
     }
 
     /** Do the work for each item. If one or more items fail, the method throws the first exception after all work stops. */
@@ -63,7 +82,7 @@ public final class GraphTasks {
         })).toList();
         // A thread that waits for its tasks also does their work. Thus the threads cannot block each other.
         Runnable all = () -> ForkJoinTask.invokeAll(tasks);
-        THREADS.invoke(ForkJoinTask.adapt(all));
+        threads().invoke(ForkJoinTask.adapt(all));
         if (failure.get() != null) {
             throw failure.get();
         }

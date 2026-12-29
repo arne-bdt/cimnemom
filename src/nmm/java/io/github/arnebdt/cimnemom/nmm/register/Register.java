@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -157,34 +158,39 @@ public interface Register {
 
         @Override
         public void delete(String dataset, Collection<UUID> commits) {
-            database.write(connection -> {
-                try (var statement = connection.prepareStatement("DELETE FROM model WHERE dataset = ? AND revision = ANY(?)")) {
-                    statement.setString(1, dataset.toLowerCase(Locale.ROOT));
-                    statement.setArray(2, connection.createArrayOf("uuid", commits.toArray()));
-                    return statement.executeUpdate();
-                }
-            });
+            database.write(connection -> delete(connection, dataset, commits));
+        }
+
+        static int delete(Connection connection, String dataset, Collection<UUID> commits) throws SQLException {
+            try (var statement = connection.prepareStatement("DELETE FROM model WHERE dataset = ? AND revision = ANY(?)")) {
+                statement.setString(1, dataset.toLowerCase(Locale.ROOT));
+                statement.setArray(2, connection.createArrayOf("uuid", commits.toArray()));
+                return statement.executeUpdate();
+            }
         }
 
         @Override
         public void add(String dataset, List<Entry> entries) {
-            database.write(connection -> {
-                try (var statement = connection.prepareStatement("INSERT INTO model (dataset, model, graph, revision, version, time, type, header) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dataset, model) DO NOTHING")) {
-                    for (var entry : entries) {
-                        statement.setString(1, dataset.toLowerCase(Locale.ROOT));
-                        statement.setString(2, entry.model());
-                        statement.setString(3, entry.graph());
-                        statement.setObject(4, entry.revision());
-                        statement.setString(5, entry.version());
-                        statement.setObject(6, entry.time().atOffset(ZoneOffset.UTC));
-                        statement.setString(7, entry.type().name());
-                        statement.setString(8, entry.header());
-                        statement.executeUpdate();
-                    }
-                    return null;
+            database.write(connection -> insert(connection, dataset, entries));
+        }
+
+        static int insert(Connection connection, String dataset, List<Entry> entries) throws SQLException {
+            int count = 0;
+            try (var statement = connection.prepareStatement("INSERT INTO model (dataset, model, graph, revision, version, time, type, header) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dataset, model) DO NOTHING")) {
+                for (var entry : entries) {
+                    statement.setString(1, dataset.toLowerCase(Locale.ROOT));
+                    statement.setString(2, entry.model());
+                    statement.setString(3, entry.graph());
+                    statement.setObject(4, entry.revision());
+                    statement.setString(5, entry.version());
+                    statement.setObject(6, entry.time().atOffset(ZoneOffset.UTC));
+                    statement.setString(7, entry.type().name());
+                    statement.setString(8, entry.header());
+                    count += statement.executeUpdate();
                 }
-            });
+            }
+            return count;
         }
 
         @Override

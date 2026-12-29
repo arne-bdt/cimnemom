@@ -148,13 +148,17 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
 
     /** Send the new commit, or no content if the change had no effect. */
     void send(HttpServletRequest request, HttpServletResponse response, VersionStore store, Optional<Commit> commit) throws IOException {
+        send(request, response, store, commit, HttpServletResponse.SC_CREATED);
+    }
+
+    void send(HttpServletRequest request, HttpServletResponse response, VersionStore store, Optional<Commit> commit, int status) throws IOException {
         response.setHeader(HttpHeaders.ETAG, etag(commit.orElseGet(() -> store.resolve(selector))));
         if (commit.isEmpty()) {
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
             return;
         }
-        response.setStatus(HttpServletResponse.SC_CREATED);
-        response.setHeader(HttpHeaders.LOCATION, uri(dataset, commit.get()).toString());
+        response.setStatus(status);
+        response.setHeader(HttpHeaders.LOCATION, uri(dataset, commit.get()) + (status == HttpServletResponse.SC_ACCEPTED ? "/saving" : ""));
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.getOutputStream().write(JSON.writeValueAsBytes(access(request).visible(commit.get())));
     }

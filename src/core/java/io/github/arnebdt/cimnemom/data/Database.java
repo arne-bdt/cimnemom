@@ -42,6 +42,16 @@ public final class Database implements AutoCloseable {
             return "23503".equals(((SQLException) getCause()).getSQLState());
         }
 
+        /**
+         * The database does not answer, or it has no free space or connections. This is not an error of the data, thus the same action can succeed
+         * later.
+         */
+        // [impl->dsn~background-saving~1]
+        public boolean isUnavailable() {
+            var state = ((SQLException) getCause()).getSQLState();
+            return state == null || state.startsWith("08") || state.startsWith("53") || state.startsWith("57P");
+        }
+
         /** The other process was faster, or the name exists. */
         public boolean isDuplicate() {
             return "23505".equals(((SQLException) getCause()).getSQLState());

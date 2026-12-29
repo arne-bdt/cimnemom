@@ -24,17 +24,18 @@ class PackagesTest {
             Map.entry("settings", List.of()),
             Map.entry("store", List.of("config")),
             Map.entry("register", List.of("model")),
+            Map.entry("saving", List.of("register", "store")),
             Map.entry("access", List.of("config", "model", "store")),
             Map.entry("cache", List.of("model", "store")),
-            Map.entry("calculation", List.of("access", "config", "store")),
+            Map.entry("calculation", List.of("access", "config", "saving", "store")),
             Map.entry("context", List.of("access", "cache", "config", "model", "register", "store")),
             Map.entry("validation", List.of("cache", "config", "context", "model", "store")),
-            Map.entry("change", List.of("access", "cache", "context", "model", "store", "validation")),
-            Map.entry("scenario", List.of("access", "cache", "calculation", "change", "context", "model", "register", "store", "validation")),
-            Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "scenario", "store", "validation")),
-            Map.entry("project", List.of("access", "cache", "change", "config", "context", "model", "store", "validation")),
-            Map.entry("exchange", List.of("access", "cache", "change", "context", "model", "register", "store")),
-            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "exchange", "model", "project", "register", "scenario", "settings", "store", "validation", "workflow")));
+            Map.entry("change", List.of("access", "cache", "context", "model", "saving", "store", "validation")),
+            Map.entry("scenario", List.of("access", "cache", "calculation", "change", "context", "model", "register", "saving", "store", "validation")),
+            Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "saving", "scenario", "store", "validation")),
+            Map.entry("project", List.of("access", "cache", "change", "config", "context", "model", "saving", "store", "validation")),
+            Map.entry("exchange", List.of("access", "cache", "change", "context", "model", "register", "saving", "store")),
+            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "exchange", "model", "project", "register", "saving", "scenario", "settings", "store", "validation", "workflow")));
 
     @Test
     void eachPackageUsesOnlyTheLayersBelow() throws IOException {

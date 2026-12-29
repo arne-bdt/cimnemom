@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.change.ChangeSet.Entry;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSet.Status;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.MergeRequest;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Merged;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -39,8 +40,10 @@ public class ChangeSets {
     private final StoreClient store;
     private final Users users;
     private final BranchGuard guard;
+    private final SavingImports imports;
 
-    public ChangeSets(ChangeSetLog log, ModelChanges changes, StoreClient store, Users users, BranchGuard guard) {
+    public ChangeSets(ChangeSetLog log, ModelChanges changes, StoreClient store, Users users, BranchGuard guard, SavingImports imports) {
+        this.imports = imports;
         this.guard = guard;
         this.log = log;
         this.changes = changes;
@@ -64,6 +67,9 @@ public class ChangeSets {
         }
         var commit = store.head(dataset, request.branch());
         store.head(dataset, into);
+        if (status == Status.IN_REVIEW) {
+            imports.requireSaved(commit);
+        }
         var now = Instant.now();
         var set = ChangeSet.of(Uuid7.create(now), request.branch(), into,
                 new Entry(now, author, title, status, status == Status.IN_REVIEW ? commit : null, text(request.comment(), "comment", MAX_COMMENT)));
@@ -116,6 +122,9 @@ public class ChangeSets {
             users.requireMerge(dataset, set.into());
         } else if (step.status() != null) {
             commit = store.head(dataset, set.branch());
+            if (step.status() == Status.IN_REVIEW) {
+                imports.requireSaved(commit);
+            }
         }
         var entry = new Entry(Instant.now(), author(headers), title, step.status(), step.status() == Status.IN_REVIEW ? commit : null, comment);
         return log.update(dataset, id, current -> {
@@ -145,6 +154,7 @@ public class ChangeSets {
             throw new VersionException(Code.INVALID, "An approval needs the member commit with the version that you read.");
         }
         users.requireMerge(dataset, set.into());
+        imports.requireSaved(commit);
         if (!store.head(dataset, set.branch()).equals(commit)) {
             throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + set.branch() + " has a new version. Read its changes before you approve them.");
         }

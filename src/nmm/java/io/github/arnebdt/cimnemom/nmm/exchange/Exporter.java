@@ -11,6 +11,7 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import java.time.Instant;
@@ -56,9 +57,11 @@ class Exporter {
 
     private final Register register;
     private final StoreClient store;
+    private final SavingImports imports;
     private final InternalProfiles internal;
 
-    Exporter(Register register, StoreClient store, InternalProfiles internal) {
+    Exporter(Register register, StoreClient store, InternalProfiles internal, SavingImports imports) {
+        this.imports = imports;
         this.internal = internal;
         this.register = register;
         this.store = store;
@@ -200,9 +203,13 @@ class Exporter {
         return models.entrySet().stream().filter(entry -> selected.contains(entry.getKey())).map(Map.Entry::getValue).toList();
     }
 
-    /** A temporary branch can disappear with its commits, for example when the store stops. The register then still contains its models. */
+    /**
+     * A temporary branch can disappear with its commits, for example when the store stops. The register then still contains its models. An unsaved
+     * import can also disappear.
+     */
+    // [impl->dsn~import-saving~1]
     private boolean exists(String dataset, Register.Entry entry) {
-        return store.contains(dataset, entry.revision(), entry.revision());
+        return !imports.isUnsaved(entry.revision()) && store.contains(dataset, entry.revision(), entry.revision());
     }
 
     /** All exchanged versions of some working data. */

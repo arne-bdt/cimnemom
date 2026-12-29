@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import org.apache.jena.graph.Node;
 
 /** The permanent storage of one dataset. The first event has the number 1. */
@@ -56,14 +57,15 @@ public interface EventLog {
     /**
      * Store events. A new branch must be in memory, and a deleted branch not. When this method returns, the events are permanent. After an exception, nothing changed.
      *
-     * @param number  the number of the first event
+     * @param number  gives the number of the first event. The log asks for it after the encoding of the data, directly before the transaction.
+     *                An exception stops the action.
      * @param deleted the commits whose changes and snapshots the server deletes
      * @param operation the operation that gets the target of the last event as its commit, or null
      * @throws OutdatedException    if an event with this number exists
      * @throws MissingCopyException if a graph for a copy is not in the database
      * @throws VersionException     if the operation has a newer attempt or a commit
      */
-    void append(long number, List<Entry> entries, Collection<UUID> deleted, Operation operation);
+    void append(LongSupplier number, List<Entry> entries, Collection<UUID> deleted, Operation operation);
 
     /** The branches that must be in memory. */
     // [impl->dsn~loaded-branches~2]

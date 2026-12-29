@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -66,11 +67,15 @@ abstract class ServerTestBase {
     }
 
     static ConfigurableApplicationContext startStore(String... settings) {
+        return startStore(StoreApplication.application(), settings);
+    }
+
+    static ConfigurableApplicationContext startStore(SpringApplicationBuilder application, String... settings) {
         // The store has no login. Only this process contains the libraries for the login of the other service.
         var excluded = Stream.of("SecurityAutoConfiguration", "UserDetailsServiceAutoConfiguration", "actuate.web.servlet.ManagementWebSecurityAutoConfiguration",
                         "web.servlet.SecurityFilterAutoConfiguration", "web.servlet.ServletWebSecurityAutoConfiguration")
                 .map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(","));
-        return StoreApplication.application().run(Stream.concat(Stream.of("--server.port=0", "--store.database.url=memory:", "--spring.autoconfigure.exclude=" + excluded),
+        return application.run(Stream.concat(Stream.of("--server.port=0", "--store.database.url=memory:", "--spring.autoconfigure.exclude=" + excluded),
                 Stream.of(settings)).toArray(String[]::new));
     }
 

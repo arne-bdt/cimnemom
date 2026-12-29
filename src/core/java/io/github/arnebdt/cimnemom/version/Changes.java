@@ -171,6 +171,13 @@ public final class Changes {
         return graphs.values().stream().mapToLong(GraphChange::size).sum() > 10_000;
     }
 
+    /** The number of statements that the changes keep in the memory. A new graph with a base needs only its differences. */
+    // [impl->dsn~background-saving~1]
+    public long statementsInMemory() {
+        return graphs.entrySet().stream().mapToLong(entry -> content(entry.getKey()).map(content -> content.isComplete() ? content.size() : content.differences())
+                .orElseGet(() -> entry.getValue().size())).sum();
+    }
+
     public boolean isEmpty() {
         return graphs.values().stream().allMatch(GraphChange::isEmpty);
     }

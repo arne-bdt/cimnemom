@@ -11,9 +11,11 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Answer;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient.SavingState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
@@ -42,8 +44,10 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.NodeFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -68,8 +72,13 @@ public class ModelChanges {
      *
      * @param branch the newest commit of the branch after the change
      * @param commit the new commit, or null if there is none
+     * @param isSaved false if the database does not contain the commit now
      */
-    public record Result(UUID branch, Commit commit) {
+    public record Result(UUID branch, Commit commit, boolean isSaved) {
+
+        public Result(UUID branch, Commit commit) {
+            this(branch, commit, true);
+        }
     }
 
     /** The result of a merge, in the same form as in the store. */
@@ -102,8 +111,10 @@ public class ModelChanges {
     private final Validations validations;
     private final BranchGuard guard;
     private final SchemaCache schemas;
+    private final SavingImports imports;
 
-    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard, SchemaCache schemas) {
+    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard, SchemaCache schemas, SavingImports imports) {
+        this.imports = imports;
         this.schemas = schemas;
         this.guard = guard;
         this.merges = merges;
@@ -223,15 +234,45 @@ public class ModelChanges {
         return commit(dataset, branch, head, info, changes, options, users.forChange(dataset, branch));
     }
 
+    /**
+     * Make a commit that the store saves in the background. If a rule set is mandatory for the branch, the result comes after the save.
+     *
+     * @param before the last step before the request to the store. It does not occur if a rule set is mandatory. After it, the caller must follow the save.
+     */
+    // [impl->dsn~import-saving~1]
+    public Result commitLater(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Runnable before) {
+        return commit(dataset, branch, head, info, changes, options, users.forChange(dataset, branch), before);
+    }
+
+    private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access) {
+        return commit(dataset, branch, head, info, changes, options, access, null);
+    }
+
+    /** An import in the background is permanent now. */
+    // [impl->dsn~import-saving~1]
+    @EventListener
+    void saved(SavingImports.Changed event) {
+        if (event.state() == SavingState.SAVED) {
+            var saving = event.saving();
+            validations.changed(saving.dataset(), saving.branch(), saving.before(), saving.commit(), triggers(saving.branch(), false), saving.author());
+        }
+    }
+
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
     // [impl->dsn~validation-gate~2]
-    private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access) {
+    private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access, Runnable before) {
         requireIndependent(dataset, head, changes);
         if (!options.isBeside()) {
             guard.beforeChange(dataset, branch);
         }
         var triggers = triggers(branch, options.isMerge());
         var required = options.isBeside() ? List.<RuleSets.RuleSet>of() : validations.required(dataset, head, changes, triggers);
+        if (before != null && required.isEmpty()) {
+            before.run();
+            try (var answer = store.commit(dataset, branch, head, info, changes, options.later(), access)) {
+                return new Result(answer.commit(), answer.json(Commit.class), answer.status() != HttpStatus.ACCEPTED.value());
+            }
+        }
         Result result;
         try (var answer = store.commit(dataset, branch, head, info, changes, required.isEmpty() ? options : options.beside(), access)) {
             result = new Result(answer.commit(), answer.status() == 201 ? answer.json(Commit.class) : null);
@@ -325,6 +366,9 @@ public class ModelChanges {
     /** Move a branch to a later commit after the validations that this branch needs. */
     private Merged advance(String dataset, String branch, UUID head, UUID to, HttpHeaders headers, Access access, Operation operation) {
         guard.beforeChange(dataset, branch);
+        // The validations refer to these commits.
+        imports.requireSaved(head);
+        imports.requireSaved(to);
         var author = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), "").author();
         var triggers = triggers(branch, true);
         var required = validations.required(dataset, head, to, triggers);
@@ -438,6 +482,7 @@ public class ModelChanges {
         var triggers = List.of(Trigger.BRANCH);
         var required = validations.required(dataset, from, triggers);
         if (!required.isEmpty()) {
+            imports.requireSaved(from);
             validations.require(dataset, branch.name(), null, from, required, triggers, author);
         }
         // The start can have a new commit after the validation.

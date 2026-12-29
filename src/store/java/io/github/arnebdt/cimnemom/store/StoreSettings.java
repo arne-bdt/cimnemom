@@ -19,6 +19,8 @@ import org.springframework.util.unit.DataSize;
  * @param vocabulary      the start of the names of the graphs with schemas
  * @param files           the files for large graphs
  * @param maxQueries      the number of queries, updates and validations at the same time
+ * @param unsavedLimit    the memory for the commits of all datasets that the store saves in the background, or null for one quarter of the Java memory
+ * @param stopTimeout     the time to save these commits at the stop of the store
  * @param clientSecret    the secret that a client needs, or null if the store accepts all requests
  */
 @ConfigurationProperties("store")
@@ -31,6 +33,8 @@ public record StoreSettings(
         @DefaultValue("cgmes:schema:") String vocabulary,
         @DefaultValue Files files,
         @DefaultValue("32") int maxQueries,
+        DataSize unsavedLimit,
+        @DefaultValue("2m") Duration stopTimeout,
         String clientSecret) {
 
     /**

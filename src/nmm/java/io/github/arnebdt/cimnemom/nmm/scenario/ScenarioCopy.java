@@ -17,6 +17,7 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -74,8 +75,10 @@ public class ScenarioCopy {
     private final Register register;
     private final SchemaCache schemas;
     private final Datasets datasets;
+    private final SavingImports imports;
 
-    ScenarioCopy(StoreClient store, Contexts contexts, Register register, SchemaCache schemas, Datasets datasets, Users users) {
+    ScenarioCopy(StoreClient store, Contexts contexts, Register register, SchemaCache schemas, Datasets datasets, Users users, SavingImports imports) {
+        this.imports = imports;
         this.users = users;
         this.datasets = datasets;
         this.store = store;
@@ -102,6 +105,7 @@ public class ScenarioCopy {
         }
         requireValues("mas", request.mas());
         requireValues("omit", request.omit());
+        imports.requireSaved(commit);
         var scenario = new Scenario(request.name(), dataset, commit, Part.parseTime(request.start()), Part.parseTime(request.end()),
                 request.mas() == null ? List.of() : request.mas().stream().map(String::strip).distinct().sorted().toList());
         if (!scenario.start().isBefore(scenario.end())) {

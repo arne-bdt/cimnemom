@@ -384,11 +384,11 @@ Covers:
 Needs: impl, utest
 
 ### Atomic Commits
-`dsn~atomic-commits~2`
+`dsn~atomic-commits~3`
 
 Status: approved
 
-Only one thread at a time can change a dataset. The store compares the expected commit and calculates the changes from the newest state. It ignores changes without an effect. Then it writes the log and makes the commit visible. If no change stays, it makes no commit. The commit ID is a UUID of version 7. The time of an event is never before the time of an earlier event.
+Only one thread at a time can change a dataset. The store compares the expected commit and calculates the changes from the newest state. It ignores changes without an effect. Then it writes the log and makes the commit visible. Only a [save in the background](#save-in-the-background) has a different sequence. If no change stays, it makes no commit. The commit ID is a UUID of version 7. The time of an event is never before the time of an earlier event.
 
 Covers:
 - `req~commit~1`
@@ -420,7 +420,7 @@ Needs: impl, utest
 ### Save in the Background
 `dsn~background-saving~1`
 
-Status: proposed
+Status: approved
 
 The decision is in [ADR 33](../adr/0033-save-imports-in-the-background.md). `POST /{dataset}/version/commits` accepts the parameter `save=background` for a new commit on a usual branch. The store makes the commit visible in its memory, puts it at the end of a queue, and answers with the status 202. It does not apply the parameter to a temporary branch or to a commit `beside` a branch.
 
@@ -468,7 +468,7 @@ Needs: impl, utest
 ### State of a Save
 `dsn~saving-state~1`
 
-Status: proposed
+Status: approved
 
 `GET /{dataset}/version/commits/{id}/saving` tells if the database contains a commit:
 

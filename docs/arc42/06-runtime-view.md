@@ -23,3 +23,26 @@ sequenceDiagram
     end
     NMM-->>Client: New commit, or the results that stop the change
 ```
+
+## An import in the background
+
+This sequence applies to an import with `save=background`. The design is in `dsn~import-saving~1` and `dsn~background-saving~1`.
+
+```mermaid
+sequenceDiagram
+    Client->>NMM: Files
+    NMM->>NMM: Read the files and calculate the changes
+    NMM->>PostgreSQL: Row with the result SAVING, and the register
+    NMM->>Store: Changes with save=background
+    Store->>Store: Make the commit visible and put it into the queue
+    Store-->>NMM: Status 202
+    NMM-->>Client: Status 202 and the address of the state
+    par Save
+        Store->>Store: Encode the graphs and read them again
+        Store->>PostgreSQL: Event and contents in one transaction
+    and Wait for the result
+        NMM->>Store: State of the commit
+        Store-->>NMM: SAVED or FAILED
+    end
+    NMM->>PostgreSQL: Result DONE, or FAILED without the register entries
+```

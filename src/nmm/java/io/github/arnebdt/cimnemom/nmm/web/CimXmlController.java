@@ -43,7 +43,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~13]
+// [impl->dsn~cimxml-interface~14]
 @RestController
 class CimXmlController {
 
@@ -83,13 +83,17 @@ class CimXmlController {
      * @param kind    grid, boundary or common, or null if the header gives the purpose of the files
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore
+     * @param save    "background" if the answer can come before the database contains the data, or null
      */
     @Needs(Right.EDIT)
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP, CimXml.JELLY})
     ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String mas,
                                 @RequestParam(required = false) String kind,
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
-                                HttpServletRequest request) throws IOException {
+                                @RequestParam(required = false) String save, HttpServletRequest request) throws IOException {
+        if (save != null && !save.equals("background")) {
+            throw new VersionException(Code.INVALID, "The parameter save can only have the value background.");
+        }
         var version = Version.of(request);
         var imported = imports.load(dataset, version, files -> {
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
@@ -101,7 +105,7 @@ class CimXmlController {
             } else {
                 files.xml(null, in);
             }
-        }, mas, kind, shapes, disable);
+        }, mas, kind, shapes, disable, save != null);
         var headers = new HttpHeaders();
         if (imported.leftOut() != null) {
             headers.set(CHANGES_LEFT_OUT, ChangesLeftOut.shorten(imported.leftOut()));
@@ -154,7 +158,7 @@ class CimXmlController {
         // An unknown dataset gives an error.
         store.head(dataset, Selector.MAIN);
         // A failed export did not arrive.
-        return visible(dataset, exchangeLog.find(dataset, id).stream().toList()).stream().filter(entry -> entry.result() != ExchangeLog.Result.FAILED).findFirst()
+        return visible(dataset, exchangeLog.find(dataset, id).stream().toList()).stream().filter(entry -> entry.result() != ExchangeLog.Result.FAILED && entry.result() != ExchangeLog.Result.SAVING).findFirst()
                 .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "The exchange log contains no successful exchange " + id + "."));
     }
 

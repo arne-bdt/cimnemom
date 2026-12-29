@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Details;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Entry;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Status;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -69,8 +70,10 @@ public class Projects {
     private final ModelChanges changes;
     private final StoreClient store;
     private final Users users;
+    private final SavingImports imports;
 
-    Projects(ProjectLog log, ProjectChecks checks, Transfer transfer, ModelChanges changes, StoreClient store, Users users) {
+    Projects(ProjectLog log, ProjectChecks checks, Transfer transfer, ModelChanges changes, StoreClient store, Users users, SavingImports imports) {
+        this.imports = imports;
         this.log = log;
         this.checks = checks;
         this.transfer = transfer;
@@ -261,6 +264,7 @@ public class Projects {
             if (step.commit() == null) {
                 throw new VersionException(Code.INVALID, "An agreement needs the member commit with the version that you read.");
             }
+            imports.requireSaved(step.commit());
             if (!store.head(dataset, project.branch()).equals(step.commit())) {
                 throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + project.branch() + " has a new version. Read its changes before you agree.");
             }

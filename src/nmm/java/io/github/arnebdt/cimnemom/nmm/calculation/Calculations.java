@@ -7,10 +7,11 @@ import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Result;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.State;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Status;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Uuid7;
-import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Tasks;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -218,6 +219,7 @@ public class Calculations implements DisposableBean {
 
     private final ModuleClient modules;
     private final StoreClient store;
+    private final SavingImports imports;
     private final Users users;
     private final CalculationKeys keys;
     private final Duration timeout;
@@ -228,7 +230,8 @@ public class Calculations implements DisposableBean {
     private final Set<UUID> ofWorkflows = ConcurrentHashMap.newKeySet();
     private final Tasks<Calculation> all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size, MAX_ENTRIES);
 
-    Calculations(ModuleClient modules, StoreClient store, Users users, CalculationKeys keys, NmmSettings settings) {
+    Calculations(ModuleClient modules, StoreClient store, Users users, CalculationKeys keys, NmmSettings settings, SavingImports imports) {
+        this.imports = imports;
         this.modules = modules;
         this.store = store;
         this.users = users;
@@ -293,6 +296,8 @@ public class Calculations implements DisposableBean {
         if (!module.functions().contains(request.function())) {
             throw new VersionException(Code.INVALID, "The module " + module.name() + " does not have the function " + request.function() + ".");
         }
+        // The result tells the commit, and it can stay longer than an unsaved import.
+        imports.requireSaved(commit);
         var user = users.current();
         // Outages are not a state of the grid. Thus there is nothing to store in a model.
         var branch = request.function() == Function.POWER_FLOW ? makeBranch(dataset, commit) : null;

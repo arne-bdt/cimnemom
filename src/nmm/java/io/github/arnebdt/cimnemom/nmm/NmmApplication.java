@@ -14,6 +14,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.project.ProjectLog;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.nmm.register.SavingLog;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
@@ -71,6 +72,12 @@ public class NmmApplication {
     @Bean
     Register register(Storage storage) {
         return storage.database().<Register>map(Register.Postgres::new).orElseGet(Register.Memory::new);
+    }
+
+    // [impl->dsn~import-saving~1]
+    @Bean
+    SavingLog savingLog(Storage storage, ExchangeLog log, Register register) {
+        return storage.database().<SavingLog>map(SavingLog.Postgres::new).orElseGet(() -> new SavingLog.Memory((ExchangeLog.Memory) log, register));
     }
 
     /** Spring closes it at the end of the process. */

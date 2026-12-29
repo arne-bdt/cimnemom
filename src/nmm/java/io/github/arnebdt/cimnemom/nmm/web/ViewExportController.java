@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.JsonLd;
 import io.github.arnebdt.cimnemom.nmm.exchange.ParallelGzip;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.OrderedTasks;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -41,9 +42,11 @@ class ViewExportController {
 
     private final Contexts contexts;
     private final StoreClient store;
+    private final SavingImports imports;
     private final InternalData internalData;
 
-    ViewExportController(Contexts contexts, StoreClient store, InternalData internalData) {
+    ViewExportController(Contexts contexts, StoreClient store, InternalData internalData, SavingImports imports) {
+        this.imports = imports;
         this.internalData = internalData;
         this.contexts = contexts;
         this.store = store;
@@ -62,6 +65,7 @@ class ViewExportController {
         var selected = internal == null ? List.<String>of() : internal;
         internalData.access(dataset, selected);
         var all = contexts.resolve(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())));
+        imports.requireSaved(all.commit());
         if (all.chosen().isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "The context contains no models.");
         }

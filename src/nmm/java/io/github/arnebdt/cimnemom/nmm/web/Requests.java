@@ -59,6 +59,11 @@ public final class Requests {
     /** @param headers more headers of the answer */
     static ResponseEntity<Commit> response(String dataset, Result result, HttpHeaders headers) {
         var etag = "\"" + result.branch() + "\"";
+        if (!result.isSaved()) {
+            // [impl->dsn~import-saving~1]
+            return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/version/commits/" + result.commit().id() + "/saving")))
+                    .headers(headers).eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());
+        }
         return result.commit() == null ? ResponseEntity.noContent().headers(headers).eTag(etag).build()
                 : ResponseEntity.created(URI.create(StoreClient.path(dataset, "/version/commits/" + result.commit().id())))
                         .headers(headers).eTag(etag).contentType(MediaType.APPLICATION_JSON).body(result.commit());

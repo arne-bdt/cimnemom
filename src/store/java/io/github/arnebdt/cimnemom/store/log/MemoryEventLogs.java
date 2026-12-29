@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.function.LongSupplier;
 import org.apache.jena.graph.Node;
 
 /** Event logs for tests and for a first look at the server. The data is lost at the end of the process. */
@@ -190,10 +191,7 @@ public final class MemoryEventLogs implements EventLogs {
         }
 
         @Override
-        public synchronized void append(long number, List<Entry> entries, Collection<UUID> deleted, Operation operation) {
-            if (number != events.size() + 1) {
-                throw new OutdatedException(null);
-            }
+        public void append(LongSupplier number, List<Entry> entries, Collection<UUID> deleted, Operation operation) {
             var blobs = new HashMap<UUID, Map<Node, Encoded>>();
             for (var entry : entries) {
                 if (entry.event().commit() != null) {
@@ -201,6 +199,13 @@ public final class MemoryEventLogs implements EventLogs {
                     entry.copies().forEach((name, stored) -> graphs.put(name, ((Log) stored.log()).copy(name, stored)));
                     blobs.put(entry.event().commit().id(), graphs);
                 }
+            }
+            append(number.getAsLong(), entries, blobs, deleted, operation);
+        }
+
+        private synchronized void append(long number, List<Entry> entries, Map<UUID, Map<Node, Encoded>> blobs, Collection<UUID> deleted, Operation operation) {
+            if (number != events.size() + 1) {
+                throw new OutdatedException(null);
             }
             if (operation != null) {
                 synchronized (operations) {

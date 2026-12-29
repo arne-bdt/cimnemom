@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.store;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.GraphCopies;
@@ -97,8 +98,19 @@ public class StoreClient {
         }
 
         public static StoreException busy() {
-            return new StoreException(503, MediaType.APPLICATION_PROBLEM_JSON, ("{\"title\":\"Service Unavailable\",\"status\":503,\"code\":\"busy\","
-                    + "\"detail\":\"Too many clients change the dataset. The change has no effect. Try again.\"}").getBytes(StandardCharsets.UTF_8));
+            return busy("Too many clients change the dataset. The change has no effect. Try again.");
+        }
+
+        public static StoreException busy(String detail) {
+            return new StoreException(503, MediaType.APPLICATION_PROBLEM_JSON, JSON.writeValueAsBytes(new Problem("Service Unavailable", 503, "busy", detail)));
+        }
+
+        private record Problem(String title, int status, String code, String detail) {
+        }
+
+        /** The store refused the request, thus nothing changed. After other errors, nobody knows this. */
+        public boolean isRejection() {
+            return status < 500 || status == HttpStatus.SERVICE_UNAVAILABLE.value();
         }
 
         public int status() {
@@ -136,7 +148,7 @@ public class StoreClient {
     }
 
     /** A branch or a tag. */
-    public record Ref(String type, String name, UUID commit, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Boolean loaded) {
+    public record Ref(String type, String name, UUID commit, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean loaded) {
     }
 
     private final URI address;
@@ -257,6 +269,23 @@ public class StoreClient {
 
     public Commit commit(String dataset, UUID id) {
         return get(path(dataset, "/version/commits/" + id), Commit.class);
+    }
+
+    /** Tells if the database of the store contains a commit. */
+    public enum SavingState { SAVED, SAVING, FAILED }
+
+    /** @param problem the reason why the last attempt failed, or null */
+    public record Saving(UUID commit, SavingState state, @JsonInclude(JsonInclude.Include.NON_NULL) String problem) {
+    }
+
+    /**
+     * Ask if a commit is saved.
+     *
+     * @param wait the number of seconds until the answer, if there is no result before. The maximum is 60.
+     */
+    // [impl->dsn~import-saving~1]
+    public Saving saving(String dataset, UUID id, int wait) {
+        return get(path(dataset, "/version/commits/" + id + "/saving?wait=" + wait), Saving.class);
     }
 
     /** Find the commit that a selector points to. */

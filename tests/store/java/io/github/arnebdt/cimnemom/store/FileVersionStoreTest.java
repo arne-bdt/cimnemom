@@ -180,7 +180,7 @@ class FileVersionStoreTest extends PostgresVersionStoreTest {
 
         // This server uses the first snapshot, but it did not read the triples.
         var other = newLogs();
-        var datasets = new Datasets(other, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
+        var datasets = new Datasets(other, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null));
         var state = datasets.get("one").state(old);
         store.commit("main", null, INFO, before -> values(before, 2));
         waitForSnapshots(2);
@@ -199,7 +199,7 @@ class FileVersionStoreTest extends PostgresVersionStoreTest {
     void aMissingGraphIsNoBaseForItsOwnCalculation() throws Exception {
         var logs = (PostgresEventLogs) logs();
         logs.create("one");
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null));
         var store = datasets.get("one");
         store.commit("main", null, INFO, state -> values(state, 0));
         store.commit("main", null, INFO, state -> values(state, 1));
@@ -227,7 +227,7 @@ class FileVersionStoreTest extends PostgresVersionStoreTest {
         waitForSnapshots(1);
         database.write(connection -> connection.createStatement().executeUpdate(
                 "UPDATE content SET data = substring(data FROM 1 FOR 500) WHERE id IN (SELECT content FROM snapshot)"));
-        var datasets = new Datasets(newLogs(), Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
+        var datasets = new Datasets(newLogs(), Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null));
         var state = datasets.get("one").state(Selector.DEFAULT);
         assertThatThrownBy(() -> state.graph(SV).find()).isInstanceOf(MissingGraphException.class);
         datasets.forgetMissing();

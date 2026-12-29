@@ -103,7 +103,7 @@ Needs: dsn
 ### Confirm Only Saved Changes
 `req~confirm-saved~1`
 
-Status: proposed
+Status: approved
 
 The server must confirm a change only after the database contains it and all commits before it.
 

@@ -13,8 +13,11 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.nmm.register.SavingLog.Saving;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -28,13 +31,16 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Reads CIMXML models of other systems into a branch. */
-// [impl->dsn~cimxml-interface~13]
+// [impl->dsn~cimxml-interface~14]
 @Component
 public class ModelImport {
 
@@ -60,9 +66,11 @@ public class ModelImport {
     private final Exchanges exchanges;
     private final Roles roles;
     private final FileReading reading;
+    private final SavingImports imports;
 
     public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Roles roles, Users users,
-                       FileReading reading) {
+                       FileReading reading, SavingImports imports) {
+        this.imports = imports;
         this.reading = reading;
         this.users = users;
         this.store = store;
@@ -79,14 +87,15 @@ public class ModelImport {
      *
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore, or null
+     * @param isLater if true, the result can come before the database contains the commit
      */
-    public Imported load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable) throws IOException {
+    public Imported load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable, boolean isLater) throws IOException {
         try (var place = reading.enter()) {
-            return load(dataset, version, files, place, mas, kind, shapes, disable);
+            return load(dataset, version, files, place, mas, kind, shapes, disable, isLater);
         }
     }
 
-    private Imported load(String dataset, Version version, Files files, FileReading.Place place, String mas, String kind, String shapes, List<String> disable)
+    private Imported load(String dataset, Version version, Files files, FileReading.Place place, String mas, String kind, String shapes, List<String> disable, boolean isLater)
             throws IOException {
         return exchanges.record(dataset, Type.IMPORT, version.info().author(), record -> {
             if (shapes == null && disable != null) {
@@ -99,7 +108,7 @@ public class ModelImport {
             files.read(place.files(cimXml));
             var received = place.finish(headers -> links(dataset, version.branch(), known, headers));
             received.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, received, target, shapes, disable));
+            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, received, target, shapes, disable, isLater, record));
             var result = imported.result();
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
@@ -128,6 +137,23 @@ public class ModelImport {
         return new ModelLinks(headers, id -> present.contains(id) || entries.containsKey(id) && access.canRead(entries.get(id).graph()));
     }
 
+    /**
+     * Read the register, and wait for the unsaved imports of other branches. The commit of such an import can disappear, but the data of this branch
+     * would keep a link to it. If this branch contains the commit, the store discards the two imports together.
+     */
+    // [impl->dsn~import-saving~1]
+    private <T> T permanent(String dataset, UUID head, Supplier<T> read, Function<T, Collection<Register.Entry>> entries) {
+        while (true) {
+            var result = read.get();
+            var unsaved = entries.apply(result).stream().map(Register.Entry::revision).distinct().filter(imports::isUnsaved)
+                    .filter(revision -> !store.contains(dataset, head, revision)).toList();
+            if (unsaved.isEmpty()) {
+                return result;
+            }
+            unsaved.forEach(imports::await);
+        }
+    }
+
     private Importer.Reader reader(String dataset, UUID head, Access access) {
         return new Importer.Reader() {
             @Override
@@ -137,12 +163,12 @@ public class ModelImport {
 
             @Override
             public Map<String, Register.Entry> models(Collection<String> ids) {
-                return register.models(dataset, ids);
+                return permanent(dataset, head, () -> register.models(dataset, ids), Map::values);
             }
 
             @Override
             public List<Register.Entry> exchanged(Node graph) {
-                return register.graphs(dataset, List.of(graph.getURI()));
+                return permanent(dataset, head, () -> register.graphs(dataset, List.of(graph.getURI())), entries -> entries);
             }
 
             @Override
@@ -182,6 +208,8 @@ public class ModelImport {
     private void forgetDiscarded(String dataset, List<CimDatasetGraph> models, Collection<WorkingData> present) {
         var known = present.stream().map(WorkingData::revision).collect(Collectors.toSet());
         var discarded = register.models(dataset, Importer.identifiers(models)).values().stream().map(Register.Entry::revision).distinct().filter(revision -> !known.contains(revision))
+                // The store possibly does not have the commit of an import in the background now.
+                .filter(revision -> !imports.isUnsaved(revision))
                 .filter(revision -> !store.contains(dataset, revision, revision)).toList();
         if (!discarded.isEmpty()) {
             register.delete(dataset, discarded);
@@ -189,7 +217,7 @@ public class ModelImport {
     }
 
     private Imported commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
-                            Part.Target target, String shapes, List<String> disable) {
+                            Part.Target target, String shapes, List<String> disable, boolean isLater, Exchanges.Exchange record) {
         var models = received.models();
         var start = version.start(store, dataset);
         var head = start.commit();
@@ -200,7 +228,7 @@ public class ModelImport {
         forgetDiscarded(dataset, models, newest.values());
         var plan = new Importer(start, newest, cimXml, reader(dataset, head, users.forChange(dataset, version.branch())), target,
                 Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(received);
-        users.requireAnyChange(dataset, version.branch(), plan.sent());
+        users.requireAnyChange(dataset, version.branch(), plan.names());
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
             var last = store.head(dataset, version.branch());
             if (!last.equals(head)) {
@@ -218,9 +246,50 @@ public class ModelImport {
             var olderInfo = new Commit.Info(info.author(), "Older versions: " + info.message().substring(0, Math.min(info.message().length(), 1000)));
             older = changes.commit(dataset, version.branch(), head, olderInfo, step.changes(), CommitOptions.NONE.withId(step.commit()).beside()).commit();
         }
-        var result = plan.main().changes().isEmpty() && shapes == null ? new ModelChanges.Result(head, null)
-                : changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
+        ModelChanges.Result result;
+        if (plan.main().changes().isEmpty() && shapes == null) {
+            // The answer tells that the server has the data. This must stay correct.
+            imports.requireSaved(head);
+            result = new ModelChanges.Result(head, null);
+        } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
+            var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), info.author(), ImportText.of(plan.sent(), target.authority(), received.names()));
+            return new Imported(commitLater(saving, info, plan, options, record), plan.leftOut());
+        } else {
+            result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
+        }
         register.add(dataset, plan.entries());
         return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, plan.leftOut());
+    }
+
+    /** The row and the entries of the register come before the commit. Thus a restart of this service does not lose the import. */
+    // [impl->dsn~import-saving~1]
+    private ModelChanges.Result commitLater(Saving saving, Commit.Info info, Importer.Plan plan, CommitOptions options, Exchanges.Exchange record) {
+        var dataset = saving.dataset();
+        var isStarted = new AtomicBoolean();
+        try {
+            var result = changes.commitLater(dataset, saving.branch(), saving.before(), info, plan.main().changes(), options, () -> {
+                imports.start(saving, record.models, plan.entries());
+                isStarted.set(true);
+            });
+            if (isStarted.get()) {
+                record.isLogged = true;
+                imports.follow(saving);
+            } else {
+                // A mandatory rule set applies to the branch.
+                register.add(dataset, plan.entries());
+            }
+            return result;
+        } catch (RuntimeException e) {
+            if (isStarted.get()) {
+                if (e instanceof VersionException || e instanceof StoreException answer && answer.isRejection()) {
+                    imports.cancel(saving);
+                } else {
+                    // Possibly, the store has the commit, and only its answer is lost. The store tells this later.
+                    record.isLogged = true;
+                    imports.follow(saving);
+                }
+            }
+            throw e;
+        }
     }
 }

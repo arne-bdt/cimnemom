@@ -106,6 +106,17 @@ class StoreFailureTest extends GridTestBase {
     }
 
     private static void forward(HttpExchange exchange) throws Exception {
+        var response = pass(exchange);
+        response.headers().map().forEach((name, values) -> {
+            if (!List.of("content-length", "transfer-encoding", "connection", "date").contains(name)) {
+                values.forEach(value -> exchange.getResponseHeaders().add(name, value));
+            }
+        });
+        send(exchange, response.statusCode(), response.body());
+    }
+
+    /** The store gets the request, but the service does not get the answer. */
+    private static HttpResponse<byte[]> pass(HttpExchange exchange) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + storePort() + exchange.getRequestURI()))
                 .method(exchange.getRequestMethod(), HttpRequest.BodyPublishers.ofByteArray(exchange.getRequestBody().readAllBytes()));
         exchange.getRequestHeaders().forEach((name, values) -> {
@@ -113,13 +124,7 @@ class StoreFailureTest extends GridTestBase {
                 values.forEach(value -> request.header(name, value));
             }
         });
-        var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
-        response.headers().map().forEach((name, values) -> {
-            if (!List.of("content-length", "transfer-encoding", "connection", "date").contains(name)) {
-                values.forEach(value -> exchange.getResponseHeaders().add(name, value));
-            }
-        });
-        send(exchange, response.statusCode(), response.body());
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 
     private static void send(HttpExchange exchange, int status, byte[] body) throws IOException {
@@ -343,5 +348,71 @@ class StoreFailureTest extends GridTestBase {
         var newest = json(send("GET", "/" + dataset + "/cimxml/log", null)).get(0);
         assertThat(newest.get("result").asString()).isEqualTo("FAILED");
         assertThat(newest.get("type").asString()).isEqualTo("EXPORT");
+    }
+
+    private HttpResponse<String> loadLater(String... documents) throws Exception {
+        return load(zip(documents), "application/zip", "save=background");
+    }
+
+    private JsonNode newestImport() throws Exception {
+        for (int i = 0; ; i++) {
+            var entry = json(send("GET", "/" + dataset + "/cimxml/log", null)).get(0);
+            if (!entry.get("result").asString().equals("SAVING")) {
+                return entry;
+            }
+            assertThat(i).as("The import has no result.").isLessThan(800);
+            Thread.sleep(25);
+        }
+    }
+
+    // [utest->dsn~import-saving~1]
+    @Test
+    void aLostAnswerDoesNotMakeASavedImportFail() throws Exception {
+        var attempts = new AtomicInteger();
+        failure = (exchange, path) -> {
+            if (path.contains("save=background")) {
+                pass(exchange);
+                return true;
+            }
+            // The store does not tell the state immediately.
+            return path.contains("/saving") && attempts.incrementAndGet() < 3 && send(exchange, 500, "text/plain", "x");
+        };
+        assertProblem(loadLater(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")), 502, "store");
+        var entry = newestImport();
+        assertThat(entry.get("result").asString()).isEqualTo("DONE");
+        assertThat(entry.get("commit").asString()).isEqualTo(head("main"));
+        assertThat(attempts).hasValueGreaterThanOrEqualTo(3);
+        assertThat(loadLater(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")).statusCode()).isEqualTo(204);
+    }
+
+    // [utest->dsn~import-saving~1]
+    @Test
+    void anImportThatTheStoreNeverGotIsLost() throws Exception {
+        failure = (exchange, path) -> path.contains("save=background") && send(exchange, 502, "text/plain", "The proxy found no store.");
+        assertThat(loadLater(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")).statusCode()).isEqualTo(502);
+        var entry = newestImport();
+        assertThat(entry.get("result").asString()).isEqualTo("FAILED");
+        assertThat(entry.get("detail").asString()).contains("The store stopped before the end of the save", "folder/0.xml");
+        assertThat(json(send("GET", "/" + dataset + "/version/commits/" + entry.get("commit").asString() + "/saving", null)).get("state").asString()).isEqualTo("FAILED");
+        failure = NONE;
+        // The register does not know the model any more.
+        assertThat(loadLater(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")).statusCode()).isEqualTo(202);
+        assertThat(newestImport().get("result").asString()).isEqualTo("DONE");
+    }
+
+    // [utest->dsn~import-saving~1]
+    @Test
+    void anImportThatTheStoreRejectsHasOneRow() throws Exception {
+        var attempts = new AtomicInteger();
+        failure = (exchange, path) -> path.contains("save=background") && send(exchange, attempts.incrementAndGet() == 1 ? 412 : 409, "application/problem+json",
+                "{\"status\":409,\"code\":\"model_conflict\",\"detail\":\"The store does not want it.\"}");
+        assertThat(loadLater(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")).statusCode()).isEqualTo(409);
+        // The second attempt used a different identifier.
+        assertThat(attempts).hasValue(2);
+        var log = json(send("GET", "/" + dataset + "/cimxml/log", null));
+        assertThat(log.findValuesAsString("result")).containsExactly("FAILED");
+        assertThat(log.get(0).get("detail").asString()).contains("The store does not want it");
+        failure = NONE;
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
     }
 }

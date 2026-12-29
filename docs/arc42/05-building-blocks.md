@@ -26,7 +26,7 @@ The module `nmm` has one package for each task. The file `package-info.java` in 
 | Calculations in external modules | `calculation` |
 | Selection of the data | `context` |
 | Users, memory | `access`, `cache` |
-| Connection to the store, exchanged models | `store`, `register` |
+| Connection to the store, exchanged models, imports in the background | `store`, `register`, `saving` |
 | Base | `model`, `config`, `settings` |
 
 To find the code of a function, start in the package `web`. The annotations of its controllers contain the addresses.

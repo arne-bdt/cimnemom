@@ -284,4 +284,27 @@ class StoreServiceTest {
         update("main", insert(OPEN, 3));
         assertThat(values()).isEqualTo("g,o urn:open,1 urn:open,3");
     }
+
+    // [utest->dsn~background-saving~1]
+    // [utest->dsn~saving-state~1]
+    @Test
+    void savesInTheBackgroundOnlyIfTheClientSelectsIt() throws Exception {
+        var patch = "TX .\nA <urn:s> <urn:p> \"1\" <" + OPEN + "> .\nTC .\n";
+        var type = "text/rdf-patch";
+        var commits = "/" + dataset + "/version/commits";
+        assertProblem(send("POST", commits + "?branch=main&save=later", type, patch), 400, "invalid", "background");
+        var response = send("POST", commits + "?branch=main&save=background", type, patch);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
+        var id = json(response).get("id").asString();
+        assertThat(response.headers().firstValue("Location")).contains(commits + "/" + id + "/saving");
+        assertThat(json(send("GET", commits + "/" + id + "/saving?wait=60", null, null)).toString()).isEqualTo("{\"commit\":\"" + id + "\",\"state\":\"SAVED\"}");
+        // The change has no effect.
+        assertThat(send("POST", commits + "?branch=main&save=background", type, patch).statusCode()).isEqualTo(204);
+        assertProblem(send("GET", commits + "/" + id + "/saving?wait=61", null, null), 400, "invalid", "60");
+        assertProblem(send("GET", commits + "/" + UUID.randomUUID() + "/saving", null, null), 404, "not_found");
+        var branch = json(version("POST", "branches", "{\"temporary\":true}")).get("name").asString();
+        var edit = send("POST", commits + "?save=background&branch=" + branch, type, patch.replace("\"1\"", "\"2\""));
+        assertThat(edit.statusCode()).isEqualTo(201);
+        assertProblem(send("GET", commits + "/" + json(edit).get("id").asString() + "/saving", null, null), 400, "invalid");
+    }
 }

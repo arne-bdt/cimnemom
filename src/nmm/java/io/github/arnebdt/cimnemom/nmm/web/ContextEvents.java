@@ -11,6 +11,8 @@ import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient.SavingState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -27,16 +29,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
@@ -71,6 +76,10 @@ class ContextEvents {
     private record End(String reason) {
     }
 
+    /** An import in the background has a new state. */
+    private record Saving(UUID commit, SavingState state) {
+    }
+
     /**
      * What a client sees.
      *
@@ -103,6 +112,7 @@ class ContextEvents {
     private final WorkingDataCache workingData;
     private final Users users;
     private final StoreClient store;
+    private final SavingImports imports;
     private final NmmSettings settings;
     private final Set<Subscription> all = ConcurrentHashMap.newKeySet();
     /** The datasets that the service examines at this time. */
@@ -110,7 +120,8 @@ class ContextEvents {
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("context-events").daemon().factory());
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    ContextEvents(Contexts contexts, WorkingDataCache workingData, Users users, StoreClient store, NmmSettings settings) {
+    ContextEvents(Contexts contexts, WorkingDataCache workingData, Users users, StoreClient store, NmmSettings settings, SavingImports imports) {
+        this.imports = imports;
         this.contexts = contexts;
         this.workingData = workingData;
         this.users = users;
@@ -172,7 +183,19 @@ class ContextEvents {
         var subscription = new Subscription(dataset, view, users.current(), http.getSession(false), users.end(), commit, content);
         subscription.send(commit, content.scenarioTime(), changed.isEmpty() ? "start" : "change", changed);
         all.add(subscription);
+        // An import can end at this moment. Then the subscription already knows it, and ignores the old state.
+        imports.of(dataset).forEach(saving -> subscription.tell(new Saving(saving.commit(), SavingState.SAVING)));
         return subscription.emitter;
+    }
+
+    // [impl->dsn~saving-events~1]
+    @EventListener
+    void tell(SavingImports.Changed event) {
+        for (var subscription : all) {
+            if (subscription.dataset.equalsIgnoreCase(event.saving().dataset())) {
+                subscription.tell(new Saving(event.saving().commit(), event.state()));
+            }
+        }
     }
 
     // [impl->dsn~permission-enforcement~1]
@@ -274,6 +297,10 @@ class ContextEvents {
         private volatile UUID commit;
         private volatile Content content;
         private volatile Instant lastMessage = Instant.now();
+        /** The states of the imports that the client possibly does not have now. */
+        private final Queue<Saving> savings = new ConcurrentLinkedQueue<>();
+        private final Set<UUID> toldCommits = ConcurrentHashMap.newKeySet();
+        private final ReentrantLock telling = new ReentrantLock();
 
         Subscription(String dataset, View view, User user, HttpSession session, Instant tokenEnd, UUID commit, Content content) {
             this.dataset = dataset;
@@ -340,6 +367,27 @@ class ContextEvents {
                     LoggerFactory.getLogger(ContextEvents.class).warn("The service cannot examine a context of the dataset {}: {}", dataset, e.getMessage());
                 } finally {
                     isBusy.set(false);
+                }
+            });
+        }
+
+        /** The client gets the states in their sequence. */
+        void tell(Saving saving) {
+            if (!toldCommits.add(saving.commit()) && saving.state() == SavingState.SAVING) {
+                return;
+            }
+            savings.add(saving);
+            workers.execute(() -> {
+                telling.lock();
+                try {
+                    for (var next = savings.poll(); next != null; next = savings.poll()) {
+                        send(SseEmitter.event().name("saving").data(next, MediaType.APPLICATION_JSON));
+                    }
+                } catch (IOException | IllegalStateException e) {
+                    // The client is not there.
+                    all.remove(this);
+                } finally {
+                    telling.unlock();
                 }
             });
         }

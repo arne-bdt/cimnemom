@@ -122,6 +122,17 @@ curl http://localhost:8080/grid/sparql --data-urlencode 'query=SELECT ?s ?name {
 
 A value cannot change the structure of the query. The [design](design/sparql-access.md#parameters-for-queries-and-updates) contains the rules.
 
+## Import in the background
+
+An import usually answers after the database contains the data. With `save=background`, the answer comes when all users can read the data. The status is then 202, and the header `Location` contains an address. This address tells if the data is saved:
+
+```sh
+curl -i -X POST -H "Content-Type: application/zip" --data-binary @models.zip "http://localhost:8080/grid/cimxml?save=background"
+curl "http://localhost:8080/grid/version/commits/COMMIT/saving?wait=60"
+```
+
+Keep the files until the state is `SAVED`. With `FAILED`, the data does not exist any more. Then send the files again. Some imports also give the status 201 with this parameter. The [design](design/model-exchange.md#save-an-import-in-the-background) contains the rules.
+
 ## Get a message after a change
 
 A client can subscribe to a context. It then gets the names of the graphs that changed:

@@ -126,6 +126,9 @@ public final class VersionStore {
     private final Loader loader;
     /** The longest time to wait for a different change of this server. */
     private final Duration patience;
+    /** The commits that a different thread writes into the database. */
+    private final SaveQueue saves;
+    private final SaveLimit limit;
 
     public VersionStore(EventLog log, Clock clock) {
         this(log, clock, "");
@@ -137,7 +140,34 @@ public final class VersionStore {
     }
 
     VersionStore(EventLog log, Clock clock, String vocabulary, Duration patience) {
+        this(log, clock, vocabulary, patience, new SaveLimit(Runtime.getRuntime().maxMemory() / 4), Duration.ofSeconds(1));
+    }
+
+    /**
+     * @param limit the memory for unsaved commits. All datasets share it.
+     * @param pause the time between the first two attempts to save a commit in the background
+     */
+    VersionStore(EventLog log, Clock clock, String vocabulary, Duration patience, SaveLimit limit, Duration pause) {
         this.patience = patience;
+        this.limit = limit;
+        this.saves = new SaveQueue(log, new SaveQueue.Owner() {
+            @Override
+            public long nextNumber() {
+                refresh();
+                return lastEvent + 1;
+            }
+
+            @Override
+            public void saved(SaveQueue.Entry entry) {
+                lastEvent++;
+                writeSnapshots(entry.branch(), entry.commit(), entry.state(), entry.data().changes());
+            }
+
+            @Override
+            public void lost(List<SaveQueue.Entry> entries) {
+                forgetLost(entries);
+            }
+        }, lock, limit, patience, pause);
         this.clock = clock;
         this.log = log;
         this.loader = new Loader(log, vocabulary);
@@ -165,12 +195,45 @@ public final class VersionStore {
         }
         try {
             for (var event : log.read(lastEvent)) {
-                publish(event);
-                lastEvent++;
+                read(event);
             }
         } finally {
             lock.unlock();
         }
+    }
+
+    /** Use an event from the database. It can be a commit of this server that all users can read already. */
+    // [impl->dsn~background-saving~1]
+    private void read(Event event) {
+        if (saves.isFirst(event)) {
+            // The connection broke after the database accepted the transaction.
+            saves.removeFirst();
+            return;
+        }
+        if (event.type() == Event.Type.BRANCH || event.type() == Event.Type.PURGE) {
+            // Without this, the next save would move the branch away from the commit of the other server.
+            saves.discard(event.name(), "A different server changed the branch " + event.name() + " at the same time.");
+        }
+        publish(event);
+        lastEvent++;
+    }
+
+    /** The commits that a different thread could not save. The branch goes back to its last saved commit. */
+    // [impl->dsn~background-saving~1]
+    private void forgetLost(List<SaveQueue.Entry> lost) {
+        var branch = lost.getFirst().branch();
+        for (var entry : lost.reversed()) {
+            var history = moves.get(branch);
+            history.remove(entry.commit().time());
+            if (entry.before() != null) {
+                // Two commits can have the same time.
+                history.put(entry.before().getKey(), entry.before().getValue());
+            }
+        }
+        var names = new TreeMap<>(branches);
+        names.put(branch, lost.getFirst().commit().parents().getFirst());
+        branches = names;
+        forget(lost.stream().map(entry -> entry.commit().id()).collect(Collectors.toSet()));
     }
 
     /** Get new events, but do not wait for a change of this server. The change does the same at its start. */
@@ -199,10 +262,14 @@ public final class VersionStore {
         }
     }
 
-    /** Do a change of a branch that a client wants to save only one time. */
+    /**
+     * Do a change of a branch that a client wants to save only one time.
+     *
+     * @param wait waits for other changes of the dataset. It can release the lock.
+     */
     // [impl->dsn~named-operations~1]
-    private <T> T write(Operation of, String branch, Supplier<T> change) {
-        return write(() -> {
+    private <T> T write(Operation of, String branch, Runnable wait, Supplier<T> change) {
+        return write(wait, () -> {
             if (of != null && temporary.containsKey(branch)) {
                 throw new VersionException(Code.INVALID, "A temporary branch is only in memory. Thus its changes cannot have an operation.");
             }
@@ -213,6 +280,44 @@ public final class VersionStore {
                 operation = null;
             }
         });
+    }
+
+    /** Do a change after a wait. The wait releases the lock. */
+    private <T> T write(Runnable wait, Supplier<T> change) {
+        lock.lock();
+        try {
+            wait.run();
+            return writeAlone(change);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** A change of a user must not start from an unsaved commit. If its precondition is wrong, it does not wait. */
+    // [impl->dsn~background-saving~1]
+    private void awaitSaves(String branch, UUID expected) {
+        if (saves.isEmpty()) {
+            return;
+        }
+        if (expected != null) {
+            refresh();
+            head(branch, expected);
+        }
+        saves.awaitEmpty();
+    }
+
+    /** Find a version, and wait until the database contains it. New commits on its branch do not make the wait longer. */
+    // [impl->dsn~background-saving~1]
+    private Selector awaitSaved(Selector selector) {
+        refresh();
+        while (true) {
+            var id = resolve(selector).id();
+            saves.awaitEnd(id);
+            if (commits.containsKey(id)) {
+                return new Selector(null, id, null, null);
+            }
+            // The server could not save this commit. The branch now points to an earlier one.
+        }
     }
 
     private <T> T writeAlone(Supplier<T> change) {
@@ -245,7 +350,7 @@ public final class VersionStore {
         var stored = new HashMap<Node, Stored>();
         copies.forEach((name, copy) -> stored.put(name, copy.stored()));
         entries.add(new EventLog.Entry(event, changes, created, stored));
-        log.append(lastEvent + 1, entries, deleted, operation);
+        log.append(() -> lastEvent + 1, entries, deleted, operation);
         for (var entry : entries) {
             lastEvent++;
             publish(entry.event());
@@ -302,11 +407,12 @@ public final class VersionStore {
      */
     // [impl->dsn~own-edits~1]
     public String createEdit(Selector from, String into, String author) {
-        return write(() -> {
+        var start = new Selector[1];
+        return write(() -> start[0] = awaitSaved(from), () -> {
             if (into != null) {
                 target(branches, "branch", into);
             }
-            var commit = resolve(from);
+            var commit = resolve(start[0]);
             state(commit.id());
             var now = clock.instant();
             var name = Selector.TEMPORARY + Uuid7.create(now);
@@ -571,11 +677,11 @@ public final class VersionStore {
     // [impl->dsn~old-states~3]
     public DatasetState state(UUID id) {
         var commit = commit(id);
-        var state = states.get(id);
+        var state = inMemory(id);
         if (state == null) {
             loading.lock();
             try {
-                state = states.get(id);
+                state = inMemory(id);
                 if (state == null) {
                     checkLoaded(id);
                     state = load(commit);
@@ -588,13 +694,19 @@ public final class VersionStore {
         return state;
     }
 
+    /** The database does not contain the state of an unsaved commit. Thus the queue keeps it. */
+    private DatasetState inMemory(UUID id) {
+        var state = states.get(id);
+        return state != null ? state : saves.state(id);
+    }
+
     private DatasetState load(Commit newest) {
         var path = new ArrayList<Commit>();
         // The newest commits of a temporary branch are not in the database.
         var last = new ArrayDeque<Changes>();
         var start = DatasetState.EMPTY;
         for (var commit = newest; commit != null; commit = firstParent(commit)) {
-            var known = states.get(commit.id());
+            var known = inMemory(commit.id());
             if (known != null) {
                 start = known;
                 break;
@@ -620,15 +732,27 @@ public final class VersionStore {
      */
     // [impl->dsn~loaded-branches~2]
     public void setLoaded(String branch, boolean isLoaded, String author) {
-        refresh();
+        lock.lock();
+        try {
+            if (!isLoaded) {
+                saves.awaitEmpty();
+            }
+            refresh();
+            setLoadedNow(branch, isLoaded, author);
+        } finally {
+            lock.unlock();
+        }
+        if (isLoaded) {
+            loadedHeads().forEach(this::state);
+        }
+    }
+
+    private void setLoadedNow(String branch, boolean isLoaded, String author) {
         if (branch != null) {
             target(branches, "branch", branch);
         }
         log.setLoaded(branch == null ? branches.keySet() : List.of(branch), isLoaded, new Commit.Info(author, null).author());
         readLoaded();
-        if (isLoaded) {
-            loadedHeads().forEach(this::state);
-        }
     }
 
     /** The branches that must be in memory. */
@@ -699,7 +823,11 @@ public final class VersionStore {
 
     /** The changes of a commit relative to its first parent. */
     public Changes changes(UUID id) {
-        var inMemory = unsaved.get(commit(id).id());
+        var queued = saves.entry(commit(id).id());
+        if (queued != null) {
+            return queued.data().changes();
+        }
+        var inMemory = unsaved.get(id);
         return inMemory != null ? inMemory.changes() : log.changes(id);
     }
 
@@ -773,7 +901,7 @@ public final class VersionStore {
      * @param edit makes the changes from the newest state
      * @return the new commit, or empty if the changes have no effect
      */
-    // [impl->dsn~atomic-commits~2]
+    // [impl->dsn~atomic-commits~3]
     public Optional<Commit> commit(String branch, UUID expected, Commit.Info info, Function<DatasetState, Changes> edit) {
         return commit(branch, expected, NewCommit.DEFAULT, info, edit);
     }
@@ -801,6 +929,44 @@ public final class VersionStore {
         }
     }
 
+    /** Tell if {@link #commitLater} applies to a commit. */
+    // [impl->dsn~background-saving~1]
+    public boolean canSaveLater(String branch, NewCommit options) {
+        return !temporary.containsKey(branch) && !options.beside() && options.merged() == null && options.reverts() == null;
+    }
+
+    /**
+     * Make a commit that all users can read immediately. A different thread saves it. It can start from a commit that the database does not
+     * contain. The method can wait for memory.
+     *
+     * @param statements the number of the statements that the commit keeps in the memory
+     */
+    // [impl->dsn~background-saving~1]
+    public Optional<Commit> commitLater(String branch, UUID expected, NewCommit options, Commit.Info info, long statements,
+                                        Function<DatasetState, Changes> edit) {
+        if (expected != null) {
+            refresh();
+            head(branch, expected);
+        }
+        int space = limit.claim(statements, patience);
+        boolean isQueued = false;
+        try {
+            var commit = write(saves::awaitTurn, () -> {
+                saves.requireOpen();
+                if (!canSaveLater(branch, options)) {
+                    throw new VersionException(Code.INVALID, "The server cannot save this commit in the background.");
+                }
+                return change(branch, expected, options, info, edit, space);
+            });
+            isQueued = commit.isPresent();
+            return commit;
+        } finally {
+            if (!isQueued) {
+                limit.release(space);
+            }
+        }
+    }
+
     /** Make a commit on a branch, or beside it. */
     public Optional<Commit> commit(String branch, UUID expected, NewCommit options, Commit.Info info,
                                    Function<DatasetState, Changes> edit) {
@@ -810,23 +976,34 @@ public final class VersionStore {
     /** @param operation the operation of the client, or null */
     public Optional<Commit> commit(String branch, UUID expected, NewCommit options, Commit.Info info, Operation operation,
                                    Function<DatasetState, Changes> edit) {
-        var merged = options.merged();
         if (operation != null && options.beside()) {
             throw new VersionException(Code.INVALID, "A commit beside a branch cannot have an operation.");
         }
         return write(operation, branch, () -> {
-            var head = head(branch, expected);
-            if (options.id() != null && commits.containsKey(options.id())) {
-                throw new VersionException(Code.EXISTS, "The commit " + options.id() + " exists.");
+            boolean isInMemory = options.beside() ? temporary.containsKey(branch) && unsaved.containsKey(branchHead(branch))
+                    || options.merged() != null && unsaved.containsKey(options.merged()) : temporary.containsKey(branch);
+            if (!isInMemory) {
+                awaitSaves(branch, expected);
+            } else if (options.merged() != null) {
+                saves.awaitEnd(options.merged());
             }
-            if (merged != null && search.contains(List.of(head), merged)) {
-                throw new VersionException(Code.INVALID, "The branch " + branch + " contains the commit " + merged);
-            }
-            if (options.reverts() != null) {
-                requireContains(branch, head, options.reverts());
-            }
-            return commit(branch, merged == null ? List.of(head) : List.of(head, merged), options, info, edit.apply(state(head)));
-        });
+        }, () -> change(branch, expected, options, info, edit, null));
+    }
+
+    /** @param space the claimed memory if a different thread saves the commit, or null */
+    private Optional<Commit> change(String branch, UUID expected, NewCommit options, Commit.Info info, Function<DatasetState, Changes> edit, Integer space) {
+        var merged = options.merged();
+        var head = head(branch, expected);
+        if (options.id() != null && commits.containsKey(options.id())) {
+            throw new VersionException(Code.EXISTS, "The commit " + options.id() + " exists.");
+        }
+        if (merged != null && search.contains(List.of(head), merged)) {
+            throw new VersionException(Code.INVALID, "The branch " + branch + " contains the commit " + merged);
+        }
+        if (options.reverts() != null) {
+            requireContains(branch, head, options.reverts());
+        }
+        return commit(branch, merged == null ? List.of(head) : List.of(head, merged), options, info, edit.apply(state(head)), space);
     }
 
     /**
@@ -842,6 +1019,14 @@ public final class VersionStore {
     /** Prepare graphs of one commit for a different dataset. */
     // [impl->dsn~graph-copies~1]
     Map<Node, Copy> copies(UUID id, Collection<Node> names) {
+        if (saves.entry(id) != null) {
+            lock.lock();
+            try {
+                saves.awaitEnd(id);
+            } finally {
+                lock.unlock();
+            }
+        }
         if (unsaved.containsKey(id)) {
             throw new VersionException(Code.INVALID, "The commit " + id + " is only in a temporary branch.");
         }
@@ -858,7 +1043,7 @@ public final class VersionStore {
     /** Make a commit that adds graphs of other datasets. The database does not store their content again. */
     // [impl->dsn~graph-copies~1]
     Commit commitCopies(String branch, UUID expected, UUID id, Commit.Info info, Operation operation, Map<Node, Copy> copies, Changes changes) {
-        return write(operation, branch, () -> {
+        return write(operation, branch, () -> awaitSaves(branch, expected), () -> {
             var head = head(branch, expected);
             if (temporary.containsKey(branch)) {
                 throw new VersionException(Code.INVALID, "A temporary branch cannot get graphs of a different dataset.");
@@ -930,7 +1115,7 @@ public final class VersionStore {
         }
     }
 
-    private Optional<Commit> commit(String branch, List<UUID> parents, NewCommit options, Commit.Info info, Changes changes) {
+    private Optional<Commit> commit(String branch, List<UUID> parents, NewCommit options, Commit.Info info, Changes changes, Integer space) {
         var before = state(parents.getFirst());
         requireNew(before, changes);
         var effective = before.effective(changes);
@@ -945,10 +1130,61 @@ public final class VersionStore {
         if (options.beside() ? parents.stream().anyMatch(unsaved::containsKey) : temporary.containsKey(branch)) {
             return Optional.of(storeInMemory(branch, commit, effective, state, options.beside()));
         }
+        if (space != null) {
+            storeLater(branch, commit, effective, created(before, effective, state), state, space);
+            return Optional.of(commit);
+        }
         store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective,
                 created(before, effective, state), Map.of(), state);
         writeSnapshots(branch, commit, state, effective);
         return Optional.of(commit);
+    }
+
+    // [impl->dsn~background-saving~1]
+    private void storeLater(String branch, Commit commit, Changes changes, Map<Node, GraphState> created, DatasetState state, int space) {
+        var event = new Event(Event.Type.BRANCH, branch, commit.id(), commit, commit.time(), commit.author());
+        saves.add(new SaveQueue.Entry(new EventLog.Entry(event, changes, created, Map.of()), state, moves.get(branch).floorEntry(event.time()), space));
+        publish(event);
+        states.put(commit.id(), state, heads());
+    }
+
+    /**
+     * Tell if the database contains a commit.
+     *
+     * @param wait the time to wait for the end of the save
+     */
+    // [impl->dsn~saving-state~1]
+    public SaveQueue.Saving saving(UUID id, Duration wait) {
+        long end = System.nanoTime() + wait.toNanos();
+        while (true) {
+            var found = saves.find(id);
+            if (found == null) {
+                if (commits.containsKey(id) && unsaved.containsKey(id)) {
+                    throw new VersionException(Code.INVALID, "The commit " + id + " is only in a temporary branch.");
+                }
+                return new SaveQueue.Saving(commit(id).id(), SaveQueue.State.SAVED, null);
+            }
+            if (found.state() != SaveQueue.State.SAVING || System.nanoTime() >= end) {
+                return found;
+            }
+            // The request of the commit is possibly at its start, and has no entry in the queue. Thus there is no signal for this wait.
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
+        }
+    }
+
+    public SaveQueue saves() {
+        return saves;
+    }
+
+    /** Somebody deleted the dataset. */
+    // [impl->dsn~background-saving~1]
+    void close() {
+        lock.lock();
+        try {
+            saves.close("Somebody deleted the dataset.");
+        } finally {
+            lock.unlock();
+        }
     }
 
     /** Write the snapshots in a different thread. The commit is permanent without them. */
@@ -1095,11 +1331,11 @@ public final class VersionStore {
     }
 
     public Commit createBranch(String name, Selector from, String author) {
-        return write(() -> createName(Event.Type.BRANCH, branches, name, from, author));
+        return write(saves::awaitEmpty, () -> createName(Event.Type.BRANCH, branches, name, from, author));
     }
 
     public Commit createTag(String name, Selector target, String author) {
-        return write(() -> createName(Event.Type.TAG, tags, name, target, author));
+        return write(saves::awaitEmpty, () -> createName(Event.Type.TAG, tags, name, target, author));
     }
 
     private Commit createName(Event.Type type, Map<String, UUID> names, String name, Selector selector, String author) {
@@ -1129,6 +1365,10 @@ public final class VersionStore {
     // [impl->dsn~delete-data~3]
     public Set<UUID> deleteBranch(String name, boolean withData, boolean withUnsaved, String author) {
         return write(() -> {
+            if (!temporary.containsKey(name)) {
+                saves.awaitEmpty();
+            }
+        }, () -> {
             if (temporary.containsKey(name)) {
                 return discard(name);
             }
@@ -1190,8 +1430,15 @@ public final class VersionStore {
 
     /** @param operation the operation of the client, or null */
     public Merged merge(String into, Selector from, UUID expected, Commit.Info info, Operation operation) {
+        var version = new Selector[] {from};
         return write(operation, into, () -> {
-            var trial = calculateMerge(into, from, expected, List.of());
+            if (temporary.containsKey(into)) {
+                version[0] = awaitSaved(from);
+            } else {
+                awaitSaves(into, expected);
+            }
+        }, () -> {
+            var trial = calculateMerge(into, version[0], expected, List.of());
             return switch (trial.result()) {
                 case NOTHING_TO_DO -> new Merged(trial.result(), trial.head());
                 case MOVED_BRANCH -> {
@@ -1203,7 +1450,7 @@ public final class VersionStore {
                     yield new Merged(trial.result(), trial.from());
                 }
                 case NEW_COMMIT -> new Merged(trial.result(),
-                        commit(into, List.of(trial.head().id(), trial.from().id()), NewCommit.DEFAULT, info, trial.changes()).orElseThrow());
+                        commit(into, List.of(trial.head().id(), trial.from().id()), NewCommit.DEFAULT, info, trial.changes(), null).orElseThrow());
             };
         });
     }
@@ -1283,8 +1530,12 @@ public final class VersionStore {
     // [impl->dsn~revert-link~1]
     public Optional<Commit> revert(String branch, UUID id, UUID expected, Commit.Info info, List<RevertChoice> choices) {
         return write(() -> {
+            if (!temporary.containsKey(branch)) {
+                awaitSaves(branch, expected);
+            }
+        }, () -> {
             var trial = calculateRevert(branch, id, expected, List.of(), choices);
-            return commit(branch, List.of(trial.head().id()), new NewCommit(null, null, false, id), info, trial.changes());
+            return commit(branch, List.of(trial.head().id()), new NewCommit(null, null, false, id), info, trial.changes(), null);
         });
     }
 

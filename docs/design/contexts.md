@@ -347,7 +347,7 @@ Needs: impl, utest
 ### Messages about Saves
 `dsn~saving-events~1`
 
-Status: proposed
+Status: approved
 
 The two subscriptions for [changes](#messages-about-changes) also send the event `saving`. Its data is `{"commit":"…","state":"SAVING"}`, with the states of the [store](versions.md#state-of-a-save). A client gets one message for each new state of an [import in the background](model-exchange.md#save-an-import-in-the-background). A new subscription first gets the open imports.
 

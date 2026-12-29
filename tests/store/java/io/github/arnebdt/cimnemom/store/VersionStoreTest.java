@@ -111,7 +111,7 @@ class VersionStoreTest {
                 e -> assertThat(e.code()).isEqualTo(code));
     }
 
-    // [utest->dsn~atomic-commits~2]
+    // [utest->dsn~atomic-commits~3]
     @Test
     void eachChangeMakesACommit() {
         var commit = put(MAIN, ":a :p 1, 2").orElseThrow();
@@ -127,7 +127,7 @@ class VersionStoreTest {
         assertThat(next.deletions()).isEqualTo(1);
     }
 
-    // [utest->dsn~atomic-commits~2]
+    // [utest->dsn~atomic-commits~3]
     @Test
     void aChangeWithoutEffectMakesNoCommit() {
         put(MAIN, ":a :p 1");
@@ -135,7 +135,7 @@ class VersionStoreTest {
         assertThat(store.history(Selector.DEFAULT, c -> true, 10)).hasSize(2);
     }
 
-    // [utest->dsn~atomic-commits~2]
+    // [utest->dsn~atomic-commits~3]
     @Test
     void anExceptionInAChangeHasNoEffect() {
         var before = put(MAIN, ":a :p 1").orElseThrow();
@@ -146,7 +146,7 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 1");
     }
 
-    // [utest->dsn~atomic-commits~2]
+    // [utest->dsn~atomic-commits~3]
     @Test
     void aClientCanProtectItsChangeFromLaterCommits() {
         var first = put(MAIN, ":a :p 1").orElseThrow();
@@ -938,7 +938,7 @@ class VersionStoreTest {
     }
 
     static Datasets datasets(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null));
     }
 
     // [utest->dsn~graph-copies~1]
@@ -1184,7 +1184,7 @@ class VersionStoreTest {
 
     /** A different server is always faster. The change must stop, and it must not leave a commit that is not in the database. */
     // [utest->dsn~more-servers~2]
-    // [utest->dsn~atomic-commits~2]
+    // [utest->dsn~atomic-commits~3]
     @Test
     void aChangeThatNeverWinsHasNoEffect() {
         var before = put(MAIN, ":a :p 1").orElseThrow();

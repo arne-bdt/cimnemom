@@ -17,6 +17,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -257,9 +258,10 @@ final class Contents {
     /**
      * Write contents that are not in the database, and execute an action in the same transaction.
      *
+     * @param action makes the action after the encoding, directly before the transaction
      * @param repeat if true, the method tries again after a different transaction deleted a content. If not, it throws the exception.
      */
-    void write(Collection<GraphContent> contents, boolean repeat, Action action) {
+    void write(Collection<GraphContent> contents, boolean repeat, Supplier<Action> action) {
         for (int attempt = 1; ; attempt++) {
             try {
                 writeOnce(contents, action);
@@ -272,7 +274,7 @@ final class Contents {
         }
     }
 
-    private void writeOnce(Collection<GraphContent> contents, Action action) {
+    private void writeOnce(Collection<GraphContent> contents, Supplier<Action> prepare) {
         forgetDeleted(contents);
         var ids = new IdentityHashMap<GraphContent, Long>();
         Set<GraphContent> added = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -285,7 +287,8 @@ final class Contents {
         }
         var complete = Collections.synchronizedList(new ArrayList<Row>());
         var relative = Collections.synchronizedList(new ArrayList<Row>());
-        GraphTasks.forEach(added, content -> {
+        // The complete graphs, for example of the last time, are the largest work. Thus they come first.
+        GraphTasks.forEach(added.stream().sorted(Comparator.comparing(content -> !content.isComplete())).toList(), content -> {
             var root = content.root();
             if (!content.isComplete() && (added.contains(root) || root.id(this) != null)) {
                 relative.add(new Row(content, Blobs.writeChecked(content.added()), Blobs.writeChecked(content.removed()), null));
@@ -294,6 +297,7 @@ final class Contents {
                 complete.add(new Row(content, data, null, Description.of(data, content.size())));
             }
         });
+        var action = prepare.get();
         database.write(connection -> {
             var rows = Stream.concat(complete.stream(), relative.stream()).toList();
             var next = nextIds(connection, rows.size());

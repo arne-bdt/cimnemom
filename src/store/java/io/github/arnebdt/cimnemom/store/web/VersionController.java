@@ -13,6 +13,7 @@ import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.store.SaveQueue;
 import io.github.arnebdt.cimnemom.store.VersionStore;
 import io.github.arnebdt.cimnemom.store.VersionStore.Merged;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,6 +21,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -49,6 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
 class VersionController {
 
     private static final int MAX_COMMITS = 1000;
+    private static final int MAX_WAIT = 60;
 
     /**
      * A branch or a tag.
@@ -250,6 +253,20 @@ class VersionController {
         return ResponseEntity.ok().eTag(Version.etag(commit)).body(Version.access(request).visible(commit));
     }
 
+    /**
+     * Tell if the database contains a commit.
+     *
+     * @param wait the number of seconds to wait for the end of the save
+     */
+    // [impl->dsn~saving-state~1]
+    @GetMapping("/commits/{id}/saving")
+    SaveQueue.Saving saving(@PathVariable String dataset, @PathVariable UUID id, @RequestParam(defaultValue = "0") int wait) {
+        if (wait < 0 || wait > MAX_WAIT) {
+            throw new VersionException(Code.INVALID, "The parameter wait must be from 0 to " + MAX_WAIT + ".");
+        }
+        return datasets.get(dataset).saving(id, Duration.ofSeconds(wait));
+    }
+
     /** The graphs of a commit and the number of their triples. The default graph has the name "default". */
     @GetMapping("/commits/{id}/graphs")
     List<GraphSize> graphs(@PathVariable String dataset, @PathVariable UUID id, HttpServletRequest request) {
@@ -294,15 +311,37 @@ class VersionController {
      * @param graphs  the graphs that the server validates
      * @param disable the IRIs of the shapes that the server ignores
      * @param reverts the commit whose changes the client cancels, or null
+     * @param save    "background" if the answer must not wait for the database, or null
      */
     // [impl->dsn~revert-link~1]
+    // [impl->dsn~background-saving~1]
     @PostMapping(path = "/commits", consumes = {VersionHeaders.PATCH, VersionHeaders.CHANGES})
     void applyPatch(@PathVariable String dataset, @RequestParam(required = false) UUID merged,
                     @RequestParam(required = false) UUID id, @RequestParam(defaultValue = "false") boolean beside,
                     @RequestParam(required = false) String shapes, @RequestParam(name = "graph", required = false) List<String> graphs,
-                    @RequestParam(required = false) List<String> disable, @RequestParam(required = false) UUID reverts, HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+                    @RequestParam(required = false) List<String> disable, @RequestParam(required = false) UUID reverts, @RequestParam(required = false) String save,
+                    HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (save != null && !save.equals("background")) {
+            throw new VersionException(Code.INVALID, "The parameter save can only have the value background.");
+        }
         var store = datasets.get(dataset);
+        var options = new VersionStore.NewCommit(id, merged, beside, reverts);
+        if (id == null) {
+            applyPatch(store, dataset, options, shapes, graphs, disable, save != null, request, response);
+            return;
+        }
+        // A client that lost its connection can ask for this commit from now on.
+        store.saves().start(id);
+        try {
+            applyPatch(store, dataset, options, shapes, graphs, disable, save != null, request, response);
+        } finally {
+            store.saves().end(id);
+        }
+    }
+
+    private void applyPatch(VersionStore store, String dataset, VersionStore.NewCommit options, String shapes, List<String> graphs, List<String> disable, boolean isLater,
+                            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var merged = options.merged();
         var version = Version.of(dataset, request);
         var operation = Version.operation(request);
         if (shapes == null && (disable != null || graphs != null)) {
@@ -321,8 +360,16 @@ class VersionController {
         if (VersionHeaders.isTrial(request)) {
             version.change(store, merged == null ? "RDF Patch" : "Merge " + merged, edit, request, response);
         } else {
-            version.send(request, response, store, store.commit(version.branch(), version.expected(), new VersionStore.NewCommit(id, merged, beside, reverts),
-                    version.info(merged == null ? "RDF Patch" : "Merge " + merged), operation, Version.checked(request, edit)));
+            var info = version.info(merged == null ? "RDF Patch" : "Merge " + merged);
+            if (operation != null && isLater) {
+                throw new VersionException(Code.INVALID, "The answer to a change with an operation comes after the save. Thus it cannot have the parameter save.");
+            }
+            if (isLater && store.canSaveLater(version.branch(), options)) {
+                version.send(request, response, store, store.commitLater(version.branch(), version.expected(), options, info, changes.statementsInMemory(),
+                        Version.checked(request, edit)), HttpServletResponse.SC_ACCEPTED);
+            } else {
+                version.send(request, response, store, store.commit(version.branch(), version.expected(), options, info, operation, Version.checked(request, edit)));
+            }
         }
     }
 

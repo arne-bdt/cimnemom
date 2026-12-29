@@ -484,7 +484,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     // [utest->dsn~period-export~1]
-    // [utest->dsn~exchange-log~3]
+    // [utest->dsn~exchange-log~4]
     @Test
     void theLogTellsThatAnArchiveIsNotComplete() throws Exception {
         loadNorth();

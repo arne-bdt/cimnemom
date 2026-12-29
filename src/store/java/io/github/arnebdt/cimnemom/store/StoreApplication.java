@@ -12,6 +12,8 @@ import io.github.arnebdt.cimnemom.web.BodyLimits;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import io.github.arnebdt.cimnemom.web.ServiceKey;
 import io.github.arnebdt.cimnemom.web.Slots;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import jakarta.servlet.Filter;
 import java.time.Clock;
 import org.apache.jena.query.ARQ;
@@ -65,6 +67,21 @@ public class StoreApplication {
     @Bean
     Datasets datasets(EventLogs logs, StoreSettings settings) {
         return new Datasets(logs, Clock.systemUTC(), settings);
+    }
+
+    // [impl->dsn~background-saving~1]
+    @Bean
+    SavesAtStop savesAtStop(Datasets datasets) {
+        return new SavesAtStop(datasets);
+    }
+
+    // [impl->dsn~background-saving~1]
+    @Bean
+    MeterBinder unsavedCommits(Datasets datasets) {
+        return registry -> {
+            Gauge.builder("cimnemom.commits.unsaved", datasets, Datasets::unsaved).description("Commits that the database does not contain").register(registry);
+            Gauge.builder("cimnemom.commits.unsaved.age", datasets, Datasets::unsavedAge).baseUnit("seconds").description("The age of the oldest unsaved commit").register(registry);
+        };
     }
 
     /** The sequence of the filters: first the address, then the key, and then the size. */

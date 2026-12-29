@@ -9,11 +9,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** The permanent list of all imports and exports. */
-// [impl->dsn~exchange-log~3]
+// [impl->dsn~exchange-log~4]
 public interface ExchangeLog {
 
     /**
@@ -30,7 +30,8 @@ public interface ExchangeLog {
 
     enum Type { IMPORT, EXPORT }
 
-    enum Result { DONE, NO_CHANGE, FAILED }
+    /** With the result SAVING, the store has the import, but the database does not. The row then changes to DONE or FAILED. */
+    enum Result { DONE, NO_CHANGE, FAILED, SAVING }
 
     void add(String dataset, Entry entry);
 
@@ -52,16 +53,27 @@ public interface ExchangeLog {
     /** A list for tests. The data is lost at the end of the process. */
     final class Memory implements ExchangeLog {
 
-        private record Row(String dataset, Entry entry) {
+        record Row(String dataset, Entry entry) {
         }
 
-        private final ConcurrentLinkedDeque<Row> rows = new ConcurrentLinkedDeque<>();
+        /** From new to old. */
+        final List<Row> rows = new CopyOnWriteArrayList<>();
         private final AtomicLong number = new AtomicLong();
 
         @Override
         public void add(String dataset, Entry entry) {
-            rows.addFirst(new Row(dataset, new Entry(number.incrementAndGet(), entry.time(), entry.type(), entry.result(), entry.author(), entry.commit(), entry.models(),
-                    entry.detail(), entry.receiver())));
+            insert(dataset, entry);
+        }
+
+        synchronized long insert(String dataset, Entry entry) {
+            long id = number.incrementAndGet();
+            rows.add(0, new Row(dataset, new Entry(id, entry.time(), entry.type(), entry.result(), entry.author(), entry.commit(), entry.models(), entry.detail(), entry.receiver())));
+            return id;
+        }
+
+        /** The entry keeps its place. */
+        void replace(Row old, Entry entry) {
+            rows.replaceAll(row -> row.equals(old) ? new Row(row.dataset(), entry) : row);
         }
 
         @Override
@@ -119,7 +131,7 @@ public interface ExchangeLog {
         }
 
         /** PostgreSQL cannot store the character with the code 0. */
-        private static String text(String text) {
+        static String text(String text) {
             return text == null ? null : text.replace("\0", "");
         }
 
@@ -133,13 +145,13 @@ public interface ExchangeLog {
             return select(dataset, "AND id = ?", id).stream().findFirst();
         }
 
-        private List<Entry> select(String dataset, String condition, long value) {
+        List<Entry> select(String dataset, String condition, Object value) {
             return database.read(connection -> {
                 var entries = new ArrayList<Entry>();
                 try (var statement = connection.prepareStatement("SELECT id, time, type, result, author, commit, models, detail, receiver "
                         + "FROM exchange WHERE lower(dataset) = lower(?) " + condition)) {
                     statement.setString(1, dataset);
-                    statement.setLong(2, value);
+                    statement.setObject(2, value);
                     try (var rows = statement.executeQuery()) {
                         while (rows.next()) {
                             entries.add(new Entry(rows.getLong(1), rows.getObject(2, OffsetDateTime.class).toInstant(), Type.valueOf(rows.getString(3)),

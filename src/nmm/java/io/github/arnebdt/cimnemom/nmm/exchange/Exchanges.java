@@ -27,6 +27,8 @@ public class Exchanges {
         Result result = Result.DONE;
         String detail;
         String receiver;
+        /** True if the log already contains the import, because the store saves it in the background. */
+        boolean isLogged;
 
         /** The system or the organization that gets the export, or null. */
         public void setReceiver(String receiver) {
@@ -56,8 +58,10 @@ public class Exchanges {
             throw e;
         } finally {
             try {
-                log.add(dataset, new ExchangeLog.Entry(0, Instant.now().truncatedTo(ChronoUnit.MILLIS), type,
-                        exchange.result, author, exchange.commit, exchange.models, exchange.detail, exchange.receiver));
+                if (!exchange.isLogged) {
+                    log.add(dataset, new ExchangeLog.Entry(0, Instant.now().truncatedTo(ChronoUnit.MILLIS), type,
+                            exchange.result, author, exchange.commit, exchange.models, exchange.detail, exchange.receiver));
+                }
             } catch (RuntimeException e) {
                 // The import is complete at this time. An error message would tell the client the opposite.
                 LOG.error("The server cannot write the exchange log of {}", dataset, e);
