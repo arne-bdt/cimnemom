@@ -576,6 +576,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R904 | 2026-12-29 | A saved link with `view=scenarios` opens the page "Studies". The old HTTP paths give an error, and the client guide lists the new ones. | You decided this in R644. A user cannot easily correct all bookmarks, but an owner of a program can change a path. | `dsn~study-names~1` |
 | R905 | 2026-12-29 | The files in `docs/studies` keep their names, and some keep the old word with an explanation. They call themselves "document" or "concept" now. The agent proposes the folder name `docs/concepts`. | The task of the renaming did not include these files. A "study" must have only one meaning. | [Renaming](studies/master-data-and-scenarios.md#renaming) |
 | R906 | 2026-12-29 | The agent approved the new item for data with the old name. | You agreed to the renaming, and the item only describes its effect on stored data. | `dsn~study-names~1` |
+| R907 | 2026-12-29 | A second agent examined the update of the stored data. The update stops if a dataset already has a graph `cgmes:study`. The operator guide tells you to stop all services before an update. | The agent found no loss of data. But an old NMM service together with a new store made studies that never got the new name. | `dsn~study-names~1` |
 
 ## Questions
 

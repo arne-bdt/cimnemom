@@ -22,6 +22,9 @@ public class V7__Study_names extends BaseJavaMigration {
     private static final Node OLD_NODE = NodeFactory.createURI(OLD);
     private static final Node NEW_NODE = NodeFactory.createURI(NEW);
 
+    private static final String BOTH_NAMES = "SELECT string_agg(name, ', ' ORDER BY name) FROM dataset WHERE id IN (SELECT dataset FROM delta WHERE graph = ?) "
+            + "AND id IN (SELECT dataset FROM delta WHERE graph = ?)";
+
     /** The contents of this graph, and the complete graphs that they are relative to. */
     private static final String CONTENTS = "WITH used AS (SELECT additions AS id FROM delta WHERE graph = ? UNION SELECT deletions FROM delta WHERE graph = ? "
             + "UNION SELECT content FROM snapshot WHERE graph = ?) "
@@ -38,6 +41,7 @@ public class V7__Study_names extends BaseJavaMigration {
     @Override
     public void migrate(Context context) throws SQLException {
         var connection = context.getConnection();
+        refuseBothNames(connection);
         var ids = new ArrayList<Long>();
         try (var statement = connection.prepareStatement(CONTENTS)) {
             for (int i = 1; i <= 3; i++) {
@@ -56,6 +60,21 @@ public class V7__Study_names extends BaseJavaMigration {
         update(connection, "UPDATE snapshot SET graph = ? WHERE graph = ?", NEW, OLD);
         update(connection, GRAPHS, OLD, NEW, OLD);
         update(connection, OBJECTS, OLD, NEW, OLD);
+    }
+
+    /** A user can have a graph with the new name already. One graph must not get the contents of two, thus a person decides. */
+    private static void refuseBothNames(Connection connection) throws SQLException {
+        try (var statement = connection.prepareStatement(BOTH_NAMES)) {
+            statement.setString(1, OLD);
+            statement.setString(2, NEW);
+            try (var rows = statement.executeQuery()) {
+                rows.next();
+                if (rows.getString(1) != null) {
+                    throw new IllegalStateException("The update cannot change the graph " + OLD + " to " + NEW + ", because these datasets contain both graphs: " + rows.getString(1)
+                            + ". The data did not change. Start the earlier version, copy the present data without the graph " + NEW + " into a new dataset, and delete the old one.");
+                }
+            }
+        }
     }
 
     private static void rename(Connection connection, long id) throws SQLException {

@@ -204,7 +204,8 @@ There are no releases yet, thus there is no list of changes. The branch `main` c
 2. Tell the users to save their work. The update deletes unsaved work and ends the calculations.
 3. [Save the data](#save-and-restore-the-data).
 4. Get the new version with `git pull`. Write down the commit that you had before. `git rev-parse HEAD` shows it.
-5. Use the three commands in [Keep the system safe](#keep-the-system-safe).
+5. Stop all services with `docker compose down`. This keeps the data. Never let services of two versions operate at the same time.
+6. Use the three commands in [Keep the system safe](#keep-the-system-safe).
 
 At the start, the services update their tables. An older version [does not start](design/operation.md#older-version) with newer tables. Versions from before 28 December 2026 only write a warning, thus always restore the backup. To go back:
 

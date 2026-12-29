@@ -122,6 +122,8 @@ Status: approved
 Before 29 December 2026, a study had the name "scenario". The first start of a newer version changes the database one time:
 
 - The graph `cgmes:scenario` gets the name `cgmes:study` in all commits, snapshots and events. The triples in it that name the graph also change. The identifiers of the commits stay.
+- If a dataset already has a graph with the new name, the update stops with the name of the dataset. Nothing changes, because one graph must not get the contents of two.
+- Other graphs do not change, also if they contain the old name as a value.
 - The message of an old commit stays, because it is a text of that time.
 - The values for the copy in the runs of workflows get the new name. Thus a run that waits continues after the update.
 

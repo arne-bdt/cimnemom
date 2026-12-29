@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.Database;
@@ -59,6 +60,31 @@ class StudyNamesTest {
         insert(connection, "INSERT INTO store.event VALUES (1, ?, now(), ?::jsonb)", number, """
                 {"type":"BRANCH","name":"main","target":"%s","time":"2026-01-01T00:00:00Z","author":"Ada","commit":{"id":"%s","parents":[%s],"time":"2026-01-01T00:00:00Z","author":"Ada",
                 "message":"Make a scenario from grid","graphs":%s%s}}""".formatted(id, id, parents, graphs, objects));
+    }
+
+    @Test
+    void theUpdateStopsIfADatasetHasBothGraphs() throws Exception {
+        try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            connection.createStatement().execute("CREATE DATABASE two_names");
+        }
+        var url = POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/two_names");
+        var flyway = Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()).schemas("store").createSchemas(true).locations("classpath:db/store");
+        flyway.target("6").load().migrate();
+        try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            insert(connection, "INSERT INTO store.dataset (name) VALUES ('tomorrow'), ('today')");
+            content(connection, 1, null, fact(OLD, "a"), null);
+            var delta = "INSERT INTO store.delta (dataset, commit, graph, additions) VALUES (?, ?, ?, 1)";
+            insert(connection, delta, 1, FIRST, "cgmes:scenario");
+            insert(connection, delta, 1, SECOND, "cgmes:study");
+            insert(connection, delta, 2, FIRST, "cgmes:scenario");
+        }
+        var newest = flyway.target("latest").load();
+        assertThatThrownBy(newest::migrate).hasStackTraceContaining("these datasets contain both graphs: tomorrow.");
+        try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+                var rows = connection.createStatement().executeQuery("SELECT count(*) FROM store.delta WHERE graph = 'cgmes:scenario'")) {
+            rows.next();
+            assertThat(rows.getInt(1)).isEqualTo(2);
+        }
     }
 
     @Test
