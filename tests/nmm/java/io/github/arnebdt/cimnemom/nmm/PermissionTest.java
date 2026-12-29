@@ -142,6 +142,7 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/{function}/**", List.of("version/history", "version/history?branch=work", "version/commits/" + changed, "version/commits/" + changed + "/graphs",
                 "version/commits/" + changed + "/changes", "version/commits/" + head + "/changes", "version/changes?since=main&branch=work", "version/refs", "version/commits?since=main&branch=work",
                 "version/reverts?since=" + first + "&branch=work", "version/edits"));
+        paths.put("/{dataset}/version/commits/{id}/saving", List.of("version/commits/" + changed + "/saving", "version/commits/" + head + "/saving?wait=1"));
         paths.put("/{dataset}/context", List.of("context?mas=" + encode(NORTH), "context?branch=work&mas=" + encode(NORTH)));
         paths.put("/{dataset}/models", List.of("models", "models?branch=work"));
         paths.put("/{dataset}/cimxml", List.of("cimxml?mas=" + encode(NORTH)));

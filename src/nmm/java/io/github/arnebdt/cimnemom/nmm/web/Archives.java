@@ -31,6 +31,11 @@ final class Archives {
         void read(String path, InputStream content) throws IOException;
     }
 
+    /** The archive is empty for a file of the outer archive. Otherwise it ends with a slash. */
+    private interface EntryReader {
+        void read(String archive, String name, InputStream content) throws IOException;
+    }
+
     private static final int MAX_PATH = 300;
 
     static boolean isArchive(String contentType) {
@@ -43,11 +48,20 @@ final class Archives {
      * @param maxBytes the limit for all files together
      */
     static void read(InputStream in, long maxBytes, Reader reader) throws IOException {
-        readNamed(in, maxBytes, (path, content) -> reader.read(path.toLowerCase(Locale.ROOT), content));
+        readEntries(in, maxBytes, (archive, name, content) -> reader.read(name.toLowerCase(Locale.ROOT), content));
     }
 
-    /** The same with the original names. */
+    /** The same with the original names, and with the name of an archive in the archive. */
     static void readNamed(InputStream in, long maxBytes, NamedReader reader) throws IOException {
+        readEntries(in, maxBytes, (archive, name, content) -> reader.read(archive + shortened(name), content));
+    }
+
+    /** The end of a path is the important part. */
+    private static String shortened(String name) {
+        return name.substring(Math.max(0, name.length() - MAX_PATH));
+    }
+
+    private static void readEntries(InputStream in, long maxBytes, EntryReader reader) throws IOException {
         try {
             read(in, "", new AtomicLong(maxBytes), reader);
         } catch (ZipException | EOFException e) {
@@ -55,21 +69,19 @@ final class Archives {
         }
     }
 
-    private static void read(InputStream in, String archive, AtomicLong remaining, NamedReader reader) throws IOException {
+    private static void read(InputStream in, String archive, AtomicLong remaining, EntryReader reader) throws IOException {
         // The names of the entries can use an old character set. They are only for messages.
         var zip = new ZipInputStream(in, StandardCharsets.ISO_8859_1);
         var content = new LimitedInputStream(zip, remaining);
         for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
             var name = entry.getName().replaceAll("\\p{Cntrl}", "?");
-            // The end of a path is the important part.
-            var path = archive + name.substring(Math.max(0, name.length() - MAX_PATH));
-            if (hasEnding(path, ".zip")) {
+            if (hasEnding(name, ".zip")) {
                 if (!archive.isEmpty()) {
                     throw new VersionException(Code.INVALID, "The archive has too many levels.");
                 }
-                read(content, path + "/", remaining, reader);
+                read(content, shortened(name) + "/", remaining, reader);
             } else {
-                reader.read(path, content);
+                reader.read(archive, name, content);
             }
         }
     }
