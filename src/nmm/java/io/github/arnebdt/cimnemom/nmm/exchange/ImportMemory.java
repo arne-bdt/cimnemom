@@ -8,7 +8,7 @@ import java.util.TreeMap;
  * Limits the bytes of all imports together. If the limit is full, only the oldest import continues. It never waits, and it can also be larger
  * than the limit. Thus two imports cannot stop each other.
  */
-// [impl->dsn~import-reading~1]
+// [impl->dsn~import-reading~2]
 final class ImportMemory {
 
     private final long limit;
@@ -19,10 +19,6 @@ final class ImportMemory {
 
     ImportMemory(long limit) {
         this.limit = limit;
-    }
-
-    long limit() {
-        return limit;
     }
 
     synchronized long start() {

@@ -19,6 +19,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -35,7 +36,7 @@ class FileReadingTest {
     private final List<FileReading> open = new ArrayList<>();
 
     private FileReading reading(int imports, long memory, int threads) {
-        var reading = new FileReading(imports, memory, threads, Duration.ofMillis(200));
+        var reading = new FileReading(imports, memory, memory / 8, threads, Duration.ofMillis(200));
         open.add(reading);
         return reading;
     }
@@ -75,7 +76,7 @@ class FileReadingTest {
         return texts;
     }
 
-    // [utest->dsn~import-reading~1]
+    // [utest->dsn~import-reading~2]
     @Test
     void theNumberOfThreadsAndTheMemoryHaveNoEffectOnTheResult() throws Exception {
         var texts = many(40);
@@ -118,7 +119,7 @@ class FileReadingTest {
         assertThat(error.fileProblems()).isEmpty();
     }
 
-    // [utest->dsn~import-reading~1]
+    // [utest->dsn~import-reading~2]
     @Test
     void theStartOfAFileContainsTheHeader() {
         var difference = CimXmlTest.difference(CimXmlTest.M2, CimXmlTest.M1, "a", "b");
@@ -131,7 +132,7 @@ class FileReadingTest {
         assertThat(CIM_XML.header(stream(""))).isEmpty();
     }
 
-    // [utest->dsn~import-reading~1]
+    // [utest->dsn~import-reading~2]
     @Test
     void aHeaderCanContinueAfterTheDifferences() throws Exception {
         var supersedes = "<md:Model.Supersedes rdf:resource=\"urn:uuid:" + CimXmlTest.M1 + "\"/>";
@@ -159,11 +160,11 @@ class FileReadingTest {
         });
     }
 
-    // [utest->dsn~import-reading~1]
+    // [utest->dsn~import-reading~2]
     @Test
     void manyImportsWithLittleMemoryDoNotStopEachOther() throws Exception {
         var texts = many(12);
-        var reading = new FileReading(4, 20_000, 3, Duration.ofMinutes(1));
+        var reading = new FileReading(4, 20_000, 2_500, 3, Duration.ofMinutes(1));
         open.add(reading);
         try (var threads = Executors.newFixedThreadPool(8)) {
             var results = threads.invokeAll(Collections.nCopies(24, (Callable<FileReading.Received>) () -> read(reading, texts)));
@@ -175,7 +176,18 @@ class FileReadingTest {
         assertThat(reading.freePlaces()).isEqualTo(4);
     }
 
-    // [utest->dsn~import-reading~1]
+    // [utest->dsn~import-reading~2]
+    @Test
+    void theNumberOfThreadsDoesNotChangeTheResult() throws Exception {
+        var texts = many(100);
+        for (int threads : new int[] {1, 2, 64}) {
+            var received = read(reading(1, MUCH, threads), texts);
+            assertThat(received.names()).isEqualTo(IntStream.range(0, 100).mapToObj(i -> i + ".xml").toList());
+            assertThat(received.models().stream().map(model -> Header.of(model).model()).toList()).isEqualTo(IntStream.range(0, 100).mapToObj(i -> "urn:uuid:" + id(i)).toList());
+        }
+    }
+
+    // [utest->dsn~import-reading~2]
     @Test
     void onlyTheOldestImportContinuesWithAFullMemory() throws Exception {
         var memory = new ImportMemory(100);
@@ -197,7 +209,7 @@ class FileReadingTest {
         assertThat(memory.used()).isZero();
     }
 
-    // [utest->dsn~import-reading~1]
+    // [utest->dsn~import-reading~2]
     @Test
     void anImportKeepsItsPlaceUntilItsEnd() throws Exception {
         var reading = reading(1, MUCH, 1);
@@ -209,7 +221,7 @@ class FileReadingTest {
         reading.enter().close();
     }
 
-    // [utest->dsn~import-reading~1]
+    // [utest->dsn~import-reading~2]
     @Test
     void anInterruptedRequestReleasesItsPlace() {
         var reading = reading(1, MUCH, 1);

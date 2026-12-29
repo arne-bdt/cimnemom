@@ -28,7 +28,7 @@ public record WorkSettings(Integer threads, Integer backgroundThreads, Integer f
 
     public WorkSettings {
         int processors = Runtime.getRuntime().availableProcessors();
-        threads = Range.number("work.threads", threads, Math.min(8, processors), 1, Range.MANY);
+        threads = Range.number("work.threads", threads, processors, 1, Range.MANY);
         backgroundThreads = Range.number("work.background-threads", backgroundThreads, Math.max(1, Math.min(threads, processors / 2)), 1, threads);
         freeThreads = Range.number("work.free-threads", freeThreads, 1, 0, threads);
         requests = Range.number("work.requests", requests, threads, 1, Range.MANY);

@@ -319,18 +319,18 @@ Covers:
 Needs: impl, utest
 
 ### Read Files at the Same Time
-`dsn~import-reading~1`
+`dsn~import-reading~2`
 
 Status: approved
 
-The thread of the request unzips the archive, one file after the other. It reads the header of each file immediately and gives the file to a group of reader threads. The service has one reader thread for each processor, with a maximum of eight for all imports. All schemas are registered before the first file.
+The thread of the request unzips the archive, one file after the other. It reads the header of each file immediately and gives the file to a group of reader threads. All imports share these threads. The default for `nmm.import-threads` is one for each processor. All schemas are registered before the first file.
 
 These limits protect the memory:
 
-- The unzipped files of all imports together have a maximum size of one quarter of the Java memory. The setting is `nmm.import-memory`. A file counts until the end of its import, because its graph needs more memory than the file.
+- The unzipped files of all imports together have a maximum size (`nmm.import-memory`). A file counts until the end of its import, because its graph needs more memory than the file.
 - If this limit is full, only the oldest import continues to unzip. It can also be larger than the limit. Thus two imports cannot stop each other.
-- A file that is larger than one eighth of the limit does not wait in the memory. The thread of the request reads it as a stream.
-- Four imports operate at the same time, from the start of the reading until their commit. The others wait before the service reads their bodies. After five minutes, they get the status 503 with the code `busy`. The setting is `nmm.parallel-imports`.
+- A file that is larger than `nmm.import-largest-file` does not wait in the memory. The thread of the request reads it as a stream.
+- The setting `nmm.parallel-imports` limits the imports at the same time, from the start of the reading until their commit. The others wait before the service reads their bodies. After the time in `nmm.import-wait`, they get the status 503 with the code `busy`.
 
 The service does not write the files to a disk, because its container has no space for them. The [limit for the size](#cimxml-interface) and for the levels of an archive does not change. Jelly files use the same threads.
 

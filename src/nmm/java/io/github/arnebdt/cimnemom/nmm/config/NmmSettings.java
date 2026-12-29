@@ -39,6 +39,9 @@ import org.springframework.util.unit.DataSize;
  * @param storeSecret       the secret that the store knows also, or null
  * @param importMemory      the size limit for the files of all imports together after decompression, or null for one quarter of the Java memory
  * @param parallelImports   the number of imports at the same time
+ * @param importThreads     the number of threads that read the files of all imports
+ * @param importWait        the time that an import waits for the end of other imports
+ * @param importLargestFile a larger file does not wait in the memory for a thread
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -51,7 +54,7 @@ public record NmmSettings(
         @DefaultValue Map<String, InputIf> inputIf,
         @DefaultValue List<String> internalProfiles,
         @DefaultValue("SV") String solutionProfile,
-        @DefaultValue("2") int validationThreads,
+        Integer validationThreads,
         @DefaultValue("4GB") DataSize maxImportSize,
         @DefaultValue("1s") Duration eventInterval,
         @DefaultValue("5s") Duration projectInterval,
@@ -59,35 +62,45 @@ public record NmmSettings(
         @DefaultValue("30m") Duration calculationTimeout,
         @DefaultValue("50") int maxCalculations,
         @DefaultValue("16") int maxQueries,
-        @DefaultValue("8") int workflowThreads,
+        Integer workflowThreads,
         @DefaultValue("30s") Duration workflowLease,
         @DefaultValue("90d") Duration workflowRetention,
         @DefaultValue("20") int maxWorkflowRuns,
         String storeSecret,
         DataSize importMemory,
-        @DefaultValue("4") int parallelImports) implements Compared {
+        Integer parallelImports,
+        Integer importThreads,
+        @DefaultValue("5m") Duration importWait,
+        DataSize importLargestFile) implements Compared {
 
+    /** One array cannot contain more bytes. */
+    private static final DataSize LARGEST_FILE = DataSize.ofMegabytes(2047);
     /** The store forgets the names of the changes after one year. A run must not search for them later. */
     private static final Duration LONGEST_RETENTION = Duration.ofDays(330);
 
     // [impl->dsn~internal-profiles~1]
     // [impl->dsn~limit-settings~1]
     public NmmSettings {
+        int processors = Runtime.getRuntime().availableProcessors();
         Range.time("nmm.store-timeout", storeTimeout, Range.SHORT, Range.DAY);
-        Range.number("nmm.validation-threads", validationThreads, 1, Range.MANY);
+        validationThreads = Range.number("nmm.validation-threads", validationThreads, Math.max(2, processors / 4), 1, Range.MANY);
         Range.size("nmm.max-import-size", maxImportSize, Range.BYTE, DataSize.ofTerabytes(1));
         Range.time("nmm.event-interval", eventInterval, Range.SHORT, Range.DAY);
         Range.time("nmm.project-interval", projectInterval, Range.SHORT, Range.DAY);
         Range.time("nmm.calculation-timeout", calculationTimeout, Range.SHORT, Duration.ofDays(30));
         Range.number("nmm.max-calculations", maxCalculations, 1, Range.MANY);
         Range.number("nmm.max-queries", maxQueries, 1, Range.MANY);
-        Range.number("nmm.workflow-threads", workflowThreads, 1, Range.MANY);
+        workflowThreads = Range.number("nmm.workflow-threads", workflowThreads, Math.max(8, processors / 2), 1, Range.MANY);
         database = database == null ? null : database.withPool(Math.max(Database.SMALLEST_POOL, workflowThreads / 2));
         Range.time("nmm.workflow-lease", workflowLease, Duration.ofSeconds(1), Range.DAY);
         Range.time("nmm.workflow-retention", workflowRetention, Duration.ZERO, LONGEST_RETENTION);
         Range.number("nmm.max-workflow-runs", maxWorkflowRuns, 1, Range.MANY);
         importMemory = importMemory == null ? Range.partOfJavaMemory(4) : Range.size("nmm.import-memory", importMemory, Range.BYTE, Range.javaMemory());
-        Range.number("nmm.parallel-imports", parallelImports, 1, Range.MANY);
+        parallelImports = Range.number("nmm.parallel-imports", parallelImports, Math.max(4, processors / 8), 1, Range.MANY);
+        importThreads = Range.number("nmm.import-threads", importThreads, processors, 1, Range.MANY);
+        Range.time("nmm.import-wait", importWait, Range.SHORT, Range.DAY);
+        importLargestFile = importLargestFile == null ? DataSize.ofBytes(Math.clamp(importMemory.toBytes() / 8, 1, LARGEST_FILE.toBytes()))
+                : Range.size("nmm.import-largest-file", importLargestFile, Range.BYTE, LARGEST_FILE);
         internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
         for (var name : internalProfiles) {
             // A star or an address would protect nothing, and nobody would see it.

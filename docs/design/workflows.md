@@ -173,7 +173,7 @@ After an interruption of the database, or after a new time in its clock, all lea
 
 While the database does not answer, no server can take a step. Thus the work continues, and the server waits before it saves the identifiers, the numbers or the result. Then it asks the database if the token still applies. A long calculation does not start again because of such an interruption. If the database rejects the result itself, the step fails. It does not try again.
 
-The setting `nmm.workflow-threads` limits the steps of one server at the same time. The default is 8. The steps of one person can use a maximum of half of them. Thus one person with many runs does not stop the runs of all others. If a step waits longer than 5 seconds, its row shows "The server does the steps of other runs now". Without a login, this limit does not apply.
+The setting `nmm.workflow-threads` limits the steps of one server at the same time. The steps of one person can use a maximum of half of them. Thus one person with many runs does not stop the runs of all others. If a step waits longer than 5 seconds, its row shows "The server does the steps of other runs now". Without a login, this limit does not apply.
 
 Covers:
 - `req~workflow-recovery~1`

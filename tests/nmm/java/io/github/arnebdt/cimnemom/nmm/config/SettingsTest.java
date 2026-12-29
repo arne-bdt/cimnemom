@@ -42,12 +42,26 @@ class SettingsTest {
     // [utest->dsn~limit-settings~1]
     @Test
     void aLimitHasARange() {
-        var wrong = Map.ofEntries(Map.entry("nmm.max-import-size", "-1"), Map.entry("nmm.import-memory", "1000TB"), Map.entry("nmm.parallel-imports", "0"), Map.entry("nmm.max-queries", "0"),
+        var wrong = Map.ofEntries(Map.entry("nmm.max-import-size", "-1"), Map.entry("nmm.import-memory", "1000TB"), Map.entry("nmm.parallel-imports", "0"), Map.entry("nmm.max-queries", "0"), Map.entry("nmm.import-threads", "0"), Map.entry("nmm.import-largest-file", "3GB"),
                 Map.entry("nmm.store-timeout", "0s"), Map.entry("nmm.workflow-retention", "331d"), Map.entry("nmm.workflow-lease", "10ms"), Map.entry("nmm.max-calculations", "20000"));
         wrong.forEach((name, value) -> assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of(name, value))).rootCause()
                 .hasMessageStartingWith("The setting " + name + " has the value ").hasMessageContaining("It must be from "));
         assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of("nmm.workflow-retention", "331d"))).rootCause()
                 .hasMessage("The setting nmm.workflow-retention has the value 331d. It must be from 0s to 330d.");
+    }
+
+    // [utest->dsn~import-reading~2]
+    @Test
+    void theThreadsComeFromTheProcessors() {
+        int processors = Runtime.getRuntime().availableProcessors();
+        var settings = bind("nmm", NmmSettings.class, Map.of("nmm.import-memory", "80MB", "nmm.database.url", "memory:"));
+        assertThat(settings.importThreads()).isEqualTo(processors);
+        assertThat(settings.parallelImports()).isEqualTo(Math.max(4, processors / 8));
+        assertThat(settings.validationThreads()).isEqualTo(Math.max(2, processors / 4));
+        assertThat(settings.workflowThreads()).isEqualTo(Math.max(8, processors / 2));
+        assertThat(settings.importLargestFile().toMegabytes()).isEqualTo(10);
+        assertThat(settings.database().pool()).isGreaterThanOrEqualTo(10);
+        assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.workflow-threads", "60", "nmm.database.url", "memory:")).database().pool()).isEqualTo(30);
     }
 
     // [utest->dsn~limit-settings~1]

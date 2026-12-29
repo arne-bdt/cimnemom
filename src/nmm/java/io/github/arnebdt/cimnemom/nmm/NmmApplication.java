@@ -84,7 +84,7 @@ public class NmmApplication {
     /** Spring closes it at the end of the process. */
     @Bean
     FileReading fileReading(NmmSettings settings) {
-        return new FileReading(settings.parallelImports(), settings.importMemory().toBytes());
+        return new FileReading(settings.parallelImports(), settings.importMemory().toBytes(), settings.importLargestFile().toBytes(), settings.importThreads(), settings.importWait());
     }
 
     @Bean

@@ -65,9 +65,9 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 
 | Setting | Service | Meaning | Default | Permitted |
 |---|---|---|---|---|
-| `work.threads` | store, NMM | The number of threads that read, compare and write large graphs | the number of processors, but not more than 8 | 1 to 10000 |
+| `work.threads` | store, NMM | The number of threads that read, compare and write large graphs | the number of processors | 1 to 10000 |
 | `work.background-threads` | store, NMM | The number of more threads for work that no user waits for, for example the save in the background | half of the processors, but not more than `work.threads` | 1 to `work.threads` |
-| `work.free-threads` | store, NMM | The number of threads that one task leaves free for the other ones | `1` | 0 to `work.threads` |
+| `work.free-threads` | store, NMM | The number of these threads that exports leave free for other work | `1` | 0 to `work.threads` |
 | `work.requests` | store, NMM | The number of requests to the store that are open at the same time, for all exports together | the value of `work.threads` | 1 to 10000 |
 | `work.result-memory` | store, NMM | The memory for results that wait for the result before them | a quarter of the Java memory | 1B to the Java memory |
 | `work.tuning.open-parts` | store, NMM | The number of results that can wait. Usually, do not change this value. | 4 times `work.threads` | 1 to 1000000 |
@@ -88,7 +88,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `store.files.limit` | store | The maximum size of this directory. One SV graph with 180,000 triples needs approximately 8 MB. | `20GB` | 1B to 1024TB |
 | `store.files.graphs` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |  |
 | `store.unsaved-limit` | store | The memory for the imports that the store [saves in the background](design/versions.md#save-in-the-background) | a quarter of the Java memory | 1B to the Java memory |
-| `store.stop-timeout` | store | The time to save these imports before a stop. In Docker Compose, set `STORE_STOP_TIMEOUT` in the file `.env`, because the container needs a longer limit for its stop. | `2m` | 0 to 1d |
+| `store.stop-timeout` | store | The time to save these imports before a stop. The container needs a longer limit for its stop, thus also change [`STORE_STOP_TIME`](#containers). | `2m` | 0 to 1d |
 
 ## NMM service
 
@@ -107,12 +107,15 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.solution-profile` | NMM | The short name of the profile with the result of a power flow | `SV` |  |
 | `nmm.max-import-size` | NMM | The [size limit](design/operation.md#limits-for-requests) for one import, one graph or one patch | `4GB` | 1B to 1TB |
 | `nmm.import-memory` | NMM | The memory for the files that the service [reads at the same time](design/model-exchange.md#read-files-at-the-same-time), for all imports together | a quarter of the Java memory | 1B to the Java memory |
-| `nmm.parallel-imports` | NMM | The number of imports that read their files at the same time | `4` | 1 to 10000 |
+| `nmm.parallel-imports` | NMM | The number of imports that read their files at the same time | an eighth of the processors, but not less than 4 | 1 to 10000 |
+| `nmm.import-threads` | NMM | The number of threads that read the files of all imports | the number of processors | 1 to 10000 |
+| `nmm.import-wait` | NMM | The time that an import waits for the end of other imports. Then the client gets the message that the server is busy. | `5m` | 1ms to 1d |
+| `nmm.import-largest-file` | NMM | A larger file does not wait in the memory for a thread. One thread reads it as a stream. | an eighth of `nmm.import-memory`, but not more than 2047MB | 1B to 2047MB |
 | `nmm.max-queries` | NMM | The number of queries and validations of one user at the same time | `16` | 1 to 10000 |
 | `nmm.max-calculations` | NMM | The number of open calculations of one user | `50` | 1 to 10000 |
 | `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` | 1ms to 30d |
-| `nmm.validation-threads` | NMM | The number of validations at the same time | `2` | 1 to 10000 |
-| `nmm.workflow-threads` | NMM | The number of steps of [workflows](design/workflows.md) at the same time | `8` | 1 to 10000 |
+| `nmm.validation-threads` | NMM | The number of validations at the same time | a quarter of the processors, but not less than 2 | 1 to 10000 |
+| `nmm.workflow-threads` | NMM | The number of steps of [workflows](design/workflows.md) at the same time | half of the processors, but not less than 8 | 1 to 10000 |
 | `nmm.workflow-lease` | NMM | A step starts again if its server gives no sign of life during this time | `30s` | 1s to 1d |
 | `nmm.workflow-retention` | NMM | The time after which the service deletes a run that ended | `90d` | 0 to 330d |
 | `nmm.max-workflow-runs` | NMM | The number of open runs of workflows of one user | `20` | 1 to 10000 |
@@ -163,3 +166,4 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `sparlectra.timeout` | Sparlectra | The time limit in seconds for an answer of the NMM service | `300` | 1 to 86400 |
 | `sparlectra.calculations` | Sparlectra | The number of power flows at the same time, and of threads for outages. `0` selects the default. | a third of the threads of Julia, but not less than 2 | 0 to 10000 |
 | `sparlectra.port` | Sparlectra | The port of the module | `8083` | 0 to 65535 |
+

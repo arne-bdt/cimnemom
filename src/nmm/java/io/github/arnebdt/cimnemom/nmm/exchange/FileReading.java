@@ -27,13 +27,8 @@ import java.util.function.Function;
  * Reads the files of imports at the same time. The thread of a request unzips the files, and a group of threads for all imports reads their
  * content.
  */
-// [impl->dsn~import-reading~1]
+// [impl->dsn~import-reading~2]
 public class FileReading implements AutoCloseable {
-
-    private static final int MAX_THREADS = 8;
-    /** A file that needs a larger part of the memory does not wait for a thread. */
-    private static final int PARTS = 8;
-    private static final Duration PATIENCE = Duration.ofMinutes(5);
 
     /** Takes the files of a request, one after the other. */
     public interface Target {
@@ -56,23 +51,20 @@ public class FileReading implements AutoCloseable {
     private final ExecutorService readers;
     private final Semaphore places;
     private final ImportMemory memory;
+    private final int largestFile;
     private final Duration patience;
 
     /**
-     * @param imports the number of imports at the same time
-     * @param memory  the maximum number of bytes for the files of all imports together
+     * @param imports     the number of imports at the same time
+     * @param memory      the maximum number of bytes for the files of all imports together
+     * @param largestFile a file with more bytes does not wait for a thread
+     * @param patience    the time that an import waits for the end of others
      */
-    public FileReading(int imports, long memory) {
-        this(imports, memory, Math.min(MAX_THREADS, Runtime.getRuntime().availableProcessors()), PATIENCE);
-    }
-
-    FileReading(int imports, long memory, int threads, Duration patience) {
-        if (imports < 1 || memory < 1) {
-            throw new IllegalArgumentException("The settings nmm.parallel-imports and nmm.import-memory must be more than 0.");
-        }
+    public FileReading(int imports, long memory, long largestFile, int threads, Duration patience) {
         this.places = new Semaphore(imports, true);
         this.memory = new ImportMemory(memory);
         this.readers = Executors.newFixedThreadPool(threads, Thread.ofPlatform().daemon().name("import-", 0).factory());
+        this.largestFile = Math.toIntExact(largestFile);
         this.patience = patience;
     }
 
@@ -130,12 +122,11 @@ public class FileReading implements AutoCloseable {
 
         private void add(String name, InputStream content, Function<InputStream, Optional<Header>> header, Function<InputStream, List<CimDatasetGraph>> reader)
                 throws IOException {
-            int maximum = (int) Math.min(Integer.MAX_VALUE - 16, memory.limit() / PARTS);
-            var start = content.readNBytes(maximum + 1);
+            var start = content.readNBytes(largestFile + 1);
             memory.add(id, start.length);
             var entry = new Entry(entries.size(), name, header.apply(new ByteArrayInputStream(start)).orElse(null), reader);
             entries.add(entry);
-            if (start.length <= maximum) {
+            if (start.length <= largestFile) {
                 entry.content = start;
                 entry.result = readers.submit(entry);
             } else {
