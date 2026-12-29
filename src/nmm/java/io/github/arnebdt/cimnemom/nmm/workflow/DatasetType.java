@@ -1,6 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
-import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Selector;
 
@@ -10,13 +10,13 @@ public enum DatasetType {
     /** The data has no times, and the dataset can have projects. */
     MASTER_DATA,
     /** The data has times. Only here, a workflow can calculate. */
-    SCENARIO;
+    STUDY;
 
     public static DatasetType of(StoreClient store, String dataset) {
-        return store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Scenario.GRAPH).isEmpty() ? MASTER_DATA : SCENARIO;
+        return store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Study.GRAPH).isEmpty() ? MASTER_DATA : STUDY;
     }
 
     String text() {
-        return this == SCENARIO ? "scenario" : "master data";
+        return this == STUDY ? "study" : "master data";
     }
 }

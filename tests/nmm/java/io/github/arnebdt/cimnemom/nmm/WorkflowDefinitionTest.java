@@ -28,7 +28,7 @@ class WorkflowDefinitionTest extends PermissionTestBase {
         assertDenied(save(ANNA, "check-master-data", example("check-master-data")));
         assertThat(save(ADMIN, "check-master-data", example("check-master-data")).statusCode()).isEqualTo(201);
         assertThat(save(ADMIN, "check-master-data", example("check-master-data")).statusCode()).isEqualTo(204);
-        assertThat(save(ADMIN, "prepare-scenario", example("prepare-scenario")).statusCode()).isEqualTo(201);
+        assertThat(save(ADMIN, "prepare-study", example("prepare-study")).statusCode()).isEqualTo(201);
         var found = json(as(READER, "GET", "/" + dataset + "/workflows", null));
         assertThat(found.get("type").asString()).isEqualTo("MASTER_DATA");
         assertThat(found.get("workflows")).hasSize(2);
@@ -36,9 +36,9 @@ class WorkflowDefinitionTest extends PermissionTestBase {
         assertThat(found.get("workflows").get(0).has("problems")).isFalse();
 
         assertProblem(save(ADMIN, "other", example("check-master-data")), 400, "invalid");
-        var wrong = save(ADMIN, "prepare-scenario", example("prepare-scenario").replace("\"SCENARIO\"", "\"MASTER_DATA\""));
+        var wrong = save(ADMIN, "prepare-study", example("prepare-study").replace("\"STUDY\"", "\"MASTER_DATA\""));
         assertProblem(wrong, 400, "invalid");
-        assertThat(json2(wrong.body()).get("problems").toString()).contains("\"step\":\"powerflow\"", "Make a scenario");
+        assertThat(json2(wrong.body()).get("problems").toString()).contains("\"step\":\"powerflow\"", "Make a study");
         assertProblem(as(ADMIN, "PUT", "/" + dataset + "/workflows/x?branch=work", example("check-master-data"), "Content-Type", JSON), 400, "invalid");
 
         assertDenied(as(ANNA, "DELETE", "/" + dataset + "/workflows/check-master-data", null));
@@ -62,18 +62,19 @@ class WorkflowDefinitionTest extends PermissionTestBase {
         var found = json(as(READER, "GET", "/" + dataset + "/workflows", null)).get("workflows").get(0);
         assertThat(found.get("definition").asString()).isEqualTo("{");
         assertThat(found.get("problems")).hasSize(1);
+        assertThat(save(ADMIN, "x", example("check-master-data").replace("\"check-master-data\"", "\"x\"")).statusCode()).isEqualTo(201);
     }
 
-    /** A scenario gets the workflows of its source. */
-    // [utest->dsn~scenario-copy~5]
+    /** A study gets the workflows of its source. */
+    // [utest->dsn~study-copy~5]
     @Test
-    void aScenarioContainsTheWorkflows() throws Exception {
+    void aStudyContainsTheWorkflows() throws Exception {
         loadSecret();
-        save(ADMIN, "prepare-scenario", example("prepare-scenario"));
-        var name = "scenario-" + UUID.randomUUID();
-        json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\"}", "Content-Type", JSON));
+        save(ADMIN, "prepare-study", example("prepare-study"));
+        var name = "study-" + UUID.randomUUID();
+        json(as(BOSS, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\"}", "Content-Type", JSON));
         var found = json(as(BOSS, "GET", "/" + name + "/workflows", null));
-        assertThat(found.get("type").asString()).isEqualTo("SCENARIO");
-        assertThat(found.get("workflows").get(0).get("name").asString()).isEqualTo("prepare-scenario");
+        assertThat(found.get("type").asString()).isEqualTo("STUDY");
+        assertThat(found.get("workflows").get(0).get("name").asString()).isEqualTo("prepare-study");
     }
 }

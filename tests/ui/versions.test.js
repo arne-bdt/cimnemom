@@ -15,11 +15,11 @@ it('names a version by its purpose, with the technical name', () => {
 
 // [utest->dsn~ui-first-dataset~1]
 describe('the first dataset', () => {
-  const CONTENT = { study: 'SCENARIO', demo: 'TEST', grid: 'OFFICIAL', other: 'TEST' }
+  const CONTENT = { study: 'STUDY', demo: 'TEST', grid: 'OFFICIAL', other: 'TEST' }
   const session = async (name) => ({ content: CONTENT[name] ?? null })
   const storage = () => { const items = new Map(); return { getItem: (name) => items.get(name) ?? null, setItem: (name, value) => items.set(name, value) } }
   const first = async (names, own = storage()) => (await defaultDataset(names, session, own)).dataset
-  it('is the last one, then official data, and never a scenario if there is other data', async () => {
+  it('is the last one, then official data, and never a study if there is other data', async () => {
     expect(await first(['a-study', 'demo', 'grid'])).toBe('grid')
     expect(await first(['study', 'demo'])).toBe('demo')
     expect(await first(['study'])).toBe('study')

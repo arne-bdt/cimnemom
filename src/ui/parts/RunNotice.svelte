@@ -1,12 +1,12 @@
 <script>
   import * as model from '../lib/model.js'
   import { causeOf, readRuns } from '../lib/workflows.js'
-  /** Tells on each page of a scenario that a workflow changes its data now. */
+  /** Tells on each page of a study that a workflow changes its data now. */
   let { data, selection } = $props()
   const INTERVAL = 15_000
   let runs = $state.raw([])
-  const shown = $derived(runs.filter((run) => run.appliesTo === 'SCENARIO' && run.dataset === data.dataset && run.id !== selection.run))
-  // [impl->dsn~ui-scenario-workflow~1]
+  const shown = $derived(runs.filter((run) => run.appliesTo === 'STUDY' && run.dataset === data.dataset && run.id !== selection.run))
+  // [impl->dsn~ui-study-workflow~1]
   $effect(() => {
     const [{ dataset }, request] = [data, new AbortController()]
     void selection.view
@@ -22,5 +22,5 @@
 </script>
 
 {#each shown as run (run.id)}
-  <div class="editing" role="status">The workflow "{run.title}" changes the data of this scenario now{causeOf(run) ? ` (${causeOf(run)})` : ''}. You can edit the data, but it is possibly not complete. <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'run', run: run.id })}>Show the run</a></div>
+  <div class="editing" role="status">The workflow "{run.title}" changes the data of this study now{causeOf(run) ? ` (${causeOf(run)})` : ''}. You can edit the data, but it is possibly not complete. <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'run', run: run.id })}>Show the run</a></div>
 {/each}

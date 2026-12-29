@@ -1,7 +1,7 @@
 <script>
   import { Button, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { change, read } from '../lib/api.js'
-  import { RESOLUTIONS, settingsOf } from '../lib/scenarios.js'
+  import { RESOLUTIONS, settingsOf } from '../lib/studies.js'
   import Loader from './Loader.svelte'
   import Table from './Table.svelte'
   /** The period for which the data of each profile is valid. */

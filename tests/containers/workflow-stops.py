@@ -25,13 +25,13 @@ from modules import OPENER, URL, add_times, call, make_dataset, svedala
 
 AUTHORITY = "http://svedala.sd/CGMES"
 SERVICES = ["nmm", "store", "database", "powsybl"]
-# The first and the last scenario time of a scenario
+# The first and the last scenario time of a study
 PERIODS = [(0, 1), (0, 3), (2, 7)]
 SHAPES = """@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> . @prefix : <http://example.org/> .
 :Line a sh:NodeShape ; sh:targetClass cim:ACLineSegment ; sh:property :Name . :Name a sh:PropertyShape ; sh:path cim:IdentifiedObject.name ; sh:minCount 1 ."""
 RULES = {"task": "service/VALIDATE", "parameters": {"ruleSet": "names"}}
 WORKFLOW = {
-    "format": 1, "name": "stops", "title": "Random stops", "appliesTo": "SCENARIO", "triggers": [{"type": "NEW_SCENARIO"}, {"type": "MANUAL"}],
+    "format": 1, "name": "stops", "title": "Random stops", "appliesTo": "STUDY", "triggers": [{"type": "NEW_STUDY"}, {"type": "MANUAL"}],
     "steps": [
         {"id": "copy", "title": "Copy", "task": "service/COPY"},
         {"id": "rules", "title": "Rules", "after": [{"step": "copy"}], **RULES},
@@ -139,7 +139,7 @@ class Run:
         first, last = (times[index] for index in period)
         end = f"{last[:-3]}01Z"  # One second after the last time
         body = {"name": self.dataset, "start": first, "end": end, "workflow": "stops", "key": self.dataset}
-        status, text = ask("POST", f"/{source}/scenarios", body)
+        status, text = ask("POST", f"/{source}/studies", body)
         if status != 202:
             raise SystemExit(f"The start failed: {status} {text}")
         self.id = json.loads(text)["id"]
@@ -180,7 +180,7 @@ def content(dataset, times):
 
 
 def history(dataset):
-    """The commits of the scenario. There is none if a cancel was faster than the copy."""
+    """The commits of the study. There is none if a cancel was faster than the copy."""
     status, text = ask("GET", f"/{dataset}/version/history?branch=main")
     return json.loads(text) if status == 200 else []
 

@@ -350,7 +350,7 @@ class BackgroundImportTest extends GridTestBase {
         requests.put("export", waiting(() -> send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&scenarioTime=" + T1, null)));
         requests.put("period", waiting(() -> send("GET", "/" + dataset + "/cimxml?scenarioTime=" + T1 + "&until=" + T2, null)));
         requests.put("view", waiting(() -> send("GET", "/" + dataset + "/context/data?format=jsonld&scenarioTime=" + T1, null)));
-        requests.put("copy", waiting(() -> post("/scenarios", "{'name':'copy-" + dataset + "','start':'" + T1 + "','end':'" + T2 + "'}")));
+        requests.put("copy", waiting(() -> post("/studies", "{'name':'copy-" + dataset + "','start':'" + T1 + "','end':'" + T2 + "'}")));
         requests.put("validation", waiting(() -> post("/validations?rules=names&scenarioTime=" + T1, "")));
         requests.put("calculation", waiting(() -> post("/calculations?scenarioTime=" + T1 + mas(NORTH), "{'module':'test','parameters':{}}")));
         requests.put("review", waiting(() -> post("/change-sets", "{'branch':'work','title':'x','status':'IN_REVIEW'}")));

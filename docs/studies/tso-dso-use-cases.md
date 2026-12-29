@@ -2,7 +2,7 @@
 
 Date: 2026-12-26
 
-This study compares cimnemom with the processes of ENTSO-E and with the daily work of grid engineers. An agent wrote it. It is not a specification, and its proposals are not approved.
+This document compares cimnemom with the processes of ENTSO-E and with the daily work of grid engineers. "Scenario" is the old name of a [study](../glossary.md) in this document. An agent wrote it. It is not a specification, and its proposals are not approved.
 
 The text describes the state of this date. The proposals P1 to P9 were built after it. The column "Since then" tells what changed until 2026-12-28. A dash means no change. The [roadmap](../roadmap.md) contains the present state.
 

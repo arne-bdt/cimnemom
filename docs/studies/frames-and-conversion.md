@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This study has two independent parts. Part 1 explains frames and proposes the first functions for them. Part 2 proposes a converter between CGMES 2.4.15 and 3.0. An agent wrote the study. It is not a specification, and nobody approved its proposals.
+This document has two independent parts. "Scenario" is the old name of a [study](../glossary.md) in this document. Part 1 explains frames and proposes the first functions for them. Part 2 proposes a converter between CGMES 2.4.15 and 3.0. An agent wrote the document. It is not a specification, and nobody approved its proposals.
 
 The words "frame", "model part" and "edge model" are [proposed terms](#proposed-terms). They are not in the [glossary](../glossary.md).
 
@@ -20,8 +20,8 @@ The words "frame", "model part" and "edge model" are [proposed terms](#proposed-
 
 - cimnemom must **receive and send** CGMES 2.4.15. The project owner prefers a converter in OpenCGMES to a full support in the server.
 - Values that exist only in 3.0 get lost when we send 2.4.15. The operational limits need attention, because their values moved from EQ to SSH in 3.0.
-- The project owner did not examine the concept of frames before this study.
-- The target for the largest single profile is 800 MB as CIMXML. The master data of a transmission system operator (TSO) can have 1 GB, possibly in several smaller profiles. The study about [sizes](size-and-scenario-servers.md#targets-of-the-project-owner) contains all targets.
+- The project owner did not examine the concept of frames before this document.
+- The target for the largest single profile is 800 MB as CIMXML. The master data of a transmission system operator (TSO) can have 1 GB, possibly in several smaller profiles. The document about [sizes](size-and-scenario-servers.md#targets-of-the-project-owner) contains all targets.
 
 # Part 1: Frames
 
@@ -161,7 +161,7 @@ These rules are necessary:
 | F1 | Move of objects to a different authority in a temporary branch, with the list of links | Hand over a substation | M |
 | F2 | Export of several authorities or profiles as one official model with one authority | Cut the data and still supply the same files | M |
 | F3 | List of frames and saved selections | Select "TSO with DSO 1" with one name | S |
-| F4 | Edge models. The study about [network equivalents](network-equivalents.md) divides this step into F4a to F4e | Replace a neighbor for a study, and go back | L |
+| F4 | Edge models. The document about [network equivalents](network-equivalents.md) divides this step into F4a to F4e | Replace a neighbor for a study, and go back | L |
 
 F2 comes first if you cut the data by profile. Without it, a cut has an effect on each receiver of the files. The cut itself needs MI2 of the [migration](schema-migration.md#steps). F3 and F4 wait until a user needs them.
 
@@ -512,7 +512,7 @@ After step C3, these promises change:
 
 We do not propose to delete code now. The parser of OpenCGMES reads 2.4.15, and the converter needs this. The two power flow modules also read it at no cost. Before step C3 is complete, the present text must stay.
 
-## Limits of this study
+## Limits of this document
 
 - The rules for DC, Dynamics and short circuit are not tested.
 - All trials used published test grids. Real files contain more errors.

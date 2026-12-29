@@ -232,7 +232,7 @@ Needs: dsn
 
 Status: approved
 
-The web interface must let a user export the context as models or as a file for other RDF databases, and export a complete scenario. If a file does not contain all models of the scenario, the web interface must tell the user.
+The web interface must let a user export the context as models or as a file for other RDF databases, and export a complete study. If a file does not contain all models of the study, the web interface must tell the user.
 
 The web interface must name the [internal profiles](login.md#internal-profiles) that a file does not contain. The user must be able to select them.
 

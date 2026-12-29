@@ -60,9 +60,9 @@ class EndpointTest extends PermissionTestBase {
             mM   POST   /{d}/cimxml                         application/xml <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>
             umMa GET    /{d}/cimxml
             umMa GET    /{d}/cimxml/log
-            umMa GET    /{d}/scenario
-            umMa GET    /{d}/scenario/cimxml
-            mM   POST   /{d}/scenarios                      application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
+            umMa GET    /{d}/study
+            umMa GET    /{d}/study/cimxml
+            mM   POST   /{d}/studies                        application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
             umMa GET    /{d}/names/scada?mas=http%3A%2F%2Fexample.org%2Fnorth
             mM   PUT    /{d}/names/scada?mas=http%3A%2F%2Fexample.org%2Fnorth text/csv Identifier,External name{line}00000000-0000-0000-0000-000000000001,one
             mM   DELETE /{d}/names/scada?mas=http%3A%2F%2Fexample.org%2Fnorth
@@ -125,14 +125,14 @@ class EndpointTest extends PermissionTestBase {
             """;
     /** The dataset exists, but something in the request is wrong: the expected status, the role, the method, the path, and possibly the type and the body. */
     private static final String INCORRECT = """
-            400 M POST   /{d}/scenarios                     application/json {"name":"a/b","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
-            400 M POST   /{d}/scenarios                     application/json {"name":"","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
-            400 M POST   /{d}/scenarios                     application/json {"name":"..","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
-            400 M POST   /{d}/scenarios                     application/json {"name":"a b","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
-            400 M POST   /{d}/scenarios                     application/json {"name":"study","start":"2026-01-02T00:00:00Z","end":"2026-01-02T00:00:00Z"}
-            400 M POST   /{d}/scenarios                     application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","omit":[null]}
-            400 M POST   /{d}/scenarios                     application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","mas":[null]}
-            404 M POST   /{d}/scenarios                     application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","mas":["http://example.org/other"]}
+            400 M POST   /{d}/studies                       application/json {"name":"a/b","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
+            400 M POST   /{d}/studies                       application/json {"name":"","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
+            400 M POST   /{d}/studies                       application/json {"name":"..","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
+            400 M POST   /{d}/studies                       application/json {"name":"a b","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
+            400 M POST   /{d}/studies                       application/json {"name":"study","start":"2026-01-02T00:00:00Z","end":"2026-01-02T00:00:00Z"}
+            400 M POST   /{d}/studies                       application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","omit":[null]}
+            400 M POST   /{d}/studies                       application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","mas":[null]}
+            404 M POST   /{d}/studies                       application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","mas":["http://example.org/other"]}
             400 a PUT    /{d}/rule-sets                     application/json {"rules":[null]}
             400 a PUT    /{d}/rule-sets                     application/json {"rules":[{"name":"a","shapes":["none"]}]}
             400 a PUT    /{d}/time-resolutions              application/json {"profiles":{"EQ":null}}
@@ -141,7 +141,7 @@ class EndpointTest extends PermissionTestBase {
             404 a PUT    /{d}/workflows/none/approval      application/json {"definition":"x"}
             400 a PUT    /{d}/time-resolutions              application/json {"timeZone":"Mars","profiles":{"EQ":"daily"}}
             400 a PUT    /settings/names/default            application/json {"value":null,"canChange":true}
-            400 a PUT    /datasets/{d}/content              application/json "SCENARIO"
+            400 a PUT    /datasets/{d}/content              application/json "STUDY"
             400 M POST   /{d}/change-sets                   application/json {"branch":null,"title":"x"}
             404 M POST   /{d}/change-sets                   application/json {"branch":"none","title":"x"}
             400 u POST   /{d}/projects/grid                 application/json {"date":null}
@@ -173,7 +173,7 @@ class EndpointTest extends PermissionTestBase {
             400 u GET    /{d}/context/events?since=x
             404 u GET    /{d}/context/events?branch=none
             404 u GET    /{d}/cimxml?graph=urn:none
-            404 u GET    /{d}/scenario/cimxml
+            404 u GET    /{d}/study/cimxml
             400 u GET    /{d}/names/scada?mas=
             404 u GET    /{d}/names/none?mas=http://example.org/north
             404 M DELETE /{d}/names/none?mas=http://example.org/north

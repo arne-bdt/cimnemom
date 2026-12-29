@@ -116,21 +116,21 @@ class InternalExportTest extends GridTestBase {
         assertThat(export("/context/data?format=jelly").text()).contains("eq").doesNotContain("top secret", "cgmes:model:OP", OP);
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
     void anArchiveLeavesInternalDataOut() throws Exception {
-        var name = "scenario-" + UUID.randomUUID();
-        var created = send("POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON);
+        var name = "study-" + UUID.randomUUID();
+        var created = send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON);
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         dataset = name;
-        // A scenario stays in the system. Thus it contains the internal data.
+        // A study stays in the system. Thus it contains the internal data.
         assertThat(select("OP", mas(NORTH)).body()).contains("top secret");
-        assertWithout(export("/scenario/cimxml"));
-        assertWithout(export("/scenario/cimxml?difference=true"));
-        assertWithout(export("/scenario/cimxml?difference=true&from=first"));
-        assertWith(export("/scenario/cimxml?difference=true&from=first&internal=OP"));
-        assertWith(export("/scenario/cimxml?internal=OP"));
-        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?internal=x", null), 400, "invalid");
+        assertWithout(export("/study/cimxml"));
+        assertWithout(export("/study/cimxml?difference=true"));
+        assertWithout(export("/study/cimxml?difference=true&from=first"));
+        assertWith(export("/study/cimxml?difference=true&from=first&internal=OP"));
+        assertWith(export("/study/cimxml?internal=OP"));
+        assertProblem(send("GET", "/" + dataset + "/study/cimxml?internal=x", null), 400, "invalid");
     }
 
     private HttpResponse<String> asModule(JsonNode run, String method, String path, String body, String type) throws Exception {

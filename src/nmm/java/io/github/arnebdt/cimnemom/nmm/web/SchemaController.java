@@ -10,7 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
-import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
+import io.github.arnebdt.cimnemom.nmm.study.Datasets;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;

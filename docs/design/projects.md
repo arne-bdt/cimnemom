@@ -21,7 +21,7 @@ The NMM service keeps the projects in the table `project`. The store does not kn
 
 The members of a request are `title`, `description`, `target`, `responsible`, `type`, `group`, `parent`, `needs`, `status`, `commit` and `comment`. A new project can also have the member `branch`. If this branch does not exist, the service makes it from the parent. Without this member, the service makes a name from the title. A branch can have only one project. The branch `main`, protected branches and temporary branches cannot be a project.
 
-If somebody deletes the branch, the project stays with the member `closed`. If somebody deletes the dataset, the service deletes its projects. A scenario starts without projects. All users of the dataset can read the text of a project.
+If somebody deletes the branch, the project stays with the member `closed`. If somebody deletes the dataset, the service deletes its projects. A study starts without projects. All users of the dataset can read the text of a project.
 
 Covers:
 - `req~project-records~1`

@@ -4,9 +4,9 @@ import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSets;
-import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
-import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
+import io.github.arnebdt.cimnemom.nmm.study.Datasets;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
@@ -71,8 +71,8 @@ class DatasetController {
 
     private void requireDeletion(String name) {
         var user = users.current();
-        if (!user.has(Right.CONFIGURE) && !Scenario.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Scenario.GRAPH), user.name()) && !workflows.madeEmpty(name)) {
-            throw new VersionException(Code.FORBIDDEN, "You can delete only the scenarios that you made. A model administrator can delete each dataset.");
+        if (!user.has(Right.CONFIGURE) && !Study.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Study.GRAPH), user.name()) && !workflows.madeEmpty(name)) {
+            throw new VersionException(Code.FORBIDDEN, "You can delete only the studies that you made. A model administrator can delete each dataset.");
         }
     }
 

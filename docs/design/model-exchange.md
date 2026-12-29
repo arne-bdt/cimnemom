@@ -57,7 +57,7 @@ The key of working data contains the short name of the [schema](schemas.md), the
 | `cgmes:schema:EQ` | The schema of the profile |
 | `cgmes:shapes:NAME` | A [set of shapes](web-interface-validation.md#sets-of-shapes-on-the-rules-page) |
 | `cgmes:names:GIS:belgovia.bo_CGMES` | The [names in a different system](external-names.md) |
-| `cgmes:time-resolutions`, `cgmes:scenario` | The settings and the origin of a [scenario](scenarios.md) |
+| `cgmes:time-resolutions`, `cgmes:study` | The settings and the origin of a [study](studies.md) |
 | `cgmes:workflows` | The definitions of the [workflows](workflows.md#definitions-of-workflows) |
 
 A boundary has the starts `cgmes:boundary:` and `cgmes:boundary-info:`. Common data has the starts `cgmes:common:` and `cgmes:common-info:`. In a [context](contexts.md), the short names apply:
@@ -113,7 +113,7 @@ A difference model can replace the data of a branch only if it starts from this 
 
 **After a merge of two sources**, the data contains the changes of both. The next difference model starts from the data of only one source. With its import, the changes of the other source would disappear. Thus it is also an error. The service finds the import of the other source in the history of the branch. Neither the last import nor the start of the difference model contains it. If it is newer than the last import, it is the import of a different source only if it came with a merge. Otherwise, a user cancelled it. A merge that a user cancelled also does not count. The service examines this only if the data changed after the last import. The next full model replaces all data and ends this condition.
 
-In a [series](scenarios.md#archive-of-a-scenario), the base of a difference model is other working data, for example the data of an earlier hour. The base and the difference then give the complete content. If the version number is higher than the number of the last imported model, such a model replaces the data as a full model does. With the same number or without a number, the two models can come from two sources. The rules above then apply.
+In a [series](studies.md#archive-of-a-study), the base of a difference model is other working data, for example the data of an earlier hour. The base and the difference then give the complete content. If the version number is higher than the number of the last imported model, such a model replaces the data as a full model does. With the same number or without a number, the two models can come from two sources. The rules above then apply.
 
 The header names only one earlier version. Thus the service cannot know if the difference also contains the changes of the versions between. In this case, the sender can make a [difference from the version](#receivers-of-exports) that the receiver has.
 
@@ -189,7 +189,7 @@ If the register contains a model with the same commit and the same dependencies,
 
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
 - The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.
-- The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared. A difference model of a [series](scenarios.md#archive-of-a-scenario) also does not count, because a receiver of usual exports does not know it. But its version number counts. A receiver that got only the series names what it has, with the parameter `base` or `exchange`.
+- The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared. A difference model of a [series](studies.md#archive-of-a-study) also does not count, because a receiver of usual exports does not know it. But its version number counts. A receiver that got only the series names what it has, with the parameter `base` or `exchange`.
 - The dependencies are the models of the used data in this context. A model never names an internal model, unless it is internal itself.
 - All other properties come from the information about the working data.
 
@@ -281,7 +281,7 @@ Status: approved
 
 A name contains the scenario time, the short form of the authority, the profile and the version. The name of a boundary or common data also contains this word. An example is `20260101T003000Z_north.example_SSH_001.xml`. A model without a version has its identifier in the name.
 
-The [scenario export](scenarios.md) uses the same names. Some processes need names with more parts, for example the business process. The service does not know them.
+The [study export](studies.md) uses the same names. Some processes need names with more parts, for example the business process. The service does not know them.
 
 Covers:
 - `req~export-names~1`

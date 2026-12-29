@@ -52,7 +52,7 @@ async function prepare(page, name, hours, more = [], schemas = []) {
   await send('POST', `/${name}/cimxml`, archiveOf([['eq.xml', equipment], ...Array.from({ length: hours }, (_, hour) => [`ssh-${hour}.xml`, operation(hour)]), ...more]), 'application/zip')
   await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { EQ: 'global', SSH: 'hourly' } }), 'application/json')
   const study = `${name}-study`
-  await send('POST', `/${name}/scenarios`, JSON.stringify({ name: study, start: '2026-01-01T00:00:00Z', end: timeOf(hours).replace(':30:', ':00:') }), 'application/json')
+  await send('POST', `/${name}/studies`, JSON.stringify({ name: study, start: '2026-01-01T00:00:00Z', end: timeOf(hours).replace(':30:', ':00:') }), 'application/json')
   return study
 }
 

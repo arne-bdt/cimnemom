@@ -107,9 +107,9 @@ class GatePermissionTest extends PermissionTestBase {
             json(merge(BOSS, "main", "old"));
             assertThat(title("old")).isEqualTo("new");
             assertThat(as(BOSS, "POST", path("/version/branches"), "{\"name\":\"release\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
-            // A scenario gets the rules without a change, and they need the right also there.
+            // A study gets the rules without a change, and they need the right also there.
             var name = "s" + UUID.randomUUID();
-            json(as(BOSS, "POST", path("/scenarios"), "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}", "Content-Type", JSON));
+            json(as(BOSS, "POST", path("/studies"), "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}", "Content-Type", JSON));
             var source = dataset;
             dataset = name;
             assertThat(title("main")).isEqualTo("new");

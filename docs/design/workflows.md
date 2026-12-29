@@ -2,22 +2,22 @@
 
 The requirements are in [workflows.md](../requirements/workflows.md). The decision is in [ADR 32](../adr/0032-operate-workflows-with-an-own-engine.md). The pages are in [web-interface-workflows.md](web-interface-workflows.md).
 
-This is the first step, WF1, of the [study](../studies/workflows-and-modules.md#steps).
+This is the first step, WF1, of the [concept for workflows](../studies/workflows-and-modules.md#steps).
 
 ### Definitions of Workflows
 `dsn~workflow-definitions~2`
 
 Status: approved
 
-The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. Next to the text, the graph contains a random version identifier. Each change of the text gets a new one, also after a deletion. The [approval](#approval-of-definitions) needs it. The service always reads the definitions from the branch `main`. A new scenario gets a copy of the graph.
+The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. Next to the text, the graph contains a random version identifier. Each change of the text gets a new one, also after a deletion. The [approval](#approval-of-definitions) needs it. The service always reads the definitions from the branch `main`. A new study gets a copy of the graph.
 
 ```json
 {
   "format": 1,
-  "name": "prepare-scenario",
-  "title": "Prepare a scenario for the power flow",
-  "appliesTo": "SCENARIO",
-  "triggers": [{"type": "MANUAL"}, {"type": "NEW_SCENARIO"}],
+  "name": "prepare-study",
+  "title": "Prepare a study for the power flow",
+  "appliesTo": "STUDY",
+  "triggers": [{"type": "MANUAL"}, {"type": "NEW_STUDY"}],
   "inputs": [{"name": "tolerance", "title": "Tolerance", "type": "NUMBER", "default": 0.001}],
   "timeLimit": "PT3H",
   "steps": [
@@ -30,7 +30,7 @@ The graph `cgmes:workflows` of a dataset contains the definitions. Each one is o
      "require": "ALL", "attempts": 2, "pause": "PT1M", "timeLimit": "PT1H",
      "status": {"done": "Power flow calculated", "failed": "Power flow failed"}}
   ],
-  "end": {"done": "Scenario complete", "failed": "Scenario not complete"}
+  "end": {"done": "Study complete", "failed": "Study not complete"}
 }
 ```
 
@@ -45,7 +45,7 @@ The graph `cgmes:workflows` of a dataset contains the definitions. Each one is o
 | `timeLimit` | A maximum of 24 hours for a step and for a run | 1 hour for a step, 24 hours for a run |
 | `status`, `end` | Names for persons, for the success and for the failure | None |
 
-The task `service/COPY` and the trigger `NEW_SCENARIO` belong together: a definition has both or none.
+The task `service/COPY` and the trigger `NEW_STUDY` belong together: a definition has both or none.
 
 The service examines a definition when a person saves it. It reports all problems together, each one with its step. After 100 problems, it stops. A workflow has a maximum of 50 inputs. It rejects unknown members, thus a script or an address cannot be in a definition. A module must be in the configuration, but it does not need to answer at this moment. The module examines the names of its parameters when the step starts.
 
@@ -63,19 +63,19 @@ Needs: impl, utest
 
 Status: approved
 
-The member `appliesTo` is `MASTER_DATA` or `SCENARIO`. Each task tells the types in which it can operate:
+The member `appliesTo` is `MASTER_DATA` or `STUDY`. Each task tells the types in which it can operate:
 
-| Task | Master data | Scenario |
+| Task | Master data | Study |
 |---|---|---|
 | `service/VALIDATE` | Yes | Yes |
 | `service/COPY` | No | Yes, only as the first step |
 | `MODULE/POWER_FLOW`, `MODULE/OUTAGES`, `MODULE/CAPACITY` | No | Yes |
 
-A definition with a task of the wrong type is an error when somebody saves it. The message for a calculation names a scenario as the solution.
+A definition with a task of the wrong type is an error when somebody saves it. The message for a calculation names a study as the solution.
 
-Only the class `DatasetType` knows the type of a dataset. At this time, a dataset with the graph `cgmes:scenario` is a scenario, and all others are master data. A later change can read a stored type there, without a change of the engine.
+Only the class `DatasetType` knows the type of a dataset. At this time, a dataset with the graph `cgmes:study` is a study, and all others are master data. A later change can read a stored type there, without a change of the engine.
 
-The trigger `NEW_SCENARIO` is an error in a definition for master data. Master data has only the trigger `MANUAL`. The study tells the [reasons and the next steps](../studies/workflows-and-modules.md#sequence-of-wf6).
+The trigger `NEW_STUDY` is an error in a definition for master data. Master data has only the trigger `MANUAL`. The concept tells the [reasons and the next steps](../studies/workflows-and-modules.md#sequence-of-wf6).
 
 Covers:
 - `req~workflow-types~1`
@@ -90,11 +90,11 @@ Status: approved
 | Start | Behavior |
 |---|---|
 | `MANUAL` | `POST /{dataset}/runs` names the workflow, the branch and the inputs. In master data, the branch can be the one of a project. |
-| `NEW_SCENARIO` | `POST /{dataset}/scenarios` with the member `workflow` starts a run and returns the status 202. The definition comes from the source, and its first step is `COPY`. The other members of the request are the values for the copy. The service first examines them as without a workflow, and it also rejects a name that is in use. The run keeps the commit of the source. |
+| `NEW_STUDY` | `POST /{dataset}/studies` with the member `workflow` starts a run and returns the status 202. The definition comes from the source, and its first step is `COPY`. The other members of the request are the values for the copy. The service first examines them as without a workflow, and it also rejects a name that is in use. The run keeps the commit of the source. |
 
-A scenario gets a copy of the definitions. Thus a user can also start a workflow with the step `COPY` in a scenario that exists. This step is then immediately `DONE`, because the data is there.
+A study gets a copy of the definitions. Thus a user can also start a workflow with the step `COPY` in a study that exists. This step is then immediately `DONE`, because the data is there.
 
-Without the member `workflow`, the request makes a scenario as before. Thus present clients get the same answer. The page selects the workflow if the source has exactly one with this trigger. The service never starts a workflow that the request does not name.
+Without the member `workflow`, the request makes a study as before. Thus present clients get the same answer. The page selects the workflow if the source has exactly one with this trigger. The service never starts a workflow that the request does not name.
 
 The run and its first status are in one transaction with the answer. Thus a stop of the service loses no start. A request can contain the member `key` with a text of the client. The same person, dataset and key give the same run again.
 
@@ -240,12 +240,12 @@ Status: approved
 
 | Task | Work | How it finds its complete work |
 |---|---|---|
-| `service/COPY` | The [copy of the data](scenarios.md#copy-of-the-data) into a new dataset | The operation in the new dataset. If the dataset exists without this operation, the name is in use, and the step fails. |
+| `service/COPY` | The [copy of the data](studies.md#copy-of-the-data) into a new dataset | The operation in the new dataset. If the dataset exists without this operation, the name is in use, and the step fails. |
 | `service/VALIDATE` | A [validation](validation.md) of the input commit with one rule set, for all authorities and times of the step | The complete reports about the same commit and the same rules. The task waits for a validation that operates in this server and starts no second one. |
-| `MODULE/POWER_FLOW` | A [calculation](power-flow.md#calculations-in-the-nmm-service) of all scenario times, and a merge of its results | The operation in the scenario |
+| `MODULE/POWER_FLOW` | A [calculation](power-flow.md#calculations-in-the-nmm-service) of all scenario times, and a merge of its results | The operation in the study |
 | `MODULE/OUTAGES`, `MODULE/CAPACITY` | A calculation without a branch | None. A new attempt calculates again. |
 
-- **Scenario times:** a calculation has one run for each different set of inputs in the period of the scenario. Thus each time at which an input of the [context](contexts.md#resolution-of-a-context) changes is a scenario time. Results do not add a time. A time at which only the equipment applies, for example in a gap of the hourly data, has no run. If the files of an hour have their time in the middle of the hour, the run has this time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A scenario with one time has one run. The maximum is 1000 times, thus a week with quarter hours (672) is possible.
+- **Scenario times:** a calculation has one run for each different set of inputs in the period of the study. Thus each time at which an input of the [context](contexts.md#resolution-of-a-context) changes is a scenario time. Results do not add a time. A time at which only the equipment applies, for example in a gap of the hourly data, has no run. If the files of an hour have their time in the middle of the hour, the run has this time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A study with one time has one run. The maximum is 1000 times, thus a week with quarter hours (672) is possible.
 - **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. The step fails if data that a quality gate needs is missing, or if no set of shapes applies to the data. Without this rule, a validation that examined nothing would look like a success. A report with an error is never a complete report, because the reason can be a stop of the store or of the database. It counts as an [interruption](#leases-and-interruptions).
 - **Modules:** a step uses the same class as a calculation of a user. It needs all scenario times with a result, or one of them with `"require": "ONE"`. If this condition does not apply, the engine saves nothing.
 - **Module without an answer:** the step waits for a maximum of 5 minutes, for example during a restart of the module. Then it has a technical failure.
@@ -275,7 +275,7 @@ Status: approved
 
 1. It interrupts its own work for the step. A different server finds the end when it renews its leases.
 2. It opens the operation with a higher attempt. After this, no data can arrive. If the commit came first, the row of the step shows it.
-3. If there is such a commit, it does the actions that follow it, with the permissions of the workflow. Thus a scenario is complete also after a late cancel. If this is not possible, the history tells it.
+3. If there is such a commit, it does the actions that follow it, with the permissions of the workflow. Thus a study is complete also after a late cancel. If this is not possible, the history tells it.
 4. It ends the key, deletes the temporary branch, and stops the calculations in the module.
 
 Actions 3 and 4 have their own threads. Thus a store or a module without an answer has no effect on other steps.
@@ -309,7 +309,7 @@ The person who starts the run is only the author of its commits. Thus the rule f
 | Start or continue a run | "Edit" |
 | Cancel a run | "Edit" for the person who started or continued it, and "Configure" for all runs of the dataset |
 
-There is no special permission to start a workflow. The right "Edit" is sufficient, because the person gets no data and no power from the start. If a workflow saves results, the person must also have the permission to change some data of the dataset. Without this rule, a reader could occupy the branch with long calculations. For the first examination of a new scenario, the service uses the permissions of the person. The copy itself has those of the workflow.
+There is no special permission to start a workflow. The right "Edit" is sufficient, because the person gets no data and no power from the start. If a workflow saves results, the person must also have the permission to change some data of the dataset. Without this rule, a reader could occupy the branch with long calculations. For the first examination of a new study, the service uses the permissions of the person. The copy itself has those of the workflow.
 
 At the start and at "Continue", the service examines these permissions of the workflow. A step without them does not start:
 
@@ -319,7 +319,7 @@ At the start and at "Continue", the service examines these permissions of the wo
 | With a module | Read the profiles EQ and SSH |
 | `MODULE/POWER_FLOW` | Create, change and delete the data of the solution profile (`nmm.solution-profile`) for the authority of the result. For grids with connectivity nodes, this also applies to the other result profiles. The page tells this, but the start does not need it. |
 
-The service examines the table of the permissions again for each step and for each commit. The store applies them to each view and each commit. Thus a changed permission applies immediately. A scenario uses the entries of its [source](login.md#permissions-for-datasets).
+The service examines the table of the permissions again for each step and for each commit. The store applies them to each view and each commit. Thus a changed permission applies immediately. A study uses the entries of its [source](login.md#permissions-for-datasets).
 
 The graph `cgmes:workflows` has the same [rule for graphs](login.md#permissions-for-graphs) as the other settings. Thus a SPARQL update cannot avoid the right "Configure".
 
@@ -346,7 +346,7 @@ The approvals are a part of the [versions of the permissions](login.md#versions-
 - The administrator sends the hash of the definition that the page showed. If somebody changed the definition after this, the answer has the status 412.
 - An approval needs at least one entry for the workflow in this dataset. Thus the administrator sees what the definition can use.
 - A dataset has one approval for each workflow. The next one replaces it. An open run with the old definition then fails at its next step with a clear text.
-- An approval for the master data also applies to the same definition in its scenarios.
+- An approval for the master data also applies to the same definition in its studies.
 - If a workflow loses its last entry, its approvals end. "Restore" of an old version of the permissions does not bring them back.
 
 Covers:
@@ -363,7 +363,7 @@ A user sees a run if this user can see its dataset. Before the copy, the source 
 
 | Detail | Visible to |
 |---|---|
-| Inputs, and the values for the scenario | The person who started the run, and users who can read all data. "Continue" by a different person does not change this. |
+| Inputs, and the values for the study | The person who started the run, and users who can read all data. "Continue" by a different person does not change this. |
 | Texts of a module, of a validation and of the store | Users who can read all data. These texts can name equipment and authorities. All others see one general text. |
 | Texts of the engine, for example about a time limit | All users of the run. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). |
 | Numbers of a result | Users who can read all data |

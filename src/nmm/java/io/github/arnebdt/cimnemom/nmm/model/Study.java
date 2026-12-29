@@ -12,9 +12,9 @@ import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.graph.GraphFactory;
 
-/** The origin of a scenario. */
-public record Scenario(String name, String source, UUID sourceCommit, Instant start, Instant end, List<String> mas) {
-    public static final Node GRAPH = NodeFactory.createURI("cgmes:scenario");
+/** The origin of a study. */
+public record Study(String name, String source, UUID sourceCommit, Instant start, Instant end, List<String> mas) {
+    public static final Node GRAPH = NodeFactory.createURI("cgmes:study");
     private static final Node CREATOR = WorkingData.property("creator");
     private static final Node SOURCE = WorkingData.property("source");
     private static final Node SOURCE_COMMIT = WorkingData.property("sourceCommit");
@@ -22,7 +22,7 @@ public record Scenario(String name, String source, UUID sourceCommit, Instant st
     private static final Node END = WorkingData.property("end");
     private static final Node AUTHORITY = WorkingData.property("authority");
 
-    /** @param creator the name of the user who makes the scenario */
+    /** @param creator the name of the user who makes the study */
     public Graph graph(String creator) {
         var graph = GraphFactory.createDefaultGraph();
         graph.add(GRAPH, SOURCE, NodeFactory.createLiteralString(source));
@@ -34,22 +34,22 @@ public record Scenario(String name, String source, UUID sourceCommit, Instant st
         return graph;
     }
 
-    public static Scenario of(String name, Graph graph) {
+    public static Study of(String name, Graph graph) {
         if (List.of(SOURCE, SOURCE_COMMIT, START, END).stream().anyMatch(property -> WorkingData.value(graph, GRAPH, property) == null)) {
-            throw new VersionException(Code.NOT_FOUND, "The dataset " + name + " is not a scenario.");
+            throw new VersionException(Code.NOT_FOUND, "The dataset " + name + " is not a study.");
         }
-        return new Scenario(name, WorkingData.value(graph, GRAPH, SOURCE),
+        return new Study(name, WorkingData.value(graph, GRAPH, SOURCE),
                 Selector.parseId(WorkingData.value(graph, GRAPH, SOURCE_COMMIT).replaceFirst("^urn:uuid:", "")),
                 Part.parseTime(WorkingData.value(graph, GRAPH, START)), Part.parseTime(WorkingData.value(graph, GRAPH, END)),
                 WorkingData.values(graph, GRAPH, AUTHORITY));
     }
 
-    /** The dataset that a scenario comes from, or null if the graph describes no scenario. */
+    /** The dataset that a study comes from, or null if the graph describes no study. */
     public static String source(Graph graph) {
         return graph.isEmpty() ? null : WorkingData.value(graph, GRAPH, SOURCE);
     }
 
-    /** Tell if a user made this dataset as a scenario. */
+    /** Tell if a user made this dataset as a study. */
     public static boolean isCreator(Graph graph, String user) {
         return !graph.isEmpty() && user.equals(WorkingData.value(graph, GRAPH, CREATOR));
     }

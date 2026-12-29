@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-A user studies one part of a grid and wants to replace the neighbor by a small model. This study tells which replacements exist, how large their errors are, and what cimnemom can do with them. It gives the details of step F4 in the study about [frames](frames-and-conversion.md#steps-for-frames). An agent wrote it. It is not a specification, and nothing of it is in the code.
+A user studies one part of a grid and wants to replace the neighbor by a small model. This document tells which replacements exist, how large their errors are, and what cimnemom can do with them. It gives the details of step F4 in the document about [frames](frames-and-conversion.md#steps-for-frames). "Scenario" is the old name of a [study](../glossary.md) in this document. An agent wrote it. It is not a specification, and nothing of it is in the code.
 
 The project owner expects equivalent injections at the new boundaries, calculated with a method from the literature.
 

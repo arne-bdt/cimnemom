@@ -59,19 +59,19 @@ export function viewPath(base, context, format, internal = []) {
   return `${base}/context/data?${parameters}`
 }
 
-/** The forms of the archive of a scenario: the key, the name, and what the user must know for the choice. */
-export const SCENARIO_FORMS = [
+/** The forms of the archive of a study: the key, the name, and what the user must know for the choice. */
+export const STUDY_FORMS = [
   ['full', 'Only full models', 'The largest file. If an hour gets lost, all other hours are still complete.'],
   ['first', 'Differences from the first time', 'A small file. All later hours need the first time of the same authority. If a different hour gets lost, the others still operate.'],
   ['previous', 'Differences from the time before', 'Usually the smallest file. If an hour gets lost, the receiver cannot use the hours after it.']]
 
-/** @param form a key of SCENARIO_FORMS */
-export function scenarioPath(dataset, version, form, internal = []) {
+/** @param form a key of STUDY_FORMS */
+export function studyPath(dataset, version, form, internal = []) {
   const parameters = new URLSearchParams(version)
   if (form !== 'full') parameters.set('difference', 'true')
   if (form === 'first') parameters.set('from', 'first')
   for (const name of internal) parameters.append('internal', name)
-  return `/${encodeURIComponent(dataset)}/scenario/cimxml?${parameters}`
+  return `/${encodeURIComponent(dataset)}/study/cimxml?${parameters}`
 }
 
 /** Describe a downloaded file for the user. */

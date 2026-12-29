@@ -108,8 +108,8 @@ A client can select the network models of one or more authorities at one scenari
 
 Needs: req
 
-### Scenarios
-`feat~scenarios~1`
+### Studies
+`feat~studies~1`
 
 Status: approved
 
@@ -203,6 +203,6 @@ Needs: req
 
 Status: approved
 
-An administrator can describe a sequence of tasks for master data or for a scenario. The server then does these tasks without more work of a person, also after a stop of one of its parts.
+An administrator can describe a sequence of tasks for master data or for a study. The server then does these tasks without more work of a person, also after a stop of one of its parts.
 
 Needs: req

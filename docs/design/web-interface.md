@@ -247,11 +247,11 @@ Needs: impl, utest
 
 Status: approved
 
-The selection of the version, the comparison, the scenarios and the list of the branches show these names. The technical name is in parentheses.
+The selection of the version, the comparison, the studies and the list of the branches show these names. The technical name is in parentheses.
 
 | Version | Name |
 |---|---|
-| Branch `main` | "Official data", "Scenario data" or "Current data", as the [type of the data](scenarios.md) tells |
+| Branch `main` | "Official data", "Study data" or "Current data", as the [type of the data](studies.md) tells |
 | Branch of an open project | "Project" and the title of the project |
 | Branch with an open change set | "Changes" and the title of the change set |
 | Other branch | "Branch" and its name |
@@ -269,7 +269,7 @@ Needs: impl, utest
 
 Status: approved
 
-The browser keeps the name of the last dataset that is not a scenario. If the address contains no dataset, the page opens this one. If the user cannot open it, the first dataset with official data applies, and then the first one with test data. A scenario opens only if there is no other dataset.
+The browser keeps the name of the last dataset that is not a study. If the address contains no dataset, the page opens this one. If the user cannot open it, the first dataset with official data applies, and then the first one with test data. A study opens only if there is no other dataset.
 
 To know the type of the data, the page reads the session for each dataset. It does this only if it does not know the last dataset.
 
@@ -315,7 +315,7 @@ Some entries have more than one page. Links above the content connect these page
 |---|---|
 | Data | All types, grid structure |
 | Calculations | New calculation, your calculations |
-| Compare | Versions and times, scenarios |
+| Compare | Versions and times, studies |
 
 Covers:
 - `req~ui-menu~1`

@@ -6,7 +6,7 @@ This concept describes how cimnemom can keep the grid models that other authorit
 
 - **Facts** about the present state name a file.
 - **Decisions of the project owner** are only in the [next table](#decisions-of-the-project-owner).
-- "Study" is the new name of a scenario. The product and one heading here use the old word until the [renaming](master-data-and-scenarios.md#renaming).
+- "Study" is the new name of a scenario. One heading here uses the [old word](master-data-and-scenarios.md#renaming).
 - All other content is a **proposal**. The [open questions](#open-questions) need an answer of the project owner.
 
 ## Summary of the proposal
@@ -308,7 +308,7 @@ The study records for each authority and time the import, the identifiers, and t
 
 ### Different EQ versions in one study
 
-SSH and TP of an hour name their EQ. Hour 0 can thus need a different EQ than hour 2. This is the present state, from reading `ContextResolution`, `Contexts.between` and `Scenarios`:
+SSH and TP of an hour name their EQ. Hour 0 can thus need a different EQ than hour 2. This is the present state, from reading `ContextResolution`, `Contexts.between` and `Studies`:
 
 | Case | Today |
 |---|---|
@@ -424,7 +424,7 @@ The computer was a laptop with 6 cores, 12 threads and 23 GB of memory. Other pr
 
 Our conclusions:
 
-- **Less than 2 minutes from files is not possible now.** We expected it from SZ7, but the product needs more processor time than the prototype. The study about the size contains the [next steps](size-and-scenario-servers.md#next-steps-for-the-speed).
+- **Less than 2 minutes from files is not possible now.** We expected it from SZ7, but the product needs more processor time than the prototype. The document about the size contains the [next steps](size-and-scenario-servers.md#next-steps-for-the-speed).
 - **30 seconds need prepared data.** The prototype opened the last hour after 1.1 s to 4.5 s and all 1,715 graphs after 4 s to 6.5 s. It has no HTTP, no SPARQL and no permissions, thus the product will be slower.
 - **The differences of this test start from the full model.** Usual deliveries are [chains](#chains-of-differences). In the second prototype, chains were not slower at the arrival.
 - Before SZ7, the time had one main cause. The import made a complete graph from each difference model, and the store calculated the difference again. For one grid and one thread, this costs 15.4 s, and the direct way costs 0.5 s.

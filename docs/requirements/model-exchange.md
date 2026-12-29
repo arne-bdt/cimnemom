@@ -453,7 +453,7 @@ Needs: dsn
 
 Status: approved
 
-An export must contain the data of an [internal profile](login.md#internal-profiles) only if the user selects this profile. This applies to models, to the archive of a scenario and to a view for other databases.
+An export must contain the data of an [internal profile](login.md#internal-profiles) only if the user selects this profile. This applies to models, to the archive of a study and to a view for other databases.
 
 The server must tell which internal profiles an export leaves out. A user must not get an internal profile that this user cannot read.
 

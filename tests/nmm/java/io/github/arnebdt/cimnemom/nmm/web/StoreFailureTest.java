@@ -27,12 +27,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /** The answers to a client while the store has a problem. */
 class StoreFailureTest {
 
-    private static MockHttpServletResponse scenario(int port) throws Exception {
+    private static MockHttpServletResponse study(int port) throws Exception {
         var settings = new Binder(new MapConfigurationPropertySource(Map.of("nmm.store-url", "http://localhost:" + port))).bind("nmm", NmmSettings.class).get();
         var store = new StoreClient(settings, RestClient.builder());
         var users = new Users(new LoginSettings("", "", "cimnemom", "", List.of("main")), new GrantLog.Memory(), store, new DatasetSources.Memory(), new AutomaticMerges.Memory(), null);
-        return MockMvcBuilders.standaloneSetup(new Scenarios(store, null, null)).setControllerAdvice(new NmmErrors(users)).build()
-                .perform(get("/grid/scenario")).andReturn().getResponse();
+        return MockMvcBuilders.standaloneSetup(new Studies(store, null, null)).setControllerAdvice(new NmmErrors(users)).build()
+                .perform(get("/grid/study")).andReturn().getResponse();
     }
 
     // [utest->dsn~error-responses~1]
@@ -42,7 +42,7 @@ class StoreFailureTest {
         try (var closed = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             port = closed.getLocalPort();
         }
-        var response = scenario(port);
+        var response = study(port);
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(502);
         assertThat(response.getContentType()).isEqualTo("application/problem+json");
         assertThat(response.getContentAsString()).contains("\"code\":\"store\"", "The store does not answer").doesNotContain(String.valueOf(port), "Exception");
@@ -61,7 +61,7 @@ class StoreFailureTest {
         });
         server.start();
         try {
-            var response = scenario(server.getAddress().getPort());
+            var response = study(server.getAddress().getPort());
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentType()).startsWith("text/plain");
             assertThat(response.getContentAsString()).isEqualTo("A proxy refused the request.");

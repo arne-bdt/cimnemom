@@ -82,8 +82,8 @@ class WorkflowTest extends GridTestBase {
                 + "\"type\":\"NUMBER\",\"default\":0.001}],\"steps\":[" + String.join(",", steps) + "]}";
     }
 
-    private static String scenario(String... steps) {
-        return workflow("SCENARIO", "{\"type\":\"MANUAL\"},{\"type\":\"NEW_SCENARIO\"}", steps);
+    private static String study(String... steps) {
+        return workflow("STUDY", "{\"type\":\"MANUAL\"},{\"type\":\"NEW_STUDY\"}", steps);
     }
 
     private void save(String definition) throws Exception {
@@ -105,7 +105,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     private HttpResponse<String> create(String name, String end, String more) throws Exception {
-        return send("POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"" + end + "\",\"workflow\":\"w\"" + more + "}",
+        return send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"" + end + "\",\"workflow\":\"w\"" + more + "}",
                 "Content-Type", JSON);
     }
 
@@ -181,13 +181,13 @@ class WorkflowTest extends GridTestBase {
     // [utest->dsn~workflow-start~1]
     // [utest->dsn~workflow-tasks~2]
     // [utest->dsn~workflow-interface~2]
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     // [utest->dsn~calculations~9]
     @Test
-    void aNewScenarioIsComplete() throws Exception {
+    void aNewStudyIsComplete() throws Exception {
         hours();
         rules();
-        save(scenario(COPY, RULES, FLOW.formatted("rules", "")));
+        save(study(COPY, RULES, FLOW.formatted("rules", "")));
         var name = name();
         var response = create(name, ",\"key\":\"1\",\"inputs\":{\"tolerance\":0.5}");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
@@ -212,12 +212,12 @@ class WorkflowTest extends GridTestBase {
         assertClosed(name);
         var done = json(send("GET", "/runs?dataset=" + name + "&status=DONE", null));
         assertThat(done).hasSize(1);
-        // The pages show the notice only for a scenario.
-        assertThat(done.get(0).get("appliesTo").asString()).isEqualTo("SCENARIO");
+        // The pages show the notice only for a study.
+        assertThat(done.get(0).get("appliesTo").asString()).isEqualTo("STUDY");
         assertThat(json(send("GET", "/runs?dataset=" + name + "&status=FAILED", null))).isEmpty();
         assertProblem(send("GET", "/runs?status=x", null), 400, "invalid");
 
-        // In the scenario, the copy is complete before its start.
+        // In the study, the copy is complete before its start.
         dataset = name;
         var again = end(json(send("POST", "/" + name + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON)).get("id").asString());
         assertStatus(again, "DONE");
@@ -233,7 +233,7 @@ class WorkflowTest extends GridTestBase {
         hours();
         long before = count("SELECT count(*) FROM workflow_run");
         assertProblem(create(name(), ""), 404, "not_found");
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         assertProblem(create(dataset, ""), 409, "exists");
         assertProblem(create("a/b", ""), 400, "invalid");
         assertProblem(create("runs", ""), 400, "invalid");
@@ -242,11 +242,11 @@ class WorkflowTest extends GridTestBase {
         assertProblem(create(name(), ",\"inputs\":{\"tolerance\":\"x\"}"), 400, "invalid");
         assertProblem(create(name(), ",\"key\":\"\""), 400, "invalid");
         assertProblem(create(name(), ",\"mas\":[\"" + SOUTH + "\"]"), 404, "not_found");
-        assertProblem(send("POST", "/" + dataset + "/scenarios", "{\"name\":\"x\",\"key\":\"x\"}", "Content-Type", JSON), 400, "invalid");
-        // The workflow is for scenarios, and this is master data.
+        assertProblem(send("POST", "/" + dataset + "/studies", "{\"name\":\"x\",\"key\":\"x\"}", "Content-Type", JSON), 400, "invalid");
+        // The workflow is for studies, and this is master data.
         var wrong = send("POST", "/" + dataset + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON);
         assertProblem(wrong, 400, "invalid");
-        assertThat(wrong.body()).contains("Make a scenario first");
+        assertThat(wrong.body()).contains("Make a study first");
         save(workflow("MASTER_DATA", "{\"type\":\"MANUAL\"}", RULES.replace("\"after\":[{\"step\":\"copy\"}],", "")));
         assertProblem(create(name(), ""), 400, "invalid");
         assertProblem(send("POST", "/" + dataset + "/runs", "{\"workflow\":\"w\",\"branch\":\"none\"}", "Content-Type", JSON), 404, "not_found");
@@ -263,7 +263,7 @@ class WorkflowTest extends GridTestBase {
     void aCorrectionAndContinueExamineTheNewData() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "bad"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ));
         rules();
-        save(scenario(COPY, RULES, FLOW.formatted("rules", "")));
+        save(study(COPY, RULES, FLOW.formatted("rules", "")));
         var name = name();
         var id = start(name).get("id").asString();
         var failed = end(id);
@@ -296,7 +296,7 @@ class WorkflowTest extends GridTestBase {
     @Test
     void lostAnswersMakeNoSecondCommit() throws Exception {
         hours();
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var lost = new AtomicInteger();
         store.plan(request -> {
@@ -326,9 +326,9 @@ class WorkflowTest extends GridTestBase {
     /** The commit is in the store, but the service does not know it when the user cancels the run. */
     // [utest->dsn~workflow-cancel~2]
     @Test
-    void aCancelAfterTheCopyCompletesTheScenario() throws Exception {
+    void aCancelAfterTheCopyCompletesTheStudy() throws Exception {
         hours();
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var isSaved = new AtomicBoolean();
         var isCanceled = new AtomicBoolean();
@@ -363,7 +363,7 @@ class WorkflowTest extends GridTestBase {
             }
             return Behavior.DONE;
         };
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var id = start(name).get("id").asString();
         waitUntil(() -> MODULE.started.size() == 2);
@@ -388,7 +388,7 @@ class WorkflowTest extends GridTestBase {
     void theAnswerHasTheTextsForThePage() throws Exception {
         hours();
         MODULE.behavior = request -> Behavior.ENDLESS;
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var id = json(create(name, "2026-01-01T01:00:00Z", "")).get("id").asString();
         waitUntil(() -> MODULE.started.size() == 1);
@@ -407,7 +407,7 @@ class WorkflowTest extends GridTestBase {
     @Test
     void aSlowMergeDoesNotRepeatTheCalculation() throws Exception {
         hours();
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var requests = new AtomicInteger();
         store.plan(request -> {
@@ -431,7 +431,7 @@ class WorkflowTest extends GridTestBase {
     @Test
     void theSignsOfAStopStartTheCalculationAgain() throws Exception {
         hours();
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         // First, the module forgets the calculation. Then the store does not answer a request of the module.
         MODULE.behavior = request -> MODULE.started.size() <= 2 ? Behavior.FORGOTTEN : Behavior.DONE;
@@ -449,7 +449,7 @@ class WorkflowTest extends GridTestBase {
     @Test
     void aShortStopOfTheModuleIsNoFailure() throws Exception {
         hours();
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         MODULE.isAway = true;
         var id = start(name()).get("id").asString();
         Thread.sleep(4000);
@@ -464,7 +464,7 @@ class WorkflowTest extends GridTestBase {
     void aStepNeedsAllTimesOrOne() throws Exception {
         hours();
         MODULE.behavior = request -> request.get("scenarioTime").asString().equals(T1) ? Behavior.FAILED : Behavior.DONE;
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var first = name();
         var failed = end(start(first).get("id").asString());
         assertStatus(failed, "FAILED");
@@ -473,7 +473,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(send("GET", "/" + first + "/models", null).body()).doesNotContain("cgmes:model:SV");
         assertClosed(first);
 
-        save(scenario(COPY, FLOW.formatted("copy", ",\"require\":\"ONE\"")));
+        save(study(COPY, FLOW.formatted("copy", ",\"require\":\"ONE\"")));
         var second = name();
         var run = end(start(second).get("id").asString());
         assertStatus(run, "DONE");
@@ -487,7 +487,7 @@ class WorkflowTest extends GridTestBase {
     void outagesMakeNoCommit() throws Exception {
         hours();
         MODULE.behavior = request -> Behavior.REPORT;
-        save(scenario(COPY, FLOW.formatted("copy", "").replace("POWER_FLOW", "OUTAGES")));
+        save(study(COPY, FLOW.formatted("copy", "").replace("POWER_FLOW", "OUTAGES")));
         var name = name();
         var run = end(start(name).get("id").asString());
         assertStatus(run, "DONE");
@@ -504,7 +504,7 @@ class WorkflowTest extends GridTestBase {
     void aCancelStopsTheCalculation() throws Exception {
         hours();
         MODULE.behavior = request -> Behavior.ENDLESS;
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var id = start(name).get("id").asString();
         waitUntil(() -> MODULE.started.size() == 2);
@@ -519,7 +519,7 @@ class WorkflowTest extends GridTestBase {
         assertStatus(end(id), "DONE");
     }
 
-    /** A user edits the scenario during the calculation. */
+    /** A user edits the study during the calculation. */
     // [utest->dsn~workflow-start~1]
     // [utest->dsn~workflow-step-sequence~2]
     @Test
@@ -534,7 +534,7 @@ class WorkflowTest extends GridTestBase {
             }
             return Behavior.DONE;
         };
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var id = start(name).get("id").asString();
         waitUntil(() -> MODULE.started.size() == 2);
@@ -554,7 +554,7 @@ class WorkflowTest extends GridTestBase {
     void theDeletionOfADatasetStopsItsRuns() throws Exception {
         hours();
         MODULE.behavior = request -> Behavior.ENDLESS;
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var id = start(name).get("id").asString();
         waitUntil(() -> !MODULE.started.isEmpty());
@@ -621,7 +621,7 @@ class WorkflowTest extends GridTestBase {
     void aUserHasALimitOfOpenRuns() throws Exception {
         hours();
         MODULE.behavior = request -> Behavior.ENDLESS;
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var ids = new ArrayList<String>();
         for (int i = 0; i < 3; i++) {
             ids.add(start(name()).get("id").asString());
@@ -639,7 +639,7 @@ class WorkflowTest extends GridTestBase {
     void survivesTheLossOfTheDatabase() throws Exception {
         hours();
         rules();
-        save(scenario(COPY, RULES, FLOW.formatted("rules", "")));
+        save(study(COPY, RULES, FLOW.formatted("rules", "")));
         var name = name();
         var id = start(name).get("id").asString();
         for (int i = 0; i < 40; i++) {
@@ -669,7 +669,7 @@ class WorkflowTest extends GridTestBase {
         documents.add(model(EQ, "CoreEquipment", NORTH, start.toString(), 1, "good"));
         IntStream.range(0, 672).forEach(i -> documents.add(model(new UUID(7, i).toString(), "SteadyStateHypothesis", NORTH, time(start, 15 * i), 1, "good", EQ)));
         load(documents.toArray(String[]::new));
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var name = name();
         var run = end(json(create(name, "2026-01-08T00:00:00Z", "")).get("id").asString());
         assertStatus(run, "DONE");
@@ -693,7 +693,7 @@ class WorkflowTest extends GridTestBase {
         }
         load(documents.toArray(String[]::new));
         json(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"DY\":\"quarter-hourly\"}}", "Content-Type", JSON));
-        save(scenario(COPY, FLOW.formatted("copy", "")));
+        save(study(COPY, FLOW.formatted("copy", "")));
         var run = end(json(create(name(), "2026-01-01T03:00:00Z", "")).get("id").asString());
         assertStatus(run, "DONE");
         // Hour 0 has one set of inputs. Hour 2 has the quarters 0 and 1, and then only the data of the hour.

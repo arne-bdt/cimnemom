@@ -270,7 +270,7 @@ The server must let a user calculate how much power a new connection can have at
 
 The user must see the power, and the first limit that more power violates. The places with the smallest power must be first.
 
-Rationale: A distribution system operator gets many requests for new connections, for example for solar plants, heat pumps and charging stations. The table gives a first answer without a study for each request.
+Rationale: A distribution system operator gets many requests for new connections, for example for solar plants, heat pumps and charging stations. The table gives a first answer without a detailed analysis for each request.
 
 Covers:
 - `feat~power-flow~1`

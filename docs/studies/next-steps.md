@@ -4,7 +4,7 @@ Date: 2026-12-28
 
 This proposal puts the steps of all concepts into one sequence. An agent wrote it. The [roadmap](../roadmap.md) contains a summary. Each concept contains the details of its own steps.
 
-The sizes are rough estimates and not measurements: S is small, M is medium, L is large.
+"Scenario" is the old name of a [study](../glossary.md) in this document. The sizes are rough estimates and not measurements: S is small, M is medium, L is large.
 
 ## What the project owner decided
 
@@ -134,7 +134,7 @@ The [concept](master-data-and-scenarios.md#steps) contains the steps TY0 to TY7,
 
 | Steps | Place | Reason |
 |---|---|---|
-| TY0 | After the merge of the present branches | The project owner decided this. New functions then start with the new word |
+| TY0 | Complete | The project owner decided this. New functions start with the new word |
 | TY6a | At any time | It closes a gap of the present quality gates |
 | TY1, TY2, TY3 | After SZ7, at the same time as D1, D2 and D8. Before D3, D5, TS10 and WF1 | The last four steps make or fill a study. Without the types, we build them for mixed datasets and then change them |
 | TY6b | With TY2 | A gate for a power flow can never pass in master data |
@@ -186,7 +186,7 @@ The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and
 
 ## Series from a file (TS6)
 
-This part is new. It changes the sequence in the study about [time series](time-series.md#steps).
+This part is new. It changes the sequence in the document about [time series](time-series.md#steps).
 
 | Option | Advantage | Disadvantage |
 |---|---|---|

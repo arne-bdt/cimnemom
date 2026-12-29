@@ -134,7 +134,7 @@ public class Contexts {
      *
      * @param end the first time after the period
      */
-    // [impl->dsn~scenario-copy~5]
+    // [impl->dsn~study-copy~5]
     public Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         var access = users.forReading(dataset);
         var newest = sources.cache().of(dataset, commit);
@@ -147,7 +147,7 @@ public class Contexts {
             for (var data : new ContextResolution(sources, dataset, request, commit, selection.dependencies(), true, access, NONE).select()) {
                 var other = selection.data().putIfAbsent(data.part().model(), data);
                 if (other != null && !other.revision().equals(data.revision())) {
-                    throw new VersionException(Code.MODEL_CONFLICT, "The scenario needs two versions of the same data: " + data.part().model()
+                    throw new VersionException(Code.MODEL_CONFLICT, "The study needs two versions of the same data: " + data.part().model()
                             + " from the commits " + other.revision() + " and " + data.revision() + ".");
                 }
             }
@@ -203,7 +203,7 @@ public class Contexts {
     }
 
     /** All data of a period as one context. It can contain the same data for more than one time. */
-    // [impl->dsn~scenario-export~3]
+    // [impl->dsn~study-export~3]
     public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         var selection = between(dataset, selector, commit, authorities, start, end);
         return new Context(commit, null, selection.data().values().stream()

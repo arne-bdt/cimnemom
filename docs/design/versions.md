@@ -136,7 +136,7 @@ Needs: impl, utest
 
 Status: approved
 
-An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. Before the transaction starts, up to eight threads encode the graphs. One connection then writes them, because PostgreSQL permits only one connection for a transaction. The server never changes an event, and it deletes events only together with their dataset. Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
+An event is a new commit, or a change of a branch or a tag. The table `event` contains the events of each dataset with the numbers 1, 2, 3. One transaction writes the event and the changes of its commit. Before the transaction starts, up to eight threads encode the graphs. One connection then writes them, because PostgreSQL permits only one connection for a transaction. The server never changes an event, and it deletes events only together with their dataset. Only an update of the tables can change a [name in all events](studies.md#data-with-the-old-name). Before it writes the event, it reads the encoded changes again and compares them. If they are different, it rejects the commit.
 
 Covers:
 - `req~keep-versions~2`
@@ -167,7 +167,7 @@ The decision is in [ADR 17](../adr/0017-store-similar-graphs-as-differences.md).
 
 The store uses the base that the graph has [in memory](#similar-graphs). This applies to the first version of a graph and to each snapshot. If the base is not in the database, or if the graph has no base in memory, the store writes all triples. A foreign key keeps the base in the database while a different content uses it.
 
-For each content in memory, the server knows its identifier. All datasets then use the same object. Thus the server reads the content only one time, also for many scenarios. A content never changes, and an identifier never gets a different content.
+For each content in memory, the server knows its identifier. All datasets then use the same object. Thus the server reads the content only one time, also for many studies. A content never changes, and an identifier never gets a different content.
 
 Covers:
 - `req~copy-graphs~1`
@@ -680,7 +680,7 @@ If a revert changes the header of a model that stays, the user needs the permiss
 
 For a trial, the service does not examine if the branch is [protected](login.md#protected-branches). Thus a modeler sees the preview, and then puts the revert into a different branch.
 
-**Start of a scenario:** the service rejects a revert that deletes the graph `cgmes:scenario`, with the status 400. Without this graph, nobody knows the origin of the data. The user can delete the scenario.
+**Start of a study:** the service rejects a revert that deletes the graph `cgmes:study`, with the status 400. Without this graph, nobody knows the origin of the data. The user can delete the study.
 
 **After a revert of an import,** the history still contains the model. Thus a second import of the same file has no effect. To get the data again, a client reverts the revert.
 

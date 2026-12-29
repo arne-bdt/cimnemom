@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "name": "prepare-scenario",
-  "title": "Prepare a scenario for the power flow",
-  "appliesTo": "SCENARIO",
-  "triggers": [{"type": "MANUAL"}, {"type": "NEW_SCENARIO"}],
+  "name": "prepare-study",
+  "title": "Prepare a study for the power flow",
+  "appliesTo": "STUDY",
+  "triggers": [{"type": "MANUAL"}, {"type": "NEW_STUDY"}],
   "inputs": [{"name": "authority", "title": "Authority of the result", "type": "TEXT"}],
   "timeLimit": "PT3H",
   "steps": [
@@ -14,5 +14,5 @@
      "resultAuthority": {"input": "authority"}, "attempts": 2, "pause": "PT1M", "timeLimit": "PT1H",
      "status": {"done": "Power flow calculated", "failed": "Power flow failed"}}
   ],
-  "end": {"done": "Scenario complete", "failed": "Scenario not complete"}
+  "end": {"done": "Study complete", "failed": "Study not complete"}
 }

@@ -10,7 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
-import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
@@ -608,9 +608,9 @@ public class ModelChanges {
         var infos = ModelHeaders.revert(graphs, new RemoteState(store, dataset, request.commit()), head,
                 new RemoteState(store, dataset, UUID.fromString(trial.header(VersionHeaders.FROM))), changes, RevertChoice.of(request.choices()));
         changes.graphs().computeIfPresent(WorkflowTexts.GRAPH, (name, change) -> WorkflowTexts.withNewVersions(change));
-        var scenario = changes.graphs().get(Scenario.GRAPH);
-        if (scenario != null && head.size(Scenario.GRAPH) > 0 && head.size(Scenario.GRAPH) + scenario.additions().size() == scenario.deletions().size()) {
-            throw new VersionException(Code.INVALID, "This commit is the start of the scenario. You cannot revert it, but you can delete the scenario.");
+        var study = changes.graphs().get(Study.GRAPH);
+        if (study != null && head.size(Study.GRAPH) > 0 && head.size(Study.GRAPH) + study.additions().size() == study.deletions().size()) {
+            throw new VersionException(Code.INVALID, "This commit is the start of the study. You cannot revert it, but you can delete the study.");
         }
         // The service writes the revisions, but a person wrote the header.
         infos.headers().stream().filter(part -> access.operations(part.model().getURI()).size() < Access.Operation.values().length).findFirst().ifPresent(part -> {

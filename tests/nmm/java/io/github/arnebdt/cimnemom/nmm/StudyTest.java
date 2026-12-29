@@ -9,10 +9,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Data with different time resolutions, and scenarios with their own copy of it. */
+/** Data with different time resolutions, and studies with their own copy of it. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
         "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ScenarioTest extends GridTestBase {
+class StudyTest extends GridTestBase {
 
     private static final String T3 = "2026-01-02T00:30:00Z";
     private static final String SSH3 = id('5');
@@ -29,7 +29,7 @@ class ScenarioTest extends GridTestBase {
     }
 
     private HttpResponse<String> create(String name, String members, String parameters) throws Exception {
-        return send("POST", "/" + dataset + "/scenarios" + parameters, "{\"name\":\"" + name + "\"," + members + "}", "Content-Type", "application/json");
+        return send("POST", "/" + dataset + "/studies" + parameters, "{\"name\":\"" + name + "\"," + members + "}", "Content-Type", "application/json");
     }
 
     private static String period(String start, String end) {
@@ -37,7 +37,7 @@ class ScenarioTest extends GridTestBase {
     }
 
     private static String name() {
-        return "scenario-" + UUID.randomUUID();
+        return "study-" + UUID.randomUUID();
     }
 
     // [utest->dsn~time-slots~4]
@@ -74,7 +74,7 @@ class ScenarioTest extends GridTestBase {
         assertProblem(setResolutions("{}"), 400, "invalid");
     }
 
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     @Test
     void copiesAModelThatHasOnlyAHeader() throws Exception {
         loadNorth();
@@ -84,7 +84,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(send("GET", "/" + name + "/models", null).body()).contains(SOUTH);
     }
 
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     @Test
     void copiesTheDataOfThePeriod() throws Exception {
         loadHours();
@@ -95,9 +95,9 @@ class ScenarioTest extends GridTestBase {
         var name = name();
         var created = create(name, period("2026-01-01T00:00:00Z", "2026-01-01T02:00:00Z"), "");
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
-        assertThat(created.headers().firstValue("Location")).contains("/" + name + "/scenario");
-        assertThat(send("GET", "/" + name + "/scenario", null).body()).isEqualTo(created.body());
-        assertProblem(send("GET", "/" + source + "/scenario", null), 404, "not_found");
+        assertThat(created.headers().firstValue("Location")).contains("/" + name + "/study");
+        assertThat(send("GET", "/" + name + "/study", null).body()).isEqualTo(created.body());
+        assertProblem(send("GET", "/" + source + "/study", null), 404, "not_found");
 
         assertThat(send("GET", "/" + name + shapes, null).body()).contains("urn:s");
 
@@ -119,7 +119,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(select("EQ", mas(NORTH) + "&scenarioTime=" + T2).body()).contains("eq").doesNotContain("only here");
     }
 
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     @Test
     void copiesTheExternalNamesOfTheSelectedAuthorities() throws Exception {
         loadNorth();
@@ -138,7 +138,7 @@ class ScenarioTest extends GridTestBase {
         assertProblem(send("GET", "/" + north + "/names/GIS?mas=" + encode(SOUTH), null), 404, "not_found");
     }
 
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     @Test
     void leavesOutProfilesAndOldResults() throws Exception {
         loadNorth();
@@ -153,7 +153,7 @@ class ScenarioTest extends GridTestBase {
         assertThat(context("").get("missing").toString()).contains("cgmes:model:EQ");
     }
 
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     @Test
     void usesAnEarlierVersion() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -165,9 +165,9 @@ class ScenarioTest extends GridTestBase {
         assertThat(select("SSH", "").body()).isEqualTo("n\r\nssh 1\r\n");
     }
 
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     @Test
-    void rejectsIncorrectScenarios() throws Exception {
+    void rejectsIncorrectStudies() throws Exception {
         loadNorth();
         var day = period("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z");
         var name = name();
@@ -185,7 +185,7 @@ class ScenarioTest extends GridTestBase {
     // [utest->dsn~delete-data~3]
     // [utest->dsn~loaded-branches~2]
     @Test
-    void deletesAScenarioAndABranchWithTheirData() throws Exception {
+    void deletesAStudyAndABranchWithTheirData() throws Exception {
         loadNorth();
         var source = dataset;
         var name = name();

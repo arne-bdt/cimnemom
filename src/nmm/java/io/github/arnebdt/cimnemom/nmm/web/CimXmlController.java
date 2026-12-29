@@ -47,7 +47,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class CimXmlController {
 
-    /** The number of models that the archive of a scenario does not contain. */
+    /** The number of models that the archive of a study does not contain. */
     private static final String LEFT_OUT = "Cimnemom-Left-Out";
     private static final int MAX_ENTRIES = 1000;
     private static final int MAX_NAME = 200;
@@ -210,21 +210,21 @@ class CimXmlController {
     }
 
     /**
-     * Export all models of the period of a scenario.
+     * Export all models of the period of a study.
      *
      * @param difference if true, the archive contains a full model for the first time, and difference models for the later times
      * @param from       previous or first: the time from which each difference starts. Without it, this is the time before.
      * @param internal   the internal profiles that the archive contains also, or null
      */
-    // [impl->dsn~scenario-export~3]
+    // [impl->dsn~study-export~3]
     @Needs(Right.READ)
-    @GetMapping("/{dataset}/scenario/cimxml")
-    void exportScenario(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) String from,
+    @GetMapping("/{dataset}/study/cimxml")
+    void exportStudy(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) String from,
                         @RequestParam(required = false) List<String> internal, HttpServletRequest request, HttpServletResponse response) throws IOException {
         var version = Version.of(request).checkSaved();
         var differences = Differences.parse(difference, from);
         exchanges.record(dataset, Type.EXPORT, version.info().author(), record -> {
-            var prepared = exports.scenario(dataset, version.selector(), differences, internal == null ? Set.of() : Set.copyOf(internal), record);
+            var prepared = exports.study(dataset, version.selector(), differences, internal == null ? Set.of() : Set.copyOf(internal), record);
             tellLeftOut(prepared, response);
             writeArchive(prepared, response);
             return null;

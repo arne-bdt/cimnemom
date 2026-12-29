@@ -226,7 +226,7 @@ Status: approved
 
 The server must let a client make a branch or a tag for each commit.
 
-Rationale: A branch isolates a study. A tag marks a released version.
+Rationale: A branch isolates the work on one change. A tag marks a released version.
 
 Covers:
 - `feat~parallel-work~1`
@@ -268,7 +268,7 @@ Status: approved
 
 The server must keep equal data of different hours and datasets only one time in memory.
 
-Rationale: Many scenarios with many hours must fit in one server.
+Rationale: Many studies with many hours must fit in one server.
 
 Covers:
 - `feat~versions~1`
@@ -296,7 +296,7 @@ Status: approved
 
 A user must decide which branches of a dataset are in memory. The server must keep this decision in the database and use it after a restart.
 
-Rationale: Most scenarios stay in the database for about 10 years, but only few of them are in use. Data in use must be available immediately, because calculations read all hours at the same time.
+Rationale: Most studies stay in the database for about 10 years, but only few of them are in use. Data in use must be available immediately, because calculations read all hours at the same time.
 
 Covers:
 - `feat~versions~1`
@@ -310,7 +310,7 @@ Status: approved
 
 The server must let a client copy graphs of one dataset into a different dataset. It must store equal content only one time. A later change or deletion in one dataset must have no effect on the other dataset.
 
-Rationale: Some scenarios start each hour, and each one contains the data of a full day.
+Rationale: Some studies start each hour, and each one contains the data of a full day.
 
 Covers:
 - `feat~versions~1`

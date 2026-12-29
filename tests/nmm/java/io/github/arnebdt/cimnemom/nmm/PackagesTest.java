@@ -31,11 +31,11 @@ class PackagesTest {
             Map.entry("context", List.of("access", "cache", "config", "model", "register", "store")),
             Map.entry("validation", List.of("cache", "config", "context", "model", "store")),
             Map.entry("change", List.of("access", "cache", "context", "model", "saving", "store", "validation")),
-            Map.entry("scenario", List.of("access", "cache", "calculation", "change", "context", "model", "register", "saving", "store", "validation")),
-            Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "saving", "scenario", "store", "validation")),
+            Map.entry("study", List.of("access", "cache", "calculation", "change", "context", "model", "register", "saving", "store", "validation")),
+            Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "saving", "store", "study", "validation")),
             Map.entry("project", List.of("access", "cache", "change", "config", "context", "model", "saving", "store", "validation")),
             Map.entry("exchange", List.of("access", "cache", "change", "context", "model", "register", "saving", "store")),
-            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "exchange", "model", "project", "register", "saving", "scenario", "settings", "store", "validation", "workflow")));
+            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "exchange", "model", "project", "register", "saving", "settings", "store", "study", "validation", "workflow")));
 
     @Test
     void eachPackageUsesOnlyTheLayersBelow() throws IOException {

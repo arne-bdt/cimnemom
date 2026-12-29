@@ -1,6 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
-import io.github.arnebdt.cimnemom.nmm.scenario.ScenarioCopy;
+import io.github.arnebdt.cimnemom.nmm.study.StudyCopy;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Attempt;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
@@ -12,31 +12,31 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Copies the data into the new scenario. */
+/** Copies the data into the new study. */
 // [impl->dsn~workflow-tasks~2]
 @Component
 class CopyTask implements Task {
 
     /**
-     * The values of the request for the scenario.
+     * The values of the request for the study.
      *
      * @param commit the commit of the source from the start of the run
-     * @param asOf   the time of the request, or null. Then the scenario contains no later knowledge.
+     * @param asOf   the time of the request, or null. Then the study contains no later knowledge.
      * @param author the name from the request. It applies only without a login.
      */
-    record Values(ScenarioCopy.Request scenario, UUID commit, Instant asOf, String author, String message) {
+    record Values(StudyCopy.Request study, UUID commit, Instant asOf, String author, String message) {
     }
 
-    private final ScenarioCopy copy;
+    private final StudyCopy copy;
     private final StepData data;
 
-    CopyTask(ScenarioCopy copy, StepData data) {
+    CopyTask(StudyCopy copy, StepData data) {
         this.copy = copy;
         this.data = data;
     }
 
     private static Values values(Attempt attempt) {
-        return JsonMapper.shared().treeToValue(attempt.scenario(), Values.class);
+        return JsonMapper.shared().treeToValue(attempt.study(), Values.class);
     }
 
     /** Without a login, the person of the start entered a name. */
@@ -44,15 +44,15 @@ class CopyTask implements Task {
         return attempt.person().isLocal() ? values.author() : attempt.author();
     }
 
-    private ScenarioCopy.Prepared prepare(Attempt attempt, Values values, UUID id) {
-        return copy.prepare(attempt.source(), new Selector(null, values.commit(), null, values.asOf()), values.commit(), values.scenario(), author(attempt, values), id);
+    private StudyCopy.Prepared prepare(Attempt attempt, Values values, UUID id) {
+        return copy.prepare(attempt.source(), new Selector(null, values.commit(), null, values.asOf()), values.commit(), values.study(), author(attempt, values), id);
     }
 
     @Override
     public Report execute(Call call) throws Exception {
         var attempt = call.attempt();
-        if (attempt.scenario() == null) {
-            // A person started the workflow in its scenario. Thus the data is there.
+        if (attempt.study() == null) {
+            // A person started the workflow in its study. Thus the data is there.
             return Report.done(null, null);
         }
         var values = values(attempt);

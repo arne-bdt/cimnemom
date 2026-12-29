@@ -69,9 +69,9 @@ public class Runs {
      * @param hash       the hash of the definition for its approval
      * @param commit     the commit with the definition
      * @param key        a text of the client. The same key gives the same run. Null for no key.
-     * @param scenario   the values for the copy, or null
+     * @param study      the values for the copy, or null
      */
-    record Start(String dataset, String branch, String source, Definition definition, String hash, UUID commit, String key, Person person, Map<String, JsonNode> inputs, JsonNode scenario) {
+    record Start(String dataset, String branch, String source, Definition definition, String hash, UUID commit, String key, Person person, Map<String, JsonNode> inputs, JsonNode study) {
     }
 
     /** What a server must know about changes, so that it does not wait until it looks again. */
@@ -182,10 +182,10 @@ public class Runs {
             checkMaximum(connection, start.person(), maximum);
             lockBranch(connection, start.dataset(), start.branch());
             var id = UUID.randomUUID();
-            long number = query(connection, "INSERT INTO workflow_run (public_id, dataset, branch, source, name, definition, definition_hash, definition_commit, start_key, person, starter, inputs, scenario, status, deadline) "
+            long number = query(connection, "INSERT INTO workflow_run (public_id, dataset, branch, source, name, definition, definition_hash, definition_commit, start_key, person, starter, inputs, study, status, deadline) "
                             + "VALUES (?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?::jsonb, ?, ?::json, ?::json, 'QUEUED', clock_timestamp() + ? * interval '1 second') RETURNING id", row -> row.getLong(1),
                     id, start.dataset(), start.branch(), start.source(), start.definition().name(), start.definition().json().toString(), start.hash(), start.commit(), start.key(), text(start.person()),
-                    start.person().name(), text(start.inputs()), start.scenario() == null ? null : start.scenario().toString(), Definition.MAX_TIME.toSeconds()).getFirst();
+                    start.person().name(), text(start.inputs()), start.study() == null ? null : start.study().toString(), Definition.MAX_TIME.toSeconds()).getFirst();
             event(connection, number, null, null, "RUN_CREATED", null, start.person().name(), null, null);
             startNext(connection, after, start.dataset(), start.branch());
             return id;
@@ -254,7 +254,7 @@ public class Runs {
     // Attempts
 
     private static final String ATTEMPT = "s.token, s.run, s.position, s.round, s.attempt, s.input_commit, s.work::text AS work, "
-            + "r.public_id, r.dataset, r.branch, r.source, r.scenario::text AS scenario, r.name, r.definition::text AS definition, r.definition_hash, r.inputs::text AS inputs, r.person::text AS person, r.starter";
+            + "r.public_id, r.dataset, r.branch, r.source, r.study::text AS study, r.name, r.definition::text AS definition, r.definition_hash, r.inputs::text AS inputs, r.person::text AS person, r.starter";
 
     /** One step that can start. The definition is null if this version of the service cannot read it. */
     private record Ready(long run, int position, Definition definition) {
@@ -325,7 +325,7 @@ public class Runs {
 
     private static Attempt attempt(ResultSet row, Definition definition) throws SQLException {
         return new Attempt(row.getObject("token", UUID.class), row.getLong("run"), row.getObject("public_id", UUID.class), row.getString("dataset"), row.getString("branch"),
-                row.getString("source"), json(row, "scenario"), definition.title(), row.getString("name"), row.getString("definition_hash"), definition.steps().get(row.getInt("position")), row.getInt("round"), row.getInt("attempt"), inputs(row),
+                row.getString("source"), json(row, "study"), definition.title(), row.getString("name"), row.getString("definition_hash"), definition.steps().get(row.getInt("position")), row.getInt("round"), row.getInt("attempt"), inputs(row),
                 JsonMapper.shared().readValue(row.getString("person"), Person.class), row.getString("starter"), row.getObject("input_commit", UUID.class), json(row, "work"));
     }
 
@@ -677,7 +677,7 @@ public class Runs {
     /** Test if an open run makes this dataset. */
     // [impl->dsn~workflow-start~1]
     boolean isPlanned(String dataset) {
-        return database().read(connection -> query(connection, "SELECT EXISTS (SELECT FROM workflow_run WHERE scenario IS NOT NULL AND status IN ('QUEUED', 'RUNNING') AND lower(dataset) = lower(?))",
+        return database().read(connection -> query(connection, "SELECT EXISTS (SELECT FROM workflow_run WHERE study IS NOT NULL AND status IN ('QUEUED', 'RUNNING') AND lower(dataset) = lower(?))",
                 row -> row.getBoolean(1), dataset)).getFirst();
     }
 
@@ -685,7 +685,7 @@ public class Runs {
     // [impl->dsn~workflow-interface~2]
     List<String> copies(String dataset, String person) {
         return database().read(connection -> query(connection, "SELECT r.public_id, s.step_id, s.round FROM workflow_run r JOIN workflow_step s ON s.run = r.id AND s.position = 0 "
-                        + "WHERE r.scenario IS NOT NULL AND s.attempt > 0 AND lower(r.dataset) = lower(?) AND (r.person ->> 'name' = ? OR r.starter = ?)",
+                        + "WHERE r.study IS NOT NULL AND s.attempt > 0 AND lower(r.dataset) = lower(?) AND (r.person ->> 'name' = ? OR r.starter = ?)",
                 row -> Attempt.operation(row.getObject(1, UUID.class), row.getString(2), row.getInt(3)), dataset, person, person));
     }
 

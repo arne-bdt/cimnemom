@@ -8,7 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
-import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
@@ -72,7 +72,7 @@ class ModuleTask implements Task {
         var commit = data.newest(call);
         var request = request(attempt, commit);
         if (request.scenarioTimes().isEmpty()) {
-            return Report.failed(Kind.RESULT, "The scenario has no data of the operation, for example load and generation, for this period.");
+            return Report.failed(Kind.RESULT, "The study has no data of the operation, for example load and generation, for this period.");
         }
         // An error in the selection is then an error of this step, and not of the module.
         contexts.resolveForModule(attempt.dataset(), new ContextRequest(new Selector(null, commit, null, null), request.authorities(), request.scenarioTimes().getFirst(), null, null, List.of()));
@@ -99,9 +99,9 @@ class ModuleTask implements Task {
 
     private Calculations.Request request(Attempt attempt, UUID commit) {
         var step = attempt.step();
-        var scenario = Scenario.of(attempt.dataset(), store.graphOrEmpty(attempt.dataset(), commit, Scenario.GRAPH));
+        var study = Study.of(attempt.dataset(), store.graphOrEmpty(attempt.dataset(), commit, Study.GRAPH));
         var authorities = Definition.texts(step.authorities(), attempt.inputs());
-        var times = contexts.inputTimes(attempt.dataset(), commit, authorities, scenario.start(), scenario.end());
+        var times = contexts.inputTimes(attempt.dataset(), commit, authorities, study.start(), study.end());
         var results = Definition.texts(step.resultAuthority(), attempt.inputs());
         var authority = !results.isEmpty() ? results.getFirst() : authorities.size() == 1 ? authorities.getFirst() : null;
         var parameters = step.parameters().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> Definition.value(entry.getValue(), attempt.inputs()).asString()));

@@ -17,7 +17,7 @@ This decision is the basis for the requirements of [M3](../roadmap.md#m3-power-s
 ## Options
 
 1. A project is a list of patches with a date. The service applies them for each request. This needs new functions for history, permissions, forms and reviews.
-2. A project is a dataset, like a scenario. It is isolated. Thus the service cannot compare it with other projects.
+2. A project is a dataset, like a study. It is isolated. Thus the service cannot compare it with other projects.
 3. A project is a branch with more information. All functions for branches operate immediately. A grid for a date in the future needs a merge of many branches.
 
 ## Decision
@@ -61,7 +61,7 @@ An import with a later scenario time makes a new graph. A usual merge puts the c
 
 ### Grid of the future
 
-A client asks for the grid of a date, for example 2030-06-30. The service uses the parent and adds all agreed projects with a target date up to this date. It uses the sequence of the relations and the dates. The client can also send a list of projects, or include planned projects. The result is a temporary branch. Thus all queries, tables, diagrams and rules operate on it. After a change of an input, the client asks for a new one. A scenario keeps a copy, and thus it does not change.
+A client asks for the grid of a date, for example 2030-06-30. The service uses the parent and adds all agreed projects with a target date up to this date. It uses the sequence of the relations and the dates. The client can also send a list of projects, or include planned projects. The result is a temporary branch. Thus all queries, tables, diagrams and rules operate on it. After a change of an input, the client asks for a new one. A study keeps a copy, and thus it does not change.
 
 ### Overviews
 

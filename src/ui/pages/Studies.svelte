@@ -2,9 +2,9 @@
   import { Button, Checkbox, InlineLoading, InlineNotification, Modal, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { getSession, may } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
-  import { describeFile, runSteps, save, SCENARIO_FORMS, scenarioPath } from '../lib/files.js'
+  import { describeFile, runSteps, save, STUDY_FORMS, studyPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
-  import { defaultPeriod, problemOf, requestOf, toLocal, toUtc } from '../lib/scenarios.js'
+  import { defaultPeriod, problemOf, requestOf, toLocal, toUtc } from '../lib/studies.js'
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/tasks.js'
   import { versionName } from '../lib/versions.js'
@@ -33,7 +33,7 @@
   const times = $derived(period ?? defaultPeriod(model.scenarioTimes(data.entries)))
   const input = $derived({ name: name.trim(), ...times, mas, omit })
 
-  // [impl->dsn~ui-scenario-workflow~1]
+  // [impl->dsn~ui-study-workflow~1]
   /** The workflows that can continue after the copy */
   let offered = $state.raw([])
   let offerProblem = $state.raw(null)
@@ -46,7 +46,7 @@
   const keys = workflows.makeKeys()
   $effect(() => {
     const [{ base }, request] = [data, new AbortController()]
-    workflows.readWorkflows(base, request.signal).then((answer) => { offered = workflows.forNewScenario(answer); offerProblem = null }, (error) => { if (!request.signal.aborted) { offered = []; offerProblem = error } })
+    workflows.readWorkflows(base, request.signal).then((answer) => { offered = workflows.forNewStudy(answer); offerProblem = null }, (error) => { if (!request.signal.aborted) { offered = []; offerProblem = error } })
       .finally(() => { if (!request.signal.aborted) hasOffers = true })
     return () => request.abort()
   })
@@ -58,8 +58,8 @@
   const load = $derived.by(() => {
     const { datasets } = data
     return async () => {
-      const answers = await inParallel(datasets.map((dataset) => () => read(`/${encodeURIComponent(dataset)}/scenario`))).finally(() => { hasList = true })
-      return datasets.map((dataset, i) => ({ dataset, scenario: answers[i].value ?? null, isLoaded: answers[i].error?.code !== 'not_loaded' }))
+      const answers = await inParallel(datasets.map((dataset) => () => read(`/${encodeURIComponent(dataset)}/study`))).finally(() => { hasList = true })
+      return datasets.map((dataset, i) => ({ dataset, study: answers[i].value ?? null, isLoaded: answers[i].error?.code !== 'not_loaded' }))
     }
   })
   async function run(list) {
@@ -77,14 +77,14 @@
       let started
       const request = { ...requestOf(input), workflow: workflow.name, inputs: workflows.inputValues(workflow, values) }
       if (await run([[`Start the workflow "${workflows.titleOf(workflow)}"`, async () => {
-        started = await workflows.sendOnce(keys, request, (body) => change(`${data.base}/scenarios?${version}`, { body: JSON.stringify(body), type: 'application/json', author: readAuthor() }))
-        return `The workflow makes the scenario ${input.name}.`
+        started = await workflows.sendOnce(keys, request, (body) => change(`${data.base}/studies?${version}`, { body: JSON.stringify(body), type: 'application/json', author: readAuthor() }))
+        return `The workflow makes the study ${input.name}.`
       }]])) navigate({ ...model.NO_DETAILS, view: 'run', run: started.id })
       return
     }
-    if (await run([[`Make the scenario ${input.name}`, async () => {
-      await change(`${data.base}/scenarios?${version}`, { body: JSON.stringify(requestOf(input)), type: 'application/json', author: readAuthor() })
-      return 'The scenario is ready. Changes in it have no effect on its source.'
+    if (await run([[`Make the study ${input.name}`, async () => {
+      await change(`${data.base}/studies?${version}`, { body: JSON.stringify(requestOf(input)), type: 'application/json', author: readAuthor() })
+      return 'The study is ready. Changes in it have no effect on its source.'
     }]])) {
       made = input.name
       name = ''
@@ -93,16 +93,16 @@
   const remove = async (dataset) => {
     deleted = ''
     if (await run([[`Delete ${dataset}`, async () => { await change(`/datasets/${encodeURIComponent(dataset)}`, { method: 'DELETE', author: readAuthor() }); return 'The dataset and all of its versions do not exist now.' }]])
-      && dataset === data.dataset) navigate(open('', { view: 'scenarios' }))
+      && dataset === data.dataset) navigate(open('', { view: 'studies' }))
   }
-  /** The page does not know the profiles of the scenario. Thus it shows all internal profiles that the operator selected. */
+  /** The page does not know the profiles of the study. Thus it shows all internal profiles that the operator selected. */
   let internal = $state.raw([])
-  const exportScenario = (dataset) => {
+  const exportStudy = (dataset) => {
     const chosen = internal
     exported = ''
     const version = dataset === data.dataset ? model.versionParameters(selection.at) : {}
     return run([[`Export ${dataset}`, async () => {
-      const file = await download(scenarioPath(dataset, version, form, chosen))
+      const file = await download(studyPath(dataset, version, form, chosen))
       save(file.name, file.content)
       return describeFile(file)
     }]])
@@ -110,36 +110,36 @@
   const toggle = (list, item, isSelected) => isSelected ? [...new Set([...list, item])] : list.filter((other) => other !== item)
 </script>
 
-<svelte:head><title>Scenarios – {selection.dataset} – cimnemom</title></svelte:head>
+<svelte:head><title>Studies – {selection.dataset} – cimnemom</title></svelte:head>
 
-<h1>Scenarios</h1>
+<h1>Studies</h1>
 <div aria-live="polite">
   {#if task}<InlineLoading description={`${task} …`} />{/if}
   {#each steps as { isDone, text, detail }}<InlineNotification kind={isDone ? 'success' : 'error'} lowContrast hideCloseButton focusOnOpen={false} title={text} subtitle={detail} />{/each}
-  {#if made}<p class="row centered"><Button size="small" href={model.writeSelection(open(made))}>Open the scenario {made}</Button> <a href={model.writeSelection(open(made, { view: 'calculation' }))}>Calculate with it</a></p>{/if}
+  {#if made}<p class="row centered"><Button size="small" href={model.writeSelection(open(made))}>Open the study {made}</Button> <a href={model.writeSelection(open(made, { view: 'calculation' }))}>Calculate with it</a></p>{/if}
 </div>
 
-<Loader {load} title="The scenarios did not load">
+<Loader {load} title="The studies did not load">
   {#snippet children(list)}
     <Table label="Datasets" columns={['Name', 'Made from', 'Period', 'Authorities', 'Action']}>
-      {#each list as { dataset, scenario, isLoaded } (dataset)}
+      {#each list as { dataset, study, isLoaded } (dataset)}
         <tr><th scope="row"><a href={model.writeSelection(open(dataset))}>{dataset}</a></th>
-          <td>{#if scenario}{scenario.source}, commit {scenario.sourceCommit.slice(-8)}{:else if !isLoaded}<span class="quiet">not loaded</span>{:else}<span class="quiet">not a scenario</span>{/if}</td>
-          <td>{#if scenario}<Time time={scenario.start} /> to <Time time={scenario.end} />{/if}</td>
-          <td class="text">{scenario ? scenario.mas.map(model.showAuthority).join(', ') || 'all' : ''}</td>
-          <td>{#if scenario}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>
+          <td>{#if study}{study.source}, commit {study.sourceCommit.slice(-8)}{:else if !isLoaded}<span class="quiet">not loaded</span>{:else}<span class="quiet">not a study</span>{/if}</td>
+          <td>{#if study}<Time time={study.start} /> to <Time time={study.end} />{/if}</td>
+          <td class="text">{study ? study.mas.map(model.showAuthority).join(', ') || 'all' : ''}</td>
+          <td>{#if study}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>
               <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { internal = []; exported = dataset }}>Export …</Button>{/if}
-            {#if may('CONFIGURE') || scenario && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
+            {#if may('CONFIGURE') || study && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
       {/each}
     </Table>
   {/snippet}
 </Loader>
 
-<Modal size="sm" open={Boolean(exported)} modalHeading={`Export ${exported}`} primaryButtonText="Export the scenario" secondaryButtonText="Cancel"
-  on:click:button--secondary={() => { exported = '' }} on:close={() => { exported = '' }} on:submit={() => exported && exportScenario(exported)}>
+<Modal size="sm" open={Boolean(exported)} modalHeading={`Export ${exported}`} primaryButtonText="Export the study" secondaryButtonText="Cancel"
+  on:click:button--secondary={() => { exported = '' }} on:close={() => { exported = '' }} on:submit={() => exported && exportStudy(exported)}>
   <p>The archive contains the CIMXML models of all times{exported === data.dataset ? `, from the version "${versionName(selection.at || 'branch=main', titles)}"` : ', from the branch main'}. Results that do not agree with their inputs are not in it.</p>
   <RadioButtonGroup class="explained" orientation="vertical" legendText="Form of the models" bind:selected={form}>
-    {#each SCENARIO_FORMS as [key, name, text] (key)}
+    {#each STUDY_FORMS as [key, name, text] (key)}
       <RadioButton value={key}><svelte:fragment slot="labelChildren">{name} <span class="bx--form__helper-text">{text}</span></svelte:fragment></RadioButton>
     {/each}
   </RadioButtonGroup>
@@ -154,19 +154,19 @@
 </Modal>
 
 <section>
-  <h2>New scenario from {data.dataset}</h2>
+  <h2>New study from {data.dataset}</h2>
   {#if !may('EDIT')}
     <p>Your role does not permit this.</p>
   {:else if isEdit(selection)}
-    <p>Save your changes first. A scenario needs a saved version.</p>
+    <p>Save your changes first. A study needs a saved version.</p>
   {:else if !data.entries.length}
     <p>This dataset contains no models.</p>
   {:else if !hasList || !hasOffers}
     <InlineLoading description="Loading …" />
   {:else}
-    <p>A scenario is a separate copy of the data for a period. It contains the version "{versionName(selection.at || 'branch=main', titles)}".</p>
+    <p>A study is a separate copy of the data for a period. It contains the version "{versionName(selection.at || 'branch=main', titles)}".</p>
     <form class="context" onsubmit={make}>
-      <TextInput size="sm" labelText="Name of the scenario" bind:value={name} />
+      <TextInput size="sm" labelText="Name of the study" bind:value={name} />
       {#each [['start', 'Start'], ['end', 'End (not included)']] as [key, label] (key)}
         <div class="bx--form-item"><label class="bx--label" for={`period-${key}`}>{label}</label>
           <input class="bx--text-input bx--text-input--sm" id={`period-${key}`} type="datetime-local" value={toLocal(times[key])} onchange={(event) => { period = { ...times, [key]: toUtc(event.currentTarget.value) } }} />
@@ -174,7 +174,7 @@
       {/each}
       <fieldset><legend class="bx--label">Authorities (none selected means all)</legend>
         <div class="choices">{#each authorities as item (item)}<Checkbox labelText={model.showAuthority(item)} checked={mas.includes(item)} on:check={(event) => { if (event.detail !== mas.includes(item)) mas = toggle(mas, item, event.detail) }} />{/each}</div></fieldset>
-      <fieldset><legend class="bx--label">Profiles that the scenario does not get</legend>
+      <fieldset><legend class="bx--label">Profiles that the study does not get</legend>
         <div class="choices">{#each profiles as item (item)}<Checkbox labelText={item} checked={omit.includes(item)} on:check={(event) => { if (event.detail !== omit.includes(item)) omit = toggle(omit, item, event.detail) }} />{/each}</div></fieldset>
       {#if offerProblem}<fieldset><Problem error={offerProblem} title="The workflows did not load" /></fieldset>{/if}
       {#if offered.length}
@@ -187,7 +187,7 @@
             {#if workflow}<WorkflowInputs item={workflow} {values} authorities={owners} onchange={(next) => { edited = { ...edited, [workflow.name]: next } }} />{/if}
           </div></fieldset>
       {/if}
-      <Button type="submit" size="small" disabled={Boolean(task) || Boolean(problem)}>Make the scenario</Button>
+      <Button type="submit" size="small" disabled={Boolean(task) || Boolean(problem)}>Make the study</Button>
       {#if problem}<span class={name ? 'missing' : 'reason'} role="status">{problem}</span>{/if}
     </form>
   {/if}

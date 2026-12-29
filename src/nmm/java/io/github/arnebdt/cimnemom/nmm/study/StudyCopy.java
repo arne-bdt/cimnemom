@@ -1,4 +1,4 @@
-package io.github.arnebdt.cimnemom.nmm.scenario;
+package io.github.arnebdt.cimnemom.nmm.study;
 
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
@@ -9,7 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
-import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
@@ -40,19 +40,19 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.springframework.stereotype.Component;
 
 /** Copies the data of a period into a new dataset. It uses the permissions of the present user. */
-// [impl->dsn~scenario-copy~5]
-// [impl->dsn~scenario-permissions~2]
+// [impl->dsn~study-copy~5]
+// [impl->dsn~study-permissions~2]
 @Component
-public class ScenarioCopy {
+public class StudyCopy {
 
     /**
-     * What a user selects for a scenario.
+     * What a user selects for a study.
      *
      * @param name  the name of the new dataset
      * @param start the start of the period
      * @param end   the end of the period. It is not a part of the period.
      * @param mas   the authorities, or null for all
-     * @param omit  the short names of profiles that the scenario does not get, or null
+     * @param omit  the short names of profiles that the study does not get, or null
      */
     public record Request(String name, String start, String end, List<String> mas, List<String> omit) {
     }
@@ -63,7 +63,7 @@ public class ScenarioCopy {
      * @param id     the identifier of the first commit with data
      * @param source the dataset that the permissions come from
      */
-    public record Prepared(Scenario scenario, UUID id, String source, GraphCopies content, List<Register.Entry> models) {
+    public record Prepared(Study study, UUID id, String source, GraphCopies content, List<Register.Entry> models) {
     }
 
     /** The shapes and their settings, and the workflows. */
@@ -77,7 +77,7 @@ public class ScenarioCopy {
     private final Datasets datasets;
     private final SavingImports imports;
 
-    ScenarioCopy(StoreClient store, Contexts contexts, Register register, SchemaCache schemas, Datasets datasets, Users users, SavingImports imports) {
+    StudyCopy(StoreClient store, Contexts contexts, Register register, SchemaCache schemas, Datasets datasets, Users users, SavingImports imports) {
         this.imports = imports;
         this.users = users;
         this.datasets = datasets;
@@ -92,7 +92,7 @@ public class ScenarioCopy {
      *
      * @param selector the version of the source
      * @param commit   the commit of this version
-     * @param author   the name of the user who makes the scenario
+     * @param author   the name of the user who makes the study
      */
     public Prepared prepare(String dataset, Selector selector, UUID commit, Request request, String author) {
         return prepare(dataset, selector, commit, request, author, Uuid7.create(Instant.now()));
@@ -106,10 +106,10 @@ public class ScenarioCopy {
         requireValues("mas", request.mas());
         requireValues("omit", request.omit());
         imports.requireSaved(commit);
-        var scenario = new Scenario(request.name(), dataset, commit, Part.parseTime(request.start()), Part.parseTime(request.end()),
+        var study = new Study(request.name(), dataset, commit, Part.parseTime(request.start()), Part.parseTime(request.end()),
                 request.mas() == null ? List.of() : request.mas().stream().map(String::strip).distinct().sorted().toList());
-        if (!scenario.start().isBefore(scenario.end())) {
-            throw new VersionException(Code.INVALID, "The end of the scenario must be after its start.");
+        if (!study.start().isBefore(study.end())) {
+            throw new VersionException(Code.INVALID, "The end of the study must be after its start.");
         }
         var omit = request.omit() == null ? Set.<String>of() : Set.copyOf(request.omit());
         var known = schemas.of(new RemoteState(store, dataset, commit)).schemas();
@@ -117,10 +117,10 @@ public class ScenarioCopy {
             throw known.missing("the profile " + profile);
         });
 
-        var selected = contexts.between(dataset, selector, commit, scenario.mas(), scenario.start(), scenario.end());
+        var selected = contexts.between(dataset, selector, commit, study.mas(), study.start(), study.end());
         selected.data().values().removeIf(data -> omit.contains(data.part().profile()));
-        var content = copy(dataset, commit, selected, scenario.mas(), id);
-        put(content.changes(), Scenario.GRAPH, scenario.graph(author));
+        var content = copy(dataset, commit, selected, study.mas(), id);
+        put(content.changes(), Study.GRAPH, study.graph(author));
         var graphs = selected.data().keySet().stream().map(Node::getURI).toList();
         var models = register.graphs(dataset, graphs).stream()
                 .filter(entry -> entry.revision().equals(selected.data().get(Dependencies.link(entry).graph()).revision()))
@@ -128,9 +128,9 @@ public class ScenarioCopy {
                 .toList().reversed();
         var source = users.source(dataset);
         if (source == null) {
-            throw new VersionException(Code.INVALID, "The source of the scenario " + dataset + " is not known. Load its branch main first.");
+            throw new VersionException(Code.INVALID, "The source of the study " + dataset + " is not known. Load its branch main first.");
         }
-        return new Prepared(scenario, id, source, content, models);
+        return new Prepared(study, id, source, content, models);
     }
 
     private static void requireValues(String member, List<String> values) {
@@ -146,7 +146,7 @@ public class ScenarioCopy {
      * @param guard     does the changes of the tables of this service, or gives an error if they are too late
      */
     public void make(Prepared prepared, Commit.Info info, Operation operation, Consumer<Runnable> guard) {
-        var name = prepared.scenario().name();
+        var name = prepared.study().name();
         datasets.create(name, prepared.source(), operation, guard);
         store.copy(name, Selector.MAIN, store.head(name, Selector.MAIN), prepared.id(), info, prepared.content(), operation);
         guard.accept(() -> complete(prepared));
@@ -154,16 +154,16 @@ public class ScenarioCopy {
 
     /** Do the actions that follow the commit in the store. This can occur two times. */
     public void complete(Prepared prepared) {
-        register.add(prepared.scenario().name(), prepared.models());
+        register.add(prepared.study().name(), prepared.models());
     }
 
     /** The message of the commit, if the user gives none. */
     public static String message(String dataset, UUID commit) {
-        return "Make a scenario from " + dataset + " at the commit " + commit;
+        return "Make a study from " + dataset + " at the commit " + commit;
     }
 
     /** The store copies the data. This service makes only the information about the data. */
-    // [impl->dsn~scenario-copy~5]
+    // [impl->dsn~study-copy~5]
     private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();
@@ -188,14 +188,14 @@ public class ScenarioCopy {
         return new GraphCopies(dataset, graphs, infos);
     }
 
-    /** The commits of the source do not exist in the scenario. Thus all links refer to the first commit of the scenario. */
+    /** The commits of the source do not exist in the study. Thus all links refer to the first commit of the study. */
     private static Graph info(WorkingData data, Contexts.Selection selected, UUID id) {
         var subject = data.part().model();
         var replaced = Set.of(WorkingData.REVISION, WorkingData.USES, WorkingData.INDIRECT, WorkingData.MISSING);
         var info = GraphFactory.createDefaultGraph();
         data.info().find().filterDrop(t -> t.getSubject().equals(subject) && replaced.contains(t.getPredicate())).forEach(info::add);
         info.add(subject, WorkingData.REVISION, WorkingData.commit(id));
-        // Data that the scenario does not contain keeps its old commit. The contexts of the scenario show it as missing.
+        // Data that the study does not contain keeps its old commit. The contexts of the study show it as missing.
         selected.dependencies().links(data).forEach(link -> info.add(subject, WorkingData.USES,
                 (selected.data().containsKey(link.graph()) ? new WorkingData.Link(link.graph(), id) : link).node()));
         selected.dependencies().unknown(data).forEach(model -> info.add(subject, WorkingData.MISSING, NodeFactory.createURI(model)));

@@ -212,7 +212,7 @@
     <section>
       <h2>Type of the data</h2>
       <p>The dataset {data.dataset} contains: <strong>{CONTENTS[data.session.content][0]}</strong>. {CONTENTS[data.session.content][1]}</p>
-      {#if may('CONFIGURE') && data.session.content !== 'SCENARIO'}
+      {#if may('CONFIGURE') && data.session.content !== 'STUDY'}
         <Button size="small" kind="tertiary" disabled={Boolean(steps.text)} on:click={() => setContent(otherContent)}>Mark as {CONTENTS[otherContent][0].toLowerCase()}</Button>
       {/if}
     </section>

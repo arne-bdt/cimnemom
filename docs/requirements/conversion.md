@@ -1,6 +1,6 @@
 # Requirements: Conversion between CGMES 2.4.15 and 3.0
 
-The [study about the conversion](../studies/frames-and-conversion.md#part-2-conversion-between-cgmes-2-4-15-and-3-0) describes the need.
+The [concept for the conversion](../studies/frames-and-conversion.md#part-2-conversion-between-cgmes-2-4-15-and-3-0) describes the need.
 
 ### Conversion in Both Directions
 `req~conversion~2`

@@ -60,7 +60,7 @@
   })
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.dataset, at: run.branch === 'main' ? '' : `branch=${run.branch}`, into: '', mas: [], scenarioTime: '', start: '', version: '', ...change })
   const definitionLink = $derived(run && model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.source, view: 'workflows', group: run.workflow, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' }))
-  /** The definition of a scenario is also in the scenario. There, the copy is complete, thus the user needs no new scenario. */
+  /** The definition of a study is also in the study. There, the copy is complete, thus the user needs no new study. */
   const newRun = $derived(run && link({ view: 'workflows', group: run.workflow }))
   const spoken = $derived(run ? [`Run: ${workflows.statusOf(run.status).text}`, ...run.steps.filter(({ status }) => !['WAITING', 'SKIPPED'].includes(status)).map((step) => `${step.title}: ${step.statusName ?? workflows.statusOf(step.status).text}`)].join('. ') : '')
 </script>

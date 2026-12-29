@@ -14,7 +14,7 @@ Each step that changes data makes a commit in the store. The store is a differen
 
 ## Options
 
-The study contains the [measurements and the test results](../studies/workflows-and-modules.md#comparison).
+The concept for workflows contains the [measurements and the test results](../studies/workflows-and-modules.md#comparison).
 
 1. An own engine in the NMM service, with its state in PostgreSQL. It needs no new container and no library. But approximately 1200 lines are difficult code, and no community finds its rare errors. The prototype had 14 errors.
 2. Operaton in the NMM service. It is the best existing product, with timers, tasks for persons and history. It operates only with external tasks here. It adds a second model, its own tables and its updates. The format, the editor, the branches, the keys, the permissions and the merge stay our work.

@@ -23,7 +23,7 @@ Needs: dsn
 
 Status: approved
 
-If a user deletes an object in a study, the web interface must also delete its values at all other times of the study. All of this must be one commit. The results of calculations must stay without a change at all times, also at the selected time. The system must then show them as out of date. "Study" is the new name of a [scenario](../glossary.md).
+If a user deletes an object in a study, the web interface must also delete its values at all other times of the study. All of this must be one commit. The results of calculations must stay without a change at all times, also at the selected time. The system must then show them as out of date.
 
 Before the deletion and before the user saves, the web interface must show the number of these values and times. One undo must bring back everything.
 
@@ -37,7 +37,7 @@ Rationale: Values without their object are an error in each export and each calc
 
 Covers:
 - `feat~web-interface~1`
-- `feat~scenarios~1`
+- `feat~studies~1`
 
 Needs: dsn
 
@@ -107,33 +107,33 @@ Covers:
 
 Needs: dsn
 
-### Scenarios in the Browser
-`req~ui-scenarios~1`
+### Studies in the Browser
+`req~ui-studies~1`
 
 Status: approved
 
-The web interface must let a user make a scenario, see the origin of each scenario, and delete a dataset. It must delete a dataset only after the user entered its name.
+The web interface must let a user make a study, see the origin of each study, and delete a dataset. It must delete a dataset only after the user entered its name.
 
 Rationale: Nobody can bring back a deleted dataset.
 
 Covers:
 - `feat~web-interface~1`
-- `feat~scenarios~1`
+- `feat~studies~1`
 
 Needs: dsn
 
-### Comparison of Scenarios
+### Comparison of Studies
 `req~ui-compare~1`
 
 Status: approved
 
-The web interface must show the changes in a scenario since its start. It must also show the differences between two scenarios with the same source.
+The web interface must show the changes in a study since its start. It must also show the differences between two studies with the same source.
 
 Rationale: A study usually compares different solutions for the same problem.
 
 Covers:
 - `feat~web-interface~1`
-- `feat~scenarios~1`
+- `feat~studies~1`
 
 Needs: dsn
 
@@ -148,7 +148,7 @@ Rationale: These settings control which data belongs to a scenario time.
 
 Covers:
 - `feat~web-interface~1`
-- `feat~scenarios~1`
+- `feat~studies~1`
 
 Needs: dsn
 

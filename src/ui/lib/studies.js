@@ -1,8 +1,8 @@
 import { changedObjects } from './patch.js'
 
-/** Functions for scenarios and for the settings of the time resolutions. */
+/** Functions for studies and for the settings of the time resolutions. */
 
-// [impl->dsn~ui-scenarios~1]
+// [impl->dsn~ui-studies~1]
 /** The input field of the browser contains a local time without a zone. The services accept only UTC. */
 export const toUtc = (local) => local && !Number.isNaN(Date.parse(local)) ? new Date(local).toISOString().replace(/\.000Z$/, 'Z') : ''
 export function toLocal(time) {
@@ -27,7 +27,7 @@ export const requestOf = ({ name, start, end, mas, omit }) => ({ name, start, en
 
 // [impl->dsn~ui-compare~2]
 /**
- * Compare the changes of two scenarios. The same graph and the same object have the same names in all scenarios.
+ * Compare the changes of two studies. The same graph and the same object have the same names in all studies.
  * Without a change on one side, this side has the old values.
  */
 export function compareChanges(here, there) {

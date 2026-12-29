@@ -57,7 +57,7 @@ class StudyDeletionTest extends PermissionTestBase {
         load(models.toArray(String[]::new));
         json(as(ADMIN, "PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}", "Content-Type", JSON));
         var name = "study-" + UUID.randomUUID();
-        json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"" + time(hours) + "\"}", "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"" + time(hours) + "\"}", "Content-Type", JSON));
         dataset = name;
     }
 
@@ -190,7 +190,7 @@ class StudyDeletionTest extends PermissionTestBase {
         var expected = inputs();
         assertThat(expected).isNotEmpty().noneMatch(line -> line.contains(BREAKER));
 
-        var archive = client.send(request("GET", "/" + dataset + "/scenario/cimxml" + form, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        var archive = client.send(request("GET", "/" + dataset + "/study/cimxml" + form, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
         assertThat(archive.statusCode()).isEqualTo(200);
         try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.body()))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {

@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This study tells how much data and how many users cimnemom can serve now. It then proposes how several servers can work on the same scenario. An agent wrote it, and it is not a specification. Only the targets come from the project owner.
+This document tells how much data and how many users cimnemom can serve now. It then proposes how several servers can work on the same scenario. "Scenario" is the old name of a [study](../glossary.md) in this document. An agent wrote it, and it is not a specification. Only the targets come from the project owner.
 
 ## Summary
 
@@ -168,7 +168,7 @@ This table separates measurements from calculations. The calculations use 11,500
 - **Cores:** calculate one core for each 30 intensive users, and add 4 cores for imports, validations and Java. A server for 30 users then needs 5 cores, and a server for 100 users needs 8 cores. Calculation modules need more.
 - **Disk:** the database needs approximately 1.3 GB for the first version of 35 grids. SV for each hour needs more.
 - **Time of the import:** 35 grids of 250 MB need approximately 16 to 23 minutes. With SV, this agrees with the [node-breaker grids](#test-grids).
-- **24 hours:** the study about the archive contains the [time](delivery-archive.md#time-to-build-a-scenario) and the [memory](delivery-archive.md#memory-for-24-hours).
+- **24 hours:** the document about the archive contains the [time](delivery-archive.md#time-to-build-a-scenario) and the [memory](delivery-archive.md#memory-for-24-hours).
 
 ## What the present code permits
 
@@ -310,7 +310,7 @@ Each step gives a user something usable. The sizes are rough: S, M or L. Each st
 |---|---|---|---|
 | SZ1. Quick saves | Shorter waiting times: find the cause of the slow saves, correct it, and make the queue fair | M | – |
 | SZ2. Large graphs in files | 35 copies of the test model on a computer with 16 GB. Tests, one new default, and rules for the memory in the operator guide | S | – |
-| SZ3. Quick search in all grids | The filter from this study with all tests, and several threads for the search | S to M | – |
+| SZ3. Quick search in all grids | The filter from this document with all tests, and several threads for the search | S to M | – |
 | SZ4. Demonstration and numbers | Scripts that make the 35 copies with 24 hours, the large file and the node-breaker grids. A repeatable measurement, also with chains and with 24 full models. The approved quality requirements | M | SZ1, SZ2, SZ3, SZ7, SZ9 |
 | SZ5. Servers for groups of datasets | The master data and a large scenario on different servers, and links between them in the list of the datasets | M | SZ2 |
 | SZ6. Several servers for one scenario | The queue and the clean-up through the database, and a server name for each validation. Files for Compose and the proxy, with a tested stop. A test with 300 users | L | SZ1, SZ5 |
@@ -404,7 +404,7 @@ A computer with more cores is probably quicker. Nobody measured this. [Prepared 
 - **Workflows and modules:** one server operates a [run](workflows-and-modules.md#restart-repetition-and-cancel). Its row in the database needs the name of the server.
 - **Events for other systems:** each server finds each commit. The [events of the runs](workflows-and-modules.md#events-for-other-systems) thus come from one table with numbers.
 - **Archive:** a study with 24 hours for 35 grids needs SZ7 and SZ9. It can combine [several imports](delivery-archive.md#combine-several-imports). With a common full model, the number of the imports has no effect on the memory. Without it, the files grow from 1.4 GB to 10.2 GB for 24 imports (calculated). The archive uses the [same limits](delivery-archive.md#parallel-work) for threads and memory as the quick import.
-- **Migration:** the study about [new profile versions](schema-migration.md#activation-during-work) contains the sequence for several servers.
+- **Migration:** the document about [new profile versions](schema-migration.md#activation-during-work) contains the sequence for several servers.
 
 ## Open questions for the project owner
 

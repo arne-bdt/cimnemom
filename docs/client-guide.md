@@ -27,14 +27,14 @@ A dataset can contain many grids and many hours. The query stays the same, and t
 | `start=SV` | The newest SV and exactly the inputs that it used. Without `start`, the newest EQ and SSH apply. |
 | `version=1` or `model=...` | The exchanged models with this version or this identifier |
 
-With a [time resolution](design/scenarios.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A scenario is a new dataset with a copy of the data for a period:
+With a [time resolution](design/studies.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A study is a new dataset with a copy of the data for a period:
 
 ```sh
 curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
-curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/scenarios
+curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/studies
 ```
 
-The start page `http://localhost:8080/` is the web interface. On the page "Datasets and branches", you can make a dataset and add schemas. On the page "Import and export", you can import and export models. There, you can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Scenarios", you make and compare copies for studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
+The start page `http://localhost:8080/` is the web interface. On the page "Datasets and branches", you can make a dataset and add schemas. On the page "Import and export", you can import and export models. There, you can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Studies", you make and compare studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 
@@ -53,8 +53,8 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/context/data` | All graphs of a context as a file for [other RDF databases](#use-the-data-in-a-different-database) |
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
 | `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
-| `/{dataset}/scenarios` | Make a scenario. `GET /{dataset}/scenario` shows the origin of a scenario. |
-| `/{dataset}/scenario/cimxml` | Export all models of a scenario. With `difference=true`, only the first time has full models. The parameter `from` selects the [start of the differences](design/scenarios.md#archive-of-a-scenario): `previous` or `first` |
+| `/{dataset}/studies` | Make a study. `GET /{dataset}/study` shows the origin of a study. |
+| `/{dataset}/study/cimxml` | Export all models of a study. With `difference=true`, only the first time has full models. The parameter `from` selects the [start of the differences](design/studies.md#archive-of-a-study): `previous` or `first` |
 | `/{dataset}/models` | List all working data with its exchanged models |
 | `/{dataset}/context/differences` | [Compare](design/contexts.md#differences-between-two-contexts) two contexts |
 | `/{dataset}/context/copy` | Copy the inputs of a context to a different scenario time |
@@ -156,10 +156,10 @@ In a browser, use `new EventSource(address)`. The [design](design/contexts.md#me
 
 ## Start a workflow
 
-A [workflow](design/workflows.md) does some steps in sequence, for example a copy, a validation and a power flow. An administrator saves its definition in the dataset. The repository contains [two examples](../src/ui/examples). This request makes a scenario and starts the workflow of its source:
+A [workflow](design/workflows.md) does some steps in sequence, for example a copy, a validation and a power flow. An administrator saves its definition in the dataset. The repository contains [two examples](../src/ui/examples). This request makes a study and starts the workflow of its source:
 
 ```sh
-curl -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","workflow":"prepare-scenario","inputs":{"authority":"http://example.org/north"},"key":"tomorrow-1"}' http://localhost:8080/grid/scenarios
+curl -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","workflow":"prepare-study","inputs":{"authority":"http://example.org/north"},"key":"tomorrow-1"}' http://localhost:8080/grid/studies
 ```
 
 With a login, a run has only the [permissions of its workflow](design/workflows.md#rights-of-a-run), and not yours. If the workflow has no permission or no approval, the answer has the status 403 and tells what is missing. `GET /grid/workflows` shows this before the start.
@@ -171,6 +171,23 @@ curl "http://localhost:8080/runs/ID?after=0"
 ```
 
 With `after`, the answer waits until the history has an entry with a larger number, for 20 seconds at most. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
+
+## Change your program after the new name of a study
+
+Before 29 December 2026, a study had the name "scenario". The old names do not operate now:
+
+| Subject | Old | New |
+|---|---|---|
+| Origin of a study | `GET /{dataset}/scenario` | `GET /{dataset}/study` |
+| Make a study | `POST /{dataset}/scenarios` | `POST /{dataset}/studies` |
+| Archive of a study | `GET /{dataset}/scenario/cimxml` | `GET /{dataset}/study/cimxml` |
+| Graph with the origin | `cgmes:scenario` | `cgmes:study` |
+| Member `content` of `GET /session` | `SCENARIO` | `STUDY` |
+| Member of a run in `/runs` | `scenario` | `study` |
+| Member `appliesTo` of a workflow | `SCENARIO` | `STUDY` |
+| Trigger of a workflow | `NEW_SCENARIO` | `NEW_STUDY` |
+
+The service still [accepts the two old words](design/studies.md#data-with-the-old-name) in the definition of a workflow. All names with `scenarioTime` stay, because "scenario time" is a term of CIM.
 
 ## Export internal data
 
@@ -187,7 +204,7 @@ If the receiver can have this data, select the profile with the parameter `inter
 curl -OJ "http://localhost:8080/grid/cimxml?internal=TSM"
 ```
 
-This applies also to `/scenario/cimxml` and to `/context/data`. `GET /session` returns the internal profiles in `internalProfiles`. A calculation module never gets this data.
+This applies also to `/study/cimxml` and to `/context/data`. `GET /session` returns the internal profiles in `internalProfiles`. A calculation module never gets this data.
 
 ## Use the data in a different database
 

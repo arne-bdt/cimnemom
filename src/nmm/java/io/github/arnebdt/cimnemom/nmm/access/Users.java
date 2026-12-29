@@ -2,7 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.access;
 
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
-import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -100,7 +100,7 @@ public class Users {
         return current().nameWithWorkflow(author);
     }
 
-    /** Test if an administrator approved this definition. An approval of the source also applies to the copy in a scenario. */
+    /** Test if an administrator approved this definition. An approval of the source also applies to the copy in a study. */
     // [impl->dsn~workflow-approval~1]
     public boolean isApproved(String dataset, String workflow, String definition) {
         var approvals = grants.newest().grants().approvals().stream().filter(approval -> approval.workflow().equals(workflow) && approval.definition().equals(definition)).toList();
@@ -136,7 +136,7 @@ public class Users {
     }
 
     /**
-     * A scenario contains data of its source. Thus the permissions of the source apply, and the user cannot get more with a copy.
+     * A study contains data of its source. Thus the permissions of the source apply, and the user cannot get more with a copy.
      *
      * @return null if nobody knows the source at this time. Then no permission for a single dataset applies.
      */
@@ -151,7 +151,7 @@ public class Users {
         }
         // An earlier version of this service made the dataset.
         try {
-            var next = Scenario.source(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Scenario.GRAPH));
+            var next = Study.source(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Study.GRAPH));
             var source = next == null ? dataset : next.equalsIgnoreCase(dataset) ? null : source(next);
             if (source != null) {
                 sources.add(dataset, source);
@@ -233,9 +233,9 @@ public class Users {
         }
     }
 
-    /** A scenario is independent of the official data. Thus its branches need no approval. */
+    /** A study is independent of the official data. Thus its branches need no approval. */
     private boolean isProtected(String dataset, String branch) {
-        return isProtected(branch) && store.graphOrEmpty(dataset, store.head(dataset, branch), Scenario.GRAPH).isEmpty();
+        return isProtected(branch) && store.graphOrEmpty(dataset, store.head(dataset, branch), Study.GRAPH).isEmpty();
     }
 
     /** A merge can also hide a change that somebody approves later. Thus the changes in the commit are not important here. */

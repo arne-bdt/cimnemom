@@ -169,10 +169,10 @@ class RevertTest extends GridTestBase {
 
     // [utest->dsn~managed-revert~1]
     @Test
-    void theStartOfAScenarioStays() throws Exception {
+    void theStartOfAStudyStays() throws Exception {
         load(eq(EQ, 1, "one"));
         var name = "s" + UUID.randomUUID();
-        assertThat(send("POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
         dataset = name;
         var start = head("main");
         rename("main", "two");
@@ -183,7 +183,7 @@ class RevertTest extends GridTestBase {
         assertThat(head("main")).isEqualTo(later);
         json(revert("main", later, false, null));
         assertThat(names("main")).isEqualTo("n one");
-        assertThat(revert("main", start, true, null).body()).contains("start of the scenario");
+        assertThat(revert("main", start, true, null).body()).contains("start of the study");
     }
 
     // [utest->dsn~managed-revert~1]

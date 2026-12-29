@@ -1,5 +1,5 @@
 import masterDataExample from '../examples/check-master-data.json?raw'
-import scenarioExample from '../examples/prepare-scenario.json?raw'
+import studyExample from '../examples/prepare-study.json?raw'
 import { change, read } from './api.js'
 import { durationText, functionText } from './calculations.js'
 import { showAuthority } from './model.js'
@@ -14,9 +14,9 @@ import { newIdentifier } from './session.js'
 /** The two types of datasets: the name in a sentence, and the supplied example. */
 export const TYPES = {
   MASTER_DATA: { text: 'master data', example: masterDataExample },
-  SCENARIO: { text: 'scenarios', example: scenarioExample },
+  STUDY: { text: 'studies', example: studyExample },
 }
-export const otherType = (type) => type === 'SCENARIO' ? 'MASTER_DATA' : 'SCENARIO'
+export const otherType = (type) => type === 'STUDY' ? 'MASTER_DATA' : 'STUDY'
 export const readWorkflows = (base, signal) => read(`${base}/workflows`, signal)
 
 /** The title for the user. A text that is not JSON has only its name. */
@@ -34,9 +34,9 @@ export function splitWorkflows({ type, workflows }) {
   const own = workflows.filter(({ definition }) => definition?.appliesTo === type)
   return { own, others: workflows.filter((item) => !own.includes(item)) }
 }
-/** The workflows that can make a new scenario from this dataset. */
-// [impl->dsn~ui-scenario-workflow~1]
-export const forNewScenario = ({ workflows }) => workflows.filter((item) => !item.problems?.length && hasTrigger(item, 'NEW_SCENARIO'))
+/** The workflows that can make a new study from this dataset. */
+// [impl->dsn~ui-study-workflow~1]
+export const forNewStudy = ({ workflows }) => workflows.filter((item) => !item.problems?.length && hasTrigger(item, 'NEW_STUDY'))
 
 // [impl->dsn~ui-workflow-rights~1]
 /** Without a login, the service sends no member "access", and each workflow can do everything. */
@@ -53,9 +53,9 @@ export const approveWorkflow = (base, { name, access }) => change(`${base}/workf
 export function reasonAgainstStart(item, type) {
   if (item.problems?.length) return 'The definition has errors.'
   if (item.definition.appliesTo !== type) return `This workflow is for ${TYPES[item.definition.appliesTo].text}.`
-  return hasTrigger(item, 'MANUAL') ? reasonOfRights(item) : 'This workflow starts only together with a new scenario.'
+  return hasTrigger(item, 'MANUAL') ? reasonOfRights(item) : 'This workflow starts only together with a new study.'
 }
-export const startText = (item) => [hasTrigger(item, 'MANUAL') && 'by a user', hasTrigger(item, 'NEW_SCENARIO') && 'with a new scenario'].filter(Boolean).join(', ')
+export const startText = (item) => [hasTrigger(item, 'MANUAL') && 'by a user', hasTrigger(item, 'NEW_STUDY') && 'with a new study'].filter(Boolean).join(', ')
 
 const TASKS = { 'service/COPY': 'Copy of the data', 'service/VALIDATE': 'Validation' }
 export function taskText(task) {
@@ -201,7 +201,7 @@ export const placeText = ({ dataset, branch }) => branch === 'main' ? dataset : 
 export const starterOf = ({ starter, person }) => starter ?? person ?? ''
 /** Who started the run, and how. */
 export const starterText = (run) => [starterOf(run), run.person && run.person !== starterOf(run) ? `continued by ${run.person}` : '', placeOfStart(run)].filter(Boolean).join(', ')
-const placeOfStart = ({ dataset, source }) => dataset === source ? '' : `with a new scenario from ${source}`
+const placeOfStart = ({ dataset, source }) => dataset === source ? '' : `with a new study from ${source}`
 /** @param now the time of the last answer, for a run or a step that continues */
 export const durationOf = ({ started, ended }, now) => started ? durationText(Math.max(0, Date.parse(ended ?? now) - Date.parse(started))) : ''
 /** The runs that ended after the last answer, for a screen reader. */
@@ -210,7 +210,7 @@ export const endsOf = (before, after) => after.filter((run) => !isOpen(run) && b
 /** The inputs with their titles from the definition. */
 export const inputTexts = ({ inputs, inputTitles }) => Object.entries(inputs ?? {}).map(([name, value]) => ({ name, title: inputTitles?.[name] ?? name, text: [value].flat().map((item) => typeof item === 'string' ? showAuthority(item) : `${item}`).join(', ') }))
 
-/** The scenario of the run, after the copy. Before it, the dataset does not exist or is empty. */
+/** The study of the run, after the copy. Before it, the dataset does not exist or is empty. */
 export const hasData = (run) => run.dataset === run.source || run.steps.some(({ task, status }) => task === 'service/COPY' && status === 'DONE')
 
 const RESULTS = [['limited', () => 'examined only the data that the workflow can read'], ['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
@@ -245,5 +245,5 @@ export function entryText({ type, step, statusName }, steps) {
   const title = step && (steps.find(({ id }) => id === step)?.title ?? step)
   return title ? type === 'RUN_CONTINUED' ? `${text} from the step ${title}` : `${title}: ${text}` : text
 }
-/** The name for the end of a run from its definition, for example "Scenario complete". */
+/** The name for the end of a run from its definition, for example "Study complete". */
 export const endName = ({ history, status }) => history?.findLast(({ type }) => type === `RUN_${status}`)?.statusName ?? ''

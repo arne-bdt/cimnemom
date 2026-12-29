@@ -3,8 +3,8 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
-import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
-import io.github.arnebdt.cimnemom.nmm.scenario.ScenarioCopy;
+import io.github.arnebdt.cimnemom.nmm.study.Datasets;
+import io.github.arnebdt.cimnemom.nmm.study.StudyCopy;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationScopes;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Trigger;
@@ -62,11 +62,11 @@ public class Workflows {
     private final Users users;
     private final StoreClient store;
     private final Datasets datasets;
-    private final ScenarioCopy copy;
+    private final StudyCopy copy;
     private final int maximum;
 
     Workflows(Runs runs, RunLog log, Definitions definitions, WorkflowRights rights, ValidationScopes scopes, Users users, StoreClient store, Datasets datasets,
-              ScenarioCopy copy, NmmSettings settings) {
+              StudyCopy copy, NmmSettings settings) {
         this.rights = rights;
         this.scopes = scopes;
         this.runs = runs;
@@ -85,7 +85,7 @@ public class Workflows {
 
     // Start
 
-    /** A request without an answer can come again. Then the server examines nothing, because for example the name of the scenario is in use now. */
+    /** A request without an answer can come again. Then the server examines nothing, because for example the name of the study is in use now. */
     private Optional<Run> known(String source, String key) {
         return runs.find(source, person(), key).map(id -> get(id, null));
     }
@@ -94,8 +94,8 @@ public class Workflows {
         var found = definitions.get(source, commit, name);
         var definition = found.definition();
         if (!definition.triggers().contains(trigger)) {
-            throw new VersionException(Code.INVALID, trigger == Trigger.MANUAL ? "The workflow " + name + " starts only together with a new scenario."
-                    : "The workflow " + name + " does not start with a new scenario. It needs the trigger " + trigger + ".");
+            throw new VersionException(Code.INVALID, trigger == Trigger.MANUAL ? "The workflow " + name + " starts only together with a new study."
+                    : "The workflow " + name + " does not start with a new study. It needs the trigger " + trigger + ".");
         }
         return found;
     }
@@ -117,7 +117,7 @@ public class Workflows {
         var type = DatasetType.of(store, dataset);
         if (definition.appliesTo() != type) {
             throw new VersionException(Code.INVALID, "The workflow " + definition.name() + " applies to " + definition.appliesTo().text() + ", but the dataset " + dataset + " is "
-                    + type.text() + "." + (type == DatasetType.MASTER_DATA ? " Make a scenario first." : ""));
+                    + type.text() + "." + (type == DatasetType.MASTER_DATA ? " Make a study first." : ""));
         }
         var branch = request.branch() == null ? Selector.MAIN : request.branch();
         if (new Selector(branch, null, null, null).isTemporary()) {
@@ -132,36 +132,36 @@ public class Workflows {
     }
 
     /**
-     * Start a run whose first step makes a scenario.
+     * Start a run whose first step makes a study.
      *
      * @param selector the version of the source
      * @param message  the message for the commit, or an empty text
      */
     // [impl->dsn~workflow-start~1]
-    // [impl->dsn~scenario-copy~5]
-    public Run startWithScenario(String source, Start request, ScenarioCopy.Request scenario, Selector selector, Commit.Info info) {
+    // [impl->dsn~study-copy~5]
+    public Run startWithStudy(String source, Start request, StudyCopy.Request study, Selector selector, Commit.Info info) {
         runs.database();
         var known = known(source, request.key());
         if (known.isPresent()) {
             return known.get();
         }
         var main = store.head(source, Selector.MAIN);
-        var found = definition(source, main, request.workflow(), Trigger.NEW_SCENARIO);
+        var found = definition(source, main, request.workflow(), Trigger.NEW_STUDY);
         var definition = found.definition();
         var inputs = definition.values(request.inputs());
-        // The permissions of the scenario come from its source.
+        // The permissions of the study come from its source.
         requireChange(source, definition.steps().stream().map(Definition.Step::task));
         var commit = store.resolve(source, selector);
         requireReadable(source, commit, definition, inputs);
         rights.require(source, definition, found.hash(), inputs);
         // This gives all errors that the request has without a workflow.
-        var prepared = copy.prepare(source, selector, commit, scenario, info.author());
-        var name = prepared.scenario().name();
+        var prepared = copy.prepare(source, selector, commit, study, info.author());
+        var name = prepared.study().name();
         datasets.requireFree(name);
         if (runs.isPlanned(name)) {
             throw new VersionException(Code.EXISTS, "A workflow makes the dataset " + name + " now.");
         }
-        var values = new CopyTask.Values(scenario, commit, selector.asOf(), info.author(), info.message().isEmpty() ? ScenarioCopy.message(source, commit) : info.message());
+        var values = new CopyTask.Values(study, commit, selector.asOf(), info.author(), info.message().isEmpty() ? StudyCopy.message(source, commit) : info.message());
         return get(runs.start(new Runs.Start(name, Selector.MAIN, source, definition, found.hash(), main, request.key(), person(), inputs, JsonMapper.shared().valueToTree(values)), maximum), null);
     }
 

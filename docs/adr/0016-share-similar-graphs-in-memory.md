@@ -8,19 +8,19 @@ Accepted
 
 ## Context
 
-The store keeps all states in memory (ADR 8). Each hour of a profile is a complete graph, and each scenario contains a copy of the master data (ADR 15). For 24 hours of Svedala in ReliCapGrid, the SSH data needed 98 MB and the SV data 140 MB. The project owner agreed to store differences, to share graphs between datasets, and to unload datasets without use (`req~memory~2`).
+The store keeps all states in memory (ADR 8). Each hour of a profile is a complete graph, and each study contains a copy of the master data (ADR 15). For 24 hours of Svedala in ReliCapGrid, the SSH data needed 98 MB and the SV data 140 MB. The project owner agreed to store differences, to share graphs between datasets, and to unload datasets without use (`req~memory~2`).
 
 ## Options
 
 1. The store finds similar graphs from their triples. It needs no information about CIM, and it also operates after a restart. The disadvantage is a calculation for each new graph.
 2. The NMM service tells the store which graphs are similar. The calculation is not necessary. The disadvantage is a larger interface, and the store must also keep this information.
-3. Each scenario has its own store process. A failure or a high load has no effect on other scenarios. The disadvantage is that processes cannot share graphs.
+3. Each study has its own store process. A failure or a high load has no effect on other studies. The disadvantage is that processes cannot share graphs.
 
 ## Decision
 
 We will use option 1, but the store compares only graphs of the same authority and profile. It gets this information from the name of the graph.
 
-The project owner decides which branches are in memory. The store unloads nothing automatically, because calculations read all hours of a scenario at the same time.
+The project owner decides which branches are in memory. The store unloads nothing automatically, because calculations read all hours of a study at the same time.
 
 ## Consequences
 

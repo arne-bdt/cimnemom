@@ -113,7 +113,7 @@ The rule is a part of the [permissions for graphs](#permissions-for-graphs). Thu
 | Revert | Status 403 if the commit or the result changes the graph |
 | New branch from an old commit | It is permitted, and it contains the old rule sets. A merge into another branch does not bring them back. |
 | New protected branch | Status 403 if its rule sets are different from those of the branch `main` |
-| New scenario | It is permitted. The scenario gets the rule sets of the selected version without a change, also with the authors and the reasons. |
+| New study | It is permitted. The study gets the rule sets of the selected version without a change, also with the authors and the reasons. |
 | Import and copy of a time | They cannot change the graph |
 | Modules for calculations | Their [keys](power-flow.md#keys-for-calculations) do not permit such a request |
 
@@ -144,7 +144,7 @@ Needs: impl, utest
 
 Status: approved
 
-A permission has a subject (`role:modeler`, `group:/Planning`, `user:anna` or `workflow:prepare-scenario`), a dataset, an authority, a profile and operations. The member `approveOwn` permits the [approval of own changes](#approval-of-own-changes). The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something. An entry for a [workflow](workflows.md#rights-of-a-run) applies only to its runs, and no other entry applies to them. It cannot contain `approveOwn`.
+A permission has a subject (`role:modeler`, `group:/Planning`, `user:anna` or `workflow:prepare-study`), a dataset, an authority, a profile and operations. The member `approveOwn` permits the [approval of own changes](#approval-of-own-changes). The value `*` means all. Each permission contains the operation to read. All permissions of a user apply together, and no entry forbids something. An entry for a [workflow](workflows.md#rights-of-a-run) applies only to its runs, and no other entry applies to them. It cannot contain `approveOwn`.
 
 A secret profile needs no special setting. A user without a permission for it cannot see it. An entry with the profile `*` also includes secret and future profiles. But for an [internal profile](#internal-profiles), it permits only the reading. Thus an administrator who has secret data gives each role only the profiles that it needs.
 
@@ -170,11 +170,11 @@ Status: approved
 
 The setting `nmm.internal-profiles` contains the short names of profiles, for example `TSM`. It is empty by default. The service distinguishes upper and lower case, and it does not start with an incorrect name.
 
-Inside the system, this data is usual data. SPARQL, the graph store, the comparison, the history, the messages about changes and a new scenario contain it. The [permissions](#permissions) for reading apply. The [backup](operation.md#backup) is complete.
+Inside the system, this data is usual data. SPARQL, the graph store, the comparison, the history, the messages about changes and a new study contain it. The [permissions](#permissions) for reading apply. The [backup](operation.md#backup) is complete.
 
 | Function | Effect of the setting |
 |---|---|
-| Export of [models](model-exchange.md#cimxml-interface), of a [scenario](scenarios.md#archive-of-a-scenario) and of a [view](model-exchange.md#file-for-other-databases) | Contains internal data only after an explicit selection |
+| Export of [models](model-exchange.md#cimxml-interface), of a [study](studies.md#archive-of-a-study) and of a [view](model-exchange.md#file-for-other-databases) | Contains internal data only after an explicit selection |
 | [Calculation](power-flow.md#keys-for-calculations) | The module gets no internal data |
 | [Change of data](#permissions) and [own approval](#approval-of-own-changes) | Need a permission that names the profile |
 | [Copy of an object](web-interface-editing.md#copy-of-an-object-with-its-parts) | Leaves internal data out |
@@ -197,7 +197,7 @@ Status: approved
 
 If a user has no permission for a dataset, it does not exist for this user. The list of datasets does not contain it, and all requests get the status 404. A user with the right "Configure" sees all datasets.
 
-A scenario has the permissions of its first source, also if a scenario comes from a scenario. The table `dataset_source` keeps this name. Thus the answer stays the same if somebody deletes the source or unloads the data. The names of datasets do not distinguish upper case and lower case. The name of a scenario gives no permission, because its creator selects the name. A new dataset with the name of a hidden one gets an error. Thus a user who can make datasets can find such a name.
+A study has the permissions of its first source, also if a study comes from a study. The table `dataset_source` keeps this name. Thus the answer stays the same if somebody deletes the source or unloads the data. The names of datasets do not distinguish upper case and lower case. The name of a study gives no permission, because its creator selects the name. A new dataset with the name of a hidden one gets an error. Thus a user who can make datasets can find such a name.
 
 Covers:
 - `req~data-permissions~3`
@@ -257,7 +257,7 @@ Status: approved
 
 The setting `NMM_LOGIN_PROTECTED_BRANCHES` contains the names. The default is `main`. A commit, a merge, a revert, a deletion and a move of such a branch need the right "Approve". A merge also needs the permissions for all data that it changes. It needs the right also if it changes no data, because it can hide a later change.
 
-A modeler can merge the branch `main` into the own branch without permission for all of its data, because a manager approved that data. A scenario has no protected branch.
+A modeler can merge the branch `main` into the own branch without permission for all of its data, because a manager approved that data. A study has no protected branch.
 
 Covers:
 - `req~change-approval~2`
@@ -284,12 +284,12 @@ Covers:
 
 Needs: impl, utest
 
-### Permissions for Scenarios
-`dsn~scenario-permissions~2`
+### Permissions for Studies
+`dsn~study-permissions~2`
 
 Status: approved
 
-A scenario contains only the data that its creator can read. If a [workflow](workflows.md#rights-of-a-run) makes it, it contains the data that the workflow can read. Its creator can delete it. All other permissions apply as in the master data.
+A study contains only the data that its creator can read. If a [workflow](workflows.md#rights-of-a-run) makes it, it contains the data that the workflow can read. Its creator can delete it. All other permissions apply as in the master data.
 
 Covers:
 - `req~secret-profiles~2`

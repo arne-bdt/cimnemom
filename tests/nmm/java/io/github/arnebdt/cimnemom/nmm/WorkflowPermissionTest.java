@@ -28,7 +28,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     private static final String OTHERS = "{\"subject\":\"role:model-user\",\"mas\":\"*\",\"profile\":\"EQ\",\"operations\":[\"READ\"]},"
             + "{\"subject\":\"role:modeler\",\"mas\":\"*\",\"profile\":\"EQ\",\"operations\":[\"CREATE\",\"READ\",\"UPDATE\"]}";
     private static final String WORKFLOWS = workflow("w", "*", ALL) + "," + workflow("check", "*", "[\"READ\"]") + "," + workflow("all", "*", "[\"READ\"]");
-    private static final String WORKFLOW = "{\"format\":1,\"name\":\"w\",\"title\":\"Prepare\",\"appliesTo\":\"SCENARIO\",\"triggers\":[{\"type\":\"NEW_SCENARIO\"},{\"type\":\"MANUAL\"}],"
+    private static final String WORKFLOW = "{\"format\":1,\"name\":\"w\",\"title\":\"Prepare\",\"appliesTo\":\"STUDY\",\"triggers\":[{\"type\":\"NEW_STUDY\"},{\"type\":\"MANUAL\"}],"
             + "\"inputs\":[{\"name\":\"note\",\"title\":\"Note\",\"type\":\"TEXT\",\"default\":\"private note\"}],\"steps\":[{\"id\":\"copy\",\"title\":\"Copy\",\"task\":\"service/COPY\"},"
             + "{\"id\":\"flow\",\"title\":\"Power flow\",\"task\":\"test/POWER_FLOW\",\"after\":[{\"step\":\"copy\"}]}]}";
 
@@ -80,12 +80,12 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     private HttpResponse<String> request(String user) throws Exception {
-        return as(user, "POST", "/" + dataset + "/scenarios",
+        return as(user, "POST", "/" + dataset + "/studies",
                 "{\"name\":\"s-" + UUID.randomUUID() + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"w\"}", "Content-Type", JSON);
     }
 
     private JsonNode start(String user, String name) throws Exception {
-        return json(as(user, "POST", "/" + dataset + "/scenarios",
+        return json(as(user, "POST", "/" + dataset + "/studies",
                 "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"w\"}", "Content-Type", JSON));
     }
 
@@ -241,7 +241,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         }
     }
 
-    /** Each reader of the scenario can read the messages of its commits. */
+    /** Each reader of the study can read the messages of its commits. */
     // [utest->dsn~workflow-details~1]
     // [utest->dsn~calculations~9]
     @Test
@@ -282,15 +282,15 @@ class WorkflowPermissionTest extends PermissionTestBase {
         })).anyMatch(event -> event.startsWith("access-denied failure workflow w, started by boss ")).noneMatch(event -> event.contains(" failure boss "));
     }
 
-    /** A scenario has a copy of the definition. Nobody must approve each copy. */
+    /** A study has a copy of the definition. Nobody must approve each copy. */
     // [utest->dsn~workflow-approval~1]
     @Test
-    void theApprovalAppliesToTheCopyInAScenario() throws Exception {
+    void theApprovalAppliesToTheCopyInAStudy() throws Exception {
         var name = "s-" + UUID.randomUUID();
         wait(ANNA, start(ANNA, name).get("id").asString(), "DONE");
         var run = json(as(ANNA, "POST", "/" + name + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON));
         assertThat(wait(ANNA, run.get("id").asString(), "DONE|FAILED").get("status").asString()).isEqualTo("DONE");
-        // A change in the scenario needs its own approval, and it has no effect on the source.
+        // A change in the study needs its own approval, and it has no effect on the source.
         json(as(ADMIN, "PUT", "/" + name + "/workflows/w", WORKFLOW.replace("Prepare", "Changed"), "Content-Type", JSON));
         assertDenied(as(ANNA, "POST", "/" + name + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON));
         json(request(ANNA));
@@ -437,7 +437,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         var run = json(as(ANNA, "GET", "/runs/" + id, null));
         assertThat(run.get("person").asString()).isEqualTo("anna");
         assertThat(run.get("starter").asString()).isEqualTo("boss");
-        assertThat(run.has("inputs") || run.has("scenario") || run.has("inputTitles")).as(run.toPrettyString()).isFalse();
+        assertThat(run.has("inputs") || run.has("study") || run.has("inputTitles")).as(run.toPrettyString()).isFalse();
         assertThat(json(as(BOSS, "GET", "/runs/" + id, null)).get("inputs").get("note").asString()).isEqualTo("private note");
 
         var commit = json(as(BOSS, "GET", "/" + name + "/version/history?branch=main", null)).get(0);
@@ -468,7 +468,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
         json(as(BOSS, "POST", "/runs/" + id + "/stop", null));
         grant(MANAGER, WORKFLOWS, entry("user:ben", "*", "*", "[\"READ\"]", false));
-        assertDenied(as(BEN, "POST", "/" + dataset + "/scenarios",
+        assertDenied(as(BEN, "POST", "/" + dataset + "/studies",
                 "{\"name\":\"x\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"w\"}", "Content-Type", JSON));
         assertDenied(as(BEN, "POST", "/runs/" + id + "/continue", null));
     }

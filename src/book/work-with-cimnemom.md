@@ -238,11 +238,11 @@ cimnemom does not read the values from the other database yet. Today, the mappin
 
 *The problem: "what if" questions need many changes that nobody wants to keep.*
 
-A **scenario** is a separate copy of the data for a period. It is a dataset of its own. Go to "Scenarios", enter a name, a start and an end, and select "Make the scenario". You can limit it to some authorities, and you can leave out profiles.
+A **study** is a separate copy of the data for a period. It is a dataset of its own. Go to "Studies", enter a name, a start and an end, and select "Make the study". You can limit it to some authorities, and you can leave out profiles.
 
-Change what you like. The scenario has no effect on its source, and new data in the source has no effect on the scenario. "Compare" shows what you changed since the start, or what is different in a second scenario. On the page "Compare", you find this below "Scenarios".
+Change what you like. The study has no effect on its source, and new data in the source has no effect on the study. "Compare" shows what you changed since the start, or what is different in a second study. On the page "Compare", you find this below "Studies".
 
-If you delete an object in a scenario, its values disappear at all other times too, for example its power in each hour. Before you select "Delete", the page shows how many values and times this concerns. One "Undo" brings everything back. The results of calculations stay, also those at the selected time, but the server knows that they are out of date. Calculate again to get new ones.
+If you delete an object in a study, its values disappear at all other times too, for example its power in each hour. Before you select "Delete", the page shows how many values and times this concerns. One "Undo" brings everything back. The results of calculations stay, also those at the selected time, but the server knows that they are out of date. Calculate again to get new ones.
 
 So when do you use what?
 
@@ -250,7 +250,7 @@ So when do you use what?
 |---|---|
 | Correct or change the grid of today | A branch and a review |
 | Prepare a change for a later date | A project |
-| Study a day or a week with other assumptions | A scenario |
+| Try other assumptions for a day or a week | A study |
 
 ## See which versions belong together
 
@@ -337,13 +337,13 @@ There are two types, because the two types of data are different:
 | Data | What its workflows can do |
 |---|---|
 | Master data: the grid without a day of its own | Validate it, on `main` or on the branch of a project |
-| A scenario: a copy for a period | Make the copy, validate it, and calculate power flows, outages or free capacity |
+| A study: a copy for a period | Make the copy, validate it, and calculate power flows, outages or free capacity |
 
 You see only the workflows that fit your dataset. So nobody can calculate a power flow with master data by accident. There is no load in it that belongs to a time.
 
-A new dataset has no workflows. In the demo, let `ada` open the page and select "Example for master data" and "Example for scenarios". Her browser saves two small JSON files. "Add definitions" brings them back into the dataset. Change them before that, if you like. If something is wrong, nothing is saved, and a table names every problem together with its step.
+A new dataset has no workflows. In the demo, let `ada` open the page and select "Example for master data" and "Example for studies". Her browser saves two small JSON files. "Add definitions" brings them back into the dataset. Change them before that, if you like. If something is wrong, nothing is saved, and a table names every problem together with its step.
 
-Now be `mona` and make a scenario. The form has a new field "After the copy", and the workflow is already selected. Choose the authority of the result and select "Make the scenario". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the scenario reminds you that the data can still change.
+Now be `mona` and make a study. The form has a new field "After the copy", and the workflow is already selected. Choose the authority of the result and select "Make the study". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the study reminds you that the data can still change.
 
 ### When a run fails
 
@@ -351,7 +351,7 @@ A run stops at the first step that fails, and it tells you why. Usually, the dat
 
 Correct the data and select "Continue". The steps that were complete stay complete, and the others use your corrected data. Do you want to repeat a step that was successful? "Do again" starts it, together with everything after it. Before anything starts, you see the list of these steps.
 
-"Continue" keeps what you entered at the start. If you chose the wrong authority, select "Start a new run with different inputs" instead. The form still contains your old values, and the scenario stays the same.
+"Continue" keeps what you entered at the start. If you chose the wrong authority, select "Start a new run with different inputs" instead. The form still contains your old values, and the study stays the same.
 
 "All runs" shows the runs of all datasets that you can see. You can cancel your own runs there. The data of the complete steps stays.
 
@@ -363,7 +363,7 @@ Go to "Import and export" and look at "Export". Select the authorities and the t
 
 Some data is only for your own colleagues, for example the names of internal systems. The operator can mark such profiles as internal. An export then leaves them out, and the page names them. Can the receiver have this data? Then select it for this file. The next export leaves it out again.
 
-For all hours of a scenario, go to "Scenarios" and select "Export …". You decide about size and safety. Full models give the largest file, but each hour operates without the others. If each hour is the difference from the hour before, the file is usually the smallest, but one lost hour makes all hours after it useless. Differences from the first hour are between the two: only the first hour of each authority must not get lost.
+For all hours of a study, go to "Studies" and select "Export …". You decide about size and safety. Full models give the largest file, but each hour operates without the others. If each hour is the difference from the hour before, the file is usually the smallest, but one lost hour makes all hours after it useless. Differences from the first hour are between the two: only the first hour of each authority must not get lost.
 
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 

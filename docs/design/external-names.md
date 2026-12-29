@@ -13,7 +13,7 @@ Each list is one graph with the name `cgmes:names:SYSTEM:AUTHORITY`, for example
 <urn:uuid:7b87dfc6-4aa5-474d-939c-f6769c447758> dcterms:identifier "4711" .
 ```
 
-The statement does not use a class of CIM, thus it stays correct with each version of the schemas. A list is a part of the dataset. It has a history, it can be different in a branch, and a scenario contains a copy. A list belongs to no scenario time. Each context shows all lists that the user can read, and an export of models does not contain them.
+The statement does not use a class of CIM, thus it stays correct with each version of the schemas. A list is a part of the dataset. It has a history, it can be different in a branch, and a study contains a copy. A list belongs to no scenario time. Each context shows all lists that the user can read, and an export of models does not contain them.
 
 The table is a CSV file in UTF-8 with the columns `Identifier` and `External name`. The separator can be a comma, a semicolon or a tab. Other columns and lines without an external name have no effect. Thus a user can export a table of objects, add one column, and load it. An identifier can be a UUID with or without its prefix, or an IRI. An external name has 500 characters at most. A spreadsheet can execute some texts as a formula. In the file, such a text gets an apostrophe, and the server ignores it when it reads the file. A number with a minus sign stays the same.
 

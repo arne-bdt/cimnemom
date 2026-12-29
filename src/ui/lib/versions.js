@@ -10,7 +10,7 @@ export function titlesOf(projects, sets, content = null) {
     sets: new Map(sets.filter((set) => !set.closed).toSorted((a, b) => a.changed.localeCompare(b.changed)).map((set) => [set.branch, set.title])) }
 }
 
-const MAIN = { OFFICIAL: 'Official data', SCENARIO: 'Scenario data' }
+const MAIN = { OFFICIAL: 'Official data', STUDY: 'Study data' }
 // [impl->dsn~ui-version-names~2]
 /** @param at the version in the address, for example "branch=main" */
 export function versionName(at, { projects, sets, content } = NO_TITLES) {

@@ -179,7 +179,7 @@ Needs: dsn
 
 Status: approved
 
-If the address does not contain a dataset, the web interface must open the last dataset of the user, or official data. It must not open a scenario if the user can open other data.
+If the address does not contain a dataset, the web interface must open the last dataset of the user, or official data. It must not open a study if the user can open other data.
 
 Rationale: A user must not take the data of a study for the official data.
 

@@ -119,7 +119,7 @@ Needs: impl, utest
 
 Status: approved
 
-One component shows the [status of the gates](validation.md#interface-for-quality-gates). The pages "Start", "Validation", "Commit", "Review" and "Your changes" use it for their version. Because a scenario is a dataset, it has the same overview.
+One component shows the [status of the gates](validation.md#interface-for-quality-gates). The pages "Start", "Validation", "Commit", "Review" and "Your changes" use it for their version. Because a study is a dataset, it has the same overview.
 
 | Status | Text |
 |---|---|

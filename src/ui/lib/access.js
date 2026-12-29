@@ -26,7 +26,7 @@ export const confirmNotice = (text) => change('/session/notice', { type: 'applic
 export const CONTENTS = {
   OFFICIAL: ['Official data', 'The data that your organization uses for its work.'],
   TEST: ['Test data', 'Data for tests and exercises. It is not official.'],
-  SCENARIO: ['Scenario', 'An isolated copy for a study. It is never official.'],
+  STUDY: ['Study', 'An isolated copy of the data for a period. It is never official.'],
 }
 export const saveContent = (dataset, content) => change(`/datasets/${encodeURIComponent(dataset)}/content`, { method: 'PUT', type: 'application/json', body: JSON.stringify(content) })
 export const may = (right) => session.rights.includes(right)

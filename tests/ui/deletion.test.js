@@ -16,7 +16,7 @@ const EQ = entry('EQ', 0, { isAlways: true })
 /** A study with one EQ for all times, and with one SSH for each hour */
 const study = (hours) => [EQ, ...Array.from({ length: hours }, (_, hour) => entry('SSH', hour))]
 const contextOf = (entries, hour = 0) => ({ commit: 'c1', models: entries.filter(({ data, period }) => period || data.scenarioTime === time(hour)).map(({ data }) => ({ data: data.data, mas: data.mas })) })
-const page = (entries, content = 'SCENARIO') => ({ base: '/s', entries, commit: 'c1', session: { content } })
+const page = (entries, content = 'STUDY') => ({ base: '/s', entries, commit: 'c1', session: { content } })
 
 /** A service in which each of these graphs contains the class and two values of the load. */
 function serve(graphs, more = {}) {
@@ -73,7 +73,7 @@ describe('the values at the other times of a study', () => {
     const found = await deletion.readOthers(page(entries), { ...context, models }, [], [LOAD])
     expect(found).toMatchObject({ graphs: [], hasResults: true })
     expect(deletion.othersText(found)).toBe('The study has no more values of this object at other times. The results of calculations stay at all times. If they used these values, they are then out of date.')
-    const kept = deletion.keptResults({ content: 'SCENARIO' }, models)
+    const kept = deletion.keptResults({ content: 'STUDY' }, models)
     expect([...kept]).toEqual([nameOf('SV', 0)])
     const open = { report: { models }, graphs: models.map(({ graph }) => graph) }
     expect(deletion.withoutResults(open, kept).graphs).toEqual(['cgmes:model:EQ', 'cgmes:model:SSH', 'cgmes:model:TP'])
@@ -230,7 +230,7 @@ describe('the values of a deleted object after a merge', () => {
     return requests
   }
   const classes = new Map([['urn:load', new Map([['EQ', { concrete: true, described: false }], ['SSH', { concrete: true, described: true }]])]])
-  const read = (content = 'SCENARIO') => deletion.readRests({ base: '/s', entries: study(4), session: { content }, schema: async () => classes }, { branch: 'edit', into: 'main' })
+  const read = (content = 'STUDY') => deletion.readRests({ base: '/s', entries: study(4), session: { content }, schema: async () => classes }, { branch: 'edit', into: 'main' })
   const base = { [EQ1]: [LOAD, OTHER], [SSH(0)]: [LOAD, OTHER], [SSH(1)]: [LOAD, OTHER], [SSH(2)]: [OTHER] }
   const without = (contents) => Object.fromEntries(Object.entries(contents).map(([graph, objects]) => [graph, objects.filter((iri) => iri !== LOAD)]))
   const deleted = [EQ1, SSH(0), SSH(1)].map((graph) => removal(graph)).join('\n')

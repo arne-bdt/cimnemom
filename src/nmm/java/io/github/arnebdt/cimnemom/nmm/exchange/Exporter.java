@@ -135,7 +135,7 @@ class Exporter {
     }
 
     /** The exported models that supersede a model for a different time. Only a series of differences can use them again. */
-    // [impl->dsn~scenario-export~3]
+    // [impl->dsn~study-export~3]
     private Set<String> inSeries(String dataset, Map<String, List<Register.Entry>> history) {
         var previous = new HashMap<Register.Entry, List<String>>();
         history.values().stream().flatMap(List::stream).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)

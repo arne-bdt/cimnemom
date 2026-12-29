@@ -51,7 +51,7 @@ public class RunLog {
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Run(UUID id, String workflow, String title, DatasetType appliesTo, String dataset, String branch, String source, String status, String reason, String person, Instant created,
-                      Instant started, Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history,
+                      Instant started, Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode study, List<Step> steps, List<Entry> history,
                       Map<String, String> inputTitles, Other waitsFor, String starter, @JsonIgnore boolean isReasonOpen) {
 
         @JsonIgnore
@@ -74,7 +74,7 @@ public class RunLog {
         // [impl->dsn~workflow-details~1]
         Run with(BiFunction<Boolean, String, String> text, boolean hasResults, boolean hasInputs, boolean hasWork, Other waitsFor) {
             return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, text.apply(isReasonOpen, reason), person, created, started, ended, deadline, done, total, current,
-                    hasInputs ? inputs : null, hasInputs ? scenario : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
+                    hasInputs ? inputs : null, hasInputs ? study : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
                     history == null ? null : history.stream().map(entry -> entry.with(text.apply(entry.isOpen(), entry.message()))).toList(),
                     hasInputs ? inputTitles : null, waitsFor, starter, isReasonOpen);
         }
@@ -124,7 +124,7 @@ public class RunLog {
     /** After this time, a step that can start waits for the threads of the servers. */
     private static final int LATE_SECONDS = 5;
     private static final String RUN = "SELECT id, public_id, name, dataset, branch, source, status, reason, reason_reader, starter, person ->> 'name' AS person, created_at, started_at, ended_at, deadline, "
-            + "definition::text AS definition, inputs::text AS inputs, scenario::text AS scenario FROM workflow_run ";
+            + "definition::text AS definition, inputs::text AS inputs, study::text AS study FROM workflow_run ";
 
     private final Runs runs;
 
@@ -226,19 +226,19 @@ public class RunLog {
 
     /** @param definition null if this version of the service cannot read it */
     private record Found(long number, UUID id, String name, String dataset, String branch, String source, String status, String reason, String person, Instant created, Instant started,
-                         Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode scenario, String starter, boolean isReasonOpen) {
+                         Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode study, String starter, boolean isReasonOpen) {
 
         private Run run(List<Step> steps, List<Entry> history) {
             var titles = definition == null ? null : definition.inputs().stream().collect(Collectors.toMap(Definition.Input::name, Definition.Input::title, (one, two) -> one, LinkedHashMap::new));
             return new Run(id, name, definition == null ? name : definition.title(), definition == null ? null : definition.appliesTo(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
                     (int) steps.stream().filter(step -> Status.valueOf(step.status()).isEnd()).count(), steps.size(),
-                    steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, scenario, steps, history, titles, null, starter, isReasonOpen);
+                    steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, study, steps, history, titles, null, starter, isReasonOpen);
         }
     }
 
     private static Found found(ResultSet row) throws SQLException {
         return new Found(row.getLong("id"), row.getObject("public_id", UUID.class), row.getString("name"), row.getString("dataset"), row.getString("branch"), row.getString("source"),
                 row.getString("status"), row.getString("reason"), row.getString("person"), time(row, "created_at"), time(row, "started_at"), time(row, "ended_at"), time(row, "deadline"),
-                Runs.definition(row), json(row, "inputs"), json(row, "scenario"), row.getString("starter"), row.getString("reason_reader") == null);
+                Runs.definition(row), json(row, "inputs"), json(row, "study"), row.getString("starter"), row.getString("reason_reader") == null);
     }
 }

@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This study describes how cimnemom can change its data to new versions of the profiles. An agent wrote it. It is not a specification, and nothing of it is in the code.
+This document describes how cimnemom can change its data to new versions of the profiles. "Scenario" is the old name of a [study](../glossary.md) in this document. An agent wrote it. It is not a specification, and nothing of it is in the code.
 
 - **Facts** about the present state name a file.
 - **Decisions of the project owner** are only in the [next table](#decisions-of-the-project-owner).
@@ -180,7 +180,7 @@ The **cut of a large profile** into smaller ones is also a migration package. It
 
 The service itself changes the schemas, the version IRIs in the information about the data, and the links between the models. A step cannot forget them.
 
-- **Links are critical.** A result such as SV names the exact commit of its inputs. After a migration, all inputs have a new commit. Without a correction, the context then leaves out all old results. The [copy of a scenario](../design/scenarios.md#copy-of-the-data) already solves the same problem. We use this method again.
+- **Links are critical.** A result such as SV names the exact commit of its inputs. After a migration, all inputs have a new commit. Without a correction, the context then leaves out all old results. The [copy of a scenario](../design/studies.md#copy-of-the-data) already solves the same problem. We use this method again.
 - **Exchanged models stay in the register.** The next export makes a new model with the new profile. A difference from a model with old versions is not possible, thus this export contains a full model.
 
 | Alternative for Java programs | Advantage | Disadvantage |
@@ -398,7 +398,7 @@ In the small test grid, 133,692 places contain a name that is different in 3.0. 
 | Unit of work | All data of a branch | One set of files from one partner |
 | Dataset afterwards | Has the new versions | Does not change its versions |
 
-**Proposal:** the converter is a library and a module of its own. A package can call it as a `MODULE` step, for one permanent change of an old dataset to 3.0. The preview, the trial and the preview then also apply. But the migration must not replace the converter for the daily exchange. The study about [conversion](frames-and-conversion.md) describes the converter.
+**Proposal:** the converter is a library and a module of its own. A package can call it as a `MODULE` step, for one permanent change of an old dataset to 3.0. The preview, the trial and the preview then also apply. But the migration must not replace the converter for the daily exchange. The document about [conversion](frames-and-conversion.md) describes the converter.
 
 ## Steps
 

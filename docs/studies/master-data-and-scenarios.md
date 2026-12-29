@@ -2,9 +2,9 @@
 
 Date: 2026-12-28
 
-This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification, and nothing of it is in the code.
+This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification, and only the [renaming](#renaming) is in the code.
 
-- **"Study" is the new name of a scenario.** The product and the other documents use the old word until the [renaming](#renaming). "Scenario time" stays, because it is a term of CIM.
+- **"Study" is the new name of a scenario.** Since the [renaming](#renaming), only older documents use the old word. "Scenario time" stays, because it is a term of CIM.
 - **Rules of the project owner** are only in the [next section](#rules-of-the-project-owner).
 - All other content is a **proposal**.
 - Statements about the present behavior come from reading the code. A test examined only the [proposal of a type](#the-type-of-a-profile).
@@ -21,7 +21,7 @@ The project owner gave these rules on 2026-12-28:
 | Power flow | No | Yes. It needs EQ and SSH, and for a bus-branch grid also TP |
 | Store, branches, merges, history of the commits | Yes | Yes |
 
-- **Name:** a scenario becomes a study in all places, also in the interface and in the names of graphs. Two words for one thing would cause confusion. This is a separate step after the merge of the present branches.
+- **Name:** a scenario becomes a study in all places, also in the interface and in the names of graphs. Two words for one thing would cause confusion. This separate step is [complete](#renaming).
 - **Source of a study:** always the master data. Imported deliveries can be a second source.
 - **Period:** a study can have one single time, a week, or each length between them. Each profile has its own times. Some profiles are static for the complete period, others change each hour or each quarter of an hour.
 - **Corrections** can go from a study back to the master data.
@@ -68,8 +68,8 @@ flowchart LR
 |---|---|
 | The time of the header becomes a part of the graph name for each model, also for EQ. An EQ with a later time is a second graph | `CimXml.java`, `Part.java`, [ADR 13](../adr/0013-separate-working-data-from-exchanged-models.md) |
 | Projects need special code for this | [Complete models](../design/projects.md#complete-models), [ADR 27](../adr/0027-keep-each-project-in-a-branch.md) |
-| A user can make a project in a scenario | `Projects.java` examines only the branch |
-| The marks "official", "test" and "scenario" do not limit the data. One mark answers two questions: the type, and if the data is official | `AccessController.java` |
+| A user can make a project in a study | `Projects.java` examines only the branch |
+| The marks "official", "test" and "study" do not limit the data. One mark answers two questions: the type, and if the data is official | `AccessController.java` |
 | "Keep this grid" gives a future grid a scenario time, in the master data | [Copy to a different time](../design/contexts.md#copy-to-a-different-time) |
 
 The first fact also causes two errors:
@@ -88,7 +88,7 @@ Without a time in the name, the two errors cannot occur in master data. They sta
 | Market Time Unit | SSH, TP, SV, SSI | No | One model for each time | `hourly` or `quarter-hourly` |
 
 - **"No times" refers to the time of a model.** Structural data can contain a date as a value, for example the start of a season in EQ. This value stays.
-- **The type and the time resolution are different facts.** The type tells where data can be. The [time resolution](../design/scenarios.md#time-slots) tells how long one model applies. The value `global` is necessary only for old datasets.
+- **The type and the time resolution are different facts.** The type tells where data can be. The [time resolution](../design/studies.md#time-slots) tells how long one model applies. The value `global` is necessary only for old datasets.
 - **Boundaries and common data** are always structural.
 - **An independent profile**, today the mapping of time series, is always structural. Its [stricter rules](../design/schemas.md#independent-profiles) stay.
 - **Change of a type.** The service rejects it if the dataset contains data of this profile that does not fit.
@@ -217,7 +217,7 @@ The guide calls TP "Market Time Unit". An administrator can give TP the type "St
 
 ## From a study back to the master data
 
-A user finds an error in EQ during a study. Today, the user must repeat the correction in the master data, see [ADR 15](../adr/0015-keep-each-scenario-in-its-own-dataset.md#consequences). We propose the function "Propose for the master data":
+A user finds an error in EQ during a study. Today, the user must repeat the correction in the master data, see [ADR 15](../adr/0015-keep-each-study-in-its-own-dataset.md#consequences). We propose the function "Propose for the master data":
 
 1. It compares the structural data with the **first commit** of the study. It never uses the present master data for this. Thus data that the study [omitted](delivery-archive.md#import-of-the-master-data) is not a deletion.
 2. A preview shows the changes. The user selects objects.
@@ -252,7 +252,7 @@ The user needs the right "Edit" for the profile in the master data. The opposite
 
 ## Permissions
 
-No new right is necessary. The [permissions](../design/login.md#permissions-for-scenarios) of the source continue to apply to a study. The type of a dataset is a rule for all users, also for an administrator.
+No new right is necessary. The [permissions](../design/login.md#permissions-for-studies) of the source continue to apply to a study. The type of a dataset is a rule for all users, also for an administrator.
 
 ## Datasets that exist today
 
@@ -277,7 +277,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
-| TY0 | [Renaming](#renaming) from scenario to study | Read one clear word | L | Merge of the present branches |
+| TY0 | Complete: [renaming](#renaming) from scenario to study | Read one clear word | L | – |
 | TY1 | Type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No new projects in a study | See if a dataset is master data or a study | M | – |
 | TY2 | Master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
 | TY3 | Study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
@@ -287,17 +287,13 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | TY6b | Gates for each type, and coverage without operating data | Trust the status in the two types | S | TY1 |
 | TY7 | Change of existing datasets. After it, removal of the special code for projects | Use the new rules with old data | L | TY2, TY3 |
 
-TY2 needs a new decision that replaces parts of ADR 13 and ADR 27. The requirements for working data, scenarios and projects then need new revisions. If TY2 is in a release without TY3, a planner has no way to calculate a project in typed master data. Thus the two steps are one release, or administrators give types only after TY3.
+TY2 needs a new decision that replaces parts of ADR 13 and ADR 27. The requirements for working data, studies and projects then need new revisions. If TY2 is in a release without TY3, a planner has no way to calculate a project in typed master data. Thus the two steps are one release, or administrators give types only after TY3.
 
 ## Renaming
 
-The project owner decided to rename everything: the web interface, API paths, names of graphs, database, code, tests, identifiers of items, book and documents. Only "scenario time" stays. A count found approximately 850 uses of the old word for the dataset in 99 files. A further 700 uses are "scenario time".
+The project owner decided to rename everything: the web interface, API paths, names of graphs, database, code, tests, identifiers of items, book and documents. Only "scenario time" stays. The renaming is complete. The design tells how the [stored data](../design/studies.md#data-with-the-old-name) changes. The [client guide](../client-guide.md#change-your-program-after-the-new-name-of-a-study) lists the old and the new paths.
 
-- **Datasets that exist:** old commits contain the graph `cgmes:scenario`. An update of the database changes this name in all commits one time. Thus the code knows only the new name. A test with a real older database is necessary.
-- **Programs:** the old API paths disappear in the same release. The notes of the release contain a table with the old and the new paths.
-- **Saved links** to a page with the old word open the new page.
-- The documents in `docs/studies` call themselves a "study" today. They move to `docs/concepts`, and their texts use "concept".
-- One release contains only the renaming. Thus a reader of the history can find it.
+One proposal is open. The files in `docs/studies` are concepts and analyses, and not studies. Some of them still use the old word in their texts. We propose to move them to `docs/concepts` and to change these texts.
 
 ## Open questions
 

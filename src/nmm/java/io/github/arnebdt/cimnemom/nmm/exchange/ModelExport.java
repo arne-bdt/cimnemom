@@ -10,7 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges.Exchange;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
-import io.github.arnebdt.cimnemom.nmm.model.Scenario;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
@@ -117,15 +117,15 @@ public class ModelExport {
     public record Prepared(String dataset, Context context, CimXml cimXml, List<File> files, long leftOut, List<String> internal) {
     }
 
-    /** Prepare all models of the period of a scenario. */
-    // [impl->dsn~scenario-export~3]
-    public Prepared scenario(String dataset, Selector selector, Differences differences, Set<String> selected, Exchange record) {
+    /** Prepare all models of the period of a study. */
+    // [impl->dsn~study-export~3]
+    public Prepared study(String dataset, Selector selector, Differences differences, Set<String> selected, Exchange record) {
         var access = internal.access(dataset, selected);
         var commit = store.resolve(dataset, selector);
         imports.requireSaved(commit);
         record.commit = commit;
-        var scenario = Scenario.of(dataset, store.graphOrEmpty(dataset, commit, Scenario.GRAPH));
-        var exported = internal.of(dataset, contexts.period(dataset, selector, commit, List.of(), scenario.start(), scenario.end()), selected);
+        var study = Study.of(dataset, store.graphOrEmpty(dataset, commit, Study.GRAPH));
+        var exported = internal.of(dataset, contexts.period(dataset, selector, commit, List.of(), study.start(), study.end()), selected);
         var context = exported.context();
         long others = workingData.of(dataset, commit).keySet().stream().filter(access::canRead).count() - context.chosen().size();
         if (others > 0) {

@@ -1,6 +1,6 @@
 # Requirements: Workflows
 
-The reasons and the later steps are in the study about [workflows](../studies/workflows-and-modules.md). The [glossary](../glossary.md) contains the words of this capability.
+The reasons and the later steps are in the concept for [workflows](../studies/workflows-and-modules.md). The [glossary](../glossary.md) contains the words of this capability.
 
 ### Definition of a Workflow
 `req~workflow-definition~1`
@@ -11,21 +11,21 @@ A workflow must be a list of a maximum of 50 steps. Each step must have one task
 
 A definition must contain only data. The server must reject a definition with a loop, an unknown task, or an unknown member. The answer must name each problem and its step.
 
-A dataset must contain its definitions with their versions. A scenario must get a copy of them. A change of a definition must have no effect on a run that exists.
+A dataset must contain its definitions with their versions. A study must get a copy of them. A change of a definition must have no effect on a run that exists.
 
 Covers:
 - `feat~workflows~1`
 
 Needs: dsn
 
-### Workflows for Master Data and Scenarios
+### Workflows for Master Data and Studies
 `req~workflow-types~1`
 
 Status: approved
 
-A definition must tell if it is for master data or for scenarios. The server must reject the start in a dataset of the other type.
+A definition must tell if it is for master data or for studies. The server must reject the start in a dataset of the other type.
 
-A power flow is only possible in a scenario. If a definition for master data contains a calculation, the server must reject the definition when a person saves it.
+A power flow is only possible in a study. If a definition for master data contains a calculation, the server must reject the definition when a person saves it.
 
 Rationale: Master data contains no times and no operating data.
 
@@ -39,7 +39,7 @@ Needs: dsn
 
 Status: approved
 
-A user must be able to start a workflow and enter its inputs. A user who makes a scenario must be able to select a workflow that makes the scenario and then continues.
+A user must be able to start a workflow and enter its inputs. A user who makes a study must be able to select a workflow that makes the study and then continues.
 
 If a client sends the same start again, the server must make only one run. Only one run at a time can operate on a branch. The other runs of this branch must wait in the sequence of their starts.
 
@@ -55,7 +55,7 @@ Status: approved
 
 These tasks must be available:
 
-- make a scenario with a copy of the data
+- make a study with a copy of the data
 - validate the data with a rule set
 - calculate with a module: a power flow, outages, or the free capacity
 
@@ -132,7 +132,7 @@ Status: approved
 
 A user must be able to continue a run that failed or that somebody canceled. The server must then do only the steps that are not complete. These steps must use the newest data. The user must also be able to select a complete step. The server then does this step and all steps after it again.
 
-Rationale: The usual reason for a failure is an error in the data. A person corrects it and does not want to make the scenario again.
+Rationale: The usual reason for a failure is an error in the data. A person corrects it and does not want to make the study again.
 
 Covers:
 - `feat~workflows~1`

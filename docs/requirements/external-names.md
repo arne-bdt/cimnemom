@@ -1,6 +1,6 @@
 # Requirements: Names in Other Systems
 
-The [study about TSO and DSO](../studies/tso-dso-use-cases.md) describes the need.
+The [analysis for TSO and DSO](../studies/tso-dso-use-cases.md) describes the need.
 
 ### Lists of External Names
 `req~external-names~1`

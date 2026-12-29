@@ -44,8 +44,8 @@ class AccessController {
                    List<String> protectedBranches, List<String> internalProfiles, int parallelImports, String notice, Content content) {
     }
 
-    /** A scenario is a copy for a study. Thus it never contains official data. */
-    enum Content { OFFICIAL, TEST, SCENARIO }
+    /** A study is an isolated copy. Thus it never contains official data. */
+    enum Content { OFFICIAL, TEST, STUDY }
 
     /** The text for each login. An empty text means that there is no notice. */
     record Notice(String text) {
@@ -91,10 +91,10 @@ class AccessController {
 
     // [impl->dsn~official-data~2]
     private Content content(String dataset) {
-        return official.contains(dataset) ? Content.OFFICIAL : isScenario(dataset) ? Content.SCENARIO : Content.TEST;
+        return official.contains(dataset) ? Content.OFFICIAL : isStudy(dataset) ? Content.STUDY : Content.TEST;
     }
 
-    private boolean isScenario(String dataset) {
+    private boolean isStudy(String dataset) {
         var source = users.source(dataset);
         return source != null && !source.equalsIgnoreCase(dataset);
     }
@@ -103,8 +103,8 @@ class AccessController {
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}/content")
     ResponseEntity<Void> putContent(@PathVariable String name, @RequestBody Content content) {
-        if (content == Content.SCENARIO || isScenario(name)) {
-            throw new VersionException(Code.INVALID, "Only the service makes scenarios, and a scenario cannot contain official data.");
+        if (content == Content.STUDY || isStudy(name)) {
+            throw new VersionException(Code.INVALID, "Only the service makes studies, and a study cannot contain official data.");
         }
         // An error of the store tells that the dataset does not exist. The dataset can also be unloaded.
         store.branches(name);

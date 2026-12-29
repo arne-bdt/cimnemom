@@ -7,7 +7,7 @@ The general requirements are in [web-interface.md](web-interface.md). The requir
 
 Status: approved
 
-The web interface must show the workflows of a dataset with their steps. A user must see only the workflows for the type of the dataset: master data or scenario. An administrator must also be able to see the others. A user must be able to start a workflow in a form with its inputs. An administrator must be able to add, replace, save as a file and delete a definition. If a definition has errors, the page must show each one with its step.
+The web interface must show the workflows of a dataset with their steps. A user must see only the workflows for the type of the dataset: master data or study. An administrator must also be able to see the others. A user must be able to start a workflow in a form with its inputs. An administrator must be able to add, replace, save as a file and delete a definition. If a definition has errors, the page must show each one with its step.
 
 Covers:
 - `feat~web-interface~1`
@@ -45,14 +45,14 @@ Covers:
 
 Needs: dsn
 
-### Workflow for a New Scenario
-`req~ui-scenario-workflow~1`
+### Workflow for a New Study
+`req~ui-study-workflow~1`
 
 Status: approved
 
-The page for a new scenario must let the user select a workflow. While a run changes a scenario, the pages of this scenario must show a notice with a link to the run.
+The page for a new study must let the user select a workflow. While a run changes a study, the pages of this study must show a notice with a link to the run.
 
-Rationale: A user must know that the data of the scenario is not complete.
+Rationale: A user must know that the data of the study is not complete.
 
 Covers:
 - `feat~web-interface~1`

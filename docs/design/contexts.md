@@ -110,7 +110,7 @@ Needs: impl, utest
 
 Status: approved
 
-The [time slots](scenarios.md#time-slots) tell at which times data is valid.
+The [time slots](studies.md#time-slots) tell at which times data is valid.
 
 Without a start, the service takes the newest inputs. It follows their links and takes the newest content of the linked data. The authority and the time do not limit linked data. Then it adds each result whose direct and indirect links agree with the selected commits. This also applies to a result that an input uses.
 
@@ -254,7 +254,7 @@ Status: approved
 
 `GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The value `period` is true if the data is valid for a period.
 
-The member `applies` of each entry tells the times to which the data applies. It has the members `from` and `until` in UTC, from the period of the data or from its [time slot](scenarios.md#time-slots). The end is not a part of it. Without `from` there is no start, and without `until` there is no end. Boundaries and common data apply to all times after their start. If the two are equal, the data applies only to this time. A client cannot calculate the end itself, because the length of a day depends on the time zone of the dataset.
+The member `applies` of each entry tells the times to which the data applies. It has the members `from` and `until` in UTC, from the period of the data or from its [time slot](studies.md#time-slots). The end is not a part of it. Without `from` there is no start, and without `until` there is no end. Boundaries and common data apply to all times after their start. If the two are equal, the data applies only to this time. A client cannot calculate the end itself, because the length of a day depends on the time zone of the dataset.
 
 Covers:
 - `req~context-report~1`

@@ -89,7 +89,7 @@
       {const formProblem = $derived(access.problemOfGrant(form, grants, present))}
       <section>
         <h2>Permissions of all users</h2>
-        <p>Without an entry, a user cannot see the data. An entry for a dataset also applies to its scenarios. A user also needs a role from the login server, and the role limits what the user can do.</p>
+        <p>Without an entry, a user cannot see the data. An entry for a dataset also applies to its studies. A user also needs a role from the login server, and the role limits what the user can do.</p>
         <p>A workflow is not a user. It has only the permissions that name it here. Before it can run, an administrator must also approve its definition on the page of the workflow.</p>
         <p>If a profile contains secret data, use no entry for all profiles. Give each role only the profiles that it needs. An entry for all profiles also includes the secret ones.</p>
         {#if internal.length}

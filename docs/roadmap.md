@@ -13,23 +13,23 @@ Each requirement in the list has a priority:
 
 This page is a plan. It is not a specification. The approved items in [the requirements](requirements/features.md) tell you what cimnemom must do. A milestone can change until its items have the status `approved`. The tables describe the goal of a milestone. The text above each table tells which parts operate now and which parts are open.
 
-The study [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases.md) compares the state of 2026-12-26 with the work of grid engineers. It also proposes the next parts. This page contains the present state.
+The analysis [What can a TSO and a DSO do with cimnemom?](studies/tso-dso-use-cases.md) compares the state of 2026-12-26 with the work of grid engineers. It also proposes the next parts. This page contains the present state.
 
 The numbers of the milestones are only names. They do not show an order, because parts of many milestones operate already.
 
 ## Sequence of the next work
 
-The study [Sequence of the next work](studies/next-steps.md) contains all steps, their size and their dependencies. The project owner selected the sequence of block A and agreed to the order of the other blocks. The first steps of block E come [before the notebooks](studies/next-steps.md#the-exception-the-archive-comes-before-the-notebooks) of block A. Their steps are a proposal.
+The document [Sequence of the next work](studies/next-steps.md) contains all steps, their size and their dependencies. The project owner selected the sequence of block A and agreed to the order of the other blocks. The first steps of block E come [before the notebooks](studies/next-steps.md#the-exception-the-archive-comes-before-the-notebooks) of block A. Their steps are a proposal.
 
 | Block | Content | Concept |
 |---|---|---|
 | A | Warning at a merge, quality gates, notebooks, limits for each role, Jelly-SPARQL in the web interface, CIM Graph Explorer | [Quality gates](studies/workflows-and-modules.md#quality-gates) |
 | B | Large grids with 24 hours on one server | [Size and servers](studies/size-and-scenario-servers.md) |
-| C | A scenario prepares itself: series from a file, missing hours, workflows, external modules, generated TP | [Workflows and modules](studies/workflows-and-modules.md), [time series](studies/time-series.md) |
+| C | A study prepares itself: series from a file, missing hours, workflows, external modules, generated TP | [Workflows and modules](studies/workflows-and-modules.md), [time series](studies/time-series.md) |
 | D | New versions of profiles, with a migration | [Migration](studies/schema-migration.md) |
 | E | Conversion from and to CGMES 2.4.15, and an archive of delivered grid models | [Archive](studies/delivery-archive.md), [frames and conversion](studies/frames-and-conversion.md) |
-| F | Many users of one scenario on several servers | [Size and servers](studies/size-and-scenario-servers.md) |
-| G | Master data without times, and studies with times. "Study" is the new name of a scenario. The block has its [own place](studies/next-steps.md#g-master-data-and-studies) in the sequence | [Master data and studies](studies/master-data-and-scenarios.md) |
+| F | Many users of one study on several servers | [Size and servers](studies/size-and-scenario-servers.md) |
+| G | Master data without times, and studies with times. The block has its [own place](studies/next-steps.md#g-master-data-and-studies) in the sequence | [Master data and studies](studies/master-data-and-scenarios.md) |
 
 ## CGMES 2.4.15
 
@@ -131,7 +131,7 @@ Goal: A planner can describe future changes as projects and get the network mode
 
 Goal: Model authorities can divide a network model into frames and change their parts independently.
 
-These parts operate: [boundaries](design/contexts.md), new objects with permanent identifiers, and a [warning before a change breaks a link](design/web-interface-editing.md). A user can test names with own SHACL rules. All other parts are open. The study about [network equivalents](studies/network-equivalents.md) describes edge models. The web interface makes a UUID for each new object, but the server also accepts other identifiers (MV-3). A new line from an empty form gets no terminals, but a copy gets them (NF-91). Nothing keeps the limits at the two ends equal (MV-56).
+These parts operate: [boundaries](design/contexts.md), new objects with permanent identifiers, and a [warning before a change breaks a link](design/web-interface-editing.md). A user can test names with own SHACL rules. All other parts are open. The concept for [network equivalents](studies/network-equivalents.md) describes edge models. The web interface makes a UUID for each new object, but the server also accepts other identifiers (MV-3). A new line from an empty form gets no terminals, but a copy gets them (NF-91). Nothing keeps the limits at the two ends equal (MV-56).
 
 | Area | What cimnemom does | NMM requirements (IDs) |
 |---|---|---|
@@ -165,7 +165,7 @@ Goal: Many users can prepare changes at the same time without an effect on share
 
 Goal: A user can prepare the input for power system studies from a stored model.
 
-The [scenarios](requirements/scenarios.md) operate. The [power flow](design/power-flow.md) also calculates the electrical nodes, but there is no function that calculates only these nodes. The bus-branch export, the data from time series and the cases are open. For the time series, the project owner agreed to a [concept](studies/time-series.md) with ten [steps](studies/time-series.md#steps). The first five need no database.
+The [studies](requirements/studies.md) operate. The [power flow](design/power-flow.md) also calculates the electrical nodes, but there is no function that calculates only these nodes. The bus-branch export, the data from time series and the cases are open. For the time series, the project owner agreed to a [concept](studies/time-series.md) with ten [steps](studies/time-series.md#steps). The first five need no database.
 
 The project owner also wants a function that generates a missing TP from EQ and SSH, if possible as a part of OpenCGMES. Before a design, we look at existing open-source code: the class `TopologyExport` of PowSyBl, and the topology processor of Sparlectra.
 
@@ -217,7 +217,7 @@ The sequence has three rules. A step first uses functions that the server alread
 | W1: Find data | Import and export files. Load and unload branches. Find an object by its name, type or identifier. Read its values with names, units and descriptions from the schema. Follow its links in the two directions, also in an old version. | Search in many large grids at the same time |
 | W2: Edit and save | Change, create and delete objects in forms that the schema supplies. See all changes before "Save", and undo them. See a warning if a change breaks a link. Solve conflicts. | The values of the two sides in the report of a conflict |
 | W3: Check | Start a check before "Save" or at any time. Go from a result to the object. Select rules and export the report. | – |
-| W4: Scenarios and administration | Make, compare and delete scenarios. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
+| W4: Studies and administration | Make, compare and delete studies. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
 | W5: Review and approval | Save changes into a branch. Compare the old values with the new values. Propose, comment, approve or reject the changes. | – |
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
 | W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. Make diagrams from the grid, and see voltages, loadings and flows. Add a local background to the map. | – |

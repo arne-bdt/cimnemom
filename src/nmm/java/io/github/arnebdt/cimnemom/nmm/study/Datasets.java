@@ -1,4 +1,4 @@
-package io.github.arnebdt.cimnemom.nmm.scenario;
+package io.github.arnebdt.cimnemom.nmm.study;
 
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;

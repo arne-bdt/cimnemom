@@ -446,15 +446,15 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~quality-gates~1]
-    // [utest->dsn~scenario-copy~5]
+    // [utest->dsn~study-copy~5]
     @Test
-    void aScenarioHasItsOwnGates() throws Exception {
+    void aStudyHasItsOwnGates() throws Exception {
         putShapes("mixed", MIXED);
         requireRules(gate("\"needs\":[\"SSH\"],", own("Name", "WARNING")));
         load(eq("bad1"), ssh(SSH1, 1, "5"), model(SSH2, "SteadyStateHypothesis", NORTH, T2, 2, "ssh 2", EQ));
         var source = entry(0);
         var name = "s" + UUID.randomUUID();
-        json(send("POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"2026-01-01T02:00:00Z\"}", "Content-Type", "application/json"));
+        json(send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"2026-01-01T02:00:00Z\"}", "Content-Type", "application/json"));
         validate("g", "&scenarioTime=" + T2);
         dataset = name;
         assertThat(entry(0)).isEqualTo(source);

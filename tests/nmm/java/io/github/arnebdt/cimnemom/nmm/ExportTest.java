@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Exports of a view for other databases, and of a complete scenario. */
+/** Exports of a view for other databases, and of a complete study. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
         "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ExportTest extends GridTestBase {
@@ -87,16 +87,16 @@ class ExportTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml/log", null).body()).doesNotContain("EXPORT");
     }
 
-    // The scenario
+    // The study
 
-    private void scenario() throws Exception {
+    private void study() throws Exception {
         loadNorth();
         load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh hour 2", EQ), model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "ssh hour 3", EQ));
-        makeScenario();
+        makeStudy();
     }
 
     private HttpResponse<byte[]> archive(String parameters) throws Exception {
-        var response = bytes("/scenario/cimxml" + parameters);
+        var response = bytes("/study/cimxml" + parameters);
         assertThat(response.statusCode()).as(new String(response.body(), StandardCharsets.UTF_8)).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Disposition")).contains("attachment; filename=\"" + dataset + ".cimxml.zip\"");
         return response;
@@ -127,11 +127,11 @@ class ExportTest extends GridTestBase {
         assertThat(hour(T3)).contains("ssh hour 3").doesNotContain("ssh hour 2");
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
-    void aScenarioBecomesAnArchiveOfFullModels() throws Exception {
-        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml", null), 404, "not_found");
-        scenario();
+    void aStudyBecomesAnArchiveOfFullModels() throws Exception {
+        assertProblem(send("GET", "/" + dataset + "/study/cimxml", null), 404, "not_found");
+        study();
         var archive = archive("");
         assertThat(archive.headers().firstValue("Cimnemom-Left-Out")).contains("0");
         var files = files(archive);
@@ -185,13 +185,13 @@ class ExportTest extends GridTestBase {
     // [utest->dsn~parallel-export~1]
     @Test
     void anErrorInOneFileGivesNoArchive() throws Exception {
-        scenario();
+        study();
         var insert = "INSERT { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.description> 'Netz'@de } } "
                 + "WHERE { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }";
         var changed = send("POST", "/" + dataset + "/update?scenarioTime=" + T3 + mas(NORTH), insert, "Content-Type", "application/sparql-update");
         assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
         for (var parameters : List.of("", "?difference=true")) {
-            var response = send("GET", "/" + dataset + "/scenario/cimxml" + parameters, null);
+            var response = send("GET", "/" + dataset + "/study/cimxml" + parameters, null);
             assertProblem(response, 400, "invalid");
             assertThat(response.body()).contains("language tags");
             assertThat(response.headers().firstValue("Content-Disposition")).isEmpty();
@@ -199,10 +199,10 @@ class ExportTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml/log", null).body()).contains("FAILED");
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
-    void theHoursOfAScenarioBecomeDifferenceModels() throws Exception {
-        scenario();
+    void theHoursOfAStudyBecomeDifferenceModels() throws Exception {
+        study();
         var archive = archive("?difference=true");
         var files = files(archive);
         assertThat(files).hasSize(7).containsKeys(EQ, id('b'), SSH1, TP, SV).doesNotContainKeys(SSH2, SSH3);
@@ -222,10 +222,10 @@ class ExportTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&scenarioTime=" + T2 + mas(NORTH), null).body()).contains("urn:uuid:" + second.getKey());
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
     void aBlankNodeNeedsAFullModel() throws Exception {
-        scenario();
+        study();
         var insert = "INSERT { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#Location.mainAddress> [ a <http://iec.ch/TC57/CIM100#StreetAddress> ] } } "
                 + "WHERE { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }";
         var changed = send("POST", "/" + dataset + "/update?scenarioTime=" + T2 + mas(NORTH), insert, "Content-Type", "application/sparql-update");
@@ -252,7 +252,7 @@ class ExportTest extends GridTestBase {
         return "Supersedes rdf:resource=\"urn:uuid:" + id + "\"";
     }
 
-    /** The content of each stored graph of the scenario. */
+    /** The content of each stored graph of the study. */
     private Map<String, Graph> content(String... keys) throws Exception {
         var result = new LinkedHashMap<String, Graph>();
         for (var key : keys) {
@@ -264,12 +264,12 @@ class ExportTest extends GridTestBase {
         return result;
     }
 
-    /** Import each form of the scenario into an empty dataset, and compare the data. */
+    /** Import each form of the study into an empty dataset, and compare the data. */
     private void assertSameAfterImport(String... keys) throws Exception {
-        var scenario = dataset;
+        var study = dataset;
         var expected = content(keys);
         for (var form : List.of("", CHAIN, FIRST)) {
-            dataset = scenario;
+            dataset = study;
             var archive = archive(form).body();
             dataset = "copy-" + UUID.randomUUID();
             assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
@@ -277,22 +277,22 @@ class ExportTest extends GridTestBase {
             assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
             content(keys).forEach((key, graph) -> assertThat(graph.isIsomorphicWith(expected.get(key))).as(form + " " + key).isTrue());
         }
-        dataset = scenario;
+        dataset = study;
     }
 
-    private void makeScenario() throws Exception {
+    private void makeStudy() throws Exception {
         assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
                 "Content-Type", "application/json").statusCode()).isEqualTo(201);
-        var name = "scenario-" + UUID.randomUUID();
-        var created = send("POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\"," + DAY + "}", "Content-Type", "application/json");
+        var name = "study-" + UUID.randomUUID();
+        var created = send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\"," + DAY + "}", "Content-Type", "application/json");
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         dataset = name;
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
     void eachDifferenceCanStartFromTheFirstTime() throws Exception {
-        scenario();
+        study();
         var files = files(archive(FIRST));
         assertThat(files).hasSize(7).containsKeys(EQ, id('b'), SSH1, TP, SV).doesNotContainKeys(SSH2, SSH3);
         assertThat(files.values().stream().filter(file -> file.contains("dm:DifferenceModel"))).hasSize(2);
@@ -325,7 +325,7 @@ class ExportTest extends GridTestBase {
         loadIntoNewDataset(archive);
         // An export of the copy keeps the identifiers of the difference models, and the chain in the copy gets its own model.
         assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&scenarioTime=" + T3 + mas(NORTH), null).body()).contains("urn:uuid:" + third);
-        makeScenario();
+        makeStudy();
         assertThat(files(archive(FIRST)).keySet()).contains(SSH1, second, third);
         assertThat(files(archive(CHAIN)).keySet()).contains(SSH1, second).doesNotContain(third, inChain);
     }
@@ -351,11 +351,11 @@ class ExportTest extends GridTestBase {
     }
 
     // [utest->dsn~difference-model-import~10]
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @ParameterizedTest
     @ValueSource(strings = {"", T1, T2, T3})
     void aReceiverCanImportANewerArchiveInEachForm(String edited) throws Exception {
-        scenario();
+        study();
         var before = allForms();
         if (!edited.isEmpty()) {
             rename(edited, "changed");
@@ -377,7 +377,7 @@ class ExportTest extends GridTestBase {
     // [utest->dsn~difference-model-import~10]
     @Test
     void aNewerArchiveReplacesAnEditOfTheReceiver() throws Exception {
-        scenario();
+        study();
         var before = allForms();
         rename(T2, "from the sender");
         var after = allForms();
@@ -394,7 +394,7 @@ class ExportTest extends GridTestBase {
     // [utest->dsn~difference-model-import~10]
     @Test
     void twoDifferencesFromADifferentTimeNeedDifferentVersions() throws Exception {
-        scenario();
+        study();
         var files = files(archive(FIRST));
         var id = fileWith(files, ">ssh hour 2<");
         var second = files.get(id);
@@ -418,11 +418,11 @@ class ExportTest extends GridTestBase {
     @ParameterizedTest
     @ValueSource(strings = {CHAIN, FIRST})
     void aUsualDifferenceDoesNotStartFromAModelOfASeries(String form) throws Exception {
-        scenario();
+        study();
         var full = archive("").body();
         var series = archive(form).body();
         var log = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/cimxml/log", null).body()).get(0).get("id").asString();
-        var scenario = dataset;
+        var study = dataset;
         rename(T3, "changed");
         var hour = "/cimxml?difference=true&graph=cgmes:model:SSH&scenarioTime=" + T3 + mas(NORTH);
         var usual = textOf(bytes(hour).body());
@@ -433,7 +433,7 @@ class ExportTest extends GridTestBase {
         load(usual);
         assertThat(hour(T3)).contains("changed");
         // A receiver of the archive names the exchange.
-        dataset = scenario;
+        dataset = study;
         var named = textOf(bytes(hour + "&exchange=" + log).body());
         assertThat(named).contains("dm:DifferenceModel", "Model.version>3<").doesNotContain(supersedes(SSH3));
         newDataset();
@@ -442,15 +442,15 @@ class ExportTest extends GridTestBase {
         assertThat(hour(T3)).contains("changed");
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
     void theStartOfADifferenceMustBeCorrect() throws Exception {
-        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?from=first", null), 400, "invalid");
-        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?difference=false&from=previous", null), 400, "invalid");
-        assertProblem(send("GET", "/" + dataset + "/scenario/cimxml?difference=true&from=last", null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/study/cimxml?from=first", null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/study/cimxml?difference=false&from=previous", null), 400, "invalid");
+        assertProblem(send("GET", "/" + dataset + "/study/cimxml?difference=true&from=last", null), 400, "invalid");
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
     void anAuthorityCanStartLaterAndMissHours() throws Exception {
         var t4 = "2026-01-01T03:30:00Z";
@@ -459,7 +459,7 @@ class ExportTest extends GridTestBase {
         load(model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "north 3", EQ), model(id('6'), "SteadyStateHypothesis", NORTH, t4, 1, "north 4", EQ),
                 model(id('a'), "CoreEquipment", SOUTH, T2, 1, "south eq"), model(id('7'), "SteadyStateHypothesis", SOUTH, T2, 1, "south 2", id('a')),
                 model(id('8'), "SteadyStateHypothesis", SOUTH, T3, 1, "south 3", id('a')), model(id('9'), "SteadyStateHypothesis", SOUTH, t4, 1, "south 4", id('a')));
-        makeScenario();
+        makeStudy();
         var files = files(archive(FIRST));
         assertThat(files).containsKeys(SSH1, id('7'));
         assertThat(files.get(id('7'))).contains("md:FullModel");
@@ -481,13 +481,13 @@ class ExportTest extends GridTestBase {
         return CimXmlTest.dataset(id, "SSH", name).replace("http://example.org/border", NORTH).replace("2026-01-01T00:00:00Z", time);
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
     void eachFormOfTheHeaderHasItsOwnFirstModel() throws Exception {
         var t4 = "2026-01-01T03:30:00Z";
         loadNorth();
         load(dataset(SSH2, T2, "ssh hour 2"), model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "ssh hour 3", EQ), dataset(id('6'), t4, "ssh hour 4"));
-        makeScenario();
+        makeStudy();
         var files = files(archive(FIRST));
         fileWith(files, "dm:DifferenceModel", ">ssh hour 3<", ">ssh 1<", supersedes(SSH1));
         fileWith(files, "dcatcim:DifferenceSet", ">ssh hour 4<", ">ssh hour 2<", "previousVersion rdf:resource=\"urn:uuid:" + SSH2);
@@ -560,10 +560,10 @@ class ExportTest extends GridTestBase {
         assertThat(profiles("2034-01-01T00:30:00Z")).containsExactlyInAnyOrder("EQ", "SSH");
     }
 
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
     void oldResultsAreNotInTheArchive() throws Exception {
-        scenario();
+        study();
         var update = "DELETE { GRAPH <cgmes:model:SSH> { ?s ?p 'ssh 1' } } INSERT { GRAPH <cgmes:model:SSH> { ?s ?p 'new' } } WHERE { GRAPH <cgmes:model:SSH> { ?s ?p 'ssh 1' } }";
         assertThat(send("POST", "/" + dataset + "/update?scenarioTime=" + T1 + mas(NORTH), update, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
         var archive = archive("");

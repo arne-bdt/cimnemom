@@ -401,7 +401,7 @@ public class StoreClient {
             return get(path(dataset, "/version/contains?commit=" + commit + "&id=" + older), Contains.class).contains();
         } catch (StoreException e) {
             if (e.status() == HttpStatus.NOT_FOUND.value()) {
-                // For example, a link in a scenario can refer to a commit of the source.
+                // For example, a link in a study can refer to a commit of the source.
                 return false;
             }
             throw e;

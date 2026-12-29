@@ -146,7 +146,7 @@ Each commit in the history and the page of a commit have the button "Undo". It o
 
 **Special commits:** "Save" and a merge make one commit, thus one undo cancels all that they brought into the branch. For a merge, the page also tells the consequence: a later merge of the same branch does not bring these changes back. For this, the user undoes the undo. An undo of an import brings back the data and the version of the model before it.
 
-**In a scenario,** all of this is the same. The branches of a scenario are not protected. The start of a scenario has no undo.
+**In a study,** all of this is the same. The branches of a study are not protected. The start of a study has no undo.
 
 **During an edit,** the undo of a saved commit becomes a new step in the unsaved changes. The user saves it later with the other changes. The connection of the two commits stays, because "Save" also stores the steps.
 
@@ -215,4 +215,4 @@ These functions are not there:
 - A function to bring back a deleted step.
 - The summary for commits from before this function. They keep the number of the statements.
 - An export of the table as a CSV file.
-- The same table on the pages "Compare" and "Compare scenarios". They compare two states and not the steps of the work.
+- The same table on the pages "Compare" and "Compare studies". They compare two states and not the steps of the work.

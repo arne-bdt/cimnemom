@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'vitest'
 import { readClasses } from '@cimnemom/cim'
 import * as access from '../../src/ui/lib/access.js'
 import * as edit from '../../src/ui/lib/edit.js'
-import { describeFile, exportPath, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
+import { describeFile, exportPath, studyPath, viewPath } from '../../src/ui/lib/files.js'
 import { inputsOf, internalInputsOf, otherTimesOf } from '../../src/ui/lib/parts.js'
 
 const ALL = ['CREATE', 'READ', 'UPDATE', 'DELETE']
@@ -34,7 +34,7 @@ test('an export contains internal profiles only after a selection', () => {
   const context = new URLSearchParams({ mas: 'a' })
   expect(exportPath('/g', context, false, [], '', '', ['OP', 'TS'])).toBe('/g/cimxml?mas=a&internal=OP&internal=TS')
   expect(viewPath('/g', context, 'jelly', ['OP'])).toBe('/g/context/data?mas=a&format=jelly&internal=OP')
-  expect(scenarioPath('s', {}, 'full', ['OP'])).toBe('/s/scenario/cimxml?internal=OP')
+  expect(studyPath('s', {}, 'full', ['OP'])).toBe('/s/study/cimxml?internal=OP')
   expect(describeFile({ name: 'a.zip', content: { size: 1 }, leftOut: 2, internal: ['OP'] })).toBe('a.zip, 1 kB. 2 models are not in the file: outside the period, or not in agreement with the other data. The file does not contain the internal profile OP.')
 })
 

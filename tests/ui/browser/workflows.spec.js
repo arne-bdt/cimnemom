@@ -15,13 +15,13 @@ function start(page) {
 
 // [utest->dsn~ui-workflows~1]
 // [utest->dsn~ui-workflow-runs~1]
-// [utest->dsn~ui-scenario-workflow~1]
-test('a user can examine master data and prepare a scenario with workflows', async ({ page, browserName }) => {
+// [utest->dsn~ui-study-workflow~1]
+test('a user can examine master data and prepare a study with workflows', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(240_000)
   const { problems, table, button, heading, area, row } = start(page)
   const dataset = `workflow-${browserName}-${Date.now()}`
-  const scenario = `${dataset}-s`
+  const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
   const setResistance = (value) => send('POST', `/${dataset}/update?mas=${encodeURIComponent('http://svedala.sd/CGMES')}`, `PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH ?g { ?l cim:ACLineSegment.r ${value} } }
     WHERE { { SELECT ?g ?l ?r { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } ORDER BY ?l LIMIT 1 } }`, 'application/sparql-update')
@@ -46,7 +46,7 @@ test('a user can examine master data and prepare a scenario with workflows', asy
   })
   await test.step('add the examples that the page offers', async () => {
     const files = []
-    for (const name of ['Example for master data', 'Example for scenarios']) {
+    for (const name of ['Example for master data', 'Example for studies']) {
       const [download] = await Promise.all([page.waitForEvent('download'), button(name).click()])
       files.push(json(download.suggestedFilename(), readFileSync(await download.path(), 'utf8')))
     }
@@ -56,15 +56,15 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     // The other type is only a part of the management of the definitions.
     await expect(table('Workflows for master data').getByRole('row')).toHaveCount(2)
     await expect(table('Workflows for master data')).toContainText('Examine the master data')
-    await expect(table('Workflows for scenarios')).toContainText('not in this dataset')
+    await expect(table('Workflows for studies')).toContainText('not in this dataset')
     await page.locator('#workflow-files').setInputFiles(files[0])
     await expect(page.getByRole('dialog', { name: 'Replace this workflow?' })).toContainText('check-master-data')
     await button('Replace').click()
     await expect(page.locator('.bx--inline-notification--success')).toHaveCount(1)
   })
-  await test.step('a workflow for scenarios does not start in master data', async () => {
-    await table('Workflows for scenarios').getByRole('link').click()
-    await expect(page.getByText('This workflow is for scenarios.')).toBeVisible()
+  await test.step('a workflow for studies does not start in master data', async () => {
+    await table('Workflows for studies').getByRole('link').click()
+    await expect(page.getByText('This workflow is for studies.')).toBeVisible()
     await expect(button('Start the workflow')).toHaveCount(0)
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText('Rules for the power flow')
     await page.getByRole('link', { name: 'All workflows' }).click()
@@ -95,34 +95,34 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await expect(table('History')).toContainText('Rules of the profiles: The master data has errors')
     await expect(table('History')).toContainText('Continued')
   })
-  await test.step('the form for a scenario shows only after the list above it', async () => {
-    for (const slow of [/\/scenario$/, /\/workflows(\?|$)/]) {
+  await test.step('the form for a study shows only after the list above it', async () => {
+    for (const slow of [/\/study$/, /\/workflows(\?|$)/]) {
       let release
       const gate = new Promise((resolve) => { release = resolve })
       const isAsked = page.waitForRequest(slow)
       await page.route(slow, async (route) => { await gate; await route.continue() })
-      await page.goto(`/?dataset=${dataset}&view=scenarios`)
+      await page.goto(`/?dataset=${dataset}&view=studies`)
       await isAsked
-      await expect(heading('Scenarios')).toBeVisible()
-      await expect(page.getByRole('heading', { name: `New scenario from ${dataset}` })).toBeVisible()
-      await expect(button('Make the scenario')).toHaveCount(0)
+      await expect(heading('Studies')).toBeVisible()
+      await expect(page.getByRole('heading', { name: `New study from ${dataset}` })).toBeVisible()
+      await expect(button('Make the study')).toHaveCount(0)
       release()
-      await expect(button('Make the scenario')).toBeVisible()
+      await expect(button('Make the study')).toBeVisible()
       await expect(table('Datasets')).toBeVisible()
       await page.unroute(slow)
     }
   })
-  await test.step('make a scenario with a workflow', async () => {
-    await area('Scenarios')
+  await test.step('make a study with a workflow', async () => {
+    await area('Studies')
     // The source has only one workflow for this. Thus the page selects it.
-    await expect(page.getByLabel('After the copy')).toHaveValue('prepare-scenario')
-    await page.getByLabel('Name of the scenario').fill(scenario)
+    await expect(page.getByLabel('After the copy')).toHaveValue('prepare-study')
+    await page.getByLabel('Name of the study').fill(study)
     await expect(page.getByText('Missing: Authority of the result.')).toBeVisible()
-    await expect(button('Make the scenario')).toBeDisabled()
+    await expect(button('Make the study')).toBeDisabled()
     await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
-    await button('Make the scenario').click()
-    await expect(heading('Prepare a scenario for the power flow')).toBeVisible()
-    await expect(page.locator('.facts')).toContainText('successful: Scenario complete', { timeout: 180_000 })
+    await button('Make the study').click()
+    await expect(heading('Prepare a study for the power flow')).toBeVisible()
+    await expect(page.locator('.facts')).toContainText('successful: Study complete', { timeout: 180_000 })
     await expect(page.locator('.facts')).toContainText('Authority of the result')
     await expect(page.locator('.facts')).toContainText('svedala.sd/CGMES')
     await expect(row('Steps', 'Copy of the data')).toContainText('Master data copied')
@@ -131,27 +131,27 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await page.getByRole('link', { name: 'Show the calculation of Power flow' }).click()
     await expect(page.getByText('The power flow has a solution.')).toBeVisible()
   })
-  await test.step('correct an input after a failure with a new run in the same scenario', async () => {
-    const answer = await page.request.post(`/${scenario}/runs`, { data: { workflow: 'prepare-scenario', inputs: { authority: 'http://wrong.example' } } })
+  await test.step('correct an input after a failure with a new run in the same study', async () => {
+    const answer = await page.request.post(`/${study}/runs`, { data: { workflow: 'prepare-study', inputs: { authority: 'http://wrong.example' } } })
     const { id } = await answer.json()
-    await page.goto(`/?dataset=${scenario}&view=run&run=${id}`)
-    await expect(page.locator('.facts')).toContainText('failed: Scenario not complete', { timeout: 180_000 })
+    await page.goto(`/?dataset=${study}&view=run&run=${id}`)
+    await expect(page.locator('.facts')).toContainText('failed: Study not complete', { timeout: 180_000 })
     await page.getByRole('link', { name: 'Start a new run with different inputs' }).click()
     // The form contains the old input, and the user corrects it.
     await expect(page.getByLabel('Authority of the result')).toHaveValue('http://wrong.example')
     await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
     await button('Start the workflow').click()
-    await expect(page.locator('.facts')).toContainText('successful: Scenario complete', { timeout: 180_000 })
+    await expect(page.locator('.facts')).toContainText('successful: Study complete', { timeout: 180_000 })
     await expect(row('Steps', 'Copy of the data')).toContainText('Master data copied')
   })
-  await test.step('see only the workflows for scenarios there', async () => {
+  await test.step('see only the workflows for studies there', async () => {
     await area('Workflows')
-    await expect(page.getByText('This dataset is a scenario.')).toBeVisible()
-    await expect(table('Workflows for scenarios').getByRole('row')).toHaveCount(2)
-    await expect(table('Workflows for scenarios')).toContainText('by a user, with a new scenario')
+    await expect(page.getByText('This dataset is a study.')).toBeVisible()
+    await expect(table('Workflows for studies').getByRole('row')).toHaveCount(2)
+    await expect(table('Workflows for studies')).toContainText('by a user, with a new study')
     await expect(table('Workflows for master data')).toBeHidden()
     await page.getByRole('link', { name: 'All runs' }).click()
-    await page.locator('#runs-dataset').selectOption(scenario)
+    await page.locator('#runs-dataset').selectOption(study)
     await expect(table('Runs').getByRole('row')).toHaveCount(4)
     await expect(table('Runs')).toContainText('3 of 3')
     await page.getByLabel('Status', { exact: true }).selectOption('STOPPED')
@@ -162,7 +162,7 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await page.route(/\/session(\?|$)/, (route) => route.fulfill({ json: { ...session, rights: ['READ', 'EDIT'] } }))
     await page.goto(`/?dataset=${dataset}&view=workflows`)
     await expect(table('Workflows for master data').getByRole('row')).toHaveCount(2)
-    await expect(page.getByText('1 workflow for scenarios')).toHaveCount(0)
+    await expect(page.getByText('1 workflow for studies')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Definitions' })).toHaveCount(0)
     await table('Workflows for master data').getByRole('link').click()
     await expect(button('Start the workflow')).toBeVisible()
@@ -176,17 +176,17 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await expect(page.getByText('This dataset has no workflows for master data.')).toBeVisible()
   })
   expect(problems).toEqual([])
-  for (const name of [scenario, dataset]) await page.request.delete(`/datasets/${name}`)
+  for (const name of [study, dataset]) await page.request.delete(`/datasets/${name}`)
 })
 
 // [utest->dsn~ui-workflow-runs~1]
-// [utest->dsn~ui-scenario-workflow~1]
+// [utest->dsn~ui-study-workflow~1]
 test('a user can cancel a run and sees when the service does not answer', async ({ page, browserName }) => {
   const { problems, table, button } = start(page)
   const dataset = `running-${browserName}-${Date.now()}`
   expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
   const step = (id, title, task, status, after, more) => ({ id, title, task, status, after, attempt: 1, failures: 0, interruptions: 0, round: 0, ...more })
-  const base = { id: '10000000-0000-4000-8000-000000000001', workflow: 'prepare', title: 'Prepare a scenario', appliesTo: 'SCENARIO', dataset, branch: 'main', source: 'grid', status: 'RUNNING', created: '2026-01-01T09:30:00Z', started: '2026-01-01T09:30:01Z', deadline: '2026-01-02T09:30:00Z', done: 1, total: 2, current: ['Power flow'] }
+  const base = { id: '10000000-0000-4000-8000-000000000001', workflow: 'prepare', title: 'Prepare a study', appliesTo: 'STUDY', dataset, branch: 'main', source: 'grid', status: 'RUNNING', created: '2026-01-01T09:30:00Z', started: '2026-01-01T09:30:01Z', deadline: '2026-01-02T09:30:00Z', done: 1, total: 2, current: ['Power flow'] }
   const other = { ...base, id: '10000000-0000-4000-8000-000000000002', title: 'Older run', status: 'FAILED', reason: 'Rules: The data does not agree with the rule set profiles.', ended: '2026-01-01T09:31:01Z', current: [] }
   let run = { ...base, inputs: {}, history: [{ number: 1, type: 'RUN_CREATED', at: base.created }], steps: [step('copy', 'Copy', 'service/COPY', 'DONE', [], { started: base.started, ended: '2026-01-01T09:30:04Z' }),
     step('flow', 'Power flow', 'powsybl/POWER_FLOW', 'RUNNING', ['copy'], { started: '2026-01-01T09:30:04Z', progress: 'Calculation of 672 scenario times' })] }
@@ -200,19 +200,19 @@ test('a user can cancel a run and sees when the service does not answer', async 
     return answer(route, run)
   })
   await page.goto(`/?dataset=${dataset}&view=datasets`)
-  await expect(page.getByText('The workflow "Prepare a scenario" changes the data of this scenario now (Power flow).')).toBeVisible()
+  await expect(page.getByText('The workflow "Prepare a study" changes the data of this study now (Power flow).')).toBeVisible()
   await page.goto(`/?dataset=${dataset}&view=runs`)
   // The open run comes first, also if the other one is newer.
-  await expect(table('Runs').getByRole('rowheader').first()).toContainText('Prepare a scenario')
+  await expect(table('Runs').getByRole('rowheader').first()).toContainText('Prepare a study')
   await expect(table('Runs').getByRole('row').nth(2)).toContainText('failed: Rules: The data does not agree with the rule set profiles.')
   await page.setViewportSize({ width: 320, height: 640 })
   const box = await table('Runs').boundingBox()
   expect(box.x + box.width).toBeLessThanOrEqual(320)
   await page.setViewportSize({ width: 1280, height: 720 })
-  await table('Runs').getByRole('link', { name: /^Prepare a scenario/ }).click()
+  await table('Runs').getByRole('link', { name: /^Prepare a study/ }).click()
   // On the page of the run, the notice about the same run is not necessary.
   await expect(page.getByText('Calculation of 672 scenario times')).toBeVisible()
-  await expect(page.getByText('changes the data of this scenario now')).toHaveCount(0)
+  await expect(page.getByText('changes the data of this study now')).toHaveCount(0)
   isAway = true
   await expect(page.getByText(/The service does not answer.*The page shows the state of/)).toBeVisible()
   await expect(table('Steps')).toContainText('Calculation of 672 scenario times')
@@ -220,7 +220,7 @@ test('a user can cancel a run and sees when the service does not answer', async 
   await expect(page.getByText(/The page shows the state of/)).toHaveCount(0)
   await button('Cancel the run …').click()
   const dialog = page.getByRole('dialog', { name: 'Cancel this run?' })
-  await expect(dialog).toContainText(`Prepare a scenario for ${dataset}`)
+  await expect(dialog).toContainText(`Prepare a study for ${dataset}`)
   await dialog.getByRole('button', { name: 'Cancel the run', exact: true }).click()
   await expect(page.locator('.facts')).toContainText('stopped')
   await expect(page.getByRole('status').filter({ hasText: /^Run: stopped/ })).toHaveCount(1)

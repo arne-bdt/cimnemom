@@ -303,8 +303,8 @@ describe('the undo of a saved commit', () => {
   it('is not possible for each commit', () => {
     expect(undo.reasonAgainst(saved, '')).toBe('')
     expect(undo.reasonAgainst(saved, 'branch=temporary-1')).toBe('')
-    const reasons = [undo.reasonAgainst({ ...saved, parents: [] }, ''), undo.reasonAgainst({ ...saved, graphs: ['cgmes:scenario'] }, ''), undo.reasonAgainst({ ...saved, additions: undefined }, ''), undo.reasonAgainst(saved, 'tag=v1'), undo.reasonAgainst(saved, 'branch=work', false)]
-    expect(reasons.map((reason) => reason.split('.')[0])).toEqual(['This is the first commit', 'This commit contains the start of the scenario', 'The commit contains data that you cannot see', 'You see a fixed version', 'The branch work does not contain this commit'])
+    const reasons = [undo.reasonAgainst({ ...saved, parents: [] }, ''), undo.reasonAgainst({ ...saved, graphs: ['cgmes:study'] }, ''), undo.reasonAgainst({ ...saved, additions: undefined }, ''), undo.reasonAgainst(saved, 'tag=v1'), undo.reasonAgainst(saved, 'branch=work', false)]
+    expect(reasons.map((reason) => reason.split('.')[0])).toEqual(['This is the first commit', 'This commit contains the start of the study', 'The commit contains data that you cannot see', 'You see a fixed version', 'The branch work does not contain this commit'])
     setSession({ rights: ['READ'], protectedBranches: [], grants: [] })
     expect(undo.reasonAgainst(saved, '')).toContain('right')
   })

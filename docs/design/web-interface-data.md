@@ -329,9 +329,9 @@ Needs: impl, utest
 
 Status: approved
 
-On the page "Import and export", the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the [number of this exchange](model-exchange.md#receivers-of-exports). If the receiver has all data, the page tells it, and this is not an error. On the page with the scenarios, each scenario has a button that opens a dialog for its archive. The dialog tells which version the archive contains, and the user selects one of the three [forms of the models](scenarios.md#archive-of-a-scenario). One sentence for each form tells the size of the file and the effect of a lost hour. The first selection is "Only full models". Before the export, the page warns if data of the context is left out or missing, with a link to the reasons. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
+On the page "Import and export", the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the [number of this exchange](model-exchange.md#receivers-of-exports). If the receiver has all data, the page tells it, and this is not an error. On the page with the studies, each study has a button that opens a dialog for its archive. The dialog tells which version the archive contains, and the user selects one of the three [forms of the models](studies.md#archive-of-a-study). One sentence for each form tells the size of the file and the effect of a lost hour. The first selection is "Only full models". Before the export, the page warns if data of the context is left out or missing, with a link to the reasons. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
 
-The page and the dialog name the [internal profiles](login.md#internal-profiles) that the file does not contain. The user can include each of them. After an export, no internal profile is selected. The dialog for a scenario shows all internal profiles, because it does not know the data of the scenario. After the export, the page tells which internal profiles the server left out.
+The page and the dialog name the [internal profiles](login.md#internal-profiles) that the file does not contain. The user can include each of them. After an export, no internal profile is selected. The dialog for a study shows all internal profiles, because it does not know the data of the study. After the export, the page tells which internal profiles the server left out.
 
 Covers:
 - `req~ui-export~2`
@@ -343,7 +343,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Compare" has two parts: one for versions and times, and one for [scenarios](scenarios.md). The first part shows the [differences](contexts.md#differences-between-two-contexts) between the selected data and a second state. The user selects the version, the scenario time and the authority of the second state. The versions also contain the results of the user's calculations.
+The page "Compare" has two parts: one for versions and times, and one for [studies](studies.md). The first part shows the [differences](contexts.md#differences-between-two-contexts) between the selected data and a second state. The user selects the version, the scenario time and the authority of the second state. The versions also contain the results of the user's calculations.
 
 Without a selection, the second state is the scenario time before the selected one. For a different version, it is the same time.
 

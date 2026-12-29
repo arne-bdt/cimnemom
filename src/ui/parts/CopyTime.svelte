@@ -3,7 +3,7 @@
   import { internalOf, mayChangeProfile, whoChangesProfile } from '../lib/access.js'
   import { copyTime, keepGrid, problemOfBranch, problemOfCopy } from '../lib/copies.js'
   import * as model from '../lib/model.js'
-  import { toLocal, toUtc } from '../lib/scenarios.js'
+  import { toLocal, toUtc } from '../lib/studies.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import Problem from './Problem.svelte'

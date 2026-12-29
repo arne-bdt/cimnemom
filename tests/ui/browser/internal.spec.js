@@ -54,21 +54,21 @@ test('internal data stays in the system until a user selects it', async ({ page,
     await page.getByText(`Include ${PROFILE}`, { exact: true }).click()
     expect(await text()).toContain('7.77')
   })
-  await test.step('the archive of a scenario leaves it out', async () => {
-    const scenario = `${dataset}-s`
-    await send('POST', `/${dataset}/scenarios`, JSON.stringify({ name: scenario, start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' }), 'application/json')
-    await page.goto(`/?view=scenarios&dataset=${dataset}`)
-    await button(`Export ${scenario}`).click()
-    const dialog = page.getByRole('dialog', { name: `Export ${scenario}` })
+  await test.step('the archive of a study leaves it out', async () => {
+    const study = `${dataset}-s`
+    await send('POST', `/${dataset}/studies`, JSON.stringify({ name: study, start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' }), 'application/json')
+    await page.goto(`/?view=studies&dataset=${dataset}`)
+    await button(`Export ${study}`).click()
+    const dialog = page.getByRole('dialog', { name: `Export ${study}` })
     await expect(dialog).toContainText(`The file does not contain the internal profile ${PROFILE}.`)
-    const file = await saved(() => dialog.getByRole('button', { name: 'Export the scenario' }).click())
+    const file = await saved(() => dialog.getByRole('button', { name: 'Export the study' }).click())
     expect(file.content.toString('latin1')).toContain('_EQ_')
     expect(file.content.toString('latin1')).not.toContain(`_${PROFILE}_`)
     await expect(success()).toContainText(`internal profile ${PROFILE}`)
-    const all = await page.request.get(`/${scenario}/scenario/cimxml?internal=${PROFILE}`)
+    const all = await page.request.get(`/${study}/study/cimxml?internal=${PROFILE}`)
     expect((await all.body()).toString('latin1')).toContain(`_${PROFILE}_`)
     expect(all.headers()[HEADER]).toBeUndefined()
-    await page.request.delete(`/datasets/${scenario}`)
+    await page.request.delete(`/datasets/${study}`)
   })
   await test.step('a table tells that it contains internal data', async () => {
     await page.goto(`/?view=table&dataset=${dataset}&type=${encodeURIComponent('http://iec.ch/TC57/CIM100#ACLineSegment')}`)

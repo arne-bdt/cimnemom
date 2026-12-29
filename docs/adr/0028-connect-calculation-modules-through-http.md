@@ -10,7 +10,7 @@ Accepted. The [design](../design/power-flow.md) contains the parts that exist.
 
 External modules calculate the power flow. The first one uses PowSyBl. The project owner also plans modules for Sparlectra and Power Grid Model. PowSyBl uses Java, Sparlectra uses Julia, and Power Grid Model uses C++ and Python.
 
-A user can select a different module for each dataset, and compare the results of two modules. The user must also see and change the parameters of each module. In a scenario, the user selects one time, some times or all times, and the calculations operate at the same time.
+A user can select a different module for each dataset, and compare the results of two modules. The user must also see and change the parameters of each module. In a study, the user selects one time, some times or all times, and the calculations operate at the same time.
 
 The exchange must be quick. PowSyBl reads CGMES files with SPARQL in its own memory, and it writes its results only as XML.
 

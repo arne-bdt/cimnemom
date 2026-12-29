@@ -15,8 +15,8 @@ const OBJECTS = 1000
 const GRAPHS = 100
 export const NO_OTHERS = { isStudy: false, graphs: [], values: 0, times: 0, profiles: [], data: [], hasResults: false, locked: [] }
 
-/** Only a study has values for each time that belong to one state of the grid. The service calls such a dataset a scenario. */
-const isStudy = (session) => session?.content === 'SCENARIO'
+/** Only a study has values for each time that belong to one state of the grid. */
+const isStudy = (session) => session?.content === 'STUDY'
 
 // [impl->dsn~ui-study-deletion~2]
 /**

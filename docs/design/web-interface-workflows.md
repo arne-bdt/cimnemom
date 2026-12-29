@@ -9,11 +9,11 @@ Status: approved
 
 The menu entry "Workflows" has two pages: "Workflows of the dataset" and "All runs".
 
-The first page lists the workflows for the type of the dataset, with their steps. Thus a user of master data sees no workflow for a scenario, and the opposite. The page of a workflow shows its steps in a table. The column "After" names the steps before each step. "Start" is a form with the inputs. If the dataset has more than one branch, the user also selects the branch. For an input that is the authority of a result, the page offers the authorities of the data.
+The first page lists the workflows for the type of the dataset, with their steps. Thus a user of master data sees no workflow for a study, and the opposite. The page of a workflow shows its steps in a table. The column "After" names the steps before each step. "Start" is a form with the inputs. If the dataset has more than one branch, the user also selects the branch. For an input that is the authority of a result, the page offers the authorities of the data.
 
 If the service gives no answer to a start, a second try uses the same `key`. Thus there is only one run.
 
-A user with the right "Configure" can add or replace definitions from JSON files, save them as files, and delete them. Before the page replaces a definition, it asks. If the service rejects a file, the page shows all problems in a table with the step and the text. The page also offers the two [examples](../../src/ui/examples). Only this user also sees a list of the workflows for the other type, because a new scenario gets them from the master data. They have no start there, and a text tells the reason.
+A user with the right "Configure" can add or replace definitions from JSON files, save them as files, and delete them. Before the page replaces a definition, it asks. If the service rejects a file, the page shows all problems in a table with the step and the text. The page also offers the two [examples](../../src/ui/examples). Only this user also sees a list of the workflows for the other type, because a new study gets them from the master data. They have no start there, and a text tells the reason.
 
 A diagram and an editor [follow later](../studies/workflows-and-modules.md#steps).
 
@@ -33,7 +33,7 @@ With a login, the page of a workflow has the section "Permissions of the workflo
 - The table of the missing permissions, with the step and a text. The column "Necessary" distinguishes the permissions that only some grids need.
 - The state of the approval. A user with the right "Grant" has the button "Approve this definition", and a link to the page [Permissions](web-interface.md#permissions-page). The link fills in the workflow and the dataset.
 
-If a necessary permission or the approval is missing, the page shows the reason in the place of the start form. The form for a new scenario then shows the reason, and it cannot start. Before the page replaces a definition with an approval, it tells that the new version needs a new one.
+If a necessary permission or the approval is missing, the page shows the reason in the place of the start form. The form for a new study then shows the reason, and it cannot start. Before the page replaces a definition with an approval, it tells that the new version needs a new one.
 
 Covers:
 - `req~ui-workflow-rights~1`
@@ -49,7 +49,7 @@ Status: approved
 
 The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. If a step waits, the row shows the text of the service or the time of the next attempt. The links go to the commit, to the reports of the examined commit, or to the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
 
-After a failure or a cancel, "Continue" starts the open steps. A complete step also has "Do again", except for the copy. This is also possible after a successful run. The page first shows the steps that then start again. It also tells that the inputs stay the same. If the run failed and its data exists, a link opens the start form of the same workflow with the old inputs. Thus a user can correct an incorrect input without a new scenario.
+After a failure or a cancel, "Continue" starts the open steps. A complete step also has "Do again", except for the copy. This is also possible after a successful run. The page first shows the steps that then start again. It also tells that the inputs stay the same. If the run failed and its data exists, a link opens the start form of the same workflow with the old inputs. Thus a user can correct an incorrect input without a new study.
 
 The page asks for the run each 2 seconds until it does not change, and only while the window is visible. It does not use the long request of the service, because the progress of a step makes no entry in the history. If the service does not answer, the page keeps the last state, tells its time, and tries again. A live region tells each new status to a screen reader.
 
@@ -58,16 +58,16 @@ Covers:
 
 Needs: impl, utest
 
-### Workflow on the Page for Scenarios
-`dsn~ui-scenario-workflow~1`
+### Workflow on the Page for Studies
+`dsn~ui-study-workflow~1`
 
 Status: approved
 
-The form for a new scenario contains the field "After the copy". Its values are "Nothing" and the workflows of the source with the trigger `NEW_SCENARIO`. If there is exactly one, the page selects it. The page shows the inputs of the selected workflow next to the field. Without such a workflow, the form has no such field. The form shows after the list of the datasets and the workflows are complete. Otherwise the button moves, and the browser can ignore a click.
+The form for a new study contains the field "After the copy". Its values are "Nothing" and the workflows of the source with the trigger `NEW_STUDY`. If there is exactly one, the page selects it. The page shows the inputs of the selected workflow next to the field. Without such a workflow, the form has no such field. The form shows after the list of the datasets and the workflows are complete. Otherwise the button moves, and the browser can ignore a click.
 
-After the start, the page opens the run. While a run operates on a scenario, each page of this scenario shows a notice with a link to the run. The notice tells that a workflow changes the data. A user can edit the data during this time. The page asks for such runs when it opens, and each 15 seconds while there is one. For a run in master data, there is no notice, because its tasks change no data.
+After the start, the page opens the run. While a run operates on a study, each page of this study shows a notice with a link to the run. The notice tells that a workflow changes the data. A user can edit the data during this time. The page asks for such runs when it opens, and each 15 seconds while there is one. For a run in master data, there is no notice, because its tasks change no data.
 
 Covers:
-- `req~ui-scenario-workflow~1`
+- `req~ui-study-workflow~1`
 
 Needs: impl, utest

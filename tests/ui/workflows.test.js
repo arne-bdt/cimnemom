@@ -5,26 +5,26 @@ import * as workflows from '../../src/ui/lib/workflows.js'
 
 afterEach(() => vi.unstubAllGlobals())
 const example = (name) => { const text = readFileSync(new URL(`../../src/ui/examples/${name}.json`, import.meta.url), 'utf8'); return { name, definition: JSON.parse(text), text } }
-const [master, scenario] = [example('check-master-data'), example('prepare-scenario')]
+const [master, study] = [example('check-master-data'), example('prepare-study')]
 const answer = (status, body) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
 
 // [utest->dsn~ui-workflows~1]
 describe('the workflows of a dataset', () => {
   const broken = { name: 'broken', definition: 'no JSON', problems: [{ step: null, text: 'The text is not JSON.' }] }
-  const all = [master, scenario, broken]
+  const all = [master, study, broken]
   it('are only those for its type', () => {
-    expect(workflows.splitWorkflows({ type: 'MASTER_DATA', workflows: all })).toEqual({ own: [master], others: [scenario, broken] })
-    expect(workflows.splitWorkflows({ type: 'SCENARIO', workflows: all }).own).toEqual([scenario])
+    expect(workflows.splitWorkflows({ type: 'MASTER_DATA', workflows: all })).toEqual({ own: [master], others: [study, broken] })
+    expect(workflows.splitWorkflows({ type: 'STUDY', workflows: all }).own).toEqual([study])
   })
   it('tell why they cannot start', () => {
     expect(workflows.reasonAgainstStart(master, 'MASTER_DATA')).toBe('')
-    expect(workflows.reasonAgainstStart(scenario, 'SCENARIO')).toBe('')
-    expect(workflows.reasonAgainstStart(scenario, 'MASTER_DATA')).toBe('This workflow is for scenarios.')
-    expect(workflows.reasonAgainstStart(master, 'SCENARIO')).toBe('This workflow is for master data.')
-    expect(workflows.reasonAgainstStart(broken, 'SCENARIO')).toBe('The definition has errors.')
-    const onlyNew = { name: 'x', definition: { appliesTo: 'SCENARIO', triggers: [{ type: 'NEW_SCENARIO' }] } }
-    expect(workflows.reasonAgainstStart(onlyNew, 'SCENARIO')).toContain('together with a new scenario')
-    expect([workflows.startText(onlyNew), workflows.startText(scenario)]).toEqual(['with a new scenario', 'by a user, with a new scenario'])
+    expect(workflows.reasonAgainstStart(study, 'STUDY')).toBe('')
+    expect(workflows.reasonAgainstStart(study, 'MASTER_DATA')).toBe('This workflow is for studies.')
+    expect(workflows.reasonAgainstStart(master, 'STUDY')).toBe('This workflow is for master data.')
+    expect(workflows.reasonAgainstStart(broken, 'STUDY')).toBe('The definition has errors.')
+    const onlyNew = { name: 'x', definition: { appliesTo: 'STUDY', triggers: [{ type: 'NEW_STUDY' }] } }
+    expect(workflows.reasonAgainstStart(onlyNew, 'STUDY')).toContain('together with a new study')
+    expect([workflows.startText(onlyNew), workflows.startText(study)]).toEqual(['with a new study', 'by a user, with a new study'])
   })
   // [utest->dsn~ui-workflow-rights~1]
   it('tell which permissions are missing', async () => {
@@ -43,11 +43,11 @@ describe('the workflows of a dataset', () => {
     expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: '{"definition":"abc"}' })
   })
   it('show their steps in words', () => {
-    const steps = workflows.stepsOf(scenario)
+    const steps = workflows.stepsOf(study)
     expect(steps.map(({ task }) => workflows.taskText(task))).toEqual(['Copy of the data', 'Validation', 'Power flow (powsybl)'])
     expect(steps.map((step) => workflows.afterText(step, steps))).toEqual(['', 'Copy the master data', 'Rules for the power flow'])
     expect(workflows.afterText({ after: [{ step: 'rules', on: ['failed'] }, { step: 'copy', on: ['done', 'failed'] }, { step: 'x' }] }, steps)).toBe('Rules for the power flow (only if it fails), Copy the master data (also if it fails), x')
-    expect(workflows.settingsOf(steps[2], workflows.inputsOf(scenario))).toEqual([['Authority of the result', 'input "Authority of the result"'], ['Attempts', '2']])
+    expect(workflows.settingsOf(steps[2], workflows.inputsOf(study))).toEqual([['Authority of the result', 'input "Authority of the result"'], ['Attempts', '2']])
     expect(workflows.settingsOf({ parameters: { ruleSet: 'profiles', limit: 3 }, authorities: ['http://a.example/x', 'http://b.example'], require: 'ONE' }, [])).toEqual([['Rule set', 'profiles'], ['Authorities', 'a.example/x, b.example'], ['limit', '3'], ['Necessary results', 'one scenario time']])
   })
   it('never break the page with an incorrect definition', () => {
@@ -59,7 +59,7 @@ describe('the workflows of a dataset', () => {
   })
   it('come from the supplied examples', () => {
     expect(workflows.TYPES.MASTER_DATA.example).toBe(master.text)
-    expect(workflows.TYPES.SCENARIO.example).toBe(scenario.text)
+    expect(workflows.TYPES.STUDY.example).toBe(study.text)
   })
 })
 
@@ -77,13 +77,13 @@ describe('a file with a definition', () => {
   it('shows the problems of the service with the title of the step', async () => {
     const problems = [{ step: 'powerflow', text: 'A' }, { step: 'number 2', text: 'B' }, { text: 'C' }]
     vi.stubGlobal('fetch', answer(400, { code: 'invalid', detail: 'All', problems }))
-    expect(await workflows.saveWorkflow('/d', scenario)).toEqual(problems)
-    expect(fetch.mock.calls[0][0]).toBe('/d/workflows/prepare-scenario')
-    expect(problems.map(({ step }) => workflows.stepText(step, scenario.definition))).toEqual(['Power flow (powerflow)', 'Step number 2', 'Complete definition'])
+    expect(await workflows.saveWorkflow('/d', study)).toEqual(problems)
+    expect(fetch.mock.calls[0][0]).toBe('/d/workflows/prepare-study')
+    expect(problems.map(({ step }) => workflows.stepText(step, study.definition))).toEqual(['Power flow (powerflow)', 'Step number 2', 'Complete definition'])
     vi.stubGlobal('fetch', answer(403, { code: 'forbidden', detail: 'No right' }))
-    await expect(workflows.saveWorkflow('/d', scenario)).rejects.toThrow('No right')
+    await expect(workflows.saveWorkflow('/d', study)).rejects.toThrow('No right')
     vi.stubGlobal('fetch', answer(200, { id: '1' }))
-    expect(await workflows.saveWorkflow('/d', scenario)).toEqual([])
+    expect(await workflows.saveWorkflow('/d', study)).toEqual([])
   })
 })
 
@@ -128,9 +128,9 @@ describe('the start of a workflow', () => {
   })
 })
 
-// [utest->dsn~ui-scenario-workflow~1]
-it('a new scenario offers only correct workflows with this trigger', () => {
-  expect(workflows.forNewScenario({ workflows: [master, scenario, { ...scenario, problems: [{ text: 'x' }] }] })).toEqual([scenario])
+// [utest->dsn~ui-study-workflow~1]
+it('a new study offers only correct workflows with this trigger', () => {
+  expect(workflows.forNewStudy({ workflows: [master, study, { ...study, problems: [{ text: 'x' }] }] })).toEqual([study])
 })
 
 // [utest->dsn~ui-workflow-runs~1]
@@ -160,8 +160,8 @@ describe('the runs', () => {
   })
   it('have a place, a person and a duration', () => {
     expect([workflows.placeText(run('1', 'DONE')), workflows.placeText(run('1', 'DONE', { branch: 'b' }))]).toEqual(['d', 'd, branch b'])
-    expect([workflows.starterText(run('1', 'DONE')), workflows.starterText(run('1', 'DONE', { person: undefined, source: 'm' }))]).toEqual(['mona', 'with a new scenario from m'])
-    expect([workflows.starterText(run('1', 'DONE', { person: 'max', starter: 'mona', source: 'm' })), workflows.starterText(run('1', 'DONE', { starter: 'mona' }))]).toEqual(['mona, continued by max, with a new scenario from m', 'mona'])
+    expect([workflows.starterText(run('1', 'DONE')), workflows.starterText(run('1', 'DONE', { person: undefined, source: 'm' }))]).toEqual(['mona', 'with a new study from m'])
+    expect([workflows.starterText(run('1', 'DONE', { person: 'max', starter: 'mona', source: 'm' })), workflows.starterText(run('1', 'DONE', { starter: 'mona' }))]).toEqual(['mona, continued by max, with a new study from m', 'mona'])
     expect(workflows.durationOf({ started: '2026-01-01T00:00:00Z', ended: '2026-01-01T01:01:20Z' }, '')).toBe('1:01:20')
     expect(workflows.durationOf({ started: '2026-01-01T00:00:00Z' }, '2026-01-01T00:00:05Z')).toBe('0:00:05')
     // The clock of the browser can be late.

@@ -5,7 +5,7 @@ import globals from 'globals'
 
 /** The components with a list without a key. The lists only show data. Their rows have no state of the user that can go to an incorrect row. */
 const LISTS = [
-  'packages/drawing/Picture', 'pages/{Context,Files,History,Object,Permissions,Rules,Scenarios,Validation}',
+  'packages/drawing/Picture', 'pages/{Context,Files,History,Object,Permissions,Rules,Studies,Validation}',
   'parts/{BrokenLinks,CsvFiles,ExternalNames,Findings,GateTimes,ProposalList,StepResults,Table,Values}',
 ].map((name) => `src/ui/${name}.svelte`)
 /** These files replace a Set or a Map after each change, or no page shows it directly. Thus they do not need the reactive classes. */

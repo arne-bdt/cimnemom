@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Remembers from which dataset a scenario comes. The answer must not depend on data in the store, because an operator can unload it,
+ * Remembers from which dataset a study comes. The answer must not depend on data in the store, because an operator can unload it,
  * and because somebody can delete the source and use its name again. The store does not distinguish the case of a name. Thus all names
  * here are in lower case.
  */

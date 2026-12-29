@@ -31,7 +31,7 @@ class ProgressTest {
             text.add("{\"id\":\"%s\",\"title\":\"%s\",\"task\":\"m/POWER_FLOW\",\"attempts\":%d,\"pause\":\"PT0S\",\"after\":[%s],\"status\":{\"done\":\"%s done\"}}"
                     .formatted(parts[0], parts[0], attempts, String.join(",", after), parts[0]));
         }
-        return Definition.of("{\"format\":1,\"name\":\"w\",\"title\":\"W\",\"appliesTo\":\"SCENARIO\",\"triggers\":[{\"type\":\"MANUAL\"}],\"steps\":[" + String.join(",", text)
+        return Definition.of("{\"format\":1,\"name\":\"w\",\"title\":\"W\",\"appliesTo\":\"STUDY\",\"triggers\":[{\"type\":\"MANUAL\"}],\"steps\":[" + String.join(",", text)
                 + "],\"end\":{\"done\":\"complete\",\"failed\":\"not complete\"}}");
     }
 

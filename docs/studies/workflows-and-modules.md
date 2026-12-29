@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This study describes how cimnemom can do work in a sequence automatically, in master data and in scenarios. It also describes how an organization connects its own programs. An agent wrote it. It is not a specification. The specification of the first step is in [Workflows](../design/workflows.md).
+This document describes how cimnemom can do work in a sequence automatically, in master data and in scenarios. "Scenario" is the old name of a [study](../glossary.md) in this document. It also describes how an organization connects its own programs. An agent wrote it. It is not a specification. The specification of the first step is in [Workflows](../design/workflows.md).
 
 - **Facts** about the present state name a file.
 - **Decisions of the project owner** are only in the [next table](#decisions-of-the-project-owner).
@@ -27,7 +27,7 @@ These decisions are of 2026-12-28:
 | Use | Workflows operate in master data and in scenarios (later named studies) |
 | Engine | We continue with our own engine, after the [comparison](#comparison) |
 | Power flow | Only in scenarios. Master data has no times and no power flow |
-| Period | A scenario has a period of any length, from one time to a week. Each profile has its own times. The 24 hours in this study are only an example |
+| Period | A scenario has a period of any length, from one time to a week. Each profile has its own times. The 24 hours in this document are only an example |
 | First example | A scenario passes a sequence of named statuses. Each status is an event |
 | Configuration | Users configure workflows as diagrams in the web interface |
 | Operation | An overview shows the workflows in progress, and a user can cancel them. A diagram shows the progress |
@@ -65,7 +65,7 @@ There is no time control, no sequence of tasks, and no free status of a scenario
 
 | Status of the example | Step that sets it | What exists |
 |---|---|---|
-| – | `copy`: make the scenario | [Copy of the data](../design/scenarios.md#copy-of-the-data). It contains only the hours that exist in the source |
+| – | `copy`: make the scenario | [Copy of the data](../design/studies.md#copy-of-the-data). It contains only the hours that exist in the source |
 | "Master data imported" | `hours`: make SSH for each of the 24 hours from the incomplete SSH | Nothing. It is step TS10 of the [time series](time-series.md#steps) |
 | "Schedules imported" | `schedules`: import a group of time series | Only the [concept](time-series.md). The first source is a file |
 | "Outage planning imported" | `outages`: a module of the TSO writes SSH values | Nothing. This is the first task for the new interface |
@@ -228,7 +228,7 @@ The recommended way has two disadvantages. Users see a scenario between two step
 | A user or a parallel step changed the same value | The merge has a conflict, and the step fails. The user can continue from this step |
 | A user changes other values during the run | The merge combines the changes. The next step reads them |
 | The target is protected, for example `main` of official master data | The engine never merges into it. The workflow uses a separate branch, and its last step makes a change set for a review |
-| The target needs a migration to new profile versions | The step waits. The rules are in the study about [migration](schema-migration.md#activation-during-work) |
+| The target needs a migration to new profile versions | The step waits. The rules are in the document about [migration](schema-migration.md#activation-during-work) |
 
 Each step reads the newest commit at its start. A parallel step can make a commit before or after this moment. Thus parallel steps must not need the results of each other.
 
@@ -404,7 +404,7 @@ The rights of a module have a disadvantage: a user can start a change that the u
 - The key permits changes only in the confirmed profiles of the function, and only if the module has the permission for them. Today, the key does not limit the profiles.
 - A module reads the mapping TSM only if its confirmed function names this profile.
 
-The graph with the workflows gets the same rule as the rule sets. All users of the dataset can read it, and only "Configure" can change it. This needs an entry in the fixed lists of `Grants.java` and `Scenarios.java`.
+The graph with the workflows gets the same rule as the rule sets. All users of the dataset can read it, and only "Configure" can change it. This needs an entry in the fixed lists of `Grants.java` and `Studies.java`.
 
 Without a login, all requests have all rights. Thus version 2 modules then operate only on the same computer.
 

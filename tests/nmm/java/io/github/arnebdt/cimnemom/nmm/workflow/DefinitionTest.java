@@ -26,7 +26,7 @@ class DefinitionTest {
 
     private static final Set<String> MODULES = Set.of("powsybl");
     private static final String CORRECT = """
-            {"format":1,"name":"w","title":"T","appliesTo":"SCENARIO","triggers":[{"type":"MANUAL"}],"inputs":[{"name":"set","title":"Set","type":"TEXT"}],
+            {"format":1,"name":"w","title":"T","appliesTo":"STUDY","triggers":[{"type":"MANUAL"}],"inputs":[{"name":"set","title":"Set","type":"TEXT"}],
              "steps":[{"id":"a","title":"A","task":"service/VALIDATE","parameters":{"ruleSet":"x"}},
                       {"id":"b","title":"B","task":"powsybl/POWER_FLOW","after":[{"step":"a","on":["done"]}],"attempts":2,"pause":"PT0S"}],"end":{"done":"D"}}""";
 
@@ -46,7 +46,7 @@ class DefinitionTest {
     /** Error 6 of the prototype: a new rule rejected all definitions. */
     @Test
     void theExamplesAreCorrect() throws IOException {
-        for (var name : List.of("prepare-scenario", "check-master-data")) {
+        for (var name : List.of("prepare-study", "check-master-data")) {
             assertThat(problems(Files.readString(Path.of("src/ui/examples", name + ".json")))).as(name).isEmpty();
         }
         var design = Files.readString(Path.of("docs/design/workflows.md"));
@@ -69,11 +69,11 @@ class DefinitionTest {
             "\"name\":\"w\" | \"name\":\"W x\" | - | name",
             "\"title\":\"T\" | \"title\":null | - | title",
             "\"title\":\"T\" | \"title\":\"a\\u0000b\" | - | cannot store",
-            "\"SCENARIO\" | \"scenario\" | - | appliesTo",
-            "\"SCENARIO\" | null | - | appliesTo",
+            "\"STUDY\" | \"study\" | - | appliesTo",
+            "\"STUDY\" | null | - | appliesTo",
             "[{\"type\":\"MANUAL\"}] | [] | - | trigger",
             "[{\"type\":\"MANUAL\"}] | [null] | - | trigger",
-            "[{\"type\":\"MANUAL\"}] | [{\"type\":\"MANUAL\"},{\"type\":\"NEW_SCENARIO\"}] | - | belong together",
+            "[{\"type\":\"MANUAL\"}] | [{\"type\":\"MANUAL\"},{\"type\":\"NEW_STUDY\"}] | - | belong together",
             "\"type\":\"TEXT\" | \"type\":\"TEXT\",\"default\":5 | - | default",
             "\"name\":\"set\" | \"name\":\"\" | - | input",
             "\"title\":\"A\", | '' | a | title",
@@ -147,22 +147,22 @@ class DefinitionTest {
     }
 
     @Test
-    void aCalculationNeedsAScenario() {
-        assertThat(problems(CORRECT.replace("SCENARIO", "MASTER_DATA"))).singleElement().satisfies(problem -> {
+    void aCalculationNeedsAStudy() {
+        assertThat(problems(CORRECT.replace("STUDY", "MASTER_DATA"))).singleElement().satisfies(problem -> {
             assertThat(problem.step()).isEqualTo("b");
-            assertThat(problem.text()).contains("Make a scenario");
+            assertThat(problem.text()).contains("Make a study");
         });
         var copy = """
                 {"format":1,"name":"w","title":"T","appliesTo":"%s","triggers":[%s],"steps":[%s]}""";
         var first = "{\"id\":\"c\",\"title\":\"C\",\"task\":\"service/COPY\"}";
         var rules = "{\"id\":\"a\",\"title\":\"A\",\"task\":\"service/VALIDATE\",\"parameters\":{\"ruleSet\":\"x\"}%s}";
-        var trigger = "{\"type\":\"NEW_SCENARIO\"}";
-        assertThat(problems(copy.formatted("SCENARIO", trigger, first))).isEmpty();
+        var trigger = "{\"type\":\"NEW_STUDY\"}";
+        assertThat(problems(copy.formatted("STUDY", trigger, first))).isEmpty();
         assertThat(problems(copy.formatted("MASTER_DATA", trigger, first))).extracting(Problem::step).containsExactlyInAnyOrder("c", null);
-        assertThat(problems(copy.formatted("SCENARIO", "{\"type\":\"MANUAL\"}", first))).hasSize(1);
-        assertThat(problems(copy.formatted("SCENARIO", trigger, first + "," + rules.formatted("")))).extracting(Problem::step).containsExactly("a");
-        assertThat(problems(copy.formatted("SCENARIO", trigger, first + "," + rules.formatted(",\"after\":[{\"step\":\"c\",\"on\":[\"failed\"]}]")))).extracting(Problem::step).containsExactly("a");
-        assertThat(problems(copy.formatted("SCENARIO", trigger, rules.formatted("") + "," + first))).extracting(Problem::step).contains("c");
+        assertThat(problems(copy.formatted("STUDY", "{\"type\":\"MANUAL\"}", first))).hasSize(1);
+        assertThat(problems(copy.formatted("STUDY", trigger, first + "," + rules.formatted("")))).extracting(Problem::step).containsExactly("a");
+        assertThat(problems(copy.formatted("STUDY", trigger, first + "," + rules.formatted(",\"after\":[{\"step\":\"c\",\"on\":[\"failed\"]}]")))).extracting(Problem::step).containsExactly("a");
+        assertThat(problems(copy.formatted("STUDY", trigger, rules.formatted("") + "," + first))).extracting(Problem::step).contains("c");
     }
 
     @Test

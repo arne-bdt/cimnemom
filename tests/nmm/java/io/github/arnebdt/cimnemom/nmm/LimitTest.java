@@ -50,7 +50,7 @@ class LimitTest extends ServerTestBase {
                 }
             }
         }
-        for (var path : List.of("/change-sets", "/projects", "/projects/grid", "/scenarios", "/calculations", "/context/copy")) {
+        for (var path : List.of("/change-sets", "/projects", "/projects/grid", "/studies", "/calculations", "/context/copy")) {
             assertProblem(stream(URI.create("http://localhost:" + port + "/" + dataset + path), JSON, json), 413, "too_large");
         }
         assertProblem(send("PUT", "/settings/theme", json, "Content-Type", JSON), 413, "too_large");

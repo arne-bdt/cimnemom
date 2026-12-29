@@ -180,7 +180,7 @@ The graph `cgmes:rule-sets` contains the rule sets of a dataset. `GET` and `PUT 
 | `onlyNew` | Only new results stop an action. This is the default. |
 | `severity` | The lowest severity that stops an action: `VIOLATION`, `WARNING` or `INFO` |
 
-`edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit and the open projects in the background with all sets that apply. A scenario gets a copy. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
+`edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit and the open projects in the background with all sets that apply. A study gets a copy. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
 
 **Deleted sets of shapes:** `PUT` rejects a name in `shapes` that the dataset does not contain. It accepts the name if one of the present rule sets already has it. Otherwise one deleted set would stop each change of all rule sets.
 

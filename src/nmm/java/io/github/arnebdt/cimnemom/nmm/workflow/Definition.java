@@ -43,7 +43,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
     private static final Pattern INPUT = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,39}");
 
-    enum Trigger { MANUAL, NEW_SCENARIO }
+    enum Trigger { MANUAL, NEW_STUDY }
 
     enum InputType { TEXT, NUMBER, BOOLEAN, AUTHORITIES }
 
@@ -263,10 +263,10 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             var inputs = inputs(root);
             var steps = steps(root, type, inputs.stream().collect(Collectors.toMap(Input::name, Input::type, (a, b) -> a)));
             step = null;
-            if (steps.stream().anyMatch(item -> item.task().equals(COPY)) != triggers.contains(Trigger.NEW_SCENARIO)) {
-                problem("The step " + COPY + " and the trigger NEW_SCENARIO belong together. Use both or none.");
+            if (steps.stream().anyMatch(item -> item.task().equals(COPY)) != triggers.contains(Trigger.NEW_STUDY)) {
+                problem("The step " + COPY + " and the trigger NEW_STUDY belong together. Use both or none.");
             }
-            if (type == DatasetType.MASTER_DATA && triggers.contains(Trigger.NEW_SCENARIO)) {
+            if (type == DatasetType.MASTER_DATA && triggers.contains(Trigger.NEW_STUDY)) {
                 problem("A workflow for master data has only the trigger MANUAL.");
             }
             var result = new Definition(name, text(root, "title", true), type, triggers, inputs, duration(root, "timeLimit", MAX_TIME, 1), steps, names(root, "end"), root);
@@ -411,8 +411,8 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             if (!isModule && !task.equals(COPY)) {
                 problem("The task \"" + task + "\" does not exist, or its module is not in the configuration.");
             } else if (type == DatasetType.MASTER_DATA) {
-                problem(isModule ? "A calculation needs data with times, and master data has none. Make a scenario, and calculate there."
-                        : "The task " + COPY + " is only for a scenario.");
+                problem(isModule ? "A calculation needs data with times, and master data has none. Make a study, and calculate there."
+                        : "The task " + COPY + " is only for a study.");
             }
         }
 

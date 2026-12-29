@@ -2,7 +2,7 @@
 
 The requirements are in [conversion.md](../requirements/conversion.md). All rules and assumptions are in [Rules for the Conversion](../conversion-rules.md). This document explains the program.
 
-The module `src/converter` is a Java library with a command. It does not use Spring, a dataset or the other modules. The import and the export of the NMM service do not use it at this time. This is step C2 of the [study](../studies/frames-and-conversion.md#steps-for-the-converter).
+The module `src/converter` is a Java library with a command. It does not use Spring, a dataset or the other modules. The import and the export of the NMM service do not use it at this time. This is step C2 of the [concept for the conversion](../studies/frames-and-conversion.md#steps-for-the-converter).
 
 ## Rules
 

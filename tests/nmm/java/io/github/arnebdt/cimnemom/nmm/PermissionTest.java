@@ -169,8 +169,8 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/models/events", List.of());
         paths.put("/{dataset}/validations/{id}", List.of());
         paths.put("/{dataset}/validations/{id}/report", List.of());
-        paths.put("/{dataset}/scenario", List.of());
-        paths.put("/{dataset}/scenario/cimxml", List.of());
+        paths.put("/{dataset}/study", List.of());
+        paths.put("/{dataset}/study/cimxml", List.of());
         paths.put("/datasets", List.of());
         paths.put("/modules", List.of());
         paths.put("/limits", List.of());
@@ -233,11 +233,11 @@ class PermissionTest extends PermissionTestBase {
         }
         assertThat(events(() -> as(ADMIN, "PUT", path, "\"OFFICIAL\"", "Content-Type", JSON))).hasSize(1).first().asString().startsWith("configuration-change success admin");
         assertThat(content(dataset)).isEqualTo("OFFICIAL");
-        assertProblem(as(ADMIN, "PUT", path, "\"SCENARIO\"", "Content-Type", JSON), 400, "invalid");
-        // A scenario of official data is not official.
+        assertProblem(as(ADMIN, "PUT", path, "\"STUDY\"", "Content-Type", JSON), 400, "invalid");
+        // A study of official data is not official.
         var name = dataset + "-study";
-        json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON));
-        assertThat(content(name)).isEqualTo("SCENARIO");
+        json(as(BOSS, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON));
+        assertThat(content(name)).isEqualTo("STUDY");
         assertProblem(as(ADMIN, "PUT", "/datasets/" + name + "/content", "\"OFFICIAL\"", "Content-Type", JSON), 400, "invalid");
         // A new dataset with the same name starts as test data.
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
@@ -258,15 +258,15 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~permission-enforcement~1]
-    // [utest->dsn~scenario-export~3]
+    // [utest->dsn~study-export~3]
     @Test
-    void theArchiveOfAScenarioContainsOnlyReadableData() throws Exception {
+    void theArchiveOfAStudyContainsOnlyReadableData() throws Exception {
         loadSecret();
         var name = dataset + "-export";
-        json(as(BOSS, "POST", "/" + dataset + "/scenarios", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON));
         for (var form : List.of("", "?difference=true", "?difference=true&from=first")) {
             for (var user : List.of(BOSS, ANNA)) {
-                var text = GridTestBase.textOf(bytes(user, "/" + name + "/scenario/cimxml" + form));
+                var text = GridTestBase.textOf(bytes(user, "/" + name + "/study/cimxml" + form));
                 assertThat(text).contains(">eq<");
                 assertThat(text.contains("top secret")).isEqualTo(user.equals(BOSS));
             }
@@ -440,17 +440,17 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
     }
 
-    // [utest->dsn~scenario-permissions~2]
+    // [utest->dsn~study-permissions~2]
     @Test
-    void aScenarioBelongsToItsUser() throws Exception {
+    void aStudyBelongsToItsUser() throws Exception {
         loadSecret();
         for (var system : List.of("EQ", "SSH")) {
             json(as(BOSS, "PUT", "/" + dataset + "/names/" + system + "?branch=main&mas=" + encode(NORTH), "Identifier,External name\n" + SSH1 + "," + system + " name\n", "Content-Type", "text/csv"));
         }
         var name = "s" + UUID.randomUUID();
         var body = "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}";
-        assertDenied(as(READER, "POST", "/" + dataset + "/scenarios", body, "Content-Type", JSON));
-        json(as(ANNA, "POST", "/" + dataset + "/scenarios", body, "Content-Type", JSON));
+        assertDenied(as(READER, "POST", "/" + dataset + "/studies", body, "Content-Type", JSON));
+        json(as(ANNA, "POST", "/" + dataset + "/studies", body, "Content-Type", JSON));
         // It contains only the data that the user can read, and it needs no approval.
         assertThat(as(BOSS, "GET", "/" + name + "/data", null).body()).contains(OPEN, "EQ name").doesNotContain("top secret", "SSH name");
         assertThat(as(ANNA, "POST", "/" + name + "/update", insert(OPEN, "1"), "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
@@ -640,7 +640,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ANNA, "GET", "/datasets", null).body()).contains(dataset);
         assertThat(as(ADMIN, "GET", "/datasets", null).body()).contains(dataset);
         assertThat(as(READER, "GET", "/datasets", null).body()).doesNotContain(dataset);
-        for (var path : List.of("/version/history", "/version/refs", "/context", "/models", "/sparql?query=ASK%7B%7D", "/data", "/validations", "/cimxml", "/schemas", "/scenario", "/change-sets", "/version/commits?since=main")) {
+        for (var path : List.of("/version/history", "/version/refs", "/context", "/models", "/sparql?query=ASK%7B%7D", "/data", "/validations", "/cimxml", "/schemas", "/study", "/change-sets", "/version/commits?since=main")) {
             var hidden = as(READER, "GET", "/" + dataset + path, null);
             assertProblem(hidden, 404, "not_found");
             assertThat(hidden.body()).as(path).contains("There is no dataset " + dataset);
@@ -653,19 +653,19 @@ class PermissionTest extends PermissionTestBase {
 
     // [utest->dsn~dataset-permissions~1]
     @Test
-    void aScenarioHasThePermissionsOfItsSource() throws Exception {
+    void aStudyHasThePermissionsOfItsSource() throws Exception {
         loadSecret();
         grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("user:anna", dataset, "EQ", ALL, false), entry("user:rita", dataset + "-study", "*", "[\"READ\"]", false)));
         var name = dataset + "-study";
         var body = "{\"name\":\"%s\",\"start\":\"2026-01-01T00:30:00Z\",\"end\":\"2026-01-01T01:30:00Z\"}";
-        json(as(BOSS, "POST", "/" + dataset + "/scenarios", body.formatted(name), "Content-Type", JSON));
-        json(as(BOSS, "POST", "/" + name + "/scenarios", body.formatted(name + "2"), "Content-Type", JSON));
-        for (var scenario : List.of(name, name + "2")) {
-            assertThat(as(ANNA, "GET", "/datasets", null).body()).contains("\"" + scenario + "\"");
-            var context = as(ANNA, "GET", "/" + scenario + "/context", null).body();
+        json(as(BOSS, "POST", "/" + dataset + "/studies", body.formatted(name), "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + name + "/studies", body.formatted(name + "2"), "Content-Type", JSON));
+        for (var study : List.of(name, name + "2")) {
+            assertThat(as(ANNA, "GET", "/datasets", null).body()).contains("\"" + study + "\"");
+            var context = as(ANNA, "GET", "/" + study + "/context", null).body();
             assertThat(context).contains("cgmes:model:EQ").doesNotContain("cgmes:model:SSH");
-            // The name of a scenario gives nobody a permission, because its creator selects the name.
-            assertProblem(as(READER, "GET", "/" + scenario + "/context", null), 404, "not_found");
+            // The name of a study gives nobody a permission, because its creator selects the name.
+            assertProblem(as(READER, "GET", "/" + study + "/context", null), 404, "not_found");
         }
     }
 
@@ -804,21 +804,21 @@ class PermissionTest extends PermissionTestBase {
         dataset = secret + "-open";
         load(model(id('d'), "CoreEquipment", SOUTH, T1, 1, "south"));
         dataset = secret;
-        json(as(BOSS, "POST", "/" + dataset + "/scenarios", body.formatted(dataset + "-a"), "Content-Type", JSON));
-        json(as(BOSS, "POST", "/" + dataset + "-a/scenarios", body.formatted(dataset + "-b"), "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + dataset + "/studies", body.formatted(dataset + "-a"), "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + dataset + "-a/studies", body.formatted(dataset + "-b"), "Content-Type", JSON));
         assertThat(as(BOSS, "DELETE", "/datasets/" + dataset + "-a", null).statusCode()).isEqualTo(204);
         // A request with a different case must not keep the old source.
-        json(as(SAM, "POST", "/" + dataset + "-open/scenarios", body.formatted(dataset + "-c"), "Content-Type", JSON));
+        json(as(SAM, "POST", "/" + dataset + "-open/studies", body.formatted(dataset + "-c"), "Content-Type", JSON));
         assertThat(as(SAM, "GET", "/" + dataset + "-C/context", null).statusCode()).isEqualTo(200);
         assertThat(as(BOSS, "DELETE", "/datasets/" + dataset + "-c", null).statusCode()).isIn(204, 403);
         token = ADMIN;
         send("DELETE", "/datasets/" + dataset + "-c", null);
-        json(as(BOSS, "POST", "/" + dataset + "/scenarios", body.formatted(dataset + "-c"), "Content-Type", JSON));
+        json(as(BOSS, "POST", "/" + dataset + "/studies", body.formatted(dataset + "-c"), "Content-Type", JSON));
         for (var name : List.of("-c", "-C")) {
             assertProblem(as(SAM, "GET", "/" + dataset + name + "/context", null), 404, "not_found");
         }
-        // Sam uses the free name for a scenario of data that Sam can read.
-        json(as(SAM, "POST", "/" + dataset + "-open/scenarios", body.formatted(dataset + "-a"), "Content-Type", JSON));
+        // Sam uses the free name for a study of data that Sam can read.
+        json(as(SAM, "POST", "/" + dataset + "-open/studies", body.formatted(dataset + "-a"), "Content-Type", JSON));
         assertThat(as(SAM, "GET", "/" + dataset + "-a/context", null).statusCode()).isEqualTo(200);
         assertProblem(as(SAM, "GET", "/" + dataset + "-b/context", null), 404, "not_found");
         assertProblem(as(SAM, "GET", "/" + dataset + "-B/context", null), 404, "not_found");

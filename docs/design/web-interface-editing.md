@@ -68,7 +68,7 @@ Needs: impl, utest
 
 Status: approved
 
-The [content of the dataset](scenarios.md#mark-for-official-data) tells if it is a study. The service calls it `SCENARIO`. The form of an object and the import of a [CSV file](#csv-files) use the same functions.
+The [content of the dataset](studies.md#mark-for-official-data) tells if it is a study. The service calls it `STUDY`. The form of an object and the import of a [CSV file](#csv-files) use the same functions.
 
 | Data | Effect of the deletion |
 |---|---|
@@ -159,19 +159,19 @@ Covers:
 
 Needs: impl, utest
 
-### Scenarios Page
-`dsn~ui-scenarios~1`
+### Studies Page
+`dsn~ui-studies~1`
 
 Status: approved
 
-The page reads the origin of each dataset. A dataset without an origin is not a scenario. For a branch that is not loaded, the page cannot show the origin.
+The page reads the origin of each dataset. A dataset without an origin is not a study. For a branch that is not loaded, the page cannot show the origin.
 
 The form uses the selected version as the source. The proposal for the period starts at the first scenario time and stops one hour after the last one. The user enters local times, and the page shows them with their difference from UTC. If the clock shows an hour two times, the input means the first one.
 
-After the service made the scenario, the page has a button that opens it, and a link to its calculations.
+After the service made the study, the page has a button that opens it, and a link to its calculations.
 
 Covers:
-- `req~ui-scenarios~1`
+- `req~ui-studies~1`
 
 Needs: impl, utest
 
@@ -207,11 +207,11 @@ Needs: impl, utest
 
 Status: approved
 
-The second part of the page "Compare" shows what is different between a scenario and its start, or between two scenarios. If the selected dataset is not a scenario, the page tells this and links to the scenarios.
+The second part of the page "Compare" shows what is different between a study and its start, or between two studies. If the selected dataset is not a study, the page tells this and links to the studies.
 
-The first commit of a scenario is the oldest commit that changed the graph `cgmes:scenario`. The page reads the [changes since this commit](versions.md#changes-since-a-common-commit). For two scenarios, it reads the changes of the two sides and compares the values of each property. The same objects have the same names in all scenarios, thus the server compares nothing.
+The first commit of a study is the oldest commit that changed the graph `cgmes:study`. The page reads the [changes since this commit](versions.md#changes-since-a-common-commit). For two studies, it reads the changes of the two sides and compares the values of each property. The same objects have the same names in all studies, thus the server compares nothing.
 
-If the two scenarios come from different versions of the source, the page shows a warning. It then does not show the differences between these versions.
+If the two studies come from different versions of the source, the page shows a warning. It then does not show the differences between these versions.
 
 Covers:
 - `req~ui-compare~1`
@@ -223,7 +223,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Datasets and branches" shows the [settings](scenarios.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
+The page "Datasets and branches" shows the [settings](studies.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
 
 Covers:
 - `req~ui-time-resolutions~1`

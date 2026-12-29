@@ -61,11 +61,11 @@ test('a name that nobody uses gets a warning', () => {
 
 // [utest->dsn~workflow-rights~2]
 test('a workflow has permissions, but it cannot approve changes', () => {
-  const form = { ...access.grantOfWorkflow('prepare-scenario', 'demo'), profile: 'SV', approveOwn: true }
-  expect(access.grantOf(form)).toEqual({ subject: 'workflow:prepare-scenario', dataset: 'demo', mas: '*', profile: 'SV', operations: ['READ'], approveOwn: false })
+  const form = { ...access.grantOfWorkflow('prepare-study', 'demo'), profile: 'SV', approveOwn: true }
+  expect(access.grantOf(form)).toEqual({ subject: 'workflow:prepare-study', dataset: 'demo', mas: '*', profile: 'SV', operations: ['READ'], approveOwn: false })
   expect(access.problemOfGrant(form, [])).toBe('')
-  expect(access.problemOfGrant({ ...form, name: 'Prepare a scenario' }, [])).toMatch(/short name of the workflow/)
-  expect(access.subjectText('workflow:prepare-scenario')).toBe('workflow prepare-scenario')
+  expect(access.problemOfGrant({ ...form, name: 'Prepare a study' }, [])).toMatch(/short name of the workflow/)
+  expect(access.subjectText('workflow:prepare-study')).toBe('workflow prepare-study')
 })
 
 // [utest->dsn~workflow-approval~1]

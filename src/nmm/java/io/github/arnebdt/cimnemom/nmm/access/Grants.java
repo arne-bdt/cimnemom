@@ -41,7 +41,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
     /** The graphs with the settings of a dataset. The rule sets have their own right. */
     private static final List<String> SETTINGS = List.of(Schemas.START + "**", ProfileCatalog.SHAPES + "**", ProfileDescription.START + "**",
             TimeSlots.GRAPH.getURI(), WorkflowTexts.GRAPH.getURI());
-    private static final List<String> FACTS = List.of("cgmes:scenario", Part.CONTEXT.getURI());
+    private static final List<String> FACTS = List.of("cgmes:study", Part.CONTEXT.getURI());
 
     /** These grants apply until an administrator changes them. The roles limit the operations also. */
     static final Grants DEFAULT = new Grants(List.of(new Grant("role:" + Role.MODEL_USER.id(), ANY, ANY, ANY, ONLY_READ, false),
@@ -52,7 +52,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
     /**
      * An administrator read this definition of a workflow, and it can use the permissions of the workflow.
      *
-     * @param dataset    the dataset with the definition. The approval also applies to the copies in its scenarios.
+     * @param dataset    the dataset with the definition. The approval also applies to the copies in its studies.
      * @param definition the hash of the definition
      */
     // [impl->dsn~workflow-approval~1]
@@ -63,7 +63,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
      * One permission.
      *
      * @param subject role:NAME, group:PATH, user:NAME or workflow:NAME
-     * @param dataset    the name of the dataset, or a star for all. It also applies to the scenarios of the dataset.
+     * @param dataset    the name of the dataset, or a star for all. It also applies to the studies of the dataset.
      * @param mas        the authority, or a star for all
      * @param profile    the short name of the profile, or a star for all
      * @param approveOwn true if a user who approves changes can also approve the own changes of this data
@@ -177,7 +177,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
     // [impl->dsn~dataset-permissions~1]
     Grants of(User user, Supplier<String> dataset) {
         var own = grants.stream().filter(grant -> grant.appliesTo(user)).toList();
-        // The search for the source of a scenario needs a request to the store. Most users do not need it.
+        // The search for the source of a study needs a request to the store. Most users do not need it.
         var name = own.stream().allMatch(grant -> grant.dataset().equals(ANY)) ? null : dataset.get();
         return new Grants(own.stream().filter(grant -> grant.dataset().equals(ANY) || grant.dataset().equalsIgnoreCase(name)).toList(), rulesRoles, List.of());
     }

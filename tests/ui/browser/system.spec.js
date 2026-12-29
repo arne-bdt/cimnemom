@@ -1017,8 +1017,8 @@ test('unsaved severities stay in their rule set, and a deleted set of shapes sto
   expect(problems).toEqual([])
 })
 
-test('a user can make, compare and delete a scenario', async ({ page, browserName }) => {
-  const { problems, dataset, heading, table, done, area, files } = start(page, `scenario-${browserName}`)
+test('a user can make, compare and delete a study', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, done, area, files } = start(page, `study-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
   const [one, two] = [`${dataset}-one`, `${dataset}-two`]
   await files()
@@ -1031,20 +1031,20 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
     await page.reload()
     await expect(page.getByLabel('Time resolution of SSH')).toHaveValue('hourly')
   })
-  await test.step('make two scenarios', async () => {
-    await area('Scenarios')
+  await test.step('make two studies', async () => {
+    await area('Studies')
     // The list is above the form. While it loads, the button moves, and a click can miss it.
     await expect(table('Datasets')).toBeVisible()
     for (const name of [one, two]) {
-      await page.getByLabel('Name of the scenario').fill(name)
-      await button('Make the scenario').click()
+      await page.getByLabel('Name of the study').fill(name)
+      await button('Make the study').click()
       await done(name)
-      await expect(page.getByRole('link', { name: `Open the scenario ${name}` })).toHaveAttribute('href', new RegExp(`dataset=${name}(&|$)`))
+      await expect(page.getByRole('link', { name: `Open the study ${name}` })).toHaveAttribute('href', new RegExp(`dataset=${name}(&|$)`))
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
   })
   // [utest->dsn~ui-export~6]
-  await test.step('export a scenario', async () => {
+  await test.step('export a study', async () => {
     const dialog = page.getByRole('dialog', { name: `Export ${one}` })
     await button(`Export ${one}`).click()
     await expect(dialog.getByRole('radio')).toHaveCount(3)
@@ -1053,7 +1053,7 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
     for (const [form, parameters] of [['Only full models', {}], ['Differences from the first time', { difference: 'true', from: 'first' }], ['Differences from the time before', { difference: 'true' }]]) {
       await button(`Export ${one}`).click()
       await dialog.getByText(form).click()
-      const [download, request] = await Promise.all([page.waitForEvent('download'), page.waitForRequest(/\/scenario\/cimxml/), button('Export the scenario').click()])
+      const [download, request] = await Promise.all([page.waitForEvent('download'), page.waitForRequest(/\/study\/cimxml/), button('Export the study').click()])
       expect(download.suggestedFilename()).toBe(`${one}.cimxml.zip`)
       const sent = Object.fromEntries(new URL(request.url()).searchParams)
       expect([sent.difference, sent.from]).toEqual([parameters.difference, parameters.from])
@@ -1072,8 +1072,8 @@ test('a user can make, compare and delete a scenario', async ({ page, browserNam
     await page.getByRole('link', { name: 'Line 1' }).click()
     await expect(heading('Line 1')).toBeVisible()
   })
-  await test.step('delete a scenario only after its name was entered', async () => {
-    await area('Scenarios')
+  await test.step('delete a study only after its name was entered', async () => {
+    await area('Studies')
     await button(`Delete ${two}`).click()
     await expect(button('Delete the dataset')).toBeDisabled()
     await page.getByLabel(`Enter the name ${two}`).fill(two)

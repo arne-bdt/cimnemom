@@ -36,7 +36,7 @@ The memory of the store decides how much data you can use at the same time. Only
 | Part | Approximate need | Measurement |
 |---|---|---|
 | Store: grids, without SV | 0.16 GB for each million statements | [Grids of 20 authorities](arc42/11-risks.md#risks-and-technical-debt) |
-| Store: a scenario, or one more hour of SSH | Only the values that are different | [Similar graphs](adr/0016-share-similar-graphs-in-memory.md#consequences) |
+| Store: a study, or one more hour of SSH | Only the values that are different | [Similar graphs](adr/0016-share-similar-graphs-in-memory.md#consequences) |
 | Store: SV | Disk space in the volume `graphs`, and almost no memory | [Files for large graphs](adr/0026-read-large-graphs-from-files.md#result) |
 | `powsybl` | 1.5 GB for a grid with 56 substations and four threads | [Comparison of the modules](adr/0030-calculate-with-sparlectra-in-a-second-module.md#comparison-of-the-speed) |
 | `sparlectra` | 0.6 GB for the same grid | The same comparison |
@@ -61,7 +61,7 @@ POWSYBL_PROCESSORS=4
 In this example, the store has 6 GB for its data and its work. The page with the settings contains [examples for large servers](server-settings.md#examples-for-large-servers) and all [variables of the containers](server-settings.md#containers).
 
 - **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit them. More threads also need more memory.
-- **Time of a calculation:** the study contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.
+- **Time of a calculation:** the analysis of the use cases contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.
 - **Speed of the disk:** it is important for the database at the start, and for the SV files.
 
 ### Test with many users
@@ -217,6 +217,8 @@ We tested the two directions with the version of 25 December 2026 and a grid of 
 
 An update does not change the schemas and the models in your datasets.
 
+The version of 29 December 2026 changes the name "scenario" to "study" in the [stored data](design/studies.md#data-with-the-old-name). The settings and your files in `config` do not change. Tell the owners of other programs about the [new paths](client-guide.md#change-your-program-after-the-new-name-of-a-study).
+
 ## Keep the system safe
 
 Get new versions regularly, because most vulnerabilities become known after a release. These commands load the current images and security updates:
@@ -289,7 +291,7 @@ If Java has no more memory, the container stops, and Docker starts it again. Thi
 The history grows with each import, and the server deletes no saved version automatically. These functions help:
 
 - **Unload a branch** on the page "Datasets and branches". This makes memory free and deletes nothing. A user can load it again.
-- **Delete a scenario or a dataset** on the page "Scenarios". This deletes all its versions. Only a backup can bring them back.
+- **Delete a study or a dataset** on the page "Studies". This deletes all its versions. Only a backup can bring them back.
 - **Delete a branch with its data** on the page "Datasets and branches". The versions that other branches use stay. The same step for a script:
 
 ```text

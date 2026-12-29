@@ -44,7 +44,6 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | result | Working data that a calculation supplies, for example SV, and TP in a grid with connectivity nodes | - |
 | role | A set of rights for a type of user, for example a modeler | - |
 | rule set | Sets of shapes for one task, together with the severities of their rules and the actions that start their validation | - |
-| scenario | A dataset with its own copy of the data for a period, for example for one study | - |
 | schema | One version of the vocabulary of a profile, as an RDFS file or in a dataset | - |
 | server | A program that supplies a service: the store or the NMM service | backend |
 | shapes | The SHACL rules for a validation | - |
@@ -52,6 +51,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | state | All data of a dataset at one commit | - |
 | step | One part of a workflow with one task | - |
 | store | The service that keeps all versions of RDF datasets | - |
+| study | A dataset with its own copy of the data for a period, for example for one week. Older documents call it "scenario". The official term "scenario time" has a different meaning: it is the time that a model describes. The files in `docs/studies` are analyses and concepts, and not studies. | - |
 | tag | A name for a commit that never moves | - |
 | task | Work that the service or a module does for one step of a workflow | - |
 | time resolution | The length of the time slots of a profile: global, daily, hourly or quarter-hourly | - |

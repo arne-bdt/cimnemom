@@ -10,7 +10,7 @@ import { inParallel } from './tasks.js'
 
 const INFO = { type: 'application/json' }
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
-const SCENARIO = 'cgmes:scenario'
+const STUDY = 'cgmes:study'
 
 // [impl->dsn~ui-undo~1]
 // [impl->dsn~ui-history-summary~1]
@@ -30,7 +30,7 @@ export const branchFor = (at) => !at ? 'main' : at.startsWith('branch=') ? at.sl
 export function reasonAgainst(commit, at, isInHistory = true) {
   if (!may('EDIT')) return 'You do not have the right to change data.'
   if (!commit.parents.length) return 'This is the first commit. There is no data before it.'
-  if (commit.graphs.includes(SCENARIO)) return 'This commit contains the start of the scenario. You can delete the scenario instead.'
+  if (commit.graphs.includes(STUDY)) return 'This commit contains the start of the study. You can delete the study instead.'
   if (commit.additions === undefined) return 'The commit contains data that you cannot see. Ask a user who can see all of it.'
   if (branchFor(at) === null) return 'You see a fixed version. To undo the commit, select a branch as the version.'
   if (!isInHistory) return `The branch ${branchFor(at)} does not contain this commit.`

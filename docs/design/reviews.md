@@ -20,7 +20,7 @@ A branch can have only one change set in the status `DRAFT` or `IN_REVIEW` for t
 
 A title has a maximum of 200 characters, and a comment has a maximum of 10,000. All users of the dataset can read them. Thus they must not contain [secret facts](../arc42/11-risks.md).
 
-If somebody deletes a dataset, the service deletes its change sets. A scenario starts without change sets.
+If somebody deletes a dataset, the service deletes its change sets. A study starts without change sets.
 
 Covers:
 - `req~change-sets~1`

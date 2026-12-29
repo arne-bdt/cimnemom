@@ -164,7 +164,7 @@
           </Table>
           {#if item.access}{@render rights(item)}{/if}
           <h2>Start</h2>
-          {#if reason}<p role="status">{reason}{#if type === 'MASTER_DATA' && workflows.forNewScenario(answer).includes(item)}{' '}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'scenarios' })}>Make a scenario</a>{/if}</p>
+          {#if reason}<p role="status">{reason}{#if type === 'MASTER_DATA' && workflows.forNewStudy(answer).includes(item)}{' '}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'studies' })}>Make a study</a>{/if}</p>
           {:else if !may('EDIT')}<p role="status">You do not have the right to start a workflow.</p>
           {:else}
             {const values = $derived(edited ?? workflows.firstValues(item, authorities, oldInputs(item)))}
@@ -196,13 +196,13 @@
         {#if wrong.length}<InlineNotification kind="error" role="alert" lowContrast hideCloseButton focusOnOpen={false} title={`Not saved: ${wrong.map(({ file }) => file).join(', ')}`} subtitle={`${counted(wrong.flatMap(({ problems }) => problems).length, 'problem')} in the definition. Correct the file and add it again.`} />{/if}
       </div>
       {#if wrong.length}{@render problemTable('Problems in the file', wrong)}{/if}
-      <p>{type === 'SCENARIO' ? 'This dataset is a scenario. Its workflows can validate the data and calculate with it.' : 'This dataset contains master data. Its workflows can validate the data. A power flow needs a scenario.'}</p>
+      <p>{type === 'STUDY' ? 'This dataset is a study. Its workflows can validate the data and calculate with it.' : 'This dataset contains master data. Its workflows can validate the data. A power flow needs a study.'}</p>
       {#if split.own.length}{@render list(`Workflows for ${workflows.TYPES[type].text}`, split.own, type)}
       {:else}<p role="status">This dataset has no workflows for {workflows.TYPES[type].text}.{may('CONFIGURE') ? '' : ' A model administrator can add one.'}</p>{/if}
       {#if may('CONFIGURE')}
         <section>
           <h2>Definitions</h2>
-          <p>A definition is a JSON file with the steps. The service examines it before it saves it.{type === 'MASTER_DATA' ? ' A new scenario gets a copy of all definitions.' : ''}</p>
+          <p>A definition is a JSON file with the steps. The service examines it before it saves it.{type === 'MASTER_DATA' ? ' A new study gets a copy of all definitions.' : ''}</p>
           <div class="row centered">
             <FilePicker id="workflow-files" label="Add definitions" accept=".json,application/json" isActive={!task.text} onchoose={(files) => choose(files, answer)} />
             {#each Object.entries(workflows.TYPES) as [name, { text, example }] (name)}<Button size="small" kind="ghost" on:click={() => save(`${JSON.parse(example).name}.json`, example, 'application/json')}>Example for {text}</Button>{/each}
@@ -210,7 +210,7 @@
           {#if split.others.length}
             <details bind:open={hasOthers}>
               <summary>{counted(split.others.length, 'workflow')} for {workflows.TYPES[workflows.otherType(type)].text}</summary>
-              <p>Only administrators see these workflows here. {type === 'MASTER_DATA' ? 'They start in a scenario, or together with a new scenario.' : 'They came with the copy of the master data.'}</p>
+              <p>Only administrators see these workflows here. {type === 'MASTER_DATA' ? 'They start in a study, or together with a new study.' : 'They came with the copy of the master data.'}</p>
               {@render list(`Workflows for ${workflows.TYPES[workflows.otherType(type)].text}`, split.others, type)}
             </details>
           {/if}

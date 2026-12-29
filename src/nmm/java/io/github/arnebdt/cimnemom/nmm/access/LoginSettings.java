@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param internalIssuer    the address of the realm for this service, if it is different
  * @param clientId          the name of this service in Keycloak. The access tokens must be for this name.
  * @param clientSecret      the password of this service in Keycloak
- * @param protectedBranches the branches that need the right APPROVE. Branches of scenarios are not protected.
+ * @param protectedBranches the branches that need the right APPROVE. Branches of studies are not protected.
  */
 @ConfigurationProperties("nmm.login")
 public record LoginSettings(

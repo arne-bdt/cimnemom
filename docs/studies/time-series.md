@@ -2,11 +2,11 @@
 
 Date: 2026-12-27
 
-This study describes how values from a time series database can enter a scenario. An agent wrote it. It is not a specification. The table [Steps](#steps) tells which parts are complete.
+This document describes how values from a time series database can enter a scenario. "Scenario" is the old name of a [study](../glossary.md) in this document. An agent wrote it. It is not a specification. The table [Steps](#steps) tells which parts are complete.
 
 The project owner agreed to the concept on 2026-12-27, with changes. The table [Decisions of the project owner](#decisions-of-the-project-owner) contains them. [ADR 31](../adr/0031-read-time-series-through-providers.md) contains the choice of the interfaces and of the data structure.
 
-You do not need knowledge about databases for the first part. It ends before [Words in this study](#words-in-this-study).
+You do not need knowledge about databases for the first part. It ends before [Words in this document](#words-in-this-document).
 
 ## What is new
 
@@ -207,7 +207,7 @@ With a login, a user needs a permission that names the profile `TSM`. The usual 
 | Record | The commit contains the run of the forecast that the import used |
 | Start | First a button with a preview, later a schedule |
 
-## Words in this study
+## Words in this document
 
 The [glossary](../glossary.md) does not contain these words. The project owner decides which of them become terms.
 
@@ -322,7 +322,7 @@ In a test, a mapping with a start time hid the mapping without a time, and no me
 
 The rule set reads the mappings of all authorities together, and it cannot find the authority of an object. If a foreign target names the same property, the rule set reports an incorrect number of parts at the two targets. As a rule for merges, it then stops the merge. This is correct, because the foreign target is always an error.
 
-A scenario contains a copy of the mapping of its authorities. A test showed that this operates today, because the mapping is usual working data. The copy also respects the [permissions of its creator](../design/login.md#permissions-for-scenarios). After that, a correction in the master data does not reach a scenario that exists.
+A scenario contains a copy of the mapping of its authorities. A test showed that this operates today, because the mapping is usual working data. The copy also respects the [permissions of its creator](../design/login.md#permissions-for-studies). After that, a correction in the master data does not reach a scenario that exists.
 
 If the creator cannot read the mapping, the scenario contains no mapping, also for other users. "Import values" then stops and names the authority without a mapping. A person with the [necessary rights](#permissions) can export the mapping from the master data and import it into the scenario.
 
@@ -497,7 +497,7 @@ The service moves the start of each time slot and then calculates the end:
 | The hour occurs two times on the source day | 6 November 2022, 02:00, source 30 October | The first of the two hours, thus 00:00 UTC |
 | The hour does not exist on the source day | 3 April 2022, 02:00, source 27 March | No value |
 
-Without a time zone in the [settings of the dataset](../design/scenarios.md#interface-for-time-resolutions), the service calculates in UTC. The morning peak then moves by one hour after a time change. If the user selects a different day, the preview warns about this.
+Without a time zone in the [settings of the dataset](../design/studies.md#interface-for-time-resolutions), the service calculates in UTC. The morning peak then moves by one hour after a time change. If the user selects a different day, the preview warns about this.
 
 ### Permissions
 
@@ -705,7 +705,7 @@ We executed the example in a temporary container with TimescaleDB 2.32.3 (Apache
 
 | Test | Result |
 |---|---|
-| All values in the table [Values for each selection](#values-for-each-selection), with the factors of the powers | As in this study |
+| All values in the table [Values for each selection](#values-for-each-selection), with the factors of the powers | As in this document |
 | All cases in the table [Which run applies?](#which-run-applies) | As in the table |
 | An hourly value of 100 for 30 minutes, then a new run with the quarters 200 and 300 | 175 |
 | An hourly series with the values 0 to 47, for a day from 23:30 to 23:30 | 35.0. A usual average of the 24 values gives 35.5, an error |

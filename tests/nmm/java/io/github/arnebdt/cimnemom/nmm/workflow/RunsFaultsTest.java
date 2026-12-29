@@ -39,7 +39,7 @@ class RunsFaultsTest extends EngineTestBase {
 
     /** A version of the service that comes later can write such a definition. */
     private void makeUnreadable(UUID run) {
-        update("UPDATE workflow_run SET definition = replace(definition::text, 'SCENARIO', 'STUDY')::json WHERE public_id = '" + run + "'");
+        update("UPDATE workflow_run SET definition = replace(definition::text, 'STUDY', 'UNKNOWN')::json WHERE public_id = '" + run + "'");
         assertThat(get(run).appliesTo()).isNull();
     }
 

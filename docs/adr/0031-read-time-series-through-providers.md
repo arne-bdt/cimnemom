@@ -8,9 +8,9 @@ Accepted. The project owner agreed to the concept on 2026-12-27. The owner asked
 
 ## Context
 
-A scenario needs current plans and forecasts in its operating data. These values are in time series databases. The project owner selected TimescaleDB as the first one, and others follow through the same interface.
+A study needs current plans and forecasts in its operating data. These values are in time series databases. The project owner selected TimescaleDB as the first one, and others follow through the same interface.
 
-[ADR 15](0015-keep-each-scenario-in-its-own-dataset.md) tells that a separate module reads the database and writes the values. The [study about time series](../studies/time-series.md) contains the complete concept with an example. Users want to edit the mapping together with the master data.
+[ADR 15](0015-keep-each-study-in-its-own-dataset.md) tells that a separate module reads the database and writes the values. The [concept for time series](../studies/time-series.md) contains all details with an example. Users want to edit the mapping together with the master data.
 
 ## Options
 
@@ -22,10 +22,10 @@ A scenario needs current plans and forecasts in its operating data. These values
 
 ### Location of the mapping
 
-- A. A special graph in the dataset, filled from a CSV file. It has versions and branches. But it needs its own pages, import, permissions and copy into a scenario.
-- B. A table in the database of the NMM service. All scenarios share one mapping. But it needs its own versions and permissions, and an old scenario cannot tell which mapping it used.
+- A. A special graph in the dataset, filled from a CSV file. It has versions and branches. But it needs its own pages, import, permissions and copy into a study.
+- B. A table in the database of the NMM service. All studies share one mapping. But it needs its own versions and permissions, and an old study cannot tell which mapping it used.
 - C. The schedules of the network code profiles. They contain the values and not the name of a series. One day of a large grid needs millions of statements.
-- D. Usual working data of an own profile (RDFS). The pages, exports, rules, permissions, merges and scenarios for all data also apply to it. But the merge does not find each double series, and exports contain the mapping.
+- D. Usual working data of an own profile (RDFS). The pages, exports, rules, permissions, merges and studies for all data also apply to it. But the merge does not find each double series, and exports contain the mapping.
 
 ### Models of the providers
 
@@ -55,7 +55,7 @@ We use option 2, option D and option I. This replaces the first proposal, which 
 ## Consequences
 
 - The NMM service knows the interface of the providers, but no time series database. A provider does not write. This changes one consequence of ADR 15.
-- A new scenario contains the mapping without new code. A correction in the master data does not reach a scenario that exists. If the creator cannot read the mapping, the scenario contains none.
+- A new study contains the mapping without new code. A correction in the master data does not reach a study that exists. If the creator cannot read the mapping, the study contains none.
 - Two branches that give a series different names get a conflict. Two branches that add a target for the same property do not. The number of parts finds this case at the import, and the rule set can find it before a merge.
 - The import of a full model replaces the mapping of all providers of an authority.
 - The code of the NMM service knows the classes of its own profile. It still contains no list of CIM classes of the grid.
@@ -63,7 +63,7 @@ We use option 2, option D and option I. This replaces the first proposal, which 
 - A provider can use any language. One common test with constant data must pass for each provider.
 - Each property with a number or a boolean in an input profile can get values. A profile with the time resolution `global` cannot.
 - The program that fills the database must tell the covered period of each run.
-- The values in the scenario are the truth for a calculation. A provider can delete old runs.
+- The values in the study are the truth for a calculation. A provider can delete old runs.
 - The master data needs no headers of time series.
 - With a login, nobody can change a mapping before an administrator gives the permission. Nobody can import its values before the operator permits the series.
 - Without a login, each user has all rights. Then only the configuration of the provider protects the series.

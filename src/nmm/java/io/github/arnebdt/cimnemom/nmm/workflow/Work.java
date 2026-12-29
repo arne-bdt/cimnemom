@@ -18,7 +18,7 @@ interface Work {
      * @param starter  the login name of the person who started the run, or null without a login
      * @param work     what the attempt before this one stored, or null
      */
-    record Attempt(UUID token, long run, UUID runId, String dataset, String branch, String source, JsonNode scenario, String workflow, String name, String hash, Definition.Step step, int round, int number,
+    record Attempt(UUID token, long run, UUID runId, String dataset, String branch, String source, JsonNode study, String workflow, String name, String hash, Definition.Step step, int round, int number,
                    Map<String, JsonNode> inputs, Person person, String starter, UUID input, JsonNode work) {
 
         /** The person who gave the inputs. "Continue" does not change this. */
