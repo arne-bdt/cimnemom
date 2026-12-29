@@ -312,7 +312,7 @@ public class Projects {
         if (headers.getFirst(VersionHeaders.MESSAGE) == null) {
             headers.set(VersionHeaders.MESSAGE, VersionHeaders.encode("Use the newest data of " + project.parent() + " in the project " + project.title()));
         }
-        return ModelChanges.repeat(dataset, false, () -> {
+        return ModelChanges.repeat(dataset, project.branch(), false, () -> {
             var head = store.head(dataset, project.branch());
             var parent = store.head(dataset, project.parent());
             if (store.contains(dataset, head, parent)) {

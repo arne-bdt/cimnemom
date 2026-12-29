@@ -786,7 +786,7 @@ class ServerTest extends ServerTestBase {
         assertProblem(load(out.toByteArray(), "application/zip"), 413, "too_large");
     }
 
-    // [utest->dsn~managed-change~2]
+    // [utest->dsn~managed-change~3]
     // [utest->dsn~info-merge~1]
     // [utest->dsn~model-export~5]
     @Test
@@ -829,7 +829,7 @@ class ServerTest extends ServerTestBase {
     }
 
     // [utest->dsn~trial~1]
-    // [utest->dsn~managed-change~2]
+    // [utest->dsn~managed-change~3]
     @Test
     void aTrialMakesNoCommitAndAChangeMakesOne() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -848,7 +848,7 @@ class ServerTest extends ServerTestBase {
         assertThat(modelIri()).isNull();
     }
 
-    // [utest->dsn~managed-change~2]
+    // [utest->dsn~managed-change~3]
     @Test
     void aClientCanSendItsOwnMerge() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");
@@ -1006,7 +1006,7 @@ class ServerTest extends ServerTestBase {
         }
     }
 
-    // [utest->dsn~managed-change~2]
+    // [utest->dsn~managed-change~3]
     @Test
     void changesAtTheSameTimeAreNotLost() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");

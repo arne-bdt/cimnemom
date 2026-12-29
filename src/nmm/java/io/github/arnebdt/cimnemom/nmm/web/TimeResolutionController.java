@@ -63,7 +63,7 @@ class TimeResolutionController {
         }
         var slots = TimeSlots.of("UTC".equals(settings.timeZone()) ? null : settings.timeZone(), settings.profiles());
         var version = Version.of(request);
-        return Requests.response(dataset, ModelChanges.repeat(dataset, version.expected() != null, () -> {
+        return Requests.response(dataset, ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
             var state = version.start(store, dataset);
             var known = schemas.of(state).schemas();
             slots.profiles().keySet().stream().filter(profile -> !known.contains(profile)).findFirst().ifPresent(profile -> {

@@ -78,7 +78,7 @@ async function sendChange(path, { method = 'POST', body, type, author, message, 
   const response = await send(path, { method, body, headers })
   const answer = await response.text()
   if (!answer) return { commit: null, isSaved: true }
-  // [impl->dsn~ui-import-saving~2]
+  // [impl->dsn~ui-import-saving~3]
   return { commit: JSON.parse(answer), isSaved: response.status !== 202 }
 }
 

@@ -109,7 +109,7 @@ class NamesController {
 
     /** @param content the new list, or null to delete the list */
     private ResponseEntity<Commit> replace(String dataset, Version version, Node graph, Graph content, String message) {
-        return Requests.response(dataset, ModelChanges.repeat(dataset, version.expected() != null, () -> {
+        return Requests.response(dataset, ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
             var state = version.start(store, dataset);
             if (content == null) {
                 requireList(state, graph);

@@ -423,7 +423,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(query(comment, "")).contains("cgmes:model:EQ\n").doesNotContain("example.org_north");
     }
 
-    // [utest->dsn~managed-change~2]
+    // [utest->dsn~managed-change~3]
     @Test
     void theServiceSelectsTheCommitsItself() throws Exception {
         for (var parameter : List.of("beside=true", "id=" + id('c'))) {

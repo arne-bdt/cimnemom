@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -57,10 +58,12 @@ public class ModelImport {
     private final WorkingDataCache workingData;
     private final Exchanges exchanges;
     private final FileReading reading;
+    private final ImportSequence sequence;
     private final SavingImports imports;
 
     public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Users users,
-                       FileReading reading, SavingImports imports) {
+                       FileReading reading, ImportSequence sequence, SavingImports imports) {
+        this.sequence = sequence;
         this.imports = imports;
         this.reading = reading;
         this.users = users;
@@ -78,15 +81,30 @@ public class ModelImport {
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore, or null
      * @param isLater if true, the result can come before the database contains the commit
+     * @param position the place of this import in a sequence of imports
      */
-    public ModelChanges.Result load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable, boolean isLater) throws IOException {
-        try (var place = reading.enter()) {
-            return load(dataset, version, files, place, mas, kind, shapes, disable, isLater);
+    // [impl->dsn~import-sequence~1]
+    public ModelChanges.Result load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable, boolean isLater,
+                                    ImportSequence.Position position) throws IOException {
+        if (position.after() != null && version.expected() != null) {
+            throw new VersionException(Code.INVALID, "Use only one of the header If-Match and the parameter after. The import before this one changes the newest commit.");
+        }
+        var user = users.current();
+        try (var turn = sequence.enter(user.isLocal() ? "" : user.name(), dataset.toLowerCase(Locale.ROOT), version.branch(), position)) {
+            // The import has no place while it waits. Otherwise, the import before it could get none.
+            turn.awaitStart();
+            ModelChanges.Result result;
+            try (var place = reading.enter()) {
+                turn.start();
+                result = load(dataset, version, files, place, turn, mas, kind, shapes, disable, isLater);
+            }
+            turn.done(result.branch());
+            return result;
         }
     }
 
-    private ModelChanges.Result load(String dataset, Version version, Files files, FileReading.Place place, String mas, String kind, String shapes, List<String> disable, boolean isLater)
-            throws IOException {
+    private ModelChanges.Result load(String dataset, Version version, Files files, FileReading.Place place, ImportSequence.Turn turn, String mas, String kind, String shapes,
+                                     List<String> disable, boolean isLater) throws IOException {
         return exchanges.record(dataset, Type.IMPORT, users.ownerOf(version.info().author()), record -> {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
@@ -96,12 +114,21 @@ public class ModelImport {
             var schemasKey = schemas.key(known);
             var cimXml = schemas.of(known);
             files.read(place.files(cimXml));
-            var received = place.finish(headers -> links(dataset, version.branch(), known, headers));
+            var received = place.finish(headers -> {
+                var links = links(dataset, version.branch(), known, headers);
+                if (links.problems().isEmpty() || turn.isFirst()) {
+                    return links;
+                }
+                // The import before this one can contain the missing model. In the meantime, the threads read the files.
+                turn.awaitBefore();
+                return links(dataset, version.branch(), version.start(store, dataset), headers);
+            });
             received.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var result = ModelChanges.repeat(dataset, version.expected() != null, () -> {
+            var before = turn.awaitBefore();
+            var result = ModelChanges.oneAtATime(dataset, version.branch(), version.expected() != null, () -> {
                 while (true) {
                     try {
-                        return commit(dataset, version, schemasKey, cimXml, received, target, shapes, disable, isLater, record);
+                        return commit(dataset, version, before, schemasKey, cimXml, received, target, shapes, disable, isLater, record);
                     } catch (SavingLog.KnownModelException e) {
                         // Nothing changed. The next calculation finds the entry of the other import, and waits for it if necessary.
                     }
@@ -212,11 +239,15 @@ public class ModelImport {
         }
     }
 
-    private ModelChanges.Result commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
+    /** @param before a commit that the branch must contain, or null */
+    private ModelChanges.Result commit(String dataset, Version version, UUID before, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
                             Part.Target target, String shapes, List<String> disable, boolean isLater, Exchanges.Exchange record) {
         var models = received.models();
         var start = version.start(store, dataset);
         var head = start.commit();
+        if (before != null && !before.equals(head) && !store.contains(dataset, head, before)) {
+            throw ImportSequence.lost();
+        }
         if (!schemas.key(start).equals(schemasKey)) {
             throw new VersionException(Code.MODEL_CONFLICT, "A different client changed the schemas during the import. Send the files again.");
         }

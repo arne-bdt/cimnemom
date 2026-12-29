@@ -60,7 +60,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>The store calculates the changes, but makes no commit. This class adds the new headers. Then the store makes one
  * commit with all changes.
  */
-// [impl->dsn~managed-change~2]
+// [impl->dsn~managed-change~3]
 @Component
 public class ModelChanges {
 
@@ -124,48 +124,77 @@ public class ModelChanges {
         this.validations = validations;
     }
 
-    /** After some attempts, only one client at a time can try. Otherwise many clients stop each other. A lock exists only for a dataset with this problem. */
-    private static final ConcurrentHashMap<String, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
+    /** One branch of a dataset. */
+    private record Target(String dataset, String branch) {
+        private static Target of(String dataset, String branch) {
+            return new Target(dataset.toLowerCase(Locale.ROOT), branch == null ? Selector.MAIN : branch);
+        }
+    }
+
+    /** The changes of a branch that go one after the other. The first one that waits comes first, thus many imports cannot stop a user. */
+    private static final class Queue {
+        private final ReentrantLock lock = new ReentrantLock(true);
+        private int clients;
+    }
+
+    /** Only the branches with a client in the queue are here. */
+    private static final ConcurrentHashMap<Target, Queue> QUEUES = new ConcurrentHashMap<>();
+
+    /** Do an action when all earlier clients in the queue of the branch are complete. */
+    private static <T> T inQueue(Target target, Supplier<T> action) {
+        var queue = QUEUES.compute(target, (key, present) -> {
+            var result = present == null ? new Queue() : present;
+            result.clients++;
+            return result;
+        });
+        queue.lock.lock();
+        try {
+            return action.get();
+        } finally {
+            queue.lock.unlock();
+            QUEUES.compute(target, (key, present) -> --queue.clients == 0 ? null : queue);
+        }
+    }
+
+    /** Do an import. Its calculation is long, thus only one import of a branch at a time calculates. */
+    // [impl->dsn~import-sequence~1]
+    public static <T> T oneAtATime(String dataset, String branch, boolean isExpected, Supplier<T> action) {
+        return inQueue(Target.of(dataset, branch), () -> repeat(dataset, branch, isExpected, action));
+    }
 
     /**
      * Do an action that ends with a commit. If a different client was faster, do it again.
      *
      * @param headers if the client told the commit that it expects, there is no second attempt
      */
-    public static <T> T repeat(String dataset, HttpHeaders headers, Supplier<T> action) {
+    public static <T> T repeat(String dataset, String branch, HttpHeaders headers, Supplier<T> action) {
         var expected = headers.getFirst(HttpHeaders.IF_MATCH);
-        return repeat(dataset, expected != null && !expected.strip().equals("*"), action);
+        return repeat(dataset, branch, expected != null && !expected.strip().equals("*"), action);
     }
 
     /** @param isExpected if true, the client told the commit that it expects, and there is no second attempt */
-    public static <T> T repeat(String dataset, boolean isExpected, Supplier<T> action) {
+    public static <T> T repeat(String dataset, String branch, boolean isExpected, Supplier<T> action) {
         if (isExpected) {
             return action.get();
         }
-        ReentrantLock lock = null;
-        try {
-            for (int attempt = 1; ; attempt++) {
-                try {
-                    return action.get();
-                } catch (StoreException e) {
-                    if (!e.isOutdated()) {
-                        throw e;
-                    }
-                    if (attempt == MAX_ATTEMPTS) {
-                        throw StoreException.busy();
-                    }
+        return attempt(action, 1, ATTEMPTS_WITHOUT_LOCK, () -> inQueue(Target.of(dataset, branch), () -> attempt(action, ATTEMPTS_WITHOUT_LOCK + 1, MAX_ATTEMPTS, () -> {
+            throw StoreException.busy();
+        })));
+    }
+
+    /** @param otherwise what to do if a different client was faster in each attempt */
+    private static <T> T attempt(Supplier<T> action, int first, int last, Supplier<T> otherwise) {
+        for (int attempt = first; attempt <= last; attempt++) {
+            try {
+                return action.get();
+            } catch (StoreException e) {
+                if (!e.isOutdated()) {
+                    throw e;
                 }
-                if (attempt >= ATTEMPTS_WITHOUT_LOCK && lock == null) {
-                    lock = LOCKS.computeIfAbsent(dataset.toLowerCase(Locale.ROOT), name -> new ReentrantLock());
-                    lock.lock();
-                }
-                LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(attempt * 5_000_000L));
             }
-        } finally {
-            if (lock != null) {
-                lock.unlock();
-            }
+            LockSupport.parkNanos(ThreadLocalRandom.current().nextLong(attempt * 5_000_000L));
         }
+        return otherwise.get();
     }
 
     /**
@@ -180,10 +209,11 @@ public class ModelChanges {
                   Supplier<Views.View> view) {
         var parameters = VersionHeaders.without(query, VersionHeaders.TRIAL);
         var address = trial(parameters.isEmpty() ? path : path + "?" + parameters);
+        var target = ContextRequest.parameters(query).getOrDefault("branch", List.of(Selector.MAIN)).getFirst();
         if (merged != null) {
-            users.requireMerge(dataset, ContextRequest.parameters(query).getOrDefault("branch", List.of(Selector.MAIN)).getFirst());
+            users.requireMerge(dataset, target);
         }
-        return repeat(dataset, headers, () -> {
+        return repeat(dataset, target, headers, () -> {
             // The names of the context are different after each commit.
             try (var trial = store.stream(method, address, view.get().headersForChange(headers), body.get())) {
                 var changes = StoreClient.changes(trial);
@@ -342,7 +372,7 @@ public class ModelChanges {
         var access = users.isProtected(request.from()) && !users.isProtected(request.into()) ? Access.ALL : users.forMerge(dataset, request.into());
         var path = StoreClient.path(dataset, "/version/merge");
         var body = JSON.writeValueAsBytes(new MergeRequest(request.into(), commit == null ? request.from() : commit.toString(), Part.INFOS));
-        return repeat(dataset, headers, () -> {
+        return repeat(dataset, request.into(), headers, () -> {
             try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
                 if (result.equals("NOTHING_TO_DO")) {
@@ -499,7 +529,7 @@ public class ModelChanges {
     // [impl->dsn~revert-link~1]
     public Reverted revert(String dataset, RevertRequest request, HttpHeaders headers) {
         var graphs = revertedGraphs(dataset, request);
-        return repeat(dataset, headers, () -> {
+        return repeat(dataset, request.branch(), headers, () -> {
             try (var trial = sendRevert(dataset, request, headers)) {
                 var access = users.forChange(dataset, trial.header(VersionHeaders.BRANCH));
                 var calculated = calculate(dataset, request, graphs, trial, access);

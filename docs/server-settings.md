@@ -112,6 +112,9 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.import-threads` | NMM | The number of threads that read the files of all imports | the number of processors | 1 to 10000 |
 | `nmm.import-wait` | NMM | The time that an import waits for the end of other imports. Then the client gets the message that the server is busy. | `5m` | 1ms to 1d |
 | `nmm.import-largest-file` | NMM | A larger file does not wait in the memory for a thread. One thread reads it as a stream. | an eighth of `nmm.import-memory`, but not more than 2047MB | 1B to 2047MB |
+| `nmm.import-sequence-wait` | NMM | The time that an import waits for the request with the [import before it](design/model-exchange.md#sequence-of-several-imports). A slow network needs a longer time. | `1m` | 1ms to 1d |
+| `nmm.import-sequence-kept` | NMM | The time after the end of an import in which a different import can name it | `1h` | 1ms to 1d |
+| `nmm.page-imports` | NMM | The number of files that the page "Import and export" [sends at the same time](design/web-interface-data.md#several-imports-from-one-page-at-the-same-time). It must not be larger than `nmm.parallel-imports`. | 3, or `nmm.parallel-imports` if this is smaller | 1 to 10000 |
 | `nmm.max-queries` | NMM | The number of queries and validations of one user at the same time | `16` | 1 to 10000 |
 | `nmm.max-calculations` | NMM | The number of open calculations of one user | `50` | 1 to 10000 |
 | `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` | 1ms to 30d |
@@ -226,5 +229,6 @@ All numbers of threads stay at their defaults. The services then calculate these
 - **Memory in a service:** `store.unsaved-limit` must not be more than three quarters of the Java memory of the store. `nmm.import-memory` and `work.result-memory` together must not be more than three quarters of the Java memory of the NMM service. The service warns about this.
 - **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
 - **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.
+- **Imports:** `nmm.page-imports` is not larger than `nmm.parallel-imports`. The service warns about this. For many users who import at the same time, increase `nmm.parallel-imports`.
 - **Stop:** `STORE_STOP_TIMEOUT` is shorter than `STORE_STOP_TIME`. The store warns about this.
 - **Sizes of requests:** use the same `access.*` values for the store and the NMM service, thus write them into `config/common.properties`. `server.tomcat.max-swallow-size` must not be smaller than `access.max-update-size`. The service warns about this.

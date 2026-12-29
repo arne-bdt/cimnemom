@@ -1,9 +1,10 @@
 import { canRetry } from './api.js'
 import { isSending, nextSaving, pause } from './saving.js'
+import { newUuid } from './session.js'
 
 const AGAIN = 5000
 
-// [impl->dsn~ui-import-saving~2]
+// [impl->dsn~ui-import-saving~3]
 /**
  * The files that this window sends, and the state of each one. It stays while the user looks at other pages.
  * A file has the members id, base, branch, name, state, and possibly commit, problem and error.
@@ -22,32 +23,43 @@ export class Imports {
   of(base, branch) { return this.files.filter((file) => file.base === base && file.branch === branch) }
   #set(id, change) { this.files = this.files.map((file) => file.id === id ? { ...file, ...change } : file) }
 
+  // [impl->dsn~ui-parallel-imports~1]
   /**
-   * Send one file after the other. The next one starts when the data of the last one is readable, because it can need this data.
-   * After a problem, the other files do not start.
-   * @param list pairs of a name and a function that sends the file. Its result is { commit, isSaved }.
+   * Send the files. Each request names the one before it, thus the server saves them in their sequence. After a problem, the other files do not start.
+   * @param list pairs of a name and a function that sends the file. It gets { request, after }, and its result is { commit, isSaved }.
+   * @param parallel the number of files at the same time
    */
-  async run(base, branch, list) {
+  async run(base, branch, list, parallel = 1) {
     const names = new Set(list.map(([name]) => name))
     const isHere = (file) => file.base === base && file.branch === branch
     // An open save and a lost file stay visible until the user sends the file again.
     const kept = this.files.filter((file) => file.state === 'READABLE' || file.state === 'FAILED' && !(isHere(file) && names.has(file.name)))
-    const items = list.map(([name, send]) => ({ file: { id: ++this.#number, base, branch, name, state: 'WAITING' }, send }))
+    const items = list.map(([name, send]) => ({ file: { id: ++this.#number, base, branch, name, state: 'WAITING' }, send, request: newUuid() }))
     this.files = [...kept, ...items.map(({ file }) => file)]
-    const before = new Set(kept.filter(({ state }) => state === 'FAILED').map(({ id }) => id))
+    const old = new Set(kept.filter(({ state }) => state === 'FAILED').map(({ id }) => id))
     // The save of an earlier file can fail while a later one is on its way.
-    const mustStop = () => this.files.some((file) => isHere(file) && (file.state === 'ERROR' || file.state === 'FAILED' && !before.has(file.id)))
-    for (const { file: { id }, send } of items) {
-      if (mustStop()) { this.#set(id, { state: 'SKIPPED' }); continue }
+    const mustStop = () => this.files.some((file) => isHere(file) && (file.state === 'ERROR' || file.state === 'FAILED' && !old.has(file.id)))
+    /** The result is false if there was a problem. */
+    const sendOne = async ({ file: { id }, send, request }, before) => {
+      if (mustStop()) { this.#set(id, { state: 'SKIPPED' }); return false }
       this.#set(id, { state: 'READING' })
       try {
-        const { commit, isSaved } = await send()
+        const { commit, isSaved } = await send({ request, after: before?.request })
         this.#set(id, commit ? { commit, state: isSaved ? 'SAVED' : 'READABLE' } : { state: 'UNCHANGED' })
         if (commit && !isSaved) this.#follow(base, branch)
+        return true
       } catch (error) {
-        this.#set(id, { state: 'ERROR', error })
+        // The user must correct the first problem. The server can also break the connection of a file after it.
+        const isFirst = error.code !== 'import_before' && (!before || await before.end)
+        this.#set(id, isFirst ? { state: 'ERROR', error } : { state: 'SKIPPED' })
+        return false
       }
     }
+    const next = items.entries()
+    const sendNext = async () => {
+      for (const [i, item] of next) await (item.end = sendOne(item, items[i - 1]))
+    }
+    await Promise.all(Array.from({ length: Math.min(parallel, items.length) }, sendNext))
     this.count++
   }
 

@@ -64,7 +64,7 @@ public class TimeCopy {
         }
         var branch = version.branch();
         var leftOut = new TreeSet<String>();
-        var commit = ModelChanges.repeat(dataset, version.expected() != null, () -> {
+        var commit = ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
             var state = version.start(store, dataset);
             var head = state.commit();
             var known = workingData.of(dataset, head);

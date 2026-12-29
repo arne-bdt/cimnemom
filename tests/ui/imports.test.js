@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.stubGlobal('$state', Object.assign((value) => value, { raw: (value) => value }))
 const { Imports } = await import('../../src/ui/lib/imports.svelte.js')
 const { change, importFile, ServiceError } = await import('../../src/ui/lib/api.js')
-const { importPath } = await import('../../src/ui/lib/files.js')
+const { importPath, inSequence } = await import('../../src/ui/lib/files.js')
 const saving = await import('../../src/ui/lib/saving.js')
 
 /** Each request for a state waits until the test answers it. */
@@ -19,7 +19,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 const readable = (id) => async () => ({ commit: { id, message: id }, isSaved: false })
 const statesOf = (imports) => imports.files.map(({ name, state }) => `${name} ${state}`)
 
-// [utest->dsn~ui-import-saving~2]
+// [utest->dsn~ui-import-saving~3]
 describe('the answer to an import', () => {
   it('tells if the data is saved, or only readable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answerJson({ id: 'c1' }, 202)).mockResolvedValueOnce(answerJson({ id: 'c2' }, 201)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(answerJson({ id: 'c3' }, 201)))
@@ -37,7 +37,7 @@ describe('the answer to an import', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~2]
+// [utest->dsn~ui-import-saving~3]
 describe('the files of an import', () => {
   it('go one after the other, and the next one does not wait for the save', async () => {
     const imports = new Imports()
@@ -62,6 +62,45 @@ describe('the files of an import', () => {
     await settle()
     expect(imports.files[1].state).toBe('SAVED')
     expect([imports.count, imports.lost, requests.length]).toEqual([2, 0, 3])
+  })
+  // [utest->dsn~ui-parallel-imports~1]
+  it('can go at the same time, and each one names the file before it', async () => {
+    const imports = new Imports()
+    const sent = []
+    const file = (name) => [name, (position) => new Promise((resolve, reject) => { sent.push({ name, position, resolve, reject }) })]
+    const run = imports.run('/g', 'main', ['a', 'b', 'c', 'd'].map(file), 3)
+    expect(statesOf(imports)).toEqual(['a READING', 'b READING', 'c READING', 'd WAITING'])
+    expect(sent[0].position.after).toBeUndefined()
+    expect(sent[0].position.request).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/)
+    expect(sent[1].position.after).toBe(sent[0].position.request)
+    expect(inSequence('/g/cimxml?branch=main', sent[0].position)).toBe(`/g/cimxml?branch=main&request=${sent[0].position.request}`)
+    expect(inSequence('/g/cimxml?branch=main', { request: '1', after: '2' })).toBe('/g/cimxml?branch=main&request=1&after=2')
+    // The answers can arrive in a different sequence.
+    sent[1].resolve({ commit: { id: 'c2' }, isSaved: true })
+    await settle()
+    expect(statesOf(imports)).toEqual(['a READING', 'b SAVED', 'c READING', 'd READING'])
+    expect(sent[3].position.after).toBe(sent[2].position.request)
+    for (const { resolve } of sent) resolve({ commit: null, isSaved: true })
+    await run
+    expect(statesOf(imports)).toEqual(['a UNCHANGED', 'b SAVED', 'c UNCHANGED', 'd UNCHANGED'])
+    expect(new Set(sent.map(({ position }) => position.request)).size).toBe(4)
+  })
+  // [utest->dsn~ui-parallel-imports~1]
+  it('show only the first problem, also if the server rejects the files after it', async () => {
+    const imports = new Imports()
+    const sent = {}
+    const file = (name) => [name, () => new Promise((resolve, reject) => { sent[name] = { resolve, reject } })]
+    const run = imports.run('/g', 'main', ['a', 'b', 'c', 'd', 'e'].map(file), 4)
+    sent.d.reject(new ServiceError('The import before this one failed.', 'import_before'))
+    // The connection of a large file can break before its answer.
+    sent.c.reject(new ServiceError('The service does not answer.', 'no_answer'))
+    sent.a.resolve({ commit: null, isSaved: true })
+    await settle()
+    expect(statesOf(imports)).toEqual(['a UNCHANGED', 'b READING', 'c READING', 'd SKIPPED', 'e READING'])
+    sent.b.reject(new ServiceError('wrong', 'invalid'))
+    sent.e.reject(new ServiceError('The import before this one failed.', 'import_before'))
+    await run
+    expect(statesOf(imports)).toEqual(['a UNCHANGED', 'b ERROR', 'c SKIPPED', 'd SKIPPED', 'e SKIPPED'])
   })
   it('stop after an error', async () => {
     const imports = new Imports()
@@ -113,7 +152,7 @@ describe('the files of an import', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~2]
+// [utest->dsn~ui-import-saving~3]
 describe('the text for the user', () => {
   const text = (...states) => saving.sentenceOf(states.map((state) => ({ state })))
   it('tells if the user can close the window and delete the files', () => {
@@ -127,7 +166,7 @@ describe('the text for the user', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~2]
+// [utest->dsn~ui-import-saving~3]
 describe('the imports that the server lost', () => {
   const NOW = Date.parse('2026-01-10T00:00:00Z')
   const entry = (result, models, rest) => ({ type: 'IMPORT', result, commit: 'c', author: 'anna', time: '2026-01-09T00:00:00Z', models, ...rest })
@@ -153,7 +192,7 @@ describe('the imports that the server lost', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~2]
+// [utest->dsn~ui-import-saving~3]
 describe('an open save', () => {
   it('is the oldest one in the list', () => {
     expect(saving.openImport([{ id: 3, result: 'SAVING' }, { id: 2, result: 'SAVING' }, { id: 1, result: 'DONE' }])).toMatchObject({ id: 2 })

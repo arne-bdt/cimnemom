@@ -20,7 +20,9 @@ public class VersionException extends RuntimeException {
         /** The user has too much open work. */
         TOO_MANY,
         /** A newer attempt of the same operation exists, or the operation is complete. */
-        OLD_ATTEMPT
+        OLD_ATTEMPT,
+        /** The import that must come before this one failed, or the server does not know it. */
+        IMPORT_BEFORE
     }
 
     /**

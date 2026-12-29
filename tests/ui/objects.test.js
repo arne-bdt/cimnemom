@@ -229,7 +229,7 @@ describe('the files', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~2]
+// [utest->dsn~ui-import-saving~3]
 it('describes the result of an import', () => {
   expect(describeImport({ id: '01234567-89ab-7def-8123-456789abcdef', message: 'Import a.xml' })).toBe('Commit 89abcdef: Import a.xml')
   expect(describeImport(null)).toBe('There was nothing to change.')

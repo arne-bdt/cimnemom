@@ -291,7 +291,7 @@ Needs: impl, utest
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). If only the import of older models succeeds, the response contains the last commit beside the branch.
+`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). The parameters `request` and `after` give the [sequence of several imports](#sequence-of-several-imports). If only the import of older models succeeds, the response contains the last commit beside the branch.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
 
@@ -415,17 +415,33 @@ Needs: impl, utest
 ### Sequence of Several Imports
 `dsn~import-sequence~1`
 
-Status: proposed
+Status: approved
 
-The service reads several imports at the same time, but only one import of a dataset at a time calculates and sends its commit. Without this, all others get the status 412 and send their data again. A [change of a user](#changes-with-correct-information) that was too slow two times waits for the same lock. Thus continuous imports cannot stop it.
+The service reads several imports at the same time, but only one import of a branch at a time calculates and sends its commit. Without this, all others get the status 412 and calculate again. The first import that waits is the next one. A [change of a user](#changes-with-correct-information) that was too slow two times waits in the same queue. Thus continuous imports cannot stop it. An import into a different branch does not wait, for example the result of a calculation in a temporary branch.
 
-With the parameter `request`, a client gives an import a UUID. With the parameter `after`, the next import names the UUID of the import before it:
+With the parameter `request`, a client gives an import a UUID. With the parameter `after`, the next import names the UUID of the import before it. An import without `after` is independent. A UUID belongs to one user and one dataset, and the two imports must use the same branch.
 
-- The import starts to read its files only after the named import started. Thus each import that waits has an older one before it, and the oldest one can always continue. The commit follows after the commit of the named import.
-- If the named import fails, this import also fails with the code `import_before`, because it can need the missing data. The same applies if the save of the named import fails before this commit.
-- The two requests can arrive in the wrong sequence. The service waits one minute for an unknown UUID. Then the import fails.
+**Steps of an import with `after`:**
 
-The service keeps these identifiers in the memory for one hour, separately for each user and dataset. An import without `after` is independent.
+1. It waits until the import before it has a [place](#read-files-at-the-same-time). While it waits, it has no place and no memory.
+2. It gets a place and reads its files. If the start of a difference model is not known, it waits for the end of the import before it and searches again.
+3. It waits for the end of the import before it, and then for the queue of the branch. The calculation starts from a commit that contains the data of the import before it.
+
+**No deadlock.** Each import with a place only waits for older imports with a place. The oldest one has no import before it that is open, and it never waits for memory. Thus it can always continue. An import does not wait for a different import while it has the queue of the branch.
+
+**Errors.** Each import gets an answer:
+
+| Case | Answer |
+|---|---|
+| The import before it failed, also after a wait that was too long | The status 409 with the code `import_before`, because this import can need the missing data |
+| The branch does not contain the commit of the import before it, for example because its save failed | The same |
+| The request with the UUID in `after` did not arrive during the time in `nmm.import-sequence-wait` | The same. The two requests can arrive in the wrong sequence |
+| The UUIDs make a circle, are not correct, or name an import into a different branch. The request also has the header `If-Match` | The status 400 |
+| A different import has the UUID in `request` | The status 409 with the code `exists` |
+
+The service keeps the UUIDs in its memory, and also for the time in `nmm.import-sequence-kept` after the end of the import. After a restart, it does not know them.
+
+The files are read with the schemas at the start of the import. If a client changes the schemas while the import waits, the import is an error, as without a sequence.
 
 Covers:
 - `req~parallel-imports~1`
@@ -530,11 +546,11 @@ Covers:
 Needs: impl, utest
 
 ### Changes with Correct Information
-`dsn~managed-change~2`
+`dsn~managed-change~3`
 
 Status: approved
 
-For each change, the NMM service first requests a calculation without a commit from the store. It selects the identifier of the new commit and updates the information about the changed working data. Then it sends all changes with the commit that it expects. If a different client was faster, it does the full change again. After two attempts, the clients of a dataset wait for each other. After 25 attempts, the service returns the status 503. If the client gave the expected commit, the service returns the error of the store.
+For each change, the NMM service first requests a calculation without a commit from the store. It selects the identifier of the new commit and updates the information about the changed working data. Then it sends all changes with the commit that it expects. If a different client was faster, it does the full change again. After two attempts, the clients of a branch wait for each other, in the [queue of the imports](#sequence-of-several-imports). After 25 attempts, the service returns the status 503. If the client gave the expected commit, the service returns the error of the store.
 
 Covers:
 - `req~links~1`

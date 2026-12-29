@@ -261,7 +261,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-queries~1]
-    // [utest->dsn~managed-change~2]
+    // [utest->dsn~managed-change~3]
     @Test
     void anUpdateChangesTheDataOfTheContext() throws Exception {
         loadNorth();

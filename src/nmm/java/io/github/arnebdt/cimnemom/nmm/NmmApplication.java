@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.access.SecurityEvents;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
+import io.github.arnebdt.cimnemom.nmm.exchange.ImportSequence;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.project.ProjectLog;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
@@ -25,6 +26,7 @@ import io.github.arnebdt.cimnemom.web.BodyLimits;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import io.github.arnebdt.cimnemom.nmm.workflow.Runs;
 import java.io.IOException;
+import java.time.InstantSource;
 import java.util.Optional;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -86,6 +88,11 @@ public class NmmApplication {
     @Bean
     FileReading fileReading(NmmSettings settings) {
         return new FileReading(settings.parallelImports(), settings.importMemory().toBytes(), settings.importLargestFile().toBytes(), settings.importThreads(), settings.importWait());
+    }
+
+    @Bean
+    ImportSequence importSequence(NmmSettings settings) {
+        return new ImportSequence(settings.importSequenceWait(), settings.importSequenceKept(), InstantSource.system());
     }
 
     @Bean

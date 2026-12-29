@@ -2,7 +2,7 @@
 
 ## A change of a model
 
-This sequence applies to each update, merge and revert through the NMM service. The design is in `dsn~managed-change~2` and `dsn~validation-gate~2`. With a mandatory rule set, the branch moves only after the validation.
+This sequence applies to each update, merge and revert through the NMM service. The design is in `dsn~managed-change~3` and `dsn~validation-gate~2`. With a mandatory rule set, the branch moves only after the validation.
 
 ```mermaid
 sequenceDiagram

@@ -3,7 +3,7 @@
   import { internalOf, may, mayChange, whoChanges } from '../lib/access.js'
   import { change, download, importFile, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
-  import { describeFile, exportPath, FORMATS, importPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
+  import { describeFile, exportPath, FORMATS, importPath, inSequence, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { imports } from '../lib/imports.svelte.js'
   import { Steps } from '../lib/steps.svelte.js'
@@ -40,14 +40,6 @@
   const optionsOf = (file) => ({ body: file, type: typeOf(file.name), author, message })
   /** A difference that starts from an earlier version. The server does not import it, but the user can combine it with the newer data. */
   let older = $state.raw(null)
-  const send = (files, path) => files.map((file) => [file.name, async () => {
-    try {
-      return await importFile(path, optionsOf(file))
-    } catch (error) {
-      if (error.start) older = { file, start: error.start, dataset: data.dataset, branch, kind }
-      throw error
-    }
-  }])
   const combine = ({ file, start, dataset, branch: into, kind }) => run([[`Combine ${file.name} with the newer data`, async () => {
     const edit = await startEditAt(dataset, into, start, (name) => change(importPath(data.base, name, kind), optionsOf(file)))
     older = null
@@ -57,7 +49,12 @@
   async function choose(files) {
     older = null
     steps.results = []
-    await imports.run(data.base, branch, send(files, importPath(data.base, branch, kind, true)))
+    const path = importPath(data.base, branch, kind, true)
+    const place = { dataset: data.dataset, branch, kind }
+    await imports.run(data.base, branch, files.map((file) => [file.name, (position) => importFile(inSequence(path, position), optionsOf(file)).catch((error) => {
+      if (error.start) older = { ...place, file, start: error.start }
+      throw error
+    })]), data.session.parallelImports)
     reload()
   }
   // After a failed save, the branch is again at an earlier commit.

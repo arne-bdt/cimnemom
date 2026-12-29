@@ -3,7 +3,7 @@ import { counted } from './names.js'
 
 /** Functions for the imports that the server saves in the background. */
 
-// [impl->dsn~ui-import-saving~2]
+// [impl->dsn~ui-import-saving~3]
 /** The states of a file. The files of one import have them in this sequence. */
 export const STATES = {
   WAITING: { symbol: '○', text: 'Waiting', kind: 'quiet' },
@@ -14,7 +14,7 @@ export const STATES = {
   FAILED: { symbol: '✖', text: 'Not saved', kind: 'missing' },
   ERROR: { symbol: '✖', text: 'Error', kind: 'missing' },
   UNKNOWN: { symbol: '⚠', text: 'Not known', kind: 'outdated' },
-  SKIPPED: { symbol: '○', text: 'Not sent', kind: 'outdated' },
+  SKIPPED: { symbol: '○', text: 'Not imported', kind: 'outdated' },
 }
 export const isSending = ({ state }) => ['WAITING', 'READING'].includes(state)
 

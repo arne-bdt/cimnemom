@@ -131,7 +131,16 @@ curl -i -X POST -H "Content-Type: application/zip" --data-binary @models.zip "ht
 curl "http://localhost:8080/grid/version/commits/COMMIT/saving?wait=60"
 ```
 
-Keep the files until the state is `SAVED`. With `FAILED`, the data does not exist any more. Then send the files again. Send one archive after the other. Several archives at the same time are [slower](studies/size-and-scenario-servers.md#results-of-the-quick-import). Some imports also give the status 201 with this parameter. The [design](design/model-exchange.md#save-an-import-in-the-background) contains the rules.
+Keep the files until the state is `SAVED`. With `FAILED`, the data does not exist any more. Then send the files again. Some imports also give the status 201 with this parameter. The [design](design/model-exchange.md#save-an-import-in-the-background) contains the rules.
+
+You can send several archives at the same time. If an archive can need the data of a different one, tell the sequence. Give each import a new UUID with the parameter `request`, and name the import before it with `after`:
+
+```sh
+curl -X POST -H "Content-Type: application/zip" --data-binary @monday.zip "http://localhost:8080/grid/cimxml?request=0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a01" &
+curl -X POST -H "Content-Type: application/zip" --data-binary @tuesday.zip "http://localhost:8080/grid/cimxml?request=0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a02&after=0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a01"
+```
+
+The result is the same as for one archive after the other. If an import fails, the next one gets the status 409 with the code `import_before`. The [design](design/model-exchange.md#sequence-of-several-imports) contains the rules.
 
 ## Get a message after a change
 

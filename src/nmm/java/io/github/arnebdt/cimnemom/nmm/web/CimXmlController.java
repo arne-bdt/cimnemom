@@ -8,6 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.exchange.Differences;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
 import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
+import io.github.arnebdt.cimnemom.nmm.exchange.ImportSequence;
 import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelExport;
 import io.github.arnebdt.cimnemom.nmm.exchange.ModelImport;
@@ -81,17 +82,21 @@ class CimXmlController {
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore
      * @param save    "background" if the answer can come before the database contains the data, or null
+     * @param id      a new identifier for this import, or null
+     * @param after   the identifier of the import that must come before this one, or null
      */
     @Needs(Right.EDIT)
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP, CimXml.JELLY})
     ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String mas,
                                 @RequestParam(required = false) String kind,
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
-                                @RequestParam(required = false) String save, HttpServletRequest request) throws IOException {
+                                @RequestParam(required = false) String save, @RequestParam(name = "request", required = false) String id,
+                                @RequestParam(required = false) String after, HttpServletRequest request) throws IOException {
         if (save != null && !save.equals("background")) {
             throw new VersionException(Code.INVALID, "The parameter save can only have the value background.");
         }
         var version = Version.of(request);
+        var position = ImportSequence.Position.of(id, after);
         return Requests.response(dataset, imports.load(dataset, version, files -> {
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
             var type = request.getContentType();
@@ -102,7 +107,7 @@ class CimXmlController {
             } else {
                 files.xml(null, in);
             }
-        }, mas, kind, shapes, disable, save != null));
+        }, mas, kind, shapes, disable, save != null, position));
     }
 
     private void readArchive(InputStream in, FileReading.Target files) throws IOException {

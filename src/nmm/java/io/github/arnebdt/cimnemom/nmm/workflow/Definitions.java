@@ -142,7 +142,7 @@ public class Definitions {
         if (json != null) {
             read(name, json);
         }
-        return ModelChanges.repeat(dataset, version.expected() != null, () -> {
+        return ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
             var state = version.start(store, dataset);
             var texts = new TreeMap<>(WorkflowTexts.of(state.graph(WorkflowTexts.GRAPH)).texts());
             if (json == null) {

@@ -14,6 +14,10 @@ export function importPath(base, branch, kind = '', isBackground = false) {
   return `${base}/cimxml?${parameters}`
 }
 
+// [impl->dsn~ui-parallel-imports~1]
+/** The address of an import that must come after a different one. Both are UUIDs, and `after` is undefined for the first import. */
+export const inSequence = (path, { request, after }) => `${path}&${new URLSearchParams({ request, ...after ? { after } : {} })}`
+
 /** The exchanges from which a difference can start, from new to old. After this exchange, the receiver of the file had the same data. */
 export function startsOf(log) {
   // Many files can arrive in one second. The number makes each text different.

@@ -284,7 +284,7 @@ class StoreFailureTest extends GridTestBase {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
     }
 
-    // [utest->dsn~managed-change~2]
+    // [utest->dsn~managed-change~3]
     @Test
     void theServiceTriesAChangeAgainButNotWithoutEnd() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));

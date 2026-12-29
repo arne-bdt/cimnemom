@@ -161,7 +161,7 @@ class ValidationController {
     }
 
     private ResponseEntity<Commit> commit(String dataset, Version version, String message, Edit edit) {
-        return Requests.response(dataset, ModelChanges.repeat(dataset, version.expected() != null, () -> {
+        return Requests.response(dataset, ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
             var state = version.start(store, dataset);
             var result = edit.of(state);
             return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), version.info(message), result, CommitOptions.NONE);

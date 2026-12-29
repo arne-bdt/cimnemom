@@ -230,24 +230,24 @@ Covers:
 Needs: impl, utest
 
 ### State of an Import on the Pages
-`dsn~ui-import-saving~2`
+`dsn~ui-import-saving~3`
 
 Status: approved
 
-The page "Import and export" sends each file with [`save=background`](model-exchange.md#save-an-import-in-the-background). It sends one file after the other. The next file starts when the data of the file before it is readable, and does not wait for the save. If a file has an error or its save fails, the page does not send the files after it, because they can need this file.
+The page "Import and export" sends each file with [`save=background`](model-exchange.md#save-an-import-in-the-background). It sends [several files at the same time](#several-imports-from-one-page-at-the-same-time), but their data becomes readable in the sequence of the files. A file does not wait for the save of the file before it. If a file has an error or its save fails, the page does not send the files after it, because they can need this file.
 
 Each file has one of these states:
 
 | Text | Meaning |
 |---|---|
 | Waiting | The page did not send the file now |
-| The server reads it | The page sends the file, and the data is not readable now |
+| The server reads it | The page sends the file, or the file waits for the file before it. The data is not readable now |
 | Readable. The server saves it. | All users can read the data. If the database has a problem, the page also shows it |
 | Saved, no change | The database contains the data. A restart loses nothing |
 | Not saved | The save failed. The page shows the reason and the content of the import |
 | Error | The service rejected the file. If it is an archive, a table shows each incorrect file and its [problem](model-exchange.md#problems-in-the-files) |
 | Not known | The service does not tell the state, for example because somebody deleted the dataset |
-| Not sent | A file before it has a problem |
+| Not imported | A file before it has a problem |
 
 A sentence above the table tells the number of the saved files. It also tells what the user must do: keep the window open, keep the files, or send files again. The states stay while the user looks at other pages of the same window. After a failed save, the page loads its data again, because the branch is at an earlier commit.
 
@@ -267,9 +267,11 @@ Needs: impl, utest
 ### Several Imports from One Page at the Same Time
 `dsn~ui-parallel-imports~1`
 
-Status: proposed
+Status: approved
 
-The page "Import and export" sends up to four files at the same time, and tells their [sequence](model-exchange.md#sequence-of-several-imports). Thus the result is the same as for one file after the other. If a file fails, the service rejects the files after it that it already has.
+The page "Import and export" sends several files at the same time, and tells their [sequence](model-exchange.md#sequence-of-several-imports). Thus the result is the same as for one file after the other. If a file fails, the service rejects the files after it that it already has. The page shows them as "Not imported", and shows only the first problem.
+
+The number of the files is the setting `nmm.page-imports`. The page reads it from the member `parallelImports` of `GET /session`. The default is 3, because a browser opens only six connections to a server without HTTP/2. The messages about changes and the states of the saves need two of them. If `nmm.parallel-imports` is smaller, it is the default.
 
 Covers:
 - `req~parallel-imports~1`

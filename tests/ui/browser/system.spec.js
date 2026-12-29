@@ -2239,7 +2239,8 @@ test('a user must confirm the notice before the work', async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-// [utest->dsn~ui-import-saving~2]
+// [utest->dsn~ui-import-saving~3]
+// [utest->dsn~ui-parallel-imports~1]
 test('a user sees if an import is only readable, saved or lost', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, done, area, files } = start(page, `saving-${browserName}`)
   const states = table('Files of the import')
@@ -2260,9 +2261,12 @@ test('a user sees if an import is only readable, saved or lost', async ({ page, 
 
   await test.step('the data is readable before the save ends', async () => {
     state = { state: 'SAVING', problem: 'The database does not answer.' }
-    const request = page.waitForRequest((item) => item.method() === 'POST' && item.url().includes('/cimxml'))
+    const request = (hasBefore) => page.waitForRequest((item) => item.method() === 'POST' && item.url().includes('/cimxml') && item.url().includes('&after=') === hasBefore).then((item) => new URL(item.url()).searchParams)
+    const requests = Promise.all([request(false), request(true)])
     await page.locator('#models').setInputFiles([later(11), later(12)])
-    expect(new URL((await request).url()).searchParams.get('save')).toBe('background')
+    const [first, second] = await requests
+    expect(first.get('save')).toBe('background')
+    expect(second.get('after')).toBe(first.get('request'))
     await expect(row('hour-11.xml')).toContainText('Readable. The server saves it.')
     await expect(row('hour-11.xml')).toContainText('The server tries again. The last problem: The database does not answer.')
     // The second file did not wait for the save of the first one.
@@ -2307,7 +2311,8 @@ test('a user sees if an import is only readable, saved or lost', async ({ page, 
     const archive = archiveOf([['good.xml', later(14).buffer], ['cut.xml', later(15).buffer.subarray(0, 900)], ['other.xml', '<a/>']])
     await page.locator('#models').setInputFiles([{ name: 'delivery.zip', mimeType: 'application/zip', buffer: archive }, later(16)])
     await expect(row('delivery.zip')).toContainText('Error')
-    await expect(row('hour-16.xml')).toContainText('Not sent')
+    // The server already had this file, and rejected it.
+    await expect(row('hour-16.xml')).toContainText('Not imported')
     const incorrect = table('Incorrect files in delivery.zip').getByRole('row')
     await expect(incorrect).toHaveCount(3)
     await expect(incorrect.nth(1)).toContainText('cut.xml')

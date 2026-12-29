@@ -168,7 +168,7 @@ class SchemaController {
     }
 
     private Result change(String dataset, Version version, String message, Function<RemoteState, Changes> content) {
-        return ModelChanges.repeat(dataset, version.expected() != null, () -> {
+        return ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
             var state = version.start(store, dataset);
             var result = content.apply(state);
             return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), version.info(message), result, CommitOptions.NONE);

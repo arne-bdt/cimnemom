@@ -172,7 +172,7 @@ Needs: dsn
 ### Several Imports at the Same Time
 `req~parallel-imports~1`
 
-Status: proposed
+Status: approved
 
 A client must be able to send several imports at the same time. If the client tells their sequence, the result must be the same as for one import after the other.
 

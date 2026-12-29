@@ -44,6 +44,9 @@ import org.springframework.util.unit.DataSize;
  * @param importThreads     the number of threads that read the files of all imports
  * @param importWait        the time that an import waits for the end of other imports
  * @param importLargestFile a larger file does not wait in the memory for a thread
+ * @param importSequenceWait the time that an import waits for the start of the request with the import before it
+ * @param importSequenceKept how long the service knows the identifier of an import after its end
+ * @param pageImports       the number of files that a page sends at the same time
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -73,10 +76,15 @@ public record NmmSettings(
         Integer parallelImports,
         Integer importThreads,
         @DefaultValue("5m") Duration importWait,
-        DataSize importLargestFile) implements Compared {
+        DataSize importLargestFile,
+        @DefaultValue("1m") Duration importSequenceWait,
+        @DefaultValue("1h") Duration importSequenceKept,
+        Integer pageImports) implements Compared {
 
     /** One array cannot contain more bytes. */
     private static final DataSize LARGEST_FILE = DataSize.ofMegabytes(2047);
+    /** A browser opens six connections to a server. The pages need some of them for other requests. */
+    private static final int PAGE_IMPORTS = 3;
     /** The store forgets the names of the changes after one year. A run must not search for them later. */
     private static final Duration LONGEST_RETENTION = Duration.ofDays(330);
 
@@ -103,6 +111,9 @@ public record NmmSettings(
         Range.time("nmm.import-wait", importWait, Range.SHORT, Range.DAY);
         importLargestFile = importLargestFile == null ? DataSize.ofBytes(Math.clamp(importMemory.toBytes() / 8, 1, LARGEST_FILE.toBytes()))
                 : Range.size("nmm.import-largest-file", importLargestFile, Range.BYTE, LARGEST_FILE);
+        Range.time("nmm.import-sequence-wait", importSequenceWait, Range.SHORT, Range.DAY);
+        Range.time("nmm.import-sequence-kept", importSequenceKept, Range.SHORT, Range.DAY);
+        pageImports = Range.number("nmm.page-imports", pageImports, Math.min(PAGE_IMPORTS, parallelImports), 1, Range.MANY);
         internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
         for (var name : internalProfiles) {
             // A star or an address would protect nothing, and nobody would see it.
@@ -118,6 +129,9 @@ public record NmmSettings(
                 DataSize.ofBytes(importMemory.toBytes() + GraphTasks.settings().resultMemory().toBytes())));
         if (calculationTimeout.compareTo(storeTimeout) < 0) {
             result.add("The setting nmm.calculation-timeout is shorter than nmm.store-timeout. Then a calculation can fail while the store still answers.");
+        }
+        if (pageImports > parallelImports) {
+            result.add("The setting nmm.page-imports is larger than nmm.parallel-imports. Then the files of one user wait for each other, and can fail after nmm.import-wait.");
         }
         return result;
     }
