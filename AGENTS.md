@@ -58,3 +58,4 @@ Do not read `docs/generated/`. It contains only output from the C4 model.
 8. Use the terms from `docs/glossary.md`. Ask before you add a term.
 9. The folder `resources/` is private. Do not commit or publish its files, and do not copy their text into files that Git tracks. Exceptions are the ReliCapGrid models and the ENTSO-E vocabularies. Their licenses permit this. Keep the license and the source with each copy.
 10. In the book, explain ideas in new words and cite the official ENTSO-E publications. Do not include the project notes from `resources/`, or the names of companies and partners from them.
+11. Each limit (threads, sizes, times, numbers) has a setting in a configuration file, with a default in `docs/server-settings.md`. Do not write a fixed limit into the code.
