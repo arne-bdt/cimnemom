@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -151,9 +152,8 @@ class RunsTest extends EngineTestBase {
         for (int i = 1; i <= Runs.MAX_INTERRUPTIONS; i++) {
             int attempt = i;
             waitUntil(() -> started.contains("a/" + attempt));
-            update("UPDATE workflow_step SET lease_until = clock_timestamp() - interval '1 second'");
-            // The server continues to renew its lease. Thus use the engine directly.
-            client.runs.expire(client.runs.time(), java.util.Set.of());
+            // The server continues to renew its lease. Thus use the engine directly, with a time after the end of each lease.
+            client.runs.expire(client.runs.time().plusSeconds(60), Set.of());
         }
         var run = end(id);
         latch.countDown();
