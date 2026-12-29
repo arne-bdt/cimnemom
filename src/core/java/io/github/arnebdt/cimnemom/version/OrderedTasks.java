@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 
 /**
@@ -35,6 +36,12 @@ public final class OrderedTasks<T> implements AutoCloseable {
         T make(Runnable stop);
     }
 
+    /** Makes one part from data that a different process sent. */
+    public interface WorkWithData<D, T> {
+        /** @param stop see {@link Work} */
+        T make(D data, Runnable stop);
+    }
+
     /** One part, and the memory that it uses. */
     private record Open<T>(AtomicLong bytes, CompletableFuture<T> part) {
     }
@@ -56,17 +63,39 @@ public final class OrderedTasks<T> implements AutoCloseable {
      * @param bytes the approximate memory that the work needs
      */
     public void add(long bytes, Work<T> work) throws IOException {
+        var used = reserve(bytes);
+        open.add(new Open<>(used, GraphTasks.start(() -> make(used, work))));
+    }
+
+    /**
+     * Start the work for the next part. Its data comes from a different process.
+     *
+     * @param bytes   the approximate memory that the data and the work need
+     * @param request waits for the data, and does not calculate. It uses none of the common threads.
+     */
+    public <D> void add(long bytes, Supplier<D> request, WorkWithData<D, T> work) throws IOException {
+        var used = reserve(bytes);
+        open.add(new Open<>(used, GraphTasks.start(() -> {
+            stop();
+            return request.get();
+        }, data -> make(used, stop -> work.make(data, stop)))));
+    }
+
+    /** If there is not sufficient memory, the receiver gets earlier parts first. */
+    private AtomicLong reserve(long bytes) throws IOException {
         while (!open.isEmpty() && (open.size() >= MAX_OPEN || open.getFirst().part().isDone() || FREE.get() < bytes)) {
             receive();
         }
         var used = new AtomicLong();
         use(used, bytes);
-        open.add(new Open<>(used, GraphTasks.start(() -> {
-            stop();
-            var part = work.make(this::stop);
-            use(used, size.applyAsLong(part));
-            return part;
-        })));
+        return used;
+    }
+
+    private T make(AtomicLong used, Work<T> work) {
+        stop();
+        var part = work.make(this::stop);
+        use(used, size.applyAsLong(part));
+        return part;
     }
 
     private static void use(AtomicLong bytes, long next) {

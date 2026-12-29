@@ -1,18 +1,22 @@
 package io.github.arnebdt.cimnemom.version;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.concurrent.CancellationException;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.ForkJoinWorkerThread;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.jena.graph.Node;
 
@@ -22,9 +26,14 @@ public final class GraphTasks {
 
     /** The maximum number of threads that calculate at the same time. */
     static final int COUNT = Math.min(8, Runtime.getRuntime().availableProcessors());
-    /** One more thread starts only if all threads wait for others. If there are too many, a thread waits without a substitute. */
-    private static final ForkJoinPool THREADS = new ForkJoinPool(COUNT, GraphTasks::thread, null, false,
-            COUNT, COUNT + 256, 1, pool -> true, 1, TimeUnit.MINUTES);
+    private static final ForkJoinPool THREADS = new ForkJoinPool(COUNT, GraphTasks::thread, null, false);
+    /** The maximum number of parts of results that the threads make at the same time. One thread stays free for {@link #forEach}. */
+    static final int MAX_PARTS = Math.max(1, COUNT - 1);
+    private static final Executor PARTS = new Parts();
+    /** The requests to a different process that are open at the same time, for all results together. */
+    private static final Semaphore REQUESTS = new Semaphore(COUNT, true);
+    /** These threads only wait for answers. */
+    private static final Executor READERS = Executors.newVirtualThreadPerTaskExecutor();
 
     private GraphTasks() {
     }
@@ -60,49 +69,60 @@ public final class GraphTasks {
         }
     }
 
-    /** Start one task. The caller does not wait. */
+    /** Start one part of a result. The caller does not wait. */
     static <T> CompletableFuture<T> start(Supplier<T> work) {
-        return CompletableFuture.supplyAsync(work, THREADS);
+        return CompletableFuture.supplyAsync(work, PARTS);
+    }
+
+    /** Gives parts to the common threads in the sequence of their arrival, but only some at a time. */
+    private static final class Parts implements Executor {
+        private final Queue<Runnable> waiting = new ArrayDeque<>();
+        private int running;
+
+        @Override
+        public void execute(Runnable part) {
+            synchronized (this) {
+                waiting.add(part);
+            }
+            startNext();
+        }
+
+        private void startNext() {
+            Runnable part;
+            synchronized (this) {
+                if (running == MAX_PARTS || waiting.isEmpty()) {
+                    return;
+                }
+                running++;
+                part = waiting.remove();
+            }
+            // With the method execute, this thread would do its own next part before the work of others.
+            THREADS.externalSubmit(ForkJoinTask.adapt(() -> {
+                try {
+                    part.run();
+                } finally {
+                    synchronized (this) {
+                        running--;
+                    }
+                    startNext();
+                }
+            }));
+        }
     }
 
     /**
-     * Get an answer from a different process. If all common threads wait for answers, one more thread does the work of other tasks. Thus
-     * slow answers do not stop them.
+     * Read data from a different process, then do work with it. The first step uses none of the common threads. Thus slow answers do not stop other
+     * tasks. The maximum number of requests at the same time is the same as the number of threads.
      */
-    public static <T> T waitFor(Supplier<T> request) {
-        if (!ForkJoinTask.inForkJoinPool()) {
-            return request.get();
-        }
-        var answer = new Answer<>(request);
-        try {
-            ForkJoinPool.managedBlock(answer);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new CancellationException("The task was interrupted.");
-        }
-        return answer.result;
-    }
-
-    private static final class Answer<T> implements ForkJoinPool.ManagedBlocker {
-        private final Supplier<T> request;
-        private T result;
-        private boolean isDone;
-
-        Answer(Supplier<T> request) {
-            this.request = request;
-        }
-
-        @Override
-        public boolean block() {
-            result = request.get();
-            isDone = true;
-            return true;
-        }
-
-        @Override
-        public boolean isReleasable() {
-            return isDone;
-        }
+    static <D, T> CompletableFuture<T> start(Supplier<D> request, Function<D, T> work) {
+        return CompletableFuture.supplyAsync(() -> {
+            REQUESTS.acquireUninterruptibly();
+            try {
+                return request.get();
+            } finally {
+                REQUESTS.release();
+            }
+        }, READERS).thenApplyAsync(work, PARTS);
     }
 
     /**

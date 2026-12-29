@@ -7,7 +7,6 @@ import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphState;
-import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -30,6 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
@@ -46,6 +46,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.FastByteArrayOutputStream;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -211,12 +212,7 @@ public class StoreClient {
         });
     }
 
-    /** The store possibly loads a state before it answers. */
     private static Answer exchange(RestClient.RequestBodySpec request) {
-        return GraphTasks.waitFor(() -> answer(request));
-    }
-
-    private static Answer answer(RestClient.RequestBodySpec request) {
         return request.exchange((sent, response) -> {
             if (response.getStatusCode().value() == HttpStatus.UNAUTHORIZED.value()) {
                 // The login of the user is correct. Thus the client must not get this status.
@@ -372,14 +368,42 @@ public class StoreClient {
     }
 
     public Graph graph(String dataset, UUID commit, Node name) {
+        try (var answer = sendForGraph(dataset, commit, name)) {
+            return graph(answer.body());
+        }
+    }
+
+    private Answer sendForGraph(String dataset, UUID commit, Node name) {
         var headers = new HttpHeaders();
         headers.set(HttpHeaders.ACCEPT, JellyLanguage.JELLY.getHeaderString());
         var parameter = Quad.isDefaultGraph(name) ? "default" : "graph=" + encode(name.getURI());
-        try (var answer = send(HttpMethod.GET, path(dataset, "/data?commit=" + commit + "&" + parameter), headers, null)) {
-            var graph = GraphState.newGraph();
-            RDFParser.source(answer.body()).forceLang(JellyLanguage.JELLY).parse(graph);
-            return graph;
+        return send(HttpMethod.GET, path(dataset, "/data?commit=" + commit + "&" + parameter), headers, null);
+    }
+
+    private static Graph graph(InputStream jelly) {
+        var graph = GraphState.newGraph();
+        RDFParser.source(jelly).forceLang(JellyLanguage.JELLY).parse(graph);
+        return graph;
+    }
+
+    /**
+     * Read a graph in two steps. This method waits for all data of the store. The result then makes the graph, which only needs the processor. The graph
+     * is empty if the commit or the graph does not exist.
+     */
+    // [impl->dsn~parallel-export~1]
+    public Supplier<Graph> fetch(String dataset, UUID commit, Node name) {
+        var jelly = new FastByteArrayOutputStream();
+        try (var answer = sendForGraph(dataset, commit, name)) {
+            answer.body().transferTo(jelly);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (StoreException e) {
+            if (e.status() == HttpStatus.NOT_FOUND.value()) {
+                return GraphMemFactory::empty;
+            }
+            throw e;
         }
+        return () -> graph(jelly.getInputStream());
     }
 
     /** The graph, or an empty graph if the commit or the graph does not exist. */

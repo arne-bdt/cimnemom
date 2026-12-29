@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -45,18 +44,6 @@ class GraphTasksTest {
                 throw error;
             }
         })).isSameAs(error);
-    }
-
-    /** A slow answer of a different process must not stop the work of others. */
-    @Test
-    void otherTasksContinueWhileAllThreadsWaitForAnAnswer() {
-        var answer = new CompletableFuture<Integer>();
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
-            var waiting = IntStream.range(0, 20).mapToObj(i -> GraphTasks.start(() -> GraphTasks.waitFor(answer::join))).toList();
-            GraphTasks.forEach(ITEMS, item -> { });
-            answer.complete(7);
-            assertThat(waiting).allSatisfy(task -> assertThat(task.join()).isEqualTo(7));
-        });
     }
 
     /** The JAR file of a service has its own class loader. */

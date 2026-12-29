@@ -73,6 +73,7 @@ class StoreClientTest {
         for (var chunked : new boolean[] {false, true}) {
             isChunked = chunked;
             assertThatThrownBy(() -> store.construct("d", COMMIT, "CONSTRUCT WHERE { ?s ?p ?o }")).as("chunked: " + chunked).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> store.fetch("d", COMMIT, NodeFactory.createURI("urn:g"))).as("chunked: " + chunked).isInstanceOf(RuntimeException.class);
         }
     }
 
@@ -82,11 +83,13 @@ class StoreClientTest {
         answer(404, "{\"detail\":\"There is no commit.\"}");
         assertThat(store.contains("d", COMMIT, COMMIT)).isFalse();
         assertThat(store.graphOrEmpty("d", COMMIT, name).isEmpty()).isTrue();
+        assertThat(store.fetch("d", COMMIT, name).get().isEmpty()).isTrue();
         assertThatThrownBy(() -> store.graph("d", COMMIT, name)).isInstanceOf(StoreException.class);
         // A merge with an incorrect answer here would lose data.
         answer(500, "x");
         assertThatThrownBy(() -> store.contains("d", COMMIT, COMMIT)).isInstanceOfSatisfying(StoreException.class, e -> assertThat(e.status()).isEqualTo(500));
         assertThatThrownBy(() -> store.graphOrEmpty("d", COMMIT, name)).isInstanceOfSatisfying(StoreException.class, e -> assertThat(e.status()).isEqualTo(500));
+        assertThatThrownBy(() -> store.fetch("d", COMMIT, name)).isInstanceOfSatisfying(StoreException.class, e -> assertThat(e.status()).isEqualTo(500));
     }
 
     @Test

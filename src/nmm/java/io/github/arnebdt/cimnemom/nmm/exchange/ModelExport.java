@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
@@ -257,8 +258,8 @@ public class ModelExport {
         var sizes = new Sizes(store.graphs(dataset, context.commit()));
         try (var tasks = new OrderedTasks<Boolean>(checked -> 0, checked -> { })) {
             for (var model : models) {
-                tasks.add(sizes.of(model) * BYTES_FOR_CHECK, stop -> {
-                    CimXml.checkFull(model.entry().headerGraph(), content(dataset, context, model));
+                tasks.add(sizes.of(model) * BYTES_FOR_CHECK, () -> fetch(dataset, context, model), (content, stop) -> {
+                    CimXml.checkFull(model.entry().headerGraph(), content.get());
                     return true;
                 });
             }
@@ -287,26 +288,38 @@ public class ModelExport {
         try (var tasks = new OrderedTasks<ZipPart>(ZipPart::bytes, part -> part.writeTo(zip))) {
             for (var file : prepared.files()) {
                 tasks.add(sizes.of(file.model()) * (file.previous() == null ? BYTES_FOR_FULL : BYTES_FOR_DIFFERENCE),
-                        stop -> new ZipPart(file.name(), stop, content -> write(prepared, file, content)));
+                        () -> fetch(prepared, file), (data, stop) -> new ZipPart(file.name(), stop, content -> write(prepared, file, data, content)));
             }
             tasks.finish();
         }
         zip.finish();
     }
 
-    private Graph content(String dataset, Context context, Exporter.Exported model) {
-        return store.graphOrEmpty(dataset, model.item().source(context.commit()), model.item().data().part().model());
+    /** The content of a file and of its previous model, as {@link StoreClient#fetch} gives them. The previous content is null for a full model. */
+    private record Data(Supplier<Graph> content, Supplier<Graph> previous) {
+    }
+
+    private Data fetch(Prepared prepared, File file) {
+        return new Data(fetch(prepared.dataset(), prepared.context(), file.model()),
+                file.previous() == null ? null : store.fetch(prepared.dataset(), file.source(), NodeFactory.createURI(file.previous().graph())));
+    }
+
+    private Supplier<Graph> fetch(String dataset, Context context, Exporter.Exported model) {
+        return store.fetch(dataset, model.item().source(context.commit()), model.item().data().part().model());
     }
 
     public void write(Prepared prepared, File file, OutputStream out) {
-        var dataset = prepared.dataset();
+        write(prepared, file, fetch(prepared, file), out);
+    }
+
+    private static void write(Prepared prepared, File file, Data data, OutputStream out) {
         var cimXml = prepared.cimXml();
-        var content = content(dataset, prepared.context(), file.model());
+        var content = data.content().get();
         var previous = file.previous();
         if (previous == null) {
             cimXml.writeFull(file.model().entry().headerGraph(), content, out);
         } else {
-            var from = store.graphOrEmpty(dataset, file.source(), NodeFactory.createURI(previous.graph()));
+            var from = data.previous().get();
             if (file.model().before() != null && (hasBlankNode(from) || hasBlankNode(content))) {
                 // A difference model cannot contain a blank node.
                 cimXml.writeFull(file.model().entry().headerGraph(), content, out);

@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Report;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Status;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.version.Uuid7;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -20,11 +21,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +43,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The behavior of the service if the store is slow or gives errors. A proxy between the two services makes these situations. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm", "nmm.validation-threads=1",
@@ -295,5 +300,47 @@ class StoreFailureTest extends GridTestBase {
         assertThat(head("main")).isEqualTo(changed);
         // The lock of the many attempts is free again.
         rename("main", "newest");
+    }
+
+    /** Characters that a compression cannot make much smaller. */
+    private static String noise(int seed) {
+        var random = new Random(seed);
+        return IntStream.range(0, 900_000).mapToObj(i -> String.valueOf((char) ('0' + random.nextInt(75)))).collect(Collectors.joining()).replaceAll("[<>&\\\\]", "x");
+    }
+
+    // [utest->dsn~parallel-export~1]
+    @Test
+    void anErrorDuringTheTransferGivesAnIncompleteArchive() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        for (int hour = 0; hour < 4; hour++) {
+            load(model(UUID.randomUUID().toString(), "SteadyStateHypothesis", NORTH, "2026-01-01T0" + hour + ":30:00Z", 1, noise(hour), EQ));
+        }
+        json(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\"}}", "Content-Type", JSON));
+        var last = new AtomicInteger();
+        failure = (exchange, path) -> {
+            // The check before the first byte reads the graph one time. The second request is for the file.
+            if (!path.contains("/data?") || !path.contains("20260101T033000Z") || last.incrementAndGet() < 2) {
+                return false;
+            }
+            exchange.close();
+            return true;
+        };
+        var request = request("GET", "/" + dataset + "/cimxml?scenarioTime=" + T1 + "&until=2026-01-01T03:30:00Z" + mas(NORTH), new byte[0]);
+        var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        assertThat(response.statusCode()).isEqualTo(200);
+        var received = new ByteArrayOutputStream();
+        try (var body = response.body()) {
+            assertThatThrownBy(() -> body.transferTo(received)).isInstanceOf(IOException.class);
+        }
+        // The HTTP client of Java possibly sends such a request again.
+        assertThat(last).hasValueGreaterThanOrEqualTo(2);
+        var text = received.toString(StandardCharsets.ISO_8859_1);
+        assertThat(text).startsWith("PK\3\4").hasSizeGreaterThan(1 << 20);
+        // A ZIP archive without its directory is not complete. Thus no program takes it for a good one.
+        assertThat(text.contains("PK\1\2") || text.contains("PK\5\6")).isFalse();
+        failure = NONE;
+        var newest = json(send("GET", "/" + dataset + "/cimxml/log", null)).get(0);
+        assertThat(newest.get("result").asString()).isEqualTo("FAILED");
+        assertThat(newest.get("type").asString()).isEqualTo("EXPORT");
     }
 }

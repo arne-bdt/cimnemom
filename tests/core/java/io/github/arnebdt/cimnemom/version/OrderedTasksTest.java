@@ -2,11 +2,14 @@ package io.github.arnebdt.cimnemom.version;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -93,6 +96,128 @@ class OrderedTasksTest {
             tasks.finish();
         }
         assertThat(used).hasValue(20);
+    }
+
+    private static void pause(long milliseconds) {
+        LockSupport.parkNanos(milliseconds * 1_000_000);
+    }
+
+    /** Counts the threads that do something at the same time. */
+    private static final class Meter {
+        private final AtomicInteger now = new AtomicInteger();
+        private final AtomicInteger most = new AtomicInteger();
+
+        void during(Runnable work) {
+            most.accumulateAndGet(now.incrementAndGet(), Math::max);
+            work.run();
+            now.decrementAndGet();
+        }
+    }
+
+    /** Ten results wait for a slow store. When its answers arrive, not more than the common threads can calculate. */
+    @Test
+    void allResultsTogetherHaveOneLimitForWorkAndForRequests() throws Exception {
+        var requests = new Meter();
+        var work = new Meter();
+        var received = new AtomicInteger();
+        var results = IntStream.range(0, 10).mapToObj(i -> CompletableFuture.runAsync(() -> {
+            try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> received.incrementAndGet())) {
+                for (int k = 0; k < 16; k++) {
+                    int number = k;
+                    tasks.add(1, () -> {
+                        requests.during(() -> pause(30));
+                        return number;
+                    }, (data, stop) -> {
+                        work.during(() -> pause(10));
+                        return data;
+                    });
+                }
+                tasks.finish();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }, task -> Thread.ofVirtual().start(task))).toList();
+        results.forEach(CompletableFuture::join);
+        assertThat(received).hasValue(160);
+        assertThat(requests.most.get()).isLessThanOrEqualTo(GraphTasks.COUNT);
+        assertThat(work.most.get()).isLessThanOrEqualTo(GraphTasks.MAX_PARTS);
+    }
+
+    /** A slow answer of a different process must not stop the work of others. */
+    @Test
+    void otherTasksContinueWhileAllRequestsWait() throws Exception {
+        var answer = new CompletableFuture<Integer>();
+        var result = new ArrayList<Integer>();
+        try (var tasks = new OrderedTasks<Integer>(part -> 1, result::add)) {
+            for (int i = 0; i < 20; i++) {
+                tasks.add(1, answer::join, (data, stop) -> data);
+            }
+            GraphTasks.forEach(IntStream.range(0, 50).boxed().toList(), item -> { });
+            assertThat(result).isEmpty();
+            answer.complete(7);
+            tasks.finish();
+        }
+        assertThat(result).hasSize(20).containsOnly(7);
+    }
+
+    /** For example, a user saves a large change during several exports. */
+    @Test
+    void oneThreadStaysFreeForOtherWork() throws Exception {
+        assumeTrue(GraphTasks.COUNT > 1);
+        var end = new CompletableFuture<Integer>();
+        var started = new AtomicInteger();
+        try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> { })) {
+            for (int i = 0; i < 20; i++) {
+                tasks.add(1, stop -> {
+                    started.incrementAndGet();
+                    return end.join();
+                });
+            }
+            for (int i = 0; i < 1000 && started.get() < GraphTasks.MAX_PARTS; i++) {
+                pause(10);
+            }
+            var done = new AtomicInteger();
+            GraphTasks.forEach(IntStream.range(0, 50).boxed().toList(), item -> done.incrementAndGet());
+            assertThat(done).hasValue(50);
+            assertThat(started).hasValue(GraphTasks.MAX_PARTS);
+            end.complete(1);
+            tasks.finish();
+        }
+        assertThat(started).hasValue(20);
+    }
+
+    @Test
+    void anErrorOfARequestIsTheErrorOfItsPart() {
+        var error = new VersionException(Code.INVALID, "store");
+        assertThatThrownBy(() -> {
+            try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> { })) {
+                tasks.add(1, () -> {
+                    throw error;
+                }, (data, stop) -> 1);
+                tasks.finish();
+            }
+        }).isSameAs(error);
+    }
+
+    /** After an error, the requests that did not start must not go to the store. */
+    @Test
+    void anEndedResultSendsNoMoreRequests() throws Exception {
+        var answer = new CompletableFuture<Integer>();
+        var requests = new AtomicInteger();
+        try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> { })) {
+            for (int i = 0; i < 20; i++) {
+                tasks.add(1, () -> {
+                    requests.incrementAndGet();
+                    return answer.join();
+                }, (data, stop) -> data);
+            }
+            for (int i = 0; i < 1000 && requests.get() < GraphTasks.COUNT; i++) {
+                pause(10);
+            }
+        }
+        answer.complete(7);
+        allMemoryIsFree();
+        assertThat(requests).hasValue(GraphTasks.COUNT);
     }
 
     @Test

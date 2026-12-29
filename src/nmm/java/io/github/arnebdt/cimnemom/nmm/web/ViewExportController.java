@@ -101,7 +101,7 @@ class ViewExportController {
             for (var item : context.chosen()) {
                 var part = item.data().part();
                 tasks.add(sizes.getOrDefault(part.model(), 0L) * BYTES_FOR_STATEMENT,
-                        stop -> Map.entry(part.modelInContext(), store.graphOrEmpty(dataset, item.source(context.commit()), part.model())));
+                        () -> store.fetch(dataset, item.source(context.commit()), part.model()), (graph, stop) -> Map.entry(part.modelInContext(), graph.get()));
             }
             tasks.finish();
         }
