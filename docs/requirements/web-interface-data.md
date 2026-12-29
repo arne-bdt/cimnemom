@@ -184,7 +184,7 @@ Needs: dsn
 ### State of an Import in the Browser
 `req~ui-import-saving~1`
 
-Status: proposed
+Status: approved
 
 The web interface must show for each import if the data is only readable, or if it is saved. If a save failed, the web interface must tell the author which files to send again.
 

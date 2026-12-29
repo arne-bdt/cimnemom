@@ -21,6 +21,7 @@
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
   import Rests from '../parts/Rests.svelte'
+  import SaveWait from '../parts/SaveWait.svelte'
   import SaveInto from '../parts/SaveInto.svelte'
   import Table from '../parts/Table.svelte'
   import Term from '../parts/Term.svelte'
@@ -148,6 +149,7 @@
 
 <h1>Your changes</h1>
 <div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
+<SaveWait dataset={data.dataset} branch={selection.into} isBusy={Boolean(task.text)} />
 {#if task.problem}<Problem error={task.problem} />{/if}
 {#if others.length}
   <p>{isEdit(selection) ? 'You also have changes for a different branch' : 'You did not save these changes'}:</p>

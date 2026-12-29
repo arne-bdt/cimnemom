@@ -216,7 +216,7 @@ Status: approved
 
 The page "Import and export" keeps the address `view=files`. It also contains the [names in other systems](external-names.md) and the last exchanges. The administration of the dataset is on a [different page](#datasets-and-branches).
 
-The page sends one file after the other, and each file or archive becomes one commit. After an error, it does not send the files after it, because they can need the file with the error. The page shows the result for each file. If the new data [does not contain some changes](model-exchange.md#changes-that-newer-data-does-not-contain) of the branch, the result is a warning with the text of the service. The list of the last exchanges also contains this text.
+Each file or archive becomes one commit. A [different section](#state-of-an-import-on-the-pages) tells how the page sends the files and shows their results.
 
 Without a login, the user enters a name on this page. The browser keeps it and sends it as the author.
 
@@ -232,24 +232,49 @@ Needs: impl, utest
 ### State of an Import on the Pages
 `dsn~ui-import-saving~1`
 
-Status: proposed
+Status: approved
 
-The page "Import and export" sends each file with `save=background`. It sends up to four files at the same time, and tells their [sequence](model-exchange.md#sequence-of-several-imports). Thus the result is the same as for one file after the other. If a file fails, the page does not send the files after it, and the service rejects those that it already has.
+The page "Import and export" sends each file with [`save=background`](model-exchange.md#save-an-import-in-the-background). It sends one file after the other. The next file starts when the data of the file before it is readable, and does not wait for the save. If a file has an error or its save fails, the page does not send the files after it, because they can need this file.
 
 Each file has one of these states:
 
 | Text | Meaning |
 |---|---|
-| Waiting, reading | The data is not readable now |
-| Readable. The server saves it. | All users can read the data. The user can leave the page |
-| Saved | A restart loses nothing |
-| Not saved | The reason, and the request to send this file again |
-| Error | A table with each incorrect file and its [problem](model-exchange.md#problems-in-the-files) |
+| Waiting | The page did not send the file now |
+| The server reads it | The page sends the file, and the data is not readable now |
+| Readable. The server saves it. | All users can read the data. If the database has a problem, the page also shows it |
+| Saved, no change | The database contains the data. A restart loses nothing |
+| Not saved | The save failed. The page shows the reason and the content of the import |
+| Error | The service rejected the file. If it is an archive, a table shows each incorrect file and its [problem](model-exchange.md#problems-in-the-files) |
+| Not known | The service does not tell the state, for example because somebody deleted the dataset |
+| Not sent | A file before it has a problem |
 
-The list of the last exchanges shows the results "saving" and "failed", also after a restart. The page "Start" shows the failed imports of the user from the last seven days. An entry disappears after the user sent the same models again. If the user starts an edit during a save, the page tells that it waits for the save.
+A sentence above the table tells the number of the saved files. It also tells what the user must do: keep the window open, keep the files, or send files again. The states stay while the user looks at other pages of the same window. After a failed save, the page loads its data again, because the branch is at an earlier commit.
+
+If the new data [does not contain some changes](model-exchange.md#changes-that-newer-data-does-not-contain) of the branch, the file has a warning with the text of the service. The list of the last exchanges also contains this text.
+
+For the state, the page sends one request at a time for each branch, and starts with the oldest commit. If the service does not answer, the file keeps its state, and the page tries again.
+
+Other places also show the state:
+
+- The list of the last exchanges shows the results "saving" and "failed" to each user who can see the exchange. It loads again after the end of a save.
+- The page "Start" shows the imports of the user that the server could not save. It examines the last 300 exchanges and shows the last seven days. An entry disappears after somebody sent the same models again. Without a login, the page shows the imports of all users.
+- An edit or a merge waits for the save of the same branch. After one second, the page tells this reason.
 
 Covers:
 - `req~ui-import-saving~1`
+
+Needs: impl, utest
+
+### Several Imports from One Page at the Same Time
+`dsn~ui-parallel-imports~1`
+
+Status: proposed
+
+The page "Import and export" sends up to four files at the same time, and tells their [sequence](model-exchange.md#sequence-of-several-imports). Thus the result is the same as for one file after the other. If a file fails, the service rejects the files after it that it already has.
+
+Covers:
+- `req~parallel-imports~1`
 
 Needs: impl, utest
 

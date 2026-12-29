@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
-import { gunzipSync, inflateRawSync } from 'node:zlib'
+import { crc32, gunzipSync, inflateRawSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
 import { supplyMap } from './map.js'
 
@@ -19,6 +19,33 @@ function unzip(archive, part) {
   return inflateRawSync(archive.subarray(content, content + size)).toString()
 }
 
+/** An archive without compression. */
+function archiveOf(files) {
+  const [entries, list] = [[], []]
+  let offset = 0
+  for (const [name, text] of files) {
+    const content = Buffer.from(text)
+    const facts = Buffer.alloc(26)
+    facts.writeUInt16LE(20, 0)
+    facts.writeUInt32LE(crc32(content), 10)
+    facts.writeUInt32LE(content.length, 14)
+    facts.writeUInt32LE(content.length, 18)
+    facts.writeUInt16LE(name.length, 22)
+    const place = Buffer.alloc(14)
+    place.writeUInt32LE(offset, 10)
+    entries.push(Buffer.from('PK\x03\x04'), facts, Buffer.from(name), content)
+    list.push(Buffer.from('PK\x01\x02\x14\x00'), facts, place, Buffer.from(name))
+    offset += 30 + name.length + content.length
+  }
+  const end = Buffer.alloc(22)
+  end.write('PK\x05\x06', 'latin1')
+  end.writeUInt16LE(files.length, 8)
+  end.writeUInt16LE(files.length, 10)
+  end.writeUInt32LE(Buffer.concat(list).length, 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...entries, ...list, end])
+}
+
 /** The functions that all tests use. */
 function start(page, browserName) {
   const problems = []
@@ -28,7 +55,9 @@ function start(page, browserName) {
   const dataset = `ui-${browserName}-${Date.now()}`
   const heading = (name) => page.getByRole('heading', { name, exact: true, level: 1 })
   const table = (name) => page.getByRole('region', { name, exact: true })
-  const done = (text) => expect(page.locator('.bx--inline-notification--success').filter({ hasText: text })).toBeVisible()
+  /** An import has a table with the state of each file. All other actions have a message. */
+  const saved = page.getByRole('region', { name: 'Files of the import', exact: true }).getByRole('row').filter({ hasText: /Saved|No change/ })
+  const done = (text) => expect(page.locator('.bx--inline-notification--success').or(saved).filter({ hasText: text }).first()).toBeVisible()
   const area = async (name) => page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name, exact: true }).click()
   const addSchemas = async (...names) => {
     await page.locator('#schemas').setInputFiles(names.map(schema))
@@ -2191,4 +2220,94 @@ test('a user must confirm the notice before the work', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
   // A request can still be open at the end of the test.
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+// [utest->dsn~ui-import-saving~1]
+test('a user sees if an import is only readable, saved or lost', async ({ page, browserName }) => {
+  const { problems, dataset, heading, table, done, area, files } = start(page, `saving-${browserName}`)
+  const states = table('Files of the import')
+  const row = (name) => states.getByRole('row').filter({ hasText: name })
+  const advice = page.getByRole('region', { name: 'State of the import' }).getByRole('status')
+  /** The same models for a different hour. */
+  const later = (hour) => ({ name: `hour-${hour}.xml`, mimeType: 'application/xml', buffer: Buffer.from(readFileSync(data('ssh.xml'), 'utf8').replace('21111111-1111-4111-8111', `21111111-1111-4111-82${hour}`).replace('01T00:30', `01T${hour}:30`)) })
+  /** The answer about the state, or null for the answer of the server. A fast database would otherwise end each save before the test sees it. */
+  let state = null
+  await page.route(/\/saving\?wait=/, async (route) => {
+    const answer = state
+    if (!answer) return route.continue()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await route.fulfill({ json: answer })
+  })
+  await files()
+  await expect(advice).toHaveText('Saved: 2 of 2 files. You do not need to keep your files for the server.')
+
+  await test.step('the data is readable before the save ends', async () => {
+    state = { state: 'SAVING', problem: 'The database does not answer.' }
+    const request = page.waitForRequest((item) => item.method() === 'POST' && item.url().includes('/cimxml'))
+    await page.locator('#models').setInputFiles([later(11), later(12)])
+    expect(new URL((await request).url()).searchParams.get('save')).toBe('background')
+    await expect(row('hour-11.xml')).toContainText('Readable. The server saves it.')
+    await expect(row('hour-11.xml')).toContainText('The server tries again. The last problem: The database does not answer.')
+    // The second file did not wait for the save of the first one.
+    await expect(row('hour-12.xml')).toContainText('Readable. The server saves it.')
+    await expect(advice).toContainText('Saved: 0 of 2 files. All users can read the data already.')
+    await expect(page.getByRole('button', { name: 'Import models' })).toBeEnabled()
+    await area('Models')
+    await expect(table('Data by scenario time')).toContainText('13:30')
+    await area('Import and export')
+    await expect(row('hour-12.xml')).toContainText('Readable')
+    state = null
+    await done('hour-11.xml')
+    await done('hour-12.xml')
+    await expect(table('Last imports and exports').getByRole('row').nth(1)).toContainText('done')
+  })
+  await test.step('a lost import asks for its files, also on the first page', async () => {
+    const problem = 'The import is lost. Send the files again. Number of models: 1.'
+    state = { state: 'FAILED', problem }
+    await page.locator('#models').setInputFiles(later(13))
+    await expect(row('hour-13.xml')).toContainText('Not saved')
+    await expect(row('hour-13.xml')).toContainText(problem)
+    await expect(advice).toContainText('send the files that are not saved again')
+    state = null
+    await page.route(/\/cimxml\/log/, async (route) => {
+      const response = await route.fetch()
+      const [last, ...others] = await response.json()
+      await route.fulfill({ response, json: [{ ...last, result: 'FAILED', detail: problem }, ...others] })
+    })
+    await page.goto(`/?dataset=${dataset}`)
+    await expect(heading(dataset)).toBeVisible()
+    await expect(page.getByText('The server did not save 1 import.')).toBeVisible()
+    await expect(page.getByText(problem)).toBeVisible()
+    await page.getByRole('link', { name: 'Send the files again' }).click()
+    await expect(table('Last imports and exports')).toContainText(`failed: ${problem}`)
+    await page.unroute(/\/cimxml\/log/)
+    await page.goto(`/?dataset=${dataset}`)
+    await expect(page.getByText('You have no open changes.')).toBeVisible()
+    await expect(page.getByText('The server did not save')).toHaveCount(0)
+  })
+  await test.step('a table names each incorrect file of an archive', async () => {
+    await area('Import and export')
+    const archive = archiveOf([['good.xml', later(14).buffer], ['cut.xml', later(15).buffer.subarray(0, 900)], ['other.xml', '<a/>']])
+    await page.locator('#models').setInputFiles([{ name: 'delivery.zip', mimeType: 'application/zip', buffer: archive }, later(16)])
+    await expect(row('delivery.zip')).toContainText('Error')
+    await expect(row('hour-16.xml')).toContainText('Not sent')
+    const incorrect = table('Incorrect files in delivery.zip').getByRole('row')
+    await expect(incorrect).toHaveCount(3)
+    await expect(incorrect.nth(1)).toContainText('cut.xml')
+    await expect(incorrect.nth(2)).toContainText('other.xml')
+  })
+  await test.step('an edit tells that it waits for the save', async () => {
+    await page.goto(`/?dataset=${dataset}&view=objects&search=Line`)
+    await page.getByRole('link', { name: 'Line 1' }).click()
+    state = { state: 'SAVING' }
+    let release
+    await page.route(/\/version\/branches$/, async (route) => { await new Promise((resolve) => { release = resolve }); await route.continue() })
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
+    await expect(page.getByText('The server saves the last import into main. Your action continues after that.')).toBeVisible()
+    state = null
+    release()
+    await expect(page.getByText('You edit a copy of the branch main.')).toBeVisible()
+  })
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  expect(problems).toEqual([])
 })

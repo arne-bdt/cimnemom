@@ -5,8 +5,10 @@
   import { readContext } from '../lib/find.js'
   import * as model from '../lib/model.js'
   import { readChangeSets } from '../lib/reviews.js'
+  import { counted } from '../lib/names.js'
   import { ALL_RULE_SETS, readGates, resultsOf } from '../lib/gates.js'
   import { countText, isDone, nameOfRule, statusKind, statusSentence } from '../lib/rules.js'
+  import { lostImports } from '../lib/saving.js'
   import { readEdits } from '../lib/session.js'
   import { cellOf, readProjects } from '../lib/projects.js'
   import { usualTypes } from '../lib/objects.js'
@@ -25,9 +27,12 @@
   const load = $derived.by(() => {
     const { base, commit } = data
     return async (signal) => {
-      const [sets, projects, reports, overview] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal),
-        readGates(base, `commit=${commit}`, [ALL_RULE_SETS], signal)])
-      return { projects: projectsOf(projects), hasProjects: projects.length > 0, reviews: reviewsOf(sets, getSession(), mayMerge), results: resultsOf(overview), titles: new Map(overview.gates.map((gate) => [gate.name, nameOfRule(gate)])), hasGates: overview.gates.some(({ isGate }) => isGate),
+      // [impl->dsn~ui-import-saving~1]
+      // Without this list, the other parts of the page are still useful.
+      const log = may('EDIT') ? read(`${base}/cimxml/log?limit=300`, signal).catch(() => []) : []
+      const [sets, projects, reports, overview, exchanges] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal),
+        readGates(base, `commit=${commit}`, [ALL_RULE_SETS], signal), log])
+      return { projects: projectsOf(projects), hasProjects: projects.length > 0, lost: lostImports(exchanges, getSession()), reviews: reviewsOf(sets, getSession(), mayMerge), results: resultsOf(overview), titles: new Map(overview.gates.map((gate) => [gate.name, nameOfRule(gate)])), hasGates: overview.gates.some(({ isGate }) => isGate),
         report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
     }
   })
@@ -67,12 +72,14 @@
   <div class="tiles">
     <Gates {selection} {data} mode="tile" />
     <Loader {load} title="Your work did not load">
-      {#snippet children({ projects, hasProjects, reviews, report, results, titles, hasGates })}
+      {#snippet children({ projects, hasProjects, lost, reviews, report, results, titles, hasGates })}
         <section class="tile">
           <h2>Your work</h2>
+          {#if lost.length}<p><span class="missing">✖ The server did not save {counted(lost.length, 'import')}.</span> <a href={link({ view: 'files' })}>Send the files again</a></p>
+            <ul>{#each lost.slice(0, MOST) as entry (entry.id)}<li><Time time={entry.time} />: {entry.detail}</li>{/each}</ul>{/if}
           {#if edits.length}<ul>{#each edits as edit (edit.branch)}<li><a href={link({ view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue your changes for {edit.into}</a></li>{/each}</ul>{/if}
           {#if reviews.own.length}{@render sets(reviews.own)}{/if}
-          {#if !edits.length && !reviews.own.length}<p class="quiet">You have no open changes.{may('EDIT') ? ' To change data, open an object and select "Edit".' : ''}</p>{/if}
+          {#if !edits.length && !reviews.own.length && !lost.length}<p class="quiet">You have no open changes.{may('EDIT') ? ' To change data, open an object and select "Edit".' : ''}</p>{/if}
         </section>
         {#if may('APPROVE')}<section class="tile">
           <h2>Waiting for your review</h2>

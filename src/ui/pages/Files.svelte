@@ -1,22 +1,23 @@
 <script>
   import { Button, Checkbox, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { internalOf, may, mayChange, whoChanges } from '../lib/access.js'
-  import { change, download, read } from '../lib/api.js'
+  import { change, download, importFile, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
-  import { describeFile, describeImport, exportPath, FORMATS, importPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
+  import { describeFile, exportPath, FORMATS, importPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
+  import { imports } from '../lib/imports.svelte.js'
   import { Steps } from '../lib/steps.svelte.js'
   import { openContext } from '../lib/view.js'
   import { readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import ExternalNames from '../parts/ExternalNames.svelte'
   import FilePicker from '../parts/FilePicker.svelte'
+  import Exchanges from '../parts/Exchanges.svelte'
   import Gaps from '../parts/Gaps.svelte'
+  import ImportFiles from '../parts/ImportFiles.svelte'
   import InternalChoice from '../parts/InternalChoice.svelte'
   import Loader from '../parts/Loader.svelte'
-  import Table from '../parts/Table.svelte'
   import StepResults from '../parts/StepResults.svelte'
-  import Time from '../parts/Time.svelte'
   let { selection, data, navigate, reload } = $props()
 
   let author = $state(readAuthor())
@@ -33,27 +34,35 @@
   const isLoaded = $derived(!data.refs.some((ref) => ref.loaded === false && ref.type === 'branch' && ref.name === branch && isBranch))
   const parameters = $derived(model.contextParameters(selection))
 
-  const sendFile = (path, file) => change(path, { body: file, type: typeOf(file.name), author, message })
+  const isBusy = $derived(Boolean(steps.text) || imports.isSending)
+  /** After each action, some lists must load again. */
+  const changes = $derived(steps.count + imports.count)
+  const optionsOf = (file) => ({ body: file, type: typeOf(file.name), author, message })
   /** A difference that starts from an earlier version. The server does not import it, but the user can combine it with the newer data. */
   let older = $state.raw(null)
-  const send = (files, path) => [...files].map((file) => [file.name, async () => {
+  const send = (files, path) => files.map((file) => [file.name, async () => {
     try {
-      return describeImport(await sendFile(path, file))
+      return await importFile(path, optionsOf(file))
     } catch (error) {
       if (error.start) older = { file, start: error.start, dataset: data.dataset, branch, kind }
       throw error
     }
   }])
   const combine = ({ file, start, dataset, branch: into, kind }) => run([[`Combine ${file.name} with the newer data`, async () => {
-    const edit = await startEditAt(dataset, into, start, (name) => sendFile(importPath(data.base, name, kind), file))
+    const edit = await startEditAt(dataset, into, start, (name) => change(importPath(data.base, name, kind), optionsOf(file)))
     older = null
     navigate({ ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into })
     return 'The changes are ready.'
   }]])
-  function choose(files) {
+  async function choose(files) {
     older = null
-    run(send(files, importPath(data.base, branch, kind)))
+    steps.results = []
+    await imports.run(data.base, branch, send(files, importPath(data.base, branch, kind, true)))
+    reload()
   }
+  // After a failed save, the branch is again at an earlier commit.
+  let lost = imports.lost
+  $effect(() => { if (imports.lost !== lost) { lost = imports.lost; reload() } })
   /** One archive can contain many times, for example a day. */
   let timeChoice = $state('')
   const choices = $derived(timeChoices(selection, data.entries))
@@ -65,7 +74,7 @@
   let receiver = $state('')
   let receivers = $state.raw([])
   $effect(() => {
-    void steps.count
+    void changes
     if (!data.dataset || data.problem || format !== 'cimxml') return
     const request = new AbortController()
     read(`${data.base}/cimxml/log`, request.signal).then((log) => {
@@ -95,7 +104,7 @@
   let schemaProblem = $state.raw(null)
   const hasSchemas = $derived(schemas === null || schemas.length > 0)
   $effect(() => {
-    void steps.count
+    void changes
     if (!data.dataset || data.problem || !isLoaded) return
     const [request, now] = [new AbortController(), place]
     read(`${data.base}/schemas?${new URLSearchParams({ branch })}`, request.signal).then((list) => { known = { place: now, list }; schemaProblem = null })
@@ -103,26 +112,21 @@
     return () => request.abort()
   })
   const loadReport = $derived.by(() => {
-    void steps.count
+    void changes
     const [now, wanted] = [data, selection]
     return async (signal) => (await openContext(now, wanted, signal)).report
   })
-  const loadLog = $derived.by(() => {
-    void steps.count
-    const path = `${data.base}/cimxml/log`
-    return (signal) => read(path, signal)
-  })
-  const RESULTS = { DONE: 'done', NO_CHANGE: 'no change', FAILED: 'failed' }
 </script>
 
 <svelte:head><title>Import and export – {selection.dataset || 'new dataset'} – cimnemom</title></svelte:head>
 
 <h1>Import and export</h1>
 <StepResults {steps} />
+{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} />{/if}
 {#if older && older.dataset === data.dataset && older.branch === branch}
   <section aria-label="Combine the changes">
     <p>{older.file.name} contains changes to an earlier version. You can combine them with the newer data. You then see all changes of the file, and select the correct value if both sides changed it. Nothing changes in the branch {branch} before you save.</p>
-    <Button size="small" disabled={Boolean(steps.text)} on:click={() => combine(older)}>Combine the changes</Button>
+    <Button size="small" disabled={isBusy} on:click={() => combine(older)}>Combine the changes</Button>
   </section>
 {/if}
 
@@ -158,7 +162,7 @@
         </Select>
         <TextInput size="sm" labelText="Message" placeholder="automatic" bind:value={message} />
       </div>
-      <FilePicker id="models" label="Import models" accept=".xml,.zip,.cimx" isActive={!steps.text && hasSchemas} onchoose={choose} />
+      <FilePicker id="models" label="Import models" accept=".xml,.zip,.cimx" isActive={!isBusy && hasSchemas} onchoose={choose} />
       {#if schemaProblem}<p class="problem">{schemaProblem.message}</p>{/if}
       {#if !hasSchemas}<p class="quiet">You can import models after the dataset has schemas.</p>{/if}
     </section>
@@ -189,26 +193,13 @@
         </Select>{/if}{/if}
       <InternalChoice profiles={internalProfiles} bind:chosen={() => internal, (names) => { choice = { dataset: data.dataset, names } }} />
       {#if !times?.times.length}<Loader load={loadReport} title="The page cannot examine if the context is complete">{#snippet children(report)}<Gaps {report} {selection} />{/snippet}</Loader>{/if}
-      <Button size="small" disabled={Boolean(steps.text)} on:click={exportFiles}>Export models</Button>
+      <Button size="small" disabled={isBusy} on:click={exportFiles}>Export models</Button>
     </section>
   {/if}
 
   {#if data.entries.length && isLoaded}
-    <ExternalNames {selection} {data} branch={isBranch && mayChange(branch) ? branch : null} {run} isBusy={Boolean(steps.text)} {author} changes={steps.count} />
+    <ExternalNames {selection} {data} branch={isBranch && mayChange(branch) ? branch : null} {run} {isBusy} {author} {changes} />
   {/if}
 
-  <section>
-    <h2>Last imports and exports</h2>
-    <Loader load={loadLog} title="The list of the exchanges did not load">
-      {#snippet children(log)}
-        {#if log.length}
-          <Table label="Last imports and exports" columns={[{ text: 'Number', isNumber: true }, 'Time', 'Type', 'Result', 'Author', 'Receiver', 'Models']}>
-            {#each log.slice(0, 20) as item}
-              <tr><td class="number">{item.id}</td><td><Time time={item.time} /></td><td>{item.type.toLowerCase()}</td><td class="text">{RESULTS[item.result] ?? item.result.toLowerCase()}{item.detail ? `: ${item.detail}` : ''}</td><td>{item.author}</td><td>{item.receiver ?? ''}</td><td class="number">{item.models.length}</td></tr>
-            {/each}
-          </Table>
-        {:else}<p>There was no import and no export.</p>{/if}
-      {/snippet}
-    </Loader>
-  </section>
+  <Exchanges base={data.base} {changes} />
 {/if}

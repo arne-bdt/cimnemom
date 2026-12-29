@@ -8,6 +8,9 @@ export class ServiceError extends Error {
     this.reports = reports
     /** The commit at which a client can make a branch to combine the changes. */
     this.start = start
+    /** The incorrect files of an import. The list can be shorter than their number. */
+    this.problems = []
+    this.problemCount = 0
   }
 }
 
@@ -31,9 +34,7 @@ async function send(path, options) {
   }
   const problem = await response.json().catch(() => ({}))
   const error = new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations, problem.start, response.status)
-  /** All problems of a definition, each one with its step. */
-  error.problems = problem.problems
-  throw error
+  throw Object.assign(error, { problems: problem.problems ?? [], problemCount: problem.problemCount ?? 0 })
 }
 
 /** Read JSON from the service. */
@@ -67,11 +68,7 @@ export async function queryTable(base, parameters, sparql, signal) {
   return readTable(await response.text())
 }
 
-/**
- * Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file.
- * After an import, the member "changesLeftOut" tells which changes of the branch the new data does not contain.
- */
-export async function change(path, { method = 'POST', body, type, author, message, expected } = {}) {
+async function sendChange(path, { method = 'POST', body, type, author, message, expected } = {}) {
   const headers = {}
   if (type) headers['Content-Type'] = type
   if (author) headers['SPARQL-VC-Author'] = encodeURIComponent(author)
@@ -80,10 +77,21 @@ export async function change(path, { method = 'POST', body, type, author, messag
   if (expected) headers['If-Match'] = `"${expected}"`
   const response = await send(path, { method, body, headers })
   const answer = await response.text()
+  if (!answer) return { commit: null, isSaved: true }
   const changesLeftOut = response.headers.get('Cimnemom-Changes-Left-Out')
-  if (!answer) return null
-  return changesLeftOut ? { ...JSON.parse(answer), changesLeftOut } : JSON.parse(answer)
+  // [impl->dsn~ui-import-saving~1]
+  const commit = JSON.parse(answer)
+  return { commit: changesLeftOut ? { ...commit, changesLeftOut } : commit, isSaved: response.status !== 202 }
 }
+
+/**
+ * Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file.
+ * After an import, the member "changesLeftOut" tells which changes of the branch the new data does not contain.
+ */
+export const change = async (path, options) => (await sendChange(path, options)).commit
+
+/** Send a file. If it is not saved in the answer, all users can read the data, but the database does not contain it now. */
+export const importFile = sendChange
 
 const MAX_TEXT = 16 * 1024 * 1024
 /** Read a text. The result is null if it is too long for a page. */

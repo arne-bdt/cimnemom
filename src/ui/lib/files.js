@@ -6,9 +6,11 @@ import { counted } from './names.js'
 // [impl->dsn~ui-files~3]
 export const typeOf = (name) => /\.(zip|cimx)$/i.test(name) ? 'application/zip' : 'application/xml'
 
-export function importPath(base, branch, kind = '') {
+/** @param isBackground the answer comes when the data is readable, and the server saves it later */
+export function importPath(base, branch, kind = '', isBackground = false) {
   const parameters = new URLSearchParams({ branch })
   if (kind) parameters.set('kind', kind)
+  if (isBackground) parameters.set('save', 'background')
   return `${base}/cimxml?${parameters}`
 }
 

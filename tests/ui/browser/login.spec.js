@@ -55,7 +55,8 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(page.getByRole('link', { name: 'cimnemom', exact: true })).toBeVisible()
     return page
   }
-  const done = (page, text) => expect(page.locator('.bx--inline-notification--success').filter({ hasText: text })).toBeVisible()
+  const done = (page, text) => expect(page.locator('.bx--inline-notification--success')
+    .or(page.getByRole('region', { name: 'Files of the import', exact: true }).getByRole('row').filter({ hasText: /Saved|No change/ })).filter({ hasText: text }).first()).toBeVisible()
 
   const admin = await open(names.admin, '/?view=datasets')
   await test.step('an administrator makes a dataset and permissions', async () => {
