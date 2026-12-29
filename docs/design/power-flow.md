@@ -85,7 +85,7 @@ Status: approved
 PowSyBl sends SPARQL queries to its interface `TripleStore`. The class `NmmTripleStore` implements it and sends the queries to the service. The conversion of PowSyBl stays the same.
 
 1. The module reads the report of the context. All queries then read the commit of this report.
-2. It sends all queries without parameters at the same time. PowSyBl waits only for the result that it needs next. All calculations together send no more queries at the same time than the setting [`powsybl.query-threads`](../server-settings.md#module-powsybl).
+2. It defines the prefixes, and then sends all queries without parameters at the same time. PowSyBl waits only for the result that it needs next. All calculations together send no more queries at the same time than the setting [`powsybl.query-threads`](../server-settings.md#module-powsybl).
 3. Each query has one request, also if PowSyBl repeats it.
 
 The class compensates these differences:

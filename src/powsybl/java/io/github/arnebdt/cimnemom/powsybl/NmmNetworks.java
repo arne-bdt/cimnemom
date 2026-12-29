@@ -102,12 +102,14 @@ public final class NmmNetworks {
         var store = new NmmTripleStore(client, selection, report);
         try (store) {
             var hypothesis = store.start(() -> hypothesis(report, selection));
+            // This defines the prefixes of the queries. Without them, the service rejects the queries below, and PowSyBl sends them again one after the other.
+            var prepared = new CgmesModelTripleStore(cim, store, "");
             // The queries with a parameter need the result of a different query.
             var name = "CIM" + CgmesNamespace.CIM_LIST.stream().filter(item -> item.getNamespace().equals(cim)).findFirst().orElseThrow().getVersion();
             var catalog = new QueryCatalog(name + ".sparql");
             store.answerWithGraphs(catalog.get("graph"));
             store.prepare(catalog.values().stream().filter(query -> !query.isBlank() && !query.contains("{0}")).toList());
-            var given = givenTopology(report, selection, new CgmesModelTripleStore(cim, store, ""));
+            var given = givenTopology(report, selection, prepared);
             var terminals = ServiceStatus.terminals(store.rows(catalog.get("terminals")));
             var service = ServiceStatus.of(cim, hypothesis.join().values(), terminals);
             store.setService(service);

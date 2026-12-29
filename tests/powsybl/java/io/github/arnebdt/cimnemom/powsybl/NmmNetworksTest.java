@@ -1,5 +1,8 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.powsybl.cgmes.conformity.Cgmes3Catalog;
 import com.powsybl.cgmes.conversion.Conversion;
 import com.powsybl.cgmes.model.triplestore.CgmesModelTripleStore;
@@ -40,6 +43,7 @@ import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,7 +113,18 @@ class NmmNetworksTest {
         assertThat(expected).hasSizeGreaterThan(50);
         // PowSyBl ignores the service status in the files, and this module does not.
         var dataset = datasetWith(files);
-        var actual = lines(service(dataset).load(ALL).network());
+        // Without the prefixes, the service rejects each query that the module sends before PowSyBl needs it.
+        var messages = new ListAppender<ILoggingEvent>();
+        messages.start();
+        var logger = (Logger) LoggerFactory.getLogger(NmmClient.class);
+        logger.addAppender(messages);
+        List<String> actual;
+        try {
+            actual = lines(service(dataset).load(ALL).network());
+        } finally {
+            logger.detachAppender(messages);
+        }
+        assertThat(messages.list).extracting(ILoggingEvent::getFormattedMessage).noneMatch(message -> message.contains("rejected"));
         // A complete text of two networks does not help a person.
         assertThat(without(actual, expected)).as("only in the network of the service").isEmpty();
         assertThat(without(expected, actual)).as("only in the network of the files").isEmpty();
