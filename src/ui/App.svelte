@@ -9,6 +9,7 @@
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
   import Notice from './parts/Notice.svelte'
+  import RunNotice from './parts/RunNotice.svelte'
   import SearchField from './parts/SearchField.svelte'
   import Updates from './parts/Updates.svelte'
   import { eventsAddress } from './lib/refresh.js'
@@ -296,7 +297,7 @@
   <div class="bar">
     {#if data?.datasets.length}
       {#key answers}
-      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets'].includes(selection.view) ? selection.view : FIRST }))}>
+      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets', 'workflows', 'runs'].includes(selection.view) ? selection.view : FIRST }))}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
@@ -321,6 +322,7 @@
   {#if data && grid}
     <div class="editing" role="status">You see {grid.name}. It is a calculation, thus you cannot change it. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>{grid.view === 'projects' ? 'Show the projects' : 'Adopt or discard it'}</a></div>
   {/if}
+  {#if data?.dataset && !data.problem}<RunNotice {data} selection={current} />{/if}
   {#if settingProblem && selection.view !== 'settings'}<Problem error={settingProblem} title="The setting was not saved" />{/if}
   {#if isBusy && !data}
     <Loading withOverlay={false} small description="Loading" />

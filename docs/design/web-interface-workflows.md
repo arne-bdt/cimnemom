@@ -5,13 +5,15 @@ The requirements are in [web-interface-workflows.md](../requirements/web-interfa
 ### Page for Workflows
 `dsn~ui-workflows~1`
 
-Status: proposed
+Status: approved
 
 The menu entry "Workflows" has two pages: "Workflows of the dataset" and "All runs".
 
-The first page shows each workflow with its title and its steps in a table. The column "After" names the steps before each step. "Start" opens a form with the inputs, and in master data also with the branch. The button is not active in a dataset of the other type, and a text tells the reason.
+The first page lists the workflows for the type of the dataset, with their steps. Thus a user of master data sees no workflow for a scenario, and the opposite. The page of a workflow shows its steps in a table. The column "After" names the steps before each step. "Start" is a form with the inputs. If the dataset has more than one branch, the user also selects the branch. For an input that is the authority of a result, the page offers the authorities of the data.
 
-A user with the right "Configure" can add or replace a definition from a JSON file, save it as a file, and delete it. If the service rejects a file, the page shows all problems in a table with the step and the text. The page also offers an example file for the type of the dataset.
+If the service gives no answer to a start, a second try uses the same `key`. Thus there is only one run.
+
+A user with the right "Configure" can add or replace definitions from JSON files, save them as files, and delete them. Before the page replaces a definition, it asks. If the service rejects a file, the page shows all problems in a table with the step and the text. The page also offers the two [examples](../../src/ui/examples). Only this user also sees a list of the workflows for the other type, because a new scenario gets them from the master data. They have no start there, and a text tells the reason.
 
 A diagram and an editor [follow later](../studies/workflows-and-modules.md#steps).
 
@@ -23,15 +25,15 @@ Needs: impl, utest
 ### Pages for Runs
 `dsn~ui-workflow-runs~1`
 
-Status: proposed
+Status: approved
 
-"All runs" shows one row for each run: workflow, dataset, branch, status, current step, complete and all steps, start, and duration. Filters select the dataset and the status. The own open runs come first. "Cancel" asks for a confirmation that names the run.
+"All runs" shows one row for each run: workflow, status with its reason, number of complete steps, dataset, branch, start, duration and person. For an open run, the reason is the present step, or the branch for which the run waits. Filters select the dataset and the status. The own open runs come first, then the other open runs. "Cancel" asks for a confirmation that names the run.
 
-The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. If a step waits, the row tells the reason: the pause, permanent data, a module, or an old attempt that is not closed. The links go to the commit, the report or the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
+The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. If a step waits, the row shows the text of the service or the time of the next attempt. The links go to the commit, to the reports of the examined commit, or to the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
 
-After a failure, "Continue" starts the open steps. A complete step also has "Do again from here", except for the copy. The page first shows the steps that then start again.
+After a failure or a cancel, "Continue" starts the open steps. A complete step also has "Do again", except for the copy. This is also possible after a successful run. The page first shows the steps that then start again.
 
-The page asks for changes with the long request of the service. If the service does not answer, the page keeps the last state, tells its time, and tries again. A live region tells each new status to a screen reader.
+The page asks for the run each 2 seconds until it does not change, and only while the window is visible. It does not use the long request of the service, because the progress of a step makes no entry in the history. If the service does not answer, the page keeps the last state, tells its time, and tries again. A live region tells each new status to a screen reader.
 
 Covers:
 - `req~ui-workflow-runs~1`
@@ -41,11 +43,11 @@ Needs: impl, utest
 ### Workflow on the Page for Scenarios
 `dsn~ui-scenario-workflow~1`
 
-Status: proposed
+Status: approved
 
-The form for a new scenario contains the field "After the copy". Its values are "Nothing" and the workflows of the source with the trigger `NEW_SCENARIO`. If there is exactly one, the page selects it. The page shows the inputs of the selected workflow below the field.
+The form for a new scenario contains the field "After the copy". Its values are "Nothing" and the workflows of the source with the trigger `NEW_SCENARIO`. If there is exactly one, the page selects it. The page shows the inputs of the selected workflow next to the field. Without such a workflow, the form has no such field.
 
-After the start, the page opens the run. While a run operates on a scenario, each page of this scenario shows a notice with a link to the run. The notice tells that a workflow changes the data. A user can edit the data during this time.
+After the start, the page opens the run. While a run operates on a scenario, each page of this scenario shows a notice with a link to the run. The notice tells that a workflow changes the data. A user can edit the data during this time. The page asks for such runs when it opens, and each 15 seconds while there is one. For a run in master data, there is no notice, because its tasks change no data.
 
 Covers:
 - `req~ui-scenario-workflow~1`

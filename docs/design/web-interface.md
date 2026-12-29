@@ -11,6 +11,7 @@ More designs of the web interface:
 - [Pages for the Validation](web-interface-validation.md)
 - [Diagrams and Map](web-interface-diagrams.md)
 - [Page for Time Series](web-interface-series.md)
+- [Pages for Workflows](web-interface-workflows.md)
 - [Settings of the Users](settings.md)
 
 ### Delivery of the Web Interface

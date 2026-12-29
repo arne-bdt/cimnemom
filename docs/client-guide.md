@@ -136,7 +136,7 @@ In a browser, use `new EventSource(address)`. The [design](design/contexts.md#me
 
 ## Start a workflow
 
-A [workflow](design/workflows.md) does some steps in sequence, for example a copy, a validation and a power flow. An administrator saves its definition in the dataset. The repository contains [two examples](../src/demo/workflows). This request makes a scenario and starts the workflow of its source:
+A [workflow](design/workflows.md) does some steps in sequence, for example a copy, a validation and a power flow. An administrator saves its definition in the dataset. The repository contains [two examples](../src/ui/examples). This request makes a scenario and starts the workflow of its source:
 
 ```sh
 curl -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","workflow":"prepare-scenario","inputs":{"authority":"http://example.org/north"},"key":"tomorrow-1"}' http://localhost:8080/grid/scenarios

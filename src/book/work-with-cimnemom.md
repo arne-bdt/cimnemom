@@ -313,6 +313,33 @@ The same page compares two versions, or the results of two calculations. Change 
 
 The history keeps the module, its version, the parameters that you changed, and the version of the inputs. So next year, you can still say where the numbers come from.
 
+## Let a workflow do the routine
+
+*The problem: copy, validate, calculate. Every morning, the same three steps, and one of them is always forgotten.*
+
+A **workflow** is a list of steps that the server does for you. You start it and close the browser. The server continues, also after a restart. It is on the page "Workflows".
+
+There are two types, because the two types of data are different:
+
+| Data | What its workflows can do |
+|---|---|
+| Master data: the grid without a day of its own | Validate it, on `main` or on the branch of a project |
+| A scenario: a copy for a period | Make the copy, validate it, and calculate power flows, outages or free capacity |
+
+You see only the workflows that fit your dataset. So nobody can calculate a power flow with master data by accident. There is no load in it that belongs to a time.
+
+A new dataset has no workflows. In the demo, let `ada` open the page and select "Example for master data" and "Example for scenarios". Her browser saves two small JSON files. "Add definitions" brings them back into the dataset. Change them before that, if you like. If something is wrong, nothing is saved, and a table names every problem together with its step.
+
+Now be `mona` and make a scenario. The form has a new field "After the copy", and the workflow is already selected. Choose the authority of the result and select "Make the scenario". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the scenario reminds you that the data can still change.
+
+### When a run fails
+
+A run stops at the first step that fails, and it tells you why. Usually, the data is the reason. A power flow is not worth much if a line has a negative resistance.
+
+Correct the data and select "Continue". The steps that were complete stay complete, and the others use your corrected data. Do you want to repeat a step that was successful? "Do again" starts it, together with everything after it. Before anything starts, you see the list of these steps.
+
+"All runs" shows the runs of all datasets that you can see. You can cancel your own runs there. The data of the complete steps stays.
+
 ## Send it to somebody
 
 *The problem: the receiver must know exactly what you sent.*

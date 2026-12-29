@@ -276,7 +276,7 @@ Status: approved
 
 Until action 2 is complete, no step starts on this branch. This also applies to the next run. Without this rule, an old result could arrive during a different step. The page shows the reason for the wait. If the server stops, a different one or the next start repeats these actions.
 
-**Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures and with the newest data. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. A step with the task `COPY` cannot get a new round, because its dataset exists.
+**Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures and with the newest data. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. This is also possible after a run with the status `DONE`. A step with the task `COPY` cannot get a new round, because its dataset exists.
 
 A run continues with its own copy of the definition. To use a newer definition, the user starts a new run.
 

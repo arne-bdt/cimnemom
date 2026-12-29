@@ -94,6 +94,9 @@ form.search input:focus-visible { outline: 2px solid var(--cds-focus); outline-o
 .pages { gap: .25rem .5rem; }
 .pages > span { margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .problem { padding: .5rem 1rem; margin: 1rem 0; border-left: 4px solid var(--outdated); background: var(--cds-layer-01); }
+.problem.failure { border-left-color: var(--missing); }
+.row.centered > p { margin-bottom: 0; }
+form.context > fieldset.parameters { margin: 0; }
 .problem h2 { margin-top: .25rem; }
 .tree .tree { padding-left: 1.25rem; margin-left: .4rem; border-left: 1px solid var(--cds-border-subtle-01); }
 .tree li { padding: .15rem 0; }

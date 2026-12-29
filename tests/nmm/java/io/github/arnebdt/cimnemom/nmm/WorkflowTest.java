@@ -208,7 +208,10 @@ class WorkflowTest extends GridTestBase {
         var models = send("GET", "/" + name + "/models", null).body();
         assertThat(models).contains("cgmes:model:SV", "cgmes:model:SSH", "\"version\":\"1\"");
         assertClosed(name);
-        assertThat(json(send("GET", "/runs?dataset=" + name + "&status=DONE", null))).hasSize(1);
+        var done = json(send("GET", "/runs?dataset=" + name + "&status=DONE", null));
+        assertThat(done).hasSize(1);
+        // The pages show the notice only for a scenario.
+        assertThat(done.get(0).get("appliesTo").asString()).isEqualTo("SCENARIO");
         assertThat(json(send("GET", "/runs?dataset=" + name + "&status=FAILED", null))).isEmpty();
         assertProblem(send("GET", "/runs?status=x", null), 400, "invalid");
 

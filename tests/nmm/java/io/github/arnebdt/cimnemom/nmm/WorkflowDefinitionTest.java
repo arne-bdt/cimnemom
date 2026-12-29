@@ -19,7 +19,7 @@ class WorkflowDefinitionTest extends PermissionTestBase {
     }
 
     private static String example(String name) throws Exception {
-        return Files.readString(Path.of("src/demo/workflows", name + ".json"));
+        return Files.readString(Path.of("src/ui/examples", name + ".json"));
     }
 
     @Test

@@ -1,0 +1,130 @@
+<script>
+  import { Button, InlineLoading, Modal } from 'carbon-components-svelte'
+  import { canRetry } from '../lib/api.js'
+  import { getSession, may } from '../lib/access.js'
+  import { readOverview } from '../lib/calculations.js'
+  import * as model from '../lib/model.js'
+  import { Task } from '../lib/task.svelte.js'
+  import * as workflows from '../lib/workflows.js'
+  import CancelRun from '../parts/CancelRun.svelte'
+  import PageParts from '../parts/PageParts.svelte'
+  import Problem from '../parts/Problem.svelte'
+  import RunStatus from '../parts/RunStatus.svelte'
+  import Table from '../parts/Table.svelte'
+  import Time from '../parts/Time.svelte'
+  let { selection, data } = $props()
+  // The tag of the design item is in the file workflows.js.
+  const INTERVAL = 2000
+  let run = $state.raw(null)
+  let now = $state('')
+  let problem = $state.raw(null)
+  let turn = $state(0)
+  let canceled = $state.raw(null)
+  /** What the user wants to start again: { from }, or null */
+  let again = $state.raw(null)
+  /** The calculations that the server still has in its memory. */
+  let calculations = $state.raw(new Set())
+  const task = new Task(() => { turn++ }, 'The run changed. Try again.')
+  const act = (text, action) => task.run(text, async () => { try { await action() } finally { turn++ } })
+
+  $effect(() => {
+    void turn
+    const [id, request] = [selection.run, new AbortController()]
+    let timer
+    const look = async () => {
+      if (!run || !document.hidden) {
+        try {
+          const next = await workflows.readRun(id, request.signal)
+          if (request.signal.aborted) return
+          run = next
+          now = new Date().toISOString()
+          problem = null
+        } catch (error) {
+          if (request.signal.aborted) return
+          problem = error
+          if (!canRetry(error)) return
+        }
+      }
+      if (!run || problem || workflows.isChanging(run)) timer = setTimeout(look, INTERVAL)
+    }
+    look()
+    return () => { request.abort(); clearTimeout(timer) }
+  })
+  /** Only the person of the run knows the identifiers of the calculations. */
+  const withWork = $derived((run?.steps ?? []).filter(({ work }) => work?.traces).map(({ work }) => work.traces.calculation).join())
+  $effect(() => {
+    if (!withWork) return
+    const request = new AbortController()
+    readOverview(request.signal).then((list) => { calculations = new Set(list.map(({ id }) => id)) }, () => {})
+    return () => request.abort()
+  })
+  const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.dataset, at: run.branch === 'main' ? '' : `branch=${run.branch}`, into: '', mas: [], scenarioTime: '', start: '', version: '', ...change })
+  const definitionLink = $derived(run && model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.source, view: 'workflows', group: run.workflow, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' }))
+  const inputs = $derived(Object.entries(run?.inputs ?? {}))
+  const spoken = $derived(run ? [`Run: ${workflows.statusOf(run.status).text}`, ...run.steps.filter(({ status }) => !['WAITING', 'SKIPPED'].includes(status)).map((step) => `${step.title}: ${step.statusName ?? workflows.statusOf(step.status).text}`)].join('. ') : '')
+</script>
+
+<svelte:head><title>{run?.title ?? 'Run of a workflow'} – cimnemom</title></svelte:head>
+
+<h1>{run?.title ?? 'Run of a workflow'}</h1>
+{#if data.dataset}<PageParts {selection} />{/if}
+{#if problem && !run}<Problem error={problem} title="The run did not load" />
+{:else if problem}<div class="problem" role="status">{problem.message} The page shows the state of <Time time={now} />, and it tries again.</div>{/if}
+{#if task.problem}<Problem error={task.problem} />{/if}
+{#if !run}
+  {#if !problem}<InlineLoading description="Loading …" />{/if}
+{:else}
+  {const cause = $derived(workflows.causeOf(run))}
+  {const name = $derived(workflows.endName(run))}
+  <div role="status" class="hidden">{spoken}</div>
+  <dl class="facts">
+    <div><dt>Status</dt><dd><RunStatus status={run.status} />{name ? `: ${name}` : ''}</dd></div>
+    <div><dt>Data</dt><dd>{#if workflows.hasData(run)}<a href={link({ view: 'objects' })}>{workflows.placeText(run)}</a>{:else}{workflows.placeText(run)} (does not exist yet){/if}</dd></div>
+    <div><dt>Workflow</dt><dd><a href={definitionLink}>{run.workflow}</a></dd></div>
+    <div><dt>Start</dt><dd><Time time={run.created} /></dd></div>
+    {#if run.started}<div><dt>Duration</dt><dd>{workflows.durationOf(run, now)}</dd></div>{/if}
+    {#if workflows.starterText(run)}<div><dt>Started by</dt><dd>{workflows.starterText(run)}</dd></div>{/if}
+    {#each inputs as [input, value] (input)}<div><dt>Input {input}</dt><dd>{[value].flat().map((item) => typeof item === 'string' ? model.showAuthority(item) : `${item}`).join(', ')}</dd></div>{/each}
+  </dl>
+  {#if run.reason}<p class={['problem', run.status === 'FAILED' && 'failure']}>{run.reason}</p>{:else if run.status === 'QUEUED'}<p class="problem">{cause} This run starts after it.</p>{/if}
+  {#if workflows.isOpen(run) || workflows.mayContinue(run) || task.text}<div class="row centered">
+    {#if workflows.mayCancel(run, getSession())}<Button size="small" kind="danger-tertiary" disabled={Boolean(task.text)} on:click={() => { canceled = run }}>Cancel the run …</Button>{/if}
+    {#if workflows.mayContinue(run) && may('EDIT')}<Button size="small" disabled={Boolean(task.text)} on:click={() => { again = { from: '' } }}>Continue …</Button>
+      {#if run.status === 'FAILED'}<span class="reason">First correct the reason. The steps then use the newest data.</span>{/if}{/if}
+    {#if task.text}<InlineLoading description={`${task.text} …`} />{/if}
+  </div>{/if}
+
+  <h2>Steps</h2>
+  <Table label="Steps" columns={['Step', 'Status', 'Result', 'Task', { text: 'Duration', isNumber: true }, 'Attempts', 'Action']}>
+    {#each run.steps as step (step.id)}
+      {const calculation = $derived(step.work?.traces?.calculation)}
+      <tr><th scope="row">{step.title}</th>
+        <td class="text"><RunStatus status={step.status} />{#if step.statusName}<div>{step.statusName}</div>{/if}{#if step.progress}<div class="quiet">{step.progress}</div>{/if}{#if step.due && Date.parse(step.due) > Date.parse(now)}<div class="quiet">Next attempt: <Time time={step.due} /></div>{/if}</td>
+        <td class="text">{#if step.error}<div class={step.status === 'FAILED' ? 'missing' : 'quiet'}>{step.status === 'FAILED' ? '' : 'Last attempt: '}{step.error}</div>{/if}
+          {#if workflows.resultText(step.result)}<div>{workflows.resultText(step.result)}</div>{/if}
+          {#if step.commit}<div><a href={link({ view: 'commit', commit: step.commit })}>Show the commit<span class="hidden"> of {step.title}</span></a></div>{/if}
+          {#if step.task === 'service/VALIDATE' && step.input && ['DONE', 'FAILED'].includes(step.status)}<div><a href={link({ view: 'commit', commit: step.input })}>Show the reports<span class="hidden"> of {step.title}</span></a></div>{/if}
+          {#if calculation && step.status !== 'STOPPED'}{#if calculations.has(calculation)}<div><a href={link({ view: 'calculation', calculation })}>Show the calculation<span class="hidden"> of {step.title}</span></a></div>{:else if step.status !== 'RUNNING'}<span class="quiet">The calculation is not in the memory of the server now.</span>{/if}{/if}</td>
+        <td>{workflows.taskText(step.task)}</td>
+        <td class="number">{workflows.durationOf(step, now)}</td>
+        <td>{workflows.attemptText(step)}</td>
+        <td>{#if may('EDIT') && workflows.mayRepeat(run, step)}<button type="button" class="plain" disabled={Boolean(task.text)} onclick={() => { again = { from: step.id } }}>Do again …<span class="hidden"> {step.title}</span></button>{/if}</td></tr>
+    {/each}
+  </Table>
+
+  <details>
+    <summary>History ({run.history.length} entries)</summary>
+    <Table label="History" columns={['Time', 'Entry', 'Person', 'Reason']}>
+      {#each run.history as entry (entry.number)}
+        <tr><th scope="row"><Time time={entry.at} /></th><td class="text">{workflows.entryText(entry, run.steps)}{entry.attempt > 1 ? ` (attempt ${entry.attempt})` : ''}</td><td>{entry.person ?? ''}</td><td class="text wide">{entry.message ?? ''}</td></tr>
+      {/each}
+    </Table>
+  </details>
+  <CancelRun bind:run={canceled} cancel={(chosen) => act('Cancel the run', () => workflows.cancelRun(chosen))} />
+  <Modal size="sm" open={Boolean(again)} modalHeading={again?.from ? 'Do these steps again?' : 'Continue the run?'} primaryButtonText={again?.from ? 'Do them again' : 'Continue'} secondaryButtonText="Close"
+    on:click:button--secondary={() => { again = null }} on:close={() => { again = null }} on:submit={() => { const chosen = again; again = null; if (chosen) act('Continue the run', () => workflows.continueRun(run, chosen.from)) }}>
+    <p>These steps start again with the newest data:</p>
+    <ul>{#each again ? workflows.stepsAgain(run, again.from) : [] as step (step.id)}<li>{step.title}</li>{/each}</ul>
+    <p>The run uses its own copy of the definition{getSession().login ? ', and your permissions' : ''}. To use a newer definition, start a new run.</p>
+  </Modal>
+{/if}

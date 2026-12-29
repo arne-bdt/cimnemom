@@ -30,7 +30,10 @@ async function send(path, options) {
     throw new ServiceError('Your session ended. The page opens the login.', 'login')
   }
   const problem = await response.json().catch(() => ({}))
-  throw new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations, problem.start, response.status)
+  const error = new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations, problem.start, response.status)
+  /** All problems of a definition, each one with its step. */
+  error.problems = problem.problems
+  throw error
 }
 
 /** Read JSON from the service. */

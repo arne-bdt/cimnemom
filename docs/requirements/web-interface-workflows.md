@@ -5,9 +5,9 @@ The general requirements are in [web-interface.md](web-interface.md). The requir
 ### Workflows in the Browser
 `req~ui-workflows~1`
 
-Status: proposed
+Status: approved
 
-The web interface must show the workflows of a dataset with their steps. A user must be able to start a workflow in a form with its inputs. An administrator must be able to add, replace, save as a file and delete a definition. If a definition has errors, the page must show each one with its step.
+The web interface must show the workflows of a dataset with their steps. A user must see only the workflows for the type of the dataset: master data or scenario. An administrator must also be able to see the others. A user must be able to start a workflow in a form with its inputs. An administrator must be able to add, replace, save as a file and delete a definition. If a definition has errors, the page must show each one with its step.
 
 Covers:
 - `feat~web-interface~1`
@@ -18,7 +18,7 @@ Needs: dsn
 ### Runs in the Browser
 `req~ui-workflow-runs~1`
 
-Status: proposed
+Status: approved
 
 The web interface must show all runs that the user can see, in all datasets. The list must show the status, the current step, the progress, the start and the duration. The user must be able to cancel and continue a run there.
 
@@ -35,7 +35,7 @@ Needs: dsn
 ### Workflow for a New Scenario
 `req~ui-scenario-workflow~1`
 
-Status: proposed
+Status: approved
 
 The page for a new scenario must let the user select a workflow. While a run changes a scenario, the pages of this scenario must show a notice with a link to the run.
 

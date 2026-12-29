@@ -45,7 +45,7 @@ class DefinitionTest {
     @Test
     void theExamplesAreCorrect() throws IOException {
         for (var name : List.of("prepare-scenario", "check-master-data")) {
-            assertThat(problems(Files.readString(Path.of("src/demo/workflows", name + ".json")))).as(name).isEmpty();
+            assertThat(problems(Files.readString(Path.of("src/ui/examples", name + ".json")))).as(name).isEmpty();
         }
         var design = Files.readString(Path.of("docs/design/workflows.md"));
         int start = design.indexOf("```json") + 7;

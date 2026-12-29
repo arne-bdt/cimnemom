@@ -1,5 +1,5 @@
 <script>
-  import { Button, Checkbox, InlineLoading, InlineNotification, Modal, RadioButton, RadioButtonGroup, TextInput } from 'carbon-components-svelte'
+  import { Button, Checkbox, InlineLoading, InlineNotification, Modal, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { getSession, may } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { describeFile, runSteps, save, SCENARIO_FORMS, scenarioPath } from '../lib/files.js'
@@ -8,10 +8,13 @@
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/tasks.js'
   import { versionName } from '../lib/versions.js'
+  import * as workflows from '../lib/workflows.js'
   import InternalChoice from '../parts/InternalChoice.svelte'
   import Loader from '../parts/Loader.svelte'
+  import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
+  import WorkflowInputs from '../parts/WorkflowInputs.svelte'
   let { selection, data, navigate, reload, titles } = $props()
 
   let name = $state('')
@@ -29,7 +32,24 @@
   const profiles = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.profile))].sort())
   const times = $derived(period ?? defaultPeriod(model.scenarioTimes(data.entries)))
   const input = $derived({ name: name.trim(), ...times, mas, omit })
-  const problem = $derived(problemOf(input, data.datasets))
+
+  // [impl->dsn~ui-scenario-workflow~1]
+  /** The workflows that can continue after the copy. The page does not wait for them. */
+  let offered = $state.raw([])
+  let offerProblem = $state.raw(null)
+  /** The name of a workflow, or an empty text for "Nothing". Null: the user selected nothing. */
+  let selected = $state.raw(null)
+  let edited = $state.raw({})
+  const keys = workflows.makeKeys()
+  $effect(() => {
+    const [{ base }, request] = [data, new AbortController()]
+    workflows.readWorkflows(base, request.signal).then((answer) => { offered = workflows.forNewScenario(answer); offerProblem = null }, (error) => { if (!request.signal.aborted) { offered = []; offerProblem = error } })
+    return () => request.abort()
+  })
+  const workflow = $derived(selected === '' ? null : offered.find(({ name }) => name === selected) ?? (offered.length === 1 ? offered[0] : null))
+  const owners = $derived(mas.length ? mas : authorities)
+  const values = $derived(workflow && (edited[workflow.name] ?? workflows.firstValues(workflow, owners)))
+  const problem = $derived(problemOf(input, data.datasets) || (workflow ? workflows.missingInputs(workflow, values) : ''))
 
   const load = $derived.by(() => {
     const { datasets } = data
@@ -49,6 +69,15 @@
     event.preventDefault()
     if (problem) return
     const version = new URLSearchParams(model.versionParameters(selection.at))
+    if (workflow) {
+      let started
+      const request = { ...requestOf(input), workflow: workflow.name, inputs: workflows.inputValues(workflow, values) }
+      if (await run([[`Start the workflow "${workflows.titleOf(workflow)}"`, async () => {
+        started = await workflows.sendOnce(keys, request, (body) => change(`${data.base}/scenarios?${version}`, { body: JSON.stringify(body), type: 'application/json', author: readAuthor() }))
+        return `The workflow makes the scenario ${input.name}.`
+      }]])) navigate({ ...model.NO_DETAILS, view: 'run', run: started.id })
+      return
+    }
     if (await run([[`Make the scenario ${input.name}`, async () => {
       await change(`${data.base}/scenarios?${version}`, { body: JSON.stringify(requestOf(input)), type: 'application/json', author: readAuthor() })
       return 'The scenario is ready. Changes in it have no effect on its source.'
@@ -141,6 +170,17 @@
         <div class="choices">{#each authorities as item (item)}<Checkbox labelText={model.showAuthority(item)} checked={mas.includes(item)} on:check={(event) => { if (event.detail !== mas.includes(item)) mas = toggle(mas, item, event.detail) }} />{/each}</div></fieldset>
       <fieldset><legend class="bx--label">Profiles that the scenario does not get</legend>
         <div class="choices">{#each profiles as item (item)}<Checkbox labelText={item} checked={omit.includes(item)} on:check={(event) => { if (event.detail !== omit.includes(item)) omit = toggle(omit, item, event.detail) }} />{/each}</div></fieldset>
+      {#if offerProblem}<fieldset><Problem error={offerProblem} title="The workflows did not load" /></fieldset>{/if}
+      {#if offered.length}
+        <fieldset class="parameters"><legend class="bx--label">Workflow</legend>
+          <div class="fields">
+            <Select size="sm" labelText="After the copy" helperText={workflow ? workflows.stepsOf(workflow).slice(1).map(({ title }) => title).join(', ') : ''} selected={workflow?.name ?? ''} on:update={(event) => { selected = event.detail }}>
+              <SelectItem value="" text="Nothing" />
+              {#each offered as item (item.name)}<SelectItem value={item.name} text={workflows.titleOf(item)} />{/each}
+            </Select>
+            {#if workflow}<WorkflowInputs item={workflow} {values} authorities={owners} onchange={(next) => { edited = { ...edited, [workflow.name]: next } }} />{/if}
+          </div></fieldset>
+      {/if}
       <Button type="submit" size="small" disabled={Boolean(task) || Boolean(problem)}>Make the scenario</Button>
       {#if problem}<span class={name ? 'missing' : 'reason'} role="status">{problem}</span>{/if}
     </form>

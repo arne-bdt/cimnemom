@@ -460,6 +460,11 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R788 | 2026-12-28 | No dataset can have the name `runs`. | The addresses of the runs start with this word. | `dsn~workflow-interface~1` |
 | R789 | 2026-12-28 | The test with stopped containers has its own job in the CI, and a person starts the long form. A run that failed after the third interruption of a step continues, and the test shows their number. | The present job does not become longer. The limit of three interruptions is correct behavior, and the test must not hide it. | `dsn~workflow-stops~1` |
 | R790 | 2026-12-28 | The service part of the workflows comes first. The pages follow in a separate change. | The interface is complete, thus a different agent can build the pages. | [Pages](design/web-interface-workflows.md) |
+| R791 | 2026-12-28 | The agent approves the requirements and the design of the pages for workflows, together with the code and the tests. | You agreed to this function. | [Pages](design/web-interface-workflows.md) |
+| R792 | 2026-12-28 | A user sees only the workflows for the type of the dataset. Only an administrator also sees the others, in a separate list without a start. | A new scenario gets its definitions from the master data. Thus somebody must be able to manage them there. | `dsn~ui-workflows~1` |
+| R793 | 2026-12-28 | The page of a run asks each 2 seconds, and does not use the long request. | The progress of a step makes no entry in the history. With the long request, its text could be 20 seconds old. | `dsn~ui-workflow-runs~1` |
+| R794 | 2026-12-28 | The answer about a run contains the type of its data. | The notice is only for scenarios. The page cannot know the type of the dataset without this. | `dsn~ui-scenario-workflow~1` |
+| R795 | 2026-12-28 | The page links to the examined commit, and not to each report of a validation step. | A week with quarter hours has hundreds of reports. The page of the commit already lists them. | `dsn~ui-workflow-runs~1` |
 
 ## Questions
 

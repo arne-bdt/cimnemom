@@ -30,19 +30,20 @@ public class RunLog {
     /**
      * One run.
      *
-     * @param branch   the branch that the run operates on
-     * @param source   the dataset with the definition
-     * @param reason   why the run failed or stopped
-     * @param person   the login name of the person whose permissions apply, or null without a login
-     * @param deadline the time when the run fails at the latest
-     * @param done     the number of steps that ended
-     * @param current  the titles of the steps that operate now
-     * @param inputs   null in a list
-     * @param history  the entries after the number that the client knows. Null in a list.
+     * @param appliesTo the type of the data of this workflow
+     * @param branch    the branch that the run operates on
+     * @param source    the dataset with the definition
+     * @param reason    why the run failed or stopped
+     * @param person    the login name of the person whose permissions apply, or null without a login
+     * @param deadline  the time when the run fails at the latest
+     * @param done      the number of steps that ended
+     * @param current   the titles of the steps that operate now
+     * @param inputs    null in a list
+     * @param history   the entries after the number that the client knows. Null in a list.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Run(UUID id, String workflow, String title, String dataset, String branch, String source, String status, String reason, String person, Instant created, Instant started,
-                      Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history) {
+    public record Run(UUID id, String workflow, String title, DatasetType appliesTo, String dataset, String branch, String source, String status, String reason, String person, Instant created,
+                      Instant started, Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history) {
 
         @JsonIgnore
         public boolean isOpen() {
@@ -50,7 +51,7 @@ public class RunLog {
         }
 
         private Run withoutDetails() {
-            return new Run(id, workflow, title, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null);
+            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null);
         }
 
         /**
@@ -63,8 +64,8 @@ public class RunLog {
          */
         // [impl->dsn~workflow-rights~1]
         Run with(UnaryOperator<String> text, boolean hasResults, boolean hasInputs, boolean hasWork) {
-            return new Run(id, workflow, title, dataset, branch, source, status, text.apply(reason), person, created, started, ended, deadline, done, total, current, hasInputs ? inputs : null,
-                    hasInputs ? scenario : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
+            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, text.apply(reason), person, created, started, ended, deadline, done, total, current,
+                    hasInputs ? inputs : null, hasInputs ? scenario : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
                     history == null ? null : history.stream().map(entry -> entry.with(text.apply(entry.message()))).toList());
         }
     }
@@ -180,7 +181,7 @@ public class RunLog {
                          Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode scenario) {
 
         private Run run(List<Step> steps, List<Entry> history) {
-            return new Run(id, name, definition.title(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
+            return new Run(id, name, definition.title(), definition.appliesTo(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
                     (int) steps.stream().filter(step -> Status.valueOf(step.status()).isEnd()).count(), steps.size(),
                     steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, scenario, steps, history);
         }

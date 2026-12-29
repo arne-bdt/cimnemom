@@ -1,0 +1,223 @@
+import masterDataExample from '../examples/check-master-data.json?raw'
+import scenarioExample from '../examples/prepare-scenario.json?raw'
+import { change, read } from './api.js'
+import { durationText, functionText } from './calculations.js'
+import { showAuthority } from './model.js'
+import { counted } from './names.js'
+import { newIdentifier } from './session.js'
+
+/** Workflows, their definitions and their runs. The service examines each definition, thus the pages do not know the rules. */
+
+// Definitions
+
+// [impl->dsn~ui-workflows~1]
+/** The two types of datasets: the name in a sentence, and the supplied example. */
+export const TYPES = {
+  MASTER_DATA: { text: 'master data', example: masterDataExample },
+  SCENARIO: { text: 'scenarios', example: scenarioExample },
+}
+export const otherType = (type) => type === 'SCENARIO' ? 'MASTER_DATA' : 'SCENARIO'
+export const readWorkflows = (base, signal) => read(`${base}/workflows`, signal)
+
+/** The title for the user. A text that is not JSON has only its name. */
+export const titleOf = ({ name, definition }) => (typeof definition?.title === 'string' && definition.title) || name
+const listOf = (value) => Array.isArray(value) ? value : []
+export const stepsOf = ({ definition }) => listOf(definition?.steps).filter((step) => step && typeof step === 'object')
+export const inputsOf = ({ definition }) => listOf(definition?.inputs)
+const hasTrigger = ({ definition }, type) => listOf(definition?.triggers).some((trigger) => trigger?.type === type)
+
+/**
+ * A user sees only the workflows for the type of the dataset. The others are important only for a person who manages the definitions.
+ * A definition that nobody can read has no type.
+ */
+export function splitWorkflows({ type, workflows }) {
+  const own = workflows.filter(({ definition }) => definition?.appliesTo === type)
+  return { own, others: workflows.filter((item) => !own.includes(item)) }
+}
+/** The workflows that can make a new scenario from this dataset. */
+// [impl->dsn~ui-scenario-workflow~1]
+export const forNewScenario = ({ workflows }) => workflows.filter((item) => !item.problems?.length && hasTrigger(item, 'NEW_SCENARIO'))
+
+/** Why a user cannot start this workflow here, or an empty text. */
+export function reasonAgainstStart(item, type) {
+  if (item.problems?.length) return 'The definition has errors.'
+  if (item.definition.appliesTo !== type) return `This workflow is for ${TYPES[item.definition.appliesTo].text}.`
+  return hasTrigger(item, 'MANUAL') ? '' : 'This workflow starts only together with a new scenario.'
+}
+export const startText = (item) => [hasTrigger(item, 'MANUAL') && 'by a user', hasTrigger(item, 'NEW_SCENARIO') && 'with a new scenario'].filter(Boolean).join(', ')
+
+const TASKS = { 'service/COPY': 'Copy of the data', 'service/VALIDATE': 'Validation' }
+export function taskText(task) {
+  if (TASKS[task]) return TASKS[task]
+  const [module, name] = `${task ?? ''}`.split('/')
+  return name ? `${functionText(name)} (${module})` : module
+}
+/** The steps before a step, and the condition if it is not the usual one. */
+export function afterText(step, steps) {
+  const text = ({ step: id, on }) => {
+    const title = steps.find((other) => other.id === id)?.title ?? id
+    const outcomes = listOf(on)
+    return !outcomes.includes('failed') ? title : outcomes.includes('done') ? `${title} (also if it fails)` : `${title} (only if it fails)`
+  }
+  return listOf(step.after).map(text).join(', ')
+}
+const valueText = (value, inputs) => value && typeof value === 'object' && !Array.isArray(value) ? `input "${inputs.find(({ name }) => name === value.input)?.title ?? value.input}"` : [value].flat().map((item) => typeof item === 'string' ? showAuthority(item) : `${item}`).join(', ')
+/** The values of a step that are not the usual ones, as pairs of a name and a text. */
+export function settingsOf(step, inputs) {
+  const { ruleSet, ...others } = step.parameters ?? {}
+  return [['Rule set', ruleSet], ['Authorities', step.authorities], ['Authority of the result', step.resultAuthority], ...Object.entries(others)].filter(([, value]) => value !== undefined).map(([name, value]) => [name, valueText(value, inputs)])
+    .concat(step.require === 'ONE' ? [['Necessary results', 'one scenario time']] : [], step.attempts > 1 ? [['Attempts', `${step.attempts}`]] : [])
+}
+
+/** The identifier of a step in a problem. A step without an identifier has its number. */
+export function stepText(step, definition) {
+  if (!step) return 'Complete definition'
+  const title = stepsOf({ definition }).find(({ id }) => id === step)?.title
+  return typeof title === 'string' && title ? `${title} (${step})` : `Step ${step}`
+}
+
+const NAME = /^[a-z][a-z0-9-]{0,39}$/
+/** Read a file with a definition. The result has a problem if the file does not contain JSON. */
+export function readDefinition(text) {
+  try {
+    const definition = JSON.parse(text)
+    // The address needs a permitted name. With a different one, the service tells the problem with the name, and all others.
+    return { definition, name: typeof definition?.name === 'string' && NAME.test(definition.name) ? definition.name : 'without-a-name', problems: [] }
+  } catch (error) {
+    return { definition: null, name: '', problems: [{ step: null, text: `The file does not contain JSON. The browser reports: ${error.message}` }] }
+  }
+}
+/** @returns the problems that the service found. The list is empty if the dataset contains the definition now. */
+export async function saveWorkflow(base, { name, definition }, author) {
+  try {
+    await change(`${base}/workflows/${name}`, { method: 'PUT', type: 'application/json', body: JSON.stringify(definition), author })
+    return []
+  } catch (error) {
+    if (error.problems?.length) return error.problems
+    throw error
+  }
+}
+export const deleteWorkflow = (base, name, author) => change(`${base}/workflows/${encodeURIComponent(name)}`, { method: 'DELETE', author })
+
+// Start with inputs
+
+/** The inputs that select the authority of a result. The page offers the authorities of the data for them. */
+export const authorityInputs = (item) => new Set(stepsOf(item).map(({ resultAuthority }) => resultAuthority?.input).filter(Boolean))
+/** The content of the form at the start: the defaults, and the authority if there is only one. */
+export function firstValues(item, authorities = []) {
+  const forAuthority = authorityInputs(item)
+  return Object.fromEntries(inputsOf(item).map(({ name, type, default: value }) => [name, type === 'BOOLEAN' ? value ?? false : type === 'AUTHORITIES' ? value ?? [] : value !== undefined ? `${value}`
+    : forAuthority.has(name) && authorities.length === 1 ? authorities[0] : '']))
+}
+/** Why the value cannot be correct, or an empty text. */
+export function problemOfInput({ type }, value) {
+  if (type === 'NUMBER') return `${value}`.trim() !== '' && Number.isFinite(Number(value)) ? '' : 'Enter a number with a decimal point.'
+  if (type === 'AUTHORITIES') return value.length ? '' : 'Select a minimum of one authority.'
+  return type === 'BOOLEAN' || value.trim() ? '' : 'Enter a value.'
+}
+/** What the user must do before the start, or an empty text. */
+export const missingInputs = (item, values) => { const open = inputsOf(item).filter((input) => problemOfInput(input, values[input.name])); return open.length ? `Missing: ${open.map(({ name, title }) => title ?? name).join(', ')}.` : '' }
+export const inputValues = (item, values) => Object.fromEntries(inputsOf(item).map(({ name, type }) => [name, type === 'NUMBER' ? Number(values[name]) : type === 'TEXT' ? values[name].trim() : values[name]]))
+
+/**
+ * If the service gives no answer, the user sends the same request again. With the same key, the service then makes no second run.
+ * A different request gets a different key.
+ */
+export function makeKeys() {
+  let last = { text: '', key: '' }
+  return {
+    keyOf(request) {
+      const text = JSON.stringify(request)
+      if (last.text !== text) last = { text, key: newIdentifier() }
+      return last.key
+    },
+    /** The service answered. The next start is a new one, also with the same values. */
+    forget() { last = { text: '', key: '' } },
+  }
+}
+const post = (path, body, author) => change(path, { type: 'application/json', author, ...body ? { body: JSON.stringify(body) } : {} })
+/** Send a request with a key. Only a request without an answer keeps its key. */
+export async function sendOnce(keys, request, send) {
+  try {
+    const answer = await send({ ...request, key: keys.keyOf(request) })
+    keys.forget()
+    return answer
+  } catch (error) {
+    if (error.code !== 'no_answer') keys.forget()
+    throw error
+  }
+}
+export const startRun = (base, request) => post(`${base}/runs`, request)
+
+// Runs
+
+// [impl->dsn~ui-workflow-runs~1]
+export const readRuns = ({ dataset = '', status = '', limit = 100 }, signal) => read(`/runs?${new URLSearchParams({ ...dataset && { dataset }, ...status && { status }, limit })}`, signal)
+export const readRun = (id, signal) => read(`/runs/${encodeURIComponent(id)}`, signal)
+export const cancelRun = ({ id }) => post(`/runs/${id}/stop`)
+/** @param from do this step and all steps after it again, or an empty text */
+export const continueRun = ({ id }, from = '') => post(`/runs/${id}/continue`, from ? { from } : null)
+
+/** The texts, and a symbol for each status. Thus the color is never the only difference. */
+export const RUN_STATUS = { QUEUED: ['○', 'waits', 'quiet'], RUNNING: ['…', 'running', 'edited'], DONE: ['✔', 'successful', 'good'], FAILED: ['✖', 'failed', 'missing'], STOPPED: ['■', 'stopped', 'outdated'] }
+const STEP_STATUS = { ...RUN_STATUS, WAITING: ['○', 'waits for other steps', 'quiet'], READY: ['○', 'starts soon', 'quiet'], SKIPPED: ['–', 'not necessary', 'quiet'] }
+export const statusOf = (status) => { const [symbol, text, kind] = STEP_STATUS[status] ?? ['', status, 'quiet']; return { symbol, text, kind } }
+export const isOpen = ({ status }) => status === 'QUEUED' || status === 'RUNNING'
+/** After the end, the server can still close an old attempt. Then the page continues to ask. */
+export const isChanging = (run) => isOpen(run) || run.steps.some(({ progress }) => progress)
+/** Without a login, there is only one person. */
+export const isOwn = (run, session) => (run.person ?? null) === (session.user ?? null)
+export const mayCancel = (run, session) => isOpen(run) && (session.rights.includes('CONFIGURE') || session.rights.includes('EDIT') && isOwn(run, session))
+/** First the own open runs, then the other open ones. The service supplies the runs from new to old. */
+export const sortRuns = (runs, session) => runs.toSorted((a, b) => (isOpen(b) + (isOpen(b) && isOwn(b, session))) - (isOpen(a) + (isOpen(a) && isOwn(a, session))))
+/** Why a run has its status, or what it does now. */
+export function causeOf(run) {
+  if (run.reason) return run.reason
+  if (run.status === 'QUEUED') return `A different run operates on the branch ${run.branch}.`
+  return run.status === 'RUNNING' ? run.current.join(', ') : ''
+}
+export const placeText = ({ dataset, branch }) => branch === 'main' ? dataset : `${dataset}, branch ${branch}`
+/** Who started the run, and how. */
+export const starterText = ({ person, dataset, source }) => [person, dataset === source ? '' : `with a new scenario from ${source}`].filter(Boolean).join(', ')
+/** @param now the time of the last answer, for a run or a step that continues */
+export const durationOf = ({ started, ended }, now) => started ? durationText(Math.max(0, Date.parse(ended ?? now) - Date.parse(started))) : ''
+/** The runs that ended after the last answer, for a screen reader. */
+export const endsOf = (before, after) => after.filter((run) => !isOpen(run) && before.some((old) => old.id === run.id && isOpen(old))).map((run) => `${run.title}, ${placeText(run)}: ${statusOf(run.status).text}.`).join(' ')
+
+/** The scenario of the run, after the copy. Before it, the dataset does not exist or is empty. */
+export const hasData = (run) => run.dataset === run.source || run.steps.some(({ task, status }) => task === 'service/COPY' && status === 'DONE')
+
+const RESULTS = [['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
+  ['calculated', (count, { times }) => `${count.toLocaleString('en')} of ${counted(times, 'scenario time')} with a result`], ['violatedLimits', (count) => counted(count, 'violated limit')],
+  ['highestLoading', (percent) => `highest loading ${percent.toLocaleString('en', { maximumFractionDigits: 1 })} %`], ['outagesWithProblem', (count) => `${counted(count, 'outage')} with a problem`], ['places', (count) => counted(count, 'examined place')]]
+/** The numbers of a step in one text. */
+export const resultText = (result) => result ? RESULTS.filter(([name]) => result[name] !== undefined && result[name] !== null).map(([name, text]) => text(result[name], result)).filter(Boolean).join(', ') : ''
+/** How often the step started. The usual case needs no text. */
+export const attemptText = ({ attempt, failures, interruptions }) => [failures && counted(failures, 'failure'), interruptions && counted(interruptions, 'interruption')].filter(Boolean).join(', ') || (attempt ? '1' : '')
+
+/** A step after a failure operates only because of this failure. "Continue" then keeps the two steps. */
+const isHandled = (step, steps) => step.status === 'FAILED' && steps.some((other) => other.after.includes(step.id) && ['DONE', 'FAILED'].includes(other.status))
+/** The steps that start again after "Continue". With "from", this step and all steps after it are a part of them. */
+export function stepsAgain({ steps }, from = '') {
+  const again = new Set(from ? [from] : [])
+  for (let before = -1; before !== again.size;) {
+    before = again.size
+    for (const { id, after } of steps) if (after.some((other) => again.has(other))) again.add(id)
+  }
+  return steps.filter((step) => again.has(step.id) || step.status !== 'DONE' && !isHandled(step, steps))
+}
+/** A run that never got its branch has no steps to continue. */
+export const mayContinue = (run) => ['FAILED', 'STOPPED'].includes(run.status) && Boolean(run.started)
+/** The copy cannot start again, because its dataset exists. */
+export const mayRepeat = (run, step) => !isOpen(run) && Boolean(run.started) && step.status === 'DONE' && step.task !== 'service/COPY'
+
+const ENTRIES = { RUN_CREATED: 'Start requested', RUN_STARTED: 'The run started', RUN_CONTINUED: 'Continued', RUN_DONE: 'The run was successful', RUN_FAILED: 'The run failed', RUN_STOPPED: 'The run was stopped', STEP_STARTED: 'started', STEP_DONE: 'successful', STEP_FAILED: 'failed',
+  ATTEMPT_FAILED: 'attempt not successful', STEP_CLOSED: 'old attempt closed' }
+/** One entry of the history. The definition can give a name to the end of a step or of the run. */
+export function entryText({ type, step, statusName }, steps) {
+  const text = statusName ?? ENTRIES[type] ?? type
+  const title = step && (steps.find(({ id }) => id === step)?.title ?? step)
+  return title ? type === 'RUN_CONTINUED' ? `${text} from the step ${title}` : `${title}: ${text}` : text
+}
+/** The name for the end of a run from its definition, for example "Scenario complete". */
+export const endName = ({ history, status }) => history?.findLast(({ type }) => type === `RUN_${status}`)?.statusName ?? ''
