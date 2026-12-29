@@ -34,4 +34,8 @@ docker compose logs --no-log-prefix nmm | grep '"logger":"security"' | grep '"ac
 test "$(docker compose exec -T store id -u)" = 10001
 test "$(docker compose exec -T nmm id -u)" = 10001
 test "$(docker compose exec -T powsybl id -u)" = 10001
+# The option makes the header of each object smaller. An unknown option stops Java.
+for service in store nmm powsybl; do
+  docker compose exec -T "$service" java -XX:+PrintFlagsFinal -version 2> /dev/null | grep -q "UseCompactObjectHeaders *= true"
+done
 echo "The system operates correctly."

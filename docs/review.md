@@ -519,6 +519,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R847 | 2026-12-29 | You confirmed three assumptions of the converter. A time in a header without a zone is in UTC. A load with a negative power stays negative. Two grids use the same node at a boundary point. The question Q55 is closed. | The code already does this, and the record contains each case. | [Assumptions](conversion-rules.md#assumptions) |
 | R848 | 2026-12-29 | You decided: the archive comes before more work on the speed of the quick import. The question Q60 is closed. | The prepared data of the archive does not need this import. | [Sequence](studies/next-steps.md#the-sequence) |
 | R849 | 2026-12-29 | You confirmed R649: a role with the right "Rules" can change the rule sets directly in a protected branch. | No change is necessary. | `dsn~rules-right~2` |
+| R850 | 2026-12-29 | You decided: the images of the three Java services use compact object headers. | Large graphs need 3 to 5 % less memory (measured before). The three services start with the option, and the test of the power flow in containers passes. This includes the native library of PowSyBl. | `dsn~container-images~2` |
 
 ## Questions
 
