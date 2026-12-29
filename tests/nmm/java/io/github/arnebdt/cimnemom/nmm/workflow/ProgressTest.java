@@ -68,8 +68,8 @@ class ProgressTest {
                     row.attempt++;
                     progress = new Progress(definition, rows);
                     switch (random.nextInt(10)) {
-                        case 0 -> progress.end(Status.STOPPED, "x");
-                        case 1, 2, 3 -> progress.failed(row, null, "x");
+                        case 0 -> progress.end(Status.STOPPED, "x", true);
+                        case 1, 2, 3 -> progress.failed(row, null, "x", true);
                         default -> progress.done(row, null, random.nextBoolean() ? UUID.randomUUID() : null);
                     }
                     progress.advance();
@@ -102,7 +102,7 @@ class ProgressTest {
             if (end.startsWith("+")) {
                 progress.done(row, null, null);
             } else {
-                progress.failed(row, null, "bad");
+                progress.failed(row, null, "bad", true);
             }
             progress.advance();
         }
@@ -145,7 +145,7 @@ class ProgressTest {
         rows = Progress.start(definition);
         progress = run(definition, rows, "+a", "-b");
         assertThat(progress.end).isNull();
-        progress.end(Status.STOPPED, "x");
+        progress.end(Status.STOPPED, "x", true);
         progress = new Progress(definition, rows);
         progress.restart(null);
         progress.advance();
@@ -180,8 +180,8 @@ class ProgressTest {
         var progress = new Progress(definition, rows);
         progress.advance();
         rows.get(0).attempt = 1;
-        progress.again(rows.get(0), "x", 0);
-        progress.end(Status.STOPPED, "x");
+        progress.again(rows.get(0), "x", true, 0);
+        progress.end(Status.STOPPED, "x", true);
         assertThat(rows.stream().map(row -> row.isClosing)).containsExactly(true, false, false);
         assertThat(rows.get(0).attempt).isEqualTo(2);
     }

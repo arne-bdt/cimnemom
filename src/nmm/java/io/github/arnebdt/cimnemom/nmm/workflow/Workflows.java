@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -33,6 +34,7 @@ public class Workflows {
 
     private static final Set<String> STATUSES = Set.of("QUEUED", "RUNNING", "DONE", "FAILED", "STOPPED");
     private static final int MAX_RUNS = 500;
+    private static final String PRIVATE = "Only the person of the run and users who can read all data can read this text.";
     private static final int MAX_KEY = 200;
     private static final Duration MAX_WAIT = Duration.ofSeconds(20);
     private static final Duration LOOK = Duration.ofMillis(500);
@@ -109,6 +111,7 @@ public class Workflows {
             throw new VersionException(Code.INVALID, "The branch is temporary. Merge it into a different branch first.");
         }
         store.head(dataset, branch);
+        requireChange(dataset, definition.steps().stream().map(Definition.Step::task));
         return get(runs.start(new Runs.Start(dataset, branch, dataset, definition, commit, request.key(), person(), definition.values(request.inputs()), null), maximum), null);
     }
 
@@ -129,6 +132,8 @@ public class Workflows {
         var main = store.head(source, Selector.MAIN);
         var definition = definition(source, main, request.workflow(), Trigger.NEW_SCENARIO);
         var inputs = definition.values(request.inputs());
+        // The permissions of the scenario come from its source.
+        requireChange(source, definition.steps().stream().map(Definition.Step::task));
         var commit = store.resolve(source, selector);
         // This gives all errors that the request has without a workflow.
         var prepared = copy.prepare(source, selector, commit, scenario, info.author());
@@ -141,6 +146,14 @@ public class Workflows {
         return get(runs.start(new Runs.Start(name, Selector.MAIN, source, definition, main, request.key(), person(), inputs, JsonMapper.shared().valueToTree(values)), maximum), null);
     }
 
+    /** Without this, a user who can only read starts long calculations, and only the last action of the step finds the missing permission. */
+    // [impl->dsn~workflow-rights~1]
+    private void requireChange(String dataset, Stream<String> tasks) {
+        if (tasks.anyMatch(Definition::savesData) && !users.canChangeSome(dataset)) {
+            throw new VersionException(Code.FORBIDDEN, "This workflow saves results in the dataset " + dataset + ", but you have no permission to change its data.");
+        }
+    }
+
     // Read
 
     /** The permissions of the user for the runs of one answer. */
@@ -151,7 +164,8 @@ public class Workflows {
 
         /** Before the copy, only the source decides. After it, the dataset of the run exists. */
         private boolean canSee(Run run) {
-            boolean hasDataset = run.dataset().equalsIgnoreCase(run.source()) || run.steps().stream().noneMatch(step -> step.task().equals(Definition.COPY) && step.commit() == null);
+            boolean hasDataset = run.dataset().equalsIgnoreCase(run.source()) || run.steps().stream().anyMatch(step -> step.commit() != null)
+                    || run.appliesTo() != null && run.steps().stream().noneMatch(step -> step.task().equals(Definition.COPY));
             return canSee(run.source()) && (!hasDataset || canSee(run.dataset()));
         }
 
@@ -159,14 +173,21 @@ public class Workflows {
             return visible.computeIfAbsent(dataset, users::canSee);
         }
 
-        private boolean isOwn(Run run) {
-            return Objects.equals(run.person(), users.current().name());
+        private boolean isUser(String name) {
+            return Objects.equals(name, users.current().name());
         }
 
         private Run show(Run run) {
             boolean canReadAll = complete.computeIfAbsent(run.source(), users::canReadAll);
             var limits = access.computeIfAbsent(run.source(), users::forReading);
-            return run.with(text -> text == null || users.current().isLocal() ? text : Users.visible(limits, text), canReadAll, canReadAll || isOwn(run), isOwn(run));
+            boolean isLocal = users.current().isLocal();
+            return run.with((reader, text) -> text == null || isLocal ? text : reader != null && !canReadAll && !isUser(reader) ? PRIVATE : Users.visible(limits, text),
+                    canReadAll, canReadAll || isUser(run.starter()), isUser(run.person()), waitsFor(run));
+        }
+
+        private RunLog.Other waitsFor(Run run) {
+            return run.history() == null || !run.status().equals("QUEUED") ? null
+                    : log.active(run.dataset(), run.branch()).filter(this::canSee).map(other -> new RunLog.Other(other.id(), other.title())).orElse(null);
         }
     }
 
@@ -208,7 +229,8 @@ public class Workflows {
 
     public Run cancel(UUID id) {
         var run = visible(id, 0);
-        if (!Objects.equals(run.person(), users.current().name())) {
+        // The person who started the run can also cancel it after a different person continued it.
+        if (!Objects.equals(run.person(), users.current().name()) && !Objects.equals(run.starter(), users.current().name())) {
             users.require(Right.CONFIGURE, "cancel the run of a different person");
         }
         runs.cancel(id, users.current().name());
@@ -216,8 +238,9 @@ public class Workflows {
     }
 
     public Run resume(UUID id, String from) {
-        visible(id, 0);
-        runs.resume(id, from, person());
+        var run = visible(id, 0);
+        requireChange(run.source(), run.steps().stream().map(RunLog.Step::task));
+        runs.resume(id, from, person(), maximum);
         return get(id, null);
     }
 
@@ -236,8 +259,16 @@ public class Workflows {
         }
     }
 
-    /** If the copy ends before its commit, the empty dataset does not know who made it. */
+    /**
+     * Test if a run of the user made this dataset, and nobody saved data in it. If the copy ends before its commit, the empty dataset does not
+     * know who made it. Only the store knows if a different person deleted this dataset, and then made a new one with the same name.
+     */
+    // [impl->dsn~workflow-interface~1]
     public boolean madeEmpty(String dataset) {
-        return runs.isAvailable() && DatasetType.of(store, dataset) == DatasetType.MASTER_DATA && runs.isMaker(dataset, users.current().name());
+        if (!runs.isAvailable() || runs.copies(dataset, users.current().name()).stream().noneMatch(operation -> store.isMadeBy(dataset, operation))) {
+            return false;
+        }
+        var heads = store.branches(dataset).values().stream().map(StoreClient.Ref::commit).distinct().toList();
+        return heads.size() == 1 && store.commit(dataset, heads.getFirst()).parents().isEmpty();
     }
 }

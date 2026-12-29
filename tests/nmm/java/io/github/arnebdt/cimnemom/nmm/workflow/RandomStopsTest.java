@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Progress.Status;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,7 +15,9 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +29,9 @@ import org.junit.jupiter.api.Test;
 class RandomStopsTest extends EngineTestBase {
 
     private static final int THREADS = 4;
+    private static final int MAX_OPEN = 40;
+    /** A computer with much other work needs a long time for the open runs. The test ends earlier if they are complete. */
+    private static final int PATIENCE = 600;
 
     /** The steps with these numbers always fail. All others are always successful. */
     private static boolean isFailure(String step) {
@@ -46,7 +52,7 @@ class RandomStopsTest extends EngineTestBase {
             var row = rows.stream().filter(item -> item.status == Status.READY).findFirst().orElseThrow();
             var step = definition.steps().get(row.position).id();
             if (isFailure(step) || interrupted.contains(step)) {
-                progress.failed(row, null, "bad");
+                progress.failed(row, null, "bad", true);
             } else {
                 progress.done(row, null, null);
             }
@@ -110,19 +116,24 @@ class RandomStopsTest extends EngineTestBase {
         var living = new ArrayList<>(List.of(new Engine(THREADS).start(), new Engine(THREADS).start()));
         var runs = new LinkedHashMap<UUID, Definition>();
         var canceled = new HashSet<UUID>();
+        var uncertain = new HashSet<UUID>();
         int stops = 0;
         long end = System.nanoTime() + seconds * 1_000_000_000;
         while (System.nanoTime() < end) {
             var definition = ProgressTest.random(random);
+            // Without a limit, a long test only makes a queue, and the stops have an effect on a small part of the runs.
+            waitUntil(() -> again2(() -> count("SELECT count(*) FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING')") < MAX_OPEN), PATIENCE);
             // The key makes sure that a lost answer does not start two runs.
-            var start = start(definition, "grid" + random.nextInt(6), "ada", UUID.randomUUID().toString());
+            var start = start(definition, "grid" + random.nextInt(6), "person" + random.nextInt(4), UUID.randomUUID().toString());
             runs.put(again(() -> client.runs.start(start, 10_000)), definition);
             Thread.sleep(random.nextInt(120));
-            switch (random.nextInt(8)) {
+            switch (random.nextInt(9)) {
                 case 0 -> {
                     // The process ends without a last action. Its frozen tasks continue.
                     var dead = living.remove(random.nextInt(2));
                     dead.database.close();
+                    // The threads of a process that ended do not stay. But for a moment, they can still send a request to the store.
+                    CompletableFuture.delayedExecutor(4 * LEASE.toMillis(), TimeUnit.MILLISECONDS).execute(dead.worker::stop);
                     living.add(new Engine(THREADS).start());
                     stops++;
                 }
@@ -149,8 +160,26 @@ class RandomStopsTest extends EngineTestBase {
                 case 4 -> {
                     var ids = List.copyOf(runs.keySet());
                     var id = ids.get(random.nextInt(ids.size()));
+                    boolean isOpen = again(() -> get(id).isOpen());
                     if (again(() -> client.runs.cancel(id, "ada"))) {
                         canceled.add(id);
+                    } else if (isOpen) {
+                        uncertain.add(id);
+                        canceled.add(id);
+                    }
+                }
+                case 5 -> {
+                    var ids = List.copyOf(runs.keySet());
+                    var id = ids.get(random.nextInt(ids.size()));
+                    // If the answer gets lost, nobody knows if the run continued.
+                    uncertain.add(id);
+                    try {
+                        again(() -> {
+                            client.runs.resume(id, null, person("ada"), 10_000);
+                            return null;
+                        });
+                    } catch (VersionException e) {
+                        // The run is open or complete, or a different run has the branch.
                     }
                 }
                 default -> { }
@@ -162,12 +191,12 @@ class RandomStopsTest extends EngineTestBase {
         // Three interruptions fail a step. With so many stops this is correct, and a person continues the run.
         int continued = 0;
         for (var id : runs.keySet()) {
-            waitUntil(() -> again2(() -> !get(id).isOpen()), 120);
+            waitUntil(() -> again2(() -> !get(id).isOpen()), PATIENCE);
             for (var run = get(id); run.status().equals("FAILED") && run.reason().contains("Programs stopped"); run = get(id)) {
                 assertThat(++continued).as(message).isLessThan(runs.size());
-                waitUntil(() -> count("SELECT count(*) FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING')") == 0, 120);
-                client.runs.resume(id, null, person("ada"));
-                waitUntil(() -> !get(id).isOpen(), 60);
+                waitUntil(() -> count("SELECT count(*) FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING')") == 0, PATIENCE);
+                client.runs.resume(id, null, person("ada"), 10_000);
+                waitUntil(() -> !get(id).isOpen(), PATIENCE);
             }
         }
         System.out.println(continued + " runs continued after 3 interruptions, " + canceled.size() + " canceled, " + store.commits.size() + " commits");
@@ -178,7 +207,14 @@ class RandomStopsTest extends EngineTestBase {
             var run = get(entry.getKey());
             var interrupted = run.steps().stream().filter(step -> step.error() != null && step.error().startsWith("Programs stopped")).map(RunLog.Step::id).collect(Collectors.toSet());
             handled += interrupted.size();
-            assertThat(run.status()).as("%s, run %s: %s", message, run.id(), run.reason()).isIn(canceled.contains(run.id()) ? Set.of("STOPPED") : Set.of(expected(entry.getValue(), interrupted)));
+            var allowed = new HashSet<String>();
+            if (canceled.contains(run.id())) {
+                allowed.add("STOPPED");
+            }
+            if (!canceled.contains(run.id()) || uncertain.contains(run.id())) {
+                allowed.add(expected(entry.getValue(), interrupted));
+            }
+            assertThat(run.status()).as("%s, run %s: %s", message, run.id(), run.reason()).isIn(allowed);
         }
         System.out.println(handled + " steps failed after 3 interruptions, and a different step continued");
         assertThat(store.commits.stream().map(Saved::operation)).as(message).doesNotHaveDuplicates();

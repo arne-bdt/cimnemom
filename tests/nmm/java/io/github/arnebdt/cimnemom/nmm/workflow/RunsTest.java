@@ -146,14 +146,14 @@ class RunsTest extends EngineTestBase {
             ignoreInterrupts(latch);
             return Report.done(null, null);
         });
-        new Engine(4).start();
+        new Engine(8).start();
         var id = start(ONE, "grid");
         for (int i = 1; i <= Runs.MAX_INTERRUPTIONS; i++) {
             int attempt = i;
             waitUntil(() -> started.contains("a/" + attempt));
             update("UPDATE workflow_step SET lease_until = clock_timestamp() - interval '1 second'");
             // The server continues to renew its lease. Thus use the engine directly.
-            client.runs.expire(true);
+            client.runs.expire(client.runs.time(), java.util.Set.of());
         }
         var run = end(id);
         latch.countDown();
@@ -235,7 +235,7 @@ class RunsTest extends EngineTestBase {
         assertClosed();
     }
 
-    /** Error 9 of the prototype. */
+    /** Error 9 of the prototype. "Continue" takes the locks of the branch and of the run in a different sequence. */
     // [utest->dsn~workflow-cancel~1]
     @Test
     void cancelAndEndAtTheSameTime() throws Exception {
@@ -245,7 +245,8 @@ class RunsTest extends EngineTestBase {
             for (int i = 0; i < 200; i++) {
                 var first = start(ONE, "grid");
                 var second = start(ONE, "grid");
-                var cancel = List.of(threads.submit(() -> client.runs.cancel(second, "ada")), threads.submit(() -> client.runs.cancel(first, "ada")));
+                var cancel = List.of(threads.submit(() -> client.runs.cancel(second, "ada")), threads.submit(() -> client.runs.cancel(first, "ada")),
+                        threads.submit(() -> resume(first)), threads.submit(() -> resume(second)));
                 for (var future : cancel) {
                     future.get(20, TimeUnit.SECONDS);
                 }
@@ -256,6 +257,16 @@ class RunsTest extends EngineTestBase {
         assertClosed();
     }
 
+    private Object resume(UUID id) {
+        try {
+            client.runs.resume(id, null, person("ada"), 1000);
+        } catch (VersionException e) {
+            // The run is open, or it did not start, or a different run has the branch.
+            assertThat(e.code()).isEqualTo(VersionException.Code.EXISTS);
+        }
+        return null;
+    }
+
     /** Error 10 of the prototype. */
     // [utest->dsn~workflow-step-sequence~1]
     @Test
@@ -263,8 +274,8 @@ class RunsTest extends EngineTestBase {
         new Engine(4).start();
         var id = start(TWO, "grid");
         end(id);
-        assertThatThrownBy(() -> client.runs.resume(id, null, person("ada"))).hasMessageContaining("DONE");
-        client.runs.resume(id, "b", person("ben"));
+        assertThatThrownBy(() -> client.runs.resume(id, null, person("ada"), 1000)).hasMessageContaining("DONE");
+        client.runs.resume(id, "b", person("ben"), 1000);
         var run = end(id);
         assertThat(run.person()).isEqualTo("ben");
         assertThat(store.commits).extracting(Saved::operation).containsExactly("workflow/" + id + "/a/0", "workflow/" + id + "/b/0", "workflow/" + id + "/b/1");
@@ -292,8 +303,8 @@ class RunsTest extends EngineTestBase {
         for (var step : List.of("a", "b", "c")) {
             tasks.put(step, call -> save(call, latch::await));
         }
-        new Engine(2).start();
-        new Engine(2).start();
+        new Engine(4).start();
+        new Engine(4).start();
         var id = start(definition("a", "b", "c"), "grid");
         waitUntil(() -> store.branches.size() == 3);
         var docker = DockerClientFactory.instance().client();
@@ -423,7 +434,7 @@ class RunsTest extends EngineTestBase {
         assertThat(get(id).steps().getFirst().commit()).isEqualTo(store.commits.getFirst().id());
         latch.countDown();
         tasks.clear();
-        client.runs.resume(id, null, person("ada"));
+        client.runs.resume(id, null, person("ada"), 1000);
         assertThat(end(id).status()).isEqualTo("DONE");
         assertThat(store.commits).hasSize(2);
     }
@@ -466,7 +477,7 @@ class RunsTest extends EngineTestBase {
         var old = store.branches.getFirst();
         store.isAway = true;
         client.runs.cancel(id, "ada");
-        client.runs.resume(id, null, person("ada"));
+        client.runs.resume(id, null, person("ada"), 1000);
         Thread.sleep(1500);
         assertThat(started).hasSize(1);
         store.isAway = false;
@@ -584,7 +595,7 @@ class RunsTest extends EngineTestBase {
         var run = end(second);
         assertThat(states(run)).isEqualTo("FAILED: STOPPED");
         assertThat(run.reason()).contains("time limit");
-        assertThatThrownBy(() -> client.runs.resume(second, null, person("ada"))).isInstanceOf(VersionException.class);
+        assertThatThrownBy(() -> client.runs.resume(second, null, person("ada"), 1000)).isInstanceOf(VersionException.class);
         latch.countDown();
         assertThat(end(first).status()).isEqualTo("DONE");
     }
@@ -599,11 +610,11 @@ class RunsTest extends EngineTestBase {
         var first = start(ONE, "grid");
         assertThat(end(first).status()).isEqualTo("FAILED");
         var second = start(definition("other"), "grid");
-        assertThatThrownBy(() -> client.runs.resume(first, null, person("ada"))).hasMessageContaining("A different run");
+        assertThatThrownBy(() -> client.runs.resume(first, null, person("ada"), 1000)).hasMessageContaining("A different run");
         latch.countDown();
         end(second);
         tasks.clear();
-        client.runs.resume(first, null, person("ada"));
+        client.runs.resume(first, null, person("ada"), 1000);
         assertThat(end(first).status()).isEqualTo("DONE");
         assertThatThrownBy(() -> client.runs.cancel(UUID.randomUUID(), "ada")).hasMessageContaining("no run");
         assertThat(client.runs.cancel(first, "ada")).isFalse();

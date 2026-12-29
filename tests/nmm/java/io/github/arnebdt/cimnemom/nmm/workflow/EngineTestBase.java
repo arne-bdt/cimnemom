@@ -13,6 +13,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.testcontainers.junit.jupiter.Container;
@@ -86,8 +88,12 @@ abstract class EngineTestBase {
         final Worker worker;
 
         Engine(int threads) {
+            this(threads, Runs::new);
+        }
+
+        Engine(int threads, Function<Database, Runs> maker) {
             database = Database.open(new Database.Settings(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 6, Duration.ofSeconds(20)), "nmm").orElseThrow();
-            runs = new Runs(database);
+            runs = maker.apply(database);
             worker = threads == 0 ? null : new Worker(runs, this, LEASE, threads);
             engines.add(this);
         }
@@ -115,7 +121,21 @@ abstract class EngineTestBase {
         }
 
         @Override
+        public void complete(Call call, UUID commit) {
+            if (store.isAway) {
+                throw new AwayException();
+            }
+            call.protect(() -> completed.add(call.attempt().operation()));
+        }
+
+        @Override
+        public boolean isTemporary(Exception error) {
+            return error instanceof AwayException;
+        }
+
+        @Override
         public void clean(String dataset, JsonNode work) {
+            beforeClean.accept(dataset);
             store.branches.remove(work.get("branch").asString());
         }
 
@@ -130,6 +150,9 @@ abstract class EngineTestBase {
     final TestStore store = new TestStore();
     final Map<String, Task> tasks = new ConcurrentHashMap<>();
     final List<String> started = new CopyOnWriteArrayList<>();
+    /** The steps whose last actions occurred after their end. */
+    final List<String> completed = new CopyOnWriteArrayList<>();
+    volatile Consumer<String> beforeClean = dataset -> { };
     final List<Engine> engines = new ArrayList<>();
     /** It changes and reads the runs, but it does no steps. */
     Engine client;

@@ -76,7 +76,8 @@ class ModuleTask implements Task {
         }
         // An error in the selection is then an error of this step, and not of the module.
         contexts.resolveForModule(attempt.dataset(), new ContextRequest(new Selector(null, commit, null, null), request.authorities(), request.scenarioTimes().getFirst(), null, null, List.of()));
-        call.progress("Calculation of " + request.scenarioTimes().size() + " scenario times");
+        var number = request.scenarioTimes().size();
+        call.progress("Calculation of " + number + (number == 1 ? " scenario time" : " scenario times"));
         var kept = new Kept[1];
         var end = calculations.execute(attempt.dataset(), attempt.branch(), commit, request, "For the " + StepData.origin(attempt) + ": ", traces -> {
             kept[0] = new Kept(traces, null);
@@ -111,15 +112,15 @@ class ModuleTask implements Task {
     private static Report failure(Calculation calculation, Sign sign, long done, JsonNode result) {
         var runs = calculation.runs();
         if (calculation.status() == ModuleClient.Status.STOPPED) {
-            return new Report(Kind.RESULT, result, null, "Somebody stopped the calculation.");
+            return new Report(Kind.RESULT, result, null, "Somebody stopped the calculation.", true);
         }
         var problem = runs.stream().filter(run -> run.status() == ModuleClient.Status.FAILED).map(Calculations.Run::problem).filter(Objects::nonNull).findFirst().orElse("The module gave no reason.");
         var text = runs.size() == 1 ? problem : runs.size() - done + " of " + runs.size() + " scenario times have no result. The first reason: " + problem;
-        return new Report(switch (sign) {
+        return Report.failed(switch (sign) {
             case NONE -> Kind.RESULT;
             case STOP -> Kind.INTERRUPTED;
             case SILENCE -> Kind.TECHNICAL;
-        }, result, null, text);
+        }, result, text);
     }
 
     private Report merge(Call call, Calculation calculation, JsonNode result) throws InterruptedException {
@@ -137,7 +138,7 @@ class ModuleTask implements Task {
             });
         } catch (StoreException e) {
             if (e.status() == 404 && isLost(attempt.dataset(), calculation.branch())) {
-                return Report.failed(Kind.INTERRUPTED, "The store stopped before the merge, and the temporary branch with the results disappeared.");
+                return Report.known(Kind.INTERRUPTED, "The store stopped before the merge, and the temporary branch with the results disappeared.");
             }
             throw e;
         }

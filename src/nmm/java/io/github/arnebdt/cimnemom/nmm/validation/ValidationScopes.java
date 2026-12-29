@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.version.Selector;
+import io.github.arnebdt.cimnemom.web.Access;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,6 +24,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
@@ -60,6 +62,21 @@ public class ValidationScopes {
     public List<Scope> all(String dataset, UUID commit) {
         var all = workingData.of(dataset, commit);
         return scopes(all, all.values());
+    }
+
+    /**
+     * The authorities and the times of the data that a user can read.
+     *
+     * @param isLimited true if the version contains data of a grid that the user cannot read
+     */
+    public record Readable(List<Scope> scopes, boolean isLimited) {
+    }
+
+    // [impl->dsn~workflow-rights~1]
+    public Readable readable(String dataset, UUID commit, Access access) {
+        var all = workingData.of(dataset, commit);
+        var readable = all.entrySet().stream().filter(entry -> access.canRead(entry.getValue().part().model())).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        return new Readable(scopes(readable, readable.values()), all.values().stream().anyMatch(data -> data.part().kind() == Part.Kind.GRID && !access.canRead(data.part().model())));
     }
 
     private static List<Scope> scopes(Map<Node, WorkingData> all, Collection<WorkingData> changed) {

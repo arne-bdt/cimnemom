@@ -47,7 +47,9 @@ The graph `cgmes:workflows` of a dataset contains the definitions. Each one is o
 
 The task `service/COPY` and the trigger `NEW_SCENARIO` belong together: a definition has both or none.
 
-The service examines a definition when a person saves it. It reports all problems together, each one with its step. It rejects unknown members, thus a script or an address cannot be in a definition. A module must be in the configuration, but it does not need to answer at this moment. The module examines the names of its parameters when the step starts.
+The service examines a definition when a person saves it. It reports all problems together, each one with its step. After 100 problems, it stops. A workflow has a maximum of 50 inputs. It rejects unknown members, thus a script or an address cannot be in a definition. A module must be in the configuration, but it does not need to answer at this moment. The module examines the names of its parameters when the step starts.
+
+These rules do not apply again when the engine reads the definition of a run. The database keeps the exact text.
 
 A text in a definition is never code. The service only replaces a parameter that consists completely of `{"input": "NAME"}`.
 
@@ -137,11 +139,12 @@ The class `Progress` decides what follows after each change. It has no database,
 These rules prevent errors with more than one thread or server:
 
 1. Each change of a run first locks its row in `workflow_run`. Thus two parallel steps cannot miss each other.
-2. If a transaction needs two runs of one branch, it locks the branch first.
+2. A transaction with the lock of a run can wait for its branch only if the run operates. A transaction with the lock of a branch waits only for a run that is `QUEUED`. "Continue" never waits for its run: it tries again in a new transaction, and gives the status 409 after two seconds.
 3. A transaction that changes or renews more than one step locks them in their sequence. The selection locks the run and the step together, and it never waits for a lock.
 4. Only the database supplies the time.
 5. Each transaction writes the status and the entries of the history together.
 6. The database ends a transaction of the engine that does nothing for 10 seconds. Thus a frozen server cannot keep a lock.
+7. A definition that this version of the service cannot read ends only its own run, with the status `FAILED`. All other runs continue.
 
 Covers:
 - `req~workflow-recovery~1`
@@ -166,11 +169,11 @@ Each server looks for `READY` steps one time each second, and immediately after 
 | The database or the store does not answer the engine | It does not count. The step starts again after a pause of 1 to 30 seconds, until its run reaches the time limit. |
 | Planned stop of the service | The server gives the step back, and it does not count |
 
-After an interruption of the database, all leases are too old at the same moment. Thus each server first renews its own leases, and waits for one lease before it ends the leases of others.
+After an interruption of the database, or after a new time in its clock, all leases are too old at the same moment. Thus each server first renews its own leases, and waits for one lease before it ends the leases of others. A server never ends the lease of a step that it does itself.
 
-If the work is complete but the database does not answer, the server keeps the result and tries again while its lease applies. If the database rejects the result itself, the step fails. It does not try again.
+While the database does not answer, no server can take a step. Thus the work continues, and the server waits before it saves the identifiers, the numbers or the result. Then it asks the database if the token still applies. A long calculation does not start again because of such an interruption. If the database rejects the result itself, the step fails. It does not try again.
 
-The setting `nmm.workflow-threads` limits the steps of one server at the same time. The default is 8.
+The setting `nmm.workflow-threads` limits the steps of one server at the same time. The default is 8. The steps of one person can use a maximum of half of them. Thus one person with many runs does not stop the runs of all others. If a step waits longer than 5 seconds, its row shows "The server does the steps of other runs now". Without a login, this limit does not apply.
 
 Covers:
 - `req~workflow-recovery~1`
@@ -191,7 +194,7 @@ Each task that changes data does these actions:
 4. Wait until the input commit is [permanent](#wait-for-permanent-data).
 5. Do the work in a new temporary branch. Before the first call of a module, store the identifiers in the row.
 6. Merge the branch with the operation. The store rejects the merge if there is a newer attempt.
-7. Do the actions of the NMM service that follow a commit, for example the entries in the register. Each of them can occur two times without a different result.
+7. Do the actions of the NMM service that follow a commit, for example the entries in the register. Each of them can occur two times without a different result. The changes of the tables are in one transaction that locks the row of the step and examines the token. Thus an old attempt cannot change them late. This also applies to the tables that the copy empties before it fills the new dataset.
 8. Report the result with the token.
 
 After action 6, only the operation tells if there is a commit. If the merge gets no answer, the same attempt opens the operation again. Without a commit, it sends the merge again, because its temporary branch still contains the result. It tries again until the time limit of the step. Thus a long import on the same dataset delays the step, but the calculation does not start again. If the temporary branch does not exist now, the store stopped, and the step starts again.
@@ -272,7 +275,10 @@ Status: approved
 
 1. It interrupts its own work for the step. A different server finds the end when it renews its leases.
 2. It opens the operation with a higher attempt. After this, no data can arrive. If the commit came first, the row of the step shows it.
-3. It ends the key, deletes the temporary branch, and stops the calculations in the module. If one of them does not answer, this has no effect on other steps.
+3. If there is such a commit, it does the actions that follow it, with the permissions of the person. Thus a scenario is complete also after a late cancel. If this is not possible, the history tells it.
+4. It ends the key, deletes the temporary branch, and stops the calculations in the module.
+
+Actions 3 and 4 have their own threads. Thus a store or a module without an answer has no effect on other steps.
 
 Until action 2 is complete, no step starts on this branch. This also applies to the next run. Without this rule, an old result could arrive during a different step. The page shows the reason for the wait. If the server stops, a different one or the next start repeats these actions.
 
@@ -296,17 +302,29 @@ Status: approved
 | Read the definitions | "Read" |
 | Change a definition | "Configure" |
 | Start or continue a run | "Edit" |
-| Cancel a run | "Edit" for an own run, and "Configure" for all runs of the dataset |
+| Cancel a run | "Edit" for the person who started or continued it, and "Configure" for all runs of the dataset |
 
 The graph `cgmes:workflows` has the same [rule for graphs](login.md#permissions-for-graphs) as the other settings. Thus a SPARQL update cannot avoid the right "Configure".
 
 A step operates with the permissions of the person who started the run. If a different person continues it, the permissions of this person apply. The row of the run contains the name, the roles and the groups of the person. The service reads the table of the permissions again for each step. Thus a changed permission applies from the next step. But a changed role in the login server applies only to the next run. Thus a run fails 24 hours after its last start or "Continue", and this includes the time as `QUEUED`. An administrator can cancel it earlier.
 
+If a workflow contains a power flow, the person must have the permission to change some data of the dataset. The service examines this at the start and at "Continue". Without this rule, a reader could occupy the branch with long calculations.
+
 If a person started the run without a login, and the service now has a login, the run fails.
 
 A module gets a [key](power-flow.md#keys-for-calculations) as for a calculation, and no rights of its own.
 
-A user sees a run if this user can see its dataset. Before the copy, the source decides. The inputs are visible only to the person and to users who can read all data. The identifiers of the calculation are visible only to the person. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). The numbers of a result are visible only to a user who can read all data of the step.
+A user sees a run if this user can see its dataset. Before the copy, the source decides. The table tells who sees its details:
+
+| Detail | Visible to |
+|---|---|
+| Inputs, and the values for the scenario | The person who started the run, and users who can read all data. "Continue" by a different person does not change this. |
+| Texts of a module, of a validation and of the store | The person whose permissions applied, and users who can read all data. These texts can name equipment and authorities. All others see one general text. |
+| Texts of the engine, for example about a time limit | All users of the run. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). |
+| Numbers of a result | Users who can read all data of the step |
+| Identifiers of the calculation | The person whose permissions apply |
+
+A validation step examines only the data that the person can read, as each other [validation](validation.md). If there is more data, its result contains the member `limited`, and the page tells it. An authority that the person cannot read gives the same answer as an authority that does not exist.
 
 Covers:
 - `req~workflow-rights~1`
@@ -331,9 +349,9 @@ Status: approved
 
 The address of a run does not contain the dataset, because the dataset does not exist before the copy. Thus no dataset can have the name `runs`.
 
-A user can have 20 open runs (`nmm.max-workflow-runs`). The next start gets the status 429. An action that does not agree with the status of the run gets the status 409. The service deletes a run 90 days after its end (`nmm.workflow-retention`). If somebody deletes a dataset, the service first cancels its open runs. After the deletion, it deletes all runs that are closed. A step on a deleted branch fails.
+A user can have 20 open runs (`nmm.max-workflow-runs`). The next start or "Continue" gets the status 429. An action that does not agree with the status of the run gets the status 409. The service deletes a run 90 days after its end (`nmm.workflow-retention`). If somebody deletes a dataset, the service first cancels its open runs. After the deletion, it deletes all runs that are closed. A step on a deleted branch fails.
 
-If the task `COPY` ends after it made the dataset, an empty dataset stays. "Continue" uses it again. The person of the run can also delete it.
+If the task `COPY` ends after it made the dataset, an empty dataset stays. "Continue" uses it again. The person of the run can also delete it. The store must confirm that this run made the present dataset, and the dataset must have no data.
 
 Covers:
 - `req~workflow-definition~1`
@@ -368,8 +386,8 @@ Two programs examine the [conditions](../adr/0032-operate-workflows-with-an-own-
 
 | Program | Content | Duration |
 |---|---|---|
-| Unit test | Two engines on one PostgreSQL. The test ends their connections, freezes them, and stops their steps at random points. | Approximately 10 seconds |
-| `tests/containers/workflow-stops.py` | The complete system. It stops the container of the NMM service, of the store, of the database or of a module with the signal `KILL`, at random times. | One minute of stops in each CI run, or a period that a person selects |
+| Unit test | Two engines on one PostgreSQL. The test ends their connections, freezes them, and stops their steps at random points. It also cancels and continues runs. | Approximately 10 seconds. The property `-Dseconds` selects a longer time. |
+| `tests/containers/workflow-stops.py` | The complete system. It stops the container of the NMM service, of the store, of the database or of a module with the signal `KILL`, at random times. It also freezes a container for 3 to 14 seconds, which is longer than the lease. Then an old attempt awakes. | One minute of stops in each CI run, or a period that a person selects |
 
 Each program shows its start value for the random numbers, thus a person can repeat it. After the stops, these conditions must apply:
 

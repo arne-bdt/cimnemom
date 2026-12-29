@@ -94,6 +94,11 @@ class DatasetsTest {
             }
 
             @Override
+            public boolean isMadeBy(String dataset, String operation) {
+                return false;
+            }
+
+            @Override
             public int deleteOperations(Instant before) {
                 return 0;
             }

@@ -668,6 +668,7 @@ The table `operation` of the store contains one row for each name of a dataset a
 | Request | Effect |
 |---|---|
 | `PUT /{dataset}/version/operations/{name}` with `{"attempt": 3}` | Open the operation for this attempt. The answer contains the member `commit` if an attempt made it. If the table contains a newer attempt, the status is 409 with the code `old_attempt`. |
+| `GET /{dataset}/version/operations/{name}` | The member `madeDataset` tells if this operation made the dataset that has this name now. After a deletion, a new dataset with the same name is a different one. |
 | `POST` for `commits`, `copies` or `merge` with the header `SPARQL-VC-Operation: NAME;attempt=3` | Make the commit, and write it into the row |
 | `PUT /datasets/{name}` with the same header | Make the dataset, and write its internal number into the row. If this operation made the present dataset before, the request changes nothing and is successful. |
 

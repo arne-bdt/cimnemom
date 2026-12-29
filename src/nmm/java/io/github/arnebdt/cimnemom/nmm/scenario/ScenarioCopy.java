@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -138,12 +139,13 @@ public class ScenarioCopy {
      * Make the dataset with its data.
      *
      * @param operation the name of this change, if the store must save it only one time, or null
+     * @param guard     does the changes of the tables of this service, or gives an error if they are too late
      */
-    public void make(Prepared prepared, Commit.Info info, Operation operation) {
+    public void make(Prepared prepared, Commit.Info info, Operation operation, Consumer<Runnable> guard) {
         var name = prepared.scenario().name();
-        datasets.create(name, prepared.source(), operation);
+        datasets.create(name, prepared.source(), operation, guard);
         store.copy(name, Selector.MAIN, store.head(name, Selector.MAIN), prepared.id(), info, prepared.content(), operation);
-        complete(prepared);
+        guard.accept(() -> complete(prepared));
     }
 
     /** Do the actions that follow the commit in the store. This can occur two times. */

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -319,6 +321,85 @@ class WorkflowTest extends GridTestBase {
         // Also the actions after the commits are complete.
         assertThat(send("GET", "/" + name + "/models", null).body()).contains("\"version\":\"1\"");
         assertClosed(name);
+    }
+
+    /** The commit is in the store, but the service does not know it when the user cancels the run. */
+    // [utest->dsn~workflow-cancel~1]
+    @Test
+    void aCancelAfterTheCopyCompletesTheScenario() throws Exception {
+        hours();
+        save(scenario(COPY, FLOW.formatted("copy", "")));
+        var name = name();
+        var isSaved = new AtomicBoolean();
+        var isCanceled = new AtomicBoolean();
+        store.plan(request -> {
+            if (request.contains("/version/copies") && !isSaved.getAndSet(true)) {
+                return Fault.LOST;
+            }
+            return isSaved.get() && !isCanceled.get() && request.contains(name) ? Fault.AWAY : Fault.NONE;
+        });
+        var id = start(name).get("id").asString();
+        waitUntil(isSaved::get);
+        assertStatus(json(send("POST", "/runs/" + id + "/stop", null)), "STOPPED");
+        isCanceled.set(true);
+        assertClosed(name);
+        assertThat(step(get(id), "copy").get("commit")).isEqualTo(commits(name).getFirst().get("id"));
+        // The register knows the models. Without it, the service gives their versions and their headers to nobody.
+        assertThat(send("GET", "/" + name + "/models", null).body()).contains("\"version\":\"1\"");
+        assertThat(MODULE.started).isEmpty();
+    }
+
+    /** The lease of the server is 5 seconds. A calculation of one hour must not start again. */
+    // [utest->dsn~workflow-leases~1]
+    @Test
+    void anOutageOfTheDatabaseKeepsTheCalculation() throws Exception {
+        hours();
+        var latch = new CountDownLatch(1);
+        MODULE.behavior = request -> {
+            try {
+                latch.await(90, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Behavior.DONE;
+        };
+        save(scenario(COPY, FLOW.formatted("copy", "")));
+        var name = name();
+        var id = start(name).get("id").asString();
+        waitUntil(() -> MODULE.started.size() == 2);
+        var docker = DockerClientFactory.instance().client();
+        docker.pauseContainerCmd(POSTGRES.getContainerId()).exec();
+        try {
+            Thread.sleep(16_000);
+        } finally {
+            docker.unpauseContainerCmd(POSTGRES.getContainerId()).exec();
+        }
+        latch.countDown();
+        var run = end(id);
+        assertStatus(run, "DONE");
+        assertThat(MODULE.started).hasSize(2);
+        assertThat(step(run, "flow").get("attempt").asInt()).isEqualTo(1);
+        assertClosed(name);
+    }
+
+    /** The text for one hour, the titles of the inputs, and the run that has the branch. */
+    // [utest->dsn~workflow-interface~1]
+    @Test
+    void theAnswerHasTheTextsForThePage() throws Exception {
+        hours();
+        MODULE.behavior = request -> Behavior.ENDLESS;
+        save(scenario(COPY, FLOW.formatted("copy", "")));
+        var name = name();
+        var id = json(create(name, "2026-01-01T01:00:00Z", "")).get("id").asString();
+        waitUntil(() -> MODULE.started.size() == 1);
+        var run = get(id);
+        assertThat(step(run, "flow").get("progress").asString()).isEqualTo("Calculation of 1 scenario time");
+        assertThat(run.get("inputTitles").get("tolerance").asString()).isEqualTo("Tolerance");
+        assertThat(run.has("waitsFor")).isFalse();
+        var next = json(send("POST", "/" + name + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON));
+        assertStatus(next, "QUEUED");
+        assertThat(next.get("waitsFor").get("id").asString()).isEqualTo(id);
+        assertThat(next.get("waitsFor").get("title").asString()).isEqualTo("Prepare");
     }
 
     /** The store can be busy with a large import. A calculation of one hour must not start again. */

@@ -22,6 +22,7 @@ class CopyTask implements Task {
      *
      * @param commit the commit of the source from the start of the run
      * @param asOf   the time of the request, or null. Then the scenario contains no later knowledge.
+     * @param author the name from the request. It applies only without a login.
      */
     record Values(ScenarioCopy.Request scenario, UUID commit, Instant asOf, String author, String message) {
     }
@@ -38,8 +39,14 @@ class CopyTask implements Task {
         return JsonMapper.shared().treeToValue(attempt.scenario(), Values.class);
     }
 
+    /** After "Continue", the permissions of a different person apply. Then this person is the author, and not the person of the start. */
+    // [impl->dsn~workflow-rights~1]
+    private static String author(Attempt attempt, Values values) {
+        return attempt.person().isLocal() ? values.author() : attempt.person().name();
+    }
+
     private ScenarioCopy.Prepared prepare(Attempt attempt, Values values, UUID id) {
-        return copy.prepare(attempt.source(), new Selector(null, values.commit(), null, values.asOf()), values.commit(), values.scenario(), values.author(), id);
+        return copy.prepare(attempt.source(), new Selector(null, values.commit(), null, values.asOf()), values.commit(), values.scenario(), author(attempt, values), id);
     }
 
     @Override
@@ -55,13 +62,13 @@ class CopyTask implements Task {
         }
         call.save(values.commit(), null);
         var prepared = prepare(attempt, values, Uuid7.create(Instant.now()));
-        var info = new Commit.Info(values.author(), values.message() + " (" + StepData.origin(attempt) + ")");
+        var info = new Commit.Info(author(attempt, values), values.message() + " (" + StepData.origin(attempt) + ")");
         var saved = data.save(call, () -> {
-            copy.make(prepared, info, StepData.operation(attempt));
+            copy.make(prepared, info, StepData.operation(attempt), call::protect);
             return prepared.id();
         });
         if (!saved.isComplete()) {
-            copy.complete(prepared);
+            call.protect(() -> copy.complete(prepared));
         }
         return Report.done(null, saved.commit());
     }
@@ -70,7 +77,8 @@ class CopyTask implements Task {
     @Override
     public Report complete(Call call, UUID commit) {
         var attempt = call.attempt();
-        copy.complete(prepare(attempt, values(attempt), commit));
+        var prepared = prepare(attempt, values(attempt), commit);
+        call.protect(() -> copy.complete(prepared));
         return Report.done(null, commit);
     }
 }

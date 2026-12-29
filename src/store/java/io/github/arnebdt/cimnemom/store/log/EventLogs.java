@@ -46,6 +46,10 @@ public interface EventLogs extends AutoCloseable {
     // [impl->dsn~named-operations~1]
     Optional<UUID> openOperation(String dataset, Operation operation);
 
+    /** Test if this operation made the dataset that has this name now. A dataset that somebody made later with the same name is a different one. */
+    // [impl->dsn~named-operations~1]
+    boolean isMadeBy(String dataset, String operation);
+
     /** Delete the operations that did not change after this time. */
     int deleteOperations(Instant before);
 

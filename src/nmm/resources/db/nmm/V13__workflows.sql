@@ -8,14 +8,20 @@ CREATE TABLE workflow_run (
     -- The dataset that contains the definition.
     source            text NOT NULL,
     name              text NOT NULL,
-    definition        jsonb NOT NULL,
+    -- These types keep the text. The type jsonb writes a number such as 1E300 with all its digits.
+    definition        json NOT NULL,
     definition_commit uuid NOT NULL,
     start_key         text,
+    -- The person whose permissions apply. "Continue" can change it.
     person            jsonb NOT NULL,
-    inputs            jsonb NOT NULL,
-    scenario          jsonb,
+    -- The name of the person who gave the inputs.
+    starter           text,
+    inputs            json NOT NULL,
+    scenario          json,
     status            text NOT NULL,
     reason            text,
+    -- The only person who can read the reason, in addition to the users who can read all data. Null: all users of the run.
+    reason_reader     text,
     created_at        timestamptz NOT NULL DEFAULT clock_timestamp(),
     started_at        timestamptz,
     ended_at          timestamptz,
@@ -29,6 +35,8 @@ CREATE INDEX workflow_run_open ON workflow_run (lower(dataset), branch, id) WHER
 CREATE TABLE workflow_step (
     run           bigint NOT NULL REFERENCES workflow_run ON DELETE CASCADE,
     position      integer NOT NULL,
+    -- The identifier from the definition. The engine can thus close a step whose definition it cannot read.
+    step_id       text NOT NULL,
     status        text NOT NULL,
     due           timestamptz,
     limit_s       integer NOT NULL,
@@ -48,6 +56,7 @@ CREATE TABLE workflow_step (
     work          jsonb,
     result        jsonb,
     error         text,
+    error_reader  text,
     progress      text,
     -- 2: an old attempt can still save. 1: only its branch and its calculation can exist. 0: closed.
     closing       smallint NOT NULL DEFAULT 0,
@@ -68,6 +77,7 @@ CREATE TABLE workflow_event (
     status_name text,
     person      text,
     message     text,
+    reader      text,
     at          timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX workflow_event_run ON workflow_event (run, id);

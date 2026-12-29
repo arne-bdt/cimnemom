@@ -18,6 +18,11 @@ final class Progress {
     enum Status {
         WAITING, READY, RUNNING, DONE, FAILED, SKIPPED, STOPPED;
 
+        /** The step ended, and a person can continue it. */
+        boolean isFailure() {
+            return this == FAILED || this == STOPPED;
+        }
+
         boolean isEnd() {
             return ordinal() >= DONE.ordinal();
         }
@@ -35,6 +40,8 @@ final class Progress {
         JsonNode result;
         UUID commit;
         String error;
+        /** Each user of the run can read the error. */
+        boolean isOpen;
         boolean isChanged;
         /** The engine must open the operation for an old attempt. */
         boolean isClosing;
@@ -56,8 +63,11 @@ final class Progress {
         }
     }
 
-    /** @param position the position of the step, or -1 for the run */
-    record Event(String type, int position, Integer attempt, String statusName, String message) {
+    /**
+     * @param position the position of the step, or -1 for the run
+     * @param isOpen   true if each user of the run can read the message
+     */
+    record Event(String type, int position, Integer attempt, String statusName, String message, boolean isOpen) {
     }
 
     private final Definition definition;
@@ -66,6 +76,7 @@ final class Progress {
     /** DONE, FAILED or STOPPED if the run ends now. */
     Status end;
     String reason;
+    boolean isReasonOpen;
 
     Progress(Definition definition, List<Row> rows) {
         this.definition = definition;
@@ -101,6 +112,7 @@ final class Progress {
             row.result = null;
             row.commit = null;
             row.error = null;
+            row.isOpen = true;
             row.to(Status.WAITING);
         }
     }
@@ -129,24 +141,27 @@ final class Progress {
         row.result = result;
         row.commit = commit;
         row.error = null;
+        row.isOpen = true;
         row.to(Status.DONE);
-        events.add(new Event("STEP_DONE", row.position, row.attempt, definition.steps().get(row.position).status().get(Outcome.DONE), null));
+        events.add(new Event("STEP_DONE", row.position, row.attempt, definition.steps().get(row.position).status().get(Outcome.DONE), null, true));
     }
 
     /** A result that is a failure, or the last technical failure. */
-    void failed(Row row, JsonNode result, String message) {
+    void failed(Row row, JsonNode result, String message, boolean isOpen) {
         int attempt = row.attempt;
         row.result = result;
         row.error = message;
+        row.isOpen = isOpen;
         row.to(Status.FAILED);
-        events.add(new Event("STEP_FAILED", row.position, attempt, definition.steps().get(row.position).status().get(Outcome.FAILED), message));
+        events.add(new Event("STEP_FAILED", row.position, attempt, definition.steps().get(row.position).status().get(Outcome.FAILED), message, isOpen));
     }
 
-    void again(Row row, String message, long pauseMillis) {
+    void again(Row row, String message, boolean isOpen, long pauseMillis) {
         row.error = message;
+        row.isOpen = isOpen;
         row.pauseMillis = pauseMillis;
         row.to(Status.READY);
-        events.add(new Event("ATTEMPT_FAILED", row.position, row.attempt, null, message));
+        events.add(new Event("ATTEMPT_FAILED", row.position, row.attempt, null, message, isOpen));
     }
 
     /** Do all changes that follow. */
@@ -157,7 +172,7 @@ final class Progress {
                 if (row.status == Status.WAITING) {
                     isChanged |= decide(row);
                 } else if (row.status == Status.FAILED && !definition.hasWorkAfterFailure(row.position)) {
-                    end(Status.FAILED, text(row));
+                    end(Status.FAILED, text(row), row.isOpen);
                     break;
                 }
             }
@@ -165,7 +180,7 @@ final class Progress {
         if (end == null && rows.stream().allMatch(row -> row.status.isEnd())) {
             // A step can have a condition for a failure, and a second condition that does not apply.
             var failed = rows.stream().filter(row -> row.status == Status.FAILED && !isHandled(row)).findFirst();
-            end(failed.isEmpty() ? Status.DONE : Status.FAILED, failed.map(this::text).orElse(null));
+            end(failed.isEmpty() ? Status.DONE : Status.FAILED, failed.map(this::text).orElse(null), failed.map(row -> row.isOpen).orElse(true));
         }
     }
 
@@ -188,10 +203,11 @@ final class Progress {
     }
 
     /** The run ends, and with it all open steps. */
-    void end(Status status, String text) {
+    void end(Status status, String text, boolean isOpen) {
         end = status;
         reason = text;
+        isReasonOpen = isOpen;
         rows.stream().filter(row -> !row.status.isEnd()).forEach(row -> row.to(Status.STOPPED));
-        events.add(new Event("RUN_" + status, -1, null, status == Status.STOPPED ? null : definition.end().get(status == Status.DONE ? Outcome.DONE : Outcome.FAILED), text));
+        events.add(new Event("RUN_" + status, -1, null, status == Status.STOPPED ? null : definition.end().get(status == Status.DONE ? Outcome.DONE : Outcome.FAILED), text, isOpen));
     }
 }

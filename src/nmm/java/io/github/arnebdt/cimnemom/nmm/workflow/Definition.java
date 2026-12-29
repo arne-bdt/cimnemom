@@ -31,6 +31,9 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
     static final int MAX_STEPS = 50;
     static final int MAX_SIZE = 256 * 1024;
+    static final int MAX_INPUTS = 50;
+    /** A small incorrect definition must not make a large answer. */
+    static final int MAX_PROBLEMS = 100;
     static final Duration MAX_TIME = Duration.ofHours(24);
     static final String COPY = "service/COPY";
     static final String VALIDATE = "service/VALIDATE";
@@ -112,7 +115,13 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
         return steps.stream().flatMap(step -> step.after().stream()).anyMatch(after -> after.step().equals(id) && after.on().contains(Outcome.FAILED));
     }
 
-    /** Read a definition that the service examined before. */
+    /** Test if the task changes the data of its branch. The copy makes its own dataset. */
+    // [impl->dsn~workflow-rights~1]
+    static boolean savesData(String task) {
+        return task.endsWith("/POWER_FLOW");
+    }
+
+    /** Read a definition that the service examined before. The limits for a new definition do not apply. */
     static Definition of(JsonNode json) {
         return new Reader(null).read(json);
     }
@@ -205,15 +214,20 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             this.modules = modules;
         }
 
+        /** Ends the examination after too many problems. */
         private void problem(String text) {
             problems.add(new Problem(step, text));
+            if (problems.size() == MAX_PROBLEMS) {
+                problems.add(new Problem(null, "There are more problems. Correct these first."));
+                throw new ProblemsException(problems);
+            }
         }
 
         private Definition read(JsonNode json) {
             if (!(json instanceof ObjectNode root)) {
                 throw new ProblemsException(List.of(new Problem(null, "The definition must be a JSON object.")));
             }
-            if (!isStorable(root) || root.toString().length() > MAX_SIZE) {
+            if (modules != null && (!isStorable(root) || root.toString().length() > MAX_SIZE)) {
                 throw new ProblemsException(List.of(new Problem(null, "The definition contains a character or a number that the database cannot store, or it is larger than 256 kB.")));
             }
             members(root, "format", "name", "title", "appliesTo", "triggers", "inputs", "timeLimit", "steps", "end");
@@ -255,7 +269,12 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
         private List<Input> inputs(ObjectNode root) {
             var result = new ArrayList<Input>();
-            for (var item : list(root, "inputs")) {
+            var items = list(root, "inputs");
+            if (items.size() > MAX_INPUTS) {
+                problem("A workflow has a maximum of " + MAX_INPUTS + " inputs.");
+                return result;
+            }
+            for (var item : items) {
                 if (!(object(item, "Each input", "name", "title", "type", "default") instanceof ObjectNode input)) {
                     continue;
                 }
@@ -318,7 +337,12 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             var task = text(item, "task", true);
             checkTask(task, type);
             var after = new ArrayList<After>();
-            for (var entry : list(item, "after")) {
+            var conditions = list(item, "after");
+            if (conditions.size() > MAX_STEPS) {
+                problem("The member after has more entries than the workflow has steps.");
+                conditions = List.of();
+            }
+            for (var entry : conditions) {
                 if (object(entry, "Each entry of after", "step", "on") instanceof ObjectNode condition) {
                     var on = new HashSet<Outcome>();
                     for (var value : list(condition, "on")) {
@@ -415,7 +439,10 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
                 before = done.size();
                 steps.stream().filter(item -> item.after().stream().allMatch(after -> done.contains(after.step()))).forEach(item -> done.add(item.id()));
             }
-            steps.stream().filter(item -> !done.contains(item.id())).forEach(item -> problems.add(new Problem(item.id(), "The step is in a loop, or after a loop.")));
+            steps.stream().filter(item -> !done.contains(item.id())).forEach(item -> {
+                step = item.id();
+                problem("The step is in a loop, or after a loop.");
+            });
         }
 
         private void members(ObjectNode node, String... names) {

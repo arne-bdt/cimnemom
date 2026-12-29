@@ -106,7 +106,7 @@ Status: approved
 
 A step must be able to have a number of attempts and a pause between them. They must apply only to technical failures. A result that is a failure must not start a new attempt.
 
-Each step and each run must have a time limit. The number of the open runs of one user must have a limit. The server must delete old runs after a period that the operator selects.
+Each step and each run must have a time limit. The number of the open runs of one user must have a limit. One user must not use all steps of a server. The server must delete old runs after a period that the operator selects.
 
 Covers:
 - `feat~workflows~1`
@@ -118,7 +118,7 @@ Needs: dsn
 
 Status: approved
 
-The person who started a run and each user with the right "Configure" must be able to cancel it. The status must change immediately, also if a module does not answer. The server must stop the calculations of the run. The data of complete steps must stay.
+The person who started or continued a run and each user with the right "Configure" must be able to cancel it. The status must change immediately, also if a module does not answer. The server must stop the calculations of the run. The data of complete steps must stay.
 
 Covers:
 - `feat~workflows~1`
@@ -144,11 +144,11 @@ Needs: dsn
 
 Status: approved
 
-Only a user with the right "Configure" can change a definition. Only a user with the right "Edit" can start a run.
+Only a user with the right "Configure" can change a definition. Only a user with the right "Edit" can start a run. If the workflow saves results of a power flow, the user must also have a permission to change the data.
 
 A step must have the permissions of the person who started or continued the run, and no more. A change of the permissions must apply from the next step.
 
-A user must see only the runs of datasets that this user can see. The texts of a run must not name data that the user cannot read.
+A user must see only the runs of datasets that this user can see. The texts of a run must not name data that the user cannot read. The inputs must be visible only to the person who entered them and to users who can read all data.
 
 Covers:
 - `feat~workflows~1`

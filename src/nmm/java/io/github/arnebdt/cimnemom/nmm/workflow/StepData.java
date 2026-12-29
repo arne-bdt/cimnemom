@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Attempt;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -83,7 +84,7 @@ class StepData {
     }
 
     /**
-     * Do a change with the operation of the step. If the store gives no answer, only the operation tells if there is a commit. Then the
+     * Do a change with the operation of the step. If the store or the database gives no answer, only the operation tells if there is a commit. Then the
      * same attempt sends the change again, because its result still exists. Thus a calculation does not start again.
      *
      * @param change makes the change. The result is null if nothing changed.
@@ -108,13 +109,26 @@ class StepData {
             } catch (RuntimeException e) {
                 // The attempt can have an end during a request.
                 call.check();
-                if (!Failures.isWithoutAnswer(e) && !(isUnknown && Failures.isOldAttempt(e))) {
+                if (!Failures.isTemporary(e) && !(isUnknown && Failures.isOldAttempt(e))) {
                     throw e;
                 }
             }
             isUnknown = true;
-            call.progress("The store does not answer. The server searches for the commit and tries again.");
+            call.progress("The store or the database does not answer. The server searches for the commit and tries again.");
             Thread.sleep(Math.min(MAX_PAUSE_SECONDS, 1L << Math.min(10, failures++)) * 1000);
+        }
+    }
+
+    /** Somebody can delete the dataset, or its last commits, after the end of a run. */
+    boolean exists(String dataset, UUID commit) {
+        try {
+            store.commit(dataset, commit);
+            return true;
+        } catch (StoreException e) {
+            if (e.status() == 404) {
+                return false;
+            }
+            throw e;
         }
     }
 

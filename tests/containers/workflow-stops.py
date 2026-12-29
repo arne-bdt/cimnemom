@@ -1,4 +1,4 @@
-"""Stop the containers of the system with the signal KILL at random times while workflows operate. Then examine the runs and their data.
+"""Stop or freeze the containers of the system at random times while workflows operate. Then examine the runs and their data.
 
   export COMPOSE_FILE=compose.yaml:tests/containers/workflow-stops.yaml COMPOSE_PROJECT_NAME=workflow-stops
   docker compose up --build --wait
@@ -82,7 +82,10 @@ def get(path):
 
 
 class Stops(threading.Thread):
-    """Stops one container after the other. A stopped container starts again after a short time."""
+    """
+    Stops one container after the other. A stopped container starts again after a short time. A frozen container continues in the middle of its
+    work, after its leases ended. Then its old attempts are still active, and they must not save data.
+    """
 
     def __init__(self, numbers, seconds, pause):
         super().__init__(daemon=True)
@@ -97,12 +100,23 @@ class Stops(threading.Thread):
                 time.sleep(self.numbers.uniform(0.5, self.pause))
                 # The loss of the store during these two steps is the most difficult case.
                 service = self.wait_for_step() if self.numbers.random() < 0.4 else self.numbers.choice(SERVICES)
-                docker("kill", "--signal", "KILL", self.containers[service])
-                time.sleep(self.numbers.choice([0, 0.5, 3]))
-                docker("start", self.containers[service])
+                if self.numbers.random() < 0.3:
+                    self.freeze(service)
+                else:
+                    docker("kill", "--signal", "KILL", self.containers[service])
+                    time.sleep(self.numbers.choice([0, 0.5, 3]))
+                    docker("start", self.containers[service])
                 self.count[service] += 1
         except BaseException as error:
             self.error = error
+
+    def freeze(self, service):
+        self.count["frozen"] += 1
+        docker("pause", self.containers[service])
+        try:
+            time.sleep(self.numbers.uniform(3, 14))
+        finally:
+            docker("unpause", self.containers[service])
 
     def wait_for_step(self):
         task = self.numbers.choice(["flow", "rules"])

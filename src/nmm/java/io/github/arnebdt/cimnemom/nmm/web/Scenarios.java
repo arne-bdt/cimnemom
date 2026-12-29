@@ -65,7 +65,7 @@ class Scenarios {
         }
         var commit = store.resolve(dataset, version.selector());
         var prepared = copy.prepare(dataset, version.selector(), commit, values, version.info().author());
-        copy.make(prepared, version.info(ScenarioCopy.message(dataset, commit)), null);
+        copy.make(prepared, version.info(ScenarioCopy.message(dataset, commit)), null, Runnable::run);
         return ResponseEntity.created(URI.create(StoreClient.path(prepared.scenario().name(), "/scenario"))).body(prepared.scenario());
     }
 }

@@ -31,18 +31,21 @@ interface Work {
 
         Attempt attempt();
 
-        /** False if a different attempt can have the step now. */
-        boolean isValid();
+        /**
+         * Test if this attempt still has the step. While the database does not answer, nobody can take the step. Then this waits.
+         *
+         * @throws InterruptedException if a different attempt has the step, or if the run ended
+         */
+        void check() throws InterruptedException;
 
-        /** @throws InterruptedException if a different attempt can have the step now */
-        default void check() throws InterruptedException {
-            if (!isValid() || Thread.interrupted()) {
-                throw new InterruptedException("The attempt is not valid now.");
-            }
-        }
-
-        /** Store the identifiers of the work before it starts. A later attempt and the close of the step need them. */
+        /** Store the identifiers of the work before it starts. A later attempt and the close of the step need them. This waits for the database. */
         void save(UUID input, JsonNode work) throws InterruptedException;
+
+        /**
+         * Change other tables of the service in one transaction, if this attempt still has the step. Until the end of the transaction, no
+         * different attempt can start. Thus an old attempt cannot change them late. The action must stay in its thread.
+         */
+        void protect(Runnable action);
 
         /** A text for the page of the run. It can also tell why the step waits. */
         void progress(String text);
@@ -57,6 +60,15 @@ interface Work {
      * @return the commit of the step, if it was faster
      */
     Optional<UUID> open(String dataset, String operation, int attempt);
+
+    /**
+     * Do the actions that follow a commit. A person or a time limit ended the step after its commit, but before these actions. They can occur
+     * two times.
+     */
+    void complete(Call call, UUID commit) throws Exception;
+
+    /** Test if the same action can be successful later, for example because the store does not answer. */
+    boolean isTemporary(Exception error);
 
     /** Delete the temporary branch and stop the calculation of an old attempt. An error has no effect. */
     void clean(String dataset, JsonNode work);

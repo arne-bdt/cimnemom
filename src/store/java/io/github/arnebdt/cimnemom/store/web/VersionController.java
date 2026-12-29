@@ -382,6 +382,16 @@ class VersionController {
         return new Opened(datasets.openOperation(dataset, new Operation(name.substring(1), body.attempt() == null ? 0 : body.attempt())).orElse(null));
     }
 
+    /** @param madeDataset true if the operation made the dataset that has this name now */
+    record Known(boolean madeDataset) {
+    }
+
+    // [impl->dsn~named-operations~1]
+    @GetMapping("/operations/{*name}")
+    Known operation(@PathVariable String dataset, @PathVariable String name) {
+        return new Known(datasets.isMadeBy(dataset, name.substring(1)));
+    }
+
     @PostMapping("/revert")
     void revert(@PathVariable String dataset, @RequestBody RevertRequest body, HttpServletRequest request,
                 HttpServletResponse response) throws IOException {

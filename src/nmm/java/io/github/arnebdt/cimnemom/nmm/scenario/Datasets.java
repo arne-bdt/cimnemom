@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.util.function.Consumer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -51,18 +52,25 @@ public class Datasets {
      * @param source the dataset that the permissions come from, or null for the dataset itself
      */
     public void create(String name, String source) {
-        create(name, source, null);
+        create(name, source, null, Runnable::run);
     }
 
-    /** @param operation the name of this change, or null. With the same one, a second call has no effect. */
-    void create(String name, String source, Operation operation) {
+    /**
+     * @param operation the name of this change, or null. With the same one, a second call has no effect.
+     * @param guard     does the changes of the tables, or gives an error if they are too late. An old attempt of a step must not delete the data
+     *                  of the dataset that a later attempt made.
+     */
+    // [impl->dsn~workflow-step-sequence~1]
+    void create(String name, String source, Operation operation, Consumer<Runnable> guard) {
         checkName(name);
         var headers = new HttpHeaders();
         StoreClient.name(headers, operation);
         store.send(HttpMethod.PUT, path(name), headers, new byte[0]).close();
         // An earlier dataset can have the same name. If its deletion was not complete, this completes it.
-        forget(name);
-        sources.put(name, source == null ? name : source);
+        guard.accept(() -> {
+            forget(name);
+            sources.put(name, source == null ? name : source);
+        });
     }
 
     private static void checkName(String name) {
@@ -92,15 +100,16 @@ public class Datasets {
 
     public void delete(String name, HttpHeaders headers) {
         store.send(HttpMethod.DELETE, path(name), headers, null).close();
+        calculations.forget(name);
         forget(name);
     }
 
+    /** Only the tables. This possibly has an open transaction. */
     private void forget(String name) {
         register.delete(name);
         exchanges.delete(name);
         validations.delete(name);
         sets.delete(name);
-        calculations.forget(name);
         sources.delete(name);
         official.set(name, false);
     }

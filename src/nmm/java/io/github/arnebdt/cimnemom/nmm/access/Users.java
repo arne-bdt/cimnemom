@@ -181,6 +181,13 @@ public class Users {
                 user.has(Right.EDIT) && (!isProtected || user.has(Right.APPROVE) && (!isOwn || grant.approveOwn())), internal.names()));
     }
 
+    /** Test if the user can change some data of a dataset. The store examines each change also. */
+    // [impl->dsn~workflow-rights~1]
+    public boolean canChangeSome(String dataset) {
+        var user = current();
+        return user.isLocal() || user.has(Right.EDIT) && grants(dataset).grants().stream().anyMatch(grant -> grant.operations().size() > 1);
+    }
+
     /** What the user can change in a branch without protection. A preview changes nothing, thus it needs no approval. */
     // [impl->dsn~managed-revert~1]
     public Access forPreview(String dataset) {

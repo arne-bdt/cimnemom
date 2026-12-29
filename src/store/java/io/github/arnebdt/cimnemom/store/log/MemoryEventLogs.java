@@ -112,6 +112,14 @@ public final class MemoryEventLogs implements EventLogs {
     }
 
     @Override
+    public boolean isMadeBy(String dataset, String operation) {
+        synchronized (operations) {
+            var opened = operations.get(new Key(dataset.toLowerCase(Locale.ROOT), operation));
+            return opened != null && opened.created() != null && opened.created() == logs.get(dataset);
+        }
+    }
+
+    @Override
     public int deleteOperations(Instant before) {
         synchronized (operations) {
             int size = operations.size();

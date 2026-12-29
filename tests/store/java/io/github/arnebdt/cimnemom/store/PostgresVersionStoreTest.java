@@ -227,7 +227,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
 
     /** A different server uses a content at the same moment in which this server deletes it. */
     // [utest->dsn~graph-copies~1]
-    // [utest->dsn~delete-data~2]
+    // [utest->dsn~delete-data~3]
     @Test
     void aDeletionKeepsAContentThatADifferentTransactionStartsToUse() throws Exception {
         var datasets = datasets(newLogs());

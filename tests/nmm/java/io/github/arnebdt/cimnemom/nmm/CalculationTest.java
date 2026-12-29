@@ -196,7 +196,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(waitFor(BOSS, id, "FAILED").get("runs").get(0).get("problem").asString()).contains("does not know this calculation");
     }
 
-    // [utest->dsn~calculations~6]
+    // [utest->dsn~calculations~7]
     @Test
     void aModuleThatDoesNotAnswerForAMomentIsNoFailure() throws Exception {
         // The third error in a sequence is the end, but each correct answer starts a new sequence.
@@ -209,7 +209,7 @@ class CalculationTest extends PermissionTestBase {
         assertNoBranchSoon(calculation);
     }
 
-    // [utest->dsn~calculations~6]
+    // [utest->dsn~calculations~7]
     @Test
     void aCalculationHasATimeLimit() throws Exception {
         var limit = ReflectionTestUtils.getField(calculations, "timeout");
@@ -233,7 +233,7 @@ class CalculationTest extends PermissionTestBase {
         }
     }
 
-    // [utest->dsn~calculations~6]
+    // [utest->dsn~calculations~7]
     @Test
     void aCalculationHasALimitForItsTimes() throws Exception {
         var times = IntStream.range(0, 1001).mapToObj(i -> "\"" + Instant.parse(T1).plus(Duration.ofHours(i)) + "\"").collect(Collectors.joining(","));

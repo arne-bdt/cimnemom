@@ -479,6 +479,15 @@ public class StoreClient {
     private record Saved(UUID commit) {
     }
 
+    private record Known(boolean madeDataset) {
+    }
+
+    /** Test if an operation of this service made the dataset that has this name now. */
+    // [impl->dsn~named-operations~1]
+    public boolean isMadeBy(String dataset, String operation) {
+        return get(path(dataset, "/version/operations/" + operation), Known.class).madeDataset();
+    }
+
     /**
      * Open an operation for an attempt. After this, no older attempt can save. The dataset does not need to exist.
      *

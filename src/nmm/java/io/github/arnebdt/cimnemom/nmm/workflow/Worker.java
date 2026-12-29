@@ -2,17 +2,25 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
+import io.github.arnebdt.cimnemom.nmm.workflow.Runs.Closing;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Attempt;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -23,7 +31,43 @@ class Worker implements Runs.Listener {
 
     private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
     private static final Duration LOOK = Duration.ofSeconds(1);
+    private static final Duration PAUSE = Duration.ofMillis(500);
     private static final int CLOSINGS = 100;
+    /** A module that does not answer can stop such a thread for a long time. */
+    private static final int CLEANERS = 4;
+
+    /** The actions after a commit whose step ended. Nothing can take the step from them. */
+    private record Late(Runs runs, Closing closing) implements Call {
+
+        @Override
+        public Attempt attempt() {
+            return closing.attempt();
+        }
+
+        @Override
+        public void check() throws InterruptedException {
+            if (Thread.interrupted()) {
+                throw new InterruptedException();
+            }
+        }
+
+        @Override
+        public void save(UUID input, JsonNode work) {
+            // The step has these values.
+        }
+
+        @Override
+        public void protect(Runnable action) {
+            if (!runs.protect(closing, action)) {
+                throw new CancellationException("The step is closed, or it continues.");
+            }
+        }
+
+        @Override
+        public void progress(String text) {
+            // The step ended.
+        }
+    }
 
     private final class Active implements Call {
         private final Attempt attempt;
@@ -41,18 +85,54 @@ class Worker implements Runs.Listener {
             return attempt;
         }
 
-        /** The clock of this server decides. Thus the answer is also correct if the database does not answer. */
+        /** Usually the last sign of life gives the answer. If it is too old, only the database knows it. A long calculation must not end because of an interruption. */
         @Override
-        public boolean isValid() {
-            return !isStopped && System.nanoTime() - lastSign < lease.toNanos();
+        public void check() throws InterruptedException {
+            if (!isStopped && System.nanoTime() - lastSign >= lease.toNanos()) {
+                long before = System.nanoTime();
+                if (repeat(() -> runs.isRunning(attempt.token()))) {
+                    lastSign = before;
+                } else {
+                    isStopped = true;
+                }
+            }
+            if (isStopped || Thread.interrupted()) {
+                throw new InterruptedException("The attempt is not valid now.");
+            }
         }
 
         @Override
         public void save(UUID input, JsonNode work) throws InterruptedException {
-            if (!runs.save(attempt.token(), input, work)) {
+            if (!repeat(() -> runs.save(attempt.token(), input, work))) {
                 isStopped = true;
             }
             check();
+        }
+
+        /** Wait for the database. */
+        private boolean repeat(BooleanSupplier action) throws InterruptedException {
+            while (true) {
+                try {
+                    return action.getAsBoolean();
+                } catch (DatabaseException e) {
+                    if (!Sql.isTemporary(e)) {
+                        throw e;
+                    }
+                    LOG.info("The step {} waits for the database: {}", attempt.operation(), e.getMessage());
+                }
+                if (isStopped || !isRunning) {
+                    throw new InterruptedException("The attempt is not valid now.");
+                }
+                Thread.sleep(PAUSE);
+            }
+        }
+
+        @Override
+        public void protect(Runnable action) {
+            if (!runs.protect(attempt.token(), lease, action)) {
+                isStopped = true;
+                throw new CancellationException("The attempt is not valid now.");
+            }
         }
 
         @Override
@@ -83,16 +163,25 @@ class Worker implements Runs.Listener {
     private ScheduledExecutorService clock;
     /** A store that does not answer can stop this thread for a long time. Thus it must not renew the leases. */
     private ScheduledExecutorService closer;
+    private ExecutorService cleaners;
+    /** The steps that a thread cleans now. */
+    private final Set<String> cleaning = ConcurrentHashMap.newKeySet();
+    private final int maximum;
     private Thread dispatcher;
     private volatile boolean isRunning;
     private volatile long lastRepair;
     private volatile long leasesFrom;
+    /** The time of the database at the last repair. */
+    private Instant lastTime;
+    private long lastTimeAt;
 
     Worker(Runs runs, Work work, Duration lease, int threads) {
         this.runs = runs;
         this.work = work;
         this.lease = lease;
         this.free = new Semaphore(threads);
+        // One person with many runs must not stop the runs of all others.
+        this.maximum = Math.max(1, threads / 2);
         runs.listen(this);
     }
 
@@ -101,6 +190,7 @@ class Worker implements Runs.Listener {
         leasesFrom = lastRepair + lease.toNanos();
         clock = Executors.newScheduledThreadPool(2, Thread.ofPlatform().name("workflow-clock-", 0).daemon().factory());
         closer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("workflow-closer").daemon().factory());
+        cleaners = Executors.newFixedThreadPool(CLEANERS, Thread.ofPlatform().name("workflow-cleaner-", 0).daemon().factory());
         isRunning = true;
         long renewal = Math.max(1, lease.toMillis() * 7 / 30);
         clock.scheduleWithFixedDelay(() -> safely(this::renew), renewal, renewal, TimeUnit.MILLISECONDS);
@@ -143,7 +233,7 @@ class Worker implements Runs.Listener {
                 long before = System.nanoTime();
                 List<Attempt> attempts = List.of();
                 try {
-                    attempts = runs.claim(count, lease);
+                    attempts = runs.claim(count, lease, activeSteps(), maximum);
                 } catch (RuntimeException e) {
                     if (isRunning) {
                         LOG.warn("The workflow engine cannot select steps: {}", e.toString());
@@ -159,6 +249,12 @@ class Worker implements Runs.Listener {
                 return;
             }
         }
+    }
+
+    /** The number of steps that this server does now, by the person. Without a login, there is no name. */
+    // [impl->dsn~workflow-leases~1]
+    private Map<String, Integer> activeSteps() {
+        return active.values().stream().map(call -> call.attempt.person().name()).filter(Objects::nonNull).collect(Collectors.toMap(name -> name, name -> 1, Integer::sum));
     }
 
     private void execute(Attempt attempt, long claimed) {
@@ -186,10 +282,10 @@ class Worker implements Runs.Listener {
         try {
             return work.execute(call);
         } catch (InterruptedException e) {
-            return Report.failed(Kind.UNAVAILABLE, "The attempt ended.");
+            return Report.known(Kind.UNAVAILABLE, "The attempt ended.");
         } catch (DatabaseException e) {
             LOG.warn("The database did not do an action of {}: {}", call.attempt.operation(), e.getMessage());
-            return Sql.isTemporary(e) ? Report.failed(Kind.UNAVAILABLE, "The database does not answer.") : Report.failed(Kind.RESULT, "The database rejects a value of this step.");
+            return Sql.isTemporary(e) ? Report.known(Kind.UNAVAILABLE, "The database does not answer.") : Report.known(Kind.RESULT, "The database rejects a value of this step.");
         } catch (Exception e) {
             if (!call.isStopped) {
                 LOG.warn("The step {} failed.", call.attempt.operation(), e);
@@ -211,11 +307,11 @@ class Worker implements Runs.Listener {
                 LOG.warn("Cannot save the result of {}: {}", call.attempt.operation(), e.getMessage());
                 if (!Sql.isTemporary(e)) {
                     // The database operates, but it does not accept this result. A repetition has no use.
-                    report = Report.failed(Kind.RESULT, "The database rejects the result of this step.");
+                    report = Report.known(Kind.RESULT, "The database rejects the result of this step.");
                 }
             }
             try {
-                Thread.sleep(500);
+                Thread.sleep(PAUSE);
             } catch (InterruptedException e) {
                 return;
             }
@@ -235,34 +331,86 @@ class Worker implements Runs.Listener {
         });
     }
 
-    /** After an interruption of the database, all leases are too old at the same moment. Then nobody stopped. */
+    /** After an interruption of the database, all leases are too old at the same moment. After a new time in its clock also. Then nobody stopped. */
     private void repair() {
         long now = System.nanoTime();
-        if (now - lastRepair > lease.toNanos() / 2) {
+        var time = runs.time();
+        long jump = lastTime == null ? 0 : Duration.between(lastTime, time).toNanos() - (now - lastTimeAt);
+        lastTime = time;
+        lastTimeAt = now;
+        if (now - lastRepair > lease.toNanos() / 2 || Math.abs(jump) > lease.toNanos() / 2) {
             leasesFrom = now + lease.toNanos();
             renew();
         }
-        runs.expire(now - leasesFrom > 0);
+        try {
+            runs.expire(now - leasesFrom > 0 ? time : null, Set.copyOf(active.keySet()));
+        } catch (DatabaseException e) {
+            if (Sql.isTemporary(e)) {
+                throw e;
+            }
+            LOG.warn("The workflow engine cannot find old attempts: {}", e.getMessage());
+        }
         lastRepair = System.nanoTime();
     }
 
     /** End the old attempts. This has no open transaction during a call of the store or of a module. */
     // [impl->dsn~workflow-cancel~1]
     private void close() {
+        // Runs wait for this, but not for the cleaning.
         for (var closing : runs.closings(CLOSINGS)) {
             if (!isRunning) {
                 return;
             }
-            // One dataset must not stop the others.
-            safely(() -> {
-                if (closing.closing() == 2) {
-                    runs.closed(closing, work.open(closing.dataset(), closing.operation(), closing.attempt()).orElse(null));
-                }
-                if (closing.work() != null) {
-                    work.clean(closing.dataset(), closing.work());
-                }
-                runs.cleaned(closing);
-            });
+            if (closing.closing() == 2) {
+                // One dataset must not stop the others.
+                safely(() -> runs.closed(closing, work.open(closing.dataset(), closing.operation(), closing.number()).orElse(null)));
+            }
+        }
+        for (var closing : runs.closings(CLOSINGS)) {
+            var name = closing.operation() + "/" + closing.number();
+            if (closing.closing() == 1 && isRunning && cleaning.add(name)) {
+                cleaners.execute(() -> {
+                    try {
+                        safely(() -> clean(closing));
+                    } finally {
+                        cleaning.remove(name);
+                    }
+                });
+            }
+        }
+    }
+
+    private void clean(Closing closing) {
+        var problem = closing.commit() == null ? null : complete(closing);
+        if (closing.work() != null) {
+            work.clean(closing.dataset(), closing.work());
+        }
+        runs.cleaned(closing, problem);
+    }
+
+    /** The step ended after its commit, but possibly before the actions that follow it. @return a problem, or null */
+    // [impl->dsn~workflow-cancel~1]
+    private String complete(Closing closing) {
+        var text = "The server did not do all actions after the commit " + closing.commit() + ".";
+        if (closing.attempt() == null) {
+            return text;
+        }
+        try {
+            work.complete(new Late(runs, closing), closing.commit());
+            return null;
+        } catch (CancellationException e) {
+            // A person continued the run. Then the next attempt does these actions.
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("The server stops.", e);
+        } catch (Exception e) {
+            if (e instanceof DatabaseException error && Sql.isTemporary(error) || work.isTemporary(e)) {
+                // The next repetition does it.
+                throw (RuntimeException) e;
+            }
+            LOG.warn("The actions after the commit of {} failed.", closing.operation(), e);
+            return text;
         }
     }
 
@@ -274,6 +422,7 @@ class Worker implements Runs.Listener {
         }
         clock.shutdownNow();
         closer.shutdownNow();
+        cleaners.shutdownNow();
         dispatcher.interrupt();
         active.values().forEach(this::giveBack);
     }

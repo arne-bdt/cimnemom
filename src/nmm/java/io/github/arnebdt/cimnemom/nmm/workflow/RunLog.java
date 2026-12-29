@@ -13,11 +13,15 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BinaryOperator;
 import java.util.function.Predicate;
-import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,10 +44,15 @@ public class RunLog {
      * @param current   the titles of the steps that operate now
      * @param inputs    null in a list
      * @param history   the entries after the number that the client knows. Null in a list.
+     * @param inputTitles the titles of the inputs from the definition
+     * @param waitsFor  the run that operates on the branch now, if this one waits for it
+     * @param starter   the login name of the person who started the run and gave the inputs. "Continue" does not change it.
+     * @param reasonReader the only person who can read the reason, or null for all
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Run(UUID id, String workflow, String title, DatasetType appliesTo, String dataset, String branch, String source, String status, String reason, String person, Instant created,
-                      Instant started, Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history) {
+                      Instant started, Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode scenario, List<Step> steps, List<Entry> history,
+                      Map<String, String> inputTitles, Other waitsFor, String starter, @JsonIgnore String reasonReader) {
 
         @JsonIgnore
         public boolean isOpen() {
@@ -51,23 +60,28 @@ public class RunLog {
         }
 
         private Run withoutDetails() {
-            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null);
+            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, reason, person, created, started, ended, deadline, done, total, current, null, null, null, null, null, null, starter, reasonReader);
         }
 
         /**
          * The run for a user.
          *
-         * @param text       replaces the names of hidden data
+         * @param text       gives the text for the user, from the only person who can read it and the text
          * @param hasResults true if the user can see the numbers of the results
          * @param hasInputs  true if the user can see the inputs
          * @param hasWork    true if the user can see the identifiers of the calculation
          */
         // [impl->dsn~workflow-rights~1]
-        Run with(UnaryOperator<String> text, boolean hasResults, boolean hasInputs, boolean hasWork) {
-            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, text.apply(reason), person, created, started, ended, deadline, done, total, current,
+        Run with(BinaryOperator<String> text, boolean hasResults, boolean hasInputs, boolean hasWork, Other waitsFor) {
+            return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, text.apply(reasonReader, reason), person, created, started, ended, deadline, done, total, current,
                     hasInputs ? inputs : null, hasInputs ? scenario : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
-                    history == null ? null : history.stream().map(entry -> entry.with(text.apply(entry.message()))).toList());
+                    history == null ? null : history.stream().map(entry -> entry.with(text.apply(entry.reader(), entry.message()))).toList(),
+                    hasInputs ? inputTitles : null, waitsFor, starter, reasonReader);
         }
+    }
+
+    /** A short form of a different run. */
+    public record Other(UUID id, String title) {
     }
 
     /**
@@ -78,26 +92,37 @@ public class RunLog {
      * @param input      the commit that the step reads
      * @param commit     the commit of the step
      * @param work       the identifiers of the calculation
+     * @param progressReader the only person who can read the progress, or null for all
+     * @param errorReader the only person who can read the error, or null for all
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Step(String id, String title, String task, List<String> after, String status, String statusName, String progress, String error, int attempt, int failures,
-                       int interruptions, int round, Instant due, Instant started, Instant ended, UUID input, UUID commit, JsonNode result, JsonNode work) {
+                       int interruptions, int round, Instant due, Instant started, Instant ended, UUID input, UUID commit, JsonNode result, JsonNode work,
+                       @JsonIgnore String progressReader, @JsonIgnore String errorReader) {
 
-        private Step with(UnaryOperator<String> text, boolean hasResults, boolean hasWork) {
-            return new Step(id, title, task, after, status, statusName, text.apply(progress), text.apply(error), attempt, failures, interruptions, round, due, started, ended, input, commit,
-                    hasResults ? result : null, hasWork ? work : null);
+        private Step with(BinaryOperator<String> text, boolean hasResults, boolean hasWork) {
+            return new Step(id, title, task, after, status, statusName, text.apply(progressReader, progress), text.apply(errorReader, error), attempt, failures, interruptions, round, due, started, ended, input, commit,
+                    hasResults ? result : limited(result), hasWork ? work : null, progressReader, errorReader);
         }
     }
 
+    /** Each user of the run must know that the validation did not examine all data. */
+    private static JsonNode limited(JsonNode result) {
+        return result == null || !result.path(Report.LIMITED).asBoolean(false) ? null : JsonMapper.shared().createObjectNode().put(Report.LIMITED, true);
+    }
+
+    /** @param reader the only person who can read the message, or null for all */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Entry(long number, String step, Integer attempt, String type, String statusName, String person, String message, Instant at) {
+    public record Entry(long number, String step, Integer attempt, String type, String statusName, String person, String message, Instant at, @JsonIgnore String reader) {
 
         private Entry with(String text) {
-            return new Entry(number, step, attempt, type, statusName, person, text, at);
+            return new Entry(number, step, attempt, type, statusName, person, text, at, reader);
         }
     }
 
-    private static final String RUN = "SELECT id, public_id, name, dataset, branch, source, status, reason, person ->> 'name' AS person, created_at, started_at, ended_at, deadline, "
+    /** After this time, a step that can start waits for the threads of the servers. */
+    private static final int LATE_SECONDS = 5;
+    private static final String RUN = "SELECT id, public_id, name, dataset, branch, source, status, reason, reason_reader, starter, person ->> 'name' AS person, created_at, started_at, ended_at, deadline, "
             + "definition::text AS definition, inputs::text AS inputs, scenario::text AS scenario FROM workflow_run ";
 
     private final Runs runs;
@@ -150,46 +175,69 @@ public class RunLog {
 
     /** The entries of one run become visible in the sequence of their numbers, because each writer has the lock of the run. */
     private static List<Entry> history(Connection connection, long run, long after) throws SQLException {
-        return query(connection, "SELECT id, step, attempt, type, status_name, person, message, at FROM workflow_event WHERE run = ? AND id > ? ORDER BY id", row ->
+        return query(connection, "SELECT id, step, attempt, type, status_name, person, message, reader, at FROM workflow_event WHERE run = ? AND id > ? ORDER BY id", row ->
                 new Entry(row.getLong("id"), row.getString("step"), row.getObject("attempt", Integer.class), row.getString("type"), row.getString("status_name"), row.getString("person"),
-                        row.getString("message"), time(row, "at")), run, after);
+                        row.getString("message"), time(row, "at"), row.getString("reader")), run, after);
+    }
+
+    /** The run that has the branch now. */
+    public Optional<Run> active(String dataset, String branch) {
+        return runs.database().read(connection -> {
+            var found = query(connection, RUN + "WHERE lower(dataset) = lower(?) AND branch = ? AND status = 'RUNNING'", RunLog::found, dataset, branch).stream().findFirst();
+            return found.isEmpty() ? Optional.empty() : Optional.of(found.get().run(steps(connection, found.get()), null));
+        });
     }
 
     private static List<Step> steps(Connection connection, Found found) throws SQLException {
         var steps = new ArrayList<Step>();
-        steps.addAll(query(connection, "SELECT s.*, s.result::text AS result_text, s.work::text AS work_text FROM workflow_step s WHERE run = ? ORDER BY position", row -> {
-            var step = found.definition.steps().get(row.getInt("position"));
+        steps.addAll(query(connection, "SELECT s.*, s.result::text AS result_text, s.work::text AS work_text, s.status = 'READY' AND s.due < clock_timestamp() - ? * interval '1 second' AS is_late FROM workflow_step s WHERE run = ? ORDER BY position", row -> {
+            var step = found.definition == null ? unknown(row.getString("step_id")) : found.definition.steps().get(row.getInt("position"));
             var status = Status.valueOf(row.getString("status"));
             var name = status == Status.DONE ? step.status().get(Outcome.DONE) : status == Status.FAILED ? step.status().get(Outcome.FAILED) : null;
             var progress = row.getString("progress");
+            // Only a task writes this text during its work.
+            var reader = found.person == null ? "" : found.person;
+            if (row.getBoolean("is_late")) {
+                progress = "The server does the steps of other runs now.";
+                reader = null;
+            }
             if (row.getInt("closing") == 2 && !found.status.equals("DONE")) {
                 progress = "The server ends an attempt that possibly continues. Until then, no step starts on this branch.";
+                reader = null;
             }
             return new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(), status.name(), name, progress, row.getString("error"),
                     row.getInt("attempt"), row.getInt("failures"), row.getInt("interruptions"), row.getInt("round"), status == Status.READY ? time(row, "due") : null, time(row, "started_at"),
-                    time(row, "ended_at"), row.getObject("input_commit", UUID.class), row.getObject("result_commit", UUID.class), json(row, "result_text"), json(row, "work_text"));
-        }, found.number));
-        if (steps.isEmpty()) {
+                    time(row, "ended_at"), row.getObject("input_commit", UUID.class), row.getObject("result_commit", UUID.class), json(row, "result_text"), json(row, "work_text"),
+                    progress == null ? null : reader, row.getString("error_reader"));
+        }, LATE_SECONDS, found.number));
+        if (steps.isEmpty() && found.definition != null) {
             // The run waits for its branch.
             found.definition.steps().forEach(step -> steps.add(new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(),
-                    found.status.equals("QUEUED") ? Status.WAITING.name() : Status.STOPPED.name(), null, null, null, 0, 0, 0, 0, null, null, null, null, null, null, null)));
+                    found.status.equals("QUEUED") ? Status.WAITING.name() : Status.STOPPED.name(), null, null, null, 0, 0, 0, 0, null, null, null, null, null, null, null, null, null)));
         }
         return steps;
     }
 
+    /** Only the identifier of the step is known. */
+    private static Definition.Step unknown(String id) {
+        return new Definition.Step(id, id, "?", List.of(), Map.of(), null, null, false, 0, null, null, Map.of());
+    }
+
+    /** @param definition null if this version of the service cannot read it */
     private record Found(long number, UUID id, String name, String dataset, String branch, String source, String status, String reason, String person, Instant created, Instant started,
-                         Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode scenario) {
+                         Instant ended, Instant deadline, Definition definition, JsonNode inputs, JsonNode scenario, String starter, String reasonReader) {
 
         private Run run(List<Step> steps, List<Entry> history) {
-            return new Run(id, name, definition.title(), definition.appliesTo(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
+            var titles = definition == null ? null : definition.inputs().stream().collect(Collectors.toMap(Definition.Input::name, Definition.Input::title, (one, two) -> one, LinkedHashMap::new));
+            return new Run(id, name, definition == null ? name : definition.title(), definition == null ? null : definition.appliesTo(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
                     (int) steps.stream().filter(step -> Status.valueOf(step.status()).isEnd()).count(), steps.size(),
-                    steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, scenario, steps, history);
+                    steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, scenario, steps, history, titles, null, starter, reasonReader);
         }
     }
 
     private static Found found(ResultSet row) throws SQLException {
         return new Found(row.getLong("id"), row.getObject("public_id", UUID.class), row.getString("name"), row.getString("dataset"), row.getString("branch"), row.getString("source"),
                 row.getString("status"), row.getString("reason"), row.getString("person"), time(row, "created_at"), time(row, "started_at"), time(row, "ended_at"), time(row, "deadline"),
-                Definition.of(row.getString("definition")), JsonMapper.shared().readTree(row.getString("inputs")), json(row, "scenario"));
+                Runs.definition(row), json(row, "inputs"), json(row, "scenario"), row.getString("starter"), row.getString("reason_reader"));
     }
 }

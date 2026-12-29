@@ -8,9 +8,13 @@ import tools.jackson.databind.JsonNode;
  *
  * @param result only numbers and names, no data of the grid
  * @param commit the commit of the step, or null
+ * @param isOpen true if each user of the run can read the message. The text of a module, of a validation or of the store can name data.
  */
 // [impl->dsn~workflow-leases~1]
-record Report(Kind kind, JsonNode result, UUID commit, String message) {
+record Report(Kind kind, JsonNode result, UUID commit, String message, boolean isOpen) {
+
+    /** This member of a result tells that the person of the run could not read all data. It names no data. Thus all users of the run can see it. */
+    static final String LIMITED = "limited";
 
     enum Kind {
         DONE,
@@ -25,10 +29,20 @@ record Report(Kind kind, JsonNode result, UUID commit, String message) {
     }
 
     static Report done(JsonNode result, UUID commit) {
-        return new Report(Kind.DONE, result, commit, null);
+        return new Report(Kind.DONE, result, commit, null, true);
     }
 
+    /** A failure whose text is only for the person of the run and for users who can read all data. */
     static Report failed(Kind kind, String message) {
-        return new Report(kind, null, null, message);
+        return failed(kind, null, message);
+    }
+
+    static Report failed(Kind kind, JsonNode result, String message) {
+        return new Report(kind, result, null, message, false);
+    }
+
+    /** A failure with a text of the engine. It names no data. */
+    static Report known(Kind kind, String message) {
+        return new Report(kind, null, null, message, true);
     }
 }

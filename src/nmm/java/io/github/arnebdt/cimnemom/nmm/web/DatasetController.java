@@ -56,15 +56,21 @@ class DatasetController {
     @Needs(value = {Right.EDIT, Right.CONFIGURE}, action = "deletion")
     @DeleteMapping("/datasets/{name}")
     ResponseEntity<Void> delete(@PathVariable String name, HttpServletRequest request) {
+        requireDeletion(name);
+        // A step must not save data after the deletion.
+        workflows.cancelAll(name);
+        // A different person can make a dataset with this name at the same time.
+        requireDeletion(name);
+        datasets.delete(name, Requests.headers(request));
+        workflows.forget(name);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void requireDeletion(String name) {
         var user = users.current();
         if (!user.has(Right.CONFIGURE) && !Scenario.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Scenario.GRAPH), user.name()) && !workflows.madeEmpty(name)) {
             throw new VersionException(Code.FORBIDDEN, "You can delete only the scenarios that you made. A model administrator can delete each dataset.");
         }
-        // A step must not save data after the deletion.
-        workflows.cancelAll(name);
-        datasets.delete(name, Requests.headers(request));
-        workflows.forget(name);
-        return ResponseEntity.noContent().build();
     }
 
     /** Load or unload one branch or all branches. The store records this decision. */

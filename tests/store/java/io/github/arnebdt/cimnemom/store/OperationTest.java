@@ -173,6 +173,23 @@ class OperationTest {
         assertCode(() -> datasets.create("copy", attempt(3)), Code.EXISTS);
     }
 
+    /** The name of a dataset does not tell who made it. */
+    @Test
+    void knowsTheOperationOfTheDataset() {
+        assertThat(datasets.isMadeBy("copy", attempt(1).name())).isFalse();
+        datasets.openOperation("copy", attempt(1));
+        assertThat(datasets.isMadeBy("copy", attempt(1).name())).isFalse();
+        datasets.create("copy", attempt(1));
+        datasets.openOperation("copy", attempt(2));
+        assertThat(datasets.isMadeBy("COPY", attempt(1).name())).isTrue();
+        assertThat(datasets.isMadeBy("copy", "different")).isFalse();
+        assertThat(datasets.isMadeBy("grid", attempt(1).name())).isFalse();
+        datasets.delete("copy");
+        assertThat(datasets.isMadeBy("copy", attempt(1).name())).isFalse();
+        datasets.create("copy");
+        assertThat(datasets.isMadeBy("copy", attempt(1).name())).isFalse();
+    }
+
     @Test
     void deletesOnlyOldOperations() {
         datasets.openOperation("grid", attempt(2));

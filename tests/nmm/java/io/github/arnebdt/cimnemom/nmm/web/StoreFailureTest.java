@@ -31,7 +31,7 @@ class StoreFailureTest {
         var settings = new Binder(new MapConfigurationPropertySource(Map.of("nmm.store-url", "http://localhost:" + port))).bind("nmm", NmmSettings.class).get();
         var store = new StoreClient(settings, RestClient.builder());
         var users = new Users(new LoginSettings("", "", "cimnemom", "", List.of("main")), new GrantLog.Memory(), store, new DatasetSources.Memory(), new AutomaticMerges.Memory(), null);
-        return MockMvcBuilders.standaloneSetup(new Scenarios(store, null, null, null, null, users)).setControllerAdvice(new NmmErrors(users)).build()
+        return MockMvcBuilders.standaloneSetup(new Scenarios(store, null, null)).setControllerAdvice(new NmmErrors(users)).build()
                 .perform(get("/grid/scenario")).andReturn().getResponse();
     }
 

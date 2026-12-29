@@ -35,8 +35,15 @@ class StepDataTest {
         }
 
         @Override
-        public boolean isValid() {
-            return isValid;
+        public void check() throws InterruptedException {
+            if (!isValid) {
+                throw new InterruptedException();
+            }
+        }
+
+        @Override
+        public void protect(Runnable action) {
+            action.run();
         }
 
         @Override

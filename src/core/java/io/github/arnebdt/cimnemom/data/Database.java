@@ -109,7 +109,26 @@ public final class Database implements AutoCloseable {
         }
     }
 
+    /** The connection of the transaction that all actions of the present thread belong to. */
+    private final ScopedValue<Connection> joined = ScopedValue.newInstance();
+
+    private <T> T join(Action<T> action) {
+        try {
+            return action.execute(joined.get());
+        } catch (SQLException e) {
+            throw new DatabaseException(e);
+        }
+    }
+
+    /** Execute an action. All other actions with this database in the same thread, until its end, belong to the same transaction. */
+    public <T> T writeTogether(Action<T> action) {
+        return write(connection -> ScopedValue.where(joined, connection).call(() -> action.execute(connection)));
+    }
+
     public <T> T read(Action<T> action) {
+        if (joined.isBound()) {
+            return join(action);
+        }
         try (var connection = source.getConnection()) {
             return action.execute(connection);
         } catch (SQLException e) {
@@ -119,6 +138,9 @@ public final class Database implements AutoCloseable {
 
     /** Execute all changes or none of them. */
     public <T> T write(Action<T> action) {
+        if (joined.isBound()) {
+            return join(action);
+        }
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {

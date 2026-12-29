@@ -5,6 +5,8 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.calculation.Calculations;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
+import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -15,6 +17,8 @@ import tools.jackson.databind.JsonNode;
 // [impl->dsn~workflow-rights~1]
 @Component
 class Tasks implements Work {
+
+    private static final String WITHOUT_LOGIN = "Somebody started this run without a login, and the server has a login now. Continue the run with your own permissions.";
 
     private final Users users;
     private final StepData data;
@@ -36,7 +40,7 @@ class Tasks implements Work {
     public Report execute(Call call) throws Exception {
         var person = call.attempt().person();
         if (person.isLocal() && users.hasLogin()) {
-            return Report.failed(Kind.RESULT, "Somebody started this run without a login, and the server has a login now. Continue the run with your own permissions.");
+            return Report.known(Kind.RESULT, WITHOUT_LOGIN);
         }
         try {
             return Users.callAs(person.user(), () -> executeAsPerson(call));
@@ -54,18 +58,36 @@ class Tasks implements Work {
         var attempt = call.attempt();
         // The service reads the table of the permissions again for each action. The roles are from the start of the run.
         if (!users.current().has(Right.EDIT)) {
-            return Report.failed(Kind.RESULT, attempt.person().name() + " does not have the right " + Right.EDIT + ".");
+            return Report.known(Kind.RESULT, attempt.person().name() + " does not have the right " + Right.EDIT + ".");
         }
-        var task = switch (attempt.step().task()) {
-            case Definition.COPY -> copy;
-            case Definition.VALIDATE -> validate;
-            default -> module;
-        };
         var found = data.open(attempt);
         if (attempt.work() != null) {
             clean(attempt.dataset(), attempt.work());
         }
-        return found.isPresent() ? task.complete(call, found.get()) : task.execute(call);
+        return found.isPresent() ? task(attempt).complete(call, found.get()) : task(attempt).execute(call);
+    }
+
+    private Task task(Attempt attempt) {
+        return switch (attempt.step().task()) {
+            case Definition.COPY -> copy;
+            case Definition.VALIDATE -> validate;
+            default -> module;
+        };
+    }
+
+    // [impl->dsn~workflow-cancel~1]
+    @Override
+    public void complete(Call call, UUID commit) throws Exception {
+        var attempt = call.attempt();
+        if (attempt.person().isLocal() && users.hasLogin()) {
+            throw new VersionException(Code.FORBIDDEN, WITHOUT_LOGIN);
+        }
+        Users.callAs(attempt.person().user(), () -> data.exists(attempt.dataset(), commit) ? task(attempt).complete(call, commit) : null);
+    }
+
+    @Override
+    public boolean isTemporary(Exception error) {
+        return Failures.isTemporary(error);
     }
 
     @Override

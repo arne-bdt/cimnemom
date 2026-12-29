@@ -13,6 +13,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -126,6 +128,24 @@ class DefinitionTest {
     }
 
     // [utest->dsn~workflow-types~1]
+    /** A small definition must not make a large answer. */
+    // [utest->dsn~workflow-definitions~1]
+    @Test
+    void theNumberOfProblemsHasALimit() {
+        var unknown = IntStream.range(0, 5000).mapToObj(i -> "\"x" + i + "\":1").collect(Collectors.joining(","));
+        var problems = problems(CORRECT.replace("\"format\":1,", "\"format\":1," + unknown + ","));
+        assertThat(problems).hasSize(101);
+        assertThat(problems.getLast().text()).contains("more problems");
+
+        var after = IntStream.range(0, 5000).mapToObj(i -> "{\"step\":\"x\"}").collect(Collectors.joining(","));
+        assertThat(problems(CORRECT.replace("[{\"step\":\"a\",\"on\":[\"done\"]}]", "[" + after + "]"))).hasSizeLessThan(5).anyMatch(problem -> problem.text().contains("more entries"));
+
+        var inputs = IntStream.range(0, 51).mapToObj(i -> "{\"name\":\"i" + i + "\",\"title\":\"I\",\"type\":\"TEXT\"}").collect(Collectors.joining(","));
+        assertThat(problems(CORRECT.replace("{\"name\":\"set\",\"title\":\"Set\",\"type\":\"TEXT\"}", inputs))).extracting(Problem::text).containsExactly("A workflow has a maximum of 50 inputs.");
+        // A run keeps its definition after a change of the limits.
+        assertThat(Definition.of(CORRECT.replace("{\"name\":\"set\",\"title\":\"Set\",\"type\":\"TEXT\"}", "")).inputs()).isEmpty();
+    }
+
     @Test
     void aCalculationNeedsAScenario() {
         assertThat(problems(CORRECT.replace("SCENARIO", "MASTER_DATA"))).singleElement().satisfies(problem -> {

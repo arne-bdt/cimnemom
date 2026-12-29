@@ -179,6 +179,19 @@ public final class PostgresEventLogs implements EventLogs {
         });
     }
 
+    // [impl->dsn~named-operations~1]
+    @Override
+    public boolean isMadeBy(String dataset, String operation) {
+        return database.read(connection -> {
+            try (var statement = connection.prepareStatement("SELECT 1 FROM operation o JOIN dataset d ON d.id = o.created WHERE o.dataset = lower(?) AND o.name = ? AND lower(d.name) = o.dataset")) {
+                set(statement, dataset, operation);
+                try (var rows = statement.executeQuery()) {
+                    return rows.next();
+                }
+            }
+        });
+    }
+
     @Override
     public int deleteOperations(Instant before) {
         return database.write(connection -> {

@@ -227,6 +227,12 @@ public class Datasets {
         return logs.openOperation(dataset, operation);
     }
 
+    /** Test if an operation made the present dataset. */
+    // [impl->dsn~named-operations~1]
+    public boolean isMadeBy(String dataset, String operation) {
+        return logs.isMadeBy(dataset, operation);
+    }
+
     public void create(String name) {
         checkName(name);
         alone(name, () -> {
