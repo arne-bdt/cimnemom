@@ -7,9 +7,11 @@ export default {
   description: 'An interactive guide to CIM and CGMES with SPARQL and SHACL',
   lang: 'en',
   base: '/cimnemom/',
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/cimnemom/icon.svg' }]],
   outDir: root('dist/book'),
   cacheDir: root('node_modules/.cache/vitepress'),
   themeConfig: {
+    logo: { src: '/logo.svg', alt: '' },
     siteTitle: 'CIM/CGMES Guide',
     search: { provider: 'local' },
     // [impl->dsn~book-reading-order~1]

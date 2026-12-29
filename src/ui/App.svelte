@@ -276,6 +276,7 @@
 
 <Header platformName="cimnemom" href="?" expansionBreakpoint={0} uiShellAriaLabel="cimnemom">
   {#snippet skipToContent()}<SkipToContent />{/snippet}
+  {#snippet platform()}<img src="/logo.svg" alt="" width="28" height="28">cimnemom{/snippet}
   {#if !session?.notice}<button type="button" class="user opener" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}>Menu</button>{/if}
   {#if data?.datasets.length && !session?.notice}
     <form class="find" role="search" onsubmit={find}>

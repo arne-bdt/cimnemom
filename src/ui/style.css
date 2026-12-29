@@ -299,6 +299,7 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .setting .bx--select, .setting .bx--text-input-wrapper, .setting .bx--number { max-width: 30rem; }
 .bx--data-table td time, .bx--data-table th time { color: inherit; }
 .bx--form__helper-text { color: var(--cds-text-secondary); }
+.bx--header__name img { margin-right: .5rem; vertical-align: middle; }
 @media (max-width: 66rem) {
   .opener { display: flex; }
   .menu { display: none; }

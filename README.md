@@ -1,5 +1,7 @@
 # cimnemom and the Semantic Guide for CIM/CGMES
 
+<img src="src/book/public/logo.svg" alt="The logo: three cinnamon buns, connected in the middle" width="140" align="right">
+
 This repository contains two projects about CIM (Common Information Model) and CGMES, the format for network models of European grid operators.
 
 1. **Semantic Guide for CIM/CGMES**: an interactive book that operates fully in the browser. The reader can run and change each SPARQL and SHACL example.

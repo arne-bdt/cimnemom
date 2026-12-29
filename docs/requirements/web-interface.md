@@ -69,6 +69,20 @@ Covers:
 
 Needs: dsn
 
+### Logo
+`req~logo~1`
+
+Status: approved
+
+The web interface and the book must show the logo of the project. The browser must show an icon of the project for these pages.
+
+Rationale: A user with many open pages finds the correct one faster.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### User in the Browser
 `req~ui-user~1`
 

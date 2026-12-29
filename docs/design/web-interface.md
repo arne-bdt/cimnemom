@@ -70,6 +70,20 @@ Covers:
 
 Needs: impl, utest
 
+### Drawing of the Logo
+`dsn~logo~1`
+
+Status: approved
+
+The name of the project sounds like "cinnamon". The logo shows three cinnamon buns that are connected in the middle. They are the coils of three phases in a star connection, and also a small RDF graph. The icon of the browser is one bun, because the logo is not clear with 16 pixels.
+
+The program `tools/logo.js` draws the files `logo.svg` and `icon.svg` for the web interface and for the book. A test finds a file that is different from the program. The colors are visible on a light and on a dark page.
+
+Covers:
+- `req~logo~1`
+
+Needs: impl, utest
+
 ### User in the Header
 `dsn~ui-session~1`
 
