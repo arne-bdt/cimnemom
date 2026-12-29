@@ -1850,7 +1850,8 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     const row = table('Your calculations').getByRole('row').filter({ hasText: dataset }).first()
     await expect(row).toContainText(/^Capacity for connections.*successful.*Discard.*0:00:\d\d/)
     await page.getByLabel('Status', { exact: true }).selectOption('failed')
-    await expect(page.getByText('No calculation has this status.')).toBeVisible()
+    // A different test can have a failed calculation at the same time.
+    await expect(table('Your calculations').getByRole('row').filter({ hasText: dataset })).toHaveCount(0)
     await page.getByLabel('Status', { exact: true }).selectOption('')
     await row.getByRole('link').click()
     await expect(page.getByRole('region', { name: 'Free capacity' })).toBeVisible()
