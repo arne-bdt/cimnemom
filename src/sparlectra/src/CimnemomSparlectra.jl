@@ -40,6 +40,7 @@ end
 
 "A setting comes from the environment variable, for example SPARLECTRA_TIMEOUT, or from the file, for example `timeout = 300`. The variable has priority."
 # [impl->dsn~settings~2]
+# [impl->dsn~limit-settings~1]
 function Settings(variables = ENV; file = joinpath("config", "sparlectra.toml"))
     values = isfile(file) ? TOML.parsefile(file) : Dict{String,Any}()
     variable(name) = "SPARLECTRA_" * replace(uppercase(name), '-' => '_')

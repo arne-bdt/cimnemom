@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.store;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.settings.SettingsConfiguration;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
@@ -32,7 +33,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /** The store: a SPARQL server that keeps each version of its datasets. It knows nothing about CIM. */
 @SpringBootApplication
 @EnableScheduling
-@Import(SecurityLogConfiguration.class)
+@Import({SecurityLogConfiguration.class, SettingsConfiguration.class})
 @EnableConfigurationProperties({StoreSettings.class, AccessSettings.class})
 public class StoreApplication {
 

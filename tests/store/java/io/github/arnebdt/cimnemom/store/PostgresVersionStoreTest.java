@@ -336,7 +336,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
             }
         });
         assertThat(limit).isEqualTo("5min");
-        assertThatThrownBy(() -> Database.open(new Database.Settings(url(), user(), password(), 1, Duration.ZERO), "store")).hasMessageContaining("longer than zero");
+        assertThatThrownBy(() -> Database.open(new Database.Settings(url(), user(), password(), 1, Duration.ZERO), "store")).hasMessageContaining("The setting store.database.timeout has the value 0s. It must be from 1ms to 1d.");
         try (var fast = Database.open(new Database.Settings(url(), user(), password(), 1, java.time.Duration.ofMillis(300)), "store").orElseThrow()) {
             assertThatThrownBy(() -> fast.read(connection -> connection.createStatement().execute("SELECT pg_sleep(20)"))).hasMessageContaining("timeout");
             // The connection stays usable.

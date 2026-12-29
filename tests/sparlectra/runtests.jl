@@ -385,6 +385,7 @@ Logging.with_logger(Logging.NullLogger()) do
 
     @testset "Settings" begin
         # [utest->dsn~settings~2]
+        # [utest->dsn~limit-settings~1]
         mktempdir() do directory
             file = joinpath(directory, "sparlectra.toml")
             none = Dict{String,String}()

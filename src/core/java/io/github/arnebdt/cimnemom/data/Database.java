@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.data;
 
 import com.zaxxer.hikari.HikariDataSource;
+import io.github.arnebdt.cimnemom.settings.Range;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -24,6 +25,13 @@ public final class Database implements AutoCloseable {
      * @param timeout the time limit for one statement, or null for the default
      */
     public record Settings(String url, String user, String password, Integer pool, Duration timeout) {
+
+        /** @param service the start of the names of these settings */
+        // [impl->dsn~limit-settings~1]
+        public void examine(String service) {
+            Range.number(service + ".database.pool", pool, 1, Range.MANY);
+            Range.time(service + ".database.timeout", timeout, Range.SHORT, Range.DAY);
+        }
     }
 
     /** An action with a connection. */
@@ -78,6 +86,9 @@ public final class Database implements AutoCloseable {
      */
     // [impl->dsn~database-setting~2]
     public static Optional<Database> open(Settings settings, String schema) {
+        if (settings != null) {
+            settings.examine(schema);
+        }
         if (settings == null || settings.url() == null || settings.url().isBlank()) {
             throw new IllegalArgumentException("The setting database.url is missing. Use a JDBC address of PostgreSQL. "
                     + "For a test, \"" + MEMORY + "\" keeps the data only until the end of the process.");
@@ -92,9 +103,6 @@ public final class Database implements AutoCloseable {
         requireKnownTables(tables, schema);
         tables.migrate();
         var timeout = settings.timeout() == null ? TIMEOUT : settings.timeout();
-        if (timeout.toMillis() < 1) {
-            throw new IllegalArgumentException("The setting database.timeout must be longer than zero.");
-        }
         var source = new HikariDataSource();
         connect.forEach(source::addDataSourceProperty);
         source.addDataSourceProperty("options", "-c statement_timeout=" + timeout.toMillis());

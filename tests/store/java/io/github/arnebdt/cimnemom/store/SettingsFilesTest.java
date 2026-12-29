@@ -19,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(120)
 class SettingsFilesTest {
 
-    private static final String STARTED = "Started StoreApplication";
+    private static final String STARTED = "The limits of this service: ";
 
     @TempDir
     private Path directory;
@@ -41,23 +41,44 @@ class SettingsFilesTest {
         builder.environment().putAll(variables);
         var store = builder.start();
         try {
-            while (store.isAlive() && !Files.readString(log).contains(STARTED)) {
+            while (store.isAlive() && !Files.readString(log).lines().anyMatch(line -> line.contains(STARTED) && line.endsWith("."))) {
                 Thread.sleep(50);
             }
+            // The warnings come after the line with the limits.
+            Thread.sleep(200);
             return Files.readString(log);
         } finally {
             store.destroyForcibly().waitFor(20, TimeUnit.SECONDS);
         }
     }
 
-    /** The names of an application are in each line of the log. Thus this setting shows which source has priority. */
+    /** The log contains the effective values. Thus it also shows which source has priority. */
     @Test
     void theFileOfAServiceHasPriorityOverTheCommonFile() throws Exception {
-        assertThat(start(Map.of(), Map.of())).contains(STARTED).contains("[cimnemom-store]");
-        var common = "spring.application.name=common\nlogging.level.root=debug\n";
-        assertThat(start(Map.of("common.properties", common), Map.of())).contains(STARTED).contains("[common]").contains("DEBUG");
-        var files = Map.of("common.properties", common, "store.properties", "spring.application.name=own\n");
-        assertThat(start(files, Map.of())).contains(STARTED).contains("[own]").contains("DEBUG");
-        assertThat(start(files, Map.of("SPRING_APPLICATION_NAME", "variable"))).contains(STARTED).contains("[variable]").contains("DEBUG");
+        assertThat(start(Map.of(), Map.of())).contains(STARTED).contains("store.max-queries=32,").contains("access.max-body-size=1MB,").contains("java-memory=");
+        var common = "store.max-queries=33\naccess.max-body-size=2MB\n";
+        assertThat(start(Map.of("common.properties", common), Map.of())).contains(STARTED).contains("store.max-queries=33,").contains("access.max-body-size=2MB,");
+        var files = Map.of("common.properties", common, "store.properties", "store.max-queries=34\nstore.client-secret=unknown-to-all\n");
+        assertThat(start(files, Map.of())).contains(STARTED).contains("store.max-queries=34,").contains("access.max-body-size=2MB,").doesNotContain("unknown-to-all");
+        assertThat(start(files, Map.of("STORE_MAX_QUERIES", "35"))).contains(STARTED).contains("store.max-queries=35,").contains("access.max-body-size=2MB,");
+    }
+
+    // [utest->dsn~limit-settings~1]
+    @Test
+    void anIncorrectValueStopsTheStart() throws Exception {
+        assertThat(start(Map.of("store.properties", "store.max-queries=0\n"), Map.of())).doesNotContain(STARTED)
+                .contains("The setting store.max-queries has the value 0. It must be from 1 to 10000.");
+        // Tomcat would read this as "no limit".
+        assertThat(start(Map.of(), Map.of("SERVER_TOMCAT_MAX_SWALLOW_SIZE", "-1"))).doesNotContain(STARTED)
+                .contains("The setting server.tomcat.max-swallow-size has the value -1B. It must be from 1B to ");
+        assertThat(start(Map.of("store.properties", "server.servlet.session.timeout=-1\n"), Map.of())).doesNotContain(STARTED)
+                .contains("The setting server.servlet.session.timeout has the value -1s. It must be from 1s to 365d.");
+    }
+
+    // [utest->dsn~limit-settings~1]
+    @Test
+    void theLogTellsThatTwoSettingsDoNotAgree() throws Exception {
+        assertThat(start(Map.of("common.properties", "access.max-update-size=200MB\n"), Map.of())).contains(STARTED)
+                .contains("The setting server.tomcat.max-swallow-size is smaller than access.max-update-size.");
     }
 }

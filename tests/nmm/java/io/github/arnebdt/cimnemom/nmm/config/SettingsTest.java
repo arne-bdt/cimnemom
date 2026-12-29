@@ -38,4 +38,22 @@ class SettingsTest {
         assertThat(login.isEnabled()).isTrue();
         assertThat(bind("nmm.login", LoginSettings.class, Map.of()).isEnabled()).isFalse();
     }
+
+    // [utest->dsn~limit-settings~1]
+    @Test
+    void aLimitHasARange() {
+        var wrong = Map.ofEntries(Map.entry("nmm.max-import-size", "-1"), Map.entry("nmm.import-memory", "1000TB"), Map.entry("nmm.parallel-imports", "0"), Map.entry("nmm.max-queries", "0"),
+                Map.entry("nmm.store-timeout", "0s"), Map.entry("nmm.workflow-retention", "331d"), Map.entry("nmm.workflow-lease", "10ms"), Map.entry("nmm.max-calculations", "20000"));
+        wrong.forEach((name, value) -> assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of(name, value))).rootCause()
+                .hasMessageStartingWith("The setting " + name + " has the value ").hasMessageContaining("It must be from "));
+        assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of("nmm.workflow-retention", "331d"))).rootCause()
+                .hasMessage("The setting nmm.workflow-retention has the value 331d. It must be from 0s to 330d.");
+    }
+
+    // [utest->dsn~limit-settings~1]
+    @Test
+    void aCalculationHasMoreTimeThanTheStore() {
+        assertThat(bind("nmm", NmmSettings.class, Map.of()).disagreements()).isEmpty();
+        assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.calculation-timeout", "1m")).disagreements()).singleElement().asString().contains("nmm.store-timeout");
+    }
 }

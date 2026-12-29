@@ -70,6 +70,22 @@ Covers:
 
 Needs: impl, utest
 
+### Limits in the Settings
+`dsn~limit-settings~1`
+
+Status: approved
+
+The class `Range` examines each limit when a service reads its settings, before the service opens its port. The message tells the setting, the value and the permitted values. The ranges prevent a mistake, for example one zero too many. They also refuse a value that a library reads as "no limit": the web server reads a negative size in this way.
+
+Some settings must agree with each other. If they do not, the service starts, but writes a warning. An earlier version accepted these values, thus an installation with them must still start.
+
+After its start, a service writes its limits into one line of the log: numbers, times, sizes and switches. It omits all texts, because a text can be a password or an address. The module for Sparlectra writes its few limits in the same way.
+
+Covers:
+- `req~limit-settings~1`
+
+Needs: impl, utest
+
 ### Backup
 `dsn~backup~1`
 

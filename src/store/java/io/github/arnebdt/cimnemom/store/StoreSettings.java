@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.store;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.settings.Compared;
+import io.github.arnebdt.cimnemom.settings.Range;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -35,7 +37,25 @@ public record StoreSettings(
         @DefaultValue("32") int maxQueries,
         DataSize unsavedLimit,
         @DefaultValue("2m") Duration stopTimeout,
-        String clientSecret) {
+        String clientSecret) implements Compared {
+
+    private static final Duration LONGEST_RETENTION = Duration.ofDays(3650);
+
+    // [impl->dsn~limit-settings~1]
+    public StoreSettings {
+        Range.time("store.query-timeout", queryTimeout, Range.SHORT, Range.DAY);
+        Range.time("store.refresh-interval", refreshInterval, Range.SHORT, Range.DAY);
+        Range.time("store.snapshot-retention", snapshotRetention, Duration.ZERO, LONGEST_RETENTION);
+        Range.time("store.temporary-branch-timeout", temporaryBranchTimeout, Range.SHORT, LONGEST_RETENTION);
+        Range.number("store.max-queries", maxQueries, 1, Range.MANY);
+        unsavedLimit = unsavedLimit == null ? Range.partOfJavaMemory(4) : Range.size("store.unsaved-limit", unsavedLimit, Range.BYTE, Range.javaMemory());
+        Range.time("store.stop-timeout", stopTimeout, Duration.ZERO, Range.DAY);
+    }
+
+    @Override
+    public List<String> disagreements() {
+        return List.of();
+    }
 
     /**
      * The files for large graphs that are not in the memory of the server.
@@ -45,5 +65,8 @@ public record StoreSettings(
      * @param graphs    the starts of the names of these graphs
      */
     public record Files(Path directory, @DefaultValue("20GB") DataSize limit, @DefaultValue("cgmes:model:SV:") List<String> graphs) {
+        public Files {
+            Range.size("store.files.limit", limit, Range.BYTE, DataSize.ofTerabytes(1024));
+        }
     }
 }

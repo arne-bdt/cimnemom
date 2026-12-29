@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import io.github.arnebdt.cimnemom.settings.Range;
 import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -22,7 +23,11 @@ public record PowsyblSettings(
         @DefaultValue("2") int networks,
         String version) {
 
+    // [impl->dsn~limit-settings~1]
     public PowsyblSettings {
+        Range.time("powsybl.timeout", timeout, Range.SHORT, Range.DAY);
+        Range.number("powsybl.calculations", calculations, 0, Range.MANY);
+        Range.number("powsybl.networks", networks, 0, Range.MANY);
         calculations = calculations > 0 ? calculations : Math.max(2, Runtime.getRuntime().availableProcessors() / 3);
     }
 }

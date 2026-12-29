@@ -79,7 +79,7 @@ public class Datasets {
         this.logs = logs;
         this.clock = clock;
         this.settings = settings;
-        this.limit = new SaveLimit(settings.unsavedLimit() == null ? Runtime.getRuntime().maxMemory() / 4 : settings.unsavedLimit().toBytes());
+        this.limit = new SaveLimit(settings.unsavedLimit().toBytes());
     }
 
     /** The lock of one dataset, and the number of the threads that use it or wait for it. */

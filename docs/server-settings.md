@@ -30,104 +30,106 @@ Some values in `compose.yaml` are environment variables, for example the address
 
 Start the service again after a change. A star in a name below is `store` or `nmm`. The unit of a time is `ms`, `s`, `m`, `h` or `d`, and the unit of a size is `B`, `KB`, `MB`, `GB` or `TB`.
 
+A service does not start with a value that is not in the permitted range. The message contains the setting, the value and the range. No setting has a value for "no limit". At its start, each service writes its limits into the log, but no texts and thus no passwords. If two settings do not agree, the log contains a warning.
+
 ## Database
 
-| Setting | Service | Meaning | Default |
-|---|---|---|---|
-| `store.database.url` | store | The JDBC address of the database. `memory:` keeps no data. | none |
-| `nmm.database.url` | NMM | The JDBC address of the database. `memory:` keeps no data. | none |
-| `*.database.user` | store, NMM | The name of the user in the database | none |
-| `*.database.password` | store, NMM | The password of this user. Supply it as a file in `/run/secrets`. | none |
-| `*.database.pool` | store, NMM | The number of connections to the database at the same time | `10` |
-| `*.database.timeout` | store, NMM | The time limit for one statement in the database | `5m` |
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `store.database.url` | store | The JDBC address of the database. `memory:` keeps no data. | none |  |
+| `nmm.database.url` | NMM | The JDBC address of the database. `memory:` keeps no data. | none |  |
+| `*.database.user` | store, NMM | The name of the user in the database | none |  |
+| `*.database.password` | store, NMM | The password of this user. Supply it as a file in `/run/secrets`. | none |  |
+| `*.database.pool` | store, NMM | The number of connections to the database at the same time | `10` | 1 to 10000 |
+| `*.database.timeout` | store, NMM | The time limit for one statement in the database | `5m` | 1ms to 1d |
 
 ## Store
 
-| Setting | Service | Meaning | Default |
-|---|---|---|---|
-| `store.query-timeout` | store | The time limit for a query, an update or a validation | `60s` |
-| `store.max-queries` | store | The number of queries, updates and validations [at the same time](design/operation.md#queries-at-the-same-time) | `32` |
-| `store.client-secret` | store | The secret that the NMM service also has in `nmm.store-secret`. Without it, the store [accepts all requests](design/operation.md#key-of-the-store). | none, but `compose.yaml` uses the password of the database |
-| `store.refresh-interval` | store | The time between two searches for new commits of a different store with the same database | `1s` |
-| `store.vocabulary` | store | The start of the names of the graphs with schemas, for the search for [unknown names in a query](design/validation.md) | `cgmes:schema:` |
-| `store.snapshot-retention` | store | The time after which the store can delete an old snapshot | `7d` |
-| `store.temporary-branch-timeout` | store | The time without use after which the store discards a temporary branch | `24h` |
-| `store.files.directory` | store | A directory for large graphs that are not in the memory of the store. Each store needs its own directory. The data in it is a copy of the data in the database, thus protect it equally. | all graphs in memory, but `compose.yaml` sets it |
-| `store.files.limit` | store | The maximum size of this directory. One SV graph with 180,000 triples needs approximately 8 MB. | `20GB` |
-| `store.files.graphs` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |
-| `store.unsaved-limit` | store | The memory for the imports that the store [saves in the background](design/versions.md#save-in-the-background) | a quarter of the Java memory |
-| `store.stop-timeout` | store | The time to save these imports before a stop. In Docker Compose, set `STORE_STOP_TIMEOUT` in the file `.env`, because the container needs a longer limit for its stop. | `2m` |
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `store.query-timeout` | store | The time limit for a query, an update or a validation | `60s` | 1ms to 1d |
+| `store.max-queries` | store | The number of queries, updates and validations [at the same time](design/operation.md#queries-at-the-same-time) | `32` | 1 to 10000 |
+| `store.client-secret` | store | The secret that the NMM service also has in `nmm.store-secret`. Without it, the store [accepts all requests](design/operation.md#key-of-the-store). | none, but `compose.yaml` uses the password of the database |  |
+| `store.refresh-interval` | store | The time between two searches for new commits of a different store with the same database | `1s` | 1ms to 1d |
+| `store.vocabulary` | store | The start of the names of the graphs with schemas, for the search for [unknown names in a query](design/validation.md) | `cgmes:schema:` |  |
+| `store.snapshot-retention` | store | The time after which the store can delete an old snapshot | `7d` | 0 to 3650d |
+| `store.temporary-branch-timeout` | store | The time without use after which the store discards a temporary branch | `24h` | 1ms to 3650d |
+| `store.files.directory` | store | A directory for large graphs that are not in the memory of the store. Each store needs its own directory. The data in it is a copy of the data in the database, thus protect it equally. | all graphs in memory, but `compose.yaml` sets it |  |
+| `store.files.limit` | store | The maximum size of this directory. One SV graph with 180,000 triples needs approximately 8 MB. | `20GB` | 1B to 1024TB |
+| `store.files.graphs` | store | The starts of the names of the graphs in this directory | `cgmes:model:SV:` |  |
+| `store.unsaved-limit` | store | The memory for the imports that the store [saves in the background](design/versions.md#save-in-the-background) | a quarter of the Java memory | 1B to the Java memory |
+| `store.stop-timeout` | store | The time to save these imports before a stop. In Docker Compose, set `STORE_STOP_TIMEOUT` in the file `.env`, because the container needs a longer limit for its stop. | `2m` | 0 to 1d |
 
 ## NMM service
 
-| Setting | Service | Meaning | Default |
-|---|---|---|---|
-| `nmm.store-url` | NMM | The address of the store | `http://localhost:8081` |
-| `nmm.store-secret` | NMM | The same secret as in `store.client-secret` | none, but `compose.yaml` uses the password of the database |
-| `nmm.store-timeout` | NMM | The time limit for an answer of the store. It must be longer than `store.query-timeout`. | `5m` |
-| `nmm.event-interval` | NMM | The time between two searches for [changes of a context](design/contexts.md#messages-about-changes) | `1s` |
-| `nmm.project-interval` | NMM | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` |
-| `nmm.schemas-directory` | NMM | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |
-| `nmm.map-directory` | NMM | A directory with the file `map.pmtiles` for the [background of the map](operator-guide.md#add-a-background-for-the-map) | no background |
-| `nmm.result-profiles` | NMM | The short names of the profiles that contain results of calculations. The service finds [if a TP is an input](operator-guide.md#grids-without-connectivity-nodes). | `TP,SV` |
-| `nmm.input-if.NAME` | NMM | For a profile `NAME` of the results: the [condition for data that is an input](design/contexts.md#role-of-a-topology) | one condition for `TP` |
-| `nmm.internal-profiles` | NMM | The short names of the [internal profiles](operator-guide.md#keep-internal-data-in-the-system), with a comma between them | none |
-| `nmm.solution-profile` | NMM | The short name of the profile with the result of a power flow | `SV` |
-| `nmm.max-import-size` | NMM | The [size limit](design/operation.md#limits-for-requests) for one import, one graph or one patch | `4GB` |
-| `nmm.import-memory` | NMM | The memory for the files that the service [reads at the same time](design/model-exchange.md#read-files-at-the-same-time), for all imports together | a quarter of the Java memory |
-| `nmm.parallel-imports` | NMM | The number of imports that read their files at the same time | `4` |
-| `nmm.max-queries` | NMM | The number of queries and validations of one user at the same time | `16` |
-| `nmm.max-calculations` | NMM | The number of open calculations of one user | `50` |
-| `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` |
-| `nmm.validation-threads` | NMM | The number of validations at the same time | `2` |
-| `nmm.workflow-threads` | NMM | The number of steps of [workflows](design/workflows.md) at the same time | `8` |
-| `nmm.workflow-lease` | NMM | A step starts again if its server gives no sign of life during this time | `30s` |
-| `nmm.workflow-retention` | NMM | The time after which the service deletes a run that ended | `90d` |
-| `nmm.max-workflow-runs` | NMM | The number of open runs of workflows of one user | `20` |
-| `nmm.modules.NAME` | NMM | The address of a [module for calculations](design/power-flow.md#interface-of-a-module). Replace `NAME` with the name of the module. | none, but `compose.yaml` adds PowSyBl |
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.store-url` | NMM | The address of the store | `http://localhost:8081` |  |
+| `nmm.store-secret` | NMM | The same secret as in `store.client-secret` | none, but `compose.yaml` uses the password of the database |  |
+| `nmm.store-timeout` | NMM | The time limit for an answer of the store. It must be longer than `store.query-timeout`. | `5m` | 1ms to 1d |
+| `nmm.event-interval` | NMM | The time between two searches for [changes of a context](design/contexts.md#messages-about-changes) | `1s` | 1ms to 1d |
+| `nmm.project-interval` | NMM | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` | 1ms to 1d |
+| `nmm.schemas-directory` | NMM | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |  |
+| `nmm.map-directory` | NMM | A directory with the file `map.pmtiles` for the [background of the map](operator-guide.md#add-a-background-for-the-map) | no background |  |
+| `nmm.result-profiles` | NMM | The short names of the profiles that contain results of calculations. The service finds [if a TP is an input](operator-guide.md#grids-without-connectivity-nodes). | `TP,SV` |  |
+| `nmm.input-if.NAME` | NMM | For a profile `NAME` of the results: the [condition for data that is an input](design/contexts.md#role-of-a-topology) | one condition for `TP` |  |
+| `nmm.internal-profiles` | NMM | The short names of the [internal profiles](operator-guide.md#keep-internal-data-in-the-system), with a comma between them | none |  |
+| `nmm.solution-profile` | NMM | The short name of the profile with the result of a power flow | `SV` |  |
+| `nmm.max-import-size` | NMM | The [size limit](design/operation.md#limits-for-requests) for one import, one graph or one patch | `4GB` | 1B to 1TB |
+| `nmm.import-memory` | NMM | The memory for the files that the service [reads at the same time](design/model-exchange.md#read-files-at-the-same-time), for all imports together | a quarter of the Java memory | 1B to the Java memory |
+| `nmm.parallel-imports` | NMM | The number of imports that read their files at the same time | `4` | 1 to 10000 |
+| `nmm.max-queries` | NMM | The number of queries and validations of one user at the same time | `16` | 1 to 10000 |
+| `nmm.max-calculations` | NMM | The number of open calculations of one user | `50` | 1 to 10000 |
+| `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` | 1ms to 30d |
+| `nmm.validation-threads` | NMM | The number of validations at the same time | `2` | 1 to 10000 |
+| `nmm.workflow-threads` | NMM | The number of steps of [workflows](design/workflows.md) at the same time | `8` | 1 to 10000 |
+| `nmm.workflow-lease` | NMM | A step starts again if its server gives no sign of life during this time | `30s` | 1s to 1d |
+| `nmm.workflow-retention` | NMM | The time after which the service deletes a run that ended | `90d` | 0 to 330d |
+| `nmm.max-workflow-runs` | NMM | The number of open runs of workflows of one user | `20` | 1 to 10000 |
+| `nmm.modules.NAME` | NMM | The address of a [module for calculations](design/power-flow.md#interface-of-a-module). Replace `NAME` with the name of the module. | none, but `compose.yaml` adds PowSyBl |  |
 
 ## Login
 
-| Setting | Service | Meaning | Default |
-|---|---|---|---|
-| `nmm.login.issuer` | NMM | The address of the login server and its realm. It starts the login. | no login |
-| `nmm.login.internal-issuer` | NMM | The same realm at an address that only the service uses | `nmm.login.issuer` |
-| `nmm.login.client-id` | NMM | The name of cimnemom in the login server | `cimnemom` |
-| `nmm.login.client-secret` | NMM | The password of cimnemom in the login server | none |
-| `nmm.login.protected-branches` | NMM | The branches that only a model manager can change | `main` |
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.login.issuer` | NMM | The address of the login server and its realm. It starts the login. | no login |  |
+| `nmm.login.internal-issuer` | NMM | The same realm at an address that only the service uses | `nmm.login.issuer` |  |
+| `nmm.login.client-id` | NMM | The name of cimnemom in the login server | `cimnemom` |  |
+| `nmm.login.client-secret` | NMM | The password of cimnemom in the login server | none |  |
+| `nmm.login.protected-branches` | NMM | The branches that only a model manager can change | `main` |  |
 
 ## Requests and web server
 
-| Setting | Service | Meaning | Default |
-|---|---|---|---|
-| `access.max-body-size` | store, NMM, PowSyBl | The size limit for a query, for shapes and for JSON. Use the same value for all services. | `1MB` |
-| `access.max-update-size` | store, NMM, PowSyBl | The size limit for an update, a revert, and the update of a project. Use the same value for all services. | `64MB` |
-| `access.query-origins` | store, NMM, PowSyBl | The web sites that can send queries from a browser | the book |
-| `access.allowed-hosts` | store, NMM, PowSyBl | More host names for the service | none |
-| `security-log.syslog` | store, NMM, PowSyBl | The host and the port of a syslog server for the [security log](operator-guide.md#read-the-security-log). In `compose.yaml`, only the NMM service gets the variable. | only the standard output |
-| `server.port` | store, NMM, PowSyBl | The port of the service | `8081` store, `8080` NMM, `8082` PowSyBl |
-| `server.servlet.session.timeout` | NMM | The time without activity after which a session ends | `30m` |
-| `server.max-http-request-header-size` | store, NMM, PowSyBl | The size limit for the header of a request. The keys of the NMM service are in the header for the store. | `256KB` store, `64KB` NMM, `8KB` PowSyBl |
-| `server.tomcat.max-http-response-header-size` | store, NMM, PowSyBl | The size limit for the header of an answer | `64KB` store and NMM, `8KB` PowSyBl |
-| `server.tomcat.max-http-form-post-size` | store, NMM, PowSyBl | The size limit for a form | `access.max-update-size` in the store and the NMM service, `2MB` PowSyBl |
-| `server.tomcat.max-swallow-size` | store, NMM, PowSyBl | The size that the service still reads after it rejected a request. Thus the client can read the message. It must not be smaller than `access.max-update-size`. | `100MB` store and NMM, `2MB` PowSyBl |
-| `server.tomcat.max-parameter-count` | store, NMM, PowSyBl | The number of parameters in an address or a form | `10000` store and NMM, `1000` PowSyBl |
-| `spring.lifecycle.timeout-per-shutdown-phase` | store, NMM, PowSyBl | The time for the open requests before a stop | `30s` |
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `access.max-body-size` | store, NMM, PowSyBl | The size limit for a query, for shapes and for JSON. Use the same value for all services. | `1MB` | 1B to 2147483647B |
+| `access.max-update-size` | store, NMM, PowSyBl | The size limit for an update, a revert, and the update of a project. Use the same value for all services. | `64MB` | 1B to 2147483647B |
+| `access.query-origins` | store, NMM, PowSyBl | The web sites that can send queries from a browser | the book |  |
+| `access.allowed-hosts` | store, NMM, PowSyBl | More host names for the service | none |  |
+| `security-log.syslog` | store, NMM, PowSyBl | The host and the port of a syslog server for the [security log](operator-guide.md#read-the-security-log). In `compose.yaml`, only the NMM service gets the variable. | only the standard output |  |
+| `server.port` | store, NMM, PowSyBl | The port of the service | `8081` store, `8080` NMM, `8082` PowSyBl |  |
+| `server.servlet.session.timeout` | NMM | The time without activity after which a session ends | `30m` | 1s to 365d |
+| `server.max-http-request-header-size` | store, NMM, PowSyBl | The size limit for the header of a request. The keys of the NMM service are in the header for the store. | `256KB` store, `64KB` NMM, `8KB` PowSyBl | 1B to 2147483647B |
+| `server.tomcat.max-http-response-header-size` | store, NMM, PowSyBl | The size limit for the header of an answer | `64KB` store and NMM, `8KB` PowSyBl | 1B to 2147483647B |
+| `server.tomcat.max-http-form-post-size` | store, NMM, PowSyBl | The size limit for a form | `access.max-update-size` in the store and the NMM service, `2MB` PowSyBl | 1B to 2147483647B |
+| `server.tomcat.max-swallow-size` | store, NMM, PowSyBl | The size that the service still reads after it rejected a request. Thus the client can read the message. It must not be smaller than `access.max-update-size`. | `100MB` store and NMM, `2MB` PowSyBl | 1B to 2147483647B |
+| `server.tomcat.max-parameter-count` | store, NMM, PowSyBl | The number of parameters in an address or a form | `10000` store and NMM, `1000` PowSyBl | 1 to 2147483647 |
+| `spring.lifecycle.timeout-per-shutdown-phase` | store, NMM, PowSyBl | The time for the open requests before a stop | `30s` | 1ms to 1d |
 
 ## Module PowSyBl
 
-| Setting | Service | Meaning | Default |
-|---|---|---|---|
-| `powsybl.nmm-url` | PowSyBl | The address of the NMM service | `http://localhost:8080` |
-| `powsybl.timeout` | PowSyBl | The time limit for an answer of the NMM service | `5m` |
-| `powsybl.calculations` | PowSyBl | The number of power flows at the same time. It is also the number of threads for outages and for the free capacity. Each thread needs its own model of the grid in memory. The module makes one such report at a time, together with the power flows. `0` selects the default. | a third of the processors, but not less than 2 |
-| `powsybl.networks` | PowSyBl | The number of networks that stay in memory for the next calculation | `2` |
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `powsybl.nmm-url` | PowSyBl | The address of the NMM service | `http://localhost:8080` |  |
+| `powsybl.timeout` | PowSyBl | The time limit for an answer of the NMM service | `5m` | 1ms to 1d |
+| `powsybl.calculations` | PowSyBl | The number of power flows at the same time. It is also the number of threads for outages and for the free capacity. Each thread needs its own model of the grid in memory. The module makes one such report at a time, together with the power flows. `0` selects the default. | a third of the processors, but not less than 2 | 0 to 10000 |
+| `powsybl.networks` | PowSyBl | The number of networks that stay in memory for the next calculation | `2` | 0 to 10000 |
 
 ## Module Sparlectra
 
-| Setting | Service | Meaning | Default |
-|---|---|---|---|
-| `sparlectra.nmm-url` | Sparlectra | The address of the NMM service | `http://localhost:8080`, but `compose.sparlectra.yaml` sets it |
-| `sparlectra.timeout` | Sparlectra | The time limit in seconds for an answer of the NMM service | `300` |
-| `sparlectra.calculations` | Sparlectra | The number of power flows at the same time, and of threads for outages. `0` selects the default. | a third of the threads of Julia, but not less than 2 |
-| `sparlectra.port` | Sparlectra | The port of the module | `8083` |
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `sparlectra.nmm-url` | Sparlectra | The address of the NMM service | `http://localhost:8080`, but `compose.sparlectra.yaml` sets it |  |
+| `sparlectra.timeout` | Sparlectra | The time limit in seconds for an answer of the NMM service | `300` | 1 to 86400 |
+| `sparlectra.calculations` | Sparlectra | The number of power flows at the same time, and of threads for outages. `0` selects the default. | a third of the threads of Julia, but not less than 2 | 0 to 10000 |
+| `sparlectra.port` | Sparlectra | The port of the module | `8083` | 0 to 65535 |

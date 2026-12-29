@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.config;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.settings.Compared;
+import io.github.arnebdt.cimnemom.settings.Range;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -63,17 +65,28 @@ public record NmmSettings(
         @DefaultValue("20") int maxWorkflowRuns,
         String storeSecret,
         DataSize importMemory,
-        @DefaultValue("4") int parallelImports) {
+        @DefaultValue("4") int parallelImports) implements Compared {
+
+    /** The store forgets the names of the changes after one year. A run must not search for them later. */
+    private static final Duration LONGEST_RETENTION = Duration.ofDays(330);
 
     // [impl->dsn~internal-profiles~1]
+    // [impl->dsn~limit-settings~1]
     public NmmSettings {
-        if (workflowThreads < 1 || maxWorkflowRuns < 1 || workflowLease.compareTo(Duration.ofSeconds(1)) < 0) {
-            throw new IllegalArgumentException("The settings nmm.workflow-threads and nmm.max-workflow-runs must be 1 or more, and nmm.workflow-lease must be 1 second or more.");
-        }
-        // The store forgets the names of the changes after one year. A run must not search for them later.
-        if (workflowRetention.isNegative() || workflowRetention.compareTo(Duration.ofDays(330)) > 0) {
-            throw new IllegalArgumentException("The setting nmm.workflow-retention must be 330 days or less.");
-        }
+        Range.time("nmm.store-timeout", storeTimeout, Range.SHORT, Range.DAY);
+        Range.number("nmm.validation-threads", validationThreads, 1, Range.MANY);
+        Range.size("nmm.max-import-size", maxImportSize, Range.BYTE, DataSize.ofTerabytes(1));
+        Range.time("nmm.event-interval", eventInterval, Range.SHORT, Range.DAY);
+        Range.time("nmm.project-interval", projectInterval, Range.SHORT, Range.DAY);
+        Range.time("nmm.calculation-timeout", calculationTimeout, Range.SHORT, Duration.ofDays(30));
+        Range.number("nmm.max-calculations", maxCalculations, 1, Range.MANY);
+        Range.number("nmm.max-queries", maxQueries, 1, Range.MANY);
+        Range.number("nmm.workflow-threads", workflowThreads, 1, Range.MANY);
+        Range.time("nmm.workflow-lease", workflowLease, Duration.ofSeconds(1), Range.DAY);
+        Range.time("nmm.workflow-retention", workflowRetention, Duration.ZERO, LONGEST_RETENTION);
+        Range.number("nmm.max-workflow-runs", maxWorkflowRuns, 1, Range.MANY);
+        importMemory = importMemory == null ? Range.partOfJavaMemory(4) : Range.size("nmm.import-memory", importMemory, Range.BYTE, Range.javaMemory());
+        Range.number("nmm.parallel-imports", parallelImports, 1, Range.MANY);
         internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
         for (var name : internalProfiles) {
             // A star or an address would protect nothing, and nobody would see it.
@@ -81,6 +94,12 @@ public record NmmSettings(
                 throw new IllegalArgumentException("The setting nmm.internal-profiles must contain short names of profiles, and not " + name);
             }
         }
+    }
+
+    @Override
+    public List<String> disagreements() {
+        return calculationTimeout.compareTo(storeTimeout) >= 0 ? List.of()
+                : List.of("The setting nmm.calculation-timeout is shorter than nmm.store-timeout. Then a calculation can fail while the store still answers.");
     }
 
     /**
