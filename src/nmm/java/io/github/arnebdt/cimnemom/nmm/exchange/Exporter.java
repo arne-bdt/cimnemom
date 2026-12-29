@@ -207,7 +207,7 @@ class Exporter {
      * A temporary branch can disappear with its commits, for example when the store stops. The register then still contains its models. An unsaved
      * import can also disappear.
      */
-    // [impl->dsn~import-saving~1]
+    // [impl->dsn~import-saving~2]
     private boolean exists(String dataset, Register.Entry entry) {
         return !imports.isUnsaved(entry.revision()) && store.contains(dataset, entry.revision(), entry.revision());
     }

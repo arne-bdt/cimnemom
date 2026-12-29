@@ -43,13 +43,13 @@ public final class Database implements AutoCloseable {
         }
 
         /**
-         * The database does not answer, or it has no free space or connections. This is not an error of the data, thus the same action can succeed
-         * later.
+         * The database does not accept the values: they are incorrect (class 22), they do not agree with a rule of a table (23), or they are too large
+         * (54). All other errors come from the state of the database. Then the same action can succeed later.
          */
-        // [impl->dsn~background-saving~1]
-        public boolean isUnavailable() {
+        // [impl->dsn~background-saving~2]
+        public boolean isAboutData() {
             var state = ((SQLException) getCause()).getSQLState();
-            return state == null || state.startsWith("08") || state.startsWith("53") || state.startsWith("57P");
+            return state != null && (state.startsWith("22") || state.startsWith("23") || state.startsWith("54"));
         }
 
         /** The other process was faster, or the name exists. */

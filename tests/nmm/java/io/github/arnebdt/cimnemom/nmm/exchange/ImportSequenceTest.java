@@ -331,6 +331,68 @@ class ImportSequenceTest {
                 new Item(id(2), first.profile(), START.plusSeconds(7200), two, first.id(), first.content())));
     }
 
+    private static List<List<Integer>> sequences(int count) {
+        if (count == 0) {
+            return List.of(List.of());
+        }
+        var result = new ArrayList<List<Integer>>();
+        for (var others : sequences(count - 1)) {
+            for (int i = 0; i < count; i++) {
+                var sequence = new ArrayList<>(others);
+                sequence.add(i, count - 1);
+                result.add(sequence);
+            }
+        }
+        return result;
+    }
+
+    /** Only the links tell the sequence, because all models have the same time, version and time of creation. The third model does not name the first one. */
+    // [utest->dsn~model-import~3]
+    @Test
+    void theLinksDecideWhichModelIsTheNewest() {
+        for (boolean isDifference : new boolean[] {true, false}) {
+            for (boolean hasVersion : new boolean[] {true, false}) {
+                var texts = new ArrayList<String>();
+                var content = new Content(Map.of(0, "a"));
+                for (int i = 0; i < 4; i++) {
+                    var before = content;
+                    content = new Content(before);
+                    content.put(i + 1, "n" + i);
+                    var item = new Item(id(i), "SteadyStateHypothesis", START, content, i == 0 || !isDifference ? null : id(i - 1), before);
+                    var text = isDifference || i == 0 ? item.text() : item.text().replace("</md:FullModel>", "<md:Model.Supersedes rdf:resource=\"" + id(i - 1) + "\"/></md:FullModel>");
+                    texts.add(hasVersion ? text : text.replace("<md:Model.version>1</md:Model.version>", ""));
+                }
+                for (var sequence : sequences(4)) {
+                    var target = new Target();
+                    var plan = target.load(sequence.stream().map(texts::get).toList());
+                    assertThat(target.contents().values()).as("%s %s %s", isDifference, hasVersion, sequence).singleElement().satisfies(all -> assertThat(all).hasSize(10));
+                    assertThat(plan.beside()).hasSize(3);
+                    // The register contains one of the models already.
+                    var second = new Target();
+                    second.load(List.of(texts.getFirst()));
+                    second.load(sequence.stream().map(texts::get).toList());
+                    assertThat(second.contents()).isEqualTo(target.contents());
+                }
+            }
+        }
+    }
+
+    /** The sender made the full models with an error: they supersede each other. The version then decides. */
+    // [utest->dsn~model-import~3]
+    @Test
+    void aCircleOfFullModelsHasAResult() {
+        var texts = new ArrayList<String>();
+        for (int i = 0; i < 2; i++) {
+            texts.add(new Item(id(i), "SteadyStateHypothesis", START, new Content(Map.of(0, "n" + i)), null, null).text().replace("version>1<", "version>" + (2 - i) + "<")
+                    .replace("</md:FullModel>", "<md:Model.Supersedes rdf:resource=\"" + id(1 - i) + "\"/></md:FullModel>"));
+        }
+        for (var sequence : sequences(2)) {
+            var target = new Target();
+            target.load(sequence.stream().map(texts::get).toList());
+            assertThat(target.contents().values().iterator().next()).anyMatch(triple -> triple.getObject().toString().contains("n0"));
+        }
+    }
+
     // [utest->dsn~import-differences~1]
     @Test
     void eachStepOfAChainIsTestedAgainstTheStateBeforeIt() {

@@ -332,7 +332,7 @@ docker stats --no-stream
 |---|---|---|
 | A service is not ready | `readiness`, or `docker compose ps` | Read the log with `docker compose logs`. Frequently, the database does not answer |
 | Memory of the store | `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with the id `G1 Old Gen`. With less than 2 GB for the container, the id is `Tenured Gen`. | If it stays above 70 % for some hours, [unload data](#delete-data-that-you-do-not-need) or give more memory |
-| Imports that the database does not contain | `cimnemom_commits_unsaved` and `cimnemom_commits_unsaved_age_seconds` of the store | If the age is more than some minutes, the database does not answer or its disk is full. A restart of the store then deletes these imports |
+| Imports that the database does not contain | `cimnemom_commits_unsaved` and `cimnemom_commits_unsaved_age_seconds` of the store | If the age is more than some minutes, the database does not answer, its disk is full, or it accepts no changes. A restart of the store then deletes these imports |
 | Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
 | Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
 | Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |

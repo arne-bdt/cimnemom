@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,7 +18,7 @@ import java.util.UUID;
  * The rows of the exchange log for the imports that the store saves in the background. Each action also changes the entries of these imports in the
  * register, in the same transaction.
  */
-// [impl->dsn~import-saving~1]
+// [impl->dsn~import-saving~2]
 // [impl->dsn~exchange-log~4]
 public interface SavingLog {
 
@@ -30,8 +31,23 @@ public interface SavingLog {
     record Saving(String dataset, String branch, UUID before, UUID commit, String author, String description) {
     }
 
-    /** Write the row and the entries before the commit. After an exception, the row possibly exists, because a connection can break after the transaction. */
-    void start(Saving saving, List<String> models, List<Register.Entry> entries);
+    /** A different import wrote the entry of a model after the calculation of this one. Nothing changed. */
+    final class KnownModelException extends RuntimeException {
+        private KnownModelException() {
+            super("A different import contains the same model.", null, false, false);
+        }
+    }
+
+    /**
+     * Write the row and the entries before the commit. After an exception, the row possibly exists, because a connection can break after the transaction.
+     *
+     * @param detail a text for the row, or null. It stays after the save.
+     * @throws KnownModelException if the register contains one of the models. The entry of an unsaved import can disappear, thus this import needs its own one.
+     */
+    void start(Saving saving, String detail, List<String> models, List<Register.Entry> entries);
+
+    /** Write the entries of a saved commit. They replace the entries of unsaved imports, because these can disappear. */
+    void add(String dataset, List<Register.Entry> entries);
 
     /** Delete the row and the entries. The commit never existed. */
     void cancel(Saving saving);
@@ -50,8 +66,8 @@ public interface SavingLog {
     /** The import that made a commit. */
     Optional<ExchangeLog.Entry> find(String dataset, UUID commit);
 
-    private static ExchangeLog.Entry row(Saving saving, List<String> models) {
-        return new ExchangeLog.Entry(0, Instant.now().truncatedTo(ChronoUnit.MILLIS), ExchangeLog.Type.IMPORT, ExchangeLog.Result.SAVING, saving.author(), saving.commit(), models, null, null);
+    private static ExchangeLog.Entry row(Saving saving, String detail, List<String> models) {
+        return new ExchangeLog.Entry(0, Instant.now().truncatedTo(ChronoUnit.MILLIS), ExchangeLog.Type.IMPORT, ExchangeLog.Result.SAVING, saving.author(), saving.commit(), models, detail, null);
     }
 
     private static ExchangeLog.Result result(String problem) {
@@ -62,19 +78,29 @@ public interface SavingLog {
     final class Memory implements SavingLog {
 
         private final ExchangeLog.Memory log;
-        private final Register register;
+        private final Register.Memory register;
         private final Map<UUID, Saving> open = new LinkedHashMap<>();
 
-        public Memory(ExchangeLog.Memory log, Register register) {
+        public Memory(ExchangeLog.Memory log, Register.Memory register) {
             this.log = log;
             this.register = register;
         }
 
         @Override
-        public synchronized void start(Saving saving, List<String> models, List<Register.Entry> entries) {
-            log.insert(saving.dataset(), row(saving, models));
+        public synchronized void start(Saving saving, String detail, List<String> models, List<Register.Entry> entries) {
+            if (!register.models(saving.dataset(), entries.stream().map(Register.Entry::model).toList()).isEmpty()) {
+                throw new KnownModelException();
+            }
+            log.insert(saving.dataset(), row(saving, detail, models));
             open.put(saving.commit(), saving);
             register.add(saving.dataset(), entries);
+        }
+
+        @Override
+        public synchronized void add(String dataset, List<Register.Entry> entries) {
+            register.removeModels(dataset, register.models(dataset, entries.stream().map(Register.Entry::model).toList()).values().stream()
+                    .filter(known -> open.containsKey(known.revision())).map(Register.Entry::model).toList());
+            register.add(dataset, entries);
         }
 
         @Override
@@ -94,7 +120,7 @@ public interface SavingLog {
                 return row != null && row.entry().result() == result;
             }
             var old = row.entry();
-            log.replace(row, new ExchangeLog.Entry(old.id(), old.time(), old.type(), result, old.author(), old.commit(), old.models(), problem, null));
+            log.replace(row, new ExchangeLog.Entry(old.id(), old.time(), old.type(), result, old.author(), old.commit(), old.models(), problem == null ? old.detail() : problem, null));
             if (problem != null) {
                 register.delete(saving.dataset(), List.of(saving.commit()));
             }
@@ -116,16 +142,36 @@ public interface SavingLog {
     record Postgres(Database database) implements SavingLog {
 
         @Override
-        public void start(Saving saving, List<String> models, List<Register.Entry> entries) {
+        public void start(Saving saving, String detail, List<String> models, List<Register.Entry> entries) {
             database.write(connection -> {
-                Register.Postgres.insert(connection, saving.dataset(), entries);
-                return insert(connection, saving, row(saving, models));
+                if (Register.Postgres.insert(connection, saving.dataset(), entries) < entries.size()) {
+                    throw new KnownModelException();
+                }
+                return insert(connection, saving, row(saving, detail, models));
+            });
+        }
+
+        @Override
+        public void add(String dataset, List<Register.Entry> entries) {
+            database.write(connection -> {
+                int added = Register.Postgres.insert(connection, dataset, entries);
+                if (added == entries.size()) {
+                    return added;
+                }
+                // The first statement waited for the other transactions, thus this one sees their rows.
+                try (var statement = connection.prepareStatement("DELETE FROM model WHERE dataset = ? AND model = ANY(?) AND revision IN "
+                        + "(SELECT commit FROM exchange WHERE type = 'IMPORT' AND result = 'SAVING')")) {
+                    statement.setString(1, dataset.toLowerCase(Locale.ROOT));
+                    statement.setArray(2, connection.createArrayOf("text", entries.stream().map(Register.Entry::model).toArray()));
+                    statement.executeUpdate();
+                }
+                return Register.Postgres.insert(connection, dataset, entries);
             });
         }
 
         private static int insert(Connection connection, Saving saving, ExchangeLog.Entry row) throws SQLException {
-            try (var statement = connection.prepareStatement("INSERT INTO exchange (dataset, time, type, result, author, commit, models, branch, before_commit, description) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+            try (var statement = connection.prepareStatement("INSERT INTO exchange (dataset, time, type, result, author, commit, models, branch, before_commit, description, detail) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
                 statement.setString(1, saving.dataset());
                 statement.setObject(2, row.time().atOffset(ZoneOffset.UTC));
                 statement.setString(3, row.type().name());
@@ -136,6 +182,7 @@ public interface SavingLog {
                 statement.setString(8, saving.branch());
                 statement.setObject(9, saving.before());
                 statement.setString(10, ExchangeLog.Postgres.text(saving.description()));
+                statement.setString(11, ExchangeLog.Postgres.text(row.detail()));
                 return statement.executeUpdate();
             }
         }
@@ -153,7 +200,7 @@ public interface SavingLog {
         @Override
         public boolean end(Saving saving, String problem) {
             return database.write(connection -> {
-                try (var statement = connection.prepareStatement("UPDATE exchange SET result = ?, detail = ? WHERE type = 'IMPORT' AND commit = ? AND result = 'SAVING'")) {
+                try (var statement = connection.prepareStatement("UPDATE exchange SET result = ?, detail = coalesce(?, detail) WHERE type = 'IMPORT' AND commit = ? AND result = 'SAVING'")) {
                     statement.setString(1, result(problem).name());
                     statement.setString(2, ExchangeLog.Postgres.text(problem));
                     statement.setObject(3, saving.commit());

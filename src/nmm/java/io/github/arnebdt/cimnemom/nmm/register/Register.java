@@ -113,6 +113,10 @@ public interface Register {
             dataset(dataset).values().removeIf(entry -> commits.contains(entry.revision()));
         }
 
+        synchronized void removeModels(String dataset, Collection<String> models) {
+            dataset(dataset).keySet().removeAll(models);
+        }
+
         private Map<String, Entry> dataset(String name) {
             return datasets.computeIfAbsent(name.toLowerCase(Locale.ROOT), key -> new LinkedHashMap<>());
         }

@@ -40,7 +40,7 @@ class ModelLinksTest {
     private static VersionException problem(ModelLinks links, int files) {
         var problems = new FileProblems();
         links.report(problems);
-        return catchThrowableOfType(VersionException.class, () -> problems.check(files, NAMES));
+        return catchThrowableOfType(VersionException.class, () -> problems.check(files, "file", NAMES));
     }
 
     // [utest->dsn~import-links~1]
@@ -62,7 +62,7 @@ class ModelLinksTest {
     }
 
     // [utest->dsn~import-links~1]
-    // [utest->dsn~import-problems~1]
+    // [utest->dsn~import-problems~2]
     @Test
     void anUnknownModelIsOneProblemWithTheNumberOfTheOthers() {
         var error = problem(links(difference("c", "b"), difference("b", "x"), difference("d", "c"), full("a")), 4);

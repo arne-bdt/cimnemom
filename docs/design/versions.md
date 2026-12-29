@@ -418,11 +418,13 @@ Covers:
 Needs: impl, utest
 
 ### Save in the Background
-`dsn~background-saving~1`
+`dsn~background-saving~2`
 
 Status: approved
 
 The decision is in [ADR 33](../adr/0033-save-imports-in-the-background.md). `POST /{dataset}/version/commits` accepts the parameter `save=background` for a new commit on a usual branch. The store makes the commit visible in its memory, puts it at the end of a queue, and answers with the status 202. It does not apply the parameter to a temporary branch or to a commit `beside` a branch.
+
+Before the commit becomes visible, the store examines all new values: the characters of each IRI, the language tags and the datatypes. An incorrect value gives the status 400, as without the parameter. This examination does not hold the lock of the dataset. Without it, the save would find the value later, and would then discard this commit and also the later imports of other users.
 
 Each dataset has one queue. A thread takes the first commit, encodes its graphs, reads them again and compares them. Then it writes the event and all contents in one transaction. Thus the database never contains a part of a commit. The encoding uses a maximum of half of the processors. The thread does not hold the lock of the dataset during this work.
 
@@ -432,7 +434,7 @@ Each dataset has one queue. A thread takes the first commit, encodes its graphs,
 |---|---|
 | Read any version, also the unsaved commit | Immediately |
 | A new commit with `save=background` | It can start from an unsaved commit, and goes to the end of the queue |
-| Commit without the parameter, merge into a usual branch, new branch or tag, deletion of a branch, graph copies | It waits until the queue is empty. Then it operates as usual |
+| Commit without the parameter on a usual branch or `beside` it, merge into a usual branch, new branch or tag, deletion of a branch, graph copies | It waits until the queue is empty. Then it operates as usual |
 | New temporary branch from an unsaved commit, or any commit in a temporary branch with an unsaved parent, for example a merge | It waits until this commit is saved |
 | Other changes in a temporary branch | Immediately |
 | Unload a branch | It waits until the queue is empty |
@@ -442,7 +444,12 @@ Thus only a commit with `save=background` can have an unsaved parent. While a re
 
 **Limit.** The unsaved commits of all datasets need a maximum of one quarter of the Java memory. The store estimates 160 bytes for each statement. If the queue is full, a new commit waits for space. It does not hold the lock of the dataset during this wait, because the end of a save needs this lock. The setting is `store.unsaved-limit`. A larger commit is possible if the queue is empty.
 
-**The database does not answer.** This includes a lost connection and a full disk. The store tries again after 1 second, then after longer times up to 30 seconds. It does not stop to try. If the connection broke during a transaction, the store first reads the events. Thus it finds a commit that the database accepted. After all other errors, the store makes a maximum of five attempts. Without this limit, one incorrect commit would stop all edits of the dataset until a restart.
+**The database cannot save data now.** This includes a lost connection, a full disk, a read-only server during a failover, a time limit and a deadlock. The store tries again after 1 second, then after longer times up to 30 seconds. It does not stop to try. If the connection broke during a transaction, the store first reads the events. Thus it finds a commit that the database accepted. Two types of errors have a limit of five attempts:
+
+- The database rejects the values. These are the SQL state classes 22, 23 and 54.
+- The error does not come from the database.
+
+Without this limit, one incorrect commit would stop all edits of the dataset until a restart.
 
 **Different servers.** The store compares each event that it reads with its queue. An event on a different branch only changes the number of the next event. If the event changes or deletes the branch of an unsaved commit, the store discards this commit. Without this test, the next save would move the branch away from the commit of the other server.
 
@@ -454,7 +461,7 @@ Thus only a commit with `save=background` can have an unsaved parent. While a re
 
 The store then discards this commit and all unsaved commits that start from it. The branch points to its last saved commit again, also for the parameter `asOf`.
 
-**Stop.** At a normal stop, the store accepts no new requests and saves the queue. The limit is two minutes, with the setting `store.stop-timeout`. The container needs a longer limit for its own stop. If the store stops earlier, the unsaved commits disappear, and the log names them.
+**Stop.** At a normal stop, the store accepts no new requests and saves the queue. The limit is two minutes, with the setting `store.stop-timeout`. The container needs a longer limit for its own stop. This limit also applies if the database does not answer. All datasets use the time together. If the store stops earlier, the unsaved commits disappear, and the log names them.
 
 Other servers see a commit only after the save.
 

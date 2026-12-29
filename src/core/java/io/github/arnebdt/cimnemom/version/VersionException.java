@@ -36,7 +36,7 @@ public class VersionException extends RuntimeException {
      * @param file  the name of the file, or null
      * @param model the identifier of its model, or null
      */
-    // [impl->dsn~import-problems~1]
+    // [impl->dsn~import-problems~2]
     public record FileProblem(String file, String model, Code code, String message) {
     }
 
@@ -68,13 +68,14 @@ public class VersionException extends RuntimeException {
     /**
      * The same error, with the problems of all files. This is the first one of them.
      *
-     * @param files the number of files in the request
+     * @param number the number of files or models in the request
+     * @param type   what the number counts: "file" or "model"
      */
-    // [impl->dsn~import-problems~1]
-    public VersionException withProblems(int files, List<FileProblem> all) {
+    // [impl->dsn~import-problems~2]
+    public VersionException withProblems(int number, String type, List<FileProblem> all) {
         var first = all.getFirst();
         var name = first.file() != null ? first.file() : first.model();
-        return new VersionException(code, all.size() + " of " + files + (all.size() == 1 ? " files has a problem. " : " files have a problem. The first one is ")
+        return new VersionException(code, all.size() + " of " + number + " " + type + (all.size() == 1 ? "s has a problem. " : "s have a problem. The first one is ")
                 + (name == null ? "" : name + ": ") + first.message(), conflicts, start, all);
     }
 

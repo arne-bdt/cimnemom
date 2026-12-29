@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -26,12 +27,15 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -42,7 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 /** Commits that all users can read before the database contains them. The tests stop, delay or damage the save. */
-// [utest->dsn~background-saving~1]
+// [utest->dsn~background-saving~2]
 @Timeout(120)
 class BackgroundSaveTest {
 
@@ -137,7 +141,7 @@ class BackgroundSaveTest {
     }
 
     private Commit later(String branch, Changes changes) {
-        return store.commitLater(branch, null, new VersionStore.NewCommit(null, null, false), INFO, changes.statementsInMemory(), state -> changes).orElseThrow();
+        return store.commitLater(branch, null, new VersionStore.NewCommit(null, null, false), INFO, changes, state -> { }).orElseThrow();
     }
 
     private Commit now(String branch, int value) {
@@ -240,7 +244,7 @@ class BackgroundSaveTest {
     @Test
     void continuousImportsDoNotStopAnEdit() throws Exception {
         permits.release(1_000_000);
-        var isEnd = new java.util.concurrent.atomic.AtomicBoolean();
+        var isEnd = new AtomicBoolean();
         var imports = new ArrayList<Future<Integer>>();
         for (int thread = 0; thread < 3; thread++) {
             int start = (thread + 1) * 1_000_000;
@@ -271,7 +275,7 @@ class BackgroundSaveTest {
         var commit = later(MAIN, 1);
         assertCode(() -> store.commit(MAIN, before, INFO, state -> add(2)), Code.PRECONDITION_FAILED);
         assertCode(() -> store.merge(MAIN, Selector.DEFAULT, before, INFO), Code.PRECONDITION_FAILED);
-        assertCode(() -> store.commitLater(MAIN, before, new VersionStore.NewCommit(null, null, false), INFO, 1, state -> add(2)), Code.PRECONDITION_FAILED);
+        assertCode(() -> store.commitLater(MAIN, before, new VersionStore.NewCommit(null, null, false), INFO, add(2), state -> { }), Code.PRECONDITION_FAILED);
         assertThat(stateOf(commit)).isEqualTo(State.SAVING);
     }
 
@@ -295,6 +299,8 @@ class BackgroundSaveTest {
                 () -> store.merge(MAIN, branch(edit), null, INFO),
                 () -> store.merge(edit, Selector.DEFAULT, null, INFO),
                 () -> store.commit(edit, null, new VersionStore.NewCommit(null, unsaved.id(), true), INFO, state -> add(3)),
+                // The first parent is the unsaved commit.
+                () -> store.commit(MAIN, unsaved.id(), new VersionStore.NewCommit(null, store.resolve(branch(edit)).id(), true), INFO, state -> add(3)),
                 () -> store.revert(MAIN, saved.id(), null, INFO, List.of()),
                 () -> store.createBranch("new", Selector.DEFAULT, "Ada"),
                 () -> store.createTag("new", at(saved), "Ada"),
@@ -335,7 +341,8 @@ class BackgroundSaveTest {
         assertThat(merge.get().result()).isEqualTo(VersionStore.MergeResult.MOVED_BRANCH);
         assertThat(copies.get()).containsOnlyKeys(G);
         assertThat(size(branch(temporary.get()))).isEqualTo(1);
-        assertThat(other().tags()).containsEntry("t", tag.get().id());
+        var tagged = tag.get().id();
+        assertThat(other().tags()).containsEntry("t", tagged);
         store.deleteBranch("work", true, "Ada");
         assertThat(other().branches()).containsOnlyKeys(MAIN);
     }
@@ -382,9 +389,10 @@ class BackgroundSaveTest {
         permits.release(1);
         var saved = later(MAIN, 1);
         assertThat(end(saved)).isEqualTo(State.SAVED);
-        var bad = new Changes();
-        bad.in(G).add(Triple.create(G, P, NodeFactory.createLiteralLang("x", "not a language")));
-        var incorrect = later(MAIN, bad);
+        // Usually, the test before the commit finds an incorrect value. This is a different error.
+        failure = new VersionException(Code.INVALID, "This is not correct RDF.");
+        failuresBefore.set(1);
+        var incorrect = later(MAIN, 5);
         var child = later(MAIN, 2);
         var independent = later("other", 3);
         assertThat(store.branches()).containsEntry(MAIN, child.id());
@@ -399,6 +407,56 @@ class BackgroundSaveTest {
         assertThat(now(MAIN, 4).parents()).containsExactly(saved.id());
         assertThat(size(Selector.DEFAULT)).isEqualTo(2);
         assertThat(other().branches()).isEqualTo(store.branches());
+    }
+
+    /** Without this test, the save would discard this commit and all later commits of other users. */
+    @Test
+    void anIncorrectValueNeverBecomesReadable() {
+        var before = later(MAIN, 1);
+        for (var object : List.of(NodeFactory.createLiteralLang("x", "not a language"), NodeFactory.createURI("http://example.org/a b"), NodeFactory.createURI("http://example.org/a\0b"),
+                NodeFactory.createLiteralDT("x", NodeFactory.getType("http://example.org/a|b")), NodeFactory.createLiteralString("half \ud83d"))) {
+            var bad = new Changes();
+            bad.in(G).add(value(2));
+            bad.in(NodeFactory.createURI("http://example.org/second")).add(Triple.create(G, P, object));
+            assertCode(() -> later(MAIN, bad), Code.INVALID);
+        }
+        var usual = new Changes();
+        for (var object : List.of(NodeFactory.createLiteralLang("x", "de-AT"), NodeFactory.createLiteralString("smile \ud83d\ude00"), NodeFactory.createBlankNode("b"))) {
+            usual.in(G).add(Triple.create(G, P, object));
+        }
+        var next = later(MAIN, usual);
+        assertThat(next.parents()).containsExactly(before.id());
+        permits.release(100);
+        assertThat(end(next)).isEqualTo(State.SAVED);
+        assertThat(other().state(at(next)).graph(G).size()).isEqualTo(4);
+    }
+
+    /** The test examines only the differences of a new graph. Thus it must not forget one of them. */
+    @Test
+    void anIncorrectValueInADifferenceIsAnError() {
+        var base = NodeFactory.createURI("http://example.org/hour:2");
+        var name = NodeFactory.createURI("http://example.org/hour:1");
+        for (boolean isInBase : new boolean[] {true, false}) {
+            var bad = Triple.create(G, P, NodeFactory.createURI("http://example.org/a b"));
+            var changes = new Changes();
+            changes.createAll(Map.of(base, new Changes.Created(null, new GraphChange(isInBase ? Set.of(value(1), bad) : Set.of(value(1)), Set.of())),
+                    name, new Changes.Created(base, new GraphChange(isInBase ? Set.of(value(2)) : Set.of(bad), Set.of()))));
+            assertCode(() -> later(MAIN, changes), Code.INVALID);
+        }
+        assertThat(store.saves().size()).isZero();
+    }
+
+    /** Examples: a standby server, a time limit, a deadlock, a lock, a disk. None of them comes from the data. */
+    @Test
+    void aProblemOfTheDatabaseDiscardsNothing() {
+        for (var state : List.of("25006", "57014", "40P01", "55P03", "58030", "28000", "3D000")) {
+            failure = new DatabaseException(new SQLException("not now", state));
+            failuresBefore.set(7);
+            permits.release(8);
+            attempts.set(0);
+            assertThat(end(later(MAIN, 100 + size(Selector.DEFAULT)))).as(state).isEqualTo(State.SAVED);
+            assertThat(attempts.get()).isEqualTo(8);
+        }
     }
 
     @Test
@@ -465,7 +523,8 @@ class BackgroundSaveTest {
                 store.refresh();
                 assertThat(stateOf(one)).isEqualTo(State.FAILED);
             }
-            permits.release(1);
+            // An attempt of the first round can still wait for a permit in the second round.
+            permits.release(100);
             assertThat(end(one)).isEqualTo(State.FAILED);
             assertThat(store.saving(two.id(), Duration.ZERO).problem()).contains("A different server changed the branch main");
             assertThat(store.branches()).containsEntry(MAIN, commit.id());
@@ -512,7 +571,7 @@ class BackgroundSaveTest {
         assertThat(store.canSaveLater(MAIN, new VersionStore.NewCommit(null, id, false))).isFalse();
         assertThat(store.canSaveLater(MAIN, new VersionStore.NewCommit(null, null, false, id))).isFalse();
         assertCode(() -> later(edit, 1), Code.INVALID);
-        assertThat(store.commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, 1, state -> new Changes())).isEmpty();
+        assertThat(store.commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, new Changes(), state -> { })).isEmpty();
     }
 
     /** The limit applies to all datasets. A change that waits for the end of the queue must not wait for a request that waits for space. */
@@ -525,11 +584,15 @@ class BackgroundSaveTest {
         var two = new VersionStore(controlled(logs.open("small two")), Clock.systemUTC(), "", Duration.ofMillis(200), small, Duration.ofMillis(5));
         var options = new VersionStore.NewCommit(null, null, false);
         // A commit that is larger than the limit is possible if the queue is empty.
-        var large = one.commitLater(MAIN, null, options, INFO, 1_000_000, state -> add(1)).orElseThrow();
-        assertCode(() -> two.commitLater(MAIN, null, options, INFO, 1, state -> add(1)), Code.BUSY);
+        var many = new Changes();
+        for (int i = 1; i <= 100; i++) {
+            many.in(G).add(value(i));
+        }
+        var large = one.commitLater(MAIN, null, options, INFO, many, state -> { }).orElseThrow();
+        assertCode(() -> two.commitLater(MAIN, null, options, INFO, add(1), state -> { }), Code.BUSY);
         assertThat(two.history(Selector.DEFAULT, each -> true, 10)).hasSize(1);
-        var edit = threads.submit(() -> one.commit(MAIN, null, INFO, state -> add(2)));
-        var next = threads.submit(() -> one.commitLater(MAIN, null, options, INFO, 1, state -> add(3)));
+        var edit = threads.submit(() -> one.commit(MAIN, null, INFO, state -> add(102)));
+        var next = threads.submit(() -> one.commitLater(MAIN, null, options, INFO, add(103), state -> { }));
         assertWaits(edit);
         assertWaits(next);
         permits.release(100);
@@ -537,7 +600,7 @@ class BackgroundSaveTest {
         assertThat(next.get()).isPresent();
         assertThat(one.saving(next.get().orElseThrow().id(), PATIENCE).state()).isEqualTo(State.SAVED);
         assertThat(one.contains(Selector.DEFAULT, large.id())).isTrue();
-        assertThat(two.commitLater(MAIN, null, options, INFO, 1, state -> add(1))).isPresent();
+        assertThat(two.commitLater(MAIN, null, options, INFO, add(1), state -> { })).isPresent();
         assertThat(two.saves().stop(Instant.now().plusSeconds(20))).isEmpty();
         assertThat(small.isFree()).isTrue();
     }
@@ -563,6 +626,65 @@ class BackgroundSaveTest {
         store.close();
     }
 
+    /** The thread that saves has the lock of the dataset while the database does not answer. */
+    @Test
+    void theStopHasALimitAlsoIfTheDatabaseDoesNotAnswer() throws Exception {
+        var log = logs.create("silent");
+        var reads = new Semaphore(0);
+        var isSilent = new AtomicBoolean();
+        var silent = (EventLog) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLog.class}, (proxy, method, arguments) -> {
+            if (isSilent.get() && method.getName().equals("read") && Thread.currentThread().getName().equals("save")) {
+                reads.acquireUninterruptibly();
+            }
+            try {
+                return method.invoke(log, arguments);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        });
+        var hanging = new VersionStore(silent, Clock.systemUTC());
+        isSilent.set(true);
+        var options = new VersionStore.NewCommit(null, null, false);
+        var first = hanging.commitLater(MAIN, null, options, INFO, add(1), state -> { }).orElseThrow();
+        while (!reads.hasQueuedThreads()) {
+            Thread.sleep(5);
+        }
+        var stop = threads.submit(() -> hanging.saves().stop(Instant.now().plusMillis(200)));
+        assertThat(stop.get(10, TimeUnit.SECONDS)).containsExactly(first.id());
+        reads.release(100);
+    }
+
+    /** The first attempt fails. Only during the wait of the stop, the next attempt reads the events and gets no answer. */
+    @Test
+    void theStopHasALimitAlsoIfTheDatabaseBecomesSilentLater() throws Exception {
+        var log = logs.create("later silent");
+        var reads = new Semaphore(0);
+        var isFailed = new AtomicBoolean();
+        var silent = (EventLog) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {EventLog.class}, (proxy, method, arguments) -> {
+            if (Thread.currentThread().getName().equals("save")) {
+                if (method.getName().equals("append")) {
+                    isFailed.set(true);
+                    throw unavailable();
+                }
+                reads.acquireUninterruptibly();
+            }
+            try {
+                return method.invoke(log, arguments);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        });
+        var hanging = new VersionStore(silent, Clock.systemUTC(), "", PATIENCE, new SaveLimit(10_000_000), Duration.ofSeconds(20));
+        var first = hanging.commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, add(1), state -> { }).orElseThrow();
+        while (!isFailed.get()) {
+            Thread.sleep(5);
+        }
+        var stop = threads.submit(() -> hanging.saves().stop(Instant.now().plusMillis(500)));
+        assertThat(stop.get(10, TimeUnit.SECONDS)).containsExactly(first.id());
+        assertThat(reads.hasQueuedThreads()).as("The stop ends the pause.").isTrue();
+        reads.release(100);
+    }
+
     @Test
     void theDeletionOfTheDatasetEndsTheQueue() throws Exception {
         var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ofSeconds(10), null));
@@ -572,7 +694,7 @@ class BackgroundSaveTest {
             var commits = new ArrayList<Commit>();
             for (int i = 0; i < 50; i++) {
                 int value = i;
-                commits.add(gone.commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, 1, state -> add(value)).orElseThrow());
+                commits.add(gone.commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, add(value), state -> { }).orElseThrow());
             }
             assertThat(datasets.unsaved()).isLessThanOrEqualTo(50);
             if (isOtherServer) {
@@ -585,7 +707,7 @@ class BackgroundSaveTest {
             assertThat(datasets.unsaved()).isZero();
             assertThat(datasets.unsavedAge()).isZero();
             assertThat(datasets.names()).doesNotContain("gone");
-            assertCode(() -> gone.commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, 1, state -> add(99)), Code.NOT_FOUND);
+            assertCode(() -> gone.commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, add(99), state -> { }), Code.NOT_FOUND);
         }
         datasets.stop();
     }
@@ -596,7 +718,7 @@ class BackgroundSaveTest {
         var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ofSeconds(10), null));
         datasets.create("source");
         datasets.create("target");
-        var commit = datasets.get("source").commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, 1, state -> add(1)).orElseThrow();
+        var commit = datasets.get("source").commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, add(1), state -> { }).orElseThrow();
         datasets.copy("target", MAIN, null, null, INFO, new GraphCopies("source", Map.of(G, commit.id()), new Changes()));
         assertThat(datasets.get("target").state(Selector.DEFAULT).graph(G).contains(value(1))).isTrue();
         datasets.stop();

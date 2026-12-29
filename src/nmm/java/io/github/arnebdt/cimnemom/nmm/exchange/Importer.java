@@ -49,7 +49,7 @@ import org.apache.jena.graph.NodeFactory;
  * <p>The newest version of each model goes to the branch. Older versions go to commits beside the branch. Thus the register can
  * refer to each version, and the branch gets a maximum of one commit.
  */
-// [impl->dsn~model-import~2]
+// [impl->dsn~model-import~3]
 public final class Importer {
 
     /** Reads from the dataset. */
@@ -226,7 +226,8 @@ public final class Importer {
                 candidates.put(model.model().toString(), new Candidate(model, entry));
             }
         }
-        problems.check(received.files(), names(received));
+        // A file in the format Jelly can contain many models.
+        problems.check(documents.size(), documents.size() == received.files() ? "file" : "model", names(received));
         var main = Uuid7.create(now);
         var beside = assignCommits(main, changes);
         var steps = new ArrayList<Step>();
@@ -491,19 +492,69 @@ public final class Importer {
         return ModelHeaders.compareVersions(model.version(), current.importedVersion()) >= 0;
     }
 
+    /** Compare two models without a link between them. If all values are equal, the first one is newer. */
     private static boolean isNewer(Model model, Model other) {
-        if (model.values(model.form().previous()).contains(other.model().toString())) {
-            return true;
-        }
-        if (other.values(other.form().previous()).contains(model.model().toString())) {
-            return false;
-        }
         int versions = ModelHeaders.compareVersions(model.version(), other.version());
         return versions != 0 ? versions > 0 : Objects.toString(created(model), "").compareTo(Objects.toString(created(other), "")) >= 0;
     }
 
     private static String created(Model model) {
         return WorkingData.value(model.header(), model.model(), model.form().created());
+    }
+
+    /** Sort the versions of the same working data from old to new. The links are more important than the versions and the times in the headers. */
+    // [impl->dsn~model-import~3]
+    private List<Candidate> sort(List<Candidate> group) {
+        if (group.size() < 2) {
+            return group;
+        }
+        var inGroup = group.stream().collect(Collectors.toMap(candidate -> candidate.model.model().toString(), candidate -> candidate));
+        var before = new HashMap<Candidate, Set<Candidate>>();
+        group.forEach(candidate -> before.put(candidate, directlyBefore(candidate, inGroup)));
+        var waiting = new LinkedHashSet<>(group);
+        var sorted = new ArrayList<Candidate>();
+        while (!waiting.isEmpty()) {
+            Candidate oldest = null;
+            boolean isFree = false;
+            for (var candidate : waiting) {
+                boolean hasNoneBefore = Collections.disjoint(before.get(candidate), waiting);
+                // Full models can supersede each other in a circle. Then no model is free, and the links have no effect.
+                if (oldest == null || hasNoneBefore && !isFree || hasNoneBefore == isFree && !isNewer(candidate.model, oldest.model)) {
+                    oldest = candidate;
+                    isFree = hasNoneBefore;
+                }
+            }
+            waiting.remove(oldest);
+            sorted.add(oldest);
+        }
+        return sorted;
+    }
+
+    /** The nearest models of the group that a model supersedes, directly or through models that are not in the group. */
+    private Set<Candidate> directlyBefore(Candidate candidate, Map<String, Candidate> group) {
+        var found = new HashSet<Candidate>();
+        var done = new HashSet<String>();
+        var next = new ArrayDeque<>(candidate.model.values(candidate.model.form().previous()));
+        while (!next.isEmpty()) {
+            var id = next.pop();
+            if (!done.add(id)) {
+                continue;
+            }
+            var other = group.get(id);
+            var model = models.get(id);
+            if (other != null) {
+                if (other != candidate) {
+                    found.add(other);
+                }
+            } else if (model != null) {
+                next.addAll(model.values(model.form().previous()));
+            } else {
+                // In the register, a chain through other times can be very long. It does not come back to this time.
+                Optional.ofNullable(register.model(id)).filter(entry -> entry.graph().equals(candidate.part.model().getURI()))
+                        .ifPresent(entry -> next.addAll(entry.values(CimHeaderForm::previous)));
+            }
+        }
+        return found;
     }
 
     /**
@@ -514,13 +565,9 @@ public final class Importer {
     private List<UUID> assignCommits(UUID main, Changes changes) {
         var groups = new LinkedHashMap<Part, List<Candidate>>();
         for (var candidate : candidates.values()) {
-            var group = groups.computeIfAbsent(candidate.part, part -> new ArrayList<>());
-            int position = 0;
-            while (position < group.size() && isNewer(candidate.model, group.get(position).model)) {
-                position++;
-            }
-            group.add(position, candidate);
+            groups.computeIfAbsent(candidate.part, part -> new ArrayList<>()).add(candidate);
         }
+        groups.replaceAll((part, group) -> sort(group));
         var beside = new ArrayList<UUID>();
         groups.forEach((part, group) -> {
             var current = newest.get(part.model());

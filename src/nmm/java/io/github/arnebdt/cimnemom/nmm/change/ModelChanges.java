@@ -239,7 +239,7 @@ public class ModelChanges {
      *
      * @param before the last step before the request to the store. It does not occur if a rule set is mandatory. After it, the caller must follow the save.
      */
-    // [impl->dsn~import-saving~1]
+    // [impl->dsn~import-saving~2]
     public Result commitLater(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Runnable before) {
         return commit(dataset, branch, head, info, changes, options, users.forChange(dataset, branch), before);
     }
@@ -249,10 +249,10 @@ public class ModelChanges {
     }
 
     /** An import in the background is permanent now. */
-    // [impl->dsn~import-saving~1]
+    // [impl->dsn~import-saving~2]
     @EventListener
     void saved(SavingImports.Changed event) {
-        if (event.state() == SavingState.SAVED) {
+        if (event.state() == SavingState.SAVED && !event.isDeleted()) {
             var saving = event.saving();
             validations.changed(saving.dataset(), saving.branch(), saving.before(), saving.commit(), triggers(saving.branch(), false), saving.author());
         }

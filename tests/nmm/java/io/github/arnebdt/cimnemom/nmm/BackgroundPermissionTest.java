@@ -18,7 +18,7 @@ class BackgroundPermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~saving-state~1]
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void onlyTheAuthorGetsTheProblem() throws Exception {
         HeldStore.hold(dataset);

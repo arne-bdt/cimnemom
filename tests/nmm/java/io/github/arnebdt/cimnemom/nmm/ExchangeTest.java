@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import java.io.ByteArrayOutputStream;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +13,10 @@ import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFParser;
+import org.apache.jena.riot.RDFWriter;
+import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
@@ -68,7 +73,7 @@ class ExchangeTest extends GridTestBase {
         return find(send("GET", "/" + dataset + "/version/branches/main", null).body(), "\"commit\":\"([^\"]*)\"");
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     // [utest->dsn~model-register~3]
     @Test
     void anOldModelDoesNotReplaceNewerChanges() throws Exception {
@@ -244,7 +249,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("EQ")).contains("Supersedes rdf:resource=\"urn:uuid:" + EQ).doesNotContain(id('9'));
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     @Test
     void theSequenceInAnArchiveIsNotImportant() throws Exception {
         var first = head();
@@ -265,7 +270,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&branch=mixed").body()).contains("v2");
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     @Test
     void twoAuthoritiesWithTheSameShortNameAreAnError() throws Exception {
         var none = "<md:Model.modelingAuthoritySet>" + NORTH + "</md:Model.modelingAuthoritySet>";
@@ -277,7 +282,7 @@ class ExchangeTest extends GridTestBase {
                 "application/zip"), 409, "model_conflict");
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     // [utest->dsn~revision-update~2]
     @Test
     void anIncorrectTimeDoesNotEnterTheDataset() throws Exception {
@@ -529,7 +534,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("SSH:example.org_north:20260101T030000Z", "").body()).contains("v3");
     }
 
-    // [utest->dsn~import-problems~1]
+    // [utest->dsn~import-problems~2]
     @Test
     void theAnswerNamesEachIncorrectFile() throws Exception {
         var before = head();
@@ -559,7 +564,27 @@ class ExchangeTest extends GridTestBase {
         assertThat(head()).isEqualTo(before);
     }
 
-    // [utest->dsn~import-problems~1]
+    /** One file in the format Jelly can contain many models. The numbers in the text must agree. */
+    // [utest->dsn~import-problems~2]
+    @Test
+    void theAnswerCountsTheModelsOfAJellyFile() throws Exception {
+        var text = new StringBuilder("PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> ");
+        for (int i = 1; i < 4; i++) {
+            text.append("GRAPH <urn:g%1$d> { <urn:uuid:%2$s> a md:FullModel ; md:Model.profile \"http://example.org/unknown/%1$d\" ; md:Model.modelingAuthoritySet \"%3$s\" ; md:Model.scenarioTime \"%4$s\" } "
+                    .formatted(i, id((char) ('0' + i)), NORTH, T1));
+        }
+        var data = DatasetGraphFactory.create();
+        RDFParser.fromString(text.toString(), Lang.TRIG).parse(data);
+        var jelly = new ByteArrayOutputStream();
+        RDFWriter.source(data).lang(JellyLanguage.JELLY).output(jelly);
+        var response = load(jelly.toByteArray(), JellyLanguage.JELLY.getHeaderString());
+        assertThat(response.statusCode()).isBetween(400, 409);
+        var problem = JsonMapper.shared().readTree(response.body());
+        assertThat(problem.get("problemCount").asInt()).isEqualTo(3);
+        assertThat(problem.get("detail").asString()).startsWith("3 of 3 models have a problem. The first one is urn:uuid:");
+    }
+
+    // [utest->dsn~import-problems~2]
     @Test
     void theAnswerContainsAMaximumOf100Problems() throws Exception {
         var documents = new String[120];

@@ -938,7 +938,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~permission-enforcement~1]
-    // [utest->dsn~import-problems~1]
+    // [utest->dsn~import-problems~2]
     // [utest->dsn~created-graphs~1]
     @Test
     void anImportOfNewDataNeedsThePermissionForEachFile() throws Exception {

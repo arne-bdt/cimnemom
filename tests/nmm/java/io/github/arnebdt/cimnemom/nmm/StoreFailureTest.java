@@ -365,7 +365,7 @@ class StoreFailureTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void aLostAnswerDoesNotMakeASavedImportFail() throws Exception {
         var attempts = new AtomicInteger();
@@ -385,7 +385,7 @@ class StoreFailureTest extends GridTestBase {
         assertThat(loadLater(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")).statusCode()).isEqualTo(204);
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void anImportThatTheStoreNeverGotIsLost() throws Exception {
         failure = (exchange, path) -> path.contains("save=background") && send(exchange, 502, "text/plain", "The proxy found no store.");
@@ -400,7 +400,7 @@ class StoreFailureTest extends GridTestBase {
         assertThat(newestImport().get("result").asString()).isEqualTo("DONE");
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void anImportThatTheStoreRejectsHasOneRow() throws Exception {
         var attempts = new AtomicInteger();

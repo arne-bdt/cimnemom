@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
+import java.io.ByteArrayOutputStream;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +12,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFParser;
+import org.apache.jena.riot.RDFWriter;
+import org.apache.jena.sparql.graph.GraphFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,7 +116,7 @@ class BackgroundImportTest extends GridTestBase {
         return future;
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     // [utest->dsn~saving-state~1]
     // [utest->dsn~exchange-log~4]
     @Test
@@ -137,7 +144,7 @@ class BackgroundImportTest extends GridTestBase {
         assertProblem(send("GET", "/" + dataset + "/version/commits/" + commit + "/saving?wait=61", null), 400, "invalid");
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     // [utest->dsn~cimxml-interface~14]
     @Test
     void someImportsAlwaysWaitForTheDatabase() throws Exception {
@@ -164,7 +171,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     /** The validation needs a request to the store, also if the files change nothing. Then there is no commit to wait for. */
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void aValidationOfTheSameFilesMakesNoCommit() throws Exception {
         assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), SHAPES, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
@@ -177,7 +184,7 @@ class BackgroundImportTest extends GridTestBase {
         assertThat(imports.of(dataset)).isEmpty();
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void aFailedSaveLeavesNothing() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -202,8 +209,73 @@ class BackgroundImportTest extends GridTestBase {
         assertThat(json("/context?" + mas(NORTH)).toString()).doesNotContain(first, second);
     }
 
+    /** The save would discard the correct import of the other user together with the incorrect one. */
+    // [utest->dsn~import-saving~2]
+    // [utest->dsn~background-saving~2]
+    @Test
+    void anIncorrectValueIsAnErrorBeforeTheSave() throws Exception {
+        HeldStore.hold(dataset);
+        var xml = model(id('1'), "CoreEquipment", NORTH, T1, 1, "good").replace("<cim:IdentifiedObject.name>", "<cim:IdentifiedObject.name xml:lang=\"not a language\">");
+        assertProblem(load(zip(xml), "application/zip", LATER), 400, "invalid");
+        var graph = GraphFactory.createDefaultGraph();
+        RDFParser.fromString("""
+                PREFIX cim: <http://iec.ch/TC57/CIM100#> PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
+                <urn:uuid:%1$s> a md:FullModel ; md:Model.profile "http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0" ; md:Model.modelingAuthoritySet "%2$s" ; md:Model.scenarioTime "%3$s" .
+                <urn:uuid:%1$s> md:Model.version "1" . <urn:uuid:%4$s> a cim:Breaker ; cim:IdentifiedObject.name "good" .""".formatted(id('1'), NORTH, T1, id('2')), Lang.TURTLE).parse(graph);
+        graph.add(NodeFactory.createURI("urn:uuid:" + id('2')), NodeFactory.createURI("http://iec.ch/TC57/CIM100#IdentifiedObject.description"), NodeFactory.createURI("http://example.org/a b"));
+        var jelly = new ByteArrayOutputStream();
+        RDFWriter.source(graph).lang(JellyLanguage.JELLY).output(jelly);
+        assertProblem(load(jelly.toByteArray(), JellyLanguage.JELLY.getHeaderString(), LATER), 400, "invalid");
+        assertThat(results()).containsExactly("FAILED", "FAILED");
+        assertThat(imports.of(dataset)).isEmpty();
+        var other = loadLater("", model(id('3'), "CoreEquipment", SOUTH, T1, 1, "good"));
+        HeldStore.open(dataset);
+        assertState(other, "SAVED");
+    }
+
+    // [utest->dsn~import-saving~2]
+    @Test
+    void aDeletedBranchDoesNotLoseItsImports() throws Exception {
+        createBranch("work");
+        HeldStore.hold(dataset);
+        for (int i = 0; i < 6; i++) {
+            loadLater("&branch=work", model(id((char) ('1' + i)), "CoreEquipment", "http://example.org/grid" + i, T1, 1, "good " + i));
+        }
+        var deletion = waiting(() -> send("DELETE", "/" + dataset + "/version/branches/work?data=true", null));
+        HeldStore.open(dataset);
+        assertThat(json(deletion.get()).get("commits")).hasSize(6);
+        for (int i = 0; !imports.of(dataset).isEmpty(); i++) {
+            assertThat(i).as("The imports have no end.").isLessThan(400);
+            Thread.sleep(25);
+        }
+        assertThat(results()).hasSize(6).containsOnly("DONE");
+        // The files are new again.
+        assertState(loadLater("", model(id('1'), "CoreEquipment", "http://example.org/grid0", T1, 1, "good 0")), "SAVED");
+    }
+
+    /** Both imports can read the register before one of them writes into it. */
+    // [utest->dsn~import-saving~2]
+    @Test
+    void theSameFileAtTheSameTimeInTwoBranchesStaysKnown() throws Exception {
+        for (int i = 0; i < 6; i++) {
+            var name = "both" + i;
+            createBranch(name);
+            var body = zip(model(id((char) ('1' + i)), "CoreEquipment", "http://example.org/grid" + i, T1, 1, "good"));
+            // Also the usual import must not depend on the entry of an unsaved one.
+            var requests = List.of(clients.submit(() -> load(body, "application/zip", LATER)),
+                    clients.submit(() -> load(body, "application/zip", (name.endsWith("5") ? "" : LATER + "&") + "branch=" + name)));
+            for (var request : requests) {
+                assertThat(request.get().statusCode()).as(request.get().body()).isBetween(201, 202);
+                assertState(id(request.get()), "SAVED");
+            }
+            for (var branch : List.of("main", name)) {
+                assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ" + mas("http://example.org/grid" + i) + "&branch=" + branch, null).statusCode()).isEqualTo(200);
+            }
+        }
+    }
+
     /** Without the wait, the saved data of the other branch would have a link to a commit that does not exist. */
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void anImportIntoADifferentBranchWaits() throws Exception {
         createBranch("same");
@@ -230,7 +302,7 @@ class BackgroundImportTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void anImportIntoADifferentBranchUsesTheSavedCommit() throws Exception {
         createBranch("same");
@@ -244,7 +316,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     /** A receiver must not get a header that supersedes a model that nobody can find later. */
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void anExportOfADifferentBranchIgnoresTheUnsavedModel() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -260,8 +332,8 @@ class BackgroundImportTest extends GridTestBase {
         assertState(unsaved, "SAVING");
     }
 
-    // [utest->dsn~import-saving~1]
-    // [utest->dsn~background-saving~1]
+    // [utest->dsn~import-saving~2]
+    // [utest->dsn~background-saving~2]
     @Test
     void functionsThatWriteTheCommitWaitForTheSave() throws Exception {
         load(model(id('9'), "CoreEquipment", NORTH, T2, 1, "good"));
@@ -300,8 +372,8 @@ class BackgroundImportTest extends GridTestBase {
         send("DELETE", "/datasets/copy-" + dataset, null);
     }
 
-    // [utest->dsn~import-saving~1]
-    // [utest->dsn~background-saving~1]
+    // [utest->dsn~import-saving~2]
+    // [utest->dsn~background-saving~2]
     @Test
     void afterAFailedSaveTheWaitingFunctionsFail() throws Exception {
         createBranch("work");
@@ -318,7 +390,7 @@ class BackgroundImportTest extends GridTestBase {
         assertState(lost, "FAILED");
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void theDeletionOfTheDatasetEndsTheSave() throws Exception {
         HeldStore.hold(dataset);
@@ -334,7 +406,7 @@ class BackgroundImportTest extends GridTestBase {
         assertThat(imports.of(dataset)).isEmpty();
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void theAutomaticValidationComesAfterTheSave() throws Exception {
         assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), SHAPES, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
@@ -351,7 +423,7 @@ class BackgroundImportTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void importsAtTheSameTimeAreAllSaved() throws Exception {
         var all = java.util.stream.IntStream.range(0, 6).mapToObj(i -> clients.submit(() -> load(zip(model(id((char) ('1' + i)), "CoreEquipment", "http://example.org/grid" + i, T1, 1, "good " + i)),

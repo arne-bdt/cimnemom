@@ -10,9 +10,13 @@ import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,6 +25,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -35,19 +41,28 @@ import org.springframework.stereotype.Component;
  * The imports in the background. The exchange log contains them, and this class asks the store for the end of each save. Its memory contains only the
  * identifiers of the unsaved commits.
  */
-// [impl->dsn~import-saving~1]
+// [impl->dsn~import-saving~2]
 @Component
 public class SavingImports implements DisposableBean {
 
     private static final Logger LOG = LoggerFactory.getLogger(SavingImports.class);
     /** The number of seconds until the store must answer. */
     private static final int WAIT = 20;
+    private static final Duration PAUSE_DURING_DELETION = Duration.ofMillis(100);
+    private static final int MAX_LOST = 1000;
     private static final Duration PATIENCE = Duration.ofMinutes(1);
     private static final Duration FIRST_PAUSE = Duration.ofMillis(500);
     private static final Duration LONGEST_PAUSE = Duration.ofSeconds(30);
 
-    /** An import has a new state. The members of {@code saving} are for this service, and not for all users. */
-    public record Changed(Saving saving, SavingState state) {
+    /**
+     * An import has a new state. The members of {@code saving} are for this service, and not for all users.
+     *
+     * @param isDeleted true if a user deleted the commit after its save
+     */
+    public record Changed(Saving saving, SavingState state, boolean isDeleted) {
+        Changed(Saving saving, SavingState state) {
+            this(saving, state, false);
+        }
     }
 
     private static final class Import {
@@ -57,6 +72,8 @@ public class SavingImports implements DisposableBean {
         /** This comes after the message about the end. */
         private final CompletableFuture<Void> told = new CompletableFuture<>();
         private volatile String problem;
+        /** A user deleted the commit after its save. */
+        private volatile boolean isDeleted;
 
         private Import(Saving saving) {
             this.saving = saving;
@@ -70,6 +87,15 @@ public class SavingImports implements DisposableBean {
     private final List<Saving> unfinished;
     private final ApplicationEventPublisher events;
     private final Map<UUID, Import> imports = new ConcurrentHashMap<>();
+    /** The last commits that do not exist any more. A different thread possibly read their entries before. */
+    private final Set<UUID> lost = Collections.newSetFromMap(Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, Boolean> eldest) {
+            return size() > MAX_LOST;
+        }
+    }));
+    /** The number of the deletions in each dataset that the store does now. */
+    private final Map<String, Integer> deletions = new ConcurrentHashMap<>();
     /** The last import of each dataset. The next one waits for it, thus the automatic validations have the sequence of the commits. */
     private final Map<String, Import> last = new ConcurrentHashMap<>();
     private final ExecutorService workers = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("saving-import-", 0).factory());
@@ -90,7 +116,7 @@ public class SavingImports implements DisposableBean {
     }
 
     /** The service stopped before the end of these imports. A new import can start before this event, and the store possibly does not have its commit now. */
-    // [impl->dsn~import-saving~1]
+    // [impl->dsn~import-saving~2]
     @EventListener(ApplicationReadyEvent.class)
     void continueAfterStart() {
         unfinished.forEach(this::follow);
@@ -102,26 +128,32 @@ public class SavingImports implements DisposableBean {
     }
 
     /** Write the import into the database, before the store gets the commit. */
-    public void start(Saving saving, List<String> models, List<Register.Entry> entries) {
+    public void start(Saving saving, String detail, List<String> models, List<Register.Entry> entries) {
         // Other requests must not see an entry of the register before this.
         imports.put(saving.commit(), new Import(saving));
         try {
-            log.start(saving, models, entries);
-        } catch (RuntimeException e) {
+            log.start(saving, detail, models, entries);
+        } catch (RuntimeException | Error e) {
             cancel(saving);
             throw e;
         }
+    }
+
+    /** Write the entries of a commit that is saved. */
+    public void add(String dataset, List<Register.Entry> entries) {
+        log.add(dataset, entries);
     }
 
     /** The commit does not exist. The caller tells the client. */
     public void cancel(Saving saving) {
         try {
             log.cancel(saving);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             LOG.warn("The database does not delete the import of the commit {}. The service tries again.", saving.commit(), e);
             follow(saving);
             return;
         }
+        lost.add(saving.commit());
         var found = imports.remove(saving.commit());
         if (found != null) {
             found.end.complete(false);
@@ -132,8 +164,8 @@ public class SavingImports implements DisposableBean {
     /** Ask the store in the background until there is a result. */
     public void follow(Saving saving) {
         var next = imports.get(saving.commit());
-        var previous = last.put(saving.dataset().toLowerCase(Locale.ROOT), next);
-        events.publishEvent(new Changed(saving, SavingState.SAVING));
+        var previous = last.put(key(saving.dataset()), next);
+        publish(new Changed(saving, SavingState.SAVING));
         workers.execute(() -> {
             try {
                 if (previous != null) {
@@ -145,7 +177,7 @@ public class SavingImports implements DisposableBean {
                 LOG.info("The service stops before the end of the import with the commit {}.", saving.commit());
             } finally {
                 next.told.complete(null);
-                last.remove(saving.dataset().toLowerCase(Locale.ROOT), next);
+                last.remove(key(saving.dataset()), next);
             }
         });
     }
@@ -168,16 +200,21 @@ public class SavingImports implements DisposableBean {
                 }
             } catch (StoreException e) {
                 if (e.status() == HttpStatus.NOT_FOUND.value()) {
-                    return "The store stopped before the end of the save.";
+                    // The end of a deletion marks its commits first. Thus this sequence of the tests finds each deleted commit.
+                    if (deletions.containsKey(key(item.saving.dataset()))) {
+                        Thread.sleep(PAUSE_DURING_DELETION);
+                        continue;
+                    }
+                    return item.isDeleted ? null : "The store stopped before the end of the save.";
                 }
                 pause = pause(item, pause, e);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 pause = pause(item, pause, e);
             }
         }
     }
 
-    private static Duration pause(Import item, Duration pause, RuntimeException e) throws InterruptedException {
+    private static Duration pause(Import item, Duration pause, Throwable e) throws InterruptedException {
         if (pause.equals(FIRST_PAUSE)) {
             LOG.warn("The service does not know if the commit {} is saved. It tries again.", item.saving.commit(), e);
         }
@@ -194,28 +231,59 @@ public class SavingImports implements DisposableBean {
         while (hasRow == null) {
             try {
                 hasRow = log.end(saving, text);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 pause = pause(item, pause, e);
             }
         }
         if (problem != null) {
             LOG.warn("The import of the commit {} into the dataset {} is lost: {}", saving.commit(), saving.dataset(), problem);
+            lost.add(saving.commit());
         }
         imports.remove(saving.commit());
         item.end.complete(problem == null);
         // Without a row, somebody deleted the dataset.
         if (hasRow) {
-            try {
-                events.publishEvent(new Changed(saving, problem == null ? SavingState.SAVED : SavingState.FAILED));
-            } catch (RuntimeException e) {
-                LOG.error("The service did not do all steps after the save of the commit {}", saving.commit(), e);
-            }
+            publish(new Changed(saving, problem == null ? SavingState.SAVED : SavingState.FAILED, item.isDeleted));
+        }
+    }
+
+    /** An error of a listener must not stop the import. */
+    private void publish(Changed event) {
+        try {
+            events.publishEvent(event);
+        } catch (RuntimeException | Error e) {
+            LOG.error("The service did not do all steps for the state {} of the commit {}", event.state(), event.saving().commit(), e);
+        }
+    }
+
+    private static String key(String dataset) {
+        return dataset.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Delete commits in the store. The store deletes only saved commits, but it does not know them later. Without this, their imports would be lost ones.
+     *
+     * @param deletion gives the deleted commits, or null if the store kept all commits
+     */
+    public List<UUID> duringDeletion(String dataset, Supplier<List<UUID>> deletion) {
+        deletions.merge(key(dataset), 1, Integer::sum);
+        try {
+            var deleted = deletion.get();
+            Stream.ofNullable(deleted).flatMap(List::stream).map(imports::get).filter(Objects::nonNull).forEach(item -> item.isDeleted = true);
+            return deleted;
+        } finally {
+            deletions.computeIfPresent(key(dataset), (name, number) -> number == 1 ? null : number - 1);
         }
     }
 
     /** Test if the commit can still disappear. */
     public boolean isUnsaved(UUID commit) {
         return imports.containsKey(commit);
+    }
+
+    /** Test if the commit of an import does not exist any more. */
+    public boolean isLost(UUID commit) {
+        return lost.contains(commit);
     }
 
     /** The unsaved imports of a dataset. */

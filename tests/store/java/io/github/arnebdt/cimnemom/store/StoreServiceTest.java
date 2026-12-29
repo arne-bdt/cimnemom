@@ -285,7 +285,7 @@ class StoreServiceTest {
         assertThat(values()).isEqualTo("g,o urn:open,1 urn:open,3");
     }
 
-    // [utest->dsn~background-saving~1]
+    // [utest->dsn~background-saving~2]
     // [utest->dsn~saving-state~1]
     @Test
     void savesInTheBackgroundOnlyIfTheClientSelectsIt() throws Exception {

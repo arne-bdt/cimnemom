@@ -32,7 +32,7 @@ services:
     build: {context: ., target: store}
     image: cimnemom-store
     # At a stop, the store saves the imports that are only in its memory. Its own limit is store.stop-timeout.
-    # [impl->dsn~background-saving~1]
+    # [impl->dsn~background-saving~2]
     stop_grace_period: 150s
     environment:
       STORE_DATABASE_URL: jdbc:postgresql://database/cimnemom

@@ -11,7 +11,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /** Tells a person what an import contained. After a failed save, this person must find the files again. */
-// [impl->dsn~import-saving~1]
+// [impl->dsn~import-saving~2]
 final class ImportText {
 
     private static final int MOST = 5;

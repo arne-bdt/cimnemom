@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** Collects the problems of the files of a request. One incorrect file does not stop the examination of the others. Many threads can use it. */
-// [impl->dsn~import-problems~1]
+// [impl->dsn~import-problems~2]
 final class FileProblems {
 
     /** What the answer tells about a model. */
@@ -57,21 +57,22 @@ final class FileProblems {
     /**
      * Reject the request if it has a problem.
      *
-     * @param files the number of files in the request
+     * @param number the number of files or models in the request
+     * @param type   what each position is: "file" or "model"
      */
-    synchronized void check(int files, Names names) {
+    synchronized void check(int number, String type, Names names) {
         if (problems.isEmpty()) {
             return;
         }
         var first = problems.values().iterator().next();
-        if (files == 1 && problems.size() == 1 && skipped.isEmpty()) {
+        if (number == 1 && problems.size() == 1 && skipped.isEmpty()) {
             throw first;
         }
-        throw first.withProblems(files, problems.entrySet().stream().map(entry -> {
+        throw first.withProblems(number, type, problems.entrySet().stream().map(entry -> {
             int position = entry.getKey();
             long others = skipped.values().stream().filter(base -> base == position).count();
             var message = entry.getValue().getMessage() + (others == 0 ? "" : " Because of this problem, the server did not examine "
-                    + others + (others == 1 ? " file that starts" : " files that start") + " from this model.");
+                    + others + " " + type + (others == 1 ? " that starts" : "s that start") + " from this model.");
             return new FileProblem(names.file(position), names.model(position), entry.getValue().code(), message);
         }).toList());
     }

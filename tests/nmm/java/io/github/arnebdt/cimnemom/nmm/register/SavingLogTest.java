@@ -13,6 +13,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The two forms of the log have the same behavior. */
 @Testcontainers
@@ -36,11 +37,15 @@ class SavingLogTest {
 
     private static Saving start(Logs logs, String dataset, String model) {
         var saving = new Saving(dataset, "main", UUID.randomUUID(), UUID.randomUUID(), "Zo\u00eb", "Number of models: 1.");
-        logs.saving().start(saving, List.of(model), List.of(new Register.Entry(model, "cgmes:model:EQ:a", saving.commit(), "1", Instant.EPOCH, ExchangeLog.Type.IMPORT, "")));
+        logs.saving().start(saving, "It does not contain a change.", List.of(model), List.of(entry(model, saving.commit())));
         return saving;
     }
 
-    // [utest->dsn~import-saving~1]
+    private static Register.Entry entry(String model, UUID commit) {
+        return new Register.Entry(model, "cgmes:model:EQ:a", commit, "1", Instant.EPOCH, ExchangeLog.Type.IMPORT, "");
+    }
+
+    // [utest->dsn~import-saving~2]
     // [utest->dsn~exchange-log~4]
     @Test
     void theRowAndTheEntriesChangeTogether() {
@@ -59,14 +64,50 @@ class SavingLogTest {
             assertThat(logs.saving().open()).isEmpty();
             assertThat(logs.register().models("grid", List.of("m1", "m2", "m3"))).containsOnlyKeys("m1");
             assertThat(logs.log().entries("grid", 10)).extracting(ExchangeLog.Entry::result).containsExactly(Result.FAILED, Result.DONE);
+            // The text about the changes stays after the save.
+            assertThat(logs.saving().find("grid", done.commit()).orElseThrow().detail()).isEqualTo("It does not contain a change.");
             assertThat(logs.saving().find("GRID", lost.commit()).orElseThrow().detail()).isEqualTo("It is lost.");
             assertThat(logs.saving().find("grid", cancelled.commit())).isEmpty();
             assertThat(logs.saving().find("other", done.commit())).isEmpty();
         });
     }
 
+    /** With the entry of the first import only, the second one would be unknown after the first one is lost. */
+    // [utest->dsn~import-saving~2]
+    @Test
+    void aSecondImportOfAModelMustUseTheFirstOne() {
+        inEach(logs -> {
+            var first = start(logs, "two", "m1");
+            assertThatThrownBy(() -> start(logs, "two", "m1")).isInstanceOf(SavingLog.KnownModelException.class);
+            assertThat(logs.saving().open()).containsExactly(first);
+            assertThat(logs.log().entries("two", 10)).hasSize(1);
+            assertThat(logs.saving().end(first, "It is lost.")).isTrue();
+            var again = start(logs, "two", "m1");
+            assertThat(logs.saving().end(again, null)).isTrue();
+            assertThat(logs.register().models("two", List.of("m1")).get("m1").revision()).isEqualTo(again.commit());
+        });
+    }
+
+    // [utest->dsn~import-saving~2]
+    @Test
+    void aSavedCommitReplacesTheEntriesOfAnUnsavedOne() {
+        inEach(logs -> {
+            var saved = start(logs, "Three", "m1");
+            assertThat(logs.saving().end(saved, null)).isTrue();
+            var unsaved = new Saving("Three", "main", UUID.randomUUID(), UUID.randomUUID(), "Ada", "Number of models: 2.");
+            logs.saving().start(unsaved, null, List.of("m2", "m3"), List.of(entry("m2", unsaved.commit()), entry("m3", unsaved.commit())));
+            var other = UUID.randomUUID();
+            logs.saving().add("Three", List.of(entry("m1", other), entry("m2", other), entry("m4", other)));
+            var models = logs.register().models("three", List.of("m1", "m2", "m3", "m4"));
+            assertThat(List.of(models.get("m1").revision(), models.get("m2").revision(), models.get("m3").revision(), models.get("m4").revision()))
+                    .containsExactly(saved.commit(), other, unsaved.commit(), other);
+            assertThat(logs.saving().end(unsaved, "It is lost.")).isTrue();
+            assertThat(logs.register().models("three", List.of("m1", "m2", "m3", "m4"))).containsOnlyKeys("m1", "m2", "m4");
+        });
+    }
+
     /** The first answer of the database can be lost. */
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void aRepetitionGivesTheSameAnswer() {
         inEach(logs -> {
@@ -80,7 +121,7 @@ class SavingLogTest {
         });
     }
 
-    // [utest->dsn~import-saving~1]
+    // [utest->dsn~import-saving~2]
     @Test
     void aDeletedDatasetStaysEmpty() {
         inEach(logs -> {

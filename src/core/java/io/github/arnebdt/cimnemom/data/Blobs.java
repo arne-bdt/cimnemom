@@ -30,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
@@ -276,6 +277,43 @@ public final class Blobs {
         if (!triples.stream().allMatch(Blobs::isCorrect)) {
             throw incorrect();
         }
+    }
+
+    /**
+     * Test all new statements before other users can read them. This does not write the usual values, thus it is much faster than
+     * {@link #writeChecked}.
+     */
+    // [impl->dsn~background-saving~2]
+    public static void requireCorrect(Changes changes) {
+        Consumer<Stream<Triple>> test = triples -> {
+            var unusual = triples.peek(triple -> {
+                if (!isCorrect(triple)) {
+                    throw incorrect();
+                }
+            }).filter(triple -> !isUsual(triple.getObject())).collect(Collectors.toSet());
+            if (!unusual.isEmpty()) {
+                writeChecked(unusual);
+            }
+        };
+        if (changes.isLarge()) {
+            GraphTasks.forEach(changes.newStatements(), test);
+        } else {
+            changes.newStatements().forEach(test);
+        }
+    }
+
+    /** Only the format can tell if it keeps the other values, for example half of a character that needs two codes. */
+    private static boolean isUsual(Node object) {
+        if (!object.isLiteral()) {
+            return !object.isTripleTerm();
+        }
+        var text = object.getLiteralLexicalForm();
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isSurrogate(text.charAt(i))) {
+                return false;
+            }
+        }
+        return object.getLiteralLanguage().isEmpty();
     }
 
     private static VersionException incorrect() {

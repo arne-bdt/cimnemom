@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.change.ChangeSets;
 import io.github.arnebdt.cimnemom.nmm.model.Scenario;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.scenario.Datasets;
+import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
@@ -42,8 +43,10 @@ class DatasetController {
     private final ChangeSets sets;
     private final Datasets datasets;
     private final Workflows workflows;
+    private final SavingImports imports;
 
-    DatasetController(StoreClient store, Register register, Users users, ChangeSets sets, Validations queue, Datasets datasets, Workflows workflows) {
+    DatasetController(StoreClient store, Register register, Users users, ChangeSets sets, Validations queue, Datasets datasets, Workflows workflows, SavingImports imports) {
+        this.imports = imports;
         this.workflows = workflows;
         this.datasets = datasets;
         this.queue = queue;
@@ -104,17 +107,20 @@ class DatasetController {
             users.require(Right.APPROVE, "delete commits");
         }
         var path = StoreClient.path(dataset, "/version/branches/" + StoreClient.encode(name) + "?data=" + data + "&unsaved=" + unsaved);
-        try (var answer = store.send(HttpMethod.DELETE, path, Requests.headers(request), null)) {
-            if (!new Selector(name, null, null, null).isTemporary()) {
-                sets.branchDeleted(dataset, name, Version.of(request).info().author());
+        // The deletion waits for the saves of the branch, and the store then does not know their commits.
+        var deleted = imports.duringDeletion(dataset, () -> {
+            try (var answer = store.send(HttpMethod.DELETE, path, Requests.headers(request), null)) {
+                return answer.status() == 204 ? null : answer.json(Deleted.class).commits();
             }
-            if (answer.status() == 204) {
-                return ResponseEntity.noContent().build();
-            }
-            var deleted = answer.json(Deleted.class);
-            forget(dataset, deleted.commits());
-            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(deleted);
+        });
+        if (!new Selector(name, null, null, null).isTemporary()) {
+            sets.branchDeleted(dataset, name, Version.of(request).info().author());
         }
+        if (deleted == null) {
+            return ResponseEntity.noContent().build();
+        }
+        forget(dataset, deleted);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(new Deleted(deleted));
     }
 
     /** Delete an unsaved commit of a temporary branch and all commits after it. */

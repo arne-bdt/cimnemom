@@ -94,7 +94,7 @@ class FileReadingTest {
         }
     }
 
-    // [utest->dsn~import-problems~1]
+    // [utest->dsn~import-problems~2]
     @Test
     void anIncorrectFileDoesNotStopTheOthers() {
         var texts = many(150);
@@ -111,7 +111,7 @@ class FileReadingTest {
         assertThat(reading.freePlaces()).isEqualTo(1);
     }
 
-    // [utest->dsn~import-problems~1]
+    // [utest->dsn~import-problems~2]
     @Test
     void oneFileKeepsItsError() {
         var error = catchThrowableOfType(VersionException.class, () -> read(reading(1, MUCH, 1), List.of("text")));

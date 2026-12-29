@@ -69,13 +69,13 @@ public class StoreApplication {
         return new Datasets(logs, Clock.systemUTC(), settings);
     }
 
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     @Bean
     SavesAtStop savesAtStop(Datasets datasets) {
         return new SavesAtStop(datasets);
     }
 
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     @Bean
     MeterBinder unsavedCommits(Datasets datasets) {
         return registry -> {

@@ -14,6 +14,7 @@ import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.register.SavingLog.Saving;
+import io.github.arnebdt.cimnemom.nmm.register.SavingLog;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
@@ -108,7 +110,15 @@ public class ModelImport {
             files.read(place.files(cimXml));
             var received = place.finish(headers -> links(dataset, version.branch(), known, headers));
             received.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, received, target, shapes, disable, isLater, record));
+            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> {
+                while (true) {
+                    try {
+                        return commit(dataset, version, schemasKey, cimXml, received, target, shapes, disable, isLater, record);
+                    } catch (SavingLog.KnownModelException e) {
+                        // Nothing changed. The next calculation finds the entry of the other import, and waits for it if necessary.
+                    }
+                }
+            });
             var result = imported.result();
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
@@ -141,16 +151,26 @@ public class ModelImport {
      * Read the register, and wait for the unsaved imports of other branches. The commit of such an import can disappear, but the data of this branch
      * would keep a link to it. If this branch contains the commit, the store discards the two imports together.
      */
-    // [impl->dsn~import-saving~1]
+    // [impl->dsn~import-saving~2]
     private <T> T permanent(String dataset, UUID head, Supplier<T> read, Function<T, Collection<Register.Entry>> entries) {
+        return permanent(dataset, imports, register, revision -> store.contains(dataset, head, revision), read, entries);
+    }
+
+    static <T> T permanent(String dataset, SavingImports imports, Register register, Predicate<UUID> isInBranch, Supplier<T> read, Function<T, Collection<Register.Entry>> entries) {
         while (true) {
             var result = read.get();
-            var unsaved = entries.apply(result).stream().map(Register.Entry::revision).distinct().filter(imports::isUnsaved)
-                    .filter(revision -> !store.contains(dataset, head, revision)).toList();
-            if (unsaved.isEmpty()) {
+            var revisions = entries.apply(result).stream().map(Register.Entry::revision).distinct().toList();
+            var unsaved = revisions.stream().filter(imports::isUnsaved).toList();
+            // An import can fail after the reading. This test comes second, because a commit is first unsaved and then lost.
+            var lost = revisions.stream().filter(imports::isLost).toList();
+            var others = unsaved.stream().filter(revision -> !lost.contains(revision)).filter(isInBranch.negate()).toList();
+            if (lost.isEmpty() && others.isEmpty()) {
                 return result;
             }
-            unsaved.forEach(imports::await);
+            if (!lost.isEmpty()) {
+                register.delete(dataset, lost);
+            }
+            others.forEach(imports::await);
         }
     }
 
@@ -257,18 +277,18 @@ public class ModelImport {
         } else {
             result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         }
-        register.add(dataset, plan.entries());
+        imports.add(dataset, plan.entries());
         return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, plan.leftOut());
     }
 
     /** The row and the entries of the register come before the commit. Thus a restart of this service does not lose the import. */
-    // [impl->dsn~import-saving~1]
-    private ModelChanges.Result commitLater(Saving saving, Commit.Info info, Importer.Plan plan, CommitOptions options, Exchanges.Exchange record) {
+    // [impl->dsn~import-saving~2]
+    ModelChanges.Result commitLater(Saving saving, Commit.Info info, Importer.Plan plan, CommitOptions options, Exchanges.Exchange record) {
         var dataset = saving.dataset();
         var isStarted = new AtomicBoolean();
         try {
             var result = changes.commitLater(dataset, saving.branch(), saving.before(), info, plan.main().changes(), options, () -> {
-                imports.start(saving, record.models, plan.entries());
+                imports.start(saving, plan.leftOut(), record.models, plan.entries());
                 isStarted.set(true);
             });
             if (isStarted.get()) {
@@ -276,10 +296,11 @@ public class ModelImport {
                 imports.follow(saving);
             } else {
                 // A mandatory rule set applies to the branch.
-                register.add(dataset, plan.entries());
+                imports.add(dataset, plan.entries());
             }
             return result;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
+            // Without this, for example after a lack of memory, nobody would end the import.
             if (isStarted.get()) {
                 if (e instanceof VersionException || e instanceof StoreException answer && answer.isRejection()) {
                     imports.cancel(saving);

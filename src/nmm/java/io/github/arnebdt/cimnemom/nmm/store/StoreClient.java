@@ -283,7 +283,7 @@ public class StoreClient {
      *
      * @param wait the number of seconds until the answer, if there is no result before. The maximum is 60.
      */
-    // [impl->dsn~import-saving~1]
+    // [impl->dsn~import-saving~2]
     public Saving saving(String dataset, UUID id, int wait) {
         return get(path(dataset, "/version/commits/" + id + "/saving?wait=" + wait), Saving.class);
     }

@@ -314,7 +314,7 @@ class VersionController {
      * @param save    "background" if the answer must not wait for the database, or null
      */
     // [impl->dsn~revert-link~1]
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     @PostMapping(path = "/commits", consumes = {VersionHeaders.PATCH, VersionHeaders.CHANGES})
     void applyPatch(@PathVariable String dataset, @RequestParam(required = false) UUID merged,
                     @RequestParam(required = false) UUID id, @RequestParam(defaultValue = "false") boolean beside,
@@ -365,8 +365,8 @@ class VersionController {
                 throw new VersionException(Code.INVALID, "The answer to a change with an operation comes after the save. Thus it cannot have the parameter save.");
             }
             if (isLater && store.canSaveLater(version.branch(), options)) {
-                version.send(request, response, store, store.commitLater(version.branch(), version.expected(), options, info, changes.statementsInMemory(),
-                        Version.checked(request, edit)), HttpServletResponse.SC_ACCEPTED);
+                version.send(request, response, store, store.commitLater(version.branch(), version.expected(), options, info, changes,
+                        Version.checked(request, edit)::apply), HttpServletResponse.SC_ACCEPTED);
             } else {
                 version.send(request, response, store, store.commit(version.branch(), version.expected(), options, info, operation, Version.checked(request, edit)));
             }

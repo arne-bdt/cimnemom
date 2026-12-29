@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -295,30 +296,35 @@ public class Datasets {
     }
 
     /** The number of the commits that the database does not contain. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     int unsaved() {
         return stores.values().stream().mapToInt(open -> open.store.saves().size()).sum();
     }
 
     /** The age of the oldest one of these commits in seconds, or zero. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     double unsavedAge() {
         return stores.values().stream().map(open -> open.store.saves().age()).max(Duration::compareTo).orElse(Duration.ZERO).toMillis() / 1000.0;
     }
 
     /** Save all commits before the process ends. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     void stop() {
         var end = Instant.now().plus(settings.stopTimeout());
-        stores.forEach((name, open) -> {
-            int number = open.store.saves().size();
-            if (number > 0) {
-                LOG.info("The server saves {} commits of the dataset {} before it stops.", number, name);
-            }
-            var lost = open.store.saves().stop(end);
-            if (!lost.isEmpty()) {
-                LOG.error("The server stops, and the database does not contain these commits of the dataset {}: {}", name, lost);
-            }
-        });
+        // One dataset with a problem must not use the time of the others.
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            stores.forEach((name, open) -> threads.execute(() -> stop(name, open.store.saves(), end)));
+        }
+    }
+
+    private static void stop(String name, SaveQueue saves, Instant end) {
+        int number = saves.size();
+        if (number > 0) {
+            LOG.info("The server saves {} commits of the dataset {} before it stops.", number, name);
+        }
+        var lost = saves.stop(end);
+        if (!lost.isEmpty()) {
+            LOG.error("The server stops, and the database does not contain these commits of the dataset {}: {}", name, lost);
+        }
     }
 }

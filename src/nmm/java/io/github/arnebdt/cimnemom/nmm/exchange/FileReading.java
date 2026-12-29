@@ -163,14 +163,14 @@ public class FileReading implements AutoCloseable {
                 if (concerned.stream().map(entries::get).allMatch(entry -> entry.models == null || entry.models.stream().map(Header::of).allMatch(entry.header::equals))) {
                     entries.forEach(entry -> entry.addProblem(problems));
                     links.report(problems);
-                    problems.check(entries.size(), names());
+                    problems.check(entries.size(), "file", names());
                 }
                 selected = null;
                 entries.stream().filter(entry -> !entry.isDone()).forEach(entry -> entry.result = readers.submit(entry));
             }
             await();
             entries.forEach(entry -> entry.addProblem(problems));
-            problems.check(entries.size(), names());
+            problems.check(entries.size(), "file", names());
             var models = new ArrayList<CimDatasetGraph>();
             var names = new ArrayList<String>();
             for (var entry : entries) {

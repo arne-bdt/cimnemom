@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.store;
 
+import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.store.log.Encoded;
 import io.github.arnebdt.cimnemom.store.log.Event;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
@@ -42,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -203,7 +205,7 @@ public final class VersionStore {
     }
 
     /** Use an event from the database. It can be a commit of this server that all users can read already. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     private void read(Event event) {
         if (saves.isFirst(event)) {
             // The connection broke after the database accepted the transaction.
@@ -219,7 +221,7 @@ public final class VersionStore {
     }
 
     /** The commits that a different thread could not save. The branch goes back to its last saved commit. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     private void forgetLost(List<SaveQueue.Entry> lost) {
         var branch = lost.getFirst().branch();
         for (var entry : lost.reversed()) {
@@ -294,7 +296,7 @@ public final class VersionStore {
     }
 
     /** A change of a user must not start from an unsaved commit. If its precondition is wrong, it does not wait. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     private void awaitSaves(String branch, UUID expected) {
         if (saves.isEmpty()) {
             return;
@@ -307,7 +309,7 @@ public final class VersionStore {
     }
 
     /** Find a version, and wait until the database contains it. New commits on its branch do not make the wait longer. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     private Selector awaitSaved(Selector selector) {
         refresh();
         while (true) {
@@ -930,7 +932,7 @@ public final class VersionStore {
     }
 
     /** Tell if {@link #commitLater} applies to a commit. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     public boolean canSaveLater(String branch, NewCommit options) {
         return !temporary.containsKey(branch) && !options.beside() && options.merged() == null && options.reverts() == null;
     }
@@ -939,16 +941,17 @@ public final class VersionStore {
      * Make a commit that all users can read immediately. A different thread saves it. It can start from a commit that the database does not
      * contain. The method can wait for memory.
      *
-     * @param statements the number of the statements that the commit keeps in the memory
+     * @param test examines the changes for the newest state of the branch. An exception rejects the commit.
      */
-    // [impl->dsn~background-saving~1]
-    public Optional<Commit> commitLater(String branch, UUID expected, NewCommit options, Commit.Info info, long statements,
-                                        Function<DatasetState, Changes> edit) {
+    // [impl->dsn~background-saving~2]
+    public Optional<Commit> commitLater(String branch, UUID expected, NewCommit options, Commit.Info info, Changes changes, Consumer<DatasetState> test) {
         if (expected != null) {
             refresh();
             head(branch, expected);
         }
-        int space = limit.claim(statements, patience);
+        // An incorrect value would later delete all commits after this one, also the commits of other users.
+        Blobs.requireCorrect(changes);
+        int space = limit.claim(changes.statementsInMemory(), patience);
         boolean isQueued = false;
         try {
             var commit = write(saves::awaitTurn, () -> {
@@ -956,7 +959,10 @@ public final class VersionStore {
                 if (!canSaveLater(branch, options)) {
                     throw new VersionException(Code.INVALID, "The server cannot save this commit in the background.");
                 }
-                return change(branch, expected, options, info, edit, space);
+                return change(branch, expected, options, info, state -> {
+                    test.accept(state);
+                    return changes;
+                }, space);
             });
             isQueued = commit.isPresent();
             return commit;
@@ -982,7 +988,8 @@ public final class VersionStore {
         return write(operation, branch, () -> {
             boolean isInMemory = options.beside() ? temporary.containsKey(branch) && unsaved.containsKey(branchHead(branch))
                     || options.merged() != null && unsaved.containsKey(options.merged()) : temporary.containsKey(branch);
-            if (!isInMemory) {
+            // The first parent is the newest commit of the branch. For a usual branch, a different thread possibly still saves it.
+            if (!isInMemory || !temporary.containsKey(branch)) {
                 awaitSaves(branch, expected);
             } else if (options.merged() != null) {
                 saves.awaitEnd(options.merged());
@@ -1140,7 +1147,7 @@ public final class VersionStore {
         return Optional.of(commit);
     }
 
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     private void storeLater(String branch, Commit commit, Changes changes, Map<Node, GraphState> created, DatasetState state, int space) {
         var event = new Event(Event.Type.BRANCH, branch, commit.id(), commit, commit.time(), commit.author());
         saves.add(new SaveQueue.Entry(new EventLog.Entry(event, changes, created, Map.of()), state, moves.get(branch).floorEntry(event.time()), space));
@@ -1177,7 +1184,7 @@ public final class VersionStore {
     }
 
     /** Somebody deleted the dataset. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     void close() {
         lock.lock();
         try {

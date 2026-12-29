@@ -7,7 +7,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /** The memory for the unsaved commits of all datasets. The first request that waits gets its space first. */
-// [impl->dsn~background-saving~1]
+// [impl->dsn~background-saving~2]
 final class SaveLimit {
 
     /** An estimate of the memory for one statement with its nodes. */

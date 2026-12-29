@@ -74,10 +74,10 @@ public class NmmApplication {
         return storage.database().<Register>map(Register.Postgres::new).orElseGet(Register.Memory::new);
     }
 
-    // [impl->dsn~import-saving~1]
+    // [impl->dsn~import-saving~2]
     @Bean
     SavingLog savingLog(Storage storage, ExchangeLog log, Register register) {
-        return storage.database().<SavingLog>map(SavingLog.Postgres::new).orElseGet(() -> new SavingLog.Memory((ExchangeLog.Memory) log, register));
+        return storage.database().<SavingLog>map(SavingLog.Postgres::new).orElseGet(() -> new SavingLog.Memory((ExchangeLog.Memory) log, (Register.Memory) register));
     }
 
     /** Spring closes it at the end of the process. */

@@ -370,7 +370,7 @@ public class CimXmlTest {
         });
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     @Test
     void theNewestVersionOfAnArchiveGoesToTheBranch() {
         var plan = load(version(M3, "c", 3, M2), version(M1, "a", 1), version(M2, "b", 2, M1)).orElseThrow();
@@ -384,7 +384,7 @@ public class CimXmlTest {
         }
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     @Test
     void anOlderModelDoesNotReplaceTheNewerData() {
         load(version(M2, "b", 2));
@@ -396,7 +396,7 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'c'")).isTrue();
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     @Test
     void aDifferenceModelDoesNotDeleteTheChangesOfAPerson() {
         load(full(M1, "a", false));
@@ -407,7 +407,7 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'b'")).isTrue();
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     // [utest->dsn~model-register~3]
     @Test
     void aKnownModelDoesNotDeleteTheChangesOfAPerson() {
@@ -418,7 +418,7 @@ public class CimXmlTest {
         assertCode(() -> load(full(M1, "x", false)), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~model-import~2]
+    // [utest->dsn~model-import~3]
     // [utest->dsn~working-data~1]
     @Test
     void theLinksReferToTheCommitsOfTheDependencies() {

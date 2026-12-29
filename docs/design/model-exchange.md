@@ -160,11 +160,11 @@ Covers:
 Needs: impl, utest
 
 ### Commits of an Import
-`dsn~model-import~2`
+`dsn~model-import~3`
 
 Status: approved
 
-An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch, or older than an export from this branch. The references between the headers and the version numbers give the sequence. Without them, the last imported model is the newest.
+An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch, or older than an export from this branch. The superseded models in the headers give the sequence, also through other models. For two models without such a connection, the version numbers decide, and then the times of the creation. If these are also equal, the later file is the newest. The sequence of the files has no other effect.
 
 The service changes the dependencies in the header into links with commits. It writes the commits beside the branch first, then the commit on the branch, and then the register. If it stops before the last step, the received header in the commit contains the necessary data.
 
@@ -422,7 +422,7 @@ Covers:
 Needs: impl, utest
 
 ### Problems in the Files
-`dsn~import-problems~1`
+`dsn~import-problems~2`
 
 Status: approved
 
@@ -433,7 +433,7 @@ An incorrect file does not stop the reading of the other files. After all files,
  "problems": [{"file": "north_SSH_05.xml", "model": "urn:uuid:…", "message": "…"}]}
 ```
 
-If the request contains only one file, the answer has no list. A file has only its first problem. A problem of the complete archive, for example its size or a missing end, stops the import immediately. The rules for hidden data apply to each entry. Thus the text for hidden data is the same as for unknown data. The log of the service names the file in each warning of the parser.
+If the request contains only one model, the answer has no list. A file in the format Jelly can contain many models. Then the text and `problemCount` count models, and not files. A file has only its first problem. A problem of the complete archive, for example its size or a missing end, stops the import immediately. The rules for hidden data apply to each entry. Thus the text for hidden data is the same as for unknown data. The log of the service names the file in each warning of the parser.
 
 Covers:
 - `req~import-problems~1`
@@ -461,7 +461,7 @@ Covers:
 Needs: impl, utest
 
 ### Save an Import in the Background
-`dsn~import-saving~1`
+`dsn~import-saving~2`
 
 Status: approved
 
@@ -485,6 +485,8 @@ The sequence of the steps is:
 
 If the database does not accept step 4 or step 5, the service tries again. If the row does not exist any more, somebody deleted the dataset. Then the service does nothing.
 
+**Deletion of the commits.** A user can delete a branch with its data. The store first saves the queue, and then deletes the commits. Thus these imports get the result `DONE`, and the service does not ask the authors to send the files again. While the store deletes commits of a dataset, the service does not use the answer "unknown commit" for step 5.
+
 **Restart of the NMM service.** The service reads all rows with `SAVING` and asks the store for their commits. Then it does step 4 or step 5. A store that does not answer is not a reason for step 5.
 
 **Entries of an unsaved commit.** Their commit can disappear. Thus only an import into a branch that contains this commit can use them immediately. If it fails, the store also discards the later import. In all other cases:
@@ -492,6 +494,11 @@ If the database does not accept step 4 or step 5, the service tries again. If th
 - An import into a different branch waits for the save before it uses the entry. Without this rule, saved data could contain links to a lost commit.
 - An export ignores the entry, as it ignores the models of a [temporary branch that disappeared](#identifiers-of-an-export). A receiver must not get a header that supersedes a lost model.
 - The clean-up before an import does not delete the entry.
+
+**The same model in two imports.** Two imports can read the register before one of them does step 1. Each one then has a new entry for the same model, but the register keeps only one. Without a rule, the model would be unknown if the import with the entry fails.
+
+- If step 1 finds an entry, nothing changes. The service calculates this import again with the entry of the other one.
+- An import without the background writes its entries after its saved commit. They replace the entries of unsaved imports.
 
 **Other functions.** Some functions write the identifier of a commit into the database or into a file. They wait until the commit is saved. These functions are the two types of export, the copy into a new dataset, validations, reviews, projects and calculations. After one minute, they give the status 503 with the code `busy`. For a commit of a temporary branch, nothing changes. A query does not wait. Its result can contain data that later disappears.
 

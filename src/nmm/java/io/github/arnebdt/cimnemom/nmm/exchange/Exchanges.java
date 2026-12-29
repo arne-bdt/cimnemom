@@ -52,7 +52,7 @@ public class Exchanges {
         var exchange = new Exchange();
         try {
             return action.execute(exchange);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException | Error e) {
             exchange.result = Result.FAILED;
             exchange.detail = users.visible(String.valueOf(e.getMessage()));
             throw e;

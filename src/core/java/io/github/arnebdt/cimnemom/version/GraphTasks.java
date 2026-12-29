@@ -50,7 +50,7 @@ public final class GraphTasks {
     }
 
     /** Do some work with a maximum of half of the processors. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     public static void inBackground(Runnable work) {
         IS_BACKGROUND.set(true);
         try {

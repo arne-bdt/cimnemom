@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -12,6 +13,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
@@ -172,10 +174,17 @@ public final class Changes {
     }
 
     /** The number of statements that the changes keep in the memory. A new graph with a base needs only its differences. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     public long statementsInMemory() {
         return graphs.entrySet().stream().mapToLong(entry -> content(entry.getKey()).map(content -> content.isComplete() ? content.size() : content.differences())
                 .orElseGet(() -> entry.getValue().size())).sum();
+    }
+
+    /** The added statements of each graph. For a new graph with a base, these are only the ones that the base does not contain. */
+    // [impl->dsn~background-saving~2]
+    public List<Stream<Triple>> newStatements() {
+        return graphs.entrySet().stream().map(entry -> content(entry.getKey()).map(content -> (content.isComplete() ? content.view() : content.additions()).stream())
+                .orElseGet(() -> entry.getValue().additions().stream())).toList();
     }
 
     public boolean isEmpty() {

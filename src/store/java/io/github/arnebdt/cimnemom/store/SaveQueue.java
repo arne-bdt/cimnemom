@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -33,11 +35,13 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Methods need the lock of the dataset, if their description does not tell the opposite.
  */
-// [impl->dsn~background-saving~1]
+// [impl->dsn~background-saving~2]
 public final class SaveQueue {
 
     private static final Logger LOG = LoggerFactory.getLogger(SaveQueue.class);
     private static final int MAX_ATTEMPTS = 5;
+    private static final String STOP = "The server stops.";
+    private static final Duration STOP_PAUSE = Duration.ofMillis(20);
     private static final int MAX_FAILURES = 1000;
     private static final Duration LONGEST_PAUSE = Duration.ofSeconds(30);
 
@@ -127,9 +131,9 @@ public final class SaveQueue {
     /** The number of the changes that wait for an empty queue. New entries wait behind them. */
     private int waiting;
     private boolean isRunning;
-    private boolean isStopping;
+    private volatile boolean isStopping;
     /** Why the queue does not accept an entry, or null. */
-    private String closed;
+    private volatile String closed;
 
     SaveQueue(EventLog log, Owner owner, ReentrantLock lock, SaveLimit limit, Duration patience, Duration firstPause) {
         this.log = log;
@@ -194,7 +198,7 @@ public final class SaveQueue {
     }
 
     /** Wait until the database contains all commits. New commits for the background wait behind this change. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     void awaitEmpty() {
         waiting++;
         try {
@@ -273,7 +277,7 @@ public final class SaveQueue {
     }
 
     /** Discard all entries of a branch. Each of them starts from the one before it. */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     void discard(String branch, String problem) {
         var lost = entries.stream().filter(entry -> entry.branch().equals(branch)).toList();
         if (lost.isEmpty()) {
@@ -292,32 +296,43 @@ public final class SaveQueue {
     }
 
     /**
-     * Save the queue at the end of the process. The caller does not have the lock.
+     * Save the queue at the end of the process. The caller does not have the lock. The thread that saves can hold it while the database does not
+     * answer. Thus this method never waits for the lock.
      *
      * @return the commits that are not saved at the end of the time
      */
-    // [impl->dsn~background-saving~1]
+    // [impl->dsn~background-saving~2]
     List<UUID> stop(Instant end) {
-        lock.lock();
-        try {
-            isStopping = true;
-            changed.signalAll();
-            while (!entries.isEmpty()) {
-                long left = Duration.between(Instant.now(), end).toNanos();
-                if (left <= 0) {
-                    break;
+        isStopping = true;
+        boolean hasSignal = false;
+        while (true) {
+            if (lock.tryLock()) {
+                try {
+                    if (!hasSignal) {
+                        // A long pause ends now.
+                        changed.signalAll();
+                        hasSignal = true;
+                    }
+                    if (entries.isEmpty()) {
+                        closed = STOP;
+                        return List.of();
+                    }
+                } finally {
+                    lock.unlock();
                 }
-                changed.awaitNanos(left);
             }
-            closed = "The server stops.";
-            changed.signalAll();
-            return entries.stream().map(entry -> entry.commit().id()).toList();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return entries.stream().map(entry -> entry.commit().id()).toList();
-        } finally {
-            lock.unlock();
+            long left = Duration.between(Instant.now(), end).toNanos();
+            if (left <= 0 || Thread.currentThread().isInterrupted()) {
+                closed = STOP;
+                return unsaved();
+            }
+            LockSupport.parkNanos(Math.min(left, STOP_PAUSE.toNanos()));
         }
+    }
+
+    /** The unsaved commits, from old to new. This needs no lock. */
+    private List<UUID> unsaved() {
+        return known.values().stream().sorted(Comparator.comparingLong((Entry entry) -> entry.since)).map(entry -> entry.commit().id()).toList();
     }
 
     // The thread that saves
@@ -422,7 +437,7 @@ public final class SaveQueue {
     private void failed(Attempts attempts, Throwable e) {
         var entry = attempts.entry;
         var id = entry.commit().id();
-        boolean isUnavailable = e instanceof DatabaseException database && database.isUnavailable();
+        boolean isUnavailable = e instanceof DatabaseException database && !database.isAboutData();
         // The second reading found a different content. A new attempt gives the same result.
         boolean isIncorrect = e instanceof VersionException version && version.code() == Code.INVALID;
         if (!isUnavailable) {
@@ -438,7 +453,7 @@ public final class SaveQueue {
                 discard(entry.branch(), isIncorrect ? e.getMessage() : "The database did not accept the data in " + MAX_ATTEMPTS + " attempts. The log of the server contains the cause.");
                 return;
             }
-            entry.problem = isUnavailable ? "The database does not answer. The server tries again." : "The database did not accept the data. The server tries again.";
+            entry.problem = isUnavailable ? "The database does not answer, or it cannot save data now. The server tries again." : "The database did not accept the data. The server tries again.";
             if (attempts.isReported) {
                 LOG.warn("The server did not save the commit {}. It tries again in {}. {}", id, attempts.pause, e.getMessage());
             } else {
