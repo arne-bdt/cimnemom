@@ -33,7 +33,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(own).hasSizeGreaterThan(40).allMatch(method -> method.hasMethodAnnotation(Needs.class));
     }
 
-    // [utest->dsn~context-events~2]
+    // [utest->dsn~context-events~3]
     @Test
     void aMessageDoesNotTellSecretChanges() throws Exception {
         loadSecret();
@@ -937,10 +937,10 @@ class PermissionTest extends PermissionTestBase {
         assertThat(load(zip(permitted), "application/zip", "branch=sam").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~page-limits~1]
+    // [utest->dsn~page-limits~2]
     @Test
     void eachUserCanReadTheLimitsOfThePages() throws Exception {
-        assertThat(json(as(READER, "GET", "/limits", null)).toString()).isEqualTo("{\"maxFound\":10000,\"maxFindings\":5000,\"maxReports\":20}");
+        assertThat(json(as(READER, "GET", "/limits", null)).toString()).isEqualTo("{\"maxFound\":10000,\"maxFindings\":5000,\"maxReports\":20,\"maxRuns\":500}");
         assertThat(as(null, "GET", "/limits", null).statusCode()).isEqualTo(401);
     }
 }

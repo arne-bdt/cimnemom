@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.cache;
 
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -16,22 +17,22 @@ import org.springframework.stereotype.Component;
 @Component
 public class SchemaCache {
 
-    private static final int MAX_SIZE = 16;
-
     /** The newest commit that changed one of the schemas identifies their content. */
     public record Key(UUID commit, List<Node> graphs) {
     }
 
     private final StoreClient store;
+    private final int maximum;
     private final CimXml empty = new CimXml(Schemas.EMPTY);
     private final Map<Key, CimXml> readers = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Key, CimXml> eldest) {
-            return size() > MAX_SIZE;
+            return size() > maximum;
         }
     };
 
-    public SchemaCache(StoreClient store) {
+    public SchemaCache(StoreClient store, NmmSettings settings) {
+        this.maximum = settings.cache().schemas();
         this.store = store;
     }
 

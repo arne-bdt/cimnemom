@@ -27,9 +27,6 @@ import java.util.Optional;
 // [impl->dsn~powsybl-limits~1]
 final class Limits {
 
-    /** The answer must stay small, because a calculation can have hundreds of times. */
-    static final int MAXIMUM = 50;
-
     enum Kind { OVERLOAD, HIGH_VOLTAGE, LOW_VOLTAGE }
 
     /**
@@ -46,6 +43,11 @@ final class Limits {
      * @param highest    the highest loading in percent, or null if no equipment has a flow and a limit
      */
     record Report(List<Violation> violations, int count, Double highest) {
+
+        /** The answer must stay small, because a calculation can have hundreds of times. */
+        Report first(int most) {
+            return new Report(violations.stream().limit(most).toList(), count, highest);
+        }
     }
 
     private final Map<String, Violation> worst = new HashMap<>();
@@ -67,7 +69,7 @@ final class Limits {
         }
         network.getVoltageLevelStream().forEach(limits::examine);
         var all = limits.sorted();
-        return new Report(all.stream().limit(MAXIMUM).toList(), all.size(), Double.isNaN(limits.highest) ? null : round(limits.highest, 1));
+        return new Report(all, all.size(), Double.isNaN(limits.highest) ? null : round(limits.highest, 1));
     }
 
     /**

@@ -272,12 +272,12 @@ class WarmNetworksTest {
         }
         var parameters = Parameters.of(usual);
         var fresh = calculate(new WarmNetworks(1), dataset, selection, SVEDALA, parameters);
-        try (var threads = new SharedThreads(2)) {
+        try (var threads = new SharedThreads(2, 50)) {
             for (boolean isOutage : new boolean[] {true, false}) {
                 var entry = networks.take(service(dataset), dataset, selection, false);
                 Calculations.calculate(entry, parameters, true);
                 if (isOutage) {
-                    Outages.examine(entry.loaded().network(), parameters, Parameters.outages(Map.of("outageMinNominalVoltage", "380")), threads, (done, all) -> { });
+                    Outages.examine(entry.loaded().network(), parameters, Parameters.outages(Map.of("outageMinNominalVoltage", "380")), new Outages.Size(100, 10), threads, (done, all) -> { });
                 } else {
                     Capacities.examine(entry.loaded().network(), parameters, Parameters.capacities(Map.of("capacityMinNominalVoltage", "380")), 20_000, threads, (done, all) -> { });
                 }

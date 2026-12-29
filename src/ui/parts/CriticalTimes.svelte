@@ -1,12 +1,12 @@
 <script>
   import { Button } from 'carbon-components-svelte'
-  import { LARGEST, problemText } from '../lib/calculations.js'
+  import { problemText, shortText } from '../lib/calculations.js'
   import { LOADING, commonDay, durationOf, linePath, mostTicks, periodText, scaleOfLoading, ticksOf } from '../lib/criticaltimes.js'
   import { showTime } from '../lib/model.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The snippet actions gets the selected time. The source and the openText are words for the data that is not from a calculation. */
-  let { critical, linkOf, onopen, actions, source = 'calculation', openText = 'not calculated' } = $props()
+  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The snippet actions gets the selected time. The setting is the one for the number of violated limits. The source and the openText are words for the data that is not from a calculation. */
+  let { critical, linkOf, onopen, actions, setting = '', source = 'calculation', openText = 'not calculated' } = $props()
   // The tag of the design item is in the file criticaltimes.js.
   const [FIRST, FEW] = [20, 3]
   const times = $derived(critical.times)
@@ -91,7 +91,7 @@
 {#if !critical.objects.length}<p class={{ good: isCertain }}>{isCertain ? 'No limit is violated at the times with a result.' : times.some(({ run }) => run.result?.isShort) ? 'No violated limit was found, but not all limits were compared.' : critical.solved > 0 ? 'No limit is violated at the times with examined limits.' : source === 'calculation' ? 'The module did not examine the limits.' : 'The data contains no limits for the present values.'}</p>
 {:else}
   <p class="quiet">A bar shows when a limit is violated. No bar does not mean a low loading: it only tells that the limit is not violated.</p>
-  {#if critical.isShort}<p><strong class="outdated">The bars are not complete.</strong> {source === 'data' ? 'Not all limits were compared.' : `For each time, the result contains only the ${LARGEST} largest problems.`} More objects can have a violated limit, and “≥” shows that a duration can be longer.</p>{/if}
+  {#if critical.isShort}<p><strong class="outdated">The bars are not complete.</strong> {source === 'data' ? 'Not all limits were compared.' : shortText(times.map(({ run }) => run), setting)} More objects can have a violated limit, and “≥” shows that a duration can be longer.</p>{/if}
   <div class="violated-times">
     <Table label="Objects with a violated limit" columns={['Object', 'Problem', { text: 'Worst value (%)', isNumber: true }, 'Worst time', { text: critical.hasHours ? 'Duration (h)' : 'Number of times', isNumber: true }, { header: periodsHeader }]}>
       {#each rows as item (item.kind + item.object)}

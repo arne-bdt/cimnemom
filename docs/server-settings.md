@@ -130,6 +130,81 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.max-workflow-runs` | NMM | The number of open runs of workflows of one user | `20` | 1 to 10000 |
 | `nmm.modules.NAME` | NMM | The address of a [module for calculations](design/power-flow.md#interface-of-a-module). Replace `NAME` with the name of the module. | none, but `compose.yaml` adds PowSyBl |  |
 
+### Caches of the NMM service
+
+The service keeps data from the store in memory. If an entry is not there any more, the service reads or calculates it again. Thus a small value only makes the service slower. Increase a value only if the service has free memory.
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.cache.commits` | NMM | The number of commits whose list of models stays in memory | 16 for each GB of the Java memory, but not less than 16 | 1 to 1000000 |
+| `nmm.cache.revisions` | NMM | The number of old versions of single models. An entry is small. | `100000` | 1 to 100000000 |
+| `nmm.cache.profiles` | NMM | The number of different combinations of profiles and shapes | 2 for each GB of the Java memory, but not less than 8 | 1 to 100000 |
+| `nmm.cache.schemas` | NMM | The number of different combinations of schemas | 2 for each GB of the Java memory, but not less than 16 | 1 to 100000 |
+| `nmm.cache.rule-sets` | NMM | The number of commits with their rule sets | `256` | 1 to 1000000 |
+| `nmm.cache.roles` | NMM | The number of answers to the question [if a model is a result](design/contexts.md#role-of-a-topology) | `100000` | 1 to 100000000 |
+| `nmm.cache.query-texts` | NMM | The size of all queries whose names of graphs the service knows | `2MB` | 1B to 1GB |
+
+### Comparisons, projects and events
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.comparisons.max-statements` | NMM | The number of different statements in one [comparison of two contexts](design/contexts.md#differences-between-two-contexts). With more differences, the user gets a message and no comparison. | `500000` | 1 to 100000000 |
+| `nmm.comparisons.cache-statements` | NMM | The number of different statements in all comparisons in memory. The newest comparison always stays. | 250,000 for each GB of the Java memory, but not less than 500,000 | 1 to 1000000000 |
+| `nmm.comparisons.kept` | NMM | The number of comparisons in memory | `100` | 1 to 10000 |
+| `nmm.projects.check-threads` | NMM | The number of [projects](design/projects.md#checks-in-the-background) that the service compares at the same time. These threads also get work in the store. | an eighth of the processors, but not less than 1 | 1 to 10000 |
+| `nmm.projects.rule-threads` | NMM | The number of datasets for which the service applies the rule sets to the future grid at the same time. In one dataset, there is always only one of these validations. | an eighth of the processors, but not less than 1 | 1 to 10000 |
+| `nmm.projects.max-findings` | NMM | The number of findings that the page of a project shows. The page tells if there are more. | `1000` | 1 to 1000000 |
+| `nmm.projects.future-grids` | NMM | The number of future grids that the store keeps, for all datasets together | `20` | 1 to 10000 |
+| `nmm.projects.max-differences` | NMM | The number of differences between a complete model in a project and the model of the parent. With more differences, the project gets a conflict. | `100000` | 1 to 100000000 |
+| `nmm.projects.max-needs` | NMM | The number of other projects that one project can need | `100` | 1 to 10000 |
+| `nmm.events.max-clients` | NMM | The number of open pages and programs that get [messages about changes](design/contexts.md#messages-about-changes) | `5000` | 1 to 1000000 |
+| `nmm.events.heartbeat` | NMM | The time without a message after which the service sends an empty one. It must be shorter than the time limit of a proxy. | `15s` | 1ms to 1d |
+| `nmm.events.longest` | NMM | The time after which a client must connect again. If two times `server.servlet.session.timeout` is longer, that time applies. | `1h` | 1ms to 30d |
+
+### Calculations in the NMM service
+
+The [design](design/power-flow.md#calculations-in-the-nmm-service) describes the calculations. The modules have [their own settings](#module-powsybl).
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.calculations.max-times` | NMM | The number of scenario times of one calculation. All days of a month with one time for each quarter of an hour are 2976 times. | `3000` | 1 to 1000000 |
+| `nmm.calculations.kept` | NMM | The number of calculations in memory. An open calculation always stays. | `1000` | 1 to 1000000 |
+| `nmm.calculations.status-wait` | NMM | The time that a request for the status waits for a change | `20s` | 1ms to 1h |
+| `nmm.calculations.status-timeout` | NMM | The time limit for the answer of a module about the status. It must be longer than the setting `status-wait` of the module. | `40s` | 1ms to 1d |
+| `nmm.calculations.start-timeout` | NMM | The time limit for all other answers of a module | `4s` | 1ms to 1d |
+| `nmm.calculations.connect-timeout` | NMM | The time limit for a connection to a module | `3s` | 1ms to 1d |
+| `nmm.calculations.user-wait` | NMM | The time that a module can give no answer. After it, the calculation of a user fails. | `30s` | 1ms to 1d |
+| `nmm.calculations.workflow-wait` | NMM | The same for a calculation of a workflow. A module can start again during this time. | `5m` | 1ms to 1d |
+| `nmm.calculations.parallel-stops` | NMM | The number of requests to the modules at the same time that stop calculations | `20` | 1 to 10000 |
+| `nmm.calculations.stop-time` | NMM | The time to stop all calculations and to delete their temporary branches when the service stops. It is a part of [`SERVICE_STOP_TIME`](#containers). | `8s` | 1ms to 1h |
+
+### Engine of the workflows
+
+The [design](design/workflows.md) describes the engine. More settings of the workflows are in the group [NMM service](#nmm-service).
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.engine.interval` | NMM | The time between two searches for steps that can start | `1s` | 1ms to 1h |
+| `nmm.engine.steps-for-person` | NMM | The number of steps of one person at the same time, for each NMM service. The other threads stay free for other persons. | half of `nmm.workflow-threads`, but not less than 1 | 1 to 10000 |
+| `nmm.engine.cleaners` | NMM | The number of old attempts that the service cleans at the same time | a quarter of `nmm.workflow-threads`, but not less than 4 | 1 to 10000 |
+| `nmm.engine.batch` | NMM | The number of old attempts or old runs that one search reads | `100` | 1 to 10000 |
+| `nmm.engine.cleanup-interval` | NMM | The time between two searches for runs that are older than `nmm.workflow-retention` | `1h` | 1ms to 30d |
+| `nmm.engine.interruptions` | NMM | A step fails after its server stopped this number of times during the step. | `3` | 1 to 1000 |
+| `nmm.engine.interruption-pause` | NMM | The pause of a step after an interruption | `10s` | 0 to 1d |
+| `nmm.engine.longest-pause` | NMM | The longest pause before a step tries again, if the store or a module does not answer. The first pause is 1 s, and each one is two times as long as the one before. | `30s` | 1s to 1d |
+| `nmm.engine.lock-wait` | NMM | The time that the action "Continue" waits for a different change of the same run | `2s` | 1ms to 1h |
+| `nmm.engine.transaction-timeout` | NMM | The time limit for a lock in the database, and for a transaction without work | `10s` | 1ms to 1d |
+| `nmm.engine.status-wait` | NMM | The time that a request for a run waits for a change | `20s` | 1ms to 1h |
+| `nmm.engine.request-interval` | NMM | The time between two searches of such a request in the database | `500ms` | 1ms to 1h |
+| `nmm.engine.max-runs` | NMM | The number of runs in one answer, and on the page "Runs" | `500` | 1 to 1000000 |
+| `nmm.engine.max-workflows` | NMM | The number of workflows of one dataset | `100` | 1 to 10000 |
+| `nmm.engine.max-size` | NMM | The size of the definition of a workflow. This limit and the next five apply when a user saves a definition. A smaller value has no effect on stored workflows. | `256KB` | 1B to 100MB |
+| `nmm.engine.max-steps` | NMM | The number of steps in a definition | `50` | 1 to 10000 |
+| `nmm.engine.max-inputs` | NMM | The number of inputs in a definition | `50` | 1 to 10000 |
+| `nmm.engine.max-attempts` | NMM | The largest number of attempts that a definition can give to a step | `10` | 1 to 10000 |
+| `nmm.engine.max-problems` | NMM | The number of problems in one answer about an incorrect definition | `100` | 1 to 10000 |
+| `nmm.engine.longest-time` | NMM | The longest time limit that a definition can contain, for a step and for a run | `24h` | 1s to 30d |
+
 ## Login
 
 | Setting | Service | Meaning | Default | Permitted |
@@ -164,9 +239,22 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 |---|---|---|---|---|
 | `powsybl.nmm-url` | PowSyBl | The address of the NMM service | `http://localhost:8080` |  |
 | `powsybl.timeout` | PowSyBl | The time limit for an answer of the NMM service | `5m` | 1ms to 1d |
-| `powsybl.calculations` | PowSyBl | The number of power flows at the same time. It is also the number of threads for outages and for the free capacity. Each thread needs its own model of the grid in memory. The module makes one such report at a time, together with the power flows. `0` selects the default. | a third of the processors, but not less than 2 | 0 to 10000 |
+| `powsybl.calculations` | PowSyBl | The number of power flows at the same time. Each one needs its own model of the grid in memory. `0` selects the default. | a third of the processors, but not less than 2 | 0 to 10000 |
 | `powsybl.networks` | PowSyBl | The number of networks that stay in memory for the next calculation. The module keeps at least as many as `powsybl.calculations`. | `2` | 0 to 10000 |
 | `powsybl.places` | PowSyBl | The number of places in a report about the [free capacity](design/power-flow.md#capacity-with-powsybl). The places with the most capacity are absent if there are more. | `20000` | 1 to 1000000 |
+| `powsybl.reports` | PowSyBl | The number of reports about outages or the free capacity at the same time, together with the power flows. The next reports wait. | `1` | 1 to 10000 |
+| `powsybl.report-threads` | PowSyBl | The number of threads of one report. Each thread needs its own model of the grid in memory. | half of the processors, but not less than 2 | 1 to 10000 |
+| `powsybl.parallel-from` | PowSyBl | A report with fewer outages or places uses only one thread. | `50` | 1 to 1000000 |
+| `powsybl.query-threads` | PowSyBl | The number of queries to the NMM service at the same time, for all calculations together | `8` | 1 to 10000 |
+| `powsybl.uploads` | PowSyBl | The number of branches that get a result at the same time | the value of `powsybl.calculations` | 1 to 10000 |
+| `powsybl.waiting-results` | PowSyBl | The number of results in memory that wait for their storage. If there are more, the next calculations wait. | 2 times `powsybl.calculations`, but not less than 8 | 1 to 20000 |
+| `powsybl.kept` | PowSyBl | The number of calculations in memory after their end | `1000` | 1 to 1000000 |
+| `powsybl.report-entries` | PowSyBl | The number of entries in the reports of all these calculations | `200000` | 1000 to 100000000 |
+| `powsybl.status-wait` | PowSyBl | The time that a request for the status waits for a change | `20s` | 1ms to 1h |
+| `powsybl.progress-interval` | PowSyBl | The shortest time between two messages about the progress of a report | `1s` | 1ms to 1h |
+| `powsybl.max-violations` | PowSyBl | The number of violated limits in the result of one time. The largest ones are in the result, and the page tells if some are absent. | `50` | 1 to 1000000 |
+| `powsybl.max-outages` | PowSyBl | The number of outages with a problem in the report of one time. The most serious ones are in the report, and the page tells how many are absent. | `1000` | 1 to 1000000 |
+| `powsybl.max-outage-violations` | PowSyBl | The number of violated limits for each of these outages | `10` | 1 to 1000000 |
 
 ## Module Sparlectra
 
@@ -174,7 +262,21 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 |---|---|---|---|---|
 | `sparlectra.nmm-url` | Sparlectra | The address of the NMM service | `http://localhost:8080`, but `compose.sparlectra.yaml` sets it |  |
 | `sparlectra.timeout` | Sparlectra | The time limit in seconds for an answer of the NMM service | `300` | 1 to 86400 |
-| `sparlectra.calculations` | Sparlectra | The number of power flows at the same time, and of threads for outages. `0` selects the default. | a third of the threads of Julia, but not less than 2 | 0 to 10000 |
+| `sparlectra.calculations` | Sparlectra | The number of power flows at the same time. `0` selects the default. | a third of the threads of Julia, but not less than 2 | 0 to 10000 |
+| `sparlectra.networks` | Sparlectra | The number of grids whose equipment stays in memory for the next calculation | `2` | 1 to 10000 |
+| `sparlectra.reports` | Sparlectra | The number of reports about outages at the same time, together with the power flows | `1` | 1 to 10000 |
+| `sparlectra.report-threads` | Sparlectra | The number of threads of one report. Each thread needs its own model of the grid in memory. | the value of `sparlectra.calculations` | 1 to 10000 |
+| `sparlectra.query-threads` | Sparlectra | The same as `powsybl.query-threads` | `8` | 1 to 10000 |
+| `sparlectra.waiting-results` | Sparlectra | The same as `powsybl.waiting-results` | 2 times `sparlectra.calculations`, but not less than 8 | 1 to 20000 |
+| `sparlectra.kept` | Sparlectra | The same as `powsybl.kept` | `1000` | 1 to 1000000 |
+| `sparlectra.report-entries` | Sparlectra | The same as `powsybl.report-entries` | `200000` | 1000 to 100000000 |
+| `sparlectra.status-wait` | Sparlectra | The same as `powsybl.status-wait`, in seconds | `20` | 1 to 3600 |
+| `sparlectra.progress-interval` | Sparlectra | The same as `powsybl.progress-interval`, in seconds | `1` | 1 to 3600 |
+| `sparlectra.max-violations` | Sparlectra | The same as `powsybl.max-violations` | `50` | 1 to 1000000 |
+| `sparlectra.max-outages` | Sparlectra | The same as `powsybl.max-outages` | `1000` | 1 to 1000000 |
+| `sparlectra.max-outage-violations` | Sparlectra | The same as `powsybl.max-outage-violations` | `10` | 1 to 1000000 |
+| `sparlectra.max-passes` | Sparlectra | The number of repetitions of a power flow in which the module sets the generators to their voltages and limits. After them, the power flow has no solution. | `40` | 1 to 10000 |
+| `sparlectra.max-control-steps` | Sparlectra | The number of steps of the tap changers and shunts in one of these repetitions | `20` | 1 to 10000 |
 | `sparlectra.port` | Sparlectra | The port of the module | `8083` | 0 to 65535 |
 
 ## Containers
@@ -227,7 +329,14 @@ All numbers of threads stay at their defaults. The services then calculate these
 | `nmm.database.pool` | 10 | 16 |
 | `nmm.parallel-imports` | 4 | 8 |
 | `nmm.validation-threads` | 4 | 16 |
-| `powsybl.calculations`, `sparlectra.calculations` | 5 | 21 |
+| `nmm.engine.steps-for-person` | 4 | 16 |
+| `nmm.engine.cleaners` | 4 | 8 |
+| `nmm.projects.check-threads`, `nmm.projects.rule-threads` | 2 | 8 |
+| `nmm.cache.commits` with the Java memory of this example | 96 | 384 |
+| `nmm.comparisons.cache-statements` with the same memory | 1,500,000 | 6,000,000 |
+| `powsybl.calculations`, `powsybl.uploads`, `sparlectra.calculations`, `sparlectra.report-threads` | 5 | 21 |
+| `powsybl.waiting-results`, `sparlectra.waiting-results` | 10 | 42 |
+| `powsybl.report-threads` | 8 | 32 |
 
 ### Settings that must agree
 
@@ -235,6 +344,9 @@ All numbers of threads stay at their defaults. The services then calculate these
 - **Memory in a service:** `store.unsaved-limit` must not be more than three quarters of the Java memory of the store. `nmm.import-memory` and `work.result-memory` together must not be more than three quarters of the Java memory of the NMM service. The service warns about this.
 - **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
 - **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.
+- **Calculations:** `powsybl.query-threads` and `sparlectra.query-threads` are smaller than `nmm.max-queries`. If not, the NMM service rejects queries of the module. `powsybl.status-wait` and `sparlectra.status-wait` are shorter than `nmm.calculations.status-timeout`. The NMM service warns about these times when it reads the description of the module.
+- **Events:** `nmm.events.max-clients` is smaller than `server.tomcat.max-connections`, which has the default 8192. If not, open pages can use all connections.
+- **Workflows:** `nmm.engine.steps-for-person` is not larger than `nmm.workflow-threads`. The service warns about this.
 - **Imports:** `nmm.page-imports` is not larger than `nmm.parallel-imports`. The service warns about this. For many users who import at the same time, increase `nmm.parallel-imports`.
 - **Stop:** `STORE_STOP_TIMEOUT` is shorter than `STORE_STOP_TIME`. The store warns about this.
 - **Sizes of requests:** use the same `access.*` values for the store and the NMM service, thus write them into `config/common.properties`. `server.tomcat.max-swallow-size` must not be smaller than `access.max-update-size`. The service warns about this.

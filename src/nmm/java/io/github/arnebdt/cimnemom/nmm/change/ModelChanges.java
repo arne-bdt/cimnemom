@@ -463,7 +463,7 @@ public class ModelChanges {
     }
 
     /** Add the changes of a different commit to a temporary branch that this service calculates. The permissions apply when a user reads it. */
-    // [impl->dsn~future-grid~1]
+    // [impl->dsn~future-grid~2]
     public UUID addCalculated(String dataset, String branch, UUID head, UUID from, Content content, String message) {
         var id = Uuid7.create(Instant.now());
         ModelHeaders.update(new RemoteState(store, dataset, head), content.changes(), id, content.unchanged());

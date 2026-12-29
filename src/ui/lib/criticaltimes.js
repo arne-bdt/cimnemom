@@ -1,4 +1,4 @@
-import { LARGEST, figuresOf, limitsOfRuns, valueOfRun } from './calculations.js'
+import { figuresOf, isShortList, limitsOfRuns, valueOfRun } from './calculations.js'
 import { showTime, zoneOfBrowser } from './model.js'
 import { showNumber } from './units.js'
 
@@ -79,10 +79,9 @@ export function criticalTimes(runs) {
   const hasHours = lengths[0] !== null
   const times = sorted.map(({ run, index }, i) => {
     const found = run.result?.converged ? run.result.violations ?? null : null
-    // The module tells the number of all violated limits. Without it, a full list is possibly not complete.
     const all = numberOf(run, COUNT)
     return { run, index, time: run.scenarioTime, state: stateOf(run), length: lengths[i], hasGap: i < starts.length - 1 && (!hasHours || lengths[i] < starts[i + 1] - starts[i]),
-      loading: run.result?.converged ? numberOf(run, LOADING) : null, count: found && Math.max(all ?? 0, found.length), isShort: Boolean(run.result?.isShort) || Boolean(found) && (all === null ? found.length >= LARGEST : all > found.length) }
+      loading: run.result?.converged ? numberOf(run, LOADING) : null, count: found && Math.max(all ?? 0, found.length), isShort: Boolean(run.result?.isShort) || isShortList({ result: { ...run.result, violations: found } }) }
   })
   place(times)
   const solved = times.filter(({ state }) => state === 'solved')

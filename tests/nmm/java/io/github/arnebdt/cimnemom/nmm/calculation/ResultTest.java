@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-// [utest->dsn~calculations~9]
+// [utest->dsn~calculations~10]
 class ResultTest {
 
     private static List<Outage> outages(int number) {
@@ -32,9 +32,9 @@ class ResultTest {
     @Test
     void aLongReportTellsTheNumberOfTheAbsentEntries() {
         var outages = new Result(true, List.of(), List.of(), outages(120), null, Map.of(), null).limited(100);
-        assertThat(outages.outages()).hasSize(10).first().extracting(Outage::object).isEqualTo("urn:0");
+        assertThat(outages.outages()).hasSize(100).first().extracting(Outage::object).isEqualTo("urn:0");
         assertThat(outages.capacities()).isNull();
-        assertThat(outages.leftOut()).isEqualTo(110);
+        assertThat(outages.leftOut()).isEqualTo(20);
         // The list of the calculations contains no reports.
         assertThat(outages.withoutReport().outages()).isNull();
         var places = new Result(true, List.of(), null, null, places(120), Map.of(), null).limited(100);
@@ -52,6 +52,19 @@ class ResultTest {
         var places = new Result(true, values, List.of(), null, places(120), Map.of(), null).limited(100);
         assertThat(places.allPlaces()).isEqualTo(120);
         assertThat(places.allOutages()).isZero();
+    }
+
+    /** The number of the violated limits for each outage has a setting in the module. */
+    // [utest->dsn~capability-limits~1]
+    @Test
+    void anOutageWithManyLimitsNeedsMoreSpace() {
+        var limit = new ModuleClient.Violation("urn:l", "L", "OVERLOAD", 2, 1, "A", 200, null);
+        var outages = IntStream.range(0, 5).mapToObj(i -> new Outage("urn:" + i, "Line " + i, "LINE", "SOLVED", 0, 0, 24, java.util.Collections.nCopies(24, limit))).toList();
+        var result = new Result(true, List.of(), List.of(), outages, null, Map.of(), null);
+        assertThat(result.limited(125)).isSameAs(result);
+        assertThat(result.limited(124).outages()).hasSize(4);
+        assertThat(result.limited(74).outages()).hasSize(2);
+        assertThat(result.limited(74).leftOut()).isEqualTo(3);
     }
 
     @Test

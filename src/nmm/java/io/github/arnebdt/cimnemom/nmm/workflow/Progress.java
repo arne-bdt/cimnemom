@@ -12,7 +12,7 @@ import tools.jackson.databind.JsonNode;
  * Decides what follows after a change of a run. It has no database, no clock and no thread. Thus a test can examine all sequences.
  * The caller has the lock of the run.
  */
-// [impl->dsn~workflow-runs~1]
+// [impl->dsn~workflow-runs~2]
 final class Progress {
 
     enum Status {

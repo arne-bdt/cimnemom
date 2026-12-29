@@ -3,11 +3,11 @@
 The reasons and the later steps are in the concept for [workflows](../studies/workflows-and-modules.md). The [glossary](../glossary.md) contains the words of this capability.
 
 ### Definition of a Workflow
-`req~workflow-definition~1`
+`req~workflow-definition~2`
 
 Status: approved
 
-A workflow must be a list of a maximum of 50 steps. Each step must have one task. A step can name the steps before it, and tell if it needs their success or their failure. Steps without a connection must be able to operate at the same time.
+A workflow must be a list of steps. The administrator must be able to [limit](operation.md#each-limit-has-a-setting) their number. Each step must have one task. A step can name the steps before it, and tell if it needs their success or their failure. Steps without a connection must be able to operate at the same time.
 
 A definition must contain only data. The server must reject a definition with a loop, an unknown task, or an unknown member. The answer must name each problem and its step.
 

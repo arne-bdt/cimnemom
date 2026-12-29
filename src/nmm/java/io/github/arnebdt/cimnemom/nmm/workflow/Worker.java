@@ -26,15 +26,12 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 
 /** Does the steps in this server, and repairs the runs after a stop. */
-// [impl->dsn~workflow-leases~1]
+// [impl->dsn~workflow-leases~2]
 class Worker implements Runs.Listener {
 
     private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
-    private static final Duration LOOK = Duration.ofSeconds(1);
+    /** The time between two attempts, if the database gives no answer. */
     private static final Duration PAUSE = Duration.ofMillis(500);
-    private static final int CLOSINGS = 100;
-    /** A module that does not answer can stop such a thread for a long time. */
-    private static final int CLEANERS = 4;
 
     /** The actions after a commit whose step ended. Nothing can take the step from them. */
     private record Late(Runs runs, Closing closing) implements Call {
@@ -157,16 +154,17 @@ class Worker implements Runs.Listener {
     private final Runs runs;
     private final Work work;
     private final Duration lease;
+    private final WorkerLimits limits;
     private final Semaphore free;
     private final Map<UUID, Active> active = new ConcurrentHashMap<>();
     private final Semaphore wake = new Semaphore(0);
     private ScheduledExecutorService clock;
     /** A store that does not answer can stop this thread for a long time. Thus it must not renew the leases. */
     private ScheduledExecutorService closer;
+    /** A module that does not answer can stop such a thread for a long time. */
     private ExecutorService cleaners;
     /** The steps that a thread cleans now. */
     private final Set<String> cleaning = ConcurrentHashMap.newKeySet();
-    private final int maximum;
     private Thread dispatcher;
     private volatile boolean isRunning;
     private volatile long lastRepair;
@@ -175,13 +173,12 @@ class Worker implements Runs.Listener {
     private Instant lastTime;
     private long lastTimeAt;
 
-    Worker(Runs runs, Work work, Duration lease, int threads) {
+    Worker(Runs runs, Work work, Duration lease, int threads, WorkerLimits limits) {
+        this.limits = limits;
         this.runs = runs;
         this.work = work;
         this.lease = lease;
         this.free = new Semaphore(threads);
-        // One person with many runs must not stop the runs of all others.
-        this.maximum = Math.max(1, threads / 2);
         runs.listen(this);
     }
 
@@ -190,13 +187,13 @@ class Worker implements Runs.Listener {
         leasesFrom = lastRepair + lease.toNanos();
         clock = Executors.newScheduledThreadPool(2, Thread.ofPlatform().name("workflow-clock-", 0).daemon().factory());
         closer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("workflow-closer").daemon().factory());
-        cleaners = Executors.newFixedThreadPool(CLEANERS, Thread.ofPlatform().name("workflow-cleaner-", 0).daemon().factory());
+        cleaners = Executors.newFixedThreadPool(limits.cleaners(), Thread.ofPlatform().name("workflow-cleaner-", 0).daemon().factory());
         isRunning = true;
         long renewal = Math.max(1, lease.toMillis() * 7 / 30);
         clock.scheduleWithFixedDelay(() -> safely(this::renew), renewal, renewal, TimeUnit.MILLISECONDS);
         // Two repairs must be nearer than half a lease. If not, each one looks like the first one after an interruption.
-        clock.scheduleWithFixedDelay(() -> safely(this::repair), 0, Math.min(LOOK.toMillis(), Math.max(1, lease.toMillis() / 5)), TimeUnit.MILLISECONDS);
-        closer.scheduleWithFixedDelay(() -> safely(this::close), 0, LOOK.toMillis(), TimeUnit.MILLISECONDS);
+        clock.scheduleWithFixedDelay(() -> safely(this::repair), 0, Math.min(limits.interval().toMillis(), Math.max(1, lease.toMillis() / 5)), TimeUnit.MILLISECONDS);
+        closer.scheduleWithFixedDelay(() -> safely(this::close), 0, limits.interval().toMillis(), TimeUnit.MILLISECONDS);
         dispatcher = Thread.ofPlatform().name("workflow-dispatch").daemon().start(this::dispatch);
     }
 
@@ -233,7 +230,7 @@ class Worker implements Runs.Listener {
                 long before = System.nanoTime();
                 List<Attempt> attempts = List.of();
                 try {
-                    attempts = runs.claim(count, lease, activeSteps(), maximum);
+                    attempts = runs.claim(count, lease, activeSteps(), limits.stepsForPerson());
                 } catch (RuntimeException e) {
                     if (isRunning) {
                         LOG.warn("The workflow engine cannot select steps: {}", e.toString());
@@ -243,7 +240,7 @@ class Worker implements Runs.Listener {
                 }
                 attempts.forEach(attempt -> execute(attempt, before));
                 if (attempts.isEmpty()) {
-                    wake.tryAcquire(LOOK.toMillis(), TimeUnit.MILLISECONDS);
+                    wake.tryAcquire(limits.interval().toMillis(), TimeUnit.MILLISECONDS);
                 }
             } catch (InterruptedException e) {
                 return;
@@ -252,7 +249,7 @@ class Worker implements Runs.Listener {
     }
 
     /** The number of steps that this server does now, by the person. Without a login, there is no name. */
-    // [impl->dsn~workflow-leases~1]
+    // [impl->dsn~workflow-leases~2]
     private Map<String, Integer> activeSteps() {
         return active.values().stream().map(call -> call.attempt.person().name()).filter(Objects::nonNull).collect(Collectors.toMap(name -> name, name -> 1, Integer::sum));
     }
@@ -357,7 +354,7 @@ class Worker implements Runs.Listener {
     // [impl->dsn~workflow-cancel~2]
     private void close() {
         // Runs wait for this, but not for the cleaning.
-        for (var closing : runs.closings(CLOSINGS)) {
+        for (var closing : runs.closings(limits.batch())) {
             if (!isRunning) {
                 return;
             }
@@ -366,7 +363,7 @@ class Worker implements Runs.Listener {
                 safely(() -> runs.closed(closing, work.open(closing.dataset(), closing.operation(), closing.number()).orElse(null)));
             }
         }
-        for (var closing : runs.closings(CLOSINGS)) {
+        for (var closing : runs.closings(limits.batch())) {
             var name = closing.operation() + "/" + closing.number();
             if (closing.closing() == 1 && isRunning && cleaning.add(name)) {
                 cleaners.execute(() -> {

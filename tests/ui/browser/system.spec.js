@@ -1143,12 +1143,12 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~page-limits~1]
+// [utest->dsn~page-limits~2]
 // [utest->dsn~ui-table~5]
 // [utest->dsn~ui-findings~3]
 test('a page tells that a limit hides a part of the result', async ({ page, browserName }) => {
   const { problems, dataset, table, files } = start(page, `limits-${browserName}`)
-  expect(await (await page.request.get('/limits')).json()).toEqual({ maxFound: 10000, maxFindings: 5000, maxReports: 20 })
+  expect(await (await page.request.get('/limits')).json()).toEqual({ maxFound: 10000, maxFindings: 5000, maxReports: 20, maxRuns: 500 })
   await files()
   const answer = await page.request.post(`/${dataset}/update`, { headers: { 'Content-Type': 'application/sparql-update' },
     data: 'PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:uuid:50000000-0000-4000-8000-000000000002> a cim:ACLineSegment ; cim:IdentifiedObject.name "Line 2" } }' })
@@ -1766,7 +1766,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~10]
+// [utest->dsn~ui-calculation~11]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(150_000)
@@ -2009,7 +2009,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
 })
 
 // [utest->dsn~ui-calculation-overview~1]
-// [utest->dsn~ui-calculation~10]
+// [utest->dsn~ui-calculation~11]
 test('a user can stop and discard calculations in the overview', async ({ page }) => {
   const { problems, heading, table } = start(page, 'overview')
   const times = { all: 1000, waiting: 688, active: 0, done: 312, failed: 0, stopped: 0, first: '2026-01-01T00:30:00Z', last: '2026-02-11T15:30:00Z' }
@@ -2131,10 +2131,12 @@ test('the critical times of invented results', async ({ page }) => {
   const run = (hour, loading, change) => ({ id: `${hour}`, scenarioTime: `2030-01-0${1 + Math.floor(hour / 24)}T${String(hour % 24).padStart(2, '0')}:00:00Z`, status: 'DONE', problem: null, ...change, result: { converged: true, milliseconds: {}, values: [{ name: 'Violated limits', value: loading > 100 ? '1' : '0' }, { name: 'Highest loading', value: `${loading}`, unit: '%' }],
     violations: loading > 100 ? [{ object: 'urn:a', name: 'Line Glenbrook – Stonebridge', kind: 'OVERLOAD', value: loading, limit: 100, unit: 'A', percent: loading, permittedSeconds: null }] : [] } })
   // Each second hour has an overload, thus the first calculation has many periods.
-  const all = [calculation('1', Array.from({ length: 48 }, (_, hour) => run(hour, hour % 2 ? 101 + hour : 80))), calculation('2', [run(0, 90), run(1, 105, { status: 'FAILED', problem: 'The store is full.' }), run(2, 95)])]
+  const all = [calculation('1', Array.from({ length: 48 }, (_, hour) => run(hour, hour % 2 ? 101 + hour : 80))), calculation('2', [run(0, 90), run(1, 105, { status: 'FAILED', problem: 'The store is full.' }), run(2, 95)]), calculation('3', [run(0, 105), run(1, 80)])]
+  // The module found more violated limits than it sent.
+  all[2].runs[0].result.values[0].value = '60'
   await page.route((address) => !/\.(js|css|svg)$/.test(address.pathname) && address.pathname !== '/', (route) => {
     const path = new URL(route.request().url()).pathname
-    const answers = { '/datasets': ['grid'], '/session': { login: false, rights: ['READ', 'EDIT', 'MANAGE'], roles: [], grants: [], protectedBranches: [] }, '/grid/version/refs': [{ type: 'branch', name: 'main', id }], '/grid/calculations': all, '/grid/version/context': { models: [], missing: [], leftOut: [] } }
+    const answers = { '/datasets': ['grid'], '/session': { login: false, rights: ['READ', 'EDIT', 'MANAGE'], roles: [], grants: [], protectedBranches: [] }, '/grid/version/refs': [{ type: 'branch', name: 'main', id }], '/grid/calculations': all, '/modules': [{ name: 'a', available: true, title: 'A', version: '1', functions: ['POWER_FLOW'], parameters: [], limits: [{ setting: 'a.max-violations', value: 1 }] }], '/grid/version/context': { models: [], missing: [], leftOut: [] } }
     return route.fulfill({ json: answers[path] ?? (path.endsWith('/context') ? { models: [], missing: [], leftOut: [] } : path.endsWith('/sparql') ? { head: { vars: [] }, results: { bindings: [] } } : []) })
   })
   await page.goto('/?dataset=grid&view=calculation&calculation=1')
@@ -2157,6 +2159,9 @@ test('the critical times of invented results', async ({ page }) => {
   const { x, width } = await row.locator('.bars').boundingBox()
   expect(x + width).toBeLessThanOrEqual(390)
   await expect(row.getByRole('rowheader')).toContainText('Overload')
+  // [utest->dsn~capability-limits~1]
+  await page.evaluate(() => { history.pushState(null, '', '/?dataset=grid&view=calculation&calculation=3'); dispatchEvent(new PopStateEvent('popstate')) })
+  await expect(page.getByText('For each time, the list contains only the largest problem. An administrator can increase the setting a.max-violations.').first()).toBeVisible()
   expect(problems).toEqual([])
 })
 
@@ -2234,7 +2239,7 @@ test('a user sees the loadings and voltages of an imported result', async ({ pag
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-calculation~10]
+// [utest->dsn~ui-calculation~11]
 test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
   await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))
   await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))

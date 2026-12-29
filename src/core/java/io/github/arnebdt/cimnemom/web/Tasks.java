@@ -19,29 +19,27 @@ import java.util.function.UnaryOperator;
  */
 public final class Tasks<T> {
 
-    private static final int KEPT = 1000;
-    private static final Duration MAX_WAIT = Duration.ofSeconds(20);
+    /**
+     * @param size        the maximum for the sum of the sizes of all results
+     * @param kept        the number of tasks in memory
+     * @param longestWait how long a client can wait for a change
+     */
+    public record Limits(int size, int kept, Duration longestWait) {
+    }
 
     private final Predicate<T> isDone;
     private final ToIntFunction<T> size;
-    private final int maximum;
+    private final Limits limits;
     private final Map<UUID, T> all = new LinkedHashMap<>();
     /** The sizes of the results, and their sum. */
     private final Map<UUID, Integer> sizes = new HashMap<>();
     private long sum;
 
-    public Tasks(Predicate<T> isDone) {
-        this(isDone, status -> 0, 0);
-    }
-
-    /**
-     * @param size    the size of the result in a status
-     * @param maximum the maximum for the sum of all sizes
-     */
-    public Tasks(Predicate<T> isDone, ToIntFunction<T> size, int maximum) {
+    /** @param size the size of the result in a status */
+    public Tasks(Predicate<T> isDone, ToIntFunction<T> size, Limits limits) {
         this.isDone = isDone;
         this.size = size;
-        this.maximum = maximum;
+        this.limits = limits;
     }
 
     /** @return false if there is a task with this identifier */
@@ -59,9 +57,9 @@ public final class Tasks<T> {
         var before = next == 0 ? sizes.remove(id) : sizes.put(id, next);
         sum += next - (before == null ? 0 : before);
         var others = all.entrySet().iterator();
-        while ((all.size() > KEPT || sum > maximum) && others.hasNext()) {
+        while ((all.size() > limits.kept() || sum > limits.size()) && others.hasNext()) {
             var other = others.next();
-            if (!other.getKey().equals(id) && isDone.test(other.getValue()) && (all.size() > KEPT || sizes.containsKey(other.getKey()))) {
+            if (!other.getKey().equals(id) && isDone.test(other.getValue()) && (all.size() > limits.kept() || sizes.containsKey(other.getKey()))) {
                 others.remove();
                 var removed = sizes.remove(other.getKey());
                 sum -= removed == null ? 0 : removed;
@@ -99,7 +97,7 @@ public final class Tasks<T> {
      * @return the newest status, or null if there is no task
      */
     public synchronized T await(UUID id, Predicate<T> isKnown) {
-        var end = System.nanoTime() + MAX_WAIT.toNanos();
+        var end = System.nanoTime() + limits.longestWait().toNanos();
         while (true) {
             var status = all.get(id);
             var left = (end - System.nanoTime()) / 1_000_000;

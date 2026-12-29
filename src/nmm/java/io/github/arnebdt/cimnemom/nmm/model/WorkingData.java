@@ -37,7 +37,7 @@ import org.apache.jena.vocabulary.RDF;
  * @param imported  the identifier of the last imported model, or null
  * @param importedVersion the version of this model, or null
  */
-// [impl->dsn~working-data~1]
+// [impl->dsn~working-data~2]
 public record WorkingData(Part part, Graph info, CimHeaderForm form, String authority, Instant start, Instant end, UUID revision,
                    List<Link> links, List<Link> indirect, List<String> missing, String imported, String importedVersion) {
 

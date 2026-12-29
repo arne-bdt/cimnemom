@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.nmm.config.TestSettings;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
 import java.io.IOException;
 import java.time.Duration;
@@ -78,6 +79,8 @@ abstract class EngineTestBase {
         }
     }
 
+    static final WorkerLimits LIMITS = WorkflowEngine.limitsOf(TestSettings.with(Map.of()).engine());
+
     interface Task {
         Report execute(Work.Call call) throws Exception;
     }
@@ -89,13 +92,13 @@ abstract class EngineTestBase {
         final Worker worker;
 
         Engine(int threads) {
-            this(threads, Runs::new);
+            this(threads, database -> new Runs(database, LIMITS));
         }
 
         Engine(int threads, Function<Database, Runs> maker) {
             database = Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 6, Duration.ofSeconds(20)), "nmm").orElseThrow();
             runs = maker.apply(database);
-            worker = threads == 0 ? null : new Worker(runs, this, LEASE, threads);
+            worker = threads == 0 ? null : new Worker(runs, this, LEASE, threads, WorkflowEngine.limitsOf(TestSettings.with(Map.of("nmm.workflow-threads", String.valueOf(threads))).engine()));
             engines.add(this);
         }
 

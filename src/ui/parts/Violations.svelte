@@ -4,8 +4,8 @@
   import { showNumber } from '../lib/units.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. If the page shows the periods above, the number of times is not necessary. The list of a module is possibly not complete, but the list from the data is. */
-  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits', hasPeriods = false, isComplete = false } = $props()
+  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. If the page shows the periods above, the number of times is not necessary. The list of a module is possibly not complete, but the list from the data is. The setting is the one for the length of the list. */
+  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits', hasPeriods = false, isComplete = false, setting = '' } = $props()
   const FIRST = 20
   const found = $derived(calculations.limitsOfRuns(runs))
   const isMany = $derived(runs.length > 1)
@@ -32,6 +32,6 @@
       {/each}
     </Table>
     {#if found.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
-    {#if !isComplete && calculations.isShort(runs)}<p class="quiet">For each time, the list contains only the {calculations.LARGEST} largest problems.</p>{/if}
+    {#if !isComplete && calculations.shortText(runs)}<p class="quiet">{calculations.shortText(runs, setting)}</p>{/if}
   {/if}
 {/if}

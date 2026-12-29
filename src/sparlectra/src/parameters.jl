@@ -1,5 +1,5 @@
 # The parameters of a calculation. A client makes a form from their descriptions.
-# [impl->dsn~calculation-module-interface~8]
+# [impl->dsn~calculation-module-interface~9]
 module Parameters
 
 using ..Grid: Problem
@@ -77,14 +77,17 @@ struct Options
     mismatch::Float64
     kinds::Set{String}
     voltage::Float64
+    "The limits for the repetitions of a power flow"
+    passes::Int
+    control_steps::Int
 end
 
-function options(values::Dict{String,String})
+function options(values::Dict{String,String}; passes::Int = 40, control_steps::Int = 20)
     text(name) = get(values, name, NAMES[name].initial)
     is_on(name) = text(name) == "true"
     return Options(is_on("distributedSlack"), KEYS[text("balanceType")], is_on("useReactiveLimits"), is_on("remoteVoltageControlOn"), is_on("tapChangerControlOn"),
         is_on("shuntCompensatorVoltageControlOn"), parse(Int, text("maxIterations")), parse(Float64, text("maxMismatch")),
-        Set(String.(split(text("outageKinds"), ','; keepempty = false))), parse(Float64, text("outageMinNominalVoltage")))
+        Set(String.(split(text("outageKinds"), ','; keepempty = false))), parse(Float64, text("outageMinNominalVoltage")), passes, control_steps)
 end
 
 end

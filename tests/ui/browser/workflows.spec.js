@@ -14,7 +14,7 @@ function start(page) {
 }
 
 // [utest->dsn~ui-workflows~1]
-// [utest->dsn~ui-workflow-runs~1]
+// [utest->dsn~ui-workflow-runs~2]
 // [utest->dsn~ui-study-workflow~1]
 test('a user can examine master data and prepare a study with workflows', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
@@ -179,7 +179,7 @@ test('a user can examine master data and prepare a study with workflows', async 
   for (const name of [study, dataset]) await page.request.delete(`/datasets/${name}`)
 })
 
-// [utest->dsn~ui-workflow-runs~1]
+// [utest->dsn~ui-workflow-runs~2]
 // [utest->dsn~ui-study-workflow~1]
 test('a user can cancel a run and sees when the service does not answer', async ({ page, browserName }) => {
   const { problems, table, button } = start(page)

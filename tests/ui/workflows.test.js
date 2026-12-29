@@ -133,7 +133,7 @@ it('a new study offers only correct workflows with this trigger', () => {
   expect(workflows.forNewStudy({ workflows: [master, study, { ...study, problems: [{ text: 'x' }] }] })).toEqual([study])
 })
 
-// [utest->dsn~ui-workflow-runs~1]
+// [utest->dsn~ui-workflow-runs~2]
 describe('the runs', () => {
   const run = (id, status, more) => ({ id, title: 'T', workflow: 't', status, dataset: 'd', source: 'd', branch: 'main', person: 'mona', current: [], created: '2026-01-01T00:00:00Z', steps: [], ...more })
   const session = { user: 'mona', rights: ['READ', 'EDIT'] }
@@ -186,7 +186,7 @@ describe('the runs', () => {
   })
 })
 
-// [utest->dsn~ui-workflow-runs~1]
+// [utest->dsn~ui-workflow-runs~2]
 describe('the steps of a run', () => {
   const step = (id, status, after = [], more = {}) => ({ id, title: id.toUpperCase(), task: 'service/VALIDATE', status, after, attempt: 1, failures: 0, interruptions: 0, ...more })
   const names = (steps, from) => workflows.stepsAgain({ steps }, from).map(({ id }) => id)

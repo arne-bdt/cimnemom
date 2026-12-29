@@ -1,12 +1,16 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.nmm.config.TestSettings;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.workflow.SavedCommits.State;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Attempt;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
@@ -23,7 +27,7 @@ class StepDataTest {
 
     private final StoreClient store = mock();
     private final SavedCommits saved = mock();
-    private final StepData data = new StepData(store, saved);
+    private final StepData data = new StepData(store, saved, TestSettings.with(Map.of()));
     private final List<String> texts = new ArrayList<>();
     private final List<UUID> inputs = new ArrayList<>();
     private boolean isValid = true;
@@ -85,5 +89,12 @@ class StepDataTest {
         isValid = false;
         assertThatThrownBy(() -> data.newest(call)).isInstanceOf(InterruptedException.class);
         assertThat(inputs).isEmpty();
+    }
+
+    // [utest->dsn~capability-limits~1]
+    @Test
+    void thePauseOfAStepHasALimit() {
+        var limits = WorkflowEngine.limitsOf(TestSettings.with(Map.of("nmm.engine.longest-pause", "5s")).engine());
+        assertThat(IntStream.of(1, 2, 3, 4, 1000).mapToObj(limits::pauseBefore).map(Duration::toSeconds)).containsExactly(1L, 2L, 4L, 5L, 5L);
     }
 }

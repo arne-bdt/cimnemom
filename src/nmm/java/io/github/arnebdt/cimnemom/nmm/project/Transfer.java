@@ -238,7 +238,7 @@ public class Transfer {
                     .sorted(Comparator.comparing(Finding::kind).thenComparing(f -> f.graph() + " " + f.subject() + " " + f.predicate())).toList());
         }
 
-        // [impl->dsn~project-complete-models~2]
+        // [impl->dsn~project-complete-models~3]
         private void findCompleteModels() {
             prepared.replaced().forEach((model, old) -> {
                 var part = Part.of(old).orElseThrow();

@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  * Two engines do random workflows, and the test stops them at random points. The property "seed" repeats a test, and "seconds" makes it longer.
  * The threads have their own sequence, thus the same number does not give exactly the same stops.
  */
-// [utest->dsn~workflow-leases~1]
+// [utest->dsn~workflow-leases~2]
 class RandomStopsTest extends EngineTestBase {
 
     private static final int THREADS = 4;

@@ -86,7 +86,7 @@ public class Contexts {
      * The same request with the newest scenario time, if the client gave none and the data has more than one. A client that shows the
      * newest data uses this.
      */
-    // [impl->dsn~context-events~2]
+    // [impl->dsn~context-events~3]
     public ContextRequest atNewestTime(String dataset, ContextRequest request, UUID commit, Access access) {
         if (request.scenarioTime() != null || !request.models().isEmpty()) {
             return request;

@@ -17,7 +17,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.apache.jena.vocabulary.RDF;
 
 /** The definitions of the workflows of a dataset by their names. Each one is one JSON text, thus a merge never mixes two versions. */
-// [impl->dsn~workflow-definitions~2]
+// [impl->dsn~workflow-definitions~3]
 public record WorkflowTexts(Map<String, Text> texts) {
 
     /**

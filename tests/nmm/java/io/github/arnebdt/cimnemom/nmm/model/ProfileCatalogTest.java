@@ -67,7 +67,7 @@ class ProfileCatalogTest {
         });
     }
 
-    // [utest->dsn~profile-analysis~1]
+    // [utest->dsn~profile-analysis~2]
     @Test
     void findsTheProfilesWithoutDescriptions() throws IOException {
         var catalog = catalog(false);

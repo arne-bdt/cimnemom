@@ -185,7 +185,7 @@ class ModelHeadersTest {
     }
 
     // [utest->dsn~revision-update~2]
-    // [utest->dsn~working-data~1]
+    // [utest->dsn~working-data~2]
     @Test
     void aChangeGivesTheDataANewRevisionAndNoIdentifier() {
         importModel(MAIN);

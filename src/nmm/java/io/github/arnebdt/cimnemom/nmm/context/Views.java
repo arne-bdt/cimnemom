@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.context;
 
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -107,11 +108,12 @@ public class Views {
         }
     }
 
-    private final RecentTexts<Graphs> recent = new RecentTexts<>(1 << 21);
+    private final RecentTexts<Graphs> recent;
     private final Contexts contexts;
     private final Users users;
 
-    public Views(Contexts contexts, Users users) {
+    public Views(Contexts contexts, Users users, NmmSettings settings) {
+        this.recent = new RecentTexts<>(settings.cache().queryTexts().toBytes());
         this.contexts = contexts;
         this.users = users;
     }

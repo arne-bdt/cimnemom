@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.DateTimeException;
@@ -25,16 +26,12 @@ import tools.jackson.databind.node.ObjectNode;
  * @param end  the names for persons, for the success and for the failure of a run
  * @param json the object that a person saved, with the present words
  */
-// [impl->dsn~workflow-definitions~2]
+// [impl->dsn~workflow-definitions~3]
 public record Definition(String name, String title, DatasetType appliesTo, Set<Trigger> triggers, List<Input> inputs, Duration timeLimit, List<Step> steps,
                          Map<Outcome, String> end, JsonNode json) {
 
-    static final int MAX_STEPS = 50;
-    static final int MAX_SIZE = 256 * 1024;
-    static final int MAX_INPUTS = 50;
-    /** A small incorrect definition must not make a large answer. */
-    static final int MAX_PROBLEMS = 100;
-    static final Duration MAX_TIME = Duration.ofHours(24);
+    /** The time limit of a run without its own one */
+    static final Duration USUAL_TIME = Duration.ofHours(24);
     static final String COPY = "service/COPY";
     static final String VALIDATE = "service/VALIDATE";
     /** The names of modules that belong to the engine. */
@@ -127,7 +124,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
     /** Read a definition that the service examined before. The limits for a new definition do not apply. */
     static Definition of(JsonNode json) {
-        return new Reader(null).read(withPresentNames(json));
+        return new Reader(null, null).read(withPresentNames(json));
     }
 
     static Definition of(String text) {
@@ -138,10 +135,11 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
      * Read a new definition.
      *
      * @param modules the names of the modules in the configuration
+     * @param limits  the limits for a new definition
      * @throws ProblemsException with all problems
      */
-    static Definition of(JsonNode json, Set<String> modules) {
-        return new Reader(modules).read(withPresentNames(json));
+    static Definition of(JsonNode json, Set<String> modules, EngineLimits limits) {
+        return new Reader(modules, limits).read(withPresentNames(json));
     }
 
     /**
@@ -237,17 +235,34 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
         /** Null if the service examined the definition before. */
         private final Set<String> modules;
+        /** Null at the same time. An operator can decrease a limit, but the runs of older definitions must continue. */
+        private final EngineLimits limits;
         private final List<Problem> problems = new ArrayList<>();
         private String step;
 
-        private Reader(Set<String> modules) {
+        private Reader(Set<String> modules, EngineLimits limits) {
             this.modules = modules;
+            this.limits = limits;
+        }
+
+        /** The text for the administrator is only in the answer about a new definition. */
+        private static String advice(String setting) {
+            return " An administrator can increase the setting nmm.engine." + setting + ".";
+        }
+
+        private Duration longest() {
+            return limits == null ? EngineLimits.LONGEST : limits.longestTime();
+        }
+
+        private Duration usual(Duration time) {
+            return time.compareTo(longest()) < 0 ? time : longest();
         }
 
         /** Ends the examination after too many problems. */
         private void problem(String text) {
             problems.add(new Problem(step, text));
-            if (problems.size() == MAX_PROBLEMS) {
+            // A small incorrect definition must not make a large answer.
+            if (limits != null && problems.size() == limits.maxProblems()) {
                 problems.add(new Problem(null, "There are more problems. Correct these first."));
                 throw new ProblemsException(problems);
             }
@@ -257,8 +272,11 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             if (!(json instanceof ObjectNode root)) {
                 throw new ProblemsException(List.of(new Problem(null, "The definition must be a JSON object.")));
             }
-            if (modules != null && (!isStorable(root) || root.toString().length() > MAX_SIZE)) {
-                throw new ProblemsException(List.of(new Problem(null, "The definition contains a character or a number that the database cannot store, or it is larger than 256 kB.")));
+            if (modules != null && !isStorable(root)) {
+                throw new ProblemsException(List.of(new Problem(null, "The definition contains a character or a number that the database cannot store.")));
+            }
+            if (limits != null && root.toString().length() > limits.maxSize().toBytes()) {
+                throw new ProblemsException(List.of(new Problem(null, "The definition is larger than " + limits.maxSize().toBytes() + " bytes." + advice("max-size"))));
             }
             members(root, "format", "name", "title", "appliesTo", "triggers", "inputs", "timeLimit", "steps", "end");
             if (!root.path("format").isIntegralNumber() || !root.path("format").asString().equals("1")) {
@@ -290,7 +308,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             if (type == DatasetType.MASTER_DATA && triggers.contains(Trigger.NEW_STUDY)) {
                 problem("A workflow for master data has only the trigger MANUAL.");
             }
-            var result = new Definition(name, text(root, "title", true), type, triggers, inputs, duration(root, "timeLimit", MAX_TIME, 1), steps, names(root, "end"), root);
+            var result = new Definition(name, text(root, "title", true), type, triggers, inputs, duration(root, "timeLimit", USUAL_TIME, 1), steps, names(root, "end"), root);
             if (!problems.isEmpty()) {
                 throw new ProblemsException(problems);
             }
@@ -300,8 +318,8 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
         private List<Input> inputs(ObjectNode root) {
             var result = new ArrayList<Input>();
             var items = list(root, "inputs");
-            if (items.size() > MAX_INPUTS) {
-                problem("A workflow has a maximum of " + MAX_INPUTS + " inputs.");
+            if (limits != null && items.size() > limits.maxInputs()) {
+                problem("A workflow has a maximum of " + limits.maxInputs() + " inputs." + advice("max-inputs"));
                 return result;
             }
             for (var item : items) {
@@ -325,8 +343,12 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
         private List<Step> steps(ObjectNode root, DatasetType type, Map<String, InputType> inputs) {
             var result = new ArrayList<Step>();
             var items = list(root, "steps");
-            if (items.isEmpty() || items.size() > MAX_STEPS) {
-                problem("A workflow has 1 to " + MAX_STEPS + " steps.");
+            if (items.isEmpty()) {
+                problem("A workflow needs a step.");
+                return result;
+            }
+            if (limits != null && items.size() > limits.maxSteps()) {
+                problem("A workflow has a maximum of " + limits.maxSteps() + " steps." + advice("max-steps"));
                 return result;
             }
             var ids = new HashMap<String, Integer>();
@@ -368,7 +390,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             checkTask(task, type);
             var after = new ArrayList<After>();
             var conditions = list(item, "after");
-            if (conditions.size() > MAX_STEPS) {
+            if (limits != null && conditions.size() > limits.maxSteps()) {
                 problem("The member after has more entries than the workflow has steps.");
                 conditions = List.of();
             }
@@ -410,14 +432,14 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             int attempts = 1;
             if (item.has("attempts")) {
                 var value = item.get("attempts");
-                if (value.isIntegralNumber() && value.canConvertToInt() && value.asInt() >= 1 && value.asInt() <= 10) {
+                if (value.isIntegralNumber() && value.canConvertToInt() && value.asInt() >= 1 && (limits == null || value.asInt() <= limits.maxAttempts())) {
                     attempts = value.asInt();
                 } else {
-                    problem("The member attempts must be a number from 1 to 10.");
+                    problem("The member attempts must be a number from 1" + (limits == null ? "." : " to " + limits.maxAttempts() + "." + advice("max-attempts")));
                 }
             }
-            var pause = item.has("pause") ? duration(item, "pause", MAX_TIME, 0) : Duration.ofSeconds(10);
-            var limit = item.has("timeLimit") ? duration(item, "timeLimit", MAX_TIME, 1) : Duration.ofHours(1);
+            var pause = duration(item, "pause", Duration.ofSeconds(10), 0);
+            var limit = duration(item, "timeLimit", Duration.ofHours(1), 1);
             return new Step(id, text(item, "title", true), task, after, parameters, authorities, result, require == null || !require.asString("").equals("ONE"), attempts, pause, limit,
                     names(item, "status"));
         }
@@ -530,20 +552,20 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             return null;
         }
 
-        private Duration duration(ObjectNode node, String name, Duration maximum, long minimum) {
+        private Duration duration(ObjectNode node, String name, Duration initial, long minimum) {
             if (!node.has(name)) {
-                return maximum;
+                return usual(initial);
             }
             try {
                 var value = node.get(name).isString() ? Duration.parse(node.get(name).asString()) : null;
-                if (value != null && value.compareTo(Duration.ofSeconds(minimum)) >= 0 && value.compareTo(maximum) <= 0) {
+                if (value != null && value.compareTo(Duration.ofSeconds(minimum)) >= 0 && value.compareTo(longest()) <= 0) {
                     return value;
                 }
             } catch (DateTimeException | ArithmeticException e) {
                 // The message below is sufficient.
             }
-            problem("The member " + name + " must be a duration such as PT30M, with a maximum of 24 hours.");
-            return maximum;
+            problem("The member " + name + " must be a duration such as PT30M, with a maximum of " + longest() + "." + (limits == null ? "" : advice("longest-time")));
+            return usual(initial);
         }
     }
 }

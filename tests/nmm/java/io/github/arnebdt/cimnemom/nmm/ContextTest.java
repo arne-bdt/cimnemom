@@ -42,7 +42,7 @@ class ContextTest extends GridTestBase {
         return new EventStream(client, request("GET", "/" + dataset + "/context/events?" + parameters, new byte[0], headers));
     }
 
-    // [utest->dsn~context-events~2]
+    // [utest->dsn~context-events~3]
     @Test
     void aClientGetsTheNamesOfTheChangedGraphs() throws Exception {
         loadNorth();
@@ -76,7 +76,7 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-events~2]
+    // [utest->dsn~context-events~3]
     @Test
     void aSubscriptionWithoutATimeFollowsTheNewestScenarioTime() throws Exception {
         loadNorth();
@@ -93,7 +93,7 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-events~2]
+    // [utest->dsn~context-events~3]
     @Test
     void aClientGetsTheNamesOfAllChangedWorkingData() throws Exception {
         loadNorth();
@@ -111,7 +111,7 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-events~2]
+    // [utest->dsn~context-events~3]
     @Test
     void aSubscriptionNeedsAContextThatCanChange() throws Exception {
         loadNorth();
@@ -401,7 +401,7 @@ class ContextTest extends GridTestBase {
         assertThat(response.statusCode()).as(response.body()).isLessThan(300);
     }
 
-    // [utest->dsn~context-differences~2]
+    // [utest->dsn~context-differences~3]
     @Test
     void aClientCanCompareTwoStates() throws Exception {
         loadNorth();
@@ -429,7 +429,7 @@ class ContextTest extends GridTestBase {
     }
 
     /** A result of a different program has new identifiers. The node tells which voltage it is. */
-    // [utest->dsn~context-differences~2]
+    // [utest->dsn~context-differences~3]
     @Test
     void comparesObjectsWithoutAnIdentity() throws Exception {
         loadNorth();
@@ -447,7 +447,7 @@ class ContextTest extends GridTestBase {
         assertThat(items.get(0).get("object").asString()).isEqualTo("urn:uuid:w1");
     }
 
-    // [utest->dsn~context-differences~2]
+    // [utest->dsn~context-differences~3]
     @Test
     void aClientCanCompareTwoVersions() throws Exception {
         loadNorth();
@@ -461,7 +461,7 @@ class ContextTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/context/differences?with=&name=x", null).statusCode()).isEqualTo(400);
     }
 
-    // [utest->dsn~context-events~2]
+    // [utest->dsn~context-events~3]
     @Test
     void theMessagesEndTogetherWithTheDataset() throws Exception {
         loadNorth();
@@ -476,7 +476,7 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-events~2]
+    // [utest->dsn~context-events~3]
     @Test
     void aContextCanLoseItsDataAndGetItAgain() throws Exception {
         loadNorth();

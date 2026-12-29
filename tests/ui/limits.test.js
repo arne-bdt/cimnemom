@@ -1,21 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
-const USUAL = { maxFound: 10000, maxFindings: 5000, maxReports: 20 }
+const USUAL = { maxFound: 10000, maxFindings: 5000, maxReports: 20, maxRuns: 500 }
 /** Each test needs a new page. */
 const load = () => import('../../src/ui/lib/limits.js')
 
-// [utest->dsn~page-limits~1]
+// [utest->dsn~page-limits~2]
 describe('the limits of the pages', () => {
   it('come from the service one time', async () => {
     const { limits, readLimits } = await load()
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ maxFound: 7, maxFindings: 8, maxReports: 9 }))))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ maxFound: 7, maxFindings: 8, maxReports: 9, maxRuns: 10 }))))
     const first = readLimits()
     // The page does not wait for the answer.
     expect(limits()).toEqual(USUAL)
     await first
     await readLimits()
-    expect(limits()).toEqual({ maxFound: 7, maxFindings: 8, maxReports: 9 })
+    expect(limits()).toEqual({ maxFound: 7, maxFindings: 8, maxReports: 9, maxRuns: 10 })
     expect(fetch.mock.calls.map(([path]) => path)).toEqual(['/limits'])
   })
   it('have usual values without an answer, and the page asks again later', async () => {

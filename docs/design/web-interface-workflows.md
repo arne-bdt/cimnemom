@@ -41,11 +41,11 @@ Covers:
 Needs: impl, utest
 
 ### Pages for Runs
-`dsn~ui-workflow-runs~1`
+`dsn~ui-workflow-runs~2`
 
 Status: approved
 
-"All runs" shows one row for each run: workflow, status with its reason, number of complete steps, dataset, branch, start, duration and person. For an open run, the reason is the present step, or the branch for which the run waits. On its own page, a run that waits also has a link to the run before it, if the user can see that one. Filters select the dataset and the status. The own open runs come first, then the other open runs. "Cancel" asks for a confirmation that names the run.
+"All runs" shows one row for each run: workflow, status with its reason, number of complete steps, dataset, branch, start, duration and person. For an open run, the reason is the present step, or the branch for which the run waits. On its own page, a run that waits also has a link to the run before it, if the user can see that one. Filters select the dataset and the status. If there can be more runs than the service sends, the page tells this and names the setting `nmm.engine.max-runs`. The own open runs come first, then the other open runs. "Cancel" asks for a confirmation that names the run.
 
 The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. If a step waits, the row shows the text of the service or the time of the next attempt. The links go to the commit, to the reports of the examined commit, or to the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
 

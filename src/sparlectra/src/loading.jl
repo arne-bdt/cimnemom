@@ -1,5 +1,5 @@
 # Reads the grid of a calculation. The equipment stays in memory, because most calculations change only the SSH model.
-# [impl->dsn~sparlectra-data~1]
+# [impl->dsn~sparlectra-data~2]
 module Loading
 
 using ..Client
@@ -83,6 +83,6 @@ function equipment!(cache::Cache, service::Service, selection::Selection, models
     end
 end
 
-read_all(service, selection, models) = asyncmap(model -> model => read_objects(graph(service, selection, model), model.data), models; ntasks = 4)
+read_all(service, selection, models) = asyncmap(model -> model => read_objects(graph(service, selection, model), model.data), models; ntasks = service.queries.sem_size)
 
 end

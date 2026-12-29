@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.cache;
 
 import de.soptim.opencgmes.cimxml.prof.ProfProfile;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -15,11 +16,10 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Supplies the profiles and the shapes of a commit. Many commits have the same ones, and the analysis needs approximately one second. */
-// [impl->dsn~profile-analysis~1]
+// [impl->dsn~profile-analysis~2]
 @Component
 public class ProfileCache {
 
-    private static final int MAX_SIZE = 8;
     private static final List<String> STARTS = List.of(ProfileCatalog.SHAPES, ProfileDescription.START);
 
     private record Key(String dataset, SchemaCache.Key schemas, UUID commit, List<Node> graphs) {
@@ -27,14 +27,16 @@ public class ProfileCache {
 
     private final StoreClient store;
     private final SchemaCache schemas;
+    private final int maximum;
     private final Map<Key, ProfileCatalog> catalogs = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Key, ProfileCatalog> eldest) {
-            return size() > MAX_SIZE;
+            return size() > maximum;
         }
     };
 
-    public ProfileCache(StoreClient store, SchemaCache schemas) {
+    public ProfileCache(StoreClient store, SchemaCache schemas, NmmSettings settings) {
+        this.maximum = settings.cache().profiles();
         this.store = store;
         this.schemas = schemas;
     }

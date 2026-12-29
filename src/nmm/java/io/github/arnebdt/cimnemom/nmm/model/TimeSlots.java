@@ -97,7 +97,7 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
      * Tell if some data describes the grid and not the operation at one time. Only this data is important for a grid of the future.
      * The result of a calculation is never such data, but this class does not know the results.
      */
-    // [impl->dsn~project-complete-models~2]
+    // [impl->dsn~project-complete-models~3]
     public boolean isStructure(WorkingData data) {
         if (data.part().kind() != Part.Kind.GRID) {
             return true;

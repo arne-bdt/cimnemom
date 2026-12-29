@@ -96,7 +96,7 @@ The class `Range` examines each limit when a service reads its settings, before 
 
 Some settings must agree with each other. If they do not, the service starts, but writes a warning. An earlier version accepted these values, thus an installation with them must still start.
 
-After its start, a service writes its limits into one line of the log: numbers, times, sizes and switches. It omits all texts, because a text can be a password or an address. The module for Sparlectra writes its few limits in the same way.
+After its start, a service writes its limits into one line of the log: numbers, times, sizes and switches. It omits all texts, because a text can be a password or an address. The module for Sparlectra writes its limits in the same way.
 
 Covers:
 - `req~limit-settings~1`
@@ -104,21 +104,41 @@ Covers:
 Needs: impl, utest
 
 ### Limits of the Pages
-`dsn~page-limits~1`
+`dsn~page-limits~2`
 
 Status: approved
 
-A page reads its data into the memory of the browser. `GET /limits` supplies the limits that the administrator set for this. The user needs the right "Read". The settings are in the group [NMM service](../server-settings.md#nmm-service).
+A page reads its data into the memory of the browser. `GET /limits` supplies the limits that the administrator set for this. The user needs the right "Read". The settings are on the page [settings of the services](../server-settings.md).
 
 | Member | Setting | Limit |
 |---|---|---|
 | `maxFound` | `nmm.ui.max-found` | The objects that a page reads for one search |
 | `maxFindings` | `nmm.ui.max-findings` | The results in a report that the page of an object reads |
 | `maxReports` | `nmm.ui.max-reports` | The reports that the page of an object reads |
+| `maxRuns` | `nmm.engine.max-runs` | The runs that the page "Runs" reads |
 
 A page reads the limits one time at its start and does not wait for them. Until the answer arrives, the defaults of the service apply. They also apply if there is no answer, or if a value is not a positive integer.
 
 If a limit has an effect, the page tells what is absent, and what the user or the administrator can do. Other limits of the pages do not have a setting yet.
+
+Covers:
+- `req~limit-settings~1`
+- `req~visible-limits~1`
+
+Needs: impl, utest
+
+### Limits of the Capabilities
+`dsn~capability-limits~1`
+
+Status: approved
+
+The limits for the caches, the comparisons, the projects, the calculations, the messages and the engine of the workflows are settings. Each group is one record of `NmmSettings`, for example `CacheLimits`, and the name of a setting starts with the name of its group. The modules for calculations have [equal names](power-flow.md#interface-of-a-module) for equal limits. The page [settings of the services](../server-settings.md) contains all of them.
+
+- **Defaults from the computer:** the numbers of threads come from the processors, and the sizes of the caches come from the memory for Java. Each of these defaults has a smallest value, thus the service also operates well on a small computer.
+- **Equal defaults:** all other limits protect the service or a user, and a larger computer does not change them.
+- **Stored definitions:** the limits for a workflow apply only when a user saves it. A smaller limit thus does not stop a run that operates.
+- **Visible effect:** if a limit rejects a request or hides a part of a result, the text for the user names the setting.
+- **No setting:** the pause between two attempts of the same request, and the tolerances of a calculation. The size of the parts in which a program reads data has no setting either. They do not limit what a user or a server can do.
 
 Covers:
 - `req~limit-settings~1`

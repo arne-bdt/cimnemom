@@ -243,7 +243,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
 
     /** Each reader of the study can read the messages of its commits. */
     // [utest->dsn~workflow-details~1]
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void theCommitsDoNotContainTheInputs() throws Exception {
         json(save("w", WORKFLOW.replace("\"after\"", "\"authorities\":[\"" + NORTH + "\"],\"parameters\":{\"note\":{\"input\":\"note\"}},\"after\"")));
@@ -542,7 +542,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** If the copy ends before its commit, the empty dataset does not know its creator. */
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     @Test
     void thePersonDeletesTheEmptyDataset() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -553,7 +553,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The run of anna made no dataset. Later, somebody else makes a dataset with this name. */
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     @Test
     void theNameOfADatasetGivesNoRight() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -563,7 +563,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** Somebody else saves data in the empty dataset. */
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     @Test
     void aDatasetWithDataIsNotEmpty() throws Exception {
         var name = "s-" + UUID.randomUUID();

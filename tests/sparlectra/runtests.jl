@@ -1,7 +1,7 @@
 # The tests of the Sparlectra module:
 # julia --project=src/sparlectra --threads=3,1 tests/sparlectra/runtests.jl
 using CimnemomSparlectra
-using CimnemomSparlectra: Calculations, Client, Example, Grid, Jelly, Limits, Loading, Outages, Parameters, PowerFlow, Results, Settings, call, calculate_example, handler
+using CimnemomSparlectra: Capacity, Calculations, Client, Example, Grid, Jelly, Limits, Loading, Outages, Parameters, PowerFlow, Results, Settings, call, calculate_example, handler
 import HTTP
 import Logging
 import Sparlectra
@@ -67,7 +67,7 @@ voltage(network, name) = abs(PowerFlow.state(network.imported.net).voltages[bus(
 
 Logging.with_logger(Logging.NullLogger()) do
     @testset "Jelly" begin
-        # [utest->dsn~sparlectra-data~1]
+        # [utest->dsn~sparlectra-data~2]
         writer = Jelly.QuadWriter()
         expected = [("urn:s$(i % 7)", "http://example.org/p#$(i % 3)", i % 2 == 0 ? "text ä $i" : "http://example.org/o/$i") for i in 1:5000]
         for (i, (subject, predicate, object)) in enumerate(expected)
@@ -77,7 +77,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Topology" begin
-        # [utest->dsn~sparlectra-data~1]
+        # [utest->dsn~sparlectra-data~2]
         data = store()
         nodes = Grid.calculate_topology!(data)
         # The closed breaker connects two of the four connectivity nodes.
@@ -130,7 +130,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Power flow" begin
-        # [utest->dsn~sparlectra-power-flow~2]
+        # [utest->dsn~sparlectra-power-flow~3]
         network, iterations = solve(store(), options())
         @test iterations > 0
         @test voltage(network, "NA") ≈ 112 / 110 atol = 1e-6
@@ -217,7 +217,7 @@ Logging.with_logger(Logging.NullLogger()) do
         @test part(network, "Generator A") / part(network, "Generator B") ≈ 4 atol = 1e-4
 
         # The same rule applies after an outage, and with the control of tap changers.
-        # [utest->dsn~sparlectra-outages~1]
+        # [utest->dsn~sparlectra-outages~2]
         network, _ = solve(store(; state = states[1]), options(; tapChangerControlOn = true))
         @test part(network, "Generator A") / part(network, "Generator B") ≈ 4 atol = 1e-4
         case = deepcopy(network.case)
@@ -262,8 +262,8 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Tap changers" begin
-        # [utest->dsn~sparlectra-power-flow~2]
-        # [utest->dsn~sparlectra-outages~1]
+        # [utest->dsn~sparlectra-power-flow~3]
+        # [utest->dsn~sparlectra-outages~2]
         # Two parallel transformers have different controls for the same voltage. They make the same steps.
         tables = with_second_transformer.((Example.EQUIPMENT, Example.STATE))
         target = with("Tap control", "RegulatingControl.targetValue", 21.8)
@@ -322,7 +322,7 @@ Logging.with_logger(Logging.NullLogger()) do
 
     @testset "Limits and outages" begin
         # [utest->dsn~sparlectra-limits~1]
-        # [utest->dsn~sparlectra-outages~1]
+        # [utest->dsn~sparlectra-outages~2]
         network, _ = solve(store(), options())
         state = PowerFlow.state(network.imported.net)
         checks = Limits.checks_of(network)
@@ -391,19 +391,31 @@ Logging.with_logger(Logging.NullLogger()) do
             none = Dict{String,String}()
             @test Settings(none; file).timeout == 300
             write(file, "timeout = 60\ncalculations = 5\nnmm-url = \"http://nmm:1/\"\n")
-            @test Settings(none; file) == Settings("http://nmm:1", 60, 5, 8083)
+            @test Settings(none; file) == Settings("http://nmm:1", 60, 8083, Capacity(; calculations = 5))
             # A variable has priority.
-            @test Settings(Dict("SPARLECTRA_TIMEOUT" => "61"); file) == Settings("http://nmm:1", 61, 5, 8083)
+            @test Settings(Dict("SPARLECTRA_TIMEOUT" => "61"); file) == Settings("http://nmm:1", 61, 8083, Capacity(; calculations = 5))
             @test_throws "The setting SPARLECTRA_TIMEOUT (timeout in $file) has the value 0. It must be from 1 to 86400." Settings(Dict("SPARLECTRA_TIMEOUT" => "0"); file)
             @test_throws "has the value many. It must be from 0 to 10000." Settings(Dict("SPARLECTRA_CALCULATIONS" => "many"); file)
+            # [utest->dsn~capability-limits~1]
+            # The text of the setting has the same words as the member of the structure.
+            for member in fieldnames(Capacity)
+                name = "SPARLECTRA_" * uppercase(string(member))
+                @test getfield(Settings(Dict(name => "1234"); file).capacity, member) == 1234
+                @test_throws "The setting $name" Settings(Dict(name => "-1"); file)
+                @test_throws "The setting $name" Settings(Dict(name => "1000000000"); file)
+            end
+            defaults = Settings(none; file = "absent").capacity
+            @test defaults == Capacity(; calculations = max(2, Threads.nthreads(:default) ÷ 3))
+            @test occursin(r"^calculations = \d+, networks = 2, .* max-outages = 1000, ", CimnemomSparlectra.text_of(defaults))
         end
     end
 
     @testset "Interface" begin
-        # [utest->dsn~calculation-module-interface~8]
+        # [utest->dsn~calculation-module-interface~9]
         nmm, nmm_address, received = Example.service()
-        engine = Calculations.Engine(2)
-        server = HTTP.serve!(handler(engine, Settings(nmm_address, 60, 2, 0)), "127.0.0.1", 0)
+        capacity = Capacity(; calculations = 2, query_threads = 1)
+        engine = Calculations.Engine(capacity)
+        server = HTTP.serve!(handler(engine, Settings(nmm_address, 60, 0, capacity)), "127.0.0.1", 0)
         address = "http://127.0.0.1:$(HTTP.port(server))"
         path(id = UUIDs.uuid4()) = "/calculations/$id"
         body(; values...) = merge(Dict{String,Any}("dataset" => "example", "commit" => "1", "branch" => "result", "key" => "key"), Dict(string(name) => value for (name, value) in values))
@@ -411,6 +423,8 @@ Logging.with_logger(Logging.NullLogger()) do
             status, description = call(address, "GET", "/description")
             @test status == 200 && description["functions"] == ["POWER_FLOW", "OUTAGES"]
             @test all(item -> !isempty(item["title"]) && !isempty(item["description"]) && !isempty(item["group"]), description["parameters"])
+            @test description["limits"][1] == Dict("setting" => "sparlectra.max-violations", "value" => 50)
+            @test last(description["limits"]) == Dict("setting" => "sparlectra.status-wait", "value" => 20, "unit" => "s")
 
             state = calculate_example(address, "POWER_FLOW", Dict())
             @test state["status"] == "DONE" && state["result"]["converged"]
@@ -445,11 +459,50 @@ Logging.with_logger(Logging.NullLogger()) do
         end
     end
 
+    @testset "Small limits" begin
+        # [utest->dsn~capability-limits~1]
+        # Both lines are too weak if the other one fails, but the report contains only one of these outages.
+        nmm, nmm_address, _ = Example.service()
+        capacity = Capacity(; calculations = 1, networks = 1, reports = 2, report_threads = 2, waiting_results = 1, report_entries = 1, kept = 1, status_wait = 1, max_outages = 1, max_outage_violations = 1, max_passes = 1, max_control_steps = 1)
+        engine = Calculations.Engine(capacity)
+        server = HTTP.serve!(handler(engine, Settings(nmm_address, 60, 0, capacity)), "127.0.0.1", 0)
+        address = "http://127.0.0.1:$(HTTP.port(server))"
+        try
+            state = calculate_example(address, "OUTAGES", Dict())
+            @test state["status"] == "DONE"
+            amount = only(item["value"] for item in state["result"]["values"] if item["name"] == "Outages with a problem")
+            @test length(state["result"]["outages"]) == 1 && parse(Int, amount) > 1
+            @test all(item -> length(item["violations"]) <= 1, state["result"]["outages"])
+            # The memory keeps only one calculation.
+            @test calculate_example(address, "OUTAGES", Dict())["status"] == "DONE"
+            @test first(call(address, "GET", "/calculations/$(state["id"])")) == 404
+        finally
+            Calculations.stop_all!(engine)
+            HTTP.forceclose(server)
+            HTTP.forceclose(nmm)
+        end
+        # A request for the status ends after its longest time.
+        gate = Base.Event()
+        slow = HTTP.serve!(_ -> (wait(gate); HTTP.Response(500)), "127.0.0.1", 0)
+        engine = Calculations.Engine(capacity)
+        request = Calculations.Request(Client.Service("http://127.0.0.1:$(HTTP.port(slow))", "example", "key", 60), Client.Selection("1", "result", String[], nothing, false), nothing, "", options(), true)
+        try
+            Calculations.start!(engine, "1", request)
+            @test Calculations.get_state(engine, "1", "WAITING").status == "LOADING"
+            @test 0.9 < @elapsed(Calculations.get_state(engine, "1", "LOADING")) < 10
+        finally
+            Calculations.stop!(engine, "1")
+            notify(gate)
+            Calculations.stop_all!(engine)
+            HTTP.forceclose(slow)
+        end
+    end
+
     @testset "Many time stamps" begin
         # [utest->dsn~sparlectra-imbalance~1]
-        # [utest->dsn~sparlectra-data~1]
+        # [utest->dsn~sparlectra-data~2]
         # The calculations use the same equipment from the memory, but each one has its own SSH model.
-        engine = Calculations.Engine(3)
+        engine = Calculations.Engine(Capacity(; calculations = 3))
         services = [Example.service(; graphs = Dict("EQ" => Example.document(Example.EQUIPMENT), "SSH" => Example.document(Example.STATE; change = line -> with("Generator B", "RotatingMachine.p", -power)(line[1] == "Breaker" && power == 20 ? out_of_service(line) : line)))) for power in (5, 20, 45)]
         function calculate(place, id)
             request = Calculations.Request(Client.Service(services[place][2], "example", "key", 60), Client.Selection("1", "result", String[], nothing, false), nothing, "", options(; balanceType = "PROPORTIONAL_TO_GENERATION_P"), true)
@@ -472,7 +525,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Topology as an input" begin
-        # [utest->dsn~sparlectra-data~1]
+        # [utest->dsn~sparlectra-data~2]
         # [utest->dsn~sparlectra-results~1]
         # A grid without connectivity nodes and switches. The TP model contains the connections.
         names = Dict(:NA => "TA", :NS => "TA", :NB => "TB", :NL => "TL")
@@ -498,7 +551,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Boundary of a grid without connectivity nodes" begin
-        # [utest->dsn~sparlectra-data~1]
+        # [utest->dsn~sparlectra-data~2]
         # A line of each grid ends at the node X of the boundary. Only the topology tells this.
         data = Grid.store_of()
         for (profile, table) in ((:EQ_BD, [("X", "ConnectivityNode"), ("Y", "ConnectivityNode")]),
@@ -516,7 +569,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Errors and stop" begin
-        # [utest->dsn~calculation-module-interface~8]
+        # [utest->dsn~calculation-module-interface~9]
         input = Example.document(Example.EQUIPMENT; change = line -> line[2] == "ConnectivityNode" ? nothing : line[2] == "Terminal" ? line[[1:3; 5]] : line)
         for (graphs, message) in ((Dict("EQ" => input, "SSH" => Example.document(Example.STATE)), "no TP model"), (Dict("EQ" => input), "The selected data contains no SSH model."))
             nmm, nmm_address, _ = Example.service(; graphs)
@@ -535,7 +588,7 @@ Logging.with_logger(Logging.NullLogger()) do
         # A service that does not answer, until the user stops the calculation
         gate = Base.Event()
         slow = HTTP.serve!(_ -> (wait(gate); HTTP.Response(500)), "127.0.0.1", 0)
-        engine = Calculations.Engine(1)
+        engine = Calculations.Engine(Capacity(; calculations = 1))
         request = Calculations.Request(Client.Service("http://127.0.0.1:$(HTTP.port(slow))", "example", "key", 60), Client.Selection("1", "result", String[], nothing, false), nothing, "", options(), true)
         try
             Calculations.start!(engine, "1", request)

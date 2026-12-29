@@ -1,6 +1,7 @@
 <script>
   import { Button, InlineLoading, Select, SelectItem } from 'carbon-components-svelte'
   import { getSession } from '../lib/access.js'
+  import { adviceFor, limits } from '../lib/limits.js'
   import { Task } from '../lib/task.svelte.js'
   import * as workflows from '../lib/workflows.js'
   import CancelRun from '../parts/CancelRun.svelte'
@@ -9,10 +10,13 @@
   import RunTable from '../parts/RunTable.svelte'
   let { selection, data } = $props()
   // The tag of the design item is in the file workflows.js.
-  const [FIRST, MOST, INTERVAL] = [100, 500, 5000]
+  const [FIRST, INTERVAL] = [100, 5000]
   let dataset = $state('')
   let status = $state('')
-  let limit = $state(FIRST)
+  let isAll = $state(false)
+  /** The service does not send more runs. */
+  const most = $derived(limits().maxRuns)
+  const limit = $derived(isAll ? most : Math.min(FIRST, most))
   let list = $state.raw(null)
   let now = $state('')
   let problem = $state.raw(null)
@@ -71,6 +75,7 @@
   </div>
   {#if runs.length}<RunTable {runs} {now} {selection} oncancel={(run) => { chosen = run }} />
   {:else}<p>{dataset || status ? 'No run has these properties.' : 'There are no runs. The server deletes a run some time after its end.'}</p>{/if}
-  {#if list.length === limit && limit < MOST}<Button size="small" kind="ghost" on:click={() => { limit = MOST }}>Show older runs</Button>{/if}
+  {#if list.length >= limit}{#if limit < most}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show older runs</Button>
+    {:else}<p class="quiet">These are the newest {limit} runs. Older runs can exist. Select a dataset or a status to see fewer runs. {adviceFor('nmm.engine.max-runs')}</p>{/if}{/if}
 {/if}
 <CancelRun bind:run={chosen} {cancel} />

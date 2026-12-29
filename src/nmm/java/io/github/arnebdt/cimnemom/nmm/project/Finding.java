@@ -20,7 +20,7 @@ import org.apache.jena.graph.Node;
  * @param message the text of a rule, or null
  * @param rules   the title of the rule set, or null
  */
-// [impl->dsn~project-checks~3]
+// [impl->dsn~project-checks~4]
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Finding(Kind kind, String graph, String from, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other,
                UUID with, String message, String rules) {

@@ -94,16 +94,15 @@ public class Validations implements DisposableBean {
         }
     }
 
-    private static final int MAX_RULE_SETS = 64;
-
     private record Commit(String dataset, UUID id) {
     }
 
+    private final int maximum;
     /** The rule sets of the last commits. Each change of the data reads them. */
     private final Map<Commit, RuleSets> known = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Commit, RuleSets> eldest) {
-            return size() > MAX_RULE_SETS;
+            return size() > maximum;
         }
     });
 
@@ -128,6 +127,7 @@ public class Validations implements DisposableBean {
     private final Map<UUID, Active> active = new ConcurrentHashMap<>();
 
     public Validations(StoreClient store, Contexts contexts, ValidationScopes scopes, ProfileCache profiles, ValidationLog log, NmmSettings settings) {
+        this.maximum = settings.cache().ruleSets();
         this.store = store;
         this.contexts = contexts;
         this.scopes = scopes;
@@ -500,7 +500,7 @@ public class Validations implements DisposableBean {
     }
 
     /** Validate a commit now, and do not keep a report. */
-    // [impl->dsn~project-rules~2]
+    // [impl->dsn~project-rules~3]
     public Examined examine(String dataset, UUID commit, Scope scope, RuleSet rules) throws InterruptedException {
         var report = create(commit, null, scope, rules, null, Trigger.PROJECT, "cimnemom");
         try {

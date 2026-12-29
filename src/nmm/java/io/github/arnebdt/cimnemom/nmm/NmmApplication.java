@@ -19,6 +19,7 @@ import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.register.SavingLog;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
+import io.github.arnebdt.cimnemom.nmm.workflow.WorkflowEngine;
 import io.github.arnebdt.cimnemom.settings.SettingsConfiguration;
 import io.github.arnebdt.cimnemom.settings.WorkConfiguration;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
@@ -140,8 +141,8 @@ public class NmmApplication {
     }
 
     @Bean
-    Runs workflowRuns(Storage storage) {
-        return new Runs(storage.database().orElse(null));
+    Runs workflowRuns(Storage storage, NmmSettings settings) {
+        return new Runs(storage.database().orElse(null), WorkflowEngine.limitsOf(settings.engine()));
     }
 
     /** The schemas for new datasets. */

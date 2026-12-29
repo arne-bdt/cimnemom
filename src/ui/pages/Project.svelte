@@ -2,6 +2,7 @@
   import { Button, InlineLoading, Modal, TextArea } from 'carbon-components-svelte'
   import { may, mayMerge } from '../lib/access.js'
   import { merge, namesAt } from '../lib/changes.js'
+  import { adviceFor } from '../lib/limits.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
   import { CHECKS, STATUSES, again, cellOf, changeProject, choicesOf, decisionsOf, deleteProject, entryText, isEditable, isIncomplete, isOpen, keyOf, readProject, readProjects, rulesText, solutionOf, stepsOf, updateProject } from '../lib/projects.js'
@@ -158,7 +159,7 @@
           </details>
         {:else if !decisions.length || name !== 'PARENT'}<p><strong>{text}</strong> <span class={cell.style}><span aria-hidden="true">{cell.sign}</span> {cell.text}</span>{#if name === 'RULES'}{' '}<span class="quiet">{rulesText(checks?.rules)}</span>{/if}</p>{/if}
       {/each}
-      {#if checks?.isLimited}<p class="quiet">The list is not complete. It has too many entries, or you cannot read some of the data.</p>{/if}
+      {#if checks?.isLimited}<p class="quiet">The list is not complete. It has too many entries, or you cannot read some of the data. {adviceFor('nmm.projects.max-findings')}</p>{/if}
       {#if checks?.time}<p class="quiet">Last check: <Time time={checks.time} /></p>{/if}
     {/if}
 

@@ -44,19 +44,14 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A definition that this version of the service cannot read ends only its own run.
  */
-// [impl->dsn~workflow-runs~1]
-// [impl->dsn~workflow-leases~1]
+// [impl->dsn~workflow-runs~2]
+// [impl->dsn~workflow-leases~2]
 public class Runs {
 
     private static final Logger LOG = LoggerFactory.getLogger(Runs.class);
     static final String QUEUED = "QUEUED";
-    /** A program that stops during a step again and again possibly stops because of this step. */
-    static final int MAX_INTERRUPTIONS = 3;
-    private static final Duration INTERRUPTION_PAUSE = Duration.ofSeconds(10);
-    private static final int MAX_WAIT_SECONDS = 30;
     private static final String UNREADABLE = "This version of the service cannot read the definition of the run. Start a new run.";
-    /** How often "Continue" looks for the lock of its run. The transaction ends after each time. */
-    private static final int LOCK_ATTEMPTS = 40;
+    /** The pause after which "Continue" looks again for the lock of its run. */
     private static final Duration LOCK_PAUSE = Duration.ofMillis(50);
     /** A step with an open operation of an old attempt stops all new steps on the same branch. */
     private static final String IS_CLOSED = "NOT EXISTS (SELECT FROM workflow_step c JOIN workflow_run o ON o.id = c.run "
@@ -106,11 +101,13 @@ public class Runs {
     }
 
     private final Database database;
+    private final WorkerLimits limits;
     private volatile List<Listener> listeners = List.of();
 
     /** @param database null if the service has no database. Then there are no workflows. */
-    public Runs(Database database) {
+    public Runs(Database database, WorkerLimits limits) {
         this.database = database;
+        this.limits = limits;
     }
 
     boolean isAvailable() {
@@ -152,8 +149,9 @@ public class Runs {
     }
 
     /** A frozen server must not keep the lock of a run. */
-    private static void limitLocks(Connection connection) throws SQLException {
-        query(connection, "SELECT set_config('idle_in_transaction_session_timeout', '10s', true), set_config('lock_timeout', '10s', true)", row -> null);
+    private void limitLocks(Connection connection) throws SQLException {
+        var time = limits.transactionTimeout().toMillis() + "ms";
+        query(connection, "SELECT set_config('idle_in_transaction_session_timeout', ?, true), set_config('lock_timeout', ?, true)", row -> null, time, time);
     }
 
     // Start
@@ -185,7 +183,7 @@ public class Runs {
             long number = query(connection, "INSERT INTO workflow_run (public_id, dataset, branch, source, name, definition, definition_hash, definition_commit, start_key, person, starter, inputs, study, status, deadline) "
                             + "VALUES (?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?::jsonb, ?, ?::json, ?::json, 'QUEUED', clock_timestamp() + ? * interval '1 second') RETURNING id", row -> row.getLong(1),
                     id, start.dataset(), start.branch(), start.source(), start.definition().name(), start.definition().json().toString(), start.hash(), start.commit(), start.key(), text(start.person()),
-                    start.person().name(), text(start.inputs()), start.study() == null ? null : start.study().toString(), Definition.MAX_TIME.toSeconds()).getFirst();
+                    start.person().name(), text(start.inputs()), start.study() == null ? null : start.study().toString(), limits.longestTime().toSeconds()).getFirst();
             event(connection, number, null, null, "RUN_CREATED", null, start.person().name(), null, null);
             startNext(connection, after, start.dataset(), start.branch());
             return id;
@@ -197,7 +195,7 @@ public class Runs {
     }
 
     /** The caller has the lock of the person. */
-    // [impl->dsn~workflow-interface~2]
+    // [impl->dsn~workflow-interface~3]
     private static void checkMaximum(Connection connection, Person person, int maximum) throws SQLException {
         long open = query(connection, "SELECT count(*) FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING') AND person ->> 'name' IS NOT DISTINCT FROM ?",
                 row -> row.getLong(1), person.name()).getFirst();
@@ -406,10 +404,10 @@ public class Runs {
                 case DONE -> progress.done(row, report.result(), report.commit());
                 case RESULT -> progress.failed(row, report.result(), report.message(), report.isOpen());
                 case TECHNICAL -> technical(progress, row, step, report);
-                case INTERRUPTED -> interrupted(progress, row, report, INTERRUPTION_PAUSE.toMillis());
+                case INTERRUPTED -> interrupted(progress, row, report, limits.interruptionPause().toMillis());
                 case UNAVAILABLE -> {
                     row.waits++;
-                    progress.again(row, report.message(), report.isOpen(), Math.min(MAX_WAIT_SECONDS, 1 << Math.min(10, row.waits - 1)) * 1000L);
+                    progress.again(row, report.message(), report.isOpen(), limits.pauseBefore(row.waits).toMillis());
                 }
             }
             if (report.kind() != Kind.UNAVAILABLE) {
@@ -426,8 +424,9 @@ public class Runs {
         }
     }
 
-    private static void interrupted(Progress progress, Row row, Report report, long pause) {
-        if (++row.interruptions < MAX_INTERRUPTIONS) {
+    private void interrupted(Progress progress, Row row, Report report, long pause) {
+        // A program that stops during a step again and again possibly stops because of this step.
+        if (++row.interruptions < limits.interruptions()) {
             progress.again(row, report.message(), report.isOpen(), pause);
         } else {
             progress.failed(row, null, "Programs stopped during this step " + row.interruptions + " times. The last message: " + report.message(), report.isOpen());
@@ -476,8 +475,8 @@ public class Runs {
         var time = now == null ? null : now.atOffset(ZoneOffset.UTC);
         // A step that a different transaction has is not without a sign of life.
         var tokens = write((connection, after) -> query(connection, "SELECT token FROM workflow_step WHERE status = 'RUNNING' "
-                + "AND (deadline < clock_timestamp() OR lease_until < ? AND token <> ALL (?)) LIMIT 100 FOR NO KEY UPDATE SKIP LOCKED", row -> row.getObject(1, UUID.class), time,
-                connection.createArrayOf("uuid", own.toArray())));
+                + "AND (deadline < clock_timestamp() OR lease_until < ? AND token <> ALL (?)) LIMIT ? FOR NO KEY UPDATE SKIP LOCKED", row -> row.getObject(1, UUID.class), time,
+                connection.createArrayOf("uuid", own.toArray()), limits.batch()));
         for (var token : tokens) {
             alone(() -> change(token, " AND (deadline < clock_timestamp() OR lease_until < ?)", (run, progress, row, isLate) -> {
                 if (isLate) {
@@ -487,8 +486,8 @@ public class Runs {
                 }
             }, time));
         }
-        for (var id : database().read(connection -> query(connection, "SELECT id FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING') AND deadline < clock_timestamp() LIMIT 100",
-                row -> row.getLong(1)))) {
+        for (var id : database().read(connection -> query(connection, "SELECT id FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING') AND deadline < clock_timestamp() LIMIT ?",
+                row -> row.getLong(1), limits.batch()))) {
             alone(() -> end(id, Status.FAILED, "The time limit of the run ended.", null, " AND deadline < clock_timestamp()"));
         }
     }
@@ -548,7 +547,8 @@ public class Runs {
     // [impl->dsn~workflow-cancel~2]
     void resume(UUID id, String from, Person person, int maximum) {
         var number = number(id);
-        for (int i = 0; i < LOCK_ATTEMPTS; i++) {
+        // The transaction ends after each attempt.
+        for (long start = System.nanoTime(); System.nanoTime() - start < limits.lockWait().toNanos(); ) {
             if (write((connection, after) -> resume(connection, after, number, from, person, maximum))) {
                 return;
             }
@@ -682,7 +682,7 @@ public class Runs {
     }
 
     /** The operations of the runs of this person that possibly made the dataset. Only the store knows if one of them made the present one. */
-    // [impl->dsn~workflow-interface~2]
+    // [impl->dsn~workflow-interface~3]
     List<String> copies(String dataset, String person) {
         return database().read(connection -> query(connection, "SELECT r.public_id, s.step_id, s.round FROM workflow_run r JOIN workflow_step s ON s.run = r.id AND s.position = 0 "
                         + "WHERE r.study IS NOT NULL AND s.attempt > 0 AND lower(r.dataset) = lower(?) AND (r.person ->> 'name' = ? OR r.starter = ?)",

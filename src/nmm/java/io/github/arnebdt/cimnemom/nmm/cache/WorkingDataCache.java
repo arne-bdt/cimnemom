@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.cache;
 
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -14,12 +15,9 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Supplies the {@link WorkingData information} about the working data of a commit. A commit never changes. */
-// [impl->dsn~working-data~1]
+// [impl->dsn~working-data~2]
 @Component
 public class WorkingDataCache {
-
-    private static final int MAX_COMMITS = 16;
-    private static final int MAX_REVISIONS = 10_000;
 
     private record Commit(String dataset, UUID id) {
     }
@@ -46,11 +44,13 @@ public class WorkingDataCache {
     }
 
     private final StoreClient store;
-    private final Map<Commit, Content> commits = new Recent<>(MAX_COMMITS);
-    private final Map<Revision, WorkingData> revisions = new Recent<>(MAX_REVISIONS);
+    private final Map<Commit, Content> commits;
+    private final Map<Revision, WorkingData> revisions;
 
-    public WorkingDataCache(StoreClient store) {
+    public WorkingDataCache(StoreClient store, NmmSettings settings) {
         this.store = store;
+        this.commits = new Recent<>(settings.cache().commits());
+        this.revisions = new Recent<>(settings.cache().revisions());
     }
 
     /** All working data of a commit. The keys are the names of the graphs with the objects. */

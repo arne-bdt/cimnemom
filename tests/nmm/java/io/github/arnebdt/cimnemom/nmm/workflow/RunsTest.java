@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
 
 /** The errors that a prototype of the engine had, and the errors that a review of the design found. */
-// [utest->dsn~workflow-runs~1]
-// [utest->dsn~workflow-leases~1]
+// [utest->dsn~workflow-runs~2]
+// [utest->dsn~workflow-leases~2]
 class RunsTest extends EngineTestBase {
 
     private static final Definition ONE = definition("a");
@@ -149,7 +149,7 @@ class RunsTest extends EngineTestBase {
         });
         new Engine(8).start();
         var id = start(ONE, "grid");
-        for (int i = 1; i <= Runs.MAX_INTERRUPTIONS; i++) {
+        for (int i = 1; i <= LIMITS.interruptions(); i++) {
             int attempt = i;
             waitUntil(() -> started.contains("a/" + attempt));
             // The server continues to renew its lease. Thus use the engine directly, with a time after the end of each lease.

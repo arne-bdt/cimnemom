@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class TasksTest {
 
-    private final Tasks<String> tasks = new Tasks<>(status -> status.startsWith("done"));
+    private final Tasks<String> tasks = new Tasks<>(status -> status.startsWith("done"), status -> 0, new Tasks.Limits(0, 1000, Duration.ofSeconds(20)));
     private final UUID id = UUID.randomUUID();
 
     @Test
@@ -52,7 +52,7 @@ class TasksTest {
 
     @Test
     void largeResultsUseALimitedSpace() {
-        var large = new Tasks<String>(status -> status.startsWith("done"), String::length, 20);
+        var large = new Tasks<String>(status -> status.startsWith("done"), String::length, new Tasks.Limits(20, 1000, Duration.ofSeconds(20)));
         var others = Stream.generate(UUID::randomUUID).limit(3).toList();
         large.add(id, "operates");
         others.forEach(other -> large.add(other, "a"));

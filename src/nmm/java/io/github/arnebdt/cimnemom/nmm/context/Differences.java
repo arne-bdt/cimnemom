@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.context;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.config.ComparisonLimits;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -38,14 +40,10 @@ import org.springframework.stereotype.Component;
  *
  * <p>The store finds the different statements with a query. Thus the large graphs stay in the store.
  */
-// [impl->dsn~context-differences~2]
+// [impl->dsn~context-differences~3]
 @Component
 public class Differences {
 
-    /** With more different statements, the two contexts have almost nothing in common, and a list does not help. */
-    private static final int MAX_STATEMENTS = 500_000;
-    /** Also a result without a difference has a key with all names of the graphs. */
-    private static final int MAX_RESULTS = 20;
     /** The names of the two sides for the store. */
     private static final String HERE = "cgmes:here:";
     private static final String OTHER = "cgmes:other:";
@@ -115,10 +113,12 @@ public class Differences {
 
     private final Contexts contexts;
     private final StoreClient store;
+    private final ComparisonLimits limits;
     /** The user looks at more than one group of the same result. A key names fixed versions, and only data that the user can read. */
     private final Map<Key, Result> recent = new LinkedHashMap<>(16, 0.75f, true);
 
-    Differences(Contexts contexts, StoreClient store) {
+    Differences(Contexts contexts, StoreClient store, NmmSettings settings) {
+        this.limits = settings.comparisons();
         this.contexts = contexts;
         this.store = store;
     }
@@ -138,7 +138,7 @@ public class Differences {
         synchronized (recent) {
             recent.put(key, result);
             var oldest = recent.values().iterator();
-            for (var size = recent.values().stream().mapToLong(Differences::size).sum(); (size > MAX_STATEMENTS || recent.size() > MAX_RESULTS) && recent.size() > 1; ) {
+            for (var size = recent.values().stream().mapToLong(Differences::size).sum(); (size > limits.cacheStatements() || recent.size() > limits.kept()) && recent.size() > 1; ) {
                 size -= size(oldest.next());
                 oldest.remove();
             }
@@ -146,8 +146,9 @@ public class Differences {
         return result;
     }
 
+    /** Also a result without a difference has a key with all names of the graphs. */
     private static long size(Result result) {
-        return result.items().values().stream().mapToLong(List::size).sum();
+        return result.graphs().size() + result.items().values().stream().mapToLong(List::size).sum();
     }
 
     /** The stored graphs with their versions, by the names in the context. */
@@ -182,8 +183,9 @@ public class Differences {
             for (var i = 0; i < different.size(); i++) {
                 var found = differences(different.get(i), result(after.get(i)), result(before.get(i)));
                 statements += found.statements();
-                if (statements > MAX_STATEMENTS) {
-                    throw new VersionException(Code.TOO_LARGE, "The two states have too many differences for a comparison. Select fewer authorities, or two similar states.");
+                if (statements > limits.maxStatements()) {
+                    throw new VersionException(Code.TOO_LARGE, "The two states have more than " + limits.maxStatements()
+                            + " different statements. Select fewer authorities, or two similar states. An administrator can increase the setting nmm.comparisons.max-statements.");
                 }
                 items.putAll(found.items());
             }
@@ -206,7 +208,7 @@ public class Differences {
     /** The statements that only one side contains. */
     private Graph statements(Key key, String view, String side, String without, String graph) {
         return store.construct(key.dataset(), key.commit(), view, "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <" + side + graph + "> { ?s ?p ?o } FILTER NOT EXISTS { GRAPH <"
-                + without + graph + "> { ?s ?p ?o } } } LIMIT " + (MAX_STATEMENTS + 1));
+                + without + graph + "> { ?s ?p ?o } } } LIMIT " + (limits.maxStatements() + 1L));
     }
 
     /**

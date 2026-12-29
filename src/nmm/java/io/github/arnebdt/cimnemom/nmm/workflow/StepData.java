@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Attempt;
@@ -19,7 +20,6 @@ import org.springframework.stereotype.Component;
 class StepData {
 
     private static final Duration PAUSE = Duration.ofSeconds(1);
-    private static final int MAX_PAUSE_SECONDS = 10;
 
     /**
      * @param commit     the commit of the step, or null if nothing changed
@@ -30,8 +30,10 @@ class StepData {
 
     private final StoreClient store;
     private final SavedCommits saved;
+    private final WorkerLimits limits;
 
-    StepData(StoreClient store, SavedCommits saved) {
+    StepData(StoreClient store, SavedCommits saved, NmmSettings settings) {
+        this.limits = WorkflowEngine.limitsOf(settings.engine());
         this.store = store;
         this.saved = saved;
     }
@@ -116,7 +118,7 @@ class StepData {
             }
             isUnknown = true;
             call.progress("The store or the database does not answer. The server searches for the commit and tries again.");
-            Thread.sleep(Math.min(MAX_PAUSE_SECONDS, 1L << Math.min(10, failures++)) * 1000);
+            Thread.sleep(limits.pauseBefore(++failures));
         }
     }
 

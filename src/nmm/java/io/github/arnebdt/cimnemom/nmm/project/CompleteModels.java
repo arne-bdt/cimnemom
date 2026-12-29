@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.project;
 
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -31,12 +32,9 @@ import org.springframework.stereotype.Component;
  * new graph with a later scenario time, and this graph hides each later change of the parent. This class finds what the planner
  * changed: the differences between the new graph and the newest graph of the parent at the start of the project.
  */
-// [impl->dsn~project-complete-models~2]
+// [impl->dsn~project-complete-models~3]
 @Component
 class CompleteModels {
-
-    /** With more differences, the two models probably do not use the same identifiers. */
-    private static final int MAX_DIFFERENCES = 100_000;
 
     /**
      * The changes of a project without its complete models.
@@ -48,11 +46,14 @@ class CompleteModels {
     record Prepared(Since since, Map<Node, Node> replaced, Map<Node, Node> different) {
     }
 
+    /** With more differences, the two models probably do not use the same identifiers. */
+    private final int maximum;
     private final StoreClient store;
     private final WorkingDataCache workingData;
     private final Roles roles;
 
-    CompleteModels(StoreClient store, WorkingDataCache workingData, Roles roles) {
+    CompleteModels(StoreClient store, WorkingDataCache workingData, Roles roles, NmmSettings settings) {
+        this.maximum = settings.projects().maxDifferences();
         this.store = store;
         this.workingData = workingData;
         this.roles = roles;
@@ -107,8 +108,8 @@ class CompleteModels {
         var subjects = new HashSet<Node>();
         for (var pair : List.of(List.of(old, now), List.of(now, old))) {
             var found = store.construct(dataset, project.version(), "CONSTRUCT { ?s ?p ?o } { GRAPH <" + pair.get(0).getURI()
-                    + "> { ?s ?p ?o } FILTER NOT EXISTS { GRAPH <" + pair.get(1).getURI() + "> { ?s ?p ?o } } } LIMIT " + (MAX_DIFFERENCES + 1));
-            if (found.size() > MAX_DIFFERENCES) {
+                    + "> { ?s ?p ?o } FILTER NOT EXISTS { GRAPH <" + pair.get(1).getURI() + "> { ?s ?p ?o } } } LIMIT " + (maximum + 1L));
+            if (found.size() > maximum) {
                 return null;
             }
             found.find().forEach(t -> subjects.add(t.getSubject()));

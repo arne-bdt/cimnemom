@@ -93,7 +93,7 @@ Covers:
 Needs: impl, utest
 
 ### Checks in the Background
-`dsn~project-checks~3`
+`dsn~project-checks~4`
 
 Status: approved
 
@@ -111,7 +111,7 @@ A finding has a kind, a severity and the values of all sides. The severity `CONF
 
 A result contains the commits that it applies to. The member `isOld` tells that a newer commit exists. The member `isWaiting` tells that the service did not yet examine a different open project. Then the comparison with other projects is not complete.
 
-The service leaves out each finding about a graph that the user cannot read. The member `isLimited` tells this. An answer contains a maximum of 1000 findings.
+The service leaves out each finding about a graph that the user cannot read. The member `isLimited` tells this. It also tells that there are more findings than the setting [`nmm.projects.max-findings`](../server-settings.md#comparisons-projects-and-events) permits in one answer.
 
 A test used one model of 80 MB as CIMXML and 200 open projects. All checks needed 7 s after the start and 4 s after an import of a newer model. The list needed less than 0.1 s. The 200 branches needed less than 10 MB in the store.
 
@@ -121,7 +121,7 @@ Covers:
 Needs: impl, utest
 
 ### Rules for the Future Grids
-`dsn~project-rules~2`
+`dsn~project-rules~3`
 
 Status: approved
 
@@ -129,7 +129,7 @@ A rule set has the member [`project`](validation.md#rule-sets) with the value `O
 
 For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
 
-The service does this for one grid at a time and writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
+In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
 
 The member `rules` tells the status and the date of the grid:
 
@@ -141,7 +141,7 @@ The member `rules` tells the status and the date of the grid:
 | `LEFT_OUT` | The future grid does not contain the project |
 | `INCOMPLETE` | Some shapes gave no result |
 
-A user sees a finding only with the right to read all data that the rules used. The service keeps a maximum of 1000 findings for each project.
+A user sees a finding only with the right to read all data that the rules used. The setting `nmm.projects.max-findings` also limits the findings that the service keeps for each project.
 
 A test used one model of 80 MB as CIMXML, one set of shapes, and 20 projects with 5 dates. The first examination needed 9 s. After the change of one date, it needed 7 s.
 
@@ -151,13 +151,13 @@ Covers:
 Needs: impl, utest
 
 ### Complete Models
-`dsn~project-complete-models~2`
+`dsn~project-complete-models~3`
 
 Status: approved
 
 An imported complete model usually has a later scenario time, thus it is a new graph in the project. The service compares it with the newest graph of the same series at the start of the project. The differences become changes of this older graph. The [transfer](#transfer-of-changes), the comparison of projects and the future grid use only these changes. After an update, the project contains the changes and not the complete model. Links to the complete model then refer to the model of the parent.
 
-Two numbers with the same value are equal, also in a different form. Two blank nodes with the same content are also equal. If there are more than 100,000 differences, the service does not use them. The finding `DIFFERENT_MODEL` tells this. A usual cause is new identifiers.
+Two numbers with the same value are equal, also in a different form. Two blank nodes with the same content are also equal. If there are more differences than [`nmm.projects.max-differences`](../server-settings.md#comparisons-projects-and-events), the service does not use them. The finding `DIFFERENT_MODEL` tells this. A usual cause is new identifiers.
 
 If the parent changed its model, a merge gets the status 412, and the user first updates the project. This applies only to the [structure](#rules-for-the-future-grids) of the grid. Operating data applies to one time, thus it stays as it is.
 
@@ -181,7 +181,7 @@ Covers:
 Needs: impl, utest
 
 ### Calculation of the Future Grid
-`dsn~future-grid~1`
+`dsn~future-grid~2`
 
 Status: approved
 
@@ -191,7 +191,7 @@ The service sorts the projects by their relations and then by their target dates
 
 The result is a [temporary branch](versions.md#temporary-branches). Thus queries, tables, diagrams and rule sets operate on it. The answer also contains the included projects, and the reason for each project that is not in the grid.
 
-If no input changed, the service supplies the same branch again. It keeps the last 20 results. With 80 projects in the grid and 120 projects with a conflict, the calculation needed 3 s for the model above.
+If no input changed, the service supplies the same branch again. The setting [`nmm.projects.future-grids`](../server-settings.md#comparisons-projects-and-events) contains the number of results that it keeps. With 80 projects in the grid and 120 projects with a conflict, the calculation needed 3 s for the model above.
 
 Covers:
 - `req~future-grid~1`

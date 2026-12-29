@@ -29,7 +29,7 @@ import java.util.stream.Stream;
  * with the state before (https://github.com/powsybl/powsybl-network-analysis/issues/1587). Thus this class compares each type of limit
  * separately. It also ignores a limit for a short time below the permanent limit, because such an error in the data hides a new overload.
  */
-// [impl->dsn~powsybl-outages~4]
+// [impl->dsn~powsybl-outages~5]
 final class Overloads {
 
     private static final LimitScalingManager NO_SCALING = LimitScalingManager.create(List.of());

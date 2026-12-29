@@ -4,13 +4,13 @@ The requirements are in [sparlectra.md](../requirements/sparlectra.md). The deci
 The code is in `src/sparlectra`, and its tests are in `tests/sparlectra`. The module has the [interface of all modules](power-flow.md#interface-of-a-module). It has the functions `POWER_FLOW` and `OUTAGES`, but not `CAPACITY`.
 
 ### Data of the Grid
-`dsn~sparlectra-data~1`
+`dsn~sparlectra-data~2`
 
 Status: approved
 
 The module asks for the models of the context. Then it reads each graph of EQ, SSH and TP with one query in Jelly. A small decoder makes the objects of Sparlectra from it. Sparlectra usually makes them from CIMXML. The module does not read SV, because this is an older result.
 
-- **Memory:** the equipment of the last two grids stays in memory. The key contains the exact links to the data. SSH comes from the server for each calculation.
+- **Memory:** the equipment of the last grids stays in memory ([`sparlectra.networks`](../server-settings.md#module-sparlectra)). The key contains the exact links to the data. SSH comes from the server for each calculation.
 - **Topology:** if a terminal has no connectivity node, the TP model is an input. Without this model, the calculation fails. In all other cases, the module ignores the TP model and calculates the nodes from the switches.
 - **Boundary:** a boundary of CGMES 3.0 contains no nominal voltage. The module then uses the voltage of the connected equipment. If a terminal has no connectivity node, it gets the node of the boundary with the same topological node. With this node, Sparlectra finds the two sides of a boundary.
 - **Identifiers:** the identifier of a new node depends on its connectivity nodes. Thus the same grid always gives the same nodes.
@@ -35,7 +35,7 @@ Covers:
 Needs: impl, utest
 
 ### Voltages and Reactive Limits
-`dsn~sparlectra-power-flow~2`
+`dsn~sparlectra-power-flow~3`
 
 Status: approved
 
@@ -54,7 +54,7 @@ In some grids, the module finds no result that is correct for all generators. Th
 
 All transformers that control the voltage of the same node are thus one group. The first one in operation controls the voltage, and the others make the same steps. If the node is at the opposite side of a transformer, this one keeps its position. The tap changers move only after the first solution. The result contains the number of voltages that the tap changers do not reach.
 
-Some tap changers go up and down without an end. For example, a step moves generators to a limit, and the next step has the opposite effect. After 20 steps, the module holds the tap changers that moved in both directions at their last position, and calculates again. If the others do not stop either, there is no solution. The next method starts with all tap changers free. The report about outages does not tell which tap changers the module held.
+Some tap changers go up and down without an end. For example, a step moves generators to a limit, and the next step has the opposite effect. After the number of steps in `sparlectra.max-control-steps`, the module holds the tap changers that moved in both directions at their last position, and calculates again. If the others do not stop either, there is no solution. The next method starts with all tap changers free. The report about outages does not tell which tap changers the module held.
 
 A part of the grid without a generator gets no voltage. Each other part has its own reference node.
 
@@ -114,13 +114,13 @@ Covers:
 Needs: impl, utest
 
 ### Outages with Sparlectra
-`dsn~sparlectra-outages~1`
+`dsn~sparlectra-outages~2`
 
 Status: approved
 
-The module calculates the power flow without an outage first. Then it makes a copy of the network for each outage and calculates it from the voltages before it. If there is no solution, it tries neutral start values. The number of threads is the number of parallel calculations.
+The module calculates the power flow without an outage first. Then it makes a copy of the network for each outage and calculates it from the voltages before it. If there is no solution, it tries neutral start values. The setting [`sparlectra.report-threads`](../server-settings.md#module-sparlectra) contains the number of threads.
 
-The elements are lines, transformers and generators in operation. The rules for the violations and the sequence are the same as for [PowSyBl](power-flow.md#outages-with-powsybl). The exchange with other grids is not a lost load and not a lost generation. A part of the grid without a connection to the reference node before the outage does not count as supplied. The module makes only one report at a time.
+The elements are lines, transformers and generators in operation. The rules for the violations and the sequence are the same as for [PowSyBl](power-flow.md#outages-with-powsybl). The exchange with other grids is not a lost load and not a lost generation. A part of the grid without a connection to the reference node before the outage does not count as supplied. The setting `sparlectra.reports` limits the reports at the same time.
 
 It does not use the function of Sparlectra for outages. Its authors announced the license AGPL for this part.
 

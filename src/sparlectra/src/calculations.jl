@@ -1,5 +1,5 @@
 # Executes the calculations, and keeps their status in memory.
-# [impl->dsn~calculation-module-interface~8]
+# [impl->dsn~calculation-module-interface~9]
 module Calculations
 
 using ..Client
@@ -10,6 +10,7 @@ using ..Outages
 using ..Parameters
 using ..PowerFlow
 using ..Results
+using ..Sizes
 import Sparlectra
 import UUIDs
 
@@ -62,7 +63,7 @@ struct Waiting
 end
 
 struct Engine
-    threads::Int
+    capacity::Capacity
     cache::Cache
     lock::ReentrantLock
     calculations::Dict{String,Calculation}
@@ -74,20 +75,17 @@ struct Engine
     uploads::Dict{Tuple{String,String},Vector{Waiting}}
     "The results that wait for their storage need memory. Thus their number has a limit."
     places::Base.Semaphore
+    "All calculations together must not send too many queries at the same time."
+    queries::Base.Semaphore
 end
 
-"The service gets a result immediately. Thus old results are not necessary."
-const MAXIMUM = 1000
-const MAXIMUM_ENTRIES = 200_000
-"A client can wait this time for a new status."
-const PATIENCE = 20.0
 const VIOLATED = "Violated limits"
 const HIGHEST = "Highest loading"
 
-"A report uses many threads. Thus only one report operates at a time, and the next ones have the status WAITING."
-function Engine(threads::Int)
-    engine = Engine(threads, Cache(2), ReentrantLock(), Dict(), [], Channel{Calculation}(Inf), Channel{Calculation}(Inf), Dict(), Base.Semaphore(max(8, 2threads)))
-    for queue in [fill(engine.flows, threads); engine.reports]
+"A report uses many threads. Thus only some reports operate at the same time, and the next ones have the status WAITING."
+function Engine(capacity::Capacity)
+    engine = Engine(capacity, Cache(capacity.networks), ReentrantLock(), Dict(), [], Channel{Calculation}(Inf), Channel{Calculation}(Inf), Dict(), Base.Semaphore(capacity.waiting_results), Base.Semaphore(capacity.query_threads))
+    for queue in [fill(engine.flows, capacity.calculations); fill(engine.reports, capacity.reports)]
         errormonitor(Threads.@spawn :default foreach(calculation -> execute(engine, calculation), queue))
     end
     return engine
@@ -117,10 +115,10 @@ end
 "Wait until the calculation has a different status, but not longer than some seconds."
 function get_state(engine::Engine, id::String, after::Union{Nothing,String})
     calculation = find(engine, id)
-    end_time = time() + PATIENCE
+    end_time = time() + engine.capacity.status_wait
     first_state = calculation.state
     # Without this timer, a client would wait until the next change.
-    timer = Timer(_ -> lock(() -> notify(calculation.changed), calculation.changed), PATIENCE)
+    timer = Timer(_ -> lock(() -> notify(calculation.changed), calculation.changed), engine.capacity.status_wait)
     try
         return lock(calculation.changed) do
             while calculation.state.status == after && calculation.state === first_state && time() < end_time
@@ -159,7 +157,7 @@ function forget!(engine::Engine, id::String)
     lock(engine.lock) do
         push!(engine.ended, id)
         total = sum(entries(engine.calculations[known].state.result) for known in engine.ended)
-        while length(engine.ended) > MAXIMUM || total > MAXIMUM_ENTRIES && length(engine.ended) > 1
+        while length(engine.ended) > engine.capacity.kept || total > engine.capacity.report_entries && length(engine.ended) > 1
             old = popfirst!(engine.ended)
             total -= entries(engine.calculations[old].state.result)
             delete!(engine.calculations, old)
@@ -223,7 +221,7 @@ function calculate(engine::Engine, calculation::Calculation)
     limits = [Value(VIOLATED, string(length(violations)), nothing)]
     highest === nothing || push!(limits, Value(HIGHEST, string(round(highest; digits = 1)), "%"))
     times["calculate"] = milliseconds(start)
-    shown = violations[1:min(end, Limits.MAXIMUM)]
+    shown = violations[1:min(end, engine.capacity.max_violations)]
     result = Result(true, [limits; balance(network, iterations, request.options)], shown, nothing, nothing, times)
     if request.is_power_flow
         # The user sees the values of the result while the service stores it.
@@ -233,7 +231,8 @@ function calculate(engine::Engine, calculation::Calculation)
     end
     next!(engine, calculation, "CALCULATING", result)
     start = time_ns()
-    outages, values = examine_outages(network, checks, request.options, solution, progress(engine, calculation), engine.threads)
+    outages, values = examine_outages(network, checks, request.options, solution, progress(engine, calculation), engine.capacity.report_threads;
+        engine.capacity.max_outages, engine.capacity.max_outage_violations)
     without = [Value(item.name * " without an outage", item.value, item.unit) for item in limits]
     set!(engine, calculation, "DONE", nothing, Result(true, [[Value(value...) for value in values]; without], shown, outages, nothing, merge(times, Dict("outages" => milliseconds(start)))))
 end
@@ -277,7 +276,7 @@ function progress(engine::Engine, calculation::Calculation)
         calculation.is_stopped[] && throw(Stopped())
         now = time_ns()
         before = last[]
-        now - before > 1_000_000_000 && Threads.atomic_cas!(last, before, now) === before && set!(engine, calculation, "CALCULATING", "$done of $all outages")
+        now - before > 1_000_000_000 * engine.capacity.progress_interval && Threads.atomic_cas!(last, before, now) === before && set!(engine, calculation, "CALCULATING", "$done of $all outages")
     end
 end
 

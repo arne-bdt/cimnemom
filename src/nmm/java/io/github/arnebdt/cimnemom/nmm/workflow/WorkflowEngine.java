@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import java.time.Duration;
 import java.util.concurrent.Executors;
@@ -14,21 +15,32 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /** Starts the engine together with the service, and stops it first. Without a database, it does nothing. */
-// [impl->dsn~workflow-leases~1]
+// [impl->dsn~workflow-leases~2]
 @Component
-class WorkflowEngine implements SmartLifecycle {
+public class WorkflowEngine implements SmartLifecycle {
+
+    /** The part of the settings that the engine needs. */
+    public static WorkerLimits limitsOf(EngineLimits limits) {
+        return new WorkerLimits(limits.interval(), limits.stepsForPerson(), limits.cleaners(), limits.batch(), limits.interruptions(), limits.interruptionPause(),
+                limits.longestPause(), limits.lockWait(), limits.transactionTimeout(), limits.longestTime());
+    }
 
     private static final Logger LOG = LoggerFactory.getLogger(WorkflowEngine.class);
 
+    /** The start of the service has more important work. */
+    private static final Duration FIRST_CLEANUP = Duration.ofMinutes(1);
+
     private final Runs runs;
     private final Duration retention;
+    private final Duration interval;
     private final Worker worker;
     private volatile ScheduledExecutorService cleaner;
 
     WorkflowEngine(Runs runs, Work work, NmmSettings settings) {
         this.runs = runs;
         this.retention = settings.workflowRetention();
-        this.worker = runs.isAvailable() ? new Worker(runs, work, settings.workflowLease(), settings.workflowThreads()) : null;
+        this.interval = settings.engine().cleanupInterval();
+        this.worker = runs.isAvailable() ? new Worker(runs, work, settings.workflowLease(), settings.workflowThreads(), limitsOf(settings.engine())) : null;
     }
 
     /** The steps send requests to this service through the modules. Thus the engine starts last, also after the validations that continue. */
@@ -38,11 +50,11 @@ class WorkflowEngine implements SmartLifecycle {
         if (worker != null && !worker.isRunning()) {
             worker.start();
             cleaner = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("workflow-cleaner").daemon().factory());
-            cleaner.scheduleWithFixedDelay(this::deleteOld, 1, 60, TimeUnit.MINUTES);
+            cleaner.scheduleWithFixedDelay(this::deleteOld, Math.min(FIRST_CLEANUP.toMillis(), interval.toMillis()), interval.toMillis(), TimeUnit.MILLISECONDS);
         }
     }
 
-    // [impl->dsn~workflow-interface~2]
+    // [impl->dsn~workflow-interface~3]
     private void deleteOld() {
         try {
             runs.deleteOld(retention);

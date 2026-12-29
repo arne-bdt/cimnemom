@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -52,7 +51,6 @@ import org.apache.jena.vocabulary.RDF;
 /** Reads the grid of a scenario time from the NMM service into PowSyBl, and sends the results of a calculation back. */
 public final class NmmNetworks {
 
-    private static final int THREADS = 8;
     private static final String FULL_MODEL = "http://iec.ch/TC57/61970-552/ModelDescription/1#FullModel";
 
     /**
@@ -95,15 +93,15 @@ public final class NmmNetworks {
     }
 
     /** Read the network. The other parameters are the same as for the import of files in PowSyBl. */
-    // [impl->dsn~powsybl-queries~3]
+    // [impl->dsn~powsybl-queries~4]
     public LoadedNetwork load(NmmClient.Selection selection, Conversion.Config config, List<CgmesImportPreProcessor> before, List<CgmesImportPostProcessor> after,
                               NetworkFactory factory, ReportNode messages) {
         var report = client.context(selection);
         requireComplete(report, selection.isIncomplete());
         var cim = namespace(report, selection);
-        var hypothesis = CompletableFuture.supplyAsync(() -> hypothesis(report, selection));
-        var store = new NmmTripleStore(client, selection, report, THREADS);
+        var store = new NmmTripleStore(client, selection, report);
         try (store) {
+            var hypothesis = store.start(() -> hypothesis(report, selection));
             // The queries with a parameter need the result of a different query.
             var name = "CIM" + CgmesNamespace.CIM_LIST.stream().filter(item -> item.getNamespace().equals(cim)).findFirst().orElseThrow().getVersion();
             var catalog = new QueryCatalog(name + ".sparql");
@@ -213,7 +211,7 @@ public final class NmmNetworks {
             return Optional.empty();
         }
         var service = ServiceStatus.of(old.cim(), hypothesis.values(), old.terminals());
-        var store = new NmmTripleStore(client, selection, report, THREADS);
+        var store = new NmmTripleStore(client, selection, report);
         store.setService(service);
         try (store) {
             var model = model(old.cim(), store, old.given());

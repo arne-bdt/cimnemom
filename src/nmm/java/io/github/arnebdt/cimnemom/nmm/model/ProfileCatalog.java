@@ -24,7 +24,7 @@ import org.apache.jena.graph.Triple;
  * Knows which shapes of a dataset belong to which profile, and which data and schemas they need. OpenCGMES makes the analysis. This
  * class supplies the graphs of the dataset to it, and defines the form of the answers to a client.
  */
-// [impl->dsn~profile-analysis~1]
+// [impl->dsn~profile-analysis~2]
 public final class ProfileCatalog {
 
     public static final String SHAPES = "cgmes:shapes:";

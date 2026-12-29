@@ -191,7 +191,7 @@ class TopologyRoleTest extends GridTestBase {
         assertThat(topology.get("outdated").asBoolean()).isFalse();
     }
 
-    // [utest->dsn~project-complete-models~2]
+    // [utest->dsn~project-complete-models~3]
     @Test
     void aProjectFindsTheChangesOfAnInputTopology() throws Exception {
         loadBoth();

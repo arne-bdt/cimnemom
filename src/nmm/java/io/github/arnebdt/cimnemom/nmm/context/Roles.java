@@ -32,8 +32,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class Roles {
 
-    private static final int MAX_ANSWERS = 100_000;
-
     /** Some versions of graphs. Their content never changes, thus an answer about them stays correct. */
     private record Versions(String dataset, List<WorkingData.Link> graphs) {
 
@@ -51,7 +49,7 @@ public class Roles {
     private final Map<Versions, Optional<String>> answers = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Versions, Optional<String>> eldest) {
-            return size() > MAX_ANSWERS;
+            return size() > settings.cache().roles();
         }
     };
 

@@ -5,7 +5,6 @@ import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -81,7 +80,7 @@ class CalculationTest {
         return values.valueStream().filter(item -> item.get("name").asString().equals(name)).findFirst().orElseThrow().get("value");
     }
 
-    // [utest->dsn~calculation-module-interface~8]
+    // [utest->dsn~calculation-module-interface~9]
     // [utest->dsn~powsybl-networks~3]
     @Test
     void aUserGetsTheResultInANewBranch() throws Exception {
@@ -129,7 +128,7 @@ class CalculationTest {
         assertThat(send("POST", "/" + dataset + "/calculations", "{\"module\":\"powsybl\",\"parameters\":{\"debugDir\":\"/tmp\"}}", 400).get("detail").asString()).contains("no parameter debugDir");
     }
 
-    // [utest->dsn~powsybl-outages~4]
+    // [utest->dsn~powsybl-outages~5]
     @Test
     void outagesGiveAReportAndChangeNothing() throws Exception {
         assertThat(send("GET", "/modules", "", 200).get(0).get("functions").toString()).isEqualTo("[\"POWER_FLOW\",\"OUTAGES\",\"CAPACITY\"]");
@@ -149,7 +148,7 @@ class CalculationTest {
         assertThat(value(after, "Highest loading").asDouble()).isCloseTo(value(before, "Highest loading").asDouble(), within(0.1));
     }
 
-    // [utest->dsn~powsybl-capacity~3]
+    // [utest->dsn~powsybl-capacity~4]
     @Test
     void theCapacityIsAReport() throws Exception {
         var state = calculate("", ",\"function\":\"CAPACITY\",\"parameters\":{\"capacityKind\":\"GENERATION\",\"capacityMinNominalVoltage\":\"100\"}");
@@ -254,7 +253,7 @@ class CalculationTest {
     @Test
     void anIncorrectResultHasNoEffectOnTheOthers() throws Exception {
         var server = proxy();
-        var module = new Calculations(new PowsyblSettings(URI.create("http://localhost:" + server.getAddress().getPort()), Duration.ofMinutes(1), 3, 3, 100, "test"));
+        var module = new Calculations(SettingsTest.with(Map.of("powsybl.nmm-url", "http://localhost:" + server.getAddress().getPort(), "powsybl.calculations", "3", "powsybl.networks", "3")));
         try {
             var commit = send("GET", "/" + dataset + "/version/branches/main", "", 200).get("commit").asString();
             var branch = send("POST", "/" + dataset + "/version/branches", "{\"temporary\":true}", 201).get("name").asString();

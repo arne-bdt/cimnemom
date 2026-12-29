@@ -1,5 +1,5 @@
 # The requests to the NMM service. The key of a calculation permits only these ones.
-# [impl->dsn~sparlectra-data~1]
+# [impl->dsn~sparlectra-data~2]
 module Client
 
 using ..Grid: Problem
@@ -22,7 +22,11 @@ struct Service
     key::String
     "The time limit for one answer in seconds"
     timeout::Int
+    "The places for queries. All calculations use the same ones."
+    queries::Base.Semaphore
 end
+
+Service(address, dataset, key, timeout) = Service(address, dataset, key, timeout, Base.Semaphore(8))
 
 "The data for a calculation. The branch gets the result."
 struct Selection
@@ -97,7 +101,9 @@ end
 "All statements of a model in the binary format Jelly"
 function graph(service::Service, selection::Selection, model::Model)
     query = "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <$(file(model))> { ?s ?p ?o } }"
-    return request(service, "POST", "/sparql?view=files&" * parameters(selection), ["Accept" => "application/x-jelly-rdf", "Content-Type" => "application/sparql-query"], query)
+    return Base.acquire(service.queries) do
+        request(service, "POST", "/sparql?view=files&" * parameters(selection), ["Accept" => "application/x-jelly-rdf", "Content-Type" => "application/sparql-query"], query)
+    end
 end
 
 "Send new models to the branch of the calculation. All models of the document are one commit."

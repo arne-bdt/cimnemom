@@ -164,18 +164,20 @@ class LimitsTest {
 
     @Test
     void theReportIsShortButCountsAllViolations() {
-        for (int i = 0; i < Limits.MAXIMUM + 10; i++) {
+        int most = 50;
+        for (int i = 0; i < most + 10; i++) {
             network.newVoltageLevel().setId("level-" + i).setNominalV(400).setTopologyKind(TopologyKind.BUS_BREAKER).setHighVoltageLimit(420).add()
                     .getBusBreakerView().newBus().setId("bus-" + i).add().setV(430 + i).setAngle(0);
         }
         // A voltage level without equipment has no bus in this view, thus each one needs a line.
-        for (int i = 0; i < Limits.MAXIMUM + 10; i++) {
+        for (int i = 0; i < most + 10; i++) {
             network.newLine().setId("line-" + i).setR(1).setX(1).setG1(0).setB1(0).setG2(0).setB2(0).setVoltageLevel1("level-a").setBus1("bus-a").setVoltageLevel2("level-" + i).setBus2("bus-" + i).add();
         }
         var report = Limits.of(network);
-        assertThat(report.count()).isEqualTo(Limits.MAXIMUM + 10);
-        assertThat(report.violations()).hasSize(Limits.MAXIMUM);
+        assertThat(report.count()).isEqualTo(most + 10);
+        assertThat(report.first(most).count()).isEqualTo(most + 10);
+        assertThat(report.first(most).violations()).hasSize(most);
         // The largest one is first.
-        assertThat(report.violations().getFirst().value()).isEqualTo(430 + Limits.MAXIMUM + 9);
+        assertThat(report.first(most).violations().getFirst().value()).isEqualTo(430 + most + 9);
     }
 }

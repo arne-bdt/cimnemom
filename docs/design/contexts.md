@@ -4,7 +4,7 @@ The requirements are in [contexts.md](../requirements/contexts.md). The decision
 The code is in the module `nmm`. The names of the graphs are in [model-exchange.md](model-exchange.md#names-of-graphs).
 
 ### Working Data
-`dsn~working-data~1`
+`dsn~working-data~2`
 
 Status: approved
 
@@ -20,7 +20,7 @@ A graph such as `cgmes:model-info:EQ:belgovia.bo_CGMES:20220616T233000Z` contain
 
 It also contains the properties of the header that stay the same for each exchange, for example the authority, the profile and the description. After an import, it contains the received header until the data changes.
 
-A commit never changes. Thus the NMM service keeps the information of the 16 last used commits in memory.
+A commit never changes. Thus the NMM service keeps the information of the last used commits [in memory](../server-settings.md#caches-of-the-nmm-service).
 
 Covers:
 - `req~working-data~1`
@@ -263,7 +263,7 @@ Covers:
 Needs: impl, utest
 
 ### Differences between Two Contexts
-`dsn~context-differences~2`
+`dsn~context-differences~3`
 
 Status: approved
 
@@ -276,12 +276,12 @@ Status: approved
 | `items` | The objects of one group with their values. The parameters `graph`, `kind` and `name` select the group. `offset` and `limit` select a part. |
 
 - **No work for equal data:** if the two contexts use the same version of a graph, the server does not read it. Usually, this applies to EQ.
-- **The store compares:** a query for each side finds the statements that the other side does not contain. Thus only the differences go to the service. With more than 500,000 of them, the service returns the status 413.
+- **The store compares:** a query for each side finds the statements that the other side does not contain. Thus only the differences go to the service. With more of them than [`nmm.comparisons.max-statements`](../server-settings.md#comparisons-projects-and-events), the service returns the status 413. The message tells the setting.
 - **Numbers:** the values 1 and 1.0 are equal. A difference is the first value minus the second value, as a decimal number.
 - **Objects:** an object is new if only the first context contains its class. Its properties are then not in the groups.
 - **Objects without an identity:** some objects have no `IdentifiedObject`, for example the voltage of a node in SV. Each program gives them new identifiers. Two of them are the same object if they have the same class and the same links. The links must be unique in each context.
 - **Permissions:** the service first finds the two contexts for the user. Thus the result contains only data that the user can read.
-- **Memory:** the service keeps a maximum of 20 results, because a user opens more than one group.
+- **Memory:** the service keeps some results, because a user opens more than one group. The settings `nmm.comparisons.kept` and `nmm.comparisons.cache-statements` limit them.
 
 For two grids with 95 MB, the first answer needs approximately 2 to 4 seconds.
 
@@ -315,7 +315,7 @@ Covers:
 Needs: impl, utest
 
 ### Messages about Changes
-`dsn~context-events~2`
+`dsn~context-events~3`
 
 Status: approved
 
@@ -337,7 +337,7 @@ The service compares the data that each name shows, before and after a commit. T
 
 The service examines the branches each second, one time for each dataset. The setting is `nmm.event-interval`. Thus it also finds the changes that a different server made. A slow client gets one message for more than one commit.
 
-A message contains only names that the user can read. A subscription ends together with the session or the token of the user, and also after some hours. The browser then connects again, and the service reads the permissions again. The service sends an empty comment every 15 seconds, thus it finds clients that are not there any more. It accepts 1,000 subscriptions.
+A message contains only names that the user can read. A subscription ends together with the session or the token of the user, and also after the time in `nmm.events.longest`. The browser then connects again, and the service reads the permissions again. The service sends an empty comment regularly (`nmm.events.heartbeat`), thus it finds clients that are not there any more. The setting [`nmm.events.max-clients`](../server-settings.md#comparisons-projects-and-events) limits the subscriptions. The next client gets the status 503.
 
 Covers:
 - `req~context-events~2`

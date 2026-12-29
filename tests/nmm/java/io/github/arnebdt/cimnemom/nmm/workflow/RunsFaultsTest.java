@@ -31,8 +31,8 @@ import org.testcontainers.DockerClientFactory;
 import tools.jackson.databind.JsonNode;
 
 /** One run, one step or one person must not stop the others, and a problem of the database or of a clock must not stop the work. */
-// [utest->dsn~workflow-runs~1]
-// [utest->dsn~workflow-leases~1]
+// [utest->dsn~workflow-runs~2]
+// [utest->dsn~workflow-leases~2]
 class RunsFaultsTest extends EngineTestBase {
 
     private static final Definition ONE = definition("a");
@@ -313,7 +313,7 @@ class RunsFaultsTest extends EngineTestBase {
             call.save(UUID.randomUUID(), json("{\"branch\":\"x\"}"));
             return Report.done(null, null);
         });
-        new Engine(2, database -> new Runs(database) {
+        new Engine(2, database -> new Runs(database, LIMITS) {
             @Override
             boolean save(UUID token, UUID input, JsonNode work) {
                 if (errors.getAndDecrement() > 0) {
@@ -328,7 +328,7 @@ class RunsFaultsTest extends EngineTestBase {
 
     /** One server examines the leases with a clock that is one hour later. */
     private Engine withJump(int threads, AtomicReference<Duration> jump) {
-        return new Engine(threads, database -> new Runs(database) {
+        return new Engine(threads, database -> new Runs(database, LIMITS) {
             @Override
             Instant time() {
                 return super.time().plus(jump.get());
@@ -417,7 +417,7 @@ class RunsFaultsTest extends EngineTestBase {
         assertClosed();
     }
 
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     @Test
     void continueCountsTheOpenRuns() throws Exception {
         tasks.put("a", call -> Report.failed(Kind.RESULT, "bad"));

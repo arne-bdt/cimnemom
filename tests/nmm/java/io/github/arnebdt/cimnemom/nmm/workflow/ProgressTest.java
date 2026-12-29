@@ -11,7 +11,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Does random workflows in random sequences. After each change, no run can stand still. */
-// [utest->dsn~workflow-runs~1]
+// [utest->dsn~workflow-runs~2]
 class ProgressTest {
 
     /** Each text is "ID" or "ID after STEP:OUTCOME,OUTCOME STEP:OUTCOME". */

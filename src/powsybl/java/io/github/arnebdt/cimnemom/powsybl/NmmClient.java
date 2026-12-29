@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
 import io.github.arnebdt.cimnemom.web.ServiceClient;
+import java.util.concurrent.Semaphore;
 import java.util.zip.ZipOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.Deflater;
@@ -41,7 +42,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The HTTP interface of one dataset of the NMM service. */
-// [impl->dsn~powsybl-queries~3]
+// [impl->dsn~powsybl-queries~4]
 public final class NmmClient {
 
     static {
@@ -109,6 +110,8 @@ public final class NmmClient {
     private static final Logger LOG = LoggerFactory.getLogger(NmmClient.class);
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
+    /** The queries at the same time of a program that uses this class without the module. */
+    private static final int QUERY_THREADS = 8;
     /** The header with the key of a calculation. */
     static final String CALCULATION = "Cimnemom-Calculation";
 
@@ -116,6 +119,9 @@ public final class NmmClient {
     private final String dataset;
     private final Supplier<Map.Entry<String, String>> login;
     private final Duration timeout;
+    /** The places for the queries that operate at the same time. All calculations of the module share them. */
+    private final Semaphore queries;
+    private final int queryThreads;
 
     /**
      * @param http    use a {@link ServiceClient}, because other clients can lose the answer of a write
@@ -123,21 +129,23 @@ public final class NmmClient {
      * @param token   gives the access token for each request, or null if the service has no login
      */
     public NmmClient(HttpClient http, URI service, String dataset, Supplier<String> token, Duration timeout) {
-        this(http, service, dataset, timeout, token == null ? null : () -> token.get() == null ? null : Map.entry("Authorization", "Bearer " + token.get()));
+        this(http, service, dataset, timeout, new Semaphore(QUERY_THREADS), QUERY_THREADS, token == null ? null : () -> token.get() == null ? null : Map.entry("Authorization", "Bearer " + token.get()));
     }
 
     /** A client that can only read the data of one calculation, and only write its result. */
     // [impl->dsn~calculation-keys~4]
-    static NmmClient forCalculation(HttpClient http, URI service, String dataset, String key, Duration timeout) {
+    static NmmClient forCalculation(HttpClient http, URI service, String dataset, String key, Duration timeout, Semaphore queries, int queryThreads) {
         var header = Map.entry(CALCULATION, key);
-        return new NmmClient(http, service, dataset, timeout, () -> header);
+        return new NmmClient(http, service, dataset, timeout, queries, queryThreads, () -> header);
     }
 
-    private NmmClient(HttpClient http, URI service, String dataset, Duration timeout, Supplier<Map.Entry<String, String>> login) {
+    private NmmClient(HttpClient http, URI service, String dataset, Duration timeout, Semaphore queries, int queryThreads, Supplier<Map.Entry<String, String>> login) {
         this.http = http;
         this.dataset = service.toString().replaceFirst("/$", "") + "/" + encode(dataset);
         this.login = login;
         this.timeout = timeout;
+        this.queries = queries;
+        this.queryThreads = queryThreads;
     }
 
     static String encode(String text) {
@@ -182,14 +190,34 @@ public final class NmmClient {
 
     /** Send a query. The reader gets the rows while they arrive. */
     <T> T query(Report report, Selection selection, String query, Function<RowSet, T> reader) {
+        try {
+            queries.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new NmmException("The request to the NMM service was stopped.", e);
+        }
+        try {
+            return queryNow(report, selection, query, reader);
+        } finally {
+            queries.release();
+        }
+    }
+
+    /** The largest number of queries that can operate at the same time. */
+    int queryThreads() {
+        return queryThreads;
+    }
+
+    private <T> T queryNow(Report report, Selection selection, String query, Function<RowSet, T> reader) {
         var type = JellySparqlLanguage.JELLY_SPARQL;
         var response = send("/sparql?view=files&commit=" + report.commit() + selection.parameters(), HttpResponse.BodyHandlers.ofInputStream(),
                 request -> request.header("Accept", type.getHeaderString()).header("Content-Type", "application/sparql-query")
                         .POST(HttpRequest.BodyPublishers.ofString(query)));
         try (InputStream body = response.body()) {
             if (response.statusCode() != 200) {
-                LOG.warn("The NMM service rejected this query: {}", query);
-                throw new NmmException(response.statusCode(), reason(response.statusCode(), body.readAllBytes()));
+                var reason = reason(response.statusCode(), body.readAllBytes());
+                LOG.warn("{} It rejected this query: {}", reason, query);
+                throw new NmmException(response.statusCode(), reason);
             }
             return reader.apply(RowSetReaderRegistry.getFactory(type).create(type).read(body, new Context()));
         } catch (IOException e) {

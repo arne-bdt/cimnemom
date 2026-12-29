@@ -282,7 +282,7 @@ public class CimXmlTest {
     }
 
     // [utest->dsn~logical-graph-names~6]
-    // [utest->dsn~working-data~1]
+    // [utest->dsn~working-data~2]
     @Test
     void theHeaderGivesTheNameOfTheData() {
         assertThat(part(List.of(IEC + "ShortCircuit-EU/3.0", IEC + "Operation-EU/3.0", IEC + "CoreEquipment-EU/3.0"), null, null).key())
@@ -334,7 +334,7 @@ public class CimXmlTest {
     }
 
     // [utest->dsn~logical-graph-names~6]
-    // [utest->dsn~working-data~1]
+    // [utest->dsn~working-data~2]
     @Test
     void eachPurposeAuthorityAndTimeHasItsOwnData() {
         load(full(M1, "a", true));
@@ -432,7 +432,7 @@ public class CimXmlTest {
     }
 
     // [utest->dsn~model-import~5]
-    // [utest->dsn~working-data~1]
+    // [utest->dsn~working-data~2]
     @Test
     void theLinksReferToTheCommitsOfTheDependencies() {
         var south = full(M2, "b", false).replace("example.org/north", "example.org/south")

@@ -59,7 +59,7 @@ class CalculationTest extends PermissionTestBase {
             var body = exchange.getRequestBody().readAllBytes();
             String text;
             if (exchange.getRequestURI().getPath().equals("/description")) {
-                text = "{\"title\":\"Test\",\"version\":\"7\",\"functions\":[" + functions + "],\"parameters\":[{\"name\":\"limit\",\"title\":\"Limit\",\"group\":\"Control\",\"type\":\"BOOLEAN\",\"initial\":\"true\",\"advanced\":false}]}";
+                text = "{\"title\":\"Test\",\"version\":\"7\",\"functions\":[" + functions + "],\"parameters\":[{\"name\":\"limit\",\"title\":\"Limit\",\"group\":\"Control\",\"type\":\"BOOLEAN\",\"initial\":\"true\",\"advanced\":false}],\"limits\":[{\"setting\":\"test.max-violations\",\"value\":50},{\"setting\":\"test.status-wait\",\"value\":40,\"unit\":\"s\"}]}";
             } else if (exchange.getRequestMethod().equals("PUT")) {
                 if (answer < 300) {
                     STARTED.add(JsonMapper.shared().readTree(body));
@@ -88,6 +88,8 @@ class CalculationTest extends PermissionTestBase {
         server.start();
         registry.add("nmm.modules.test", () -> "http://localhost:" + server.getAddress().getPort());
         registry.add("nmm.calculation-entries", () -> 1000);
+        registry.add("nmm.calculations.max-times", () -> 1000);
+        registry.add("nmm.calculations.user-wait", () -> "2500ms");
         registry.add("nmm.modules.absent", () -> "http://localhost:1");
     }
 
@@ -136,16 +138,16 @@ class CalculationTest extends PermissionTestBase {
         throw new AssertionError("The calculation did not get the status " + expected);
     }
 
-    // [utest->dsn~calculation-modules~1]
+    // [utest->dsn~calculation-modules~2]
     @Test
     void describesTheModules() throws Exception {
         var modules = json(as(READER, "GET", "/modules", null));
         assertThat(modules.get(0).toString()).contains("\"name\":\"absent\"", "\"available\":false");
-        assertThat(modules.get(1).toString()).contains("\"name\":\"test\"", "\"title\":\"Test\"", "\"initial\":\"true\"").doesNotContain("localhost");
+        assertThat(modules.get(1).toString()).contains("\"name\":\"test\"", "\"title\":\"Test\"", "\"initial\":\"true\"", "{\"setting\":\"test.max-violations\",\"value\":50}").doesNotContain("localhost");
     }
 
-    // [utest->dsn~calculations~9]
-    // [utest->dsn~calculation-interface~7]
+    // [utest->dsn~calculations~10]
+    // [utest->dsn~calculation-interface~8]
     @Test
     void eachCalculationHasItsOwnBranch() throws Exception {
         var commit = json(as(BOSS, "GET", "/" + dataset + "/version/branches/main", null)).get("commit").asString();
@@ -171,7 +173,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + first.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aCalculationOfManyTimesHasOneBranch() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -192,8 +194,8 @@ class CalculationTest extends PermissionTestBase {
     }
 
     /** The user must see that places are absent, because they are the places with the most capacity. */
-    // [utest->dsn~calculations~9]
-    // [utest->dsn~calculation-interface~7]
+    // [utest->dsn~calculations~10]
+    // [utest->dsn~calculation-interface~8]
     @Test
     void aLongReportTellsHowMuchIsAbsent() throws Exception {
         more = IntStream.range(0, 600).mapToObj(i -> "{\"object\":\"urn:" + i + "\",\"name\":\"" + i + "\",\"nominalVoltage\":380,\"capacity\":" + i + "}")
@@ -212,7 +214,7 @@ class CalculationTest extends PermissionTestBase {
         });
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void tellsThatTheModuleForgotTheCalculation() throws Exception {
         var id = start(BOSS).get("id").asString();
@@ -221,10 +223,10 @@ class CalculationTest extends PermissionTestBase {
         assertThat(waitFor(BOSS, id, "FAILED").get("runs").get(0).get("problem").asString()).contains("does not know this calculation");
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aModuleThatDoesNotAnswerForAMomentIsNoFailure() throws Exception {
-        // The third error in a sequence is the end, but each correct answer starts a new sequence.
+        // After 2.5 s without an answer the calculation ends, but each correct answer starts a new time.
         NEXT.addAll(List.of("BROKEN", "BROKEN", "CALCULATING", "BROKEN", "BROKEN", "DONE"));
         waitFor(BOSS, start(BOSS).get("id").asString(), "DONE");
         assertThat(NEXT).isEmpty();
@@ -234,7 +236,7 @@ class CalculationTest extends PermissionTestBase {
         assertNoBranchSoon(calculation);
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aCalculationHasATimeLimit() throws Exception {
         var limit = ReflectionTestUtils.getField(calculations, "timeout");
@@ -258,13 +260,13 @@ class CalculationTest extends PermissionTestBase {
         }
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aCalculationHasALimitForItsTimes() throws Exception {
         var times = IntStream.range(0, 1001).mapToObj(i -> "\"" + Instant.parse(T1).plus(Duration.ofHours(i)) + "\"").collect(Collectors.joining(","));
         var rejected = as(BOSS, "POST", "/" + dataset + "/calculations?mas=" + encode(NORTH), "{\"module\":\"test\",\"scenarioTimes\":[" + times + "]}", "Content-Type", JSON);
         assertProblem(rejected, 400, "invalid");
-        assertThat(rejected.body()).contains("1000 times at most");
+        assertThat(rejected.body()).contains("1000 times at most", "nmm.calculations.max-times");
         assertThat(STARTED).isEmpty();
     }
 
@@ -289,8 +291,8 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/version/branches/" + calculation.get("branch").asString(), null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~9]
-    // [utest->dsn~calculation-interface~7]
+    // [utest->dsn~calculations~10]
+    // [utest->dsn~calculation-interface~8]
     // [utest->dsn~calculation-keys~4]
     @Test
     void aStoppedCalculationStaysInTheList() throws Exception {
@@ -326,7 +328,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "GET", "/" + dataset + "/calculations/" + id, null), 404, "not_found");
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aUserCanStopDuringTheStart() throws Exception {
         startTime = Duration.ofMillis(300);
@@ -348,7 +350,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(STOPPED.stream().filter(calculation.get("runs").get(0).get("id").asString()::equals)).hasSizeGreaterThan(1);
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void theEndOfTheServiceStopsOpenCalculations() throws Exception {
         var ended = start(BOSS);
@@ -366,7 +368,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(as(BOSS, "GET", "/" + dataset + "/version/branches/" + ended.get("branch").asString(), null).statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~calculation-interface~7]
+    // [utest->dsn~calculation-interface~8]
     @Test
     void theOverviewContainsAllDatasets() throws Exception {
         var first = dataset;
@@ -399,7 +401,7 @@ class CalculationTest extends PermissionTestBase {
         return json(as(user, "GET", "/calculations", null)).valueStream().toList();
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void theDurationDoesNotIncludeTheQueue() throws Exception {
         status = "WAITING";
@@ -412,7 +414,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(overview(BOSS).getFirst().get("milliseconds").asLong()).isLessThan(1000);
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     // [utest->dsn~calculation-keys~4]
     @Test
     void outagesHaveNoBranch() throws Exception {
@@ -433,7 +435,7 @@ class CalculationTest extends PermissionTestBase {
         assertProblem(as(BOSS, "POST", "/" + dataset + "/calculations", body, "Content-Type", JSON), 400, "invalid");
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aFailureDeletesTheBranch() throws Exception {
         var calculation = start(BOSS);
@@ -443,7 +445,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(waitFor(BOSS, calculation.get("id").asString(), "FAILED").get("branch").isNull()).isTrue();
     }
 
-    // [utest->dsn~calculation-interface~7]
+    // [utest->dsn~calculation-interface~8]
     @Test
     void rejectsACalculationThatCannotStart() throws Exception {
         var path = "/" + dataset + "/calculations";
@@ -501,7 +503,7 @@ class CalculationTest extends PermissionTestBase {
         assertThat(withKey(key, "GET", own + "/context?commit=" + commit, null, JSON)).isEqualTo(401);
     }
 
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aUserCannotStartCalculationsWithoutEnd() throws Exception {
         var first = start(BOSS);

@@ -10,8 +10,6 @@ using SparlectraAdapters.CGMESImporter: CGMESStore, CIMObject
 
 export Checks, Violation, checks_of, equipment_name, violations_of, largest_loading, loadings
 
-"The answer must stay small, because a calculation can have hundreds of times."
-const MAXIMUM = 50
 const KINDS = ("OVERLOAD", "HIGH_VOLTAGE", "LOW_VOLTAGE")
 
 "The seconds tell how long the equipment permits this value, or nothing if the data has no limits for a short time."

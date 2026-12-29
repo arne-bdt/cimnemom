@@ -100,7 +100,7 @@ const TEXTS = {
   NEWER_MODEL: 'The parent has a newer model.',
   COMPLETE_MODEL: 'The project contains a complete model. The service uses only its differences to the model of the parent.',
   COMPLETE_MODEL_OLD: 'The parent changed this model. The complete model of the project does not contain these changes.',
-  DIFFERENT_MODEL: 'The project contains a complete model with too many differences. Possibly its objects have new identifiers. The service cannot combine it with changes of the parent.',
+  DIFFERENT_MODEL: 'The project contains a complete model with too many differences. Possibly its objects have new identifiers. The service cannot combine it with changes of the parent. If the differences are correct, an administrator can increase the setting nmm.projects.max-differences.',
   OTHER_VALUE: 'The two projects give this property different values.',
   OTHER_DELETES: 'The other project deletes an object that this project uses.',
   OTHER_USES: 'This project deletes an object that the other project uses.',

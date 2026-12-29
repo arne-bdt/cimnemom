@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.project;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Details;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Entry;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Status;
@@ -37,7 +38,6 @@ public class Projects {
 
     private static final int MAX_WORDS = 200;
     private static final int MAX_TEXT = 10_000;
-    private static final int MAX_NEEDS = 100;
 
     /**
      * New values for a project. A member that is null does not change, and an empty text removes the value.
@@ -64,6 +64,7 @@ public class Projects {
     public record Updated(UUID commit, boolean isChanged) {
     }
 
+    private final int maxNeeds;
     private final ProjectLog log;
     private final ProjectChecks checks;
     private final Transfer transfer;
@@ -72,7 +73,8 @@ public class Projects {
     private final Users users;
     private final SavingImports imports;
 
-    Projects(ProjectLog log, ProjectChecks checks, Transfer transfer, ModelChanges changes, StoreClient store, Users users, SavingImports imports) {
+    Projects(ProjectLog log, ProjectChecks checks, Transfer transfer, ModelChanges changes, StoreClient store, Users users, SavingImports imports, NmmSettings settings) {
+        this.maxNeeds = settings.projects().maxNeeds();
         this.imports = imports;
         this.log = log;
         this.checks = checks;
@@ -187,8 +189,8 @@ public class Projects {
         if (isTemporary(details.parent()) || !store.branches(dataset).containsKey(details.parent())) {
             throw new VersionException(Code.INVALID, "The parent must be a branch that exists and that is not temporary: " + details.parent());
         }
-        if (details.needs().size() > MAX_NEEDS) {
-            throw new VersionException(Code.INVALID, "A project can need " + MAX_NEEDS + " other projects at most.");
+        if (details.needs().size() > maxNeeds) {
+            throw new VersionException(Code.INVALID, "A project can need " + maxNeeds + " other projects at most. An administrator can increase the setting nmm.projects.max-needs.");
         }
         var all = log.list(dataset);
         var byId = all.stream().collect(Collectors.toMap(Project::id, project -> project));

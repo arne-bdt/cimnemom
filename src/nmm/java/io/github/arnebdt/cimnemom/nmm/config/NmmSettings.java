@@ -49,6 +49,12 @@ import org.springframework.util.unit.DataSize;
  * @param importSequenceWait the time that an import waits for the start of the request with the import before it
  * @param importSequenceKept how long the service knows the identifier of an import after its end
  * @param pageImports       the number of files that a page sends at the same time
+ * @param cache             how much the service keeps in memory
+ * @param comparisons       the limits for the comparison of two contexts
+ * @param projects          the limits for projects
+ * @param calculations      the limits for calculations in the modules
+ * @param events            the limits for the messages about changes
+ * @param engine            the limits for workflows
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -83,7 +89,13 @@ public record NmmSettings(
         DataSize importLargestFile,
         @DefaultValue("1m") Duration importSequenceWait,
         @DefaultValue("1h") Duration importSequenceKept,
-        Integer pageImports) implements Compared {
+        Integer pageImports,
+        @DefaultValue CacheLimits cache,
+        @DefaultValue ComparisonLimits comparisons,
+        @DefaultValue ProjectLimits projects,
+        @DefaultValue CalculationLimits calculations,
+        @DefaultValue EventLimits events,
+        @DefaultValue EngineLimits engine) implements Compared {
 
     /** One array cannot contain more bytes. */
     private static final DataSize LARGEST_FILE = DataSize.ofMegabytes(2047);
@@ -120,6 +132,7 @@ public record NmmSettings(
         Range.time("nmm.import-sequence-wait", importSequenceWait, Range.SHORT, Range.DAY);
         Range.time("nmm.import-sequence-kept", importSequenceKept, Range.SHORT, Range.DAY);
         pageImports = Range.number("nmm.page-imports", pageImports, Math.min(PAGE_IMPORTS, parallelImports), 1, Range.MANY);
+        engine = engine.withThreads(workflowThreads);
         internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
         for (var name : internalProfiles) {
             // A star or an address would protect nothing, and nobody would see it.
@@ -138,6 +151,9 @@ public record NmmSettings(
         }
         if (pageImports > parallelImports) {
             result.add("The setting nmm.page-imports is larger than nmm.parallel-imports. Then the files of one user wait for each other, and can fail after nmm.import-wait.");
+        }
+        if (engine.stepsForPerson() > workflowThreads) {
+            result.add("The setting nmm.engine.steps-for-person is larger than nmm.workflow-threads. Then the runs of one person can stop the runs of all others.");
         }
         return result;
     }

@@ -43,7 +43,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Finds how much power a new connection can have at each place of the grid, until a limit is violated. */
-// [impl->dsn~powsybl-capacity~3]
+// [impl->dsn~powsybl-capacity~4]
 final class Capacities {
 
     /** The search ends if the error is less than this part of the power, or less than this power in MW. */

@@ -1,5 +1,5 @@
 # Examines what happens if one element of the grid fails (N-1).
-# [impl->dsn~sparlectra-outages~1]
+# [impl->dsn~sparlectra-outages~2]
 module Outages
 
 using ..Grid
@@ -12,10 +12,6 @@ import Sparlectra
 using Sparlectra: Net
 
 export Outage, elements_of, examine_outages
-
-"The answer must stay small."
-const MAXIMUM = 100
-const MAXIMUM_VIOLATIONS = 10
 
 "The powers are in MW. The count is the number of all violated limits, and the list contains only the largest ones."
 struct Outage
@@ -102,8 +98,9 @@ end
 """
 Calculate each outage, with many threads. The network must contain the solution without an outage.
 The function `progress` gets the number of complete outages. An exception from it stops the calculation.
+The report contains the worst outages, and the largest violations of each one.
 """
-function examine_outages(network::Network, checks::Checks, options::Options, base::State, progress, threads::Int)
+function examine_outages(network::Network, checks::Checks, options::Options, base::State, progress, threads::Int; max_outages::Int = 1000, max_outage_violations::Int = 10)
     elements = elements_of(network, options)
     before = (values = loadings(checks, base), state = base, parts = last(parts_of(network.imported.net)))
     units = units_of(network)
@@ -118,7 +115,7 @@ function examine_outages(network::Network, checks::Checks, options::Options, bas
             Threads.@spawn begin
                 task_local_storage(:sparlectra_abort_token, storage)
                 while (place = Threads.atomic_add!(next, 1)) <= length(elements)
-                    results[place] = examine_outage(elements[place], case, checks, options, before, units)
+                    results[place] = examine_outage(elements[place], case, checks, options, before, units, max_outage_violations)
                     progress(Threads.atomic_add!(done, 1) + 1, length(elements))
                 end
             end
@@ -129,7 +126,7 @@ function examine_outages(network::Network, checks::Checks, options::Options, bas
     end
     problems = sort!(filter(is_problem, results); by = item -> (item.status == "SOLVED", -loading(item), -item.lostLoad, -item.count, item.name))
     amount(condition) = string(count(condition, problems))
-    return problems[1:min(end, MAXIMUM)], [
+    return problems[1:min(end, max_outages)], [
         ("Examined outages", string(length(results)), nothing),
         ("Outages with a problem", string(length(problems)), nothing),
         ("Outages without a solution", amount(item -> item.status == "NO_SOLUTION"), nothing),
@@ -140,7 +137,7 @@ end
 
 first_cause(error) = error isa CompositeException ? first_cause(first(error.exceptions)) : error isa TaskFailedException ? first_cause(error.task.exception) : error
 
-function examine_outage(element::Element, base::Case, checks::Checks, options::Options, before, units::Vector{Unit})
+function examine_outage(element::Element, base::Case, checks::Checks, options::Options, before, units::Vector{Unit}, most::Int)
     case = deepcopy(base)
     net = case.net
     foreach(place -> open!(net.branchVec[place]), element.branches)
@@ -155,7 +152,7 @@ function examine_outage(element::Element, base::Case, checks::Checks, options::O
         violations = violations_of(checks, after, loadings(checks, after); before)
     end
     return Outage(identifier(element.object), element.name, element.kind, solved ? "SOLVED" : "NO_SOLUTION", load, generation,
-        length(violations), violations[1:min(end, MAXIMUM_VIOLATIONS)])
+        length(violations), violations[1:min(end, most)])
 end
 
 "Sparlectra keeps the sums of each node. Thus they must change together with the list."

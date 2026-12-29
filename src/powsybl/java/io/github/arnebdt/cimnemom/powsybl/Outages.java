@@ -45,12 +45,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 /** Examines what happens if one element of the grid fails (N-1). */
-// [impl->dsn~powsybl-outages~4]
+// [impl->dsn~powsybl-outages~5]
 final class Outages {
-
-    /** The answer must stay small. */
-    static final int MAXIMUM = 100;
-    private static final int MAXIMUM_VIOLATIONS = 10;
 
     enum Kind { LINE, TRANSFORMER, GENERATOR }
 
@@ -79,6 +75,15 @@ final class Outages {
     record Report(List<Outage> outages, List<Calculations.Value> values) {
     }
 
+    /**
+     * The answer must stay small. The report always contains the numbers of all outages with a problem.
+     *
+     * @param outages    the largest number of outages
+     * @param violations the largest number of violated limits for each of them
+     */
+    record Size(int outages, int violations) {
+    }
+
     interface Progress {
         /** An exception stops the calculation. */
         void tell(int done, int all);
@@ -103,17 +108,17 @@ final class Outages {
     /**
      * Calculate each outage. The network must contain the solution of the grid without an outage.
      */
-    static Report examine(Network network, LoadFlowParameters parameters, Options options, SharedThreads threads, Progress progress) {
+    static Report examine(Network network, LoadFlowParameters parameters, Options options, Size most, SharedThreads threads, Progress progress) {
         Limits.selectAll(network);
         var elements = new LinkedHashMap<String, Element>();
         elementsOf(network, options.minimumVoltage()).filter(item -> options.kinds().contains(item.kind())).forEach(item -> elements.put(item.contingency().getId(), item));
         var all = elements.values().stream().map(Element::contingency).toList();
         var results = all.isEmpty() ? List.<PostContingencyResult>of() : run(network, parameters, all, options.isQuick(), threads, progress);
         var outages = results.stream().filter(result -> result.getStatus() != PostContingencyComputationStatus.NO_IMPACT)
-                .map(result -> outage(network, elements.get(result.getContingency().getId()), result)).toList();
+                .map(result -> outage(network, elements.get(result.getContingency().getId()), result, most.violations())).toList();
         var problems = outages.stream().filter(Outage::isProblem).sorted(Comparator.comparing((Outage item) -> item.status() == Status.SOLVED)
                 .thenComparing(item -> -item.loading()).thenComparing(item -> -item.lostLoad()).thenComparing(item -> -item.count()).thenComparing(Outage::name)).toList();
-        return new Report(problems.stream().limit(MAXIMUM).toList(), List.of(
+        return new Report(problems.stream().limit(most.outages()).toList(), List.of(
                 value("Examined outages", elements.size()),
                 value("Outages with a problem", problems.size()),
                 value("Outages without a solution", problems.stream().filter(item -> item.status() == Status.NO_SOLUTION).count()),
@@ -150,7 +155,7 @@ final class Outages {
         }
     }
 
-    private static Outage outage(Network network, Element element, PostContingencyResult result) {
+    private static Outage outage(Network network, Element element, PostContingencyResult result, int most) {
         var isSolved = result.getStatus() == PostContingencyComputationStatus.CONVERGED;
         var violations = isSolved ? Limits.of(network, result.getLimitViolationsResult().getLimitViolations()) : List.<Limits.Violation>of();
         var connection = result.getConnectivityResult();
@@ -158,7 +163,7 @@ final class Outages {
         return new Outage(object, element.name(), element.kind(), isSolved ? Status.SOLVED : Status.NO_SOLUTION,
                 // The sum of OpenLoadFlow also contains the exchange with other grids and the converters. They are not a load without a supply.
                 power(Math.max(0, connection.getDisconnectedElements().stream().map(network::getLoad).filter(Objects::nonNull).mapToDouble(Load::getP0).sum())),
-                element.kind() == Kind.GENERATOR ? 0 : power(connection.getDisconnectedGenerationActivePower()), violations.size(), violations.stream().limit(MAXIMUM_VIOLATIONS).toList());
+                element.kind() == Kind.GENERATOR ? 0 : power(connection.getDisconnectedGenerationActivePower()), violations.size(), violations.stream().limit(most).toList());
     }
 
     private static double power(double value) {

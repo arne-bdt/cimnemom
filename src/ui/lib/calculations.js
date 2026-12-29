@@ -5,7 +5,7 @@ import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } f
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~10]
+// [impl->dsn~ui-calculation~11]
 export const readModules = (signal) => read('/modules', signal)
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => ['DONE', 'FAILED', 'STOPPED'].includes(status)
@@ -147,9 +147,22 @@ export function valuesOfRuns(runs) {
   const isSame = ({ name, value }) => results.length > 1 && results.every((run) => valueOfRun(run, name) === value)
   return { same: all.filter(isSame), different: all.filter((item) => !isSame(item)).map(({ name, value, unit }) => ({ name, unit, isNumber: /^-?[\d.]+$/.test(value) })) }
 }
-/** A module does not send more problems for one time. */
-export const LARGEST = 50
-export const isShort = (runs) => runs.some((run) => run.result?.violations?.length >= LARGEST)
+/** The number of all violated limits. Reports have a longer name for it. It is null if the module does not tell it. */
+const countOf = ({ result }) => { const found = result.values?.find(({ name }) => name.startsWith('Violated limits')); return found && Number.isFinite(Number(found.value)) ? Number(found.value) : null }
+/** A module sends only the largest problems of a time. If it does not tell the number of all problems, nobody knows if the list is complete. */
+export function isShortList(run) {
+  const found = run.result?.violations
+  return Boolean(found?.length) && (countOf(run) ?? Infinity) > found.length
+}
+/** Why the lists of the violated limits are not complete, or an empty text */
+export function shortText(runs, setting) {
+  const short = runs.filter(isShortList)
+  const most = Math.max(...short.map((run) => run.result.violations.length))
+  return short.length ? `${runs.length > 1 ? 'For each time, the' : 'The'} list contains only the ${most === 1 ? 'largest problem' : `${most} largest problems`}.${advice(setting)}` : ''
+}
+const advice = (setting) => setting ? ` ${adviceFor(setting)}` : ''
+/** The complete name of a setting of the module that calculated, or an empty text if its description does not contain it. */
+export const settingOf = (modules, { request }, name) => modules.find((item) => item.name === request.module)?.limits?.find(({ setting }) => setting.endsWith(`.${name}`))?.setting ?? ''
 const PROBLEMS = { OVERLOAD: 'Overload', HIGH_VOLTAGE: 'Voltage too high', LOW_VOLTAGE: 'Voltage too low' }
 /** The colors of the drawing that show a violation. */
 export const modeFor = (violation) => /VOLTAGE$/.test(violation?.kind ?? '') ? 'voltage' : 'loading'
@@ -178,9 +191,9 @@ const ofTimes = (runs, text) => runs.length > 1 ? `Thus ${text} than the table s
 const WORSE = { place: 'a place can have less capacity', outage: 'an outage can be worse, or occur at more times,' }
 const ofService = (runs, count, noun, worse, other) => `${upTo(runs, count, noun)} ${count === 1 ? 'is' : 'are'} absent, because the service keeps a limited number of entries. ${ofTimes(runs, worse)}${runs.length > 1 ? 'Calculate fewer times together. ' : other}${adviceFor('nmm.calculation-entries')}`
 /** Why the list of the outages is not complete: one text for each reason. */
-export function absentOutages(runs) {
+export function absentOutages(runs, setting) {
   const { service, module } = absentIn(runs, 'outages', 'Outages with a problem')
-  return [...module > 0 ? [`${upTo(runs, module, 'less serious outage')} ${module === 1 ? 'is' : 'are'} absent, because the module sends only the most serious ones. ${ofTimes(runs, WORSE.outage)}`.trim()] : [],
+  return [...module > 0 ? [`${upTo(runs, module, 'less serious outage')} ${module === 1 ? 'is' : 'are'} absent, because the module sends only the most serious ones. ${ofTimes(runs, WORSE.outage)}`.trim() + advice(setting)] : [],
     ...service > 0 ? [ofService(runs, service, 'less serious outage', WORSE.outage, '')] : []]
 }
 /** Why the list of the places is not complete. The user usually searches for a place with much capacity, and these places are absent. */

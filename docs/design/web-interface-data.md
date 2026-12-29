@@ -359,7 +359,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~10`
+`dsn~ui-calculation~11`
 
 Status: approved
 
@@ -393,7 +393,7 @@ While the calculation operates, the user can stop it. The page then shows the va
 
 For many scenario times, the page offers one time, each day, and all times. It shows how many times are complete, and a table with one row for each time. The first 25 rows are visible. A value that is the same for all times is above the table.
 
-The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time. The number of its times is only there if the page does not show the [periods](#critical-times). The first 20 rows are visible. If the module did not examine the limits, there is no table. If all values have the same unit, the unit is in the header.
+The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time. The number of its times is only there if the page does not show the [periods](#critical-times). The first 20 rows are visible. If a module leaves out some violated limits, a text tells this and names the [setting of the module](power-flow.md#interface-of-a-module). If the module did not examine the limits, there is no table. If all values have the same unit, the unit is in the header.
 
 Each row has a link to a [drawing](web-interface-diagrams.md#drawing-of-an-object) of the object. The button "Show on a diagram" opens the drawing of the largest violation. The colors then show the loading, or the voltage if the problem is a voltage.
 

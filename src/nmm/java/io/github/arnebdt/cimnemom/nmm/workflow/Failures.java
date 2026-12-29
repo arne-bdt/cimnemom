@@ -12,7 +12,7 @@ import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
 
 /** Finds the kind of a failure from its exception. */
-// [impl->dsn~workflow-leases~1]
+// [impl->dsn~workflow-leases~2]
 final class Failures {
 
     private Failures() {

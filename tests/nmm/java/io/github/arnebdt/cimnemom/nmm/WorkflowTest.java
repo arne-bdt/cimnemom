@@ -180,9 +180,9 @@ class WorkflowTest extends GridTestBase {
 
     // [utest->dsn~workflow-start~1]
     // [utest->dsn~workflow-tasks~2]
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     // [utest->dsn~study-copy~5]
-    // [utest->dsn~calculations~9]
+    // [utest->dsn~calculations~10]
     @Test
     void aNewStudyIsComplete() throws Exception {
         hours();
@@ -350,7 +350,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** The lease of the server is 5 seconds. A calculation of one hour must not start again. */
-    // [utest->dsn~workflow-leases~1]
+    // [utest->dsn~workflow-leases~2]
     @Test
     void anOutageOfTheDatabaseKeepsTheCalculation() throws Exception {
         hours();
@@ -383,7 +383,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** The text for one hour, the titles of the inputs, and the run that has the branch. */
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     @Test
     void theAnswerHasTheTextsForThePage() throws Exception {
         hours();
@@ -425,7 +425,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(commits(name).getFirst().get("id")).isEqualTo(step(run, "flow").get("commit"));
     }
 
-    // [utest->dsn~workflow-leases~1]
+    // [utest->dsn~workflow-leases~2]
     // [utest->dsn~workflow-tasks~2]
     // [utest->dsn~calculation-keys~4]
     @Test
@@ -548,7 +548,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(json(send("GET", "/" + name + "/version/refs", null)).toString()).doesNotContain("temporary-");
     }
 
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     // [utest->dsn~delete-data~3]
     @Test
     void theDeletionOfADatasetStopsItsRuns() throws Exception {
@@ -616,7 +616,7 @@ class WorkflowTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~workflow-interface~2]
+    // [utest->dsn~workflow-interface~3]
     @Test
     void aUserHasALimitOfOpenRuns() throws Exception {
         hours();
@@ -634,7 +634,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** The database ends all connections again and again. */
-    // [utest->dsn~workflow-leases~1]
+    // [utest->dsn~workflow-leases~2]
     @Test
     void survivesTheLossOfTheDatabase() throws Exception {
         hours();

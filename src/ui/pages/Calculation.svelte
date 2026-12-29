@@ -44,11 +44,14 @@
 
   /** The modules do not depend on the selected data. */
   let modules = null
+  /** The same modules after their load. The part with a result does not wait for them. */
+  let known = $state.raw([])
   const load = $derived.by(() => {
     const [now, current] = [data, { ...selection }]
     return async (signal) => {
       modules ??= calculations.readModules().catch((error) => { modules = null; throw error })
       const [found, opened] = await Promise.all([modules, openContext(now, current, signal)])
+      known = found
       return { modules: found, report: opened.report, models: opened.report.models, owners: [...new Set(opened.report.models.filter((item) => item.data.startsWith('cgmes:model:')).map((item) => item.mas))].sort() }
     }
   })
@@ -286,12 +289,12 @@
         {/if}
       </dl>
     </details>
-    {#if outages}<Outages runs={shown.runs} linkOf={inputs} {drawing} />{/if}
+    {#if outages}<Outages runs={shown.runs} linkOf={inputs} {drawing} setting={calculations.settingOf(known, shown, 'max-outages')} settingForLimits={calculations.settingOf(known, shown, 'max-outage-violations')} />{/if}
     {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} absent={calculations.absentPlaces(shown.runs)} linkOf={inputs} />{/if}
     {#if critical}
       <!-- The selection of a time belongs to one calculation. -->
       {#key shown.id}
-      <CriticalTimes {critical} linkOf={linkOfResult} onopen={() => remember(shown)}>
+      <CriticalTimes {critical} setting={calculations.settingOf(known, shown, 'max-violations')} linkOf={linkOfResult} onopen={() => remember(shown)}>
         {#snippet actions({ run: item, time })}{#if isStored && item.status === 'DONE'}
           <Button size="small" kind="tertiary" on:click={() => open(shown, item, 'objects')}>Open the result<span class="hidden">{` at ${model.showTime(time)}`}</span></Button>
           <Button size="small" kind="ghost" on:click={() => { remember(shown); navigate(drawingOf(shown, item)) }}>Show on a diagram</Button>
@@ -299,7 +302,7 @@
       </CriticalTimes>
       {/key}
     {/if}
-    <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || isStored ? drawing : null} linkOf={linkOfResult} hasPeriods={Boolean(critical)} />
+    <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || isStored ? drawing : null} linkOf={linkOfResult} hasPeriods={Boolean(critical)} setting={calculations.settingOf(known, shown, 'max-violations')} />
     {#if isStored && !calculations.isReport(shown)}{#key shown.id}<GridState {data} selection={{ ...selection, ...model.NO_DETAILS, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, start: '', version: '' }}
       times={shown.runs.filter(({ status }) => status === 'DONE').map(({ scenarioTime }) => scenarioTime ?? '')} selected={critical?.worst.time} hasReport onopen={() => remember(shown)} />{/key}{/if}
     {#if progress.all > 1}{#key shown.id}<TimeResults calculation={shown} {critical} columns={values.different} onopen={(item) => open(shown, item, 'objects')} oncompare={(item) => compare(shown, item)} />{/key}{/if}

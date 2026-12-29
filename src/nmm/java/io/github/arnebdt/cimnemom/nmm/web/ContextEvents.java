@@ -56,14 +56,9 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** Tells clients which graphs of their context changed, or which working data of a branch. */
-// [impl->dsn~context-events~2]
+// [impl->dsn~context-events~3]
 @RestController
 class ContextEvents {
-
-    private static final int MOST = 1000;
-    /** A message without content. It shows that the connection operates, also to a proxy between. */
-    private static final Duration HEARTBEAT = Duration.ofSeconds(15);
-    private static final Duration LONGEST = Duration.ofHours(1);
 
     /**
      * @param commit       the commit that the client now knows
@@ -172,8 +167,8 @@ class ContextEvents {
     }
 
     private SseEmitter subscribe(String dataset, View view, UUID known, HttpServletRequest http) throws IOException {
-        if (all.size() >= MOST) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Too many clients subscribed to a context.");
+        if (all.size() >= settings.events().maxClients()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Too many clients wait for messages about changes. An administrator can increase the setting nmm.events.max-clients.");
         }
         var access = users.forReading(dataset);
         var commit = store.head(dataset, view.branch());
@@ -309,8 +304,8 @@ class ContextEvents {
             this.session = session;
             // A new connection reads the roles of the user again. It is also a use of the session. Thus a session without
             // other requests must end before this time.
-            var longest = session == null || session.getMaxInactiveInterval() <= 0 ? LONGEST
-                    : Collections.max(List.of(LONGEST, Duration.ofSeconds(session.getMaxInactiveInterval()).multipliedBy(2)));
+            var longest = session == null || session.getMaxInactiveInterval() <= 0 ? settings.events().longest()
+                    : Collections.max(List.of(settings.events().longest(), Duration.ofSeconds(session.getMaxInactiveInterval()).multipliedBy(2)));
             var last = Instant.now().plus(longest);
             this.end = tokenEnd != null && tokenEnd.isBefore(last) ? tokenEnd : last;
             this.commit = commit;
@@ -331,8 +326,9 @@ class ContextEvents {
             return !Instant.now().isBefore(end);
         }
 
+        /** A message without content shows that the connection operates, also to a proxy between. */
         boolean isSilent() {
-            return lastMessage.plus(HEARTBEAT).isBefore(Instant.now());
+            return lastMessage.plus(settings.events().heartbeat()).isBefore(Instant.now());
         }
 
         void update(UUID newest, Map<Key, Content> contents) {

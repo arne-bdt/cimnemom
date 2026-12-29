@@ -29,7 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Compares the free capacity with separate power flows. */
-// [utest->dsn~powsybl-capacity~3]
+// [utest->dsn~powsybl-capacity~4]
 class CapacitiesTest {
 
     private static final double MAXIMUM = 200;
@@ -46,7 +46,7 @@ class CapacitiesTest {
     }
 
     private Capacities.Report examine(boolean isGeneration, double lowest, double highest, int count) {
-        try (var threads = new SharedThreads(count)) {
+        try (var threads = new SharedThreads(count, 50)) {
             return Capacities.examine(network, parameters, new Capacities.Options(isGeneration, MAXIMUM, 0.95, lowest, highest), ALL, threads, (done, all) -> { });
         }
     }
@@ -140,7 +140,7 @@ class CapacitiesTest {
     @ValueSource(booleans = {false, true})
     void theLargestPowerDoesNotChangeTheResult(boolean isGeneration) {
         var results = Stream.of(150, 300, 500, 800).map(maximum -> {
-            try (var threads = new SharedThreads(4)) {
+            try (var threads = new SharedThreads(4, 50)) {
                 return Capacities.examine(network, parameters, new Capacities.Options(isGeneration, maximum, 1, 0, 1000), ALL, threads, (done, all) -> { }).capacities().stream()
                         .collect(Collectors.toMap(item -> item.object() + item.name(), item -> item));
             }
@@ -177,7 +177,7 @@ class CapacitiesTest {
     @Test
     void aLongReportContainsThePlacesWithTheSmallestCapacity() {
         var all = examine(false, 0, 1000, 4);
-        try (var threads = new SharedThreads(4)) {
+        try (var threads = new SharedThreads(4, 50)) {
             var some = Capacities.examine(network, parameters, new Capacities.Options(false, MAXIMUM, 0.95, 0, 1000), 3, threads, (done, count) -> { });
             assertThat(some.capacities()).hasSize(3);
             assertThat(some.capacities().getLast().capacity()).isLessThanOrEqualTo(all.capacities().get(3).capacity() + 0.2);
@@ -188,7 +188,7 @@ class CapacitiesTest {
 
     @Test
     void canStop() {
-        try (var threads = new SharedThreads(2)) {
+        try (var threads = new SharedThreads(2, 50)) {
             assertThatThrownBy(() -> Capacities.examine(network, parameters, new Capacities.Options(false, MAXIMUM, 1, 0, 1000), ALL, threads, (done, all) -> {
                 throw new CancellationException();
             })).isInstanceOf(CancellationException.class);

@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -35,7 +36,7 @@ import org.apache.jena.sparql.exec.RowSet;
  *
  * <p>PowSyBl expects the literals of CIMXML without datatypes, identifiers with a "#", and the profile in the name of a graph.
  */
-// [impl->dsn~powsybl-queries~3]
+// [impl->dsn~powsybl-queries~4]
 final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoCloseable {
 
     private static final String BASE = "http://cimnemom/#_";
@@ -69,14 +70,14 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
     private final ExecutorService threads;
     private ServiceStatus service = ServiceStatus.NONE;
 
-    NmmTripleStore(NmmClient client, NmmClient.Selection selection, NmmClient.Report report, int threads) {
+    NmmTripleStore(NmmClient client, NmmClient.Selection selection, NmmClient.Report report) {
         super(new TripleStoreOptions());
         for (var item : report.models()) {
             // PowSyBl finds "_EQ_" and "_BD" in the name.
             var key = item.data().split(":", 4);
             files.put(item.file(), namespaceForContexts() + key[3].replaceAll("[^A-Za-z0-9.-]", "-") + "_" + item.profile() + (key[1].equals("boundary") ? "_BD" : "") + "_.xml");
         }
-        this.threads = Executors.newFixedThreadPool(threads, Thread.ofPlatform().daemon().name("nmm-query-", 0).factory());
+        this.threads = Executors.newFixedThreadPool(client.queryThreads(), Thread.ofPlatform().daemon().name("nmm-query-", 0).factory());
         this.source = query -> {
             var rows = client.query(report, selection, query, this::read);
             return query.contains("ORDER BY") ? rows : sort(rows);
@@ -108,9 +109,10 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
      */
     // [impl->dsn~powsybl-updates~5]
     void reuse(NmmTripleStore earlier, ChangedRows changes) {
-        earlier.results.entrySet().parallelStream().filter(entry -> entry.getValue().isDone() && !entry.getValue().isCompletedExceptionally()).forEach(entry ->
-                changes.apply(entry.getKey(), entry.getValue().join(), this::text).ifPresent(rows -> results.putIfAbsent(entry.getKey(),
-                        CompletableFuture.completedFuture(rows == entry.getValue().join() || entry.getKey().contains("ORDER BY") ? rows : sort(rows)))));
+        CompletableFuture.allOf(earlier.results.entrySet().stream().filter(entry -> entry.getValue().isDone() && !entry.getValue().isCompletedExceptionally())
+                .map(entry -> CompletableFuture.runAsync(() -> changes.apply(entry.getKey(), entry.getValue().join(), this::text).ifPresent(rows -> results.putIfAbsent(entry.getKey(),
+                        CompletableFuture.completedFuture(rows == entry.getValue().join() || entry.getKey().contains("ORDER BY") ? rows : sort(rows)))), threads))
+                .toArray(CompletableFuture[]::new)).join();
     }
 
     /** Forget all other results. The network contains their data. */
@@ -170,6 +172,11 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
             }
         }
         return result;
+    }
+
+    /** Do other work with the threads of the queries. */
+    <T> CompletableFuture<T> start(Supplier<T> work) {
+        return CompletableFuture.supplyAsync(work, threads);
     }
 
     private CompletableFuture<PropertyBags> start(String query) {

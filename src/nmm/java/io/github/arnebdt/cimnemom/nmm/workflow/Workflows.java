@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.study.Datasets;
 import io.github.arnebdt.cimnemom.nmm.study.StudyCopy;
@@ -14,7 +15,6 @@ import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,17 +29,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What the user of a request can do with runs. */
-// [impl->dsn~workflow-interface~2]
+// [impl->dsn~workflow-interface~3]
 // [impl->dsn~workflow-rights~2]
 @Component
 public class Workflows {
 
     private static final Set<String> STATUSES = Set.of("QUEUED", "RUNNING", "DONE", "FAILED", "STOPPED");
-    private static final int MAX_RUNS = 500;
     private static final String PRIVATE = "Only users who can read all data can read this text.";
     private static final int MAX_KEY = 200;
-    private static final Duration MAX_WAIT = Duration.ofSeconds(20);
-    private static final Duration LOOK = Duration.ofMillis(500);
 
     /**
      * @param branch null for "main"
@@ -64,9 +61,11 @@ public class Workflows {
     private final Datasets datasets;
     private final StudyCopy copy;
     private final int maximum;
+    private final EngineLimits limits;
 
     Workflows(Runs runs, RunLog log, Definitions definitions, WorkflowRights rights, ValidationScopes scopes, Users users, StoreClient store, Datasets datasets,
               StudyCopy copy, NmmSettings settings) {
+        this.limits = settings.engine();
         this.rights = rights;
         this.scopes = scopes;
         this.runs = runs;
@@ -237,7 +236,7 @@ public class Workflows {
             throw new VersionException(Code.INVALID, "This is not the status of a run: " + status + ".");
         }
         var reader = new Reader();
-        return log.list(dataset, branch, status, Math.clamp(limit, 1, MAX_RUNS), reader::canSee).stream().map(reader::show).toList();
+        return log.list(dataset, branch, status, Math.clamp(limit, 1, limits.maxRuns()), reader::canSee).stream().map(reader::show).toList();
     }
 
     /** A run that the user cannot see gives the same answer as a run that does not exist. */
@@ -253,10 +252,10 @@ public class Workflows {
     public Run get(UUID id, Long after) {
         var run = visible(id, after == null ? 0 : after);
         if (after != null && run.isOpen() && run.history().isEmpty()) {
-            var end = System.nanoTime() + MAX_WAIT.toNanos();
+            var end = System.nanoTime() + limits.statusWait().toNanos();
             try {
                 while (System.nanoTime() < end && !log.hasNewer(id, after)) {
-                    Thread.sleep(LOOK);
+                    Thread.sleep(limits.requestInterval());
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -308,7 +307,7 @@ public class Workflows {
      * Test if a run of the user made this dataset, and nobody saved data in it. If the copy ends before its commit, the empty dataset does not
      * know who made it. Only the store knows if a different person deleted this dataset, and then made a new one with the same name.
      */
-    // [impl->dsn~workflow-interface~2]
+    // [impl->dsn~workflow-interface~3]
     public boolean madeEmpty(String dataset) {
         if (!runs.isAvailable() || runs.copies(dataset, users.current().name()).stream().noneMatch(operation -> store.isMadeBy(dataset, operation))) {
             return false;

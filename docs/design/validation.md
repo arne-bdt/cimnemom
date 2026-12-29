@@ -83,7 +83,7 @@ Covers:
 Needs: impl, utest
 
 ### Analysis of Shapes
-`dsn~profile-analysis~1`
+`dsn~profile-analysis~2`
 
 Status: approved
 
@@ -94,7 +94,7 @@ The class `ProfCatalog` of OpenCGMES reads the names of the classes and properti
 - If only some schemas together contain the names, the set belongs to the profile that needs the others.
 - A profile also needs the schema with the subclasses of the classes that the shapes select.
 
-A description has priority over this analysis. The service keeps the result of the last 8 versions in memory.
+A description has priority over this analysis. The service keeps the results for the last versions [in memory](../server-settings.md#caches-of-the-nmm-service).
 
 Covers:
 - `req~profile-shapes~1`

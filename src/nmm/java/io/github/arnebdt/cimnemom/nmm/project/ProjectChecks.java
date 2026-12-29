@@ -23,7 +23,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -34,12 +36,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** Compares the open projects with their parents and with each other, in the background. */
-// [impl->dsn~project-checks~3]
+// [impl->dsn~project-checks~4]
 @Component
 public class ProjectChecks {
 
     private static final Logger LOG = LoggerFactory.getLogger(ProjectChecks.class);
-    private static final int MAX_FINDINGS = 1000;
 
     /** The result for one project alone. The comparison with other projects uses the index. */
     private record Own(UUID commit, UUID parent, Instant time, List<Finding> findings, ProjectIndex index, String problem) {
@@ -79,9 +80,12 @@ public class ProjectChecks {
     private final Transfer transfer;
     private final ProjectRules rules;
     private final NmmSettings settings;
+    private final int maxFindings;
     private final Map<Key, Own> known = new ConcurrentHashMap<>();
     private final Map<Key, Object> locks = new ConcurrentHashMap<>();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("project-checks").daemon().factory());
+    /** The comparisons of different projects at the same time. */
+    private final ExecutorService workers;
 
     ProjectChecks(ProjectLog log, StoreClient store, WorkingDataCache workingData, Transfer transfer, ProjectRules rules, NmmSettings settings) {
         this.rules = rules;
@@ -90,6 +94,8 @@ public class ProjectChecks {
         this.workingData = workingData;
         this.transfer = transfer;
         this.settings = settings;
+        this.maxFindings = settings.projects().maxFindings();
+        this.workers = Executors.newFixedThreadPool(settings.projects().checkThreads(), Thread.ofPlatform().name("project-check-", 0).daemon().factory());
     }
 
     @PostConstruct
@@ -101,28 +107,47 @@ public class ProjectChecks {
     @PreDestroy
     void stop() {
         clock.shutdownNow();
+        workers.shutdownNow();
     }
 
     private void examine() {
         try {
             var open = new HashSet<Key>();
+            var tasks = new ArrayList<Callable<Void>>();
             for (var dataset : log.datasets()) {
                 try {
                     var heads = store.branches(dataset);
                     for (var project : log.list(dataset)) {
                         if (project.isOpen()) {
                             open.add(Key.of(dataset, project.id()));
-                            examine(dataset, project, heads);
+                            tasks.add(() -> {
+                                examineQuietly(dataset, project, heads);
+                                return null;
+                            });
                         }
                     }
                 } catch (StoreException e) {
                     LOG.debug("The service cannot examine the projects of {}", dataset, e);
                 }
             }
+            workers.invokeAll(tasks);
             known.keySet().retainAll(open);
             locks.keySet().retainAll(open);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
             LOG.warn("The service cannot examine the projects", e);
+        }
+    }
+
+    /** An error of one project does not stop the examination of the others. */
+    private void examineQuietly(String dataset, Project project, Map<String, StoreClient.Ref> heads) {
+        try {
+            examine(dataset, project, heads);
+        } catch (StoreException e) {
+            LOG.debug("The service cannot examine the project {} of {}", project.id(), dataset, e);
+        } catch (RuntimeException e) {
+            LOG.warn("The service cannot examine the project {} of {}", project.id(), dataset, e);
         }
     }
 
@@ -206,8 +231,8 @@ public class ProjectChecks {
             boolean isOld = waiting.contains(project.id());
             results.put(project.id(), new Result(own == null ? null : own.commit(), own == null ? null : own.parent(), own == null ? null : own.time(),
                     isOld, waiting.size() > (isOld ? 1 : 0),
-                    visible.size() < findings.size() || ruled.isLimited() || hasFindings && visible.size() > MAX_FINDINGS, own == null ? null : own.problem(), ruled.state(), counts,
-                    hasFindings ? visible.stream().sorted((a, b) -> a.severity().compareTo(b.severity())).limit(MAX_FINDINGS).toList() : null));
+                    visible.size() < findings.size() || ruled.isLimited() || hasFindings && visible.size() > maxFindings, own == null ? null : own.problem(), ruled.state(), counts,
+                    hasFindings ? visible.stream().sorted((a, b) -> a.severity().compareTo(b.severity())).limit(maxFindings).toList() : null));
         }
         return results;
     }

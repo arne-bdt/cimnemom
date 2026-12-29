@@ -5,7 +5,7 @@ The requirements are in [workflows.md](../requirements/workflows.md). The decisi
 This is the first step, WF1, of the [concept for workflows](../studies/workflows-and-modules.md#steps).
 
 ### Definitions of Workflows
-`dsn~workflow-definitions~2`
+`dsn~workflow-definitions~3`
 
 Status: approved
 
@@ -41,20 +41,20 @@ The graph `cgmes:workflows` of a dataset contains the definitions. Each one is o
 | `parameters` | A constant, or `{"input": "NAME"}` | None |
 | `authorities`, `resultAuthority` | The authorities of the data, and the one of the result. They have the same form as a parameter. | All authorities. The result needs a value if there is more than one. |
 | `require` | Only for a module: `ALL` or `ONE` tells how many scenario times need a result | `ALL` |
-| `attempts`, `pause` | 1 to 10 attempts, and a maximum of 24 hours | 1 attempt, 10 seconds |
-| `timeLimit` | A maximum of 24 hours for a step and for a run | 1 hour for a step, 24 hours for a run |
+| `attempts`, `pause` | The number of attempts, and a maximum of 24 hours | 1 attempt, 10 seconds |
+| `timeLimit` | The time limit for a step and for a run | 1 hour for a step, 24 hours for a run |
 | `status`, `end` | Names for persons, for the success and for the failure | None |
 
 The task `service/COPY` and the trigger `NEW_STUDY` belong together: a definition has both or none.
 
-The service examines a definition when a person saves it. It reports all problems together, each one with its step. After 100 problems, it stops. A workflow has a maximum of 50 inputs. It rejects unknown members, thus a script or an address cannot be in a definition. A module must be in the configuration, but it does not need to answer at this moment. The module examines the names of its parameters when the step starts.
+The service examines a definition when a person saves it. It reports all problems together, each one with its step. The settings `nmm.engine.max-…` and `nmm.engine.longest-time` limit [the size of a definition](../server-settings.md#engine-of-the-workflows): its text, steps, inputs, attempts and times, and also the number of problems in one answer. The message tells the setting. It rejects unknown members, thus a script or an address cannot be in a definition. A module must be in the configuration, but it does not need to answer at this moment. The module examines the names of its parameters when the step starts.
 
 These rules do not apply again when the engine reads the definition of a run. The database keeps the exact text.
 
 A text in a definition is never code. The service only replaces a parameter that consists completely of `{"input": "NAME"}`.
 
 Covers:
-- `req~workflow-definition~1`
+- `req~workflow-definition~2`
 
 Needs: impl, utest
 
@@ -106,7 +106,7 @@ Covers:
 Needs: impl, utest
 
 ### Runs and Their States
-`dsn~workflow-runs~1`
+`dsn~workflow-runs~2`
 
 Status: approved
 
@@ -139,11 +139,11 @@ The class `Progress` decides what follows after each change. It has no database,
 These rules prevent errors with more than one thread or server:
 
 1. Each change of a run first locks its row in `workflow_run`. Thus two parallel steps cannot miss each other.
-2. A transaction with the lock of a run can wait for its branch only if the run operates. A transaction with the lock of a branch waits only for a run that is `QUEUED`. "Continue" never waits for its run: it tries again in a new transaction, and gives the status 409 after two seconds.
+2. A transaction with the lock of a run can wait for its branch only if the run operates. A transaction with the lock of a branch waits only for a run that is `QUEUED`. "Continue" never waits for its run: it tries again in a new transaction, and gives the status 409 after the time in `nmm.engine.lock-wait`.
 3. A transaction that changes or renews more than one step locks them in their sequence. The selection locks the run and the step together, and it never waits for a lock.
 4. Only the database supplies the time.
 5. Each transaction writes the status and the entries of the history together.
-6. The database ends a transaction of the engine that does nothing for 10 seconds. Thus a frozen server cannot keep a lock.
+6. The database ends a transaction of the engine that does nothing for the time in `nmm.engine.transaction-timeout`. Thus a frozen server cannot keep a lock.
 7. A definition that this version of the service cannot read ends only its own run, with the status `FAILED`. All other runs continue.
 
 Covers:
@@ -153,20 +153,20 @@ Covers:
 Needs: impl, utest
 
 ### Leases and Interruptions
-`dsn~workflow-leases~1`
+`dsn~workflow-leases~2`
 
 Status: approved
 
-Each server looks for `READY` steps one time each second, and immediately after its own changes. It selects them with `SKIP LOCKED`, and gives each attempt a new random token and a lease of 30 seconds (`nmm.workflow-lease`). It renews the lease each 7 seconds. The token permits the report of the result. After a new attempt, the old token has no effect.
+Each server looks for `READY` steps regularly ([`nmm.engine.interval`](../server-settings.md#engine-of-the-workflows)), and immediately after its own changes. It selects them with `SKIP LOCKED`, and gives each attempt a new random token and a lease of 30 seconds (`nmm.workflow-lease`). It renews the lease each 7 seconds. The token permits the report of the result. After a new attempt, the old token has no effect.
 
 | End of an attempt | Effect |
 |---|---|
 | Success, or a result that is a failure | The step is `DONE` or `FAILED` |
 | Technical failure, or time limit of the step | It counts as an attempt. The next one starts after the pause. |
-| No sign of life until the end of the lease | It counts as an interruption. The step starts again immediately, and it fails after the third interruption. |
-| A module lost the calculation, or a module or a validation [did not get its data](#tasks) | It also counts as an interruption. The next attempt starts after 10 seconds. |
+| No sign of life until the end of the lease | It counts as an interruption. The step starts again immediately, and it fails after the number of interruptions in `nmm.engine.interruptions`. |
+| A module lost the calculation, or a module or a validation [did not get its data](#tasks) | It also counts as an interruption. The next attempt starts after the time in `nmm.engine.interruption-pause`. |
 | The store gives an error with the status 500 | It also counts as an interruption. For example, the store cannot read a dataset immediately after a stop of the database. |
-| The database or the store does not answer the engine | It does not count. The step starts again after a pause of 1 to 30 seconds, until its run reaches the time limit. |
+| The database or the store does not answer the engine | It does not count. The step starts again after a pause. The first pause is 1 second, and each one is two times as long as the one before, up to `nmm.engine.longest-pause`. This continues until its run reaches the time limit. |
 | Planned stop of the service | The server gives the step back, and it does not count |
 
 After an interruption of the database, or after a new time in its clock, all leases are too old at the same moment. Thus each server first renews its own leases, and waits for one lease before it ends the leases of others. A server never ends the lease of a step that it does itself.
@@ -245,7 +245,7 @@ Status: approved
 | `MODULE/POWER_FLOW` | A [calculation](power-flow.md#calculations-in-the-nmm-service) of all scenario times, and a merge of its results | The operation in the study |
 | `MODULE/OUTAGES`, `MODULE/CAPACITY` | A calculation without a branch | None. A new attempt calculates again. |
 
-- **Scenario times:** a calculation has one run for each different set of inputs in the period of the study. Thus each time at which an input of the [context](contexts.md#resolution-of-a-context) changes is a scenario time. Results do not add a time. A time at which only the equipment applies, for example in a gap of the hourly data, has no run. If the files of an hour have their time in the middle of the hour, the run has this time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A study with one time has one run. The maximum is 1000 times, thus a week with quarter hours (672) is possible.
+- **Scenario times:** a calculation has one run for each different set of inputs in the period of the study. Thus each time at which an input of the [context](contexts.md#resolution-of-a-context) changes is a scenario time. Results do not add a time. A time at which only the equipment applies, for example in a gap of the hourly data, has no run. If the files of an hour have their time in the middle of the hour, the run has this time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A study with one time has one run. The setting `nmm.calculations.max-times` limits the times. With its default, a month with quarter hours (2976) is possible.
 - **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. The step fails if data that a quality gate needs is missing, or if no set of shapes applies to the data. Without this rule, a validation that examined nothing would look like a success. A report with an error is never a complete report, because the reason can be a stop of the store or of the database. It counts as an [interruption](#leases-and-interruptions).
 - **Modules:** a step uses the same class as a calculation of a user. It needs all scenario times with a result, or one of them with `"require": "ONE"`. If this condition does not apply, the engine saves nothing.
 - **Module without an answer:** the step waits for a maximum of 5 minutes, for example during a restart of the module. Then it has a technical failure.
@@ -384,7 +384,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Workflows
-`dsn~workflow-interface~2`
+`dsn~workflow-interface~3`
 
 Status: approved
 
@@ -395,8 +395,8 @@ Status: approved
 | `DELETE /{dataset}/workflows/{name}` | Configure | Delete the definition. Its runs stay. |
 | `PUT /{dataset}/workflows/{name}/approval` | Grant | [Approve](#approval-of-definitions) the definition with the hash in the member `definition` |
 | `POST /{dataset}/runs` | Edit | [Start a run](#start-of-a-run) with the members `workflow`, `branch`, `inputs` and `key` |
-| `GET /runs` | Read | The runs of all visible datasets, from new to old. The parameters `dataset`, `branch`, `status` and `limit` select them. |
-| `GET /runs/{id}?after=NUMBER` | Read | One run with its steps and its history. With `after`, the answer waits for a maximum of 20 seconds until there is a newer entry in the history. |
+| `GET /runs` | Read | The runs of all visible datasets, from new to old. The parameters `dataset`, `branch`, `status` and `limit` select them. An answer never contains more runs than `nmm.engine.max-runs`. |
+| `GET /runs/{id}?after=NUMBER` | Read | One run with its steps and its history. With `after`, the answer waits until there is a newer entry in the history, but not longer than `nmm.engine.status-wait`. |
 | `POST /runs/{id}/stop` | Edit or Configure | [Cancel](#cancel-and-continue) |
 | `POST /runs/{id}/continue` | Edit | Continue, with the optional member `from` |
 
@@ -407,7 +407,7 @@ A user can have 20 open runs (`nmm.max-workflow-runs`). The next start or "Conti
 If the task `COPY` ends after it made the dataset, an empty dataset stays. "Continue" uses it again. The person of the run can also delete it. The store must confirm that this run made the present dataset, and the dataset must have no data.
 
 Covers:
-- `req~workflow-definition~1`
+- `req~workflow-definition~2`
 - `req~workflow-start~1`
 - `req~workflow-limits~1`
 - `req~workflow-rights~2`

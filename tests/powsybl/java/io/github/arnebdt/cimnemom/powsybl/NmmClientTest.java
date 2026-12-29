@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Errors and incomplete answers of the NMM service. The user reads the messages. */
-// [utest->dsn~powsybl-queries~3]
+// [utest->dsn~powsybl-queries~4]
 class NmmClientTest {
 
     private static final NmmClient.Selection ALL = new NmmClient.Selection(null, List.of(), null, true);

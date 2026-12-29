@@ -33,7 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Compares outages with separate power flows. */
-// [utest->dsn~powsybl-outages~4]
+// [utest->dsn~powsybl-outages~5]
 class OutagesTest {
 
     private final LoadFlowParameters parameters = Parameters.of(Map.of());
@@ -52,8 +52,8 @@ class OutagesTest {
     }
 
     private Outages.Report examine(Network grid, Outages.Options options, int count, Outages.Progress progress) {
-        try (var threads = new SharedThreads(count)) {
-            return Outages.examine(grid, parameters, options, threads, progress);
+        try (var threads = new SharedThreads(count, 50)) {
+            return Outages.examine(grid, parameters, options, new Outages.Size(100, 10), threads, progress);
         }
     }
 
@@ -105,6 +105,13 @@ class OutagesTest {
             }
         }
         assertThat(List.of(solved, unsolved, compared)).allMatch(count -> count > 15);
+        // A shorter report has the worst outages, but its numbers include all of them.
+        try (var threads = new SharedThreads(4, 1)) {
+            var small = Outages.examine(network, parameters, new Outages.Options(EnumSet.allOf(Outages.Kind.class), 0, false), new Outages.Size(3, 1), threads, (done, all) -> { });
+            assertThat(small.outages()).extracting(Outages.Outage::object).isEqualTo(report.outages().subList(0, 3).stream().map(Outages.Outage::object).toList());
+            assertThat(small.outages()).allMatch(outage -> outage.violations().size() <= 1);
+            assertThat(number(small, "Outages with a problem")).isEqualTo(number(report, "Outages with a problem")).isGreaterThan(3);
+        }
         // The number of threads has no effect on the result.
         assertThat(examine(EnumSet.allOf(Outages.Kind.class), 0, 1)).usingRecursiveComparison().withEqualsForType((a, b) -> Math.abs(a - b) < 0.06, Double.class).isEqualTo(report);
     }
@@ -144,8 +151,8 @@ class OutagesTest {
     }
 
     private long numberWithViolations() {
-        try (var threads = new SharedThreads(4)) {
-            return Outages.examine(network, parameters, new Outages.Options(EnumSet.of(Outages.Kind.LINE), 0, false), threads, (done, all) -> { }).outages().stream()
+        try (var threads = new SharedThreads(4, 50)) {
+            return Outages.examine(network, parameters, new Outages.Options(EnumSet.of(Outages.Kind.LINE), 0, false), new Outages.Size(100, 10), threads, (done, all) -> { }).outages().stream()
                     .filter(item -> item.count() > 0).count();
         }
     }

@@ -170,7 +170,7 @@ The answer has the status 202, and it contains the `id` of the run. If you get n
 curl "http://localhost:8080/runs/ID?after=0"
 ```
 
-With `after`, the answer waits until the history has an entry with a larger number, for 20 seconds at most. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
+With `after`, the answer waits until the history has an entry with a larger number, but not longer than the server permits. The default is 20 seconds. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
 
 ## Change your program after the new name of a study
 

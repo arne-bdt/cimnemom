@@ -12,6 +12,7 @@ import Sparlectra
 import TOML
 import UUIDs
 
+include("sizes.jl")
 include("jelly.jl")
 include("grid.jl")
 include("parameters.jl")
@@ -28,14 +29,15 @@ using .Calculations
 using .Client: Selection, Service, StatusProblem
 using .Grid: Problem
 using .Parameters: DESCRIPTIONS, examine, options
+using .Sizes: Capacity
 
 "The settings of this service. A request cannot select a different address of the NMM service."
 struct Settings
     address::String
     "The time limit for one answer of the NMM service in seconds"
     timeout::Int
-    calculations::Int
     port::Int
+    capacity::Capacity
 end
 
 "A setting comes from the environment variable, for example SPARLECTRA_TIMEOUT, or from the file, for example `timeout = 300`. The variable has priority."
@@ -53,15 +55,46 @@ function Settings(variables = ENV; file = joinpath("config", "sparlectra.toml"))
         return value
     end
     amount = number("calculations", 0, 0:10_000)
-    return Settings(rstrip(setting("nmm-url", "http://localhost:8080"), '/'), number("timeout", 300, 1:86_400), amount > 0 ? amount : max(2, Threads.nthreads(:default) ÷ 3),
-        number("port", 8083, 0:65_535))
+    calculations = amount > 0 ? amount : max(2, Threads.nthreads(:default) ÷ 3)
+    capacity = Capacity(;
+        calculations,
+        networks = number("networks", 2, 1:10_000),
+        reports = number("reports", 1, 1:10_000),
+        report_threads = number("report-threads", calculations, 1:10_000),
+        query_threads = number("query-threads", 8, 1:10_000),
+        waiting_results = number("waiting-results", max(8, 2calculations), 1:20_000),
+        report_entries = number("report-entries", 200_000, 1000:100_000_000),
+        kept = number("kept", 1000, 1:1_000_000),
+        status_wait = number("status-wait", 20, 1:3600),
+        progress_interval = number("progress-interval", 1, 1:3600),
+        max_violations = number("max-violations", 50, 1:1_000_000),
+        max_outages = number("max-outages", 1000, 1:1_000_000),
+        max_outage_violations = number("max-outage-violations", 10, 1:1_000_000),
+        max_passes = number("max-passes", 40, 1:10_000),
+        max_control_steps = number("max-control-steps", 20, 1:10_000))
+    return Settings(rstrip(setting("nmm-url", "http://localhost:8080"), '/'), number("timeout", 300, 1:86_400), number("port", 8083, 0:65_535), capacity)
 end
 
-const DESCRIPTION = (title = "Sparlectra", version = "Sparlectra $(pkgversion(Sparlectra)), Julia $VERSION", functions = ["POWER_FLOW", "OUTAGES"], parameters = DESCRIPTIONS)
+"The limits that a client can notice. The names after the point are the same for each module."
+limits_of(capacity::Capacity) = [
+    (setting = "sparlectra.max-violations", value = capacity.max_violations),
+    (setting = "sparlectra.max-outages", value = capacity.max_outages),
+    (setting = "sparlectra.max-outage-violations", value = capacity.max_outage_violations),
+    (setting = "sparlectra.calculations", value = capacity.calculations),
+    (setting = "sparlectra.reports", value = capacity.reports),
+    (setting = "sparlectra.kept", value = capacity.kept),
+    (setting = "sparlectra.status-wait", value = capacity.status_wait, unit = "s"),
+]
+
+"All limits with the names of their settings, for the log"
+text_of(capacity::Capacity) = join((string(replace(string(name), '_' => '-'), " = ", getfield(capacity, name)) for name in fieldnames(Capacity)), ", ")
+
+description(settings::Settings) = (title = "Sparlectra", version = "Sparlectra $(pkgversion(Sparlectra)), Julia $VERSION", functions = ["POWER_FLOW", "OUTAGES"],
+    parameters = DESCRIPTIONS, limits = limits_of(settings.capacity))
 
 answer(status::Int, content) = HTTP.Response(status, ["Content-Type" => status < 400 ? "application/json" : "application/problem+json"], JSON.json(content))
 
-function parse_request(settings::Settings, body)
+function parse_request(engine::Engine, settings::Settings, body)
     content = try
         JSON.parse(String(body))
     catch
@@ -74,23 +107,23 @@ function parse_request(settings::Settings, body)
     names = is_power_flow ? ("dataset", "commit", "key", "branch") : ("dataset", "commit", "key")
     all(name -> member(name) isa String, names) || throw(Problem("The members dataset, commit and key are mandatory, and branch for a power flow."))
     values = examine(something(member("parameters"), Dict{String,Any}()))
-    return Request(Service(settings.address, member("dataset"), member("key"), settings.timeout),
+    return Request(Service(settings.address, member("dataset"), member("key"), settings.timeout, engine.queries),
         Selection(member("commit"), member("branch"), String[something(member("authorities"), [])...], member("scenarioTime"), member("incomplete") === true),
-        member("authority"), something(member("message"), "Power flow"), options(values), is_power_flow)
+        member("authority"), something(member("message"), "Power flow"), options(values; passes = engine.capacity.max_passes, control_steps = engine.capacity.max_control_steps), is_power_flow)
 end
 
-# [impl->dsn~calculation-module-interface~8]
+# [impl->dsn~calculation-module-interface~9]
 function handle(engine::Engine, settings::Settings, request::HTTP.Request)
     uri = HTTP.URI(request.target)
     parts = split(uri.path, '/'; keepempty = false)
     method = request.method
     parts == ["health"] && return HTTP.Response(200, "UP")
-    parts == ["description"] && method == "GET" && return answer(200, DESCRIPTION)
+    parts == ["description"] && method == "GET" && return answer(200, description(settings))
     length(parts) == 2 && parts[1] == "calculations" || throw(StatusProblem(404, "There is no such address."))
     id = tryparse(UUIDs.UUID, parts[2])
     id === nothing && throw(Problem("The identifier of a calculation must be a UUID."))
     id = string(id)
-    method == "PUT" && return answer(202, start!(engine, id, parse_request(settings, request.body)))
+    method == "PUT" && return answer(202, start!(engine, id, parse_request(engine, settings, request.body)))
     method == "GET" && return answer(200, get_state(engine, id, get(HTTP.queryparams(uri), "after", nothing)))
     method == "DELETE" || throw(StatusProblem(405, "This address does not support the method $method."))
     stop!(engine, id)
@@ -127,8 +160,8 @@ end
 
 function serve(settings::Settings = Settings())
     prepare()
-    server = HTTP.serve!(handler(Engine(settings.calculations), settings), "0.0.0.0", settings.port)
-    @info "The Sparlectra module operates." port = settings.port calculations = settings.calculations timeout = settings.timeout threads = Threads.nthreads(:default)
+    server = HTTP.serve!(handler(Engine(settings.capacity), settings), "0.0.0.0", settings.port)
+    @info "The Sparlectra module operates." port = settings.port timeout = settings.timeout threads = Threads.nthreads(:default) limits = text_of(settings.capacity)
     return server
 end
 
@@ -161,8 +194,9 @@ PrecompileTools.@compile_workload begin
         # Sparlectra uses different functions for a grid with more than one part.
         for change in (identity, Example.in_two_parts)
             nmm, nmm_address, _ = Example.service(; graphs = Dict("EQ" => Example.document(Example.EQUIPMENT; change), "SSH" => Example.document(Example.STATE; change)))
-            engine = Engine(1)
-            server = HTTP.serve!(handler(engine, Settings(nmm_address, 600, 1, 0)), "127.0.0.1", 0)
+            capacity = Capacity(; calculations = 1)
+            engine = Engine(capacity)
+            server = HTTP.serve!(handler(engine, Settings(nmm_address, 600, 0, capacity)), "127.0.0.1", 0)
             address = "http://127.0.0.1:$(HTTP.port(server))"
             try
                 call(address, "GET", "/description")

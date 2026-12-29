@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /** The interface that each module for calculations has. */
-// [impl->dsn~calculation-module-interface~8]
+// [impl->dsn~calculation-module-interface~9]
 @RestController
 class CalculationController {
 
     /** What a client must know to use the module. */
-    record Description(String title, String version, List<Calculations.Function> functions, List<Parameters.Parameter> parameters) {
+    record Description(String title, String version, List<Calculations.Function> functions, List<Parameters.Parameter> parameters, List<PowsyblSettings.Limit> limits) {
     }
 
     @RestControllerAdvice
@@ -38,7 +38,7 @@ class CalculationController {
 
     @GetMapping("/description")
     Description description() {
-        return new Description("PowSyBl OpenLoadFlow", settings.version(), List.of(Calculations.Function.values()), Parameters.descriptions());
+        return new Description("PowSyBl OpenLoadFlow", settings.version(), List.of(Calculations.Function.values()), Parameters.descriptions(), settings.limits());
     }
 
     @PutMapping("/calculations/{id}")

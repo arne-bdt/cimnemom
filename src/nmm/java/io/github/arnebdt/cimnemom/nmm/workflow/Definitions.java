@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
+import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
@@ -27,11 +28,9 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.StringNode;
 
 /** The workflows of the datasets. They are always in the branch "main". */
-// [impl->dsn~workflow-definitions~2]
+// [impl->dsn~workflow-definitions~3]
 @Component
 public class Definitions {
-
-    private static final int MAX_WORKFLOWS = 100;
 
     /**
      * One workflow for a client.
@@ -55,6 +54,7 @@ public class Definitions {
     private final StoreClient store;
     private final ModelChanges changes;
     private final Set<String> modules;
+    private final EngineLimits limits;
     private final Users users;
     private final WorkflowRights rights;
 
@@ -64,6 +64,7 @@ public class Definitions {
         this.store = store;
         this.changes = changes;
         this.modules = settings.modules().keySet();
+        this.limits = settings.engine();
         for (var name : Definition.RESERVED) {
             if (modules.contains(name)) {
                 // A workflow could not tell the difference between this module and the engine.
@@ -95,7 +96,7 @@ public class Definitions {
     }
 
     private Definition read(String name, JsonNode json) {
-        var definition = Definition.of(json, modules);
+        var definition = Definition.of(json, modules, limits);
         if (!definition.name().equals(name)) {
             throw new ProblemsException(List.of(new Problem(null, "The definition has the name " + definition.name() + ", but the address has the name " + name + ".")));
         }
@@ -155,8 +156,8 @@ public class Definitions {
                 // The same text again is not a change.
                 texts.put(name, old != null && isSame(old.definition(), text) ? old : WorkflowTexts.Text.of(text));
             }
-            if (texts.size() > MAX_WORKFLOWS) {
-                throw new VersionException(Code.INVALID, "A dataset can have a maximum of " + MAX_WORKFLOWS + " workflows.");
+            if (texts.size() > limits.maxWorkflows()) {
+                throw new VersionException(Code.INVALID, "A dataset can have a maximum of " + limits.maxWorkflows() + " workflows. An administrator can increase the setting nmm.engine.max-workflows.");
             }
             var result = change(state, texts);
             return result.isEmpty() ? new ModelChanges.Result(state.commit(), null) : changes.commit(dataset, Selector.MAIN, state.commit(),

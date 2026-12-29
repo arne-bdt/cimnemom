@@ -43,7 +43,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /** Executes the calculations, and keeps their status in memory. */
-// [impl->dsn~calculation-module-interface~8]
+// [impl->dsn~calculation-module-interface~9]
 @Component
 class Calculations implements DisposableBean {
 
@@ -91,8 +91,6 @@ class Calculations implements DisposableBean {
     record State(UUID id, Status status, String message, Result result) {
     }
 
-    /** The entries of all reports in memory. The service gets a result immediately, thus old results are not necessary. */
-    private static final int MAX_ENTRIES = 200_000;
     private static final String VIOLATED = "Violated limits";
     private static final String HIGHEST = "Highest loading";
     /** The other modules use the same names. */
@@ -114,17 +112,22 @@ class Calculations implements DisposableBean {
     /** The results that wait, for each branch. A branch without an entry has no upload. */
     private final Map<String, List<Waiting>> uploads = new ConcurrentHashMap<>();
     private final HttpClient http = new ServiceClient();
-    private final Tasks<State> states = new Tasks<>(state -> state.status().isDone(), state -> state.result() == null ? 0 : state.result().size(), MAX_ENTRIES);
+    private final Tasks<State> states;
+    private final Semaphore queries;
     private final Map<UUID, Future<?>> running = new ConcurrentHashMap<>();
 
     Calculations(PowsyblSettings settings) {
         this.settings = settings;
+        // The service gets a result immediately, thus old results are not necessary.
+        this.states = new Tasks<>(state -> state.status().isDone(), state -> state.result() == null ? 0 : state.result().size(),
+                new Tasks.Limits(settings.reportEntries(), settings.kept(), settings.statusWait()));
+        this.queries = new Semaphore(settings.queryThreads());
         this.networks = new WarmNetworks(Math.max(settings.networks(), settings.calculations()));
         this.threads = Executors.newFixedThreadPool(settings.calculations(), Thread.ofPlatform().name("calculation-", 0).factory());
-        this.reports = Executors.newSingleThreadExecutor(Thread.ofPlatform().name("report-", 0).factory());
-        this.cases = new SharedThreads(settings.calculations());
-        this.storage = Executors.newFixedThreadPool(settings.calculations(), Thread.ofPlatform().name("storage-", 0).factory());
-        this.waiting = new Semaphore(Math.max(8, 2 * settings.calculations()));
+        this.reports = Executors.newFixedThreadPool(settings.reports(), Thread.ofPlatform().name("report-", 0).factory());
+        this.cases = new SharedThreads(settings.reportThreads(), settings.parallelFrom());
+        this.storage = Executors.newFixedThreadPool(settings.uploads(), Thread.ofPlatform().name("storage-", 0).factory());
+        this.waiting = new Semaphore(settings.waitingResults());
     }
 
     @Override
@@ -149,7 +152,7 @@ class Calculations implements DisposableBean {
         }
         var task = new FutureTask<Void>(() -> execute(id, request, parameters), null);
         running.put(id, task);
-        // A report uses many threads. Thus only one report operates at a time, and the next ones have the status WAITING.
+        // A report uses many threads. Thus usually only one report operates at a time, and the next ones have the status WAITING.
         (request.isPowerFlow() ? threads : reports).execute(task);
         return state;
     }
@@ -193,7 +196,7 @@ class Calculations implements DisposableBean {
         WarmNetworks.Entry entry = null;
         try {
             next(id, Status.LOADING, null);
-            var client = NmmClient.forCalculation(http, settings.nmmUrl(), request.dataset(), request.key(), settings.timeout());
+            var client = NmmClient.forCalculation(http, settings.nmmUrl(), request.dataset(), request.key(), settings.timeout(), queries, settings.queryThreads());
             var service = new NmmNetworks(client);
             var selection = new NmmClient.Selection(request.commit(), request.branch(), request.authorities() == null ? List.of() : request.authorities(), request.scenarioTime(),
                     request.incomplete());
@@ -208,7 +211,7 @@ class Calculations implements DisposableBean {
             var answer = calculate(entry, parameters, !values.containsKey(Parameters.START));
             start = measure(times, "calculate", start);
             // Without a solution, the voltages of the last step have no meaning.
-            var limits = answer.result().isFullyConverged() ? Limits.of(entry.loaded().network()) : null;
+            var limits = answer.result().isFullyConverged() ? Limits.of(entry.loaded().network()).first(settings.maxViolations()) : null;
             var result = new Result(answer.result().isFullyConverged(), values(answer, limits, entry.loaded().network()), limits == null ? null : limits.violations(), null, null, times);
             if (!answer.result().isFullyConverged()) {
                 networks.giveBack(entry);
@@ -254,11 +257,11 @@ class Calculations implements DisposableBean {
     }
 
     /** Calculate many cases of the grid. The result contains only a report. */
-    // [impl->dsn~powsybl-outages~4]
-    // [impl->dsn~powsybl-capacity~3]
+    // [impl->dsn~powsybl-outages~5]
+    // [impl->dsn~powsybl-capacity~4]
     private Result examine(UUID id, Function function, Network network, LoadFlowParameters parameters, Map<String, String> values, Result base) {
         if (function == Function.OUTAGES) {
-            var report = Outages.examine(network, parameters, Parameters.outages(values), cases, progress(id, "outages"));
+            var report = Outages.examine(network, parameters, Parameters.outages(values), new Outages.Size(settings.maxOutages(), settings.maxOutageViolations()), cases, progress(id, "outages"));
             return new Result(true, withBase(report.values(), base, " without an outage"), base.violations(), report.outages(), null, base.milliseconds());
         }
         var report = Capacities.examine(network, parameters, Parameters.capacities(values), settings.places(), cases, progress(id, "places"));
@@ -282,7 +285,7 @@ class Calculations implements DisposableBean {
             long now = System.nanoTime();
             long before = last.get();
             // Each new message wakes the clients that wait. Thus not each outage has one.
-            if (now - before > 1_000_000_000L && last.compareAndSet(before, now)) {
+            if (now - before > settings.progressInterval().toNanos() && last.compareAndSet(before, now)) {
                 states.change(id, old -> old.status().isDone() ? old : new State(id, old.status(), done + " of " + all + " " + name, old.result()));
             }
         };

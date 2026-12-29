@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~10]
+// [utest->dsn~ui-calculation~11]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -64,7 +64,20 @@ describe('the calculations', () => {
     expect([{ kind: 'OVERLOAD' }, { kind: 'SHORT_CIRCUIT' }].map(calculations.problemText)).toEqual(['Overload', 'Short circuit'])
     // No problem is different from "not examined".
     expect([calculations.limitsOfRuns([run('t1', [])]), calculations.limitsOfRuns([run('t1', undefined)])]).toEqual([[], null])
-    expect(calculations.isShort([run('t1', Array(calculations.LARGEST).fill(problem('a', 'OVERLOAD', 105)))])).toBe(true)
+  })
+  // [utest->dsn~capability-limits~1]
+  it('tell that a list of violated limits is not complete', () => {
+    const run = (length, count, name = 'Violated limits') => ({ result: { converged: true, values: count === undefined ? [] : [{ name, value: `${count}` }], violations: Array(length).fill({}) } })
+    expect([run(50, 50), run(50, 51), run(50, 51, 'Violated limits without an outage'), run(1), run(0), { status: 'WAITING' }].map(calculations.isShortList)).toEqual([false, true, true, true, false, false])
+    expect(calculations.shortText([run(2, 2)], 'x.max-violations')).toBe('')
+    expect(calculations.shortText([run(50, 51)], 'x.max-violations')).toBe('The list contains only the 50 largest problems. An administrator can increase the setting x.max-violations.')
+    expect(calculations.shortText([run(1, 2)], '')).toBe('The list contains only the largest problem.')
+    expect(calculations.shortText([run(2, 2), run(7, 9)], '')).toBe('For each time, the list contains only the 7 largest problems.')
+  })
+  it('find the setting of the module that calculated', () => {
+    const modules = [{ name: 'old' }, { name: 'a', limits: [{ setting: 'powsybl.max-outages', value: 5 }] }]
+    const setting = (name, limit) => calculations.settingOf(modules, { request: { module: name } }, limit)
+    expect([setting('a', 'max-outages'), setting('a', 'outages'), setting('old', 'max-outages'), setting('absent', 'max-outages')]).toEqual(['powsybl.max-outages', '', '', ''])
   })
   it('show only the parameters of the selected function', () => {
     const both = { ...module, parameters: [...module.parameters, { name: 'kinds', type: 'LIST', initial: 'LINE', values: ['LINE'], function: 'OUTAGES' }] }
@@ -108,6 +121,7 @@ describe('the calculations', () => {
     const outages = (number, count, leftOut) => ({ result: { values: [{ name: 'Outages with a problem', value: String(number) }], outages: Array.from({ length: count }, () => ({})), leftOut } })
     expect(calculations.absentOutages([outages(2, 2)])).toEqual([])
     expect(calculations.absentOutages([outages(120, 100)])).toEqual(['20 less serious outages are absent, because the module sends only the most serious ones.'])
+    expect(calculations.absentOutages([outages(120, 100)], 'powsybl.max-outages')[0]).toMatch(/ An administrator can increase the setting powsybl\.max-outages\.$/)
     expect(calculations.absentOutages([outages(100, 10, 90)])).toEqual(['90 less serious outages are absent, because the service keeps a limited number of entries. An administrator can increase the setting nmm.calculation-entries.'])
     expect(calculations.absentOutages([outages(100, 10, 90), outages(1, 1)])[0]).toContain('an outage can be worse, or occur at more times, than the table shows')
     // The list of the service has no reports.

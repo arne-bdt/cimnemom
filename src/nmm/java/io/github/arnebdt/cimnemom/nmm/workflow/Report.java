@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
  * @param commit the commit of the step, or null
  * @param isOpen true if each user of the run can read the message. The text of a module, of a validation or of the store can name data.
  */
-// [impl->dsn~workflow-leases~1]
+// [impl->dsn~workflow-leases~2]
 record Report(Kind kind, JsonNode result, UUID commit, String message, boolean isOpen) {
 
     /** This member of a result tells that the workflow could not read all data. It names no data. Thus all users of the run can see it. */

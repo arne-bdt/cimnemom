@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Function;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Result;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.State;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Status;
+import io.github.arnebdt.cimnemom.nmm.config.CalculationLimits;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -47,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>A calculation has one run for each scenario time. The module decides how many runs operate at the same time.
  */
-// [impl->dsn~calculations~9]
+// [impl->dsn~calculations~10]
 @Component
 public class Calculations implements DisposableBean {
 
@@ -192,30 +193,23 @@ public class Calculations implements DisposableBean {
     /** Collects the signs of the parallel runs of one calculation. */
     private static final class Signs {
         private final Duration patience;
+        private final boolean isOfWorkflow;
         private volatile Sign sign = Sign.NONE;
 
-        /** @param patience how long a module can give no answer, or null for some attempts */
-        private Signs(Duration patience) {
+        /** @param patience how long a module can give no answer */
+        private Signs(Duration patience, boolean isOfWorkflow) {
             this.patience = patience;
+            this.isOfWorkflow = isOfWorkflow;
         }
 
-        private boolean isTooLong(int failures, Instant first) {
-            return patience == null ? failures >= ATTEMPTS : Instant.now().isAfter(first.plus(patience));
+        private boolean isTooLong(Instant first) {
+            return Instant.now().isAfter(first.plus(patience));
         }
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(Calculations.class);
-    private static final int MAX_TIMES = 1000;
-    /** A module can be busy for a moment. */
-    private static final int ATTEMPTS = 3;
-    /** A workflow waits for the restart of a module. */
-    private static final Duration PATIENCE = Duration.ofMinutes(5);
+    /** The time between two attempts, if a module gives no answer. */
     private static final Duration PAUSE = Duration.ofSeconds(1);
-    /** The requests that stop runs at the same time. */
-    private static final int PARALLEL = 20;
-    /** The service must end before the platform stops its process. */
-    private static final Duration LAST_STOPS = Duration.ofSeconds(5);
-    private static final Duration LAST_BRANCHES = Duration.ofSeconds(3);
 
     private final ModuleClient modules;
     private final StoreClient store;
@@ -223,6 +217,7 @@ public class Calculations implements DisposableBean {
     private final Users users;
     private final CalculationKeys keys;
     private final Duration timeout;
+    private final CalculationLimits limits;
     private final int maxCalculations;
     /** The entries of all reports in memory. One entry needs less than 1 kB. */
     private final int maxEntries;
@@ -239,9 +234,11 @@ public class Calculations implements DisposableBean {
         this.users = users;
         this.keys = keys;
         this.timeout = settings.calculationTimeout();
+        this.limits = settings.calculations();
         this.maxCalculations = settings.maxCalculations();
         this.maxEntries = settings.calculationEntries();
-        this.all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size, maxEntries);
+        this.all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size,
+                new Tasks.Limits(maxEntries, limits.kept(), limits.statusWait()));
     }
 
     /** @param from the name of the branch, or null if the user selected a commit */
@@ -264,7 +261,7 @@ public class Calculations implements DisposableBean {
                 throw e;
             }
         }
-        Thread.ofVirtual().name("calculation-" + calculation.id()).start(() -> follow(calculation, new Signs(null)));
+        Thread.ofVirtual().name("calculation-" + calculation.id()).start(() -> follow(calculation, new Signs(limits.userWait(), false)));
         var newest = all.get(calculation.id());
         return newest == null ? calculation.stopped() : newest.withoutReports();
     }
@@ -294,8 +291,8 @@ public class Calculations implements DisposableBean {
 
     /** Make the identifiers and the branch. The module does not know the calculation now. */
     private Calculation prepare(String dataset, String from, UUID commit, Request request, ModuleClient.Module module, String note) {
-        if (request.scenarioTimes().size() > MAX_TIMES) {
-            throw new VersionException(Code.INVALID, "A calculation can have " + MAX_TIMES + " times at most.");
+        if (request.scenarioTimes().size() > limits.maxTimes()) {
+            throw new VersionException(Code.INVALID, "A calculation can have " + limits.maxTimes() + " times at most. An administrator can increase the setting nmm.calculations.max-times.");
         }
         if (!module.functions().contains(request.function())) {
             throw new VersionException(Code.INVALID, "The module " + module.name() + " does not have the function " + request.function() + ".");
@@ -330,7 +327,7 @@ public class Calculations implements DisposableBean {
      * @param note   the start of the message for the commits
      * @param keeper gets the identifiers before the module knows the calculation
      */
-    // [impl->dsn~calculations~9]
+    // [impl->dsn~calculations~10]
     // [impl->dsn~workflow-tasks~2]
     public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper) throws InterruptedException {
         var module = await(request.module());
@@ -340,7 +337,7 @@ public class Calculations implements DisposableBean {
             keeper.keep(new Traces(calculation.id(), request.module(), calculation.branch(), calculation.runs().stream().map(Run::id).toList()));
             ofWorkflows.add(calculation.id());
             all.add(calculation.id(), calculation);
-            var signs = new Signs(PATIENCE);
+            var signs = new Signs(limits.workflowWait(), true);
             var key = makeKey(calculation);
             send(calculation, key, (name, id, content) -> startPatiently(name, id, content, calculation.id()));
             follow(calculation, signs);
@@ -371,7 +368,7 @@ public class Calculations implements DisposableBean {
     }
 
     private ModuleClient.Module await(String name) throws InterruptedException {
-        var end = Instant.now().plus(PATIENCE);
+        var end = Instant.now().plus(limits.workflowWait());
         while (true) {
             var module = modules.describe(name);
             if (module.available()) {
@@ -385,7 +382,7 @@ public class Calculations implements DisposableBean {
     }
 
     private void startPatiently(String module, UUID run, ModuleClient.Request request, UUID calculation) {
-        var end = Instant.now().plus(PATIENCE);
+        var end = Instant.now().plus(limits.workflowWait());
         while (true) {
             try {
                 modules.start(module, run, request);
@@ -438,7 +435,7 @@ public class Calculations implements DisposableBean {
     }
 
     /** The start of many runs needs some time. The user can stop the calculation before its end. */
-    // [impl->dsn~calculations~9]
+    // [impl->dsn~calculations~10]
     private synchronized boolean add(Calculation calculation) {
         long open = all.list().stream().filter(item -> !item.status().isDone() && !ofWorkflows.contains(item.id()) && Objects.equals(item.author(), calculation.author())).count();
         return open < maxCalculations && all.add(calculation.id(), calculation);
@@ -541,7 +538,7 @@ public class Calculations implements DisposableBean {
             endKey(calculation.id());
         }
         var last = all.get(calculation.id());
-        if (last != null && signs.patience != null && last.runs().stream().anyMatch(run -> run.status() == Status.FAILED) && isBranchLost(last)) {
+        if (last != null && signs.isOfWorkflow && last.runs().stream().anyMatch(run -> run.status() == Status.FAILED) && isBranchLost(last)) {
             signs.sign = Sign.STOP;
         }
         if (last != null && last.status() == Status.FAILED) {
@@ -554,7 +551,6 @@ public class Calculations implements DisposableBean {
         var module = calculation.request().module();
         var run = first;
         Instant end = null;
-        int failures = 0;
         Instant firstFailure = null;
         try {
             while (!run.status().isDone() && isOpen(calculation.id())) {
@@ -568,14 +564,14 @@ public class Calculations implements DisposableBean {
                 } else {
                     try {
                         state = modules.get(module, run.id(), run.status());
-                        failures = 0;
+                        firstFailure = null;
                     } catch (HttpClientErrorException.NotFound e) {
                         signs.sign = Sign.STOP;
                         state = new State(run.id(), Status.FAILED, "The module " + module + " does not know this calculation. Possibly it started again.", run.result());
                     } catch (RestClientException e) {
                         LOG.warn("The module {} does not answer", module, e);
-                        firstFailure = failures++ == 0 ? Instant.now() : firstFailure;
-                        if (!signs.isTooLong(failures, firstFailure)) {
+                        firstFailure = firstFailure == null ? Instant.now() : firstFailure;
+                        if (!signs.isTooLong(firstFailure)) {
                             Thread.sleep(PAUSE);
                             continue;
                         }
@@ -657,8 +653,8 @@ public class Calculations implements DisposableBean {
         return calculation.runs().stream().filter(run -> !run.status().isDone()).map(run -> () -> modules.stop(calculation.request().module(), run.id()));
     }
 
-    private static ExecutorService inParallel(Stream<Runnable> actions) {
-        var threads = Executors.newFixedThreadPool(PARALLEL, Thread.ofVirtual().factory());
+    private ExecutorService inParallel(Stream<Runnable> actions) {
+        var threads = Executors.newFixedThreadPool(limits.parallelStops(), Thread.ofVirtual().factory());
         actions.forEach(threads::execute);
         threads.shutdown();
         return threads;
@@ -685,15 +681,18 @@ public class Calculations implements DisposableBean {
     /** Without this, a module continues a long calculation that has no receiver, and other users wait for it. */
     @Override
     public void destroy() throws InterruptedException {
+        // The service must end before the platform stops its process.
+        var end = System.nanoTime() + limits.stopTime().toNanos();
         var open = all.list().stream().filter(calculation -> !calculation.status().isDone()).toList();
         for (var calculation : open) {
             all.change(calculation.id(), Calculation::stopped);
             endKey(calculation.id());
         }
         var stops = inParallel(open.stream().flatMap(this::stopsOf));
-        if (!stops.awaitTermination(LAST_STOPS.toMillis(), TimeUnit.MILLISECONDS)) {
+        // The branches need the other part of the time.
+        if (!stops.awaitTermination(limits.stopTime().toNanos() / 8 * 5, TimeUnit.NANOSECONDS)) {
             LOG.warn("Not all modules answered. They possibly continue some calculations.");
         }
-        inParallel(open.stream().map(calculation -> () -> deleteBranch(calculation))).awaitTermination(LAST_BRANCHES.toMillis(), TimeUnit.MILLISECONDS);
+        inParallel(open.stream().map(calculation -> () -> deleteBranch(calculation))).awaitTermination(end - System.nanoTime(), TimeUnit.NANOSECONDS);
     }
 }

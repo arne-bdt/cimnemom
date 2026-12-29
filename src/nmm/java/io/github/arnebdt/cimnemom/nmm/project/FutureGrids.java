@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.project;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Status;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
@@ -36,12 +37,10 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Calculates the grid for a date in the future: a branch together with projects. */
-// [impl->dsn~future-grid~1]
+// [impl->dsn~future-grid~2]
 @Component
 public class FutureGrids {
 
-    /** Each result needs memory in the store. */
-    private static final int MAX_GRIDS = 20;
     /** If two projects have the same date, the agreed one is more important. */
     private static final Comparator<Project> ORDER = Comparator.comparing(Project::target).thenComparing(project -> project.status() != Status.AGREED)
             .thenComparing(project -> project.id().toString());
@@ -107,6 +106,8 @@ public class FutureGrids {
     private record NewBranch(String from, boolean temporary) {
     }
 
+    /** Each result needs memory in the store. */
+    private final int maxGrids;
     private final ProjectLog log;
     private final StoreClient store;
     private final Transfer transfer;
@@ -115,7 +116,8 @@ public class FutureGrids {
     private final Map<Key, Calculated> grids = new LinkedHashMap<>(16, 0.75f, true);
     private final Map<String, Object> locks = new ConcurrentHashMap<>();
 
-    FutureGrids(ProjectLog log, StoreClient store, Transfer transfer, ModelChanges changes, WorkingDataCache workingData) {
+    FutureGrids(ProjectLog log, StoreClient store, Transfer transfer, ModelChanges changes, WorkingDataCache workingData, NmmSettings settings) {
+        this.maxGrids = settings.projects().futureGrids();
         this.workingData = workingData;
         this.log = log;
         this.store = store;
@@ -156,7 +158,7 @@ public class FutureGrids {
     }
 
     /** Add all open projects to a branch, in the sequence in which the grid will contain them. */
-    // [impl->dsn~project-rules~2]
+    // [impl->dsn~project-rules~3]
     Stages stages(String dataset, List<Project> all, Map<String, StoreClient.Ref> heads, String from) {
         var byId = byId(all);
         var byBranch = byBranch(all);
@@ -237,7 +239,7 @@ public class FutureGrids {
         synchronized (grids) {
             grids.put(key, grid);
             var iterator = grids.entrySet().iterator();
-            while (grids.size() > MAX_GRIDS) {
+            while (grids.size() > maxGrids) {
                 var next = iterator.next();
                 old.put(next.getKey(), next.getValue());
                 iterator.remove();

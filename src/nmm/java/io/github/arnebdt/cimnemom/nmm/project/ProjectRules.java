@@ -35,7 +35,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -49,15 +51,14 @@ import org.springframework.stereotype.Component;
  * Applies the rule sets to the grid of the future, in the background. For each date with projects, it finds the results that the grid
  * before this date does not have.
  *
- * <p>A validation of a large grid needs much time. Thus the service does only one at a time, and it keeps each result until a project,
+ * <p>A validation of a large grid needs much time. Thus the service does only one at a time for each dataset, and it keeps each result until a project,
  * the structure of the grid or a rule changes. New operating data, for example SSH, starts no validation.
  */
-// [impl->dsn~project-rules~2]
+// [impl->dsn~project-rules~3]
 @Component
 class ProjectRules {
 
     private static final Logger LOG = LoggerFactory.getLogger(ProjectRules.class);
-    private static final int MAX_FINDINGS = 1000;
 
     enum Status {
         /** No rule set applies to projects, or the dataset has no shapes. */
@@ -117,11 +118,14 @@ class ProjectRules {
     private final ValidationScopes scopes;
     private final Roles roles;
     private final NmmSettings settings;
+    private final int maxFindings;
     private final Map<Key, Known> known = new ConcurrentHashMap<>();
     /** The projects and the branches of each dataset at the last examination. */
     private final Map<String, List<Object>> examined = new ConcurrentHashMap<>();
-    private final Map<String, Map<Input, Outcome>> outcomes = new HashMap<>();
+    private final Map<String, Map<Input, Outcome>> outcomes = new ConcurrentHashMap<>();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("project-rules").daemon().factory());
+    /** The examinations of different datasets at the same time. */
+    private final ExecutorService workers;
 
     ProjectRules(ProjectLog log, StoreClient store, FutureGrids grids, WorkingDataCache workingData, ProfileCache profiles, Validations validations,
                  ValidationScopes scopes, Roles roles, NmmSettings settings) {
@@ -134,6 +138,8 @@ class ProjectRules {
         this.scopes = scopes;
         this.roles = roles;
         this.settings = settings;
+        this.maxFindings = settings.projects().maxFindings();
+        this.workers = Executors.newFixedThreadPool(settings.projects().ruleThreads(), Thread.ofPlatform().name("project-rules-", 0).daemon().factory());
     }
 
     @PostConstruct
@@ -145,6 +151,7 @@ class ProjectRules {
     @PreDestroy
     void stop() {
         clock.shutdownNow();
+        workers.shutdownNow();
     }
 
     /** The findings about a project. A user who cannot read all data of the validation gets no finding. */
@@ -180,16 +187,10 @@ class ProjectRules {
     private void examine() {
         try {
             var datasets = log.datasets();
-            for (var dataset : datasets) {
-                try {
-                    examine(dataset);
-                } catch (StoreException e) {
-                    LOG.debug("The service cannot apply the rules to the projects of {}", dataset, e);
-                } catch (RuntimeException e) {
-                    // For example, a rule set has an incorrect value. The other datasets do not depend on it.
-                    LOG.warn("The service cannot apply the rules to the projects of {}", dataset, e);
-                }
-            }
+            workers.invokeAll(datasets.stream().map(dataset -> (Callable<Void>) () -> {
+                examineQuietly(dataset);
+                return null;
+            }).toList());
             var names = datasets.stream().map(name -> name.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
             outcomes.keySet().retainAll(names);
             examined.keySet().retainAll(names);
@@ -198,6 +199,17 @@ class ProjectRules {
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
             LOG.warn("The service cannot apply the rules to the projects", e);
+        }
+    }
+
+    private void examineQuietly(String dataset) throws InterruptedException {
+        try {
+            examine(dataset);
+        } catch (StoreException e) {
+            LOG.debug("The service cannot apply the rules to the projects of {}", dataset, e);
+        } catch (RuntimeException e) {
+            // For example, a rule set has an incorrect value. The other datasets do not depend on it.
+            LOG.warn("The service cannot apply the rules to the projects of {}", dataset, e);
         }
     }
 
@@ -375,7 +387,7 @@ class ProjectRules {
             var result = validations.examine(dataset, commit, scope, rule);
             var keys = result.results().stream().mapToLong(ValidationResults.Result::key).distinct().sorted().toArray();
             var added = before == null ? List.<ValidationResults.Result>of() : result.results().stream()
-                    .filter(item -> Arrays.binarySearch(before.keys(), item.key()) < 0).limit(MAX_FINDINGS + 1L).toList();
+                    .filter(item -> Arrays.binarySearch(before.keys(), item.key()) < 0).limit(maxFindings + 1L).toList();
             var outcome = switch (result.report().status()) {
                 // Without a result, the next date must compare with the last correct one.
                 case FAILED -> new Outcome(before == null ? keys : before.keys(), List.of(), result.report().data(), false);
@@ -411,7 +423,7 @@ class ProjectRules {
         }
 
         private void put(UUID project, State state, List<Found> found) {
-            known.put(Key.of(dataset, project), new Known(state, found.stream().limit(MAX_FINDINGS).toList(), found.size() > MAX_FINDINGS));
+            known.put(Key.of(dataset, project), new Known(state, found.stream().limit(maxFindings).toList(), found.size() > maxFindings));
         }
     }
 }

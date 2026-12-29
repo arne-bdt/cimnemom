@@ -6,19 +6,19 @@ import java.util.function.IntFunction;
 
 /**
  * The threads for calculations with many cases, for example outages. OpenLoadFlow makes a model of the grid for each thread.
- * Thus only one calculation with many cases operates at a time.
+ * Thus usually only one calculation with many cases operates at a time.
  */
-// [impl->dsn~powsybl-outages~4]
+// [impl->dsn~powsybl-outages~5]
 final class SharedThreads implements AutoCloseable {
 
-    /** For a small number of cases, the preparation of more threads needs more time than it saves. */
-    private static final int MINIMUM = 50;
-
     private final int count;
+    private final int minimum;
     private final ExecutorService executor = Executors.newCachedThreadPool(Thread.ofPlatform().name("cases-", 0).factory());
 
-    SharedThreads(int count) {
+    /** @param minimum for a smaller number of cases, the preparation of more threads needs more time than it saves */
+    SharedThreads(int count, int minimum) {
         this.count = count;
+        this.minimum = minimum;
     }
 
     ExecutorService executor() {
@@ -27,7 +27,7 @@ final class SharedThreads implements AutoCloseable {
 
     /** @param work gets the number of threads that it can use */
     <T> T use(int cases, IntFunction<T> work) {
-        return work.apply(cases < MINIMUM ? 1 : count);
+        return work.apply(cases < minimum ? 1 : count);
     }
 
     @Override

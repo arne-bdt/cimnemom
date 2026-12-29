@@ -60,7 +60,7 @@ POWSYBL_PROCESSORS=4
 
 In this example, the store has 6 GB for its data and its work. The page with the settings contains [examples for large servers](server-settings.md#examples-for-large-servers) and all [variables of the containers](server-settings.md#containers).
 
-- **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit them. More threads also need more memory.
+- **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit the power flows, and `POWSYBL_REPORT_THREADS` and `SPARLECTRA_REPORT_THREADS` limit the threads for outages and capacities. The two groups operate at the same time. Each thread needs its own model of the grid, thus more threads also need more memory.
 - **Time of a calculation:** the analysis of the use cases contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.
 - **Speed of the disk:** it is important for the database at the start, and for the SV files.
 

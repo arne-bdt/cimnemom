@@ -98,7 +98,7 @@ end
 Sparlectra 2.1.2 does not trust the signs of the reactive limits. It makes them symmetrical, for example -350 to 350 Mvar from 0 to 350 Mvar.
 Then generators keep a voltage that they cannot keep. CIM defines the signs, thus this function sets the limits of the data.
 """
-# [impl->dsn~sparlectra-power-flow~2]
+# [impl->dsn~sparlectra-power-flow~3]
 function set_reactive_limits!(imported::CGMESImportResult)
     curves = Dict{String,Vector{NTuple{3,Float64}}}()
     for point in objects_of(imported.store, :CurveData)
@@ -179,7 +179,7 @@ Sparlectra makes a group only if the transformers have the same `TapChangerContr
 The first transformer controls the voltage, and the others make the same steps. In a group, the controlled node is at the same side of all transformers.
 A transformer in the opposite direction keeps its position.
 """
-# [impl->dsn~sparlectra-power-flow~2]
+# [impl->dsn~sparlectra-power-flow~3]
 function group_tap_changers!(net::Net)
     leaders = Dict{String,PowerTransformerControl}()
     side(control) = (branch = find_trafo_branch(net, control.trafo); target = net.busDict[control.target_bus]; target == branch.fromBus ? :from : target == branch.toBus ? :to : :none)
@@ -224,7 +224,7 @@ Calculate the power flow. The result is the number of iterations, or nothing if 
 `starts` contains the methods for the start values. If one has no solution, the module tries the next one.
 `before` contains the parts of the grid before an outage.
 """
-# [impl->dsn~sparlectra-power-flow~2]
+# [impl->dsn~sparlectra-power-flow~3]
 function solve!(case::Case, options::Options; starts = (:dc => false, :flat => false, :flat => true), before = nothing)
     net = case.net
     initial = [(node._vm_pu, node._va_deg) for node in net.nodeVec]
@@ -259,7 +259,6 @@ end
 const PERMITTED = 0.01
 "The tolerances in Mvar and in per unit"
 const TOLERANCES = (reactive = 0.01, voltage = 1e-4)
-const MAXIMUM_PASSES = 40
 
 """
 If the generators at a node need more than their reactive limits, they stay at the limit. Some limits have an effect on others, thus there is more than one method.
@@ -275,7 +274,7 @@ function control_voltages!(case::Case, options::Options, permitted::Float64; has
         iterations === nothing && restore!(case, base)
         return iterations
     end
-    first_result = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false, has_limits = true); has_control)
+    first_result = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false, has_limits = true); has_control, steps = options.control_steps)
     if first_result !== nothing
         adopt!(case)
         more = change!(case, options; may_release = false, has_control, is_controlled = true)
@@ -314,7 +313,7 @@ function change!(case::Case, options::Options; has_limits = true, may_release = 
     iterations = 0
     # Each generator can go back to the control of its voltage only one time. Without this rule, some grids have no end.
     released = Set{Int}()
-    for _ in 1:MAXIMUM_PASSES
+    for _ in 1:options.passes
         # All conditions use the same solution. Thus a generator changes only one time in each pass.
         wrong = may_release ? filter(control -> control.side !== :none && !(control.node in released) && error_of(case.net, control) > TOLERANCES.voltage, case.controls) : Control[]
         is_changed = (has_limits && hold!(case)) | !isempty(wrong) | move!(case)
@@ -325,7 +324,7 @@ function change!(case::Case, options::Options; has_limits = true, may_release = 
             set_side!(case.net, control, :none)
         end
         Sparlectra.refreshBusTypesFromProsumers!(case.net)
-        more = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false); has_control)
+        more = attempt!(case.net, config(case.net, options; start = :previous, is_damped = false); has_control, steps = options.control_steps)
         more === nothing && return nothing
         iterations += more
     end
@@ -412,13 +411,13 @@ function move!(case::Case)
     return is_changed
 end
 
-function attempt!(net::Net, config::PowerFlowConfig; has_control = true)
+function attempt!(net::Net, config::PowerFlowConfig; has_control = true, steps = 20)
     try
         if !has_control || isempty(Sparlectra.collect_outer_controllers(net))
             iterations, status = Sparlectra.runpf!(net; config)
             return status == 0 ? iterations : nothing
         end
-        run() = Sparlectra.run_control!(net; pf_config = config, control_config = ControlConfig(; trace = true, log_iterations = false))
+        run() = Sparlectra.run_control!(net; pf_config = config, control_config = ControlConfig(; max_outer_iterations = steps, trace = true, log_iterations = false))
         result = run()
         iterations = result.total_pf_iterations
         if result.status === :max_outer_iterations && stop_hunting!(net, result.trace)
@@ -439,7 +438,7 @@ end
 Some tap changers go up and down without an end. For example, a step moves generators to a limit, and then the next step has the opposite effect.
 This function stops these tap changers at their last position. The result is true if there is such a tap changer.
 """
-# [impl->dsn~sparlectra-power-flow~2]
+# [impl->dsn~sparlectra-power-flow~3]
 function stop_hunting!(net::Net, trace)
     is_stopped = false
     for control in tap_controllers(net)

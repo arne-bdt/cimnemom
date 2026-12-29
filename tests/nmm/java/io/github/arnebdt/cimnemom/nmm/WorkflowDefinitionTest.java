@@ -10,7 +10,7 @@ import org.springframework.test.context.TestPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The definitions of workflows, with a login. */
-// [utest->dsn~workflow-definitions~2]
+// [utest->dsn~workflow-definitions~3]
 @TestPropertySource(properties = "nmm.modules.powsybl=http://localhost:1")
 class WorkflowDefinitionTest extends PermissionTestBase {
 

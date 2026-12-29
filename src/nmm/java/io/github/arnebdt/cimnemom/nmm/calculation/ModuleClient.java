@@ -12,6 +12,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -23,14 +25,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Sends requests to the modules for calculations. The configuration contains their names and addresses. */
-// [impl->dsn~calculation-modules~1]
+// [impl->dsn~calculation-modules~2]
 @Component
 public class ModuleClient {
 
-    /** An answer about the status can wait for some seconds. */
-    private static final Duration LONG = Duration.ofSeconds(40);
-    /** A module that is very slow must not stop the page with the other modules. */
-    private static final Duration SHORT = Duration.ofSeconds(4);
     private static final Logger LOG = LoggerFactory.getLogger(ModuleClient.class);
 
     /** What a module can calculate. */
@@ -56,12 +54,24 @@ public class ModuleClient {
     public record Parameter(String name, String title, String description, String group, String type, String initial, List<String> values, boolean advanced, Function function) {
     }
 
-    /** @param available false if the module does not answer. Then the other members are null. */
-    public record Module(String name, boolean available, String title, String version, List<Function> functions, List<Parameter> parameters) {
+    /**
+     * A limit of a module.
+     *
+     * @param setting the name of the setting for the administrator, for example powsybl.max-outages
+     * @param unit    s for a time, or null for a number
+     */
+    public record Limit(String setting, long value, @JsonInclude(JsonInclude.Include.NON_NULL) String unit) {
+    }
+
+    /**
+     * @param available false if the module does not answer. Then the other members are null.
+     * @param limits    the limits that have an effect on the results. The list is empty if the module does not tell them.
+     */
+    public record Module(String name, boolean available, String title, String version, List<Function> functions, List<Parameter> parameters, List<Limit> limits) {
     }
 
     /** An older module does not tell its functions. Then it has only the power flow. */
-    private record Description(String title, String version, List<Function> functions, List<Parameter> parameters) {
+    private record Description(String title, String version, List<Function> functions, List<Parameter> parameters, List<Limit> limits) {
     }
 
     /** The inputs of a calculation. A module gets a key and not the login of the user. */
@@ -130,15 +140,34 @@ public class ModuleClient {
             return outages == null && capacities == null ? this : new Result(converged, values, violations, null, null, milliseconds, leftOut);
         }
 
-        /** Keep only the first entries. The module sends the most important ones first. An outage contains a maximum of ten violations. */
+        /** Keep only the first entries. The module sends the most important ones first. */
         Result limited(int entries) {
             if (size() <= entries) {
                 return this;
             }
-            var keptOutages = first(outages, Math.max(1, entries / 10));
+            var keptOutages = firstOutages(entries);
             var keptCapacities = first(capacities, entries);
             int absent = length(outages) - length(keptOutages) + length(capacities) - length(keptCapacities);
             return new Result(converged, values, violations, keptOutages, keptCapacities, milliseconds, absent == 0 ? leftOut : Integer.valueOf(absent));
+        }
+
+        /** The first outage always stays, because it is the most important one. */
+        private List<Outage> firstOutages(int entries) {
+            if (outages == null) {
+                return null;
+            }
+            int count = 0;
+            for (long sum = 0; count < outages.size(); count++) {
+                sum += size(outages.get(count));
+                if (sum > entries && count > 0) {
+                    break;
+                }
+            }
+            return first(outages, count);
+        }
+
+        private static int size(Outage outage) {
+            return 1 + outage.violations().size();
         }
 
         /** The number of all outages with a problem, also of the absent ones. */
@@ -168,7 +197,7 @@ public class ModuleClient {
 
         /** The number of entries. It tells approximately how much memory the result needs. */
         int size() {
-            return length(violations) + (outages == null ? 0 : outages.stream().mapToInt(item -> 1 + item.violations().size()).sum())
+            return length(violations) + (outages == null ? 0 : outages.stream().mapToInt(Result::size).sum())
                     + length(capacities);
         }
     }
@@ -178,14 +207,18 @@ public class ModuleClient {
     }
 
     private final Map<String, URI> addresses;
+    private final Duration statusTimeout;
+    /** A module that is very slow must not stop the page with the other modules. */
     private final RestClient quick;
+    /** An answer about the status can wait for some seconds. */
     private final RestClient patient;
 
     ModuleClient(NmmSettings settings, RestClient.Builder builder) {
         addresses = settings.modules();
-        var http = new ServiceClient(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).proxy(HttpClient.Builder.NO_PROXY));
-        quick = client(builder, http, SHORT);
-        patient = client(builder, http, LONG);
+        statusTimeout = settings.calculations().statusTimeout();
+        var http = new ServiceClient(HttpClient.newBuilder().connectTimeout(settings.calculations().connectTimeout()).proxy(HttpClient.Builder.NO_PROXY));
+        quick = client(builder, http, settings.calculations().startTimeout());
+        patient = client(builder, http, settings.calculations().statusTimeout());
     }
 
     private static RestClient client(RestClient.Builder builder, HttpClient http, Duration timeout) {
@@ -195,7 +228,11 @@ public class ModuleClient {
     }
 
     public List<Module> all() {
-        return addresses.keySet().stream().sorted().parallel().map(this::describe).toList();
+        // The threads wait for the modules, and thus they must not come from the common threads of Java.
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var found = addresses.keySet().stream().sorted().map(name -> CompletableFuture.supplyAsync(() -> describe(name), threads)).toList();
+            return found.stream().map(CompletableFuture::join).toList();
+        }
     }
 
     Module describe(String name) {
@@ -204,10 +241,14 @@ public class ModuleClient {
             if (found == null) {
                 throw new RestClientException("The description is empty.");
             }
-            return new Module(name, true, found.title(), found.version(), found.functions() == null ? List.of(Function.POWER_FLOW) : found.functions(), found.parameters());
+            var limits = found.limits() == null ? List.<Limit>of() : found.limits();
+            limits.stream().filter(limit -> limit.setting().endsWith(".status-wait") && limit.value() >= statusTimeout.toSeconds()).forEach(limit ->
+                    LOG.warn("The setting nmm.calculations.status-timeout must be longer than {} of the module {}. Otherwise its calculations can fail.", limit.setting(), name));
+            return new Module(name, true, found.title(), found.version(), found.functions() == null ? List.of(Function.POWER_FLOW) : found.functions(), found.parameters(),
+                    limits);
         } catch (RestClientException e) {
             LOG.warn("The module {} does not answer: {}", name, e.getMessage());
-            return new Module(name, false, null, null, null, null);
+            return new Module(name, false, null, null, null, null, null);
         }
     }
 

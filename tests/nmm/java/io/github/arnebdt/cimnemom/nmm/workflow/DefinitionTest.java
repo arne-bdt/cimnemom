@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
+import io.github.arnebdt.cimnemom.nmm.config.TestSettings;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Problem;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definition.ProblemsException;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -21,9 +23,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// [utest->dsn~workflow-definitions~2]
+// [utest->dsn~workflow-definitions~3]
 class DefinitionTest {
 
+    private static final EngineLimits LIMITS = TestSettings.with(Map.of()).engine();
     private static final Set<String> MODULES = Set.of("powsybl");
     private static final String CORRECT = """
             {"format":1,"name":"w","title":"T","appliesTo":"STUDY","triggers":[{"type":"MANUAL"}],"inputs":[{"name":"set","title":"Set","type":"TEXT"}],
@@ -36,7 +39,7 @@ class DefinitionTest {
 
     static List<Problem> problems(String text) {
         try {
-            Definition.of(json(text), MODULES);
+            Definition.of(json(text), MODULES, LIMITS);
             return List.of();
         } catch (ProblemsException e) {
             return e.problems();
@@ -144,7 +147,7 @@ class DefinitionTest {
 
     // [utest->dsn~workflow-types~1]
     /** A small definition must not make a large answer. */
-    // [utest->dsn~workflow-definitions~2]
+    // [utest->dsn~workflow-definitions~3]
     @Test
     void theNumberOfProblemsHasALimit() {
         var unknown = IntStream.range(0, 5000).mapToObj(i -> "\"x" + i + "\":1").collect(Collectors.joining(","));
@@ -156,9 +159,34 @@ class DefinitionTest {
         assertThat(problems(CORRECT.replace("[{\"step\":\"a\",\"on\":[\"done\"]}]", "[" + after + "]"))).hasSizeLessThan(5).anyMatch(problem -> problem.text().contains("more entries"));
 
         var inputs = IntStream.range(0, 51).mapToObj(i -> "{\"name\":\"i" + i + "\",\"title\":\"I\",\"type\":\"TEXT\"}").collect(Collectors.joining(","));
-        assertThat(problems(CORRECT.replace("{\"name\":\"set\",\"title\":\"Set\",\"type\":\"TEXT\"}", inputs))).extracting(Problem::text).containsExactly("A workflow has a maximum of 50 inputs.");
+        assertThat(problems(CORRECT.replace("{\"name\":\"set\",\"title\":\"Set\",\"type\":\"TEXT\"}", inputs))).extracting(Problem::text).containsExactly("A workflow has a maximum of 50 inputs. An administrator can increase the setting nmm.engine.max-inputs.");
         // A run keeps its definition after a change of the limits.
         assertThat(Definition.of(CORRECT.replace("{\"name\":\"set\",\"title\":\"Set\",\"type\":\"TEXT\"}", "")).inputs()).isEmpty();
+    }
+
+    /** An operator can decrease a limit. Then a run continues, but nobody can save such a definition. */
+    // [utest->dsn~capability-limits~1]
+    @Test
+    void theLimitsApplyOnlyToNewDefinitions() {
+        var limits = TestSettings.with(Map.of("nmm.engine.max-steps", "1", "nmm.engine.max-inputs", "1", "nmm.engine.max-attempts", "1", "nmm.engine.longest-time", "30m", "nmm.engine.max-size", "600B")).engine();
+        var small = CORRECT.replaceAll("(?s),\\s*\\{\"id\":\"b\".*}],\"end\"", "],\"end\"");
+        var read = Definition.of(json(small), MODULES, limits);
+        assertThat(read.steps().getFirst().timeLimit()).isEqualTo(Duration.ofMinutes(30)).isEqualTo(read.timeLimit());
+        assertThat(rejected(CORRECT, limits)).containsExactly("A workflow has a maximum of 1 steps. An administrator can increase the setting nmm.engine.max-steps.");
+        assertThat(rejected(small.replace("\"task\"", "\"attempts\":2,\"timeLimit\":\"PT31M\",\"task\""), limits)).hasSize(2)
+                .anyMatch(text -> text.contains("from 1 to 1.") && text.contains("nmm.engine.max-attempts")).anyMatch(text -> text.contains("PT30M") && text.contains("nmm.engine.longest-time"));
+        assertThat(rejected(CORRECT.replace("\"T\"", "\"" + "x".repeat(300) + "\""), limits)).singleElement().asString().contains("larger than 600 bytes", "nmm.engine.max-size");
+        assertThat(Definition.of(CORRECT).steps()).hasSize(2);
+        assertThat(Definition.of(CORRECT.replace("\"attempts\":2", "\"attempts\":20,\"timeLimit\":\"PT48H\"")).steps().get(1).timeLimit()).isEqualTo(Duration.ofHours(48));
+    }
+
+    private static List<String> rejected(String text, EngineLimits limits) {
+        try {
+            Definition.of(json(text), MODULES, limits);
+            return List.of();
+        } catch (ProblemsException e) {
+            return e.problems().stream().map(Problem::text).toList();
+        }
     }
 
     @Test
@@ -182,7 +210,7 @@ class DefinitionTest {
 
     @Test
     void examinesTheInputs() {
-        var definition = Definition.of(json(CORRECT.replace("\"type\":\"TEXT\"}", "\"type\":\"TEXT\"},{\"name\":\"n\",\"type\":\"NUMBER\",\"default\":2},{\"name\":\"mas\",\"type\":\"AUTHORITIES\",\"default\":[\"x\"]}")), MODULES);
+        var definition = Definition.of(json(CORRECT.replace("\"type\":\"TEXT\"}", "\"type\":\"TEXT\"},{\"name\":\"n\",\"type\":\"NUMBER\",\"default\":2},{\"name\":\"mas\",\"type\":\"AUTHORITIES\",\"default\":[\"x\"]}")), MODULES, LIMITS);
         assertThat(definition.values(Map.of("set", json("\"s\""))).toString()).isEqualTo("{set=\"s\", n=2, mas=[\"x\"]}");
         for (var wrong : List.of("{}", "{\"set\":5}", "{\"set\":\"a\\u0000\"}", "{\"set\":\"a\",\"n\":\"2\"}", "{\"set\":\"a\",\"other\":1}", "{\"set\":\"a\",\"mas\":[]}", "{\"set\":\"a\",\"mas\":[1]}")) {
             var values = json(wrong).propertyStream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));

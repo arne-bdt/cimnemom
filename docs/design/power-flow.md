@@ -78,14 +78,14 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads from the Service
-`dsn~powsybl-queries~3`
+`dsn~powsybl-queries~4`
 
 Status: approved
 
 PowSyBl sends SPARQL queries to its interface `TripleStore`. The class `NmmTripleStore` implements it and sends the queries to the service. The conversion of PowSyBl stays the same.
 
 1. The module reads the report of the context. All queries then read the commit of this report.
-2. It sends all queries without parameters at the same time, eight in parallel. PowSyBl waits only for the result that it needs next.
+2. It sends all queries without parameters at the same time. PowSyBl waits only for the result that it needs next. All calculations together send no more queries at the same time than the setting [`powsybl.query-threads`](../server-settings.md#module-powsybl).
 3. Each query has one request, also if PowSyBl repeats it.
 
 The class compensates these differences:
@@ -218,13 +218,13 @@ Covers:
 Needs: impl, utest
 
 ### Modules in the Configuration
-`dsn~calculation-modules~1`
+`dsn~calculation-modules~2`
 
 Status: approved
 
 Each setting `nmm.modules.NAME` contains the address of one module. If a module does not answer, the other modules stay available.
 
-`GET /modules` supplies the description of each module: its name, its title, its version, its parameters, and if it answers.
+`GET /modules` supplies the description of each module: its name, its title, its version, its parameters, its [limits](#interface-of-a-module), and if it answers.
 
 Covers:
 - `req~calculations~1`
@@ -233,7 +233,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~8`
+`dsn~calculation-module-interface~9`
 
 Status: approved
 
@@ -241,12 +241,14 @@ Each module must supply this interface. It can use any language.
 
 | Request | Function |
 |---|---|
-| `GET /description` | The title, the version, the functions and the parameters |
+| `GET /description` | The title, the version, the functions, the parameters and the limits |
 | `PUT /calculations/{id}` | Start a calculation. The answer is 202, or an error with the member `detail` if a parameter is not correct. |
-| `GET /calculations/{id}?after=STATUS` | The status, the reason for a failure, and the result. The answer waits for a maximum of 20 seconds until the status is different from `STATUS`. |
+| `GET /calculations/{id}?after=STATUS` | The status, the reason for a failure, and the result. The answer waits until the status is different from `STATUS`, but not longer than the setting `status-wait` of the module. |
 | `DELETE /calculations/{id}` | Stop the calculation if it did not end. The answer is 204. |
 
 A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts. If the parameter has the member `function`, only this function uses it.
+
+The list `limits` tells the limits that a client can notice. An entry has the members `setting` (the complete name, for example `powsybl.max-outages`), `value` and, for a time, `unit` with the value `s`. The part of the name after the first point is the same for each module: `max-violations`, `max-outages`, `max-outage-violations`, `calculations`, `reports`, `kept` and `status-wait`. A module without this list also operates, but the page then cannot tell which setting an administrator can increase. The settings of [PowSyBl](../server-settings.md#module-powsybl) and [Sparlectra](../server-settings.md#module-sparlectra) contain the meanings and the defaults.
 
 The functions are `POWER_FLOW`, `OUTAGES` and `CAPACITY`. A module without the list `functions` has only the power flow.
 
@@ -254,9 +256,9 @@ The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime
 
 The status is `WAITING`, `LOADING`, `CALCULATING`, `STORING`, `DONE` or `FAILED`. The result contains a list of values with their units, and the duration of each step. It is available from `STORING`. Thus the user does not wait for the storage. While a long calculation operates, the message of the status can tell the progress.
 
-If the module examines limits, the result also contains the list `violations` with a maximum of 50 entries, the largest ones first. An entry has the members `object` (the IRI), `name`, `kind`, `value`, `limit`, `unit`, `percent` and `permittedSeconds`. The usual kinds are `OVERLOAD`, `HIGH_VOLTAGE` and `LOW_VOLTAGE`. An empty list means that there is no violation. A result without this list tells that the module did not examine the limits.
+If the module examines limits, the result also contains the list `violations`, the largest ones first. The setting `max-violations` limits its length. An entry has the members `object` (the IRI), `name`, `kind`, `value`, `limit`, `unit`, `percent` and `permittedSeconds`. The usual kinds are `OVERLOAD`, `HIGH_VOLTAGE` and `LOW_VOLTAGE`. An empty list means that there is no violation. A result without this list tells that the module did not examine the limits.
 
-For outages, the result also contains the list `outages` with a maximum of 100 entries, the most serious ones first. An entry has the members `object` (the IRI), `name`, `kind`, `status`, `lostLoad`, `lostGeneration`, `count` and `violations`. The status is `SOLVED` or `NO_SOLUTION`. The list `violations` contains a maximum of 10 of the `count` violations. The violations of the result are those without an outage.
+For outages, the result also contains the list `outages`, the most serious ones first. The setting `max-outages` limits its length. An entry has the members `object` (the IRI), `name`, `kind`, `status`, `lostLoad`, `lostGeneration`, `count` and `violations`. The status is `SOLVED` or `NO_SOLUTION`. The list `violations` contains the largest ones of the `count` violations, up to the setting `max-outage-violations`. The violations of the result are those without an outage.
 
 For the capacity, the result also contains the list `capacities`, the smallest ones first. A setting of the module can limit its length. An entry has the members `object` (the IRI of the voltage level), `name`, `nominalVoltage`, `capacity`, `limit` and `reason`. The member `limit` is the first violation with more power. The member `reason` tells why more power is not possible:
 
@@ -268,13 +270,13 @@ For the capacity, the result also contains the list `capacities`, the smallest o
 | `NO_SOLUTION` | The power flow has no solution with more power. |
 | `LARGEST_POWER` | The place can carry the largest examined power. |
 
-The result contains the number of all entries as a value, because a list can be shorter. For outages, the name of this value is "Outages with a problem". For the capacity, it is "Examined places".
+The result contains the number of all entries as a value, because a list can be shorter. For the violations, the name of this value starts with "Violated limits". For outages, the name of this value is "Outages with a problem". For the capacity, it is "Examined places".
 
 A module must never write a TP for an authority whose topology is an input, and never an empty TP. The [report of the context](contexts.md#interface-for-contexts) contains `result` with the value false for such a topology. The voltages must refer to its nodes. The server does not examine this.
 
 The service starts one calculation for each scenario time. The module decides how many of them operate at the same time.
 
-The module keeps the last 1000 calculations in memory, but only 200,000 entries of their lists. A module has no login. Only the NMM service can connect to it.
+The module keeps the last calculations in memory. The settings `kept` and `report-entries` limit their number and the entries of their lists. A module has no login. Only the NMM service can connect to it.
 
 Covers:
 - `req~calculations~1`
@@ -284,17 +286,17 @@ Covers:
 Needs: impl, utest
 
 ### Calculations in the NMM Service
-`dsn~calculations~9`
+`dsn~calculations~10`
 
 Status: approved
 
 The service makes a [temporary branch](versions.md) from the commit of the inputs. The module reads the inputs from this commit and writes its results into the branch. Thus a new commit in the source branch has no effect on a calculation. Outages and the capacity are a report and not a state of the grid, thus they have no branch.
 
-A calculation has one run for each scenario time, with a maximum of 1000. All runs use the same commit, the same branch and the same key. Each run has a status, a result, and a reason for a failure. One result is sufficient for the status `DONE` of the calculation.
+A calculation has one run for each scenario time, up to the setting `nmm.calculations.max-times`. All runs use the same commit, the same branch and the same key. Each run has a status, a result, and a reason for a failure. One result is sufficient for the status `DONE` of the calculation.
 
 The message of the commit contains the module, its version, the commit of the inputs, the times, the authorities and the changed parameters. For a workflow, it does not contain the [inputs](workflows.md#visible-details-of-a-run). To accept a result, the user merges the temporary branch.
 
-A run fails if the module does not answer three times, if it does not know the run, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch.
+A run fails if the module gives no answer during the time in [`nmm.calculations.user-wait`](../server-settings.md#calculations-in-the-nmm-service), if it does not know the run, or after the time in `nmm.calculation-timeout`. This time starts when the run leaves the status `WAITING`. The service then stops the run in the module. If no run has a result, or if the module rejects the start, the service deletes the branch.
 
 The calculation is in the list before the module gets the first run. Thus the user can stop it also during the start of many runs. A stop does these steps:
 
@@ -303,17 +305,19 @@ The calculation is in the list before the module gets the first run. Thus the us
 3. The service deletes the temporary branch. The values of the complete runs stay.
 4. The service tells the module in the background. The user does not wait for a module that does not answer.
 
-The list is only in memory, thus a restart of the service deletes it. This is not a loss for a power flow with a stored result. Each user can read its loadings, violated limits and voltages [from the data](web-interface-data.md#loadings-and-voltages). Only the reports about outages and the capacity need a new calculation. At a planned end, the service stops all open calculations. It tells the modules in parallel, and waits 5 seconds at most. Then it deletes the temporary branches of these calculations, with a limit of 3 seconds. The branches of complete calculations stay until the store [deletes them](versions.md#temporary-branches). After a crash of the service, a module continues its open runs.
+The list is only in memory, thus a restart of the service deletes it. This is not a loss for a power flow with a stored result. Each user can read its loadings, violated limits and voltages [from the data](web-interface-data.md#loadings-and-voltages). Only the reports about outages and the capacity need a new calculation. At a planned end, the service stops all open calculations. It tells the modules in parallel, and then deletes the temporary branches of these calculations. The setting `nmm.calculations.stop-time` limits the two steps: five eighths of the time are for the modules, and the other part is for the branches. The branches of complete calculations stay until the store [deletes them](versions.md#temporary-branches). After a crash of the service, a module continues its open runs.
 
 If somebody deletes a dataset, the service also deletes its calculations.
 
-The step of a [workflow](workflows.md#tasks) uses the same class. It waits up to 5 minutes for a module without an answer, and it has no limit for the number of open calculations. After its merge, the service deletes the temporary branch, and the entry of the calculation stays.
+The step of a [workflow](workflows.md#tasks) uses the same class. It waits longer for a module without an answer (`nmm.calculations.workflow-wait`), and it has no limit for the number of open calculations. After its merge, the service deletes the temporary branch, and the entry of the calculation stays.
 
-A user can have 50 open calculations (`nmm.max-calculations`). The next start gets the status 429 and the code `too_many`. Each module also has a limit for the runs at the same time, and the other runs wait.
+The setting `nmm.max-calculations` limits the open calculations of a user. The next start gets the status 429 and the code `too_many`. Each module also has a limit for the runs at the same time, and the other runs wait.
 
-The service keeps the last 1000 calculations in memory. The setting `nmm.calculation-entries` limits the entries of all reports together, and the oldest calculations go away first. In a calculation with many times, each time gets an equal part of these entries.
+The service keeps the last calculations in memory (`nmm.calculations.kept`). The setting `nmm.calculation-entries` limits the entries of all reports together, and the oldest calculations go away first. An open calculation always stays. In a calculation with many times, each time gets an equal part of these entries. An outage counts with its violated limits.
 
-If the report of a time is longer than its part, the service keeps the first entries. The member `leftOut` of the result contains the number of the outages or places that the service did not keep. Without this member, the service kept all entries of the module.
+If the report of a time is longer than its part, the service keeps the first entries. The first outage always stays. The member `leftOut` of the result contains the number of the outages or places that the service did not keep. Without this member, the service kept all entries of the module.
+
+When the service reads the description of a module, it compares the setting `status-wait` of the module with `nmm.calculations.status-timeout`. It writes a warning into the log if the module can wait longer than the service.
 
 Covers:
 - `req~calculations~1`
@@ -325,7 +329,7 @@ Covers:
 Needs: impl, utest
 
 ### HTTP Interface for Calculations
-`dsn~calculation-interface~7`
+`dsn~calculation-interface~8`
 
 Status: approved
 
@@ -335,7 +339,7 @@ Status: approved
 | `POST /{dataset}/calculations` | EDIT | Start a calculation. The parameters of the address select the version, the authorities and the scenario time. The body contains `module`, `function`, `authority`, `incomplete` and `parameters`. Without `function`, it is a power flow. For more than one time, it contains the list `scenarioTimes`. If the address selects one authority, `authority` is not necessary. |
 | `GET /calculations` | READ | The overview: the calculations of the user in all datasets that the user can see, from new to old |
 | `GET /{dataset}/calculations` | READ | The calculations of the user in one dataset, from new to old, without the lists `outages` and `capacities` |
-| `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The lists `outages` and `capacities` are available after the end of all runs. The member `leftOut` tells [how many entries are absent](#calculations-in-the-nmm-service). The answer waits for a maximum of 20 seconds until the number is different from `CHANGE`. |
+| `GET /{dataset}/calculations/{id}?after=CHANGE` | READ | One calculation with its runs. The member `change` counts the changes. The lists `outages` and `capacities` are available after the end of all runs. The member `leftOut` tells [how many entries are absent](#calculations-in-the-nmm-service). The answer waits until the number is different from `CHANGE`, but not longer than `nmm.calculations.status-wait`. |
 | `POST /{dataset}/calculations/{id}/stop` | EDIT | Stop the calculation. The answer is the calculation with its new status. If the calculation ended before, this has no effect. |
 | `DELETE /{dataset}/calculations/{id}` | EDIT | Stop the calculation, and delete its entry and its temporary branch |
 
@@ -433,11 +437,11 @@ Covers:
 Needs: impl, utest
 
 ### Outages with PowSyBl
-`dsn~powsybl-outages~4`
+`dsn~powsybl-outages~5`
 
 Status: approved
 
-The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. It uses as many threads as the module has parallel calculations. For fewer than 50 outages, it uses one thread. Each thread needs its own model of the grid. Thus the module makes only one report at a time, and the next report keeps the status `WAITING`. Power flows do not wait for a report.
+The module first calculates the power flow of the grid. Without a solution, the calculation fails. Then OpenLoadFlow calculates each outage with its security analysis. The setting [`powsybl.report-threads`](../server-settings.md#module-powsybl) contains the number of threads. For fewer outages than `powsybl.parallel-from`, it uses one thread. Each thread needs its own model of the grid. Thus `powsybl.reports` limits the reports at the same time, and the next report keeps the status `WAITING`. Power flows do not wait for a report.
 
 - **Elements:** lines, tie lines, HVDC lines, transformers and generators in operation. A transformer with three windings is in operation if two of them have a connection. Only the element fails. OpenLoadFlow can also open the next breakers, but in data without breakers this is a complete station.
 - **Limits:** the same rules as [after a power flow](#limits-in-powsybl) apply. OpenLoadFlow examines only the selected sets of limits, thus the module first selects all sets of an end without a selection. The module leaves out an overload that is not more than 10 % larger than without the outage.
@@ -445,6 +449,7 @@ The module first calculates the power flow of the grid. Without a solution, the 
 - **Wrong limits:** a limit for a short time below the permanent limit has no effect. If not, it hides a new overload, because the flow was above it before the outage.
 - **Lost load:** the load that has no supply after the outage. The exchange with a different grid is not a load, and the losses of a converter are not a load.
 - **Sequence:** outages without a solution, then the highest loading, then the largest lost load.
+- **Length of the report:** the values contain the numbers of all outages. The settings `powsybl.max-outages` and `powsybl.max-outage-violations` limit the lists.
 
 OpenLoadFlow starts each outage with the state of the grid before it. There, a generator at its reactive limit does not control the voltage, and it frequently does not get this control back. In a grid with a high load, a quarter of the outages then had no solution, although a separate power flow has one. Thus the module gives each generator its control back before each outage. The results then agree with separate power flows.
 
@@ -456,7 +461,7 @@ Covers:
 Needs: impl, utest
 
 ### Capacity with PowSyBl
-`dsn~powsybl-capacity~3`
+`dsn~powsybl-capacity~4`
 
 Status: approved
 
