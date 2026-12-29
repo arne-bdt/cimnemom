@@ -29,6 +29,8 @@ Before the deletion and before the user saves, the web interface must show the n
 
 If the user does not have the permission for one of these values, nothing must change, and the user must get the reason. The web interface must not tell about data that the user cannot read.
 
+If somebody else added values of the deleted object in the target branch, the web interface must tell this before the merge. The user must be able to delete these values too.
+
 In a dataset that is not a study, the values at other times must stay.
 
 Rationale: Values without their object are an error in each export and each calculation. The user cannot delete them one time after the other: a week with full hours has 168 times.

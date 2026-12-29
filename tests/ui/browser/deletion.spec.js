@@ -40,12 +40,16 @@ function archiveOf(files) {
   return Buffer.concat([...parts, directory, Buffer.from('PK\x05\x06'), end])
 }
 
+/** Data of a second authority for one hour. It contains only the first load. */
+const south = (hour) => data('ssh.xml').replaceAll('21111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222').replace('example.org/north', 'example.org/south').replace('2026-01-01T00:30:00Z', timeOf(hour))
+  .replace(/<cim:Breaker[^]*<\/cim:Equipment>/, `<cim:EnergyConsumer rdf:about="#_${LOAD}"><cim:EnergyConsumer.q>5</cim:EnergyConsumer.q></cim:EnergyConsumer>`)
+
 /** A dataset with this number of hours, and a study of it */
-async function prepare(page, name, hours) {
+async function prepare(page, name, hours, more = []) {
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type }, timeout: 120_000 }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
   await send('PUT', `/datasets/${name}`, '', 'text/plain')
   for (const part of ['Equipment', 'SteadyStateHypothesis']) await send('POST', `/${name}/schemas`, schema(part), 'application/rdf+xml')
-  await send('POST', `/${name}/cimxml`, archiveOf([['eq.xml', equipment], ...Array.from({ length: hours }, (_, hour) => [`ssh-${hour}.xml`, operation(hour)])]), 'application/zip')
+  await send('POST', `/${name}/cimxml`, archiveOf([['eq.xml', equipment], ...Array.from({ length: hours }, (_, hour) => [`ssh-${hour}.xml`, operation(hour)]), ...more]), 'application/zip')
   await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { EQ: 'global', SSH: 'hourly' } }), 'application/json')
   const study = `${name}-study`
   await send('POST', `/${name}/scenarios`, JSON.stringify({ name: study, start: '2026-01-01T00:00:00Z', end: timeOf(hours).replace(':30:', ':00:') }), 'application/json')
@@ -170,6 +174,146 @@ test('a deletion without the permission or outside of a study', async ({ page, b
     await button('Delete').click()
     await expect(page.getByRole('heading', { name: 'Your changes', level: 1 })).toBeVisible()
     expect(of(await statements(source, branch()), LOAD)).toHaveLength(3 * 2)
+  })
+  expect(problems).toEqual([])
+  for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)
+})
+
+/** Change the branch "main" as a different user */
+async function changeMain(page, dataset, update) {
+  const answer = await page.request.post(`/${dataset}/update?branch=main`, { data: update, headers: { 'Content-Type': 'application/sparql-update' } })
+  expect(answer.ok(), await answer.text()).toBe(true)
+}
+const graphOf = (lines, profile, owner, hour) => lines.map((line) => /<(cgmes:model:[^>]+)> \.$/.exec(line)[1]).find((graph) => graph.startsWith(`cgmes:model:${profile}:`) && graph.includes(owner) && graph.endsWith(timeOf(hour).replace(/[-:]/g, '')))
+const CIM = 'http://iec.ch/TC57/CIM100#'
+
+// [utest->dsn~ui-study-deletion~1]
+test('a deletion with data of two authorities, and an undo that brings back a complete graph', async ({ page, browserName }) => {
+  test.skip(!await isLocal(page), 'This test needs a system without a login.')
+  test.setTimeout(120_000)
+  const { problems, button, picture, statements, of, branch, open } = start(page)
+  const source = `deletion-owners-${browserName}-${Date.now()}`
+  const study = await prepare(page, source, 2, [['south.xml', south(1)]])
+  const before = await statements(study)
+  const models = async (at) => (await (await page.request.get(`/${study}/models?${new URLSearchParams({ branch: at })}`)).json()).map(({ data: { data: name, mas, scenarioTime, uses } }) => [name, mas, scenarioTime, uses.map((use) => use.data)]).sort()
+  const known = await models('main')
+  await open(study, 0)
+  await expect(page.getByText('It also deletes 3 values of SSH of example.org/north, SSH of example.org/south at 1 other time of the study.')).toBeVisible()
+  await picture('owners')
+  await button('Delete').click()
+  await expect(page.getByRole('heading', { name: 'Your changes', level: 1 })).toBeVisible()
+  expect(of(await statements(study, branch()), LOAD)).toEqual([])
+  // The graph of the second authority is empty now. Thus the service also deleted its time and its links.
+  expect(await models(branch())).toHaveLength(known.length - 1)
+  await button('Undo all 4 changes of Load A').click()
+  await expect(page.getByText('There are no changes.')).toBeVisible()
+  expect(await statements(study, branch())).toEqual(before)
+  expect(await models(branch())).toEqual(known)
+  expect(problems).toEqual([])
+  for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)
+})
+
+// [utest->dsn~ui-study-deletion~1]
+test('new values of a deleted object in the target branch', async ({ page, browserName }) => {
+  test.skip(!await isLocal(page), 'This test needs a system without a login.')
+  test.setTimeout(180_000)
+  const { problems, button, picture, statements, of, open } = start(page)
+  const source = `deletion-new-${browserName}-${Date.now()}`
+  const study = await prepare(page, source, 3)
+  const before = await statements(study)
+  const last = graphOf(before, 'SSH', 'north', 2)
+  // At the last time, the object does not exist at first.
+  await changeMain(page, study, `DELETE WHERE { GRAPH <${last}> { <urn:uuid:${LOAD}> ?p ?v } }`)
+  const add = () => changeMain(page, study, `INSERT DATA { GRAPH <${last}> { <urn:uuid:${LOAD}> a <${CIM}EnergyConsumer> ; <${CIM}EnergyConsumer.p> 7.5 } }`)
+  const text = 'A deleted object still has 1 value of SSH at 1 time of the study.'
+
+  await test.step('stay only if the user wants this', async () => {
+    await open(study, 0)
+    await expect(page.getByText('It also deletes 2 values of SSH at 1 other time of the study.')).toBeVisible()
+    await button('Delete').click()
+    await expect(page.getByRole('heading', { name: 'Your changes', level: 1 })).toBeVisible()
+    await add()
+    await button('Save').click()
+    await expect(page.getByText(text)).toBeVisible()
+    await picture('new-values')
+    expect(of(await statements(study), LOAD).length).toBeGreaterThan(2)
+    await button('Cancel').click()
+    await expect(page.getByText(text)).toHaveCount(0)
+    await button('Save').click()
+    await button('Delete these values too').click()
+    await expect(page.getByText('You made these changes in 3 steps.')).toBeVisible()
+    await button('Save').click()
+    await expect(page).toHaveURL(/view=commit/)
+    expect(of(await statements(study), LOAD)).toEqual([])
+    expect(of(await statements(study), OTHER)).toEqual(of(before, OTHER))
+  })
+  await test.step('are visible in a review', async () => {
+    await changeMain(page, study, `DELETE WHERE { GRAPH <${last}> { <urn:uuid:${OTHER}> ?p ?v } }`)
+    const answer = await page.request.post(`/${study}/version/branches`, { data: { name: 'close-b', from: 'main' } })
+    expect(answer.ok(), await answer.text()).toBe(true)
+    const wanted = before.filter((line) => line.startsWith(`<urn:uuid:${OTHER}>`))
+    const graphs = [...new Set(wanted.map((line) => /<(cgmes:model:[^>]+)> \.$/.exec(line)[1]))].filter((graph) => graph !== last)
+    const remove = await page.request.post(`/${study}/update?branch=close-b`, { data: graphs.map((graph) => `DELETE WHERE { GRAPH <${graph}> { <urn:uuid:${OTHER}> ?p ?v } }`).join(' ;'), headers: { 'Content-Type': 'application/sparql-update' } })
+    expect(remove.ok(), await remove.text()).toBe(true)
+    const url = `/?${new URLSearchParams({ dataset: study, view: 'review', at: 'branch=close-b' })}`
+    await page.goto(url)
+    await expect(page.getByRole('heading', { name: 'Changed objects' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Values without an object' })).toHaveCount(0)
+    await changeMain(page, study, `INSERT DATA { GRAPH <${last}> { <urn:uuid:${OTHER}> a <${CIM}EnergyConsumer> ; <${CIM}EnergyConsumer.p> 8.5 } }`)
+    await page.goto(url)
+    await expect(page.getByText(text)).toBeVisible()
+    await picture('review')
+    await button('Delete these values too').click()
+    await expect(page.getByRole('heading', { name: 'Values without an object' })).toHaveCount(0)
+    await button('Merge into main without a review').click()
+    await expect(page).toHaveURL(/view=commit/)
+    expect(of(await statements(study), OTHER)).toEqual([])
+  })
+  expect(problems).toEqual([])
+  for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)
+})
+
+// [utest->dsn~ui-conflicts~2]
+test('a conflict with a deletion at all times', async ({ page, browserName }) => {
+  test.skip(!await isLocal(page), 'This test needs a system without a login.')
+  test.setTimeout(180_000)
+  const { problems, button, picture, statements, of, open } = start(page)
+  const source = `deletion-conflict-${browserName}-${Date.now()}`
+  const study = await prepare(page, source, 4)
+  const before = await statements(study)
+  const change = (hour, value) => changeMain(page, study, `DELETE { GRAPH ?g { ?s ?p ?old } } INSERT { GRAPH ?g { ?s ?p ${value} } } WHERE { VALUES (?g ?s ?p) { (<${graphOf(before, 'SSH', 'north', hour)}> <urn:uuid:${LOAD}> <${CIM}EnergyConsumer.p>) } GRAPH ?g { ?s ?p ?old } }`)
+  const conflict = async () => {
+    await open(study, 0)
+    await button('Delete').click()
+    await expect(page.getByRole('heading', { name: 'Your changes', level: 1 })).toBeVisible()
+  }
+  await test.step('is one question, and the kept object is complete', async () => {
+    await conflict()
+    await change(1, 71.5)
+    await change(3, 73.5)
+    const now = await statements(study)
+    await button('Save').click()
+    await expect(page.getByRole('heading', { name: 'Conflicts' })).toBeVisible()
+    await expect(page.getByText('in 5 graphs')).toBeVisible()
+    await expect(page.getByText('You deleted this object. The other side changed it.')).toHaveCount(1)
+    await picture('conflict')
+    await page.getByText('Keep the object with the other changes').click()
+    await button('Use the selected values').click()
+    await expect(page.getByText('There are no changes.')).toBeVisible()
+    const branch = new URL(page.url()).searchParams.get('at').replace('branch=', '')
+    expect(await statements(study, branch)).toEqual(now)
+  })
+  await test.step('deletes everything if the user decides so', async () => {
+    await conflict()
+    await change(2, 72.5)
+    await button('Save').click()
+    await page.getByText('Delete the object', { exact: true }).click()
+    await button('Use the selected values').click()
+    await expect(page.getByRole('heading', { name: 'Conflicts' })).toHaveCount(0)
+    await button('Save').click()
+    await expect(page).toHaveURL(/view=commit/)
+    expect(of(await statements(study), LOAD)).toEqual([])
+    expect(of(await statements(study), OTHER)).toEqual(of(before, OTHER))
   })
   expect(problems).toEqual([])
   for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)

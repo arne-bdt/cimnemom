@@ -1,8 +1,9 @@
 <script>
   import { Button, InlineLoading, RadioButton, RadioButtonGroup } from 'carbon-components-svelte'
   import { mayChange } from '../lib/access.js'
-  import { changesSince, describeChanges, merge, possibleGaps, readVisible, sendChanges } from '../lib/changes.js'
+  import { changesSince, describeChanges, informationRule, merge, possibleGaps, readVisible, sendChanges } from '../lib/changes.js'
   import { questions, readConflicts, resolution } from '../lib/conflict.js'
+  import { deleteRests, deletionProblem, readRests } from '../lib/deletion.js'
   import { inverse } from '../lib/edit.js'
   import * as model from '../lib/model.js'
   import { localName } from '@cimnemom/cim'
@@ -19,6 +20,7 @@
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
+  import Rests from '../parts/Rests.svelte'
   import SaveInto from '../parts/SaveInto.svelte'
   import Table from '../parts/Table.svelte'
   import Term from '../parts/Term.svelte'
@@ -37,6 +39,8 @@
   const run = (text, action) => task.run(text, action)
   let conflicts = $state.raw(null)
   let answers = $state({})
+  /** Values of deleted objects that would stay after saving, and the name of the new branch that the user entered */
+  let rests = $state.raw(null)
   let isDiscarding = $state(false)
   const others = $derived(readEdits().filter((edit) => edit.dataset === data.dataset && edit.branch !== branch))
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
@@ -47,12 +51,12 @@
     const [now, wanted, name] = [data, model.readSelection(kept), branch]
     return async (signal) => {
       if (!isEdit(wanted)) return { isEdit: false }
-      const [{ changes, others, commit, common }, context, steps] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal), readSteps(now.base, name, wanted.into, signal)])
+      const [{ changes, others, information, commit, common }, context, steps] = await Promise.all([changesSince(now.base, name, wanted.into, signal), openContext(now, wanted, signal), readSteps(now.base, name, wanted.into, signal)])
       const result = await describeChanges(now, changes, { before: common, after: commit }, signal)
       if (!result) return { isEdit: true, commit, steps, others, common, isTooMuch: true }
       // A deleted object can have links from other objects, and a new link can have an incorrect target. The context already contains the changes.
       const { targets, hasMore } = possibleGaps(result.objects, changes)
-      return { isEdit: true, commit, common, steps, changes, others, result, gaps: targets.length ? await readBrokenLinks(context, targets) : NO_GAPS, hasMore }
+      return { isEdit: true, commit, common, steps, changes, others, information, result, gaps: targets.length ? await readBrokenLinks(context, targets) : NO_GAPS, hasMore }
     }
   })
 
@@ -60,16 +64,20 @@
 
   /** An object can have changes in more than one profile. All of them disappear together. */
   const undo = (object, content) => run('Undo', async () => {
-    const own = content.changes.filter((change) => change.subject === object.iri)
-    await sendChanges(data.base, branch, inverse(own), { ...options(), message: `Undo the changes of ${nameOfObject(object)}`, expected: content.commit })
+    const own = inverse(content.changes.filter((change) => change.subject === object.iri))
+    await sendChanges(data.base, branch, own, { ...options(), message: `Undo the changes of ${nameOfObject(object)}`, expected: content.commit, rule: informationRule(own, content.information) })
     reload()
   })
   const discard = () => run('Discard', async () => {
     await discardEdit(selection.dataset, branch)
     navigate({ ...model.NO_DETAILS, view: 'start', at: `branch=${selection.into}`, into: '' })
   })
-  const save = (newBranch) => run('Save', async () => {
+  /** @param isKeeping the user wants to keep the values of deleted objects */
+  const save = (newBranch, isKeeping = false) => run('Save', async () => {
     if (!data.session.login) writeAuthor(author)
+    rests = null
+    const found = isKeeping ? null : await readRests(data, { branch, into: selection.into })
+    if (found?.graphs.length) { rests = { ...found, newBranch }; return }
     // The value must stay the same until the end, also if the server rejects the direct change.
     const isSameBranch = isDirect
     const into = isSameBranch ? selection.into : newBranch
@@ -87,28 +95,44 @@
       reload()
     } catch (error) {
       if (error.code !== 'merge_conflict') throw error
-      const [mine, theirs] = await Promise.all([changesSince(data.base, branch, selection.into), changesSince(data.base, selection.into, branch)])
-      if (!mine.changes || !theirs.changes) throw error
-      const found = readConflicts(error.conflicts, mine.changes, theirs.changes)
-      const own = found.objects.flatMap((object) => [...object.mine, ...object.theirs])
-      const described = await describeChanges(data, own, { before: mine.common, after: mine.commit })
-      if (!described) throw error
-      conflicts = { ...found, commit: mine.commit, names: new Map([...described.names, ...await readVisible(described, own.map(({ value }) => value), described.objects)]) }
-      answers = {}
+      await showConflicts(error)
     }
+  })
+  async function showConflicts(error) {
+    const [mine, theirs] = await Promise.all([changesSince(data.base, branch, selection.into), changesSince(data.base, selection.into, branch)])
+    if (!mine.changes || !theirs.changes) throw error
+    const found = readConflicts(error.conflicts, mine.changes, theirs.changes)
+    const own = found.objects.flatMap((object) => [...object.mine, ...object.theirs])
+    const described = await describeChanges(data, own, { before: mine.common, after: mine.commit })
+    if (!described) throw error
+    conflicts = { ...found, commit: mine.commit, information: { mine: mine.information, theirs: theirs.information }, names: new Map([...described.names, ...await readVisible(described, own.map(({ value }) => value), described.objects)]) }
+    answers = {}
+  }
+  // [impl->dsn~ui-study-deletion~1]
+  const removeRests = () => run('Delete the values', async () => {
+    const wanted = rests
+    rests = null
+    try {
+      await deleteRests(data.base, { branch, into: selection.into }, wanted, { author: author.trim() })
+    } catch (error) {
+      if (error.code !== 'merge_conflict') throw deletionProblem(error, data.entries)
+      await showConflicts(error)
+      return
+    }
+    reload()
   })
   const solve = () => run('Combine the changes', async () => {
     const { first, second } = resolution(conflicts.objects, answers)
-    await sendChanges(data.base, branch, first, { ...options(), message: 'Use the values of the other side', expected: conflicts.commit })
+    await sendChanges(data.base, branch, first, { ...options(), message: 'Use the values of the other side', expected: conflicts.commit, rule: informationRule(first, conflicts.information.mine) })
     try {
       await merge(data.base, branch, selection.into, options())
     } catch (error) {
       // The branch changed again. No change of the user must disappear.
-      await sendChanges(data.base, branch, inverse(first), { ...options(), message: 'Use the values of the user again' })
+      await sendChanges(data.base, branch, inverse(first), { ...options(), message: 'Use the values of the user again', rule: informationRule(inverse(first), conflicts.information.theirs) })
       conflicts = null
       throw error.code === 'merge_conflict' ? new Error('The branch changed again. Save again to see the new conflicts.') : error
     }
-    await sendChanges(data.base, branch, second, { ...options(), message: 'Use the selected values' })
+    await sendChanges(data.base, branch, second, { ...options(), message: 'Use the selected values', rule: informationRule(second, conflicts.information.theirs) })
     conflicts = null
     reload()
   })
@@ -130,12 +154,13 @@
   <ul>{#each others as edit (edit.branch)}<li><a href={link({ at: `branch=${edit.branch}`, into: edit.into })}>Changes for the branch {edit.into}</a></li>{/each}</ul>
 {/if}
 
+{#if rests}<Rests into={selection.into} {rests} isBusy={Boolean(task.text)} ondelete={removeRests} onkeep={() => save(rests.newBranch, true)} oncancel={() => { rests = null }} />{/if}
 {#if conflicts}
   <section class="problem">
     <h2>Conflicts</h2>
     <p>The branch {selection.into} changed after you started, and it contains different values for the same data. The server saved nothing. Select the correct values.</p>
     {#each conflicts.objects as object (object.key)}
-      <h3>{nameOf(object)} <span class="quiet"><code>{object.graph}</code></span></h3>
+      <h3>{nameOf(object)} <span class="quiet">{#if object.graphs.length > 1}in {object.graphs.length} graphs{:else}<code>{object.graph}</code>{/if}</span></h3>
       {#if object.deletedBy}
         <RadioButtonGroup legendText={object.deletedBy === 'mine' ? 'You deleted this object. The other side changed it.' : 'You changed this object. The other side deleted it.'} bind:selected={answers[object.key]}>
           <RadioButton labelText={object.deletedBy === 'mine' ? 'Delete the object' : 'Keep the object with your changes'} value="mine" />
@@ -180,7 +205,7 @@
       <Reports {selection} {data} commit={content.commit} isShort />
       {#if content.others?.length}<p>You {content.result?.objects.length ? 'also ' : ''}changed: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
       {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{/if}
-      {#if !conflicts && (content.isTooMuch || content.result.objects.length || content.others.length)}
+      {#if !conflicts && !rests && (content.isTooMuch || content.result.objects.length || content.others.length)}
         <SaveInto {data} branch={selection.into} name={`the branch ${selection.into}`} {isDirect} isBusy={Boolean(task.text)} bind:author bind:message placeholder="What did you change, and why?" onsave={save} />
       {/if}
       {#if isDiscarding}

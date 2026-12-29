@@ -5,7 +5,7 @@ import { namesQuery, readObjects, readTargets, targetsQuery, LINK_LIMIT } from '
 import { changedObjects, readPatch } from './patch.js'
 import { placeOf } from './places.js'
 import { inParallel } from './tasks.js'
-import { updateOf } from './edit.js'
+import { literalOf, updateOf } from './edit.js'
 
 /** What the pages with changes read from the service. */
 
@@ -171,15 +171,16 @@ export async function countChanges(base, { branch, into }, signal) {
 }
 
 export const isModel = ({ graph }) => /^cgmes:(model|boundary|common):/.test(graph)
+const isInformation = ({ graph }) => /^cgmes:\w+-info:/.test(graph)
 /** Shapes and schemas are not objects of a model. The user must see all the same that they changed. */
-export const otherGraphs = (changes) => [...new Set(changes.filter((change) => !isModel(change) && !/^cgmes:\w+-info:/.test(change.graph)).map(({ graph }) => graph))].sort()
+export const otherGraphs = (changes) => [...new Set(changes.filter((change) => !isModel(change) && !isInformation(change)).map(({ graph }) => graph))].sort()
 
 /** @param version the parameters of the version, for example a tag */
 export async function changesOf(base, version, since, signal) {
   const { text, commit, common } = await readPatchSince(`${base}/version/changes?${new URLSearchParams([...version, ['since', since]])}`, signal)
-  if (text === null) return { changes: null, others: [], commit, common }
+  if (text === null) return { changes: null, others: [], information: [], commit, common }
   const all = readPatch(text)
-  return { changes: all.filter(isModel), others: otherGraphs(all), commit, common }
+  return { changes: all.filter(isModel), others: otherGraphs(all), information: all.filter(isInformation), commit, common }
 }
 
 /** Links to objects that do not exist. */
@@ -207,6 +208,22 @@ export function possibleGaps(objects, changes) {
  */
 export const sendChanges = (base, branch, changes, { rule = '', ...options } = {}) => changes.length || rule
   ? change(`${base}/update?${new URLSearchParams({ branch })}`, { body: [updateOf(changes), rule].filter(Boolean).join(' ;\n'), type: 'application/sparql-update', ...options }) : null
+
+/** Only a blank node has a name without a scheme. */
+const termOf = (value) => /^[a-z][a-z0-9+.-]*:/i.test(value) ? iri(value) : `_:${value}`
+// [impl->dsn~ui-study-deletion~1]
+/**
+ * If the last object of a graph disappears, the service also deletes the information about this data, for example its time.
+ * An update that brings back objects of such a graph must also bring back this information. Otherwise, the service rejects it.
+ * @param changes     the statements that the update adds and deletes
+ * @param information the changes of the information that the update must cancel
+ */
+export function informationRule(changes, information) {
+  const wanted = new Set(changes.filter(({ isAdded }) => isAdded).map(({ graph }) => graph.replace(/^(cgmes:\w+):/, '$1-info:')))
+  const lost = [...Map.groupBy(information, ({ graph }) => graph)].filter(([graph, list]) => wanted.has(graph) && list.every(({ isAdded }) => !isAdded))
+  return !lost.length ? '' : `INSERT DATA {\n${lost.map(([graph, list]) => `  GRAPH ${iri(graph)} {\n${list.map(({ subject, property, value }) =>
+    `    ${termOf(subject)} ${iri(property)} ${value.type === 'bnode' ? termOf(value.value) : value.type === 'uri' ? iri(value.value) : literalOf(value)} .\n`).join('')}  }\n`).join('')}}`
+}
 
 export const merge = (base, into, from, options = {}) =>
   change(`${base}/version/merge`, { body: JSON.stringify({ into, from }), type: 'application/json', ...options })

@@ -82,12 +82,31 @@ The [content of the dataset](scenarios.md#mark-for-official-data) tells if it is
 **Links:** links of other objects to the deleted object stay. The page tells their number at the selected time only.
 
 1. After "Delete the object …", the page reads the number of the values in each graph. The queries use the commit of the context. One query contains 100 graphs and 1,000 objects at most.
-2. The question contains the number of the values and of the other times. An example is "It also deletes 334 values of SSH at 167 other times of the study." The class of the object is not a value. If there are none, the page tells this also.
+2. The question contains the number of the values and of the other times. An example is "It also deletes 334 values of SSH at 167 other times of the study." The class of the object is not a value. If there are none, the page tells this also. If the data belongs to more than one authority, the text names the authority of each profile. Two authorities can use the same identifier.
 3. "Delete" sends one SPARQL update. The first part contains the exact statements of the context. The second part is a rule for the objects and the graphs of step 1. For thousands of objects and a week, the exact statements would be too many. The header `If-Match` contains the commit of step 1. Thus the rule deletes exactly the counted values, and the service makes one commit.
 
 The [table of the changes](web-interface-history.md#table-of-the-changes) starts with a line about deleted objects, if they were in more than one graph. An example is "1 object is deleted, with 336 values at 168 times and 2 values for all times." The table contains one row for each graph. "Undo" next to the object takes back all of them. If there are [too many changes](web-interface-history.md#limits-of-the-table), the page shows the message of each commit in place of the table. Thus the message of a deletion also contains the number of the values and of the other times.
 
 The preview of a CSV file shows the same sentence as the form. Its table contains only the changes at the selected time.
+
+**Last object of a graph:** if a deletion empties a graph, the service also [deletes the information](contexts.md#update-of-the-revision) about this data, for example its time. "Undo" on the page with the changes brings back this information together with the object. Otherwise, the service rejects the undo.
+
+**Values after a merge:** the target branch can get new values of a deleted object after the start of the edit. An example is an import of one more time. If the deletion did not change this object in this graph, the merge has [no conflict](versions.md#three-way-merge). Then the study would contain values without their object. Thus the page searches for them before "Save", and the page "Review" shows them also:
+
+- It compares the numbers of the objects in each graph at the two versions and at their common commit. It also examines the opposite case: somebody deleted the object in the target branch, and the user added values.
+- An object that an import moved to a different graph is not deleted. The page examines only the authorities whose data the deletion changed.
+- "Delete these values too" merges the target branch into the branch of the user, and then sends the rule for these graphs. If the first step has a conflict, the user solves it first.
+- The user can also save and keep the values.
+- If there are too many changes for the browser, the page reads only the deleted objects of the data for all times. If no such data exists, it finds nothing.
+
+**Speed:** the measurement used 168 times with 5,000 loads each, thus 3.4 million statements. All services were on one computer.
+
+| Step | 1 object | 5,000 objects |
+|---|---|---|
+| Read the numbers | 0.5 s | 2.7 s |
+| Delete | 1.8 s | 19 s |
+| Save, with the search for new values in a changed target branch | Not measured | 16 s |
+| Undo of the saved commit, after the preview | Not measured | 5 s |
 
 **Permissions:** the service examines [each object in each graph](login.md#permissions-for-graphs), and rejects the complete update if one permission is absent. The page then names the authority, the profile and the time of this data. The [list of the models](contexts.md#interface-for-contexts) contains no data that the user cannot read. Thus such values stay, and no text tells about them. For an [internal profile](login.md#internal-profiles) that the user cannot change, the page gives the reason before the deletion.
 
@@ -116,13 +135,13 @@ Covers:
 Needs: impl, utest
 
 ### Solution of Conflicts
-`dsn~ui-conflicts~1`
+`dsn~ui-conflicts~2`
 
 Status: approved
 
-The page asks for one side for each property with a conflict. If one side deleted an object, it asks for the complete object. After that, the page does these steps in the temporary branch:
+The page asks for one side for each property with a conflict. If one side deleted an object, it asks one time for the complete object. The answer applies to all graphs in which this side deleted the object, also to graphs without a conflict. Otherwise, "Keep the object" could keep the values of one time without the object. After that, the page does these steps in the temporary branch:
 
-1. It gives the objects with conflicts the content of the other side. Thus the merge has no conflict.
+1. It gives the objects with conflicts, in these graphs, the content of the other side. Thus the merge has no conflict.
 2. It merges the branch of the user into the temporary branch.
 3. It brings back the changes of the user, but not for the properties with the other side as the answer.
 

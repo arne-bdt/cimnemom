@@ -267,11 +267,12 @@ function shortNames() {
   return { short, prologue: () => [...prefixes].map(([namespace, prefix]) => `PREFIX ${prefix}: ${iri(namespace)}\n`).join('') }
 }
 
+/** A literal in SPARQL */
+export const literalOf = (value, datatype = iri) => `${text(value.value)}${value['xml:lang'] ? `@${value['xml:lang']}` : value.datatype ? `^^${datatype(value.datatype)}` : ''}`
 /** A SPARQL update for the changes. The statements of one object are together. */
 export function updateOf(changes) {
   const { short, prologue } = shortNames()
-  const term = (value) => value.type === 'uri' ? iri(value.value) : value.type === 'bnode' ? null
-    : `${text(value.value)}${value['xml:lang'] ? `@${value['xml:lang']}` : value.datatype ? `^^${short(value.datatype)}` : ''}`
+  const term = (value) => value.type === 'uri' ? iri(value.value) : value.type === 'bnode' ? null : literalOf(value, short)
   const block = (isAdded) => {
     const graphs = new Map()
     for (const change of changes) {

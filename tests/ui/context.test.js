@@ -95,7 +95,7 @@ describe('the names of many objects', () => {
     problem = '/sparql'
     await expect(readNames(context, [id(1)])).rejects.toThrow('has a problem')
   })
-  // [utest->dsn~ui-csv~4]
+  // [utest->dsn~ui-csv~5]
   it('can belong to more than one object', async () => {
     const found = await readNamed(await openContext(make(), selection), ['North 1', 'Old north', 'nobody'])
     expect([...found].map(([name, objects]) => [name, objects.length]).sort()).toEqual([['North 1', 2], ['Old north', 1]])

@@ -107,7 +107,9 @@ export const linesOf = (objects, places, mode) => partsOf(countsOf(objects), (gr
  */
 export function deletedText(objects, places) {
   const isDeleted = ({ state }) => state === 'deleted'
-  const gone = new Set(objects.filter((object) => isDeleted(object) && profileOf(object.home) === profileOf(object.graph)).map(({ iri }) => iri))
+  // An import can move an object to a different graph. The object then still exists.
+  const present = new Set(objects.filter(({ state }) => state === 'new').map(({ iri }) => iri))
+  const gone = new Set(objects.filter((object) => isDeleted(object) && !present.has(object.iri) && profileOf(object.home) === profileOf(object.graph)).map(({ iri }) => iri))
   const own = objects.filter((object) => isDeleted(object) && gone.has(object.iri))
   const graphs = [...new Set(own.map(({ graph }) => graph))]
   if (graphs.length < 2) return ''

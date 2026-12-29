@@ -2,6 +2,7 @@
   import { Button, InlineLoading, TextArea, TextInput } from 'carbon-components-svelte'
   import { may, mayMerge } from '../lib/access.js'
   import { changesSince, describeChanges, merge } from '../lib/changes.js'
+  import { deleteRests, deletionProblem, readRests } from '../lib/deletion.js'
   import * as model from '../lib/model.js'
   import { MAX_TITLE, addStep, propose, readChangeSet, readChangeSets, titleFrom } from '../lib/reviews.js'
   import { otherText } from '../lib/places.js'
@@ -15,6 +16,7 @@
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
+  import Rests from '../parts/Rests.svelte'
   import TooMany from '../parts/TooMany.svelte'
   /** All changes of one branch before they go into the branch main, and the change sets of all branches. */
   // The tags of the design item are in the files session.js and reviews.js.
@@ -32,9 +34,9 @@
     const [now, name] = [data, branch]
     return async (signal) => {
       if (!name || name === INTO) return { sets: await readChangeSets(now.base, signal) }
-      const [{ changes, others, commit, common }, set, projects, commits] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal), readProjects(now.base, { branch: name }, signal), readSteps(now.base, name, INTO, signal)])
+      const [{ changes, others, commit, common }, set, projects, commits, rests] = await Promise.all([changesSince(now.base, name, INTO, signal), readChangeSet(now.base, name, INTO, signal), readProjects(now.base, { branch: name }, signal), readSteps(now.base, name, INTO, signal), readRests(now, { branch: name, into: INTO }, signal)])
       const result = await describeChanges(now, changes, { before: common, after: commit }, signal)
-      return { commit, common, others, set, project: projects[0]?.project, result, commits }
+      return { commit, common, others, set, project: projects[0]?.project, result, commits, rests }
     }
   })
   const without = (sets) => [...names].filter((name) => name !== INTO && !sets.some((set) => set.branch === name && !set.closed))
@@ -67,6 +69,8 @@
     enteredTitle = null
     comment = ''
   })
+  // [impl->dsn~ui-study-deletion~1]
+  const removeRests = (content) => run(() => deleteRests(data.base, { branch, into: INTO }, content.rests, { author: readAuthor() }).catch((error) => { throw deletionProblem(error, data.entries) }))
   const mergeDirectly = (title) => run(async () => {
     const { commit } = await merge(data.base, INTO, branch, { author: readAuthor(), message: title.trim() || `Merge the branch ${branch}` })
     showCommit(commit.id)
@@ -95,6 +99,7 @@
       <p>These are the changes of the branch <strong>{branch}</strong> that the branch {INTO} does not contain.</p>
       <Gates {selection} {data} />
       <Reports {selection} {data} commit={content.commit} isShort />
+      {#if content.rests.graphs.length}<Rests into={INTO} rests={content.rests} {isBusy} canDelete={may('EDIT')} ondelete={() => removeRests(content)} />{/if}
       {#if isEmpty(content)}
         <p role="status">There are no changes.</p>
       {:else}

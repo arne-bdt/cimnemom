@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import java.io.ByteArrayInputStream;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,10 +12,12 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -167,5 +171,79 @@ class StudyDeletionTest extends PermissionTestBase {
         var start = head();
         json(update(BOSS, "main", insert(graph("SSH", 1), UUID.randomUUID().toString())));
         assertProblem(delete(BOSS, 2, start), 412, "precondition_failed");
+    }
+
+    /** The working data without the results */
+    private List<String> inputs() throws Exception {
+        return statements(BOSS).stream().filter(line -> line.contains("<cgmes:model:EQ:") || line.contains("<cgmes:model:SSH:")).toList();
+    }
+
+    // [utest->dsn~ui-study-deletion~1]
+    @ParameterizedTest
+    @ValueSource(strings = {"", "?difference=true", "?difference=true&from=first"})
+    void anExportAfterTheDeletionContainsNoRestOfTheObject(String form) throws Exception {
+        grantAll(null, null);
+        study(4);
+        // The object does not exist at one of the times. The deletion also accepts this.
+        json(update(BOSS, "main", "DELETE WHERE { GRAPH <" + graph("SSH", 2) + "> { <" + BREAKER + "> ?p ?v } }"));
+        json(delete(BOSS, 4, head()));
+        var expected = inputs();
+        assertThat(expected).isNotEmpty().noneMatch(line -> line.contains(BREAKER));
+
+        var archive = client.send(request("GET", "/" + dataset + "/scenario/cimxml" + form, new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(archive.statusCode()).isEqualTo(200);
+        try (var zip = new ZipInputStream(new ByteArrayInputStream(archive.body()))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                assertThat(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).as(entry.getName()).doesNotContain(BREAKER.substring("urn:uuid:".length()));
+            }
+        }
+        dataset = "copy-" + UUID.randomUUID();
+        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+        token = BOSS;
+        var loaded = load(archive.body(), "application/zip");
+        assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
+        assertThat(inputs()).isEqualTo(expected);
+    }
+
+    /** A study has no protected branch. But each user who saves the deletion needs the permission for all of its data. */
+    // [utest->dsn~ui-study-deletion~1]
+    @Test
+    void aMergeOfTheDeletionNeedsThePermissionForEachProfile() throws Exception {
+        grantAll("SSH", "[\"READ\",\"UPDATE\",\"CREATE\"]");
+        study(3);
+        var before = statements(BOSS);
+        assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", "{\"name\":\"close\",\"from\":\"main\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        json(as(BOSS, "POST", "/" + dataset + "/update?branch=close", deletion(3), "Content-Type", "application/sparql-update"));
+        assertDenied(merge(MANAGER, "close", "main"));
+        assertThat(statements(BOSS)).isEqualTo(before);
+        json(merge(BOSS, "close", "main"));
+        assertThat(inputs()).isNotEmpty().noneMatch(line -> line.contains(BREAKER));
+    }
+
+    /** The web interface asks the user about both cases, because the result must not contain values without their object. */
+    // [utest->dsn~ui-study-deletion~1]
+    @Test
+    void aMergeFindsAChangeAtADifferentTimeButNotANewObjectThere() throws Exception {
+        grantAll(null, null);
+        study(3);
+        json(update(BOSS, "main", "DELETE WHERE { GRAPH <" + graph("SSH", 2) + "> { <" + BREAKER + "> ?p ?v } }"));
+        assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", "{\"name\":\"close\",\"from\":\"main\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        json(as(BOSS, "POST", "/" + dataset + "/update?branch=close", deletion(3), "Content-Type", "application/sparql-update"));
+        json(update(BOSS, "main", "INSERT DATA { GRAPH <" + graph("SSH", 1) + "> { <" + BREAKER + "> <urn:p> 1 } }"));
+        var response = merge(BOSS, "close", "main");
+        assertProblem(response, 409, "merge_conflict");
+        assertThat(conflicts(response)).allMatch(graph -> graph.equals(graph("SSH", 1)));
+
+        json(update(BOSS, "main", "DELETE DATA { GRAPH <" + graph("SSH", 1) + "> { <" + BREAKER + "> <urn:p> 1 } }"));
+        json(update(BOSS, "main", "INSERT DATA { GRAPH <" + graph("SSH", 2) + "> { <" + BREAKER + "> <urn:p> 1 } }"));
+        json(merge(BOSS, "close", "main"));
+        assertThat(inputs().stream().filter(line -> line.contains(BREAKER))).singleElement().asString().contains(graph("SSH", 2));
+    }
+
+    /** The names of the graphs with a conflict */
+    private static List<String> conflicts(HttpResponse<String> response) {
+        var names = JsonMapper.shared().readTree(response.body()).get("conflicts").findValuesAsString("graph");
+        assertThat(names).isNotEmpty();
+        return names;
     }
 }

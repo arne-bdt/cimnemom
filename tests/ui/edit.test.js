@@ -103,7 +103,7 @@ describe('the changes of a form', () => {
   })
 })
 
-// [utest->dsn~ui-conflicts~1]
+// [utest->dsn~ui-conflicts~2]
 describe('a conflict', () => {
   const make = (kind, property, value) => ({ isAdded: kind === 'A', graph: EQ, subject: 'urn:b', property: property === 'type' ? TYPE : CIM + property, value: literal(value) })
   const apply = (state, changes) => {
@@ -144,6 +144,25 @@ describe('a conflict', () => {
     expect(solve(deleted, theirs, conflicts, 'theirs')).toEqual(['name=theirs', 'r=1', 'type=T', 'x=3'])
     expect(solve(mine, deleted, conflicts, 'theirs')).toEqual([])
     expect(solve(mine, deleted, conflicts, 'mine')).toEqual(['name=mine', 'r=2', 'type=T', 'x=1'])
+  })
+  it('with an object that one side deleted in more than one graph is one question for all of them', () => {
+    const at = (graph, list) => list.map((change) => ({ ...change, graph }))
+    const deleted = [make('D', 'type', 'T'), make('D', 'p', '1')]
+    const own = [...at(EQ, [make('D', 'type', 'T'), make('D', 'name', 'old')]), ...at(SSH, deleted), ...at(`${SSH}2`, deleted), ...at(EQ, [{ ...make('A', 'name', 'x'), subject: 'urn:c' }])]
+    const other = [...at(`${SSH}2`, [make('D', 'p', '1'), make('A', 'p', '2')]), ...at('cgmes:model:SVX:north:x', [make('A', 'q', '3')])]
+    const conflicts = [{ graph: `${SSH}2`, subject: 'urn:b', predicate: `${CIM}p` }]
+    const { objects } = readConflicts(conflicts, own, other)
+    expect(objects).toMatchObject([{ graph: `${SSH}2`, graphs: [EQ, SSH, `${SSH}2`], deletedBy: 'mine' }])
+    const [key] = questions(objects)
+    const { first, second } = resolution(objects, { [key]: 'theirs' })
+    // The object comes back in all graphs, and not only in the graph with the conflict.
+    expect(short(first).toSorted()).toEqual(['A EQ type T', 'A EQ name old', 'A SSH type T', 'A SSH p 1', 'A SSH type T', 'A SSH p 2'].toSorted())
+    expect(second).toEqual([])
+    expect(short(resolution(objects, { [key]: 'mine' }).second).toSorted()).toEqual(short(first).map((text) => text.replace('A', 'D')).toSorted())
+    // The other direction has the same rule.
+    const [mirror] = readConflicts(conflicts, other, own).objects
+    expect(mirror).toMatchObject({ graphs: [EQ, SSH, `${SSH}2`], deletedBy: 'theirs' })
+    expect(short(resolution([mirror], { [mirror.key]: 'mine' }).second)).toEqual(expect.arrayContaining(['A EQ name old', 'A SSH p 2']))
   })
   it('in the information of a model has no question', () => {
     expect(readConflicts([{ graph: 'cgmes:model-info:EQ:north:x', subject: null, predicate: null }], [], [])).toEqual({ objects: [], others: ['cgmes:model-info:EQ:north:x'] })
