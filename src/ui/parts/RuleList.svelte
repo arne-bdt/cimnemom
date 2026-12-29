@@ -15,10 +15,11 @@
    * @param before   the severities without these changes
    * @param canEdit  without it, the page shows the same table and no fields
    * @param onchange gets the new list of own severities
+   * @param filter   the filter of the user. The parent keeps it, because this part is made again after saving
+   * @param onfilter gets the new filter
    */
-  let { rule, before, base, at, canEdit, onchange } = $props()
+  let { rule, before, base, at, canEdit, onchange, filter, onfilter } = $props()
   const SIZE = 50
-  let filter = $state.raw(rulelist.NO_RULE_FILTER)
   let page = $state(0)
   let chosen = $state.raw(new Set())
   let severity = $state('WARNING')
@@ -27,7 +28,7 @@
   const load = $derived.by(() => { const [path, version] = [base, at]; return (signal) => rulelist.loadRules(path, version, signal) })
   const own = $derived(new Map(rule.severities.map((entry) => [entry.shape, entry])))
   const changed = $derived(new Set(severities.changedRules(before, rule.severities)))
-  const put = (change) => { filter = { ...filter, ...change }; page = 0 }
+  const put = (change) => { onfilter({ ...filter, ...change }); page = 0 }
   function choose(shapes, isChosen) {
     const next = new Set(chosen)
     for (const shape of shapes) next[isChosen ? 'add' : 'delete'](shape)

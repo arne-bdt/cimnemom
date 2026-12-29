@@ -7,6 +7,7 @@
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
   import * as rules from '../lib/rules.js'
+  import { NO_RULE_FILTER } from '../lib/rulelist.js'
   import { localName } from '@cimnemom/cim'
   import { branchOf, readAuthor } from '../lib/session.js'
   import * as shapes from '../lib/shapes.js'
@@ -25,6 +26,8 @@
   let place = $state('')
   let filter = $state('')
   let changes = $state(0)
+  /** The filter for the rules of one rule set. It stays when the user saves this rule set. */
+  let ruleFilter = $state.raw({ group: '', filter: NO_RULE_FILTER })
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'rules', ...change })
 
   const load = $derived.by(() => {
@@ -109,6 +112,7 @@
         {#if opened.old && place === placeOf(selection) && steps.length && steps.every(({ isDone }) => isDone)}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation' })}>{opened.old.gate ? 'See the status of the quality gate and validate the data' : 'Validate the data'}</a></p>{/if}
         {#key JSON.stringify([selection.mode, selection.type, opened.old, opened.old ? '' : opened.initial.name])}
           <RuleSet old={opened.old} initial={opened.initial} others={list.filter((rule) => rule !== opened.old)} {sets} {profiles} base={data.base} at={selection.at} canEdit={Boolean(ruleBranch)} isBusy={Boolean(task)}
+            filter={ruleFilter.group === selection.group ? ruleFilter.filter : NO_RULE_FILTER} onfilter={(filter) => { ruleFilter = { group: selection.group, filter } }}
             onsave={(rule, message) => saveRule(opened.old, rule, message)} ondelete={() => saveRule(opened.old, null, `Delete the rule set ${opened.title}`)} />
         {/key}
       {:else if isBusy}<InlineLoading description="Loading …" />

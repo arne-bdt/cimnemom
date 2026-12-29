@@ -389,6 +389,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R680 | 2026-12-28 | If the headers of a series have two forms, each form has its own first model. | Otherwise, a change of the form in each hour makes all models full models. | `dsn~scenario-export~3` |
 | R681 | 2026-12-28 | A difference model whose base is other working data replaces the data, if its version number is higher. With the same number, the server still rejects it. | A receiver of an archive with differences could not import the next one after a change, or in a different form. Two sources with the same number can still lose no changes. | `dsn~difference-model-import~9` |
 | R682 | 2026-12-28 | A usual export does not name a difference model of a series as the previous version. | After an archive for one receiver, a different receiver could not import the usual difference. The disadvantage: a receiver of only the archive must name what it has. | `dsn~model-export~5` |
+| R683 | 2026-12-29 | The filter of the rules stays after the user saves the rule set. | The page made the table again after the save, and the filter of the user disappeared. A browser test failed because of this. | `dsn~ui-rule-list~1` |
 
 ## Questions
 

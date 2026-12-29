@@ -828,6 +828,10 @@ test('an administrator can make a quality gate from a draft and change its sever
     await expect(page.getByText('1 rule with a changed severity')).toBeVisible()
     await button('Save the rule set').click()
     await done('Change the severity of SmallResistance in Ready for power flow')
+    // The page made the list again, and the filter of the user is still there.
+    await expect(button('Save the rule set')).toHaveCount(0)
+    await expect(page.getByLabel('Published severity')).toHaveValue('GROUP')
+    await page.getByLabel('Published severity').selectOption('')
     await page.getByLabel('Own severity').selectOption('ANY')
     await expect(list.getByRole('row')).toHaveCount(3)
   })

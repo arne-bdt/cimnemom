@@ -13,8 +13,9 @@
    * @param canEdit  without it, the page shows the same content and no fields
    * @param onsave   gets the new content and the message of the commit
    * @param ondelete deletes the rule set
+   * @param filter   the filter for the rules, and onfilter gets a new one
    */
-  let { old, initial, others, sets, profiles, base, at, canEdit, isBusy, onsave, ondelete } = $props()
+  let { old, initial, others, sets, profiles, base, at, canEdit, isBusy, onsave, ondelete, filter, onfilter } = $props()
   // The parent makes this part again if the content of the dataset changes.
   // svelte-ignore state_referenced_locally
   let rule = $state.raw(initial)
@@ -89,7 +90,7 @@
 <section>
   <h2>Severities of the rules</h2>
   <p>The published files never change. {canEdit ? 'Here you can give a rule a different severity for this rule set only. Each report shows the two severities and your reason.' : 'This rule set can give a rule a different severity. Each report shows the two severities and the reason.'}</p>
-  <RuleList {rule} before={old?.severities ?? []} {base} {at} {canEdit} onchange={(severities) => put({ severities })} />
+  <RuleList {rule} before={old?.severities ?? []} {base} {at} {canEdit} {filter} {onfilter} onchange={(severities) => put({ severities })} />
 </section>
 
 {#if canEdit && isChanged}
