@@ -35,6 +35,7 @@ class EndpointTest extends PermissionTestBase {
             a    PUT    /datasets/{d}/content               application/json "OFFICIAL"
             umMa GET    /{d}/data
             umMa GET    /{d}/version/history
+            umMa GET    /{d}/version/commits/{id}/saving
             umMa GET    /{d}/sparql?query=ASK%7B%7D
             umMa POST   /{d}/sparql                         application/sparql-query ASK{}
             mMa  POST   /{d}/update                         application/sparql-update INSERT DATA { GRAPH <urn:g> { <urn:a> <urn:b> 1 } }
@@ -181,6 +182,8 @@ class EndpointTest extends PermissionTestBase {
             404 a POST   /{d}/supplied-profiles/none
             400 M POST   /{d}/cimxml?disable=urn:x          application/xml <a/>
             400 M POST   /{d}/cimxml?kind=x                 application/xml <a/>
+            400 M POST   /{d}/cimxml?save=later             application/xml <a/>
+            400 u GET    /{d}/version/commits/{id}/saving?wait=61
             400 M DELETE /{d}/version/branches/main
             404 M POST   /datasets/{d}/load?branch=none
             400 m POST   /session/notice                    application/json {"text":"x"}

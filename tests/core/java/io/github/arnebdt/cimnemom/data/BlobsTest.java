@@ -103,7 +103,8 @@ class BlobsTest {
             assertInvalid(() -> read(part), "not complete");
         }
         var other = correct.clone();
-        other[3]++;
+        // The last byte is the version of the format, and two versions exist.
+        other[2]++;
         assertInvalid(() -> read(other), "does not contain changes in the binary format");
         // The length of the name is negative, or much larger than the request.
         for (byte first : new byte[] {-1, 127}) {
