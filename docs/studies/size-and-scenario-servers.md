@@ -349,23 +349,23 @@ The [data and the computer](delivery-archive.md#method) are the same as for the 
 
 | One grid with 24 hours, in a service that already operates | Before SZ7 | After SZ7 |
 |---|---|---|
-| Differences from the last hour: all hours readable | 21.0 s and 22.7 s | 7.8 s and 8.6 s |
-| Differences from the last hour: all data saved | 21.0 s and 22.7 s | 11.2 s and 12.4 s |
-| Chain from the hour before: all hours readable | @CB | @CA |
-| Chain from the hour before: all data saved | @DB | @DA |
+| Differences from the last hour: all hours readable | 21.0 s and 22.7 s | 7.8 s and 8.1 s |
+| Differences from the last hour: all data saved | 21.0 s and 22.7 s | 11.3 s and 11.6 s |
+| Chain from the hour before: all hours readable | 24.1 s and 24.4 s | 8.8 s and 9.0 s |
+| Chain from the hour before: all data saved | 23.9 s and 24.4 s | 12.3 s and 12.5 s |
 
 | 35 grids with 24 hours, new process | All hours readable | All data saved |
 |---|---|---|
-| Before SZ7, one archive after the other | @OLD | @OLD |
-| After SZ7, one archive after the other | @U1 | @U1S |
-| After SZ7, chains, one archive after the other | @C1 | @C1S |
-| After SZ7, four archives at the same time | @U4 | @U4S |
+| Before SZ7, one archive after the other | 14 min, calculated from 10 grids with 3.9 min | the same |
+| After SZ7, one archive after the other | 5.0 min, 5.0 min, 5.1 min and 5.6 min | 5.0 min, 5.0 min, 5.1 min and 5.6 min |
+| After SZ7, chains, one archive after the other | 5.5 min and 6.1 min | 5.5 min and 6.2 min |
+| After SZ7, four archives at the same time | 6.7 min and 6.7 min | 6.8 min and 6.8 min |
 
 - **The last hour is not readable sooner than the others.** One import is one commit, thus all its hours become readable together. The first of the 35 grids was readable after 11 s.
 - **The data is correct.** For three grids, all 147 graphs were equal to those of the import before SZ7, for the two forms of the files. For 35 grids, we compared the number and the sum of the loads in each hour with the files.
-- **After a stop with `kill -9`** and a new start, all hours of the saved imports were correct. All answers came after 18 s.
+- **After a stop with `kill -9`** and a new start, all hours of the saved imports were correct. All answers came after 17 s.
 - **Memory with 35 grids:** the graphs needed 4.1 GB of Java memory in the store, with the complete graphs in files. The maximum of the process was 9.0 GB with a limit of 8 GB for Java. The NMM service needed 3.6 GB with a limit of 3 GB.
-- **The computer was not quiet.** The average load was 5 to 6 with one archive after the other.
+- **The computer was not quiet.** The average load was 5 to 8 with one archive after the other, and 12 with four archives. Thus the repetitions differ by up to 12 %.
 
 **Several archives at the same time are slower now.** Each commit makes the calculations of the other three imports invalid, and they start again. The service needed three times more processor time. Thus send one archive after the other until the [sequence of imports](../design/model-exchange.md#sequence-of-several-imports) exists.
 

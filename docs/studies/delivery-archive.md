@@ -409,7 +409,7 @@ The computer was a laptop with 6 cores, 12 threads and 23 GB of memory. Other pr
 
 | Way for 35 grids and 24 hours | All hours saved |
 |---|---|
-| Import before SZ7, calculated from 3 grids with approximately 20 s each | 12 minutes |
+| Import before SZ7, calculated from 10 grids with 23.6 s each | 14 minutes |
 | Import before SZ7 of 24 full models for each grid, calculated from 2 grids | 29 minutes |
 | Present import | See the [results of SZ7](size-and-scenario-servers.md#results-of-the-quick-import) |
 | Prototype from files, reader of the product, with the second reading of the store | 90 s to 103 s |
